@@ -27,6 +27,9 @@ fn deterministic_mutations() {
         include_str!("../../../examples/fields.gown"),
         include_str!("../../../examples/buffers.gown"),
         include_str!("../../../examples/packages.gown"),
+        include_str!("../../../examples/maps.gown"),
+        include_str!("../../../examples/views.gown"),
+        include_str!("../../../tests/pass/uint32.gown"),
         include_str!("../../../tests/pass/utf8.gown"),
     ] {
         let cuts = source

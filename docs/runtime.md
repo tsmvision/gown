@@ -15,7 +15,7 @@ The implemented subset and longer-term contracts support the [Go-style API desig
 | `std` | Files, networking, clocks and host services | Platform APIs and `alloc` as needed | Error paths, partial success, close counts and offline tests |
 | Optional concurrency | Threads, channels and asynchronous execution | Explicitly selected runtime resources | Task completion, cancellation, ownership transfer and escaping borrows |
 
-The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits buffers and the bundled `bytes` and `slices` packages. `std` adds host C imports and output. These settings check compiler-generated dependencies. Audit the final link separately.
+The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits maps, buffers and the bundled `bytes` and `slices` packages. `std` adds host C imports and output. These settings check compiler-generated dependencies. Audit the final link separately.
 
 ### External allocation hooks
 
@@ -36,6 +36,12 @@ Return suitably aligned zeroed storage or null. Resizing a null pointer allocate
 - `a = append(a, x)` transfers the old owner and returns a new owner. A view used afterward blocks the transfer regardless of spare capacity. `AppendWhileBorrowed` captures this condition.
 - [`bytes.Buffer`](../compiler/gownc/src/llvm/bytes.ll) uses a byte descriptor. `b.WriteString("ok")` appends two bytes and `b.Bytes()` produces a shared view. Reset keeps the existing allocation. Use `bytes.Clone(b.Bytes())` to keep data across `b.Reset()`. `Snapshot` checks that a clone retains the bytes `ok`.
 - Pair every allocation with its allocator. Define the release unit and lifetime of arenas and pools. Never keep an arena borrow after release or silently promote it to the heap. Consider reference counting only for explicitly shared handles.
+
+## Literal-key maps
+
+The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating key IDs and signed values in one owned integer buffer. The compiler assigns equal decoded string literals the same ID across the module. Maps cannot cross a C boundary. The first insertion grows the buffer through the selected allocator. Overwrite and deletion reuse storage. Removal fills the gap with the last pair. Dropping the owner releases the allocation once.
+
+Lookups and updates scan the pairs in linear time. This implementation targets small maps. Dynamic strings, general key and value types, iteration and hash-based indexing remain open. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
 ## Resources and errors
 

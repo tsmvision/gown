@@ -22,11 +22,13 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 
 [Shared results](../examples/views.gown) now cover `ViewLastUse`, `ViewAfterReset`, `LocalEscape` and `Snapshot`. `NoAlloc` uses `uint32` in the `core` profile. The [diagnostic regressions](../compiler/gownc/tests/diagnostics.rs) require source errors to stop compilation before LLVM emission. Invalidated borrows, moved owners and escaping views identify related locations.
 
-The next P0 case is `MapValue`. Implement owned `map[string]int` storage, literal keys, assignment, comma-ok lookup and deterministic cleanup. Check missing keys and repeated insertion independently of the original example.
+[MapValue](../examples/maps.gown) completes P0 for the original cases. Keys are currently text literals. Lookup copies an integer and an optional Boolean. [Native checks](../tests/pass/map-keys.gown) cover deletion, overwrites, moves and cleanup.
+
+P1 starts with the input and output contracts for `LoadUser`. Establish the `encoding/json` boundary with integer decoding, rejection of shared output in `ImmutableOutput` and preservation of the caller's input in `ReadOnlyStillOwned`. Then add file reads, owned strings, tagged record decoding and contextual errors. Keep `LoadUser` pending until both the success and failure paths run unchanged.
 
 ## API case priorities
 
-The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 13 original sources. Six execute and seven fail at their expected locations. The other 12 remain pending.
+The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 14 original sources. Seven execute and seven fail at their expected locations. The other 11 remain pending.
 
 | Stage | Expected acceptance | Expected rejection |
 |---|---|---|

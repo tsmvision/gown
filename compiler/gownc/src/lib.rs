@@ -65,6 +65,7 @@ pub(crate) enum Ty {
     Array(usize, Integer),
     Buffer(Element),
     ByteBuffer,
+    StringIntMap,
     View(Element), // A shared buffer result. References in locals use Mode.
     TextLiteral,
     Unit,
@@ -82,7 +83,10 @@ impl Ty {
     }
 
     pub(crate) fn owns_storage(self) -> bool {
-        matches!(self, Self::Buffer(_) | Self::ByteBuffer)
+        matches!(
+            self,
+            Self::Buffer(_) | Self::ByteBuffer | Self::StringIntMap
+        )
     }
 }
 

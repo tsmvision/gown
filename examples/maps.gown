@@ -1,0 +1,24 @@
+package main
+
+func add(counts &mut map[string]int) {
+	counts["count"]++
+}
+
+func main() {
+	m := make(map[string]int)
+	m["count"] = 2
+	add(&mut m)
+	n, ok := m["count"]
+	if ok {
+		println(n)
+	}
+	m["count"] = 9
+	println(len(m))
+	m["other"] = 42
+	delete(m, "count")
+	missing, present := m["count"]
+	if !present {
+		println(missing)
+	}
+	println(m["other"])
+}

@@ -59,6 +59,7 @@ Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result t
 | `Label`, `Jump`, `Branch` | Mark blocks and control transfers | Route `continue` through the update and `break` to the loop exit |
 | `Make`, `Append`, `Length` | Create, grow or inspect a buffer | Keep allocation sizes, byte ranges and dynamic bounds checked |
 | `Move`, `Release`, `Discard` | Transfer or discharge ownership | Clear the moved slot and release only live storage |
+| `MapLookup`, `MapSet` | Copy a value with optional presence flag, write a value or delete a key | Track read or write access to the entire map and keep references to entries internal |
 | `Print`, `Text` | Print an integer or a text line | Keep user text separate from format strings |
 | `Return`, `ReturnView` | Exit with an optional result or a checked shared pointer | Synthesize a final return where a void function falls through |
 

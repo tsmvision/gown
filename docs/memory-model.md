@@ -44,6 +44,10 @@ The [move analysis](../compiler/gownc/src/borrowck/moves.rs) tracks possibly mov
 - A result of type `&[]int` or `&[]byte` must trace to exactly one borrowed parameter, including a receiver. Each returned view keeps that original borrow live through its last use. Returning a local view, moving through a borrow or claiming a borrowed result as owned gives `E205`. [Regression tests](../compiler/gownc/tests/views.rs) cover named and inline views.
 - The checker supports one field or index projection. Partial moves, nested aggregates, multiple borrowed result origins and arbitrary resource types remain open. The [ownership contracts](ownership-contracts.md) and [API cases](../tests/contracts/go-api.json) specify future tests.
 
+## Owned maps
+
+A `map[string]int` owns its storage. The [map tests](../compiler/gownc/tests/maps.rs) apply the ordinary move and borrow rules across lookup, insertion, replacement and deletion. A read borrows the whole map. An update requires exclusive access to it. A lookup copies out an integer and optionally a presence flag. No map entry address escapes a lookup. Moving a map invalidates the old binding until reinitialization. Cleanup follows the same paths as a buffer.
+
 ## Static bounds and dimensions
 
 The compiler rejects provably invalid indices, byte values and buffer dimensions. For example, `make([]int, 3, 2)` fails because the requested length exceeds capacity. The compiler preserves a known value at a branch or loop join only when the incoming paths agree. Dynamic access and allocation checks remain in the generated program. A failed runtime check traps.

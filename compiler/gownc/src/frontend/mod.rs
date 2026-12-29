@@ -15,6 +15,7 @@ pub(crate) struct Record {
 #[derive(Clone)]
 pub(crate) enum Type {
     Named(String),
+    StringIntMap,
     Array(usize, Integer),
     Buffer(Element),
 }
@@ -48,6 +49,7 @@ pub(crate) enum Statement {
     Var(String, Type, Option<Expr>),
     Assign(Path, Expr),
     Multi(Vec<Path>, Vec<Expr>),
+    Lookup(String, String, Expr),
     Step(Path, Op),
     Eval(Expr),
     Return(Option<Expr>),
@@ -93,6 +95,7 @@ pub(crate) enum Value {
     Array(usize, Integer, Vec<Expr>),
     Buffer(Element, Vec<Expr>),
     Make(Element, Vec<Expr>),
+    MakeMap,
 }
 struct Parser {
     tokens: Vec<Token>,
@@ -283,6 +286,13 @@ impl Parser {
         Ok(Type::Array(len as usize, kind))
     }
     fn type_name(&mut self) -> Result<Type> {
+        if self.eat("map") {
+            self.expect("[")?;
+            self.expect("string")?;
+            self.expect("]")?;
+            self.expect("int")?;
+            return Ok(Type::StringIntMap);
+        }
         if self.is("[") {
             return self.array_type();
         }
@@ -502,6 +512,18 @@ impl Parser {
                 let Value::Read(p)=self.expr(0,0)?.kind else{return Err(at.error("E002","expected assignment target"))};
                 dst.push(p)
             }
+            if self.eat(":=") {
+                let [a, b] = dst.as_slice() else {
+                    return Err(at.error("E002", "map lookup needs exactly two new names"));
+                };
+                if !matches!(a.part, Part::Whole) || !matches!(b.part, Part::Whole) {
+                    return Err(at.error("E002", "expected two new names for a map lookup"));
+                }
+                return Ok(Stmt {
+                    at,
+                    kind: Statement::Lookup(a.name.clone(), b.name.clone(), self.expr(0, 0)?),
+                });
+            }
             self.expect("=")?;
             let mut values = vec![self.expr(0, 0)?];
             while self.eat(",") {
@@ -605,9 +627,17 @@ impl Parser {
             }
         } else if self.eat("make") {
             self.expect("(")?;
-            let Type::Buffer(kind)=self.array_type()? else{return Err(at.error("E102","make requires a dynamic buffer type"))};
-            self.expect(",")?;
-            Value::Make(kind, self.list(")", depth)?)
+            match self.type_name()? {
+                Type::StringIntMap => {
+                    self.expect(")")?;
+                    Value::MakeMap
+                }
+                Type::Buffer(kind) => {
+                    self.expect(",")?;
+                    Value::Make(kind, self.list(")", depth)?)
+                }
+                _ => return Err(at.error("E102", "make requires a buffer or map type")),
+            }
         } else {
             match self.peek().kind {
                 Kind::Int(n) => {

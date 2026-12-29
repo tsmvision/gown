@@ -38,7 +38,7 @@ bool    true      false      byte       extern     export
 uint32
 ```
 
-The built-ins `println`, `len`, `cap`, `append` and `make` cannot be redeclared as ordinary functions, types, parameters or locals. Function names are unique. Locals and parameters cannot hide a visible name. A block and a loop initializer each introduce a scope. The initializer runs before its new name is visible.
+The built-ins `println`, `len`, `cap`, `append`, `delete` and `make` cannot be redeclared as ordinary functions, types, parameters or locals. Function names are unique. Locals and parameters cannot hide a visible name. A block and a loop initializer each introduce a scope. The initializer runs before its new name is visible.
 
 ## Grammar
 
@@ -58,7 +58,8 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Name [ "." Name ] "]" ] Signature Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = Integer | "bool" | Name [ "." Name ] | Array | Buffer .
+Type       = Integer | "bool" | Name [ "." Name ] | Array | Buffer | Map .
+Map        = "map" "[" "string" "]" "int" .
 Integer    = "int" | "uint32" .
 Buffer     = "[" "]" ( "int" | "byte" ) .
 Array      = "[" Decimal "]" Integer .
@@ -68,7 +69,8 @@ Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr ]
 If         = "if" Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
-           | Expr "," Expr { "," Expr } "=" Expr { "," Expr } .
+           | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
+           | Name "," Name ":=" Name "[" Text "]" .
 Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { "*" Prefix } .
@@ -79,6 +81,7 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Name "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
+           | "make" "(" Map ")"
            | Name "[" ":" "]" .
 Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
@@ -88,14 +91,14 @@ Item       = Name ":" Expr .
 
 | Form | Effect | Restriction |
 |---|---|---|
-| `x := 41` | Declare and initialize a local | Introduce one fresh name. |
+| `x := 41` | Declare and initialize a local | Introduce one fresh name for a single result. |
 | `var x T`, `var x T = e` | Zero-initialize or check an explicit initializer | Use a value type. |
 | `y := x` | Copy an integer or transfer ownership of a buffer | A reference cannot be copied into a new binding. |
 | `x = y + 1` | Update an existing location | Match the type and check live borrows. |
 | `x++`, `x--` | Increment or decrement an integer | Use as a statement. |
 | `r := &x`, `p := &mut x` | Borrow owned storage, a field or an eligible element | Local bindings require an owned source. |
 | `*r`, `*p = 3` | Read or write through a reference | Writing requires exclusive permission. |
-| `println(42)`, `println("hello")` | Print one argument and a newline | Text literals also work with `bytes.Buffer.WriteString`. |
+| `println(42)`, `println("hello")` | Print one argument and a newline | Text literals also work with `bytes.Buffer.WriteString` and map keys. |
 
 An `int` is a signed 64-bit integer. Decimal literals range from `0` to `9223372036854775807`. A unary minus forms a negative number. Express the minimum as `-9223372036854775807 - 1`. Addition, subtraction and multiplication on `int` variables retain the low 64 bits.
 
@@ -168,13 +171,23 @@ Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `WriteString` a
 
 See the [complete program](../examples/views.gown).
 
+## Owned maps
+
+Use `m := make(map[string]int)` or `var m map[string]int` for an empty, writable map. Both forms allocate on the first insertion. Keys must be string literals. `m["k"] = 3` inserts or replaces an entry. `m["k"]++` and `m["k"]--` update a count, starting from zero if absent. `len(m)` counts keys. `delete(m, "k")` removes a key if present. Maps have no `cap` operation.
+
+A lookup copies an `int`. A missing key yields zero. Use `value, ok := m["k"]` to distinguish a missing key from a stored zero. Both names must be new. The second result is a `bool`.
+
+Passing or assigning a map by value moves it. Borrow with `&map[string]int` for reading or `&mut map[string]int` for updates. You cannot take the address of a map entry. Finish reading a shared map borrow before changing any key.
+
+See the [map example](../examples/maps.gown).
+
 ## Packages and generic functions
 
 Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves three bundled packages. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. Imports use their literal package names. Aliases and external modules remain proposed.
 
 See the [complete program](../examples/packages.gown). A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` covers `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
 
-Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. Multiple short declarations remain proposed. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
+Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. A map lookup also supports a two-name short declaration. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
 
 ## Libraries and C calls
 
@@ -194,7 +207,7 @@ export "C" func twice(n int) int {
 
 `check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
-- `--profile core` excludes owned buffers, arbitrary C imports and console output. `--profile alloc` enables buffer operations and the bundled `bytes` and `slices` packages. `--profile std` adds console output and C imports.
+- `--profile core` excludes maps, owned buffers, arbitrary C imports and console output. `--profile alloc` enables maps, buffer operations and the bundled `bytes` and `slices` packages. `--profile std` adds console output and C imports.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
 - `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
 

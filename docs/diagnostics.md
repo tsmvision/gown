@@ -46,7 +46,7 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E201` | Borrow checking | Access during an exclusive borrow or overlapping mutable arguments | End the borrow earlier or use disjoint storage. |
 | `E202` | Permissions | `p := &x` followed by `*p = 2` | Borrow with `&mut x` at the original binding if writing is necessary. |
 | `E203` | Permissions | Plain value or shared reference passed to a mutable parameter | Pass `&mut x` or an existing exclusive reference. |
-| `E204` | Moves | A previous assignment or call consumed the buffer | Borrow for reading, or initialize the owner on all incoming paths. |
+| `E204` | Moves | A previous assignment or call consumed the buffer or map | Borrow for reading, or initialize the owner on all incoming paths. |
 | `E205` | Lifetimes | Returning a local view or moving out of a borrow | Return an owned buffer or a shared view tied to one borrowed input. |
 | `E301` | C ABI | Invalid convention, reserved symbol or a borrowed C parameter | Use `"C"`, free functions and by-value `int` or `uint32` arguments. |
 | `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
@@ -72,6 +72,7 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [bounds.gown](../tests/fail/bounds.gown) | Line 4, `E104` | Access element 0 or 1. |
 | [moved.gown](../tests/fail/moved.gown) | Line 5, `E204` | Inspect the new owner `b`. |
 | [view.gown](../tests/fail/view.gown) | Line 5, `E201` | Finish reading `first` before appending. |
+| [map-borrow.gown](../tests/fail/map-borrow.gown) | Line 6, `E201` | Finish reading the map before deleting a key. |
 | [escape.gown](../tests/fail/escape.gown) | Line 8, `E205` | Return `bytes.Clone(b.Bytes())` as an owned `[]byte`. |
 | [capacity.gown](../tests/fail/capacity.gown) | Line 5, `E105` | Reserve at least three elements. |
 | [view-bounds.gown](../tests/fail/view-bounds.gown) | Line 10, `E104` | Use `len(v) - 1` after checking the view is nonempty. |

@@ -52,9 +52,14 @@ pub(super) fn check(f: &Function, access: &[Vec<(Place, bool)>]) -> Result<()> {
                 } else {
                     ""
                 };
+                let kind = if f.locals[p.slot].ty == crate::Ty::StringIntMap {
+                    "map"
+                } else {
+                    "buffer"
+                };
                 return Err(inst
                     .at
-                    .error("E204", format!("use of moved buffer '{name}'"))
+                    .error("E204", format!("use of moved {kind} '{name}'"))
                     .note(
                         f.code[site].at,
                         format!("ownership of '{name}' moves here{when}"),

@@ -45,7 +45,7 @@ impl State {
             Action::Zero(s) => {
                 let fact = match f.locals[s].ty {
                     Ty::Int | Ty::Uint32 | Ty::Bool => Integer(0),
-                    Ty::Buffer(_) | Ty::ByteBuffer => Buffer {
+                    Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap => Buffer {
                         len: Some(0),
                         cap: Some(0),
                     },
@@ -77,6 +77,10 @@ impl State {
                 return;
             }
             Action::Move(t, s) => (t, self.locals.remove(&s)),
+            Action::MapSet(s, ..) => {
+                self.locals.remove(&root(Place::local(s), loans).slot);
+                return;
+            }
             Action::Make(t, _, n, c) => (
                 t,
                 Some(Buffer {

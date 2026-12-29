@@ -17,7 +17,8 @@ fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
         Action::ReturnView(s) => vec![(Place::local(*s), false)],
         Action::Bind(dst, src, _) => vec![(*src, f.locals[*dst].mode == Mode::Unique)],
         Action::Move(_, s) => vec![(Place::local(*s), true)],
-        Action::Length(_, s, _) => vec![(Place::local(*s), false)],
+        Action::Length(_, s, _) | Action::MapLookup(_, _, s, _) => vec![(Place::local(*s), false)],
+        Action::MapSet(s, ..) => vec![(Place::local(*s), true)],
         Action::Load(_, s) => vec![(*s, false)],
         Action::Store(s, _) => vec![(*s, true)],
         Action::Call(_, _, args) => args
@@ -141,7 +142,7 @@ pub(crate) fn check(f: &Function) -> Result<()> {
                     };
                     let action = match inst.op {
                         Action::Move(..) => "move",
-                        Action::Store(..) => "write to",
+                        Action::Store(..) | Action::MapSet(..) => "write to",
                         _ if write => "exclusively borrow",
                         _ => "read",
                     };

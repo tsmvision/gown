@@ -59,7 +59,7 @@ bool    true      false      byte       extern     export
 uint32
 ```
 
-`main` has a special entry signature and cannot be called by user code. `println`, `len`, `cap`, `make` and `append` are built-ins. `true` and `false` are Boolean literals.
+`main` has a special entry signature and cannot be called by user code. `println`, `len`, `cap`, `make`, `delete` and `append` are built-ins. `true` and `false` are Boolean literals.
 
 ### Tokens and line breaks
 
@@ -80,7 +80,7 @@ Keep the opening brace on the same line as the function signature. A line can co
 
 Use `uint32` for unsigned 32-bit integers and `[N]uint32` for fixed arrays of them. For example, `var n uint32 = 4294967295` followed by `n++` produces zero. A decimal constant used as a `uint32` must be in `0..=4294967295`. Variables of different integer types cannot be mixed implicitly. Arithmetic on variables wraps at the operand width. Comparisons on `uint32` are unsigned. Both widths support indexing and decimal output. Overflow of a signed 64-bit constant expression is a compile error (`E106`).
 
-**Text.** A double-quoted UTF-8 literal fits on one source line and can be passed to `println` or `bytes.Buffer.WriteString`. The five escapes are `\n` for newline, `\r` for carriage return, `\t` for tab, `\"` for a quote and `\\` for a backslash. Embedded NUL is rejected. A percent sign is ordinary text.
+**Text.** A double-quoted UTF-8 literal fits on one source line and can supply a map key or an argument to `println` or `bytes.Buffer.WriteString`. The five escapes are `\n` for newline, `\r` for carriage return, `\t` for tab, `\"` for a quote and `\\` for a backslash. Embedded NUL is rejected. A percent sign is ordinary text.
 
 ```gown
 package main
@@ -119,7 +119,7 @@ The compiler collects signatures before checking bodies. This permits forward ca
 
 ### Declarations and updates
 
-Each `:=` introduces one fresh name. Its initializer determines the type. There is no separate mutability marker on an integer binding. In `&mut`, the word `mut` describes the borrow.
+A short declaration introduces one fresh name or two for a map lookup. Its initializer determines the type. There is no separate mutability marker on an integer binding. In `&mut`, the word `mut` describes the borrow.
 
 ```gown
 package main
@@ -141,7 +141,7 @@ The program prints **15**. The copy in `y` changes independently. The two writes
 
 - `name := expr` infers a type. `var name T = expr` checks the declared type. `var name T` initializes an integer to zero, a Boolean to `false` and every struct field or array element to zero.
 - `r := &x` and `p := &mut x` bind a new reference to owned storage, including a field or array element.
-- `x = expr` and `*p = expr` store a value of the destination type. Integers, Booleans, fixed arrays and structs copy by value. Owned buffers move. A reference cannot be reassigned or copied into another local.
+- `x = expr` and `*p = expr` store a value of the destination type. Integers, Booleans, fixed arrays and structs copy by value. Owned buffers and maps move. A reference cannot be reassigned or copied into another local.
 - `x++`, `x--`, `*p++` and `*p--` are statements. They read, add or subtract one, then store. They produce no expression value.
 - Parentheses preserve the inner expression kind. For example, `(x) = 2` still targets `x`. A declaration cannot target `*p`.
 
@@ -270,6 +270,43 @@ func main() {
 
 This prints `2`, `111` and `1`. The clone keeps the original two bytes. Moving `b.Reset()` before the clone fails with `E201` because `v` is still needed.
 
+### Owned maps and comma-ok lookups
+
+Use `m := make(map[string]int)` or `var m map[string]int` for an empty, writable map. Both forms allocate on the first insertion. Keys must be string literals. `m["k"] = 3` inserts or replaces an entry. `m["k"]++` and `m["k"]--` update a count, starting from zero if absent. `len(m)` counts keys. `delete(m, "k")` removes a key if present. Maps have no `cap` operation.
+
+A lookup copies an `int`. A missing key yields zero. Use `value, ok := m["k"]` to distinguish a missing key from a stored zero. Both names must be new. The second result is a `bool`.
+
+Passing or assigning a map by value moves it. Borrow with `&map[string]int` for reading or `&mut map[string]int` for updates. You cannot take the address of a map entry. Finish reading a shared map borrow before changing any key.
+
+```gown
+package main
+
+func add(counts &mut map[string]int) {
+	counts["count"]++
+}
+
+func main() {
+	m := make(map[string]int)
+	m["count"] = 2
+	add(&mut m)
+	n, ok := m["count"]
+	if ok {
+		println(n)
+	}
+	m["count"] = 9
+	println(len(m))
+	m["other"] = 42
+	delete(m, "count")
+	missing, present := m["count"]
+	if !present {
+		println(missing)
+	}
+	println(m["other"])
+}
+```
+
+This prints `3`, `1`, `0` and `42`. Replacing an existing value leaves the key count unchanged.
+
 ### Expressions and precedence
 
 From highest to lowest binding strength, the compiler recognizes these forms.
@@ -385,7 +422,7 @@ func main() {
 
 The result is **2**, **5** and **7**. A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` covers `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
 
-Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. Multiple short declarations remain proposed. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
+Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. A map lookup also supports a two-name short declaration. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
 
 ### Libraries and C calls
 
@@ -405,7 +442,7 @@ export "C" func twice(n int) int {
 
 `check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
-- `--profile core` excludes owned buffers, arbitrary C imports and console output. `--profile alloc` enables buffer operations and the bundled `bytes` and `slices` packages. `--profile std` adds console output and C imports.
+- `--profile core` excludes maps, owned buffers, arbitrary C imports and console output. `--profile alloc` enables maps, buffer operations and the bundled `bytes` and `slices` packages. `--profile std` adds console output and C imports.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
 - `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
 
@@ -427,7 +464,8 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Name [ "." Name ] "]" ] Signature Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = Integer | "bool" | Name [ "." Name ] | Array | Buffer .
+Type       = Integer | "bool" | Name [ "." Name ] | Array | Buffer | Map .
+Map        = "map" "[" "string" "]" "int" .
 Integer    = "int" | "uint32" .
 Buffer     = "[" "]" ( "int" | "byte" ) .
 Array      = "[" Decimal "]" Integer .
@@ -437,7 +475,8 @@ Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr ]
 If         = "if" Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
-           | Expr "," Expr { "," Expr } "=" Expr { "," Expr } .
+           | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
+           | Name "," Name ":=" Name "[" Text "]" .
 Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { "*" Prefix } .
@@ -448,12 +487,13 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Name "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
+           | "make" "(" Map ")"
            | Name "[" ":" "]" .
 Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
 ```
 
-After parsing, `:=` requires a simple name and `=` requires a writable location of the matching type. `++` and `--` require writable integers. A statement containing just an expression must be a call. An executable must have an entry point. Library mode forbids `func main()`. Text, references and results are restricted to the contexts described above. These checks narrow the forms admitted by the syntax grammar.
+Outside a comma-ok lookup, `:=` requires a simple name and `=` requires a writable location of the matching type. `++` and `--` require writable integers. A statement containing just an expression must be a call. An executable must have an entry point. Library mode forbids `func main()`. Text, references and results are restricted to the contexts described above. These checks narrow the forms admitted by the syntax grammar.
 
 ### Diagnostics and CLI
 
@@ -470,7 +510,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E201` — Conflicting accesses to one root, including arguments in a single call.
 - `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
 - `E203` — A mutable parameter received a plain value or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
-- `E204` — A buffer was moved on a path reaching this use.
+- `E204` — A buffer or map was moved on a path reaching this use.
 - `E205` — A borrowed value would escape or become an owner.
 - `E301` — Unsupported C calling convention, signature or symbol.
 - `E302` — A runtime feature or profile is unavailable on this target.

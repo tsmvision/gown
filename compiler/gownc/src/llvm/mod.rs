@@ -19,7 +19,7 @@ fn ty(t: Ty) -> String {
     match t {
         Ty::Int | Ty::Bool => "i64".into(),
         Ty::Uint32 => "i32".into(),
-        Ty::Buffer(_) | Ty::ByteBuffer => "%buf".into(),
+        Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap => "%buf".into(),
         Ty::View(_) | Ty::TextLiteral => "ptr".into(),
         Ty::Unit => "void".into(),
         Ty::Array(n, Integer::Int) | Ty::Record(_, n) => format!("[{n} x i64]"),
@@ -152,6 +152,15 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     {
         header.push_str(include_str!("bytes.ll"));
     }
+    if fs
+        .iter()
+        .any(|f| f.locals.iter().any(|l| l.ty == Ty::StringIntMap))
+    {
+        header.push_str(include_str!("map.ll"));
+    }
+    // Literal-only maps cannot cross a C boundary. Intern equal UTF-8 keys
+    // once across the entire module, including all its internal functions.
+    let mut keys = std::collections::HashMap::new();
     let mut text_seq = 0;
     let mut out = String::new();
     let mut seq = 0;
@@ -182,7 +191,26 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Move(t,s)=>format!("%t{t} = load %buf, ptr %s{s}, align 8\n  store %buf zeroinitializer, ptr %s{s}, align 8"),
                 Action::Make(t,e,n,c)=>format!("%t{t} = call %buf @buf.make(i64 {}, i64 {}, i64 {})",value(n),value(c),width(*e)),
                 Action::Append(t,e,buf,x)=>format!("%t{t} = call %buf @buf.append(%buf {}, i64 {}, i64 {})",value(buf),value(x),width(*e)),
+                Action::Length(t,s,_) if f.locals[*s].ty == Ty::StringIntMap => format!(
+                    "%desc{id} = load %buf, ptr {}, align 8\n  %words{id} = extractvalue %buf %desc{id}, 1\n  %t{t} = lshr i64 %words{id}, 1", addr[*s]),
                 Action::Length(t,s,cap)=>format!("%desc{id} = load %buf, ptr {}, align 8\n  %t{t} = extractvalue %buf %desc{id}, {}",addr[*s],if *cap{2}else{1}),
+                Action::MapLookup(t, ok, s, key) => {
+                    let next = keys.len();
+                    let k = *keys.entry(key.as_str()).or_insert(next);
+                    let mut result = format!("%pair{id} = call {{ i64, i64 }} @map.get(ptr {}, i64 {k})\n  %t{t} = extractvalue {{ i64, i64 }} %pair{id}, 0", addr[*s]);
+                    if let Some(flag) = ok {
+                        write!(result, "\n  %t{flag} = extractvalue {{ i64, i64 }} %pair{id}, 1").unwrap();
+                    }
+                    result
+                }
+                Action::MapSet(s, key, x) => {
+                    let next = keys.len();
+                    let k = *keys.entry(key.as_str()).or_insert(next);
+                    match x {
+                        Some(v) => format!("call void @map.set(ptr {}, i64 {k}, i64 {})",addr[*s],value(v)),
+                        None => format!("call void @map.delete(ptr {}, i64 {k})",addr[*s]),
+                    }
+                }
                 Action::Release(s)=>format!("%old{id} = load %buf, ptr %s{s}, align 8\n  store %buf zeroinitializer, ptr %s{s}, align 8\n  call void @buf.drop(%buf %old{id})"),
                 Action::Discard(t)=>format!("call void @buf.drop(%buf %t{t})"),
                 Action::Load(t,p) if byte(p)=>format!("%byte{id} = load i8, ptr {}, align 1\n  %t{t} = zext i8 %byte{id} to i64",ptr(*p)),

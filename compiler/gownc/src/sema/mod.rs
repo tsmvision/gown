@@ -1,3 +1,4 @@
+mod maps;
 mod packages;
 mod views;
 use crate::frontend::{self, Expr, Part, Path, Statement, Stmt, Type, Value};
@@ -23,7 +24,10 @@ struct Table {
 impl Table {
     fn require_alloc(&self, at: Span) -> Result<()> {
         if self.options.profile == Profile::Core {
-            return Err(at.error("E302", "owned buffers require the alloc or std profile"));
+            return Err(at.error(
+                "E302",
+                "owned buffers and maps require the alloc or std profile",
+            ));
         }
         Ok(())
     }
@@ -38,6 +42,10 @@ impl Table {
                 .copied()
                 .ok_or_else(|| at.error("E101", format!("unknown type '{n}'"))),
             Type::Array(len, kind) => Ok(Ty::Array(*len, *kind)),
+            Type::StringIntMap => {
+                self.require_alloc(at)?;
+                Ok(Ty::StringIntMap)
+            }
             Type::Buffer(kind) => {
                 self.require_alloc(at)?;
                 Ok(Ty::Buffer(*kind))
@@ -60,7 +68,7 @@ impl Table {
     }
 }
 fn builtin(n: &str) -> bool {
-    matches!(n, "println" | "len" | "cap" | "make" | "append")
+    matches!(n, "println" | "len" | "cap" | "make" | "append" | "delete")
 }
 
 pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Function>> {
@@ -305,6 +313,7 @@ impl Builder<'_> {
             Ty::Int => "int".into(),
             Ty::Bool => "bool".into(),
             Ty::Uint32 => "uint32".into(),
+            Ty::StringIntMap => "map[string]int".into(),
             Ty::Array(n, Integer::Int) => format!("[{n}]int"),
             Ty::Array(n, Integer::Uint32) => format!("[{n}]uint32"),
             Ty::Buffer(Element::Byte) => "[]byte".into(),
@@ -436,6 +445,7 @@ impl Builder<'_> {
                     },
                 )
             }
+            Statement::Lookup(value, ok, expr) => self.comma_ok(value, ok, expr, at)?,
             Statement::Multi(paths, exprs) => {
                 if paths.len() != exprs.len() {
                     return Err(at.error("E102", "assignment count mismatch"));
@@ -460,17 +470,28 @@ impl Builder<'_> {
                 }
             }
             Statement::Assign(path, e) => {
+                if let Some((s, key)) = self.map_entry(&path, at, true)? {
+                    let v = self.expected(e, Ty::Int)?;
+                    self.emit(at, Action::MapSet(s, key, Some(v)));
+                    return Ok(false);
+                }
                 let dest = self.writable(path, at)?;
                 let val = self.expected(e, self.out.ty(dest))?;
                 if self.out.ty(dest).owns_storage() {
                     if self.out.locals[dest.slot].mode != Mode::Value {
-                        return Err(at.error("E102", "only an owner can replace the buffer"));
+                        return Err(at.error("E102", "only an owner can replace the collection"));
                     }
                     self.emit(at, Action::Release(dest.slot));
                 }
                 self.emit(at, Action::Store(dest, val));
             }
             Statement::Step(path, op) => {
+                if let Some((s, key)) = self.map_entry(&path, at, true)? {
+                    let old = self.map_lookup(s, key.clone(), None, at);
+                    let new = self.compute(at, op, old, Operand::Literal(1), Ty::Int);
+                    self.emit(at, Action::MapSet(s, key, Some(new)));
+                    return Ok(false);
+                }
                 let dest = self.writable(path, at)?;
                 if !self.out.ty(dest).is_integer() {
                     return Err(at.error("E102", "increment and decrement require integers"));
@@ -517,7 +538,9 @@ impl Builder<'_> {
             }
             Statement::Eval(e) => {
                 let Value::Call(recv,name,mut args)=e.kind else{return Err(at.error("E102","expected a function call"))};
-                if recv.is_none() && name == "println" {
+                if recv.is_none() && name == "delete" {
+                    self.delete(&args, at)?;
+                } else if recv.is_none() && name == "println" {
                     if self.table.options.profile != Profile::Std {
                         return Err(at.error("E302", "println requires the std profile"));
                     }
@@ -581,7 +604,7 @@ impl Builder<'_> {
                 self.loops.pop();
                 self.emit(at, Action::Label(post));
                 if let Some(s) = step {
-                    if matches!(s.kind, Statement::Let(..)) {
+                    if matches!(s.kind, Statement::Let(..) | Statement::Lookup(..)) {
                         return Err(s.at.error("E102", "loop update cannot declare a variable"));
                     }
                     self.statement(*s)?;
@@ -631,6 +654,10 @@ impl Builder<'_> {
             )),
             Part::Index(i) => {
                 let ty = local.ty;
+                if ty == Ty::StringIntMap {
+                    return Err(at.error("E102", "map entries cannot be borrowed or used as simultaneous assignment targets")
+                        .help("copy the value into a local and store the updated value back by key"));
+                }
                 if !matches!(ty, Ty::Array(..) | Ty::Buffer(_)) {
                     return Err(at.error("E102", "expected an array or buffer"));
                 }
@@ -715,11 +742,17 @@ impl Builder<'_> {
                 )
             }
             Value::Read(path) => {
+                if let Some((s, key)) = self.map_entry(&path, at, false)? {
+                    return Ok((self.map_lookup(s, key, None, at), Ty::Int));
+                }
                 let p = self.place(path, at, false)?;
                 let ty = self.out.ty(p);
                 if ty.owns_storage() {
                     if self.out.locals[p.slot].mode != Mode::Value {
-                        return Err(at.error("E205", "cannot move a buffer out of a borrow"));
+                        return Err(at.error(
+                            "E205",
+                            format!("cannot move '{}' out of a borrow", self.type_name(ty)),
+                        ));
                     }
                     let t = self.temp();
                     self.emit(at, Action::Move(t, p.slot));
@@ -813,6 +846,15 @@ impl Builder<'_> {
                 self.emit(at, Action::Move(result, s));
                 (Operand::Temp(result), ty)
             }
+            Value::MakeMap => {
+                self.table.require_alloc(at)?;
+                let t = self.temp();
+                self.emit(
+                    at,
+                    Action::Make(t, Element::Int, Operand::Literal(0), Operand::Literal(0)),
+                );
+                (Operand::Temp(t), Ty::StringIntMap)
+            }
             Value::Make(kind, args) => {
                 self.table.require_alloc(at)?;
                 if !(1..=2).contains(&args.len()) {
@@ -882,7 +924,10 @@ impl Builder<'_> {
                 };
                 match self.out.locals[s].ty {
                     Ty::Array(n, _) => (Operand::Literal(n as i64), Ty::Int),
-                    Ty::Buffer(_) => {
+                    Ty::StringIntMap if op == "cap" => {
+                        return Err(at.error("E102", "cap is undefined for maps"))
+                    }
+                    Ty::Buffer(_) | Ty::StringIntMap => {
                         let t = self.temp();
                         self.emit(at, Action::Length(t, s, op == "cap"));
                         (Operand::Temp(t), Ty::Int)

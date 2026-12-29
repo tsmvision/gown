@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CLANG = os.getenv("GOWN_CLANG", "clang")
 CLI = Path(sys.argv[1]).resolve()
 CASES = [
+    ("tests/pass/map-keys.gown", "acquired=2 released=2 resized=4", False),
     ("tests/pass/cleanup.gown", "acquired=8 released=8 resized=0", False),
     ("examples/buffers.gown", "acquired=1 released=1 resized=1", False),
     ("examples/views.gown", "acquired=2 released=2 resized=1", False),
@@ -40,7 +41,7 @@ def run():
                 p = subprocess.run([exe], capture_output=True, text=True, env=env, timeout=10)
                 if p.returncode != (77 if fail else 0) or p.stdout.splitlines()[-1:] != [counts]:
                     raise SystemExit(f"{file} {opt}: expected {counts}, got {p}")
-        print("memory O0/O2: 8/8 releases, growth 1/1, snapshot 2/2, failed allocation 0/0")
+        print("memory O0/O2: 8/8 releases, growth 1/1, snapshot 2/2, maps 2/2, failed allocation 0/0")
 
 
 if __name__ == "__main__":

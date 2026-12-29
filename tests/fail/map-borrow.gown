@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	m := make(map[string]int)
+	r := &m
+	delete(m, "key")
+	println(r["key"])
+}

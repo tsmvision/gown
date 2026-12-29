@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 PASS = {
+    "MapValue": ("println(MapValue())", "3\n"),
     "Snapshot": ("v := Snapshot(); println(len(v)); println(v[0]); println(v[1])", "2\n111\n107\n"),
     "ViewLastUse": ("println(ViewLastUse())", "2\n"),
     "TwoFields": ("println(Distinct())", "2\n"),

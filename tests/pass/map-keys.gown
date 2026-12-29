@@ -1,0 +1,38 @@
+package main
+
+func seed() map[string]int {
+	var m map[string]int
+	m[""] = 0
+	m["日"] = 20
+	m["a\"b"] = -10
+	return m
+}
+
+func lookup(m &map[string]int) int {
+	v, ok := m[""]
+	if ok {
+		return v
+	}
+	return 999
+}
+
+func main() {
+	a := seed()
+	println(lookup(a))
+	b := a
+	delete(b, "missing")
+	delete(b, "日")
+	println(b["a\"b"])
+	println(len(b))
+	delete(b, "a\"b")
+	delete(b, "")
+	println(lookup(b))
+	println(len(b))
+	for i := 0; i < 10; i++ {
+		b["日"]++
+	}
+	println(b["日"])
+	b = make(map[string]int)
+	println(len(b))
+	seed()
+}

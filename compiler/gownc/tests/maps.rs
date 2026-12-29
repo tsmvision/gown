@@ -1,0 +1,55 @@
+use gownc::{check, check_with, emit_llvm, Options, Profile};
+
+fn program(body: &str) -> String {
+    format!(
+        r#"package main
+func read(m &map[string]int) int {{ return m["k"] }}
+func set(m &mut map[string]int) {{ m["k"] = 1 }}
+func take(m map[string]int) {{}}
+func main() {{ m := make(map[string]int); {body} }}"#
+    )
+}
+
+#[test]
+fn map_access_obeys_aliasing_and_move_rules() {
+    for (body, code) in [
+        (r#"m[1] = 3"#, "E102"),
+        (r#"m["x"] = true"#, "E102"),
+        (r#"x := &m["x"]"#, "E102"),
+        ("println(cap(m))", "E102"),
+        ("set(m)", "E203"),
+        ("v, ok := len(m)", "E102"),
+        (r#"x, x := m["k"]"#, "E101"),
+        (r#"r := &m; r["k"]++"#, "E202"),
+        (r#"r := &m; delete(r,"k")"#, "E202"),
+        (r#"r := &m; m["k"] = 42; read(r)"#, "E201"),
+        (r#"r := &m; delete(m,"k"); println(len(r))"#, "E201"),
+        (r#"r := &mut m; println(m["k"]); set(r)"#, "E201"),
+        (r#"take(m); n,ok := m["x"]"#, "E204"),
+        (r#"other := m; m["k"] = 1"#, "E204"),
+        (r#"if true { take(m) }; delete(m,"k")"#, "E204"),
+        (r#"p := &m; x := *p"#, "E205"),
+    ] {
+        let s = program(body);
+        let d = check(&s).expect_err(body);
+        assert_eq!(d.code, code, "{body}: {d}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), d);
+    }
+}
+
+#[test]
+fn zero_maps_and_explicit_borrows_work_in_alloc_only() {
+    let src = program(
+        r#"var other map[string]int; set(&mut other); r := &other;
+        read(r); other["a"]--; m = other; take(m); m = make(map[string]int); read(m)"#,
+    );
+    let mut opts = Options {
+        profile: Profile::Alloc,
+        ..Options::default()
+    };
+    check_with(&src, opts).unwrap();
+    opts.profile = Profile::Core;
+    assert_eq!(check_with(&src, opts).unwrap_err().code, "E302");
+    let empty = emit_llvm("package main\nfunc main(){}").unwrap();
+    assert!(!empty.contains("@map."));
+}
