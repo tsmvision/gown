@@ -763,11 +763,17 @@ func main() {
 <p>Write <code>a, b = b, a</code> to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. A short declaration can bind the results of a call or the value and presence flag of a map lookup. <code>append(a, 7, 2, 5)</code> accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.</p>
 </div>
 <div class="topic" id="libraries-and-c-calls"><h3><span class="num">21</span>Libraries and C calls</h3>
-<p>Pass <code>--lib</code> to <code>check</code> or <code>emit-llvm</code> for a named package without a <code>main</code> entry point. In an <code>extern &quot;C&quot;</code> block, declare functions without bodies. Use <code>export &quot;C&quot;</code> on a function definition to expose its name to a C linker. C parameters must be integers passed by value. The result can be one integer or absent. Match <code>int</code> with <code>int64_t</code>, <code>uint32</code> with <code>uint32_t</code> and an absent result with <code>void</code>. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.</p>
+<p>Pass <code>--lib</code> to <code>check</code> or <code>emit-llvm</code> for a named package without a <code>main</code> entry point. In an <code>extern &quot;C&quot;</code> block, declare functions without bodies. Use <code>export &quot;C&quot;</code> on a function definition to expose its name to a C linker. C parameters can be integers passed by value or borrowed for one call. The result can be one integer or absent. Match <code>int</code> with <code>int64_t</code>, <code>uint32</code> with <code>uint32_t</code> and an absent result with <code>void</code>. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.</p>
+<p>For an integer type <code>T</code>, a shared <code>&amp;T</code> corresponds to <code>const T *</code> in C and an exclusive <code>&amp;mut T</code> to <code>T *</code>, using the matching C integer type. Pass a local as <code>host_copy(n, &amp;mut copy)</code> or forward a compatible reference directly. The two arguments must refer to disjoint storage. C must provide initialized, aligned, non-null storage, respect the borrow mode and keep no pointer after the call. Gown checks Gown code. The C implementation must honor these obligations.</p>
 <figure class="example"><figcaption class="bar">Library · requires a C implementation<button type="button" hidden data-copy="ex21">Copy</button></figcaption><pre><code id="ex21">package bridge
 
 extern &quot;C&quot; {
 	func host_double(value int) int
+	func host_copy(src &amp;int, dst &amp;mut int)
+}
+
+export &quot;C&quot; func copy_value(src &amp;int, dst &amp;mut int) {
+	host_copy(src, dst)
 }
 
 export &quot;C&quot; func twice(n int) int {

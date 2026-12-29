@@ -261,13 +261,20 @@ Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destinat
 
 ## Libraries and C calls
 
-Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters must be integers passed by value. The result can be one integer or absent. Match `int` with `int64_t`, `uint32` with `uint32_t` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
+Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters can be integers passed by value or borrowed for one call. The result can be one integer or absent. Match `int` with `int64_t`, `uint32` with `uint32_t` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
+
+For an integer type `T`, a shared `&T` corresponds to `const T *` in C and an exclusive `&mut T` to `T *`, using the matching C integer type. Pass a local as `host_copy(n, &mut copy)` or forward a compatible reference directly. The two arguments must refer to disjoint storage. C must provide initialized, aligned, non-null storage, respect the borrow mode and keep no pointer after the call. Gown checks Gown code. The C implementation must honor these obligations.
 
 ```library
 package bridge
 
 extern "C" {
 	func host_double(value int) int
+	func host_copy(src &int, dst &mut int)
+}
+
+export "C" func copy_value(src &int, dst &mut int) {
+	host_copy(src, dst)
 }
 
 export "C" func twice(n int) int {

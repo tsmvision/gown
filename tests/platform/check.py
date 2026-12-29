@@ -46,7 +46,7 @@ def main():
             exe = work / f"bridge{level}"
             run(clang, level, "-Wno-override-module", HERE / "bridge.c", bridge, "-o", exe)
             run(exe)
-            print(f"host {level}: C -> Gown -> C, int64 and void passed", flush=True)
+            print(f"host {level}: C -> Gown -> C, int64, void and borrowed integer pointers passed", flush=True)
             exe = work / f"host{level}"
             run(clang, level, "-Wno-override-module", HERE / "host.c", HERE / "host.ll", "-o", exe)
             run(exe)
@@ -68,11 +68,11 @@ def main():
         run(*flags[:-1], core, "-c", "-o", "core.o")
         run(*flags[:-1], core, "-S", "-o", "core.s")
         code = (work / "core.s").read_text()
-        if (work / "core.o").read_bytes()[:20] != header or "add_one:" not in code:
+        if (work / "core.o").read_bytes()[:20] != header or not all(name in code for name in ("add_one:", "increment_word:")):
             raise SystemExit("invalid Gown ARM object or missing export")
         if re.search(r"^\s*(?:blx?|b\.w)\s+[A-Za-z_]", code, re.M):
-            raise SystemExit("unexpected external call in add_one")
-        print("Gown Cortex-M4: core object and add_one export passed. No board execution.")
+            raise SystemExit("unexpected external call in core exports")
+        print("Gown Cortex-M4: core object and both exports passed. No board execution.")
 
 
 if __name__ == "__main__":

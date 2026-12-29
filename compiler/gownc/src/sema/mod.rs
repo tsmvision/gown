@@ -240,13 +240,11 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
         if f.linkage != Linkage::Internal
             && (ret.len() > 1
                 || ret.iter().any(|t| !t.is_integer())
-                || args
-                    .iter()
-                    .any(|&(mode, ty)| mode != Mode::Value || !ty.is_integer()))
+                || args.iter().any(|&(_, ty)| !ty.is_integer()))
         {
             return Err(f.at.error(
                 "E301",
-                "C functions accept int or uint32 values and return one integer or nothing",
+                "C parameters must be int or uint32 values or borrows, with at most one integer result",
             ));
         }
         table

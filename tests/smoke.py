@@ -38,7 +38,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"writer-escape": (9,"E207"), "sql-moved": (7,"E204"), "sql-out": (6,"E201"),
+FAIL = {"abi-alias": (9,"E201"), "writer-escape": (9,"E207"), "sql-moved": (7,"E204"), "sql-out": (6,"E201"),
         "http-header": (5,"E201"), "next-scan": (9,"E201"), "deferred-move": (8,"E206"),
         "json-record": (8,"E201"), "record-moved": (6,"E204"), "record-borrow": (6,"E201"),
         "string-write": (5,"E202"), "json-output": (8,"E102"), "map-borrow": (6,"E201"),
@@ -107,7 +107,7 @@ def main():
                 assert Path(path).read_text().splitlines()[line-1] in r.stderr, r
                 reports.append(r.stderr)
             assert len(set(reports)) == 1, reports
-            if name in ("moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
+            if name in ("abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
                 assert "note: " in reports[0] and "help: " in reports[0], reports[0]
         out = root/"output with spaces"
         invoke(cli, "build","examples/hello.gown","-o",out)

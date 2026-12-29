@@ -18,6 +18,9 @@ Reset_Handler:
     ldr r2, .Lram
     str r0, [r2, #8]
     str r1, [r2, #12]
+    ldr r0, .Lram
+    adds r1, r0, #20
+    bl increment_word
     bkpt #0
     b .
 .size Reset_Handler, .-Reset_Handler

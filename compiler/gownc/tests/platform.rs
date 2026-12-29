@@ -34,7 +34,11 @@ fn reject(s: &str, opts: Options, code: &str) {
 #[test]
 fn c_boundaries_are_scalar_and_explicit() {
     for decl in [
-        r#"extern "C" { func test(p &mut int) }"#,
+        r#"extern "C" { func test(p &mut bool) }"#,
+        r#"extern "C" { func test(p &[]int) }"#,
+        r#"extern "C" { func test(p &[2]uint32) }"#,
+        r#"export "C" func test(p &string) {}"#,
+        r#"export "C" func test(p int) (int, int) { return p, p }"#,
         r#"export "C" func test() bool { return true }"#,
         r#"extern "C" { func free(n int) }"#,
         r#"export "Rust" func test() {}"#,
@@ -79,4 +83,64 @@ fn validate_profile_before_emitting_ir() {
         },
         "E302",
     );
+}
+
+#[test]
+fn borrowed_c_arguments_keep_their_access_modes() {
+    let app = |body: &str| {
+        format!(
+            r#"package lib
+extern "C" {{
+    func read(a, b &int)
+    func copy(a &int, b &mut int)
+    func store(p &mut int)
+}}
+func run() {{ n := 1; {body} }}"#
+        )
+    };
+    for body in [
+        "read(n, n)",
+        "store(&mut n); n++",
+        "p := &mut n; store(p); read(p, p)",
+    ] {
+        check_with(&app(body), library()).unwrap();
+    }
+    for (body, code) in [
+        ("copy(n, &mut n)", "E201"),
+        ("p := &n; store(&mut n); read(p, p)", "E201"),
+        ("p := &mut n; copy(p, p)", "E201"),
+        ("store(n)", "E203"),
+        ("p := &n; store(p)", "E203"),
+        ("var x uint32; store(&mut x)", "E102"),
+        ("a := []byte{1}; store(&mut a[0])", "E102"),
+        ("a := []int{1}; store(&mut a[1])", "E104"),
+    ] {
+        reject(&app(body), library(), code);
+    }
+    reject(
+        r#"package lib
+export "C" func bad(p &int) { *p = 1 }"#,
+        library(),
+        "E202",
+    );
+}
+
+#[test]
+fn both_integer_widths_use_borrowed_addresses() {
+    let ir = emit_llvm_with(
+        include_str!("../../../tests/platform/bridge.gown"),
+        library(),
+    )
+    .unwrap();
+    for fragment in [
+        "declare void @host_copy(ptr %a0, ptr %a1)",
+        "define i64 @gown_copy(ptr %a0, ptr %a1)",
+        "call void @host_copy(ptr %a0, ptr %a1)",
+        "load i64, ptr %a0, align 8",
+        "define i32 @gown_increment(ptr %a0, ptr %a1)",
+        "call void @host_increment(ptr %a0, ptr %a1)",
+        "load i32, ptr %a1, align 4",
+    ] {
+        assert!(ir.contains(fragment), "{fragment}");
+    }
 }

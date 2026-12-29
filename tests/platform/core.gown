@@ -6,3 +6,7 @@ export "C" func add_one(n int) int {
 	slots[1] = 1
 	return slots[0] + slots[1]
 }
+
+export "C" func increment_word(src &uint32, dst &mut uint32) {
+	*dst = *src + 1
+}

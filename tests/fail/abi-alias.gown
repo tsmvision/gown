@@ -1,0 +1,10 @@
+package main
+
+extern "C" {
+	func host_copy(src &int, dst &mut int)
+}
+
+func main() {
+	n := 41
+	host_copy(n, &mut n)
+}

@@ -52,7 +52,7 @@ def load_flash(elf):
             if index == 0:
                 raise SystemExit(f"unresolved external symbol {ident}")
             names.add(ident)
-    if names != {"Reset_Handler", "add_one"}:
+    if names != {"Reset_Handler", "add_one", "increment_word"}:
         raise SystemExit(f"unexpected public symbols: {names}")
     return bytes(flash), sp, reset
 
@@ -72,6 +72,7 @@ def emulate(image, arg):
     flash, memory = Bank(len(code)), Bank(8192)
     flash.write(0, len(code), code)
     memory.write(0, 8, struct.pack("<q", arg))
+    memory.write(16, 12, struct.pack("<III", 17, 23, 31))
     cpu.mem.memories = [MemoryController(flash, FLASH, FLASH + len(code)),
                         MemoryController(memory, RAM, RAM + 8192)]
     cpu.registers.set_sp(stack)
@@ -88,7 +89,12 @@ def emulate(image, arg):
     value = struct.unpack("<q", memory.read(8, 8))[0]
     if value != arg + 1 or cpu.registers.get_sp() != stack or flash.read(0, len(code)) != code:
         raise SystemExit(f"failed for input {arg}, result {value}")
-    return value
+    if memory.read(0, 8) != struct.pack("<q", arg):
+        raise SystemExit("shared integer input changed")
+    guard, word, end = struct.unpack("<III", memory.read(16, 12))
+    if (guard, word, end) != (17, (arg + 1) & 0xffffffff, 31):
+        raise SystemExit(f"wrong uint32 output or damaged guards: {guard}, {word}, {end}")
+    return value, word
 
 def run():
     zig = TOOLS / "ziglang/zig"
@@ -104,7 +110,8 @@ def run():
            "-Map=firmware.map", "startup.o", "core.o", "-o", "firmware.elf")
     image = load_flash((WORK/"firmware.elf").read_bytes())
     for arg in (41, -2, 4294967295):
-        print(f"Cortex-M4 image, Thumb emulation: {arg} -> {emulate(image, arg)}")
+        wide, word = emulate(image, arg)
+        print(f"Cortex-M4 image, Thumb emulation: {arg} -> {wide}, uint32 pointer result {word}")
     print("Linked without system libraries. ELF and map: target/cortex-m4/")
 
 

@@ -5,7 +5,7 @@
 | Path | Evidence | Coverage |
 |---|---|---|
 | Gown source to LLVM IR to Clang to host | [CLI tests](../tests/smoke.py) | Single-file execution, integer and text output, output protection on failure |
-| C to Gown to C | [Bridge](../tests/platform/bridge.c) and [Gown module](../tests/platform/bridge.gown) | Signed 64-bit arguments, integer and void results, imports and exports at O0 and O2 |
+| C to Gown to C | [Bridge](../tests/platform/bridge.c) and [Gown module](../tests/platform/bridge.gown) | Integer values and pointers, integer and void results, imports and exports at O0 and O2 |
 | Gown to freestanding Thumb image | [Core program](../tests/platform/core.gown) and [image test](../tests/platform/embedded.py) | ELF linking, dependency checks and Thumb execution in an instruction emulator |
 | C to handwritten LLVM IR to C callback | [Host experiment](../tests/platform/host.c) | Pointers, integers, struct updates and a callback on the host |
 | Handwritten LLVM IR to Cortex-M4 | [Thumb experiment](../tests/platform/thumb.ll) | ARM object and assembly generation, store and runtime helper inspection |
@@ -25,7 +25,18 @@ After [environment setup](../CONTRIBUTING.md), run `make platform` at the root. 
 
 ### Gown and C in both directions
 
-The [bridge](../tests/platform/bridge.gown) imports two C functions and exports two functions using `export "C"`. C calls `gown_roundtrip(19)`. Gown adds two, calls `host_double` and records the result through `host_record`. The [C harness](../tests/platform/bridge.c) checks 42, one callback, a negative operand and a value wider than 32 bits. Use `int64_t` for `int`, `uint32_t` for `uint32`, `void` for an absent result and the target's C calling convention. A mismatched C definition is outside the compiler's guarantees. References, structs, buffers and methods cannot cross this interface.
+The [bridge](../tests/platform/bridge.gown) imports C functions and exports functions using `export "C"`. C calls `gown_roundtrip(19)`. Gown adds two, calls `host_double` and records the result through `host_record`. The [C harness](../tests/platform/bridge.c) checks 42, one callback, a negative operand and a value wider than 32 bits. Use `int64_t` for `int`, `uint32_t` for `uint32`, `void` for an absent result and the target's C calling convention. A mismatched C definition is outside the compiler's guarantees. Structs, buffers, pointer results and methods cannot cross this interface.
+
+| Gown parameter | C declaration for `p` | Required access |
+|---|---|---|
+| `&int` | `const int64_t *p` | Read only, aligned to 8 bytes |
+| `&mut int` | `int64_t *p` | Exclusive, aligned to 8 bytes |
+| `&uint32` | `const uint32_t *p` | Read only, aligned to 4 bytes |
+| `&mut uint32` | `uint32_t *p` | Exclusive, aligned to 4 bytes |
+
+Each pointer covers one initialized integer for the duration of the call. It must be non-null. The caller owns the storage. Multiple readers may share an address. No other access may overlap an exclusive borrow, including through globals or reentrant code. Foreign code must never keep, free or resize borrowed storage. The compiler cannot validate foreign definitions or callers.
+
+The bridge passes a wide negative integer in both directions. It also checks unsigned wraparound at an address aligned to four but not eight bytes and verifies adjacent guard words. [Overlapping arguments](../tests/fail/abi-alias.gown) fail with `E201` before linking.
 
 ```sh
 make build
@@ -60,7 +71,7 @@ An earlier run with Apple Clang 21.0.0 emitted `adds` for `add_one`, `str` for `
 
 ### Running without an OS or heap
 
-`make platform` compiles [core.gown](../tests/platform/core.gown) for the 32-bit Cortex-M4 layout, checks its ELF header, export and assembly, and rejects unexpected calls. The [API runner](../tests/api.py) separately checks `HeapInCore` at the allocation site. The firmware uses Gown `int`. The same API runner compiles the original `NoAlloc` source with `uint32` and `[2]uint32` under `core`. A separate C harness calls an exported wrapper at O0 and O2, including `41 → 42` and `4294967295 → 0`. The Gown module has no external runtime declarations beyond LLVM intrinsics.
+`make platform` compiles [core.gown](../tests/platform/core.gown) for the 32-bit Cortex-M4 layout, checks its ELF header, exports and assembly, and rejects unexpected calls. The [API runner](../tests/api.py) separately checks `HeapInCore` at the allocation site. The firmware uses Gown `int`. The same API runner compiles the original `NoAlloc` source with `uint32` and `[2]uint32` under `core`. A separate C harness calls an exported wrapper at O0 and O2, including `41 → 42` and `4294967295 → 0`. The Gown module has no external runtime declarations beyond LLVM intrinsics.
 
 For a standalone link and instruction test, install the optional tools under `target/` after applying the [project-local environment](../CONTRIBUTING.md). The default build and verification suite use neither dependency.
 
@@ -70,7 +81,7 @@ python3 -m pip install --disable-pip-version-check --no-cache-dir --no-compile -
 make embedded
 ```
 
-The [runner](../tests/platform/embedded.py) invokes Clang and Zig's LLD with the [startup assembly](../tests/platform/startup.s) and [linker script](../tests/platform/cortex-m4.ld). It rejects unresolved or unexpected global symbols, verifies the initial stack pointer and Thumb entry, and loads the linked ELF into a Thumb instruction emulator. It supplies a signed input in RAM, steps through the reset handler and `add_one` and checks the result and stack at the completion breakpoint. Test pairs are `41 → 42`, `-2 → -1` and `4294967295 → 4294967296`.
+The [runner](../tests/platform/embedded.py) invokes Clang and Zig's LLD with the [startup assembly](../tests/platform/startup.s) and [linker script](../tests/platform/cortex-m4.ld). It rejects unresolved or unexpected global symbols, verifies the initial stack pointer and Thumb entry, and loads the linked ELF into a Thumb instruction emulator. It supplies a signed input in RAM, steps through the reset handler, `add_one` and `increment_word` and checks both results and the stack at the completion breakpoint. The second function reads a `uint32` through a shared pointer and writes through an exclusive pointer. The probe verifies the original input, both adjacent guard words and wraparound to zero. Test pairs are `41 → 42`, `-2 → -1` and `4294967295 → 4294967296`.
 
 Inspect `target/cortex-m4/firmware.elf` and `firmware.map` after the run. The synthetic memory map and instruction emulator cover this small program. Device peripherals, interrupts, timing and physical hardware remain unverified.
 

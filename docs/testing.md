@@ -12,10 +12,10 @@ Follow the [environment setup](../CONTRIBUTING.md) and run commands at the proje
 | `make api` | [Original API cases](../tests/api.py) | Fourteen native successes and eleven rejections at the expected anchors |
 | `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on seventeen native programs |
 | `make bench` | [Arithmetic benchmark](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
-| `make embedded` | [Freestanding link and emulation](platform-abi.md) | Linked image and three input/output pairs |
+| `make embedded` | [Freestanding link and emulation](platform-abi.md) | Linked image, three integer inputs, pointer writes and guard words |
 | `make contracts` | [Project checker](../scripts/check-project.py) | Eight TOML definitions, links, 25 design cases, six Go comparisons and manual consistency |
 | `make lint` | rustfmt and Clippy | Consistent formatting and no warnings in any workspace target |
-| `make platform` | [Platform experiments](platform-abi.md) | Host callbacks, struct checks and ARM object generation |
+| `make platform` | [Platform experiments](platform-abi.md) | Integer pointers in both directions, host callbacks, struct checks and ARM object generation |
 | `make demo` | [counter.gown](../examples/counter.gown) | `40` and `42` on separate lines |
 
 Leave Python assertions enabled for `make smoke` and `make api`. Avoid `python -O` and `PYTHONOPTIMIZE`. `make test` does not invoke Clang. Report IR text checks separately from native execution.

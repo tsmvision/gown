@@ -3,6 +3,8 @@ package bridge
 extern "C" {
 	func host_double(value int) int
 	func host_record(value int)
+	func host_copy(src &int, dst &mut int)
+	func host_increment(src &uint32, dst &mut uint32)
 }
 
 func sum(left, right int) int {
@@ -18,4 +20,22 @@ export "C" func gown_roundtrip(x int) int {
 	result := host_double(total)
 	host_record(result)
 	return result
+}
+
+export "C" func gown_copy(src &int, dst &mut int) int {
+	host_copy(src, dst)
+	*dst = *dst + 1
+	return *src
+}
+
+export "C" func gown_increment(src &uint32, dst &mut uint32) uint32 {
+	host_increment(src, dst)
+	return *dst
+}
+
+export "C" func gown_local(n uint32) uint32 {
+	var values [2]uint32
+	values[0] = n
+	host_increment(values[0], &mut values[1])
+	return values[1]
 }
