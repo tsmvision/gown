@@ -1,5 +1,5 @@
 //! Typed instructions. A Place identifies a whole local or one integer element.
-use crate::{Mode, Op, Span, Ty};
+use crate::{Element, Mode, Op, Span, Ty};
 
 pub(crate) type Slot = usize;
 pub(crate) type Temp = usize;
@@ -51,6 +51,12 @@ pub(crate) enum Action {
     Load(Temp, Place),
     Store(Place, Operand),
     Zero(Slot),
+    Move(Temp, Slot),
+    Length(Temp, Slot, bool),
+    Make(Temp, Element, Operand, Operand),
+    Append(Temp, Element, Operand, Operand),
+    Release(Slot),
+    Discard(Temp),
     Bind(Slot, Place),
     Bounds(Operand, usize),
     Compute(Temp, Op, Operand, Operand),

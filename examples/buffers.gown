@@ -1,0 +1,13 @@
+package main
+
+func extend(a []int) []int {
+	return append(a, 2)
+}
+
+func main() {
+	a := []int{40}
+	v := a[:]
+	println(len(v))
+	b := extend(a)
+	println(b[0] + b[1])
+}

@@ -49,14 +49,14 @@ To check a file or inspect the generated code without running it, use `./target/
 | Area | Available in the bootstrap compiler | Planned |
 |---|---|---|
 | Language | Functions, `int`, `bool`, [structs and methods](examples/fields.gown), [fixed arrays and loops](examples/arrays.gown), `if` and `println` | Packages, multiple results and generics |
-| Memory | Value copies, shared and exclusive borrows, field and element checks, last use across branches and loops | Moves of owned resources, borrowed results, automatic cleanup and `defer` |
+| Memory | Shared and exclusive borrows, last uses across branches and loops, [owned buffers and views](examples/buffers.gown), moves and automatic buffer cleanup | Borrowed results, general resource cleanup and `defer` |
 | Native code | LLVM IR, host executables and console output through the C runtime | User-defined C interfaces, heap-free targets and runtime profiles |
 
 Gown follows Go naming and calling conventions. It does not import Go packages or link the Go runtime. The [roadmap](docs/roadmap.md) tracks language features and performance goals.
 
 ## Verification
 
-`make verify` runs Rust tests, native CLI tests at two optimization levels, documentation and API contract checks, rustfmt and Clippy. It requires Python 3.11 or later and the Rust formatting and lint components. `make platform` separately tests Clang with handwritten IR for host C callbacks and Cortex-M4 object generation.
+`make verify` runs Rust tests, native CLI tests at two optimization levels, allocation and release counts, documentation and API contract checks, rustfmt and Clippy. It requires Python 3.11 or later and the Rust formatting and lint components. `make platform` separately tests Clang with handwritten IR for host C callbacks and Cortex-M4 object generation.
 
 ## Developer guide
 
@@ -64,8 +64,8 @@ Gown follows Go naming and calling conventions. It does not import Go packages o
 |---|---|
 | Write and debug Gown | [English manual](docs/gown-one-page.md) · [Language specification](docs/language.md) · [Diagnostics](docs/diagnostics.md) · [Examples](examples/) |
 | Work on the compiler | [Build and CLI guide](CONTRIBUTING.md) · [Architecture and MIR](docs/architecture.md) · [Memory model](docs/memory-model.md) |
-| Design packages and targets | [Go-style APIs](docs/go-api.ko.md) · [Runtime](docs/runtime.md) · [Platforms and ABI](docs/platform-abi.md) |
+| Design packages and targets | [Go-style APIs](docs/go-api.md) · [Runtime](docs/runtime.md) · [Platforms and ABI](docs/platform-abi.md) |
 | Evaluate changes | [Testing and benchmarks](docs/testing.md) · [25 API design cases](tests/contracts/go-api.json) |
 | Coordinate development | [Project context](CONTEXT.md) · [Eight agent roles](AGENTS.md) · [Development phases](docs/roadmap.md) |
 
-The language manual is in English. Most internal design notes are in Korean.
+The English manual separates implemented syntax from proposed language and package features.

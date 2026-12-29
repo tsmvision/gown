@@ -1,8 +1,8 @@
-# Gown 0.1.0 언어 명세
+# Gown 0.1.0 language specification
 
-이 문서는 부트스트랩 컴파일러의 **현재 동작**을 설명한다. [Go식 API 초안](go-api.ko.md)에는 패키지와 제네릭 등 이후 목표도 포함돼 있다. 여기서는 `gown` 코드 블록을 독립 파일로 실행할 수 있다.
+This document covers the current bootstrap compiler. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
-## 파일과 함수
+## Files and functions
 
 ```gown
 package main
@@ -17,28 +17,31 @@ func product(a, b int) int {
 }
 ```
 
-이 프로그램은 `42`와 `14`를 출력한다. 파일은 UTF-8이며 첫 선언은 `package main`이다. `func main()`이 정확히 하나 있어야 한다. 매개변수나 결과를 지정할 수 없고 다른 함수에서 직접 호출할 수도 없다.
+This prints `42` and `14`. Start a UTF-8 file with `package main` and declare exactly one `func main()`. The entry point takes no parameters, has no result and cannot be called directly.
 
-함수는 파일 안에서 선언 순서와 무관하게 참조할 수 있다. 결과가 있는 함수는 선언한 타입의 값 한 개를 모든 경로에서 반환해야 한다. 두 분기가 모두 반환하면 뒤의 `return`은 필요 없다. 결과가 없는 함수는 `return`을 생략할 수 있다. `return` 뒤 문장은 거부한다. 함수 결과를 사용하지 않는 호출문은 허용한다.
+Functions can refer to declarations anywhere in the file. A function with a result must return one value of the declared type on every path. Both arms of an `if` can return. A loop is conservatively treated as capable of falling through. A void function may omit the final `return`. Reject statements after an unconditional transfer within a block. A call statement can discard a result.
 
-## 어휘와 줄바꿈
+## Lexical rules
 
-- 이름은 `[A-Za-z_][A-Za-z0-9_]*` 형식이며 대소문자를 구분한다. `_` 단독 사용은 지원하지 않는다. 주석은 `//`부터 줄 끝까지다.
-- 공백과 탭을 구분자로 쓰며 LF와 CRLF를 처리한다. 줄의 마지막 토큰이 식별자(키워드 포함), 정수, 문자열, `)`, `]`, `}`, `++`, `--` 중 하나면 `;`를 삽입한다. 파일 끝에서 줄바꿈을 생략해도 마지막 줄에 이 규칙을 적용한다.
-- 함수 선언의 여는 중괄호는 `)` 또는 결과 타입과 같은 줄에 둔다. 닫는 중괄호 앞 마지막 문장의 `;`는 생략할 수 있다. 같은 줄에서 여러 문장을 구분하려면 `;`를 쓴다. 빈 문장과 마지막 인자 뒤의 쉼표는 지원하지 않는다.
-- 현재 [파서](../compiler/gownc/src/frontend/mod.rs)가 이름으로 받지 않는 단어는 아래와 같다. 예약된 문법 중 상당수는 구현 예정이다.
+- Names match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. A lone `_` is reserved. `//` starts a line comment.
+- Spaces and tabs separate tokens. Both LF and CRLF work. Insert a semicolon after a line ending in a word, including a keyword, an integer, a text literal, `)`, `]`, `}`, `++` or `--`. Apply this rule to a final line without a newline too.
+- Keep the opening brace on the same line as the signature or condition. A semicolon is optional before the closing brace. Separate statements on one line with `;`. Empty statements and trailing argument commas are invalid. Composite literals allow a trailing comma.
+- The [parser](../compiler/gownc/src/frontend/mod.rs) reserves these names, including some for future syntax.
 
 ```text
-_ break case chan const continue default defer else fallthrough for func
-go goto if import int interface map mut package range return select struct
-switch type unsafe var bool true false
+_       break     case       chan       const      continue
+default defer     else       fallthrough for        func
+go      goto      if         import     int        interface
+map     mut       package    range      return     select
+struct  switch    type       unsafe     var
+bool    true      false      byte
 ```
 
-`println`과 `len`은 내장 함수 이름이다. 함수, 매개변수, 지역 변수 이름으로 등록할 수 없다. 파일 안의 함수 이름은 서로 달라야 한다. 블록과 반복문의 초기 선언은 각각 지역 범위를 만들며 매개변수와 지역 변수는 기존 이름이나 파일의 함수 이름을 가릴 수 없다.
+The built-ins `println`, `len`, `cap`, `append` and `make` cannot be redeclared as ordinary functions, types, parameters or locals. Function names are unique. Locals and parameters cannot hide a visible name. A block and a loop initializer each introduce a scope. The initializer runs before its new name is visible.
 
-## 구문 요약
+## Grammar
 
-아래 EBNF는 세미콜론 삽입 후의 기본 형태다. 대괄호는 선택, 중괄호는 반복, 따옴표는 토큰을 나타낸다. 괄호로 감싼 식은 안쪽 식의 종류를 유지한다. 타입과 대여 권한은 구문을 읽은 다음 판정한다.
+After semicolon insertion, quoted strings denote tokens, brackets mark optional parts and braces indicate repetition. Parentheses preserve an expression's inner kind. Type, permission and contextual checks further restrict these forms.
 
 ```ebnf
 File       = "package" "main" ";" { ( Record | Function ) ";" } .
@@ -49,7 +52,8 @@ Function   = "func" [ "(" Name Mode Type ")" ] Name
              "(" [ Group { "," Group } ] ")" [ Type ] Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = "int" | "bool" | Name | Array .
+Type       = "int" | "bool" | Name | Array | Buffer .
+Buffer     = "[" "]" ( "int" | "byte" ) .
 Array      = "[" Decimal "]" "int" .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr ]
@@ -64,36 +68,37 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "(" Expr ")" | Path
            | Name [ "." Name ] "(" [ Expr { "," Expr } ] ")"
            | Name "{" [ Item { "," Item } [ "," ] ] "}"
-           | Array "{" [ Expr { "," Expr } [ "," ] ] "}" .
+           | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
+           | "make" "(" Buffer "," Expr [ "," Expr ] ")"
+           | Name "[" ":" "]" .
 Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
 ```
 
-## 값과 연산
+## Values and operators
 
-| 표기 | 의미 | 제한 |
+| Form | Effect | Restriction |
 |---|---|---|
-| `x := 41` | 지역 정수를 선언하고 초기화한다. | 선언마다 새 이름 하나가 필요하다. |
-| `y := x` | 현재 정수 값을 복사한다. | 참조 자체의 복사 대입은 지원하지 않는다. |
-| `x = y + 1` | 이미 선언한 정수에 쓴다. | 대여 중이면 권한을 검사한다. |
-| `x++`, `x--` | 1을 더하거나 뺀다. | 문장으로만 사용한다. |
-| `r := &x`, `p := &mut x` | 지역 정수나 값 매개변수를 빌린다. | 참조를 다시 주소 연산의 대상으로 쓸 수 없다. |
-| `*r`, `*p = 3` | 참조가 가리키는 정수를 읽거나 쓴다. | 쓰기는 `&mut int`만 가능하다. |
-| `println(42)`, `println("안녕")` | 값 하나와 줄바꿈을 출력한다. | 문자열은 이 위치에서만 허용한다. |
+| `x := 41` | Declare and initialize a local | Introduce one fresh name. |
+| `var x T`, `var x T = e` | Zero-initialize or check an explicit initializer | Use a value type. |
+| `y := x` | Copy an integer or transfer ownership of a buffer | A reference cannot be copied into a new binding. |
+| `x = y + 1` | Update an existing location | Match the type and check live borrows. |
+| `x++`, `x--` | Increment or decrement an integer | Use as a statement. |
+| `r := &x`, `p := &mut x` | Borrow owned storage, a field or an eligible element | Local bindings require an owned source. |
+| `*r`, `*p = 3` | Read or write through a reference | Writing requires exclusive permission. |
+| `println(42)`, `println("hello")` | Print one argument and a newline | Text literals are permitted only here. |
 
-`int`는 현재 부호 있는 64비트다. 숫자 토큰은 십진수 `0`부터 `9223372036854775807`까지다. 음수는 단항 `-`로 계산한다. 따라서 최솟값을 쓰려면 `-9223372036854775807 - 1`로 표현한다. 현재 LLVM 코드는 덧셈·뺄셈·곱셈의 하위 64비트를 보존하며 오버플로를 따로 진단하지 않는다.
+An `int` is a signed 64-bit integer. Decimal literals range from `0` to `9223372036854775807`. A unary minus forms a negative number. Express the minimum as `-9223372036854775807 - 1`. Addition, subtraction and multiplication keep the low 64 bits without an overflow diagnostic.
 
-단항 `-`, 곱셈, 덧셈과 뺄셈 순으로 결합력이 높다. 같은 우선순위의 이항 연산자는 왼쪽부터 묶는다. `-` 두 개를 연속으로 적으면 `--` 토큰이 된다. 비교 연산의 우선순위는 산술 연산보다 낮다. `bool`은 `true`, `false`, `!`와 동등성 비교를 지원한다. 나눗셈과 단락 논리 연산은 지원하지 않는다. 파서는 식 재귀 깊이가 60을 넘으면 `E002`를 낸다.
+Unary `-` and `!` bind most tightly, followed by multiplication, addition and subtraction, then comparisons. Binary operators at the same precedence associate to the left. Two adjacent minus signs form `--`. Integers support all six comparisons. A `bool` is `true` or `false` and supports negation and equality comparisons. Division and short-circuit logic are future work. The parser limits recursive expression depth to 60, each operator chain to 128 and nested blocks to depth 40.
 
-문자열은 한 줄의 큰따옴표 리터럴이다. `\n`, `\t`, `\r`, `\"`, `\\`를 해석한다. NUL은 허용하지 않는다. `%`는 글자 그대로 출력한다. 문자열 변수, 문자열 반환과 일반 형식 지정은 구현 전이다.
+Double-quoted text occupies one line and supports `\n`, `\t`, `\r`, `\"` and `\\`. Reject NUL. Print `%` literally. Text variables, text results and general formatting are unavailable.
 
-## 함수 인자
+## Function arguments
 
-작은 정수를 읽거나 계산할 때는 `func next(n int) int`처럼 값 전달을 기본으로 쓴다. `next(41)`와 `next(n + 1)`도 호출할 수 있다. 원본 자체를 빌릴 때만 `&int` 또는 `&mut int`를 쓴다. 이는 API 작성 관례이며 컴파일러가 선언한 전달 방식을 바꾸지 않는다.
+Pass small integers by value as in `func next(n int) int`. This allows `next(41)` and `next(n + 1)`. Use `&int` or `&mut int` to borrow original storage. The signature determines the calling mode.
 
-[대여 예제](../examples/borrowing.gown)에서 `r := &a`는 Go의 주소 연산과 표기가 같지만 Gown에서는 읽기 전용이다. `*r = 20`은 `E202`다. 원본을 변경하려면 `p := &mut a`로 배타적으로 빌려 `*p = 20`을 실행한다.
-
-아래 예제는 값 인자와 변경 대여를 한 호출에 사용하고, 변경 참조를 읽기 전용으로 다시 빌려주는 경우다.
+In the [borrowing example](../examples/borrowing.gown), `r := &a` uses Go's address spelling and grants read access in Gown. Writing `*r = 20` gives `E202`. Use `p := &mut a` and `*p = 20` for exclusive access.
 
 ```gown
 package main
@@ -114,24 +119,34 @@ func main() {
 }
 ```
 
-결과는 `42`다. 호출 인자의 정수 값 계산을 끝낸 뒤 호출 기간의 대여가 시작된다. `add(&mut n, n)`의 두 번째 인자는 먼저 읽어 둔 값이다. 두 번째 매개변수가 `&int`라면 같은 호출에서 읽기와 쓰기 대여가 겹친다.
+The result is `42`. Argument values are evaluated before call-only borrows start. The second argument of `add(&mut n, n)` captures the old value. If the second parameter took `&int`, the two borrows would overlap.
 
-| 매개변수 | 허용 예 | 허용하지 않는 예 |
+| Parameter | Accepts | Rejects |
 |---|---|---|
-| `int` | `n`, `*r`, `1 + n`, 정수 반환 호출 | 참조 이름 `r` 자체 |
-| `&int` | 정수 이름 `n`의 자동 대여, `&n`, 기존 공유·배타 참조 이름 | 리터럴, 계산식, 명시적 `&mut n` |
-| `&mut int` | `&mut n`, 기존 배타 참조 이름 `p` | 정수 이름 `n`, 공유 참조, `&n` |
+| `int` | `n`, `*r`, `1 + n`, an integer-returning call | Bare reference `r` |
+| `&int` | Automatic borrow of `n`, explicit `&n`, a shared or exclusive reference | Literals, calculations, explicit `&mut n` |
+| `&mut int` | `&mut n` or an existing exclusive reference `p` | Plain `n`, a shared reference or `&n` |
 
-기존 참조 이름을 넘기면 호출 동안 그 권한 범위 안에서 다시 빌린다. 참조를 결과로 반환하거나 새 지역 변수에 복사하거나 재지정할 수 없다. 여러 대여가 겹치면 [마지막 사용과 충돌 규칙](memory-model.md)을 적용한다.
+Passing a reference reborrows it within its permissions for the call. Reference results, reassignment and copying to another local are unsupported. See [last uses and conflicts](memory-model.md).
 
-## 값 타입과 제어 흐름
+## Aggregates and control flow
 
-`var x T`는 0, `false` 또는 모든 원소가 0인 값으로 초기화한다. `var x T = e`에서는 타입이 일치해야 한다. 이름이 다른 구조체와 길이가 다른 배열은 서로 다른 타입이다. 모두 값으로 복사할 수 있다.
+- Zero values are 0, `false`, zero-filled structs and arrays, and empty buffers. Distinct named structs and arrays of different lengths have distinct types. Fixed aggregates copy by value.
+- The [struct example](../examples/fields.gown) uses integer fields in declaration order. Keyed literals zero omitted fields. Keep keyed literals outside `if` and `for` headers. A method receiver is copied or borrowed with the declared permission.
+- The [array example](../examples/arrays.gown) uses `[N]int` and `len(a)`. Fixed lengths range from 0 through 65536. An out-of-range literal index gives `E104`. Check computed indices before calculating their addresses and trap on failure.
+- Conditions require `bool`. Place `else` on the line of the preceding closing brace. A missing loop condition means repeat indefinitely. `continue` runs the update before testing again. `break` ends the nearest loop. Updates cannot introduce names.
 
-- [구조체 예제](../examples/fields.gown)의 필드는 선언 순서대로 배치한 `int`다. 리터럴은 필드 이름을 쓰며 생략한 필드는 0이다. `if`와 `for` 헤더에서는 구조체 리터럴을 쓸 수 없다. 메서드는 수신자 선언에 따라 복사, 공유, 배타 접근을 자동으로 선택한다.
-- [배열 예제](../examples/arrays.gown)는 `[N]int`와 `len(a)`를 사용한다. 길이는 0부터 65536까지다. 범위를 벗어난 숫자 인덱스는 `E104`이며 계산한 인덱스는 주소 계산 전에 검사하고 실패하면 실행을 중단한다.
-- `if`와 `for` 조건은 `bool`이다. `else`는 앞 블록의 닫는 중괄호와 같은 줄에 둔다. `for`에 조건이 없으면 무한 반복이다. `continue`는 갱신문을 거쳐 다음 조건을 검사하며 `break`는 가장 가까운 반복을 끝낸다. 갱신문에서는 변수를 선언할 수 없다.
+## Owned storage
 
-## 지원 범위 확인
+Use `[]int` for signed integers and `[]byte` for bytes. A buffer owns its allocation. `var a []int` and `[]int{}` start empty. `make([]int, n)` gives you `n` zeroes. `make([]int, n, c)` reserves capacity `c`. Use `len(a)` for the initialized length and `cap(a)` for capacity. Length and capacity must satisfy `0 <= n <= c`. Allocation failure, size overflow and invalid dynamic bounds trap.
 
-`const`, `import`, 복수 대입, `defer`, 제네릭, 비복사 값 이동과 자동 해제는 [개발 계획](roadmap.md)에 있다. 미지원 입력에는 전용 오류 대신 일반 어휘·구문 오류가 나올 수 있다. [진단 목록](diagnostics.md)과 [실행 테스트](../tests/smoke.py)를 함께 확인한다.
+See the [buffer example](../examples/buffers.gown). In `v := a[:]` the view borrows the entire owner. `a = append(a, x)` evaluates the element before transferring the named buffer to the operation. It returns a buffer with one extra element.
+
+- Assignment, value arguments and returns transfer buffer ownership. Read or update a moved variable only after fully initializing it again on every incoming path. Moving from a borrowed buffer is invalid.
+- Pass `a` to an `&[]int` parameter for reading or `&mut a` to an `&mut []int` parameter for element updates. Only the owner can replace the buffer. A live view or element borrow blocks movement, growth and replacement, even with spare capacity.
+- Use `a[i]` to read or write. Byte reads produce an integer. Byte stores and appends require a value from 0 through 255 or they trap. A byte cannot be borrowed as an `&int`. Full views bind a new local. Subranges and borrowed results remain proposed.
+- Normal scope exits release remaining storage in reverse declaration order. Transfers clear the old owner. Reassignment releases the previous allocation, and discarding an owned function result releases it immediately. Traps end the program without unwinding.
+
+## Further work
+
+The [roadmap](roadmap.md) tracks `const`, packages, multiple assignment, `defer`, generics and resource cleanup beyond buffers. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).

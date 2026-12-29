@@ -28,6 +28,7 @@ def check_docs():
         require(str(path.relative_to(ROOT)) in guide, f"AGENTS.md: missing {path.name}")
 
     docs = sorted(ROOT.glob("*.md")) + sorted((ROOT / "docs").glob("*.md"))
+    docs.extend(sorted((ROOT / "docs/history/outputs").glob("*.md")))
     for doc in docs:
         content = doc.read_text(encoding="utf-8")
         # Go generic signatures can also contain the Markdown delimiter "](".
@@ -37,6 +38,11 @@ def check_docs():
                 continue
             dest = (doc.parent / link.split("#", 1)[0]).resolve()
             require(dest.is_relative_to(ROOT) and dest.exists(), f"{doc}: invalid link {link}")
+    grammar = re.compile(r"`{3}ebnf\n(.*?)`{3}", re.S)
+    spec, manual = [(ROOT / "docs" / name).read_text(encoding="utf-8")
+                    for name in ("language.md", "gown-one-page.md")]
+    require(grammar.findall(spec) == grammar.findall(manual) and grammar.search(spec),
+            "Grammar differs between the manual and language specification")
     print(f"project: {len(ROLES)} agent definitions, local links in {len(docs)} documents")
 
 
@@ -66,7 +72,7 @@ def check_cases():
         seen.add(name)
         require(case["stage"] in data["stages"], f"{name}: unknown stage")
         require(case["profile"] in data["profiles"], f"{name}: unknown profile")
-        require(case["source"].strip() and case["contract_ko"].strip(), f"{name}: empty case")
+        require(case["source"].strip() and case["contract"].strip(), f"{name}: empty case")
         expect = case["expect"]
         counts[expect] += 1
         if expect == "reject":

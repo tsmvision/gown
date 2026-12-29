@@ -1,29 +1,32 @@
-# 테스트와 성능 측정
+# Testing and performance measurement
 
-## 무엇을 실행할까
+## Choosing a check
 
-[환경 설정](../CONTRIBUTING.md) 후 프로젝트 루트에서 실행한다. `make verify`는 `test`, `smoke`, `contracts`, `lint`를 포함한다. `make platform`은 크로스 타깃이 필요해 별도로 실행한다.
+Follow the [environment setup](../CONTRIBUTING.md) and run commands at the project root. `make verify` includes `test`, `smoke`, `memory`, `contracts` and `lint`. Run `make platform` separately because it requires a cross target.
 
-| 명령 | 검사 대상 | 관찰할 결과 |
+| Command | Subject | Expected evidence |
 |---|---|---|
-| `make test` | [Rust 통합 테스트](../compiler/gownc/tests/language.rs) | 정상 호출과 대여, 잘못된 이름·구문·반환, 오류 위치, IR 속성 |
-| `make smoke` | [실제 CLI](../tests/smoke.py)와 호스트 Clang | [대여 예제](../examples/borrowing.gown)를 포함해 모든 실행 예제의 `-O0`·`-O2` 출력, 거부 사례와 산출물 보호 |
-| `make contracts` | [프로젝트 검사기](../scripts/check-project.py) | TOML 8개, 문서 링크, API 기대값 25개, Go 비교본 6개의 호출 순서 |
-| `make lint` | rustfmt와 Clippy | 워크스페이스 형식 일치, 모든 Rust 타깃의 경고 없음 |
-| `make platform` | [수기 LLVM 실험](platform-abi.md) | 호스트 콜백·구조체 검증과 ARM 오브젝트 생성 |
-| `make demo` | [counter.gown](../examples/counter.gown) | `40`과 `42`를 한 줄씩 출력 |
+| `make test` | [Rust integration tests](../compiler/gownc/tests/) | Calls, control flow, moves, borrow conflicts, names, syntax, returns, source locations and IR properties |
+| `make smoke` | [CLI tests](../tests/smoke.py) with host Clang | Matching `-O0` and `-O2` outputs, rejection diagnostics and output protection |
+| `make memory` | [Allocator probes](../tests/memory.py) | Matching allocation and release counts on each tested path |
+| `make contracts` | [Project checker](../scripts/check-project.py) | Eight TOML definitions, links, 25 design cases, six Go comparisons and manual consistency |
+| `make lint` | rustfmt and Clippy | Consistent formatting and no warnings in any workspace target |
+| `make platform` | [Platform experiments](platform-abi.md) | Host callbacks, struct checks and ARM object generation |
+| `make demo` | [counter.gown](../examples/counter.gown) | `40` and `42` on separate lines |
 
-`make smoke`는 Python의 `assert`를 사용하므로 `python -O` 또는 `PYTHONOPTIMIZE`를 사용하지 않는다. `make test`로는 Clang을 실행하지 않는다. IR 텍스트를 검사하는 테스트도 실제 네이티브 실행과 구분한다.
+Leave Python assertions enabled for `make smoke`. Avoid `python -O` and `PYTHONOPTIMIZE`. `make test` does not invoke Clang. Report IR text checks separately from native execution.
 
-영문 매뉴얼의 구현 문법과 설계 예제는 Markdown을 수정한 뒤 `python3 scripts/render-manual.py`로 HTML에 반영한다. `make contracts`는 두 목차와 코드 복사 대상도 확인한다. `make smoke`는 README와 명세, 매뉴얼의 `gown` 예제를 IR로 변환한다.\n\n## 회귀 테스트 추가
+Edit the [manual in Markdown](gown-one-page.md), then run `python3 scripts/render-manual.py` to update the [HTML page](gown-one-page.html). `make contracts` checks both navigation menus and the copy targets. `make smoke` lowers complete `gown` examples in the README, specification and manual to IR.
 
-1. **최소 입력을 만든다.** [언어 테스트](../compiler/gownc/tests/language.rs)의 `program`으로 함수 본문만 감싸거나 여러 함수가 필요하면 전체 파일을 쓴다. 허용과 거부 사례는 한 가지 규칙만 다르게 만든다.
-2. **언어 진단을 고정한다.** `check`와 `emit_llvm` 모두 같은 오류 코드를 내는지 확인한다. 위치가 중요하면 `span.line`과 `span.column`을 함께 검사한다. 오류 문장 전체의 표현보다 원인·원본·마지막 사용이 맞는지 확인한다.
-3. **CLI 사례를 등록한다.** 허용 입력은 [tests/pass](../tests/pass/) 또는 [examples](../examples/)에 두고 `PASS`에 줄바꿈을 포함한 출력을 추가한다. 거부 입력은 [tests/fail](../tests/fail/)에 두고 `FAIL`에 파일명에서 확장자를 뺀 이름과 `(행, 코드)`를 추가한다. 파일만 추가하면 자동으로 실행되지 않는다.
-4. **실행 결과를 비교한다.** 허용 입력은 `emit-llvm` 뒤 Clang `-O0` 실행과 `gown run`의 `-O2` 실행을 각각 기대값에 대조한다. 거부 입력에서는 빈 표준 출력, 종료 코드 1과 표준 오류의 위치·코드를 확인한다.
-5. **파일 보호를 확인한다.** 새 출력 경로에는 실행 가능한 파일을 만들고, 기존 경로와 컴파일 실패 경로에는 잘못된 결과를 남기지 않아야 한다.
+## Adding a regression test
 
-단일 실패를 다시 확인하는 예다. 마지막 명령은 의도적으로 `E201`로 종료한다.
+1. **Minimize the input.** Use `program` in the [language tests](../compiler/gownc/tests/language.rs) to wrap a function body. Use a full source file for multiple functions. Vary one rule between the accepted and rejected versions.
+2. **Record the diagnostic.** Check that `check` and `emit_llvm` return the same code. Assert `span.line` and `span.column` when location matters. Check the cause, owner and last use without relying on unrelated wording.
+3. **Register CLI fixtures.** Place valid cases in [tests/pass](../tests/pass/) or [examples](../examples/). Add exact output including newlines to `PASS`. Place invalid cases in [tests/fail](../tests/fail/) and add the file stem and `(line, code)` to `FAIL`. Dropping a file into a directory alone does not run it.
+4. **Compare execution.** Test `emit-llvm` compiled with Clang at `-O0` and `gown run` at `-O2` against the expected output independently. On rejection, require empty standard output, exit code 1 and the location and code on standard error.
+5. **Protect files.** Confirm a new output path receives a working executable. Preserve existing files and leave no output on compilation failure.
+
+The final command below deliberately produces `E201`.
 
 ```sh
 cargo test -p gownc --offline --locked --test language conflict_spans
@@ -32,32 +35,32 @@ make build
 ./target/debug/gown check tests/fail/alias.gown
 ```
 
-## 설계용 데이터와 구현 테스트
+## Design cases and implementation tests
 
-[go-api.json](../tests/contracts/go-api.json)은 허용 14개와 거부 11개의 **기대값**을 정의한다. `make contracts`는 ID 중복, 단계와 프로필, 원문과 계약, 거부하는 행의 `anchor`를 검사한다. Go 비교본이 있는 6개는 선언과 호출의 변경 목록을 역으로 적용해 [보관한 Go 코드](history/work/reference/audit/)와 텍스트를 비교한다. 정규식으로 추출한 `.이름(` 형태의 호출 22곳은 순서까지 비교한다. 이 과정은 Go나 Gown 프로그램을 실행하지 않는다.
+[go-api.json](../tests/contracts/go-api.json) defines 14 expected accepts and 11 expected rejections. `make contracts` validates unique IDs, stages, profiles, source, contracts and the diagnostic `anchor` on the expected line. For six Go comparisons, it reverses the listed declaration and call changes, compares the result with the [archived Go files](history/work/reference/audit/) and checks the order of all 22 `.Name(` occurrences. This comparison is textual. It executes neither Go nor Gown.
 
-향후 실제 테스트로 옮길 때는 다음 기준을 적용한다.
-
-| 결과 | 판정 |
+| Result | Criterion for a future executable test |
 |---|---|
-| `accept` | 지정 프로필로 컴파일하고 `contract_ko`의 반환값, 자원 정리 또는 링크 조건까지 확인한다. |
-| `reject` | 의도한 진단 범주와 `primary_line`, `anchor`가 맞는지 확인한다. |
-| 미지원 | 필요한 문법, 모듈, 라이브러리 또는 타깃이 없다. 파서의 조기 실패를 대여 검사 성공으로 세지 않는다. |
-| 새 계약 추가 | 사례·[분류표](roadmap.md)·기대 집계와 검사기를 동시에 갱신한다. 보관된 비교 원본은 유지한다. |
+| `accept` | Compile under the specified profile and verify the result, cleanup or linking requirements in `contract`. |
+| `reject` | Check the intended diagnostic category, `primary_line` and `anchor`. |
+| Unsupported | Missing syntax, modules, libraries or targets. An earlier parser error cannot establish a borrow rejection. |
+| New contract | Update the case, [classification](roadmap.md), expected counts and checker together. Preserve reference sources. |
 
-## 메모리와 퍼징 계획
+## Memory checks and fuzzing
 
-- 렉서와 파서에는 줄 끝, 이스케이프, 비ASCII 입력, 긴 식과 중첩 괄호를 변형해 넣는다. 정상 결과나 위치가 있는 진단을 기대한다. 프로세스 중단과 무한 대기를 별도 실패로 기록하고 입력을 축소한다.
-- 대여 검사에는 같은 원본·서로 다른 원본, 마지막 사용 전후, 동일 호출 및 연속 호출을 교차한다. 제어 흐름 구현 후에는 분기 합류와 반복을 넣는다.
-- 소유 자원 구현 후에는 실패를 주입할 수 있는 할당기와 파일 대역을 이용한다. 할당·해제와 열기·닫기 횟수를 경로별로 측정한다. 지원되는 호스트에서는 메모리 오류 검출 도구 결과를 별도로 보관한다.
+The [test allocator](../tests/memory.c) counts acquisitions, releases and resizes using the same generated IR at both optimization levels. The [cleanup fixture](../tests/pass/cleanup.gown) expects eight acquisitions and eight releases across normal and early returns, transfers, replacement, discarded results and loop exits. The [growth fixture](../examples/buffers.gown) expects one acquisition, one resize and one release. Inject a failed first allocation and verify zero acquisitions and releases. A test trap hook exits with code 77 to make that failure observable.
 
-## 성능 비교 계획
+- Mutate line endings, escapes, non-ASCII input, long expressions and nested parentheses. Expect valid output or a located diagnostic. Record aborts and timeouts separately and minimize failures.
+- Cross identical and distinct owners with uses before and after mutation, simultaneous and successive calls, branch joins and loops.
+- Extend failure injection to file doubles. Count opens and closes by path. Retain independent results from memory error detectors on supported hosts.
 
-현재 컴파일러의 예제는 기능 검증용이다. 정수 상수 식이나 `println` 실행 시간은 언어 간 성능 비교에 쓰지 않는다.
+## Benchmark plan
 
-1. 배열 합산, 행렬 연산, 정렬, 문자열 처리, 할당·해제, 구조체 전달을 해당 기능이 준비된 순서로 추가한다. C, C++, Rust와 같은 알고리즘, 정수 폭, 입력 크기, 초기 데이터, 오류 조건을 사용한다. Go는 별도 참고군으로 둔다.
-2. 실행 결과나 체크섬을 먼저 대조한다. 입력 준비, 결과 출력과 빌드 시간은 연산 측정에서 분리한다. 상수 접힘으로 작업이 사라지지 않았는지 생성 코드를 점검한다.
-3. 같은 호스트에서 최적화 수준, CPU 옵션, 링크 방식, 컴파일러 버전, OS와 반복 횟수를 기록한다. 예열 뒤 실행 순서를 섞고 여러 번 측정한다. 중앙값과 분산 정도, 최대 메모리와 할당 횟수를 따로 남긴다.
-4. 기준 언어별 상대 차이를 `100 × (Gown 중앙값 / 기준 중앙값 − 1)`로 보고한다. 양수면 Gown의 실행 시간이 더 길다. 초기 10% 목표의 판정은 각 기준과 워크로드에서 절댓값을 따로 표시한다. 더 빠른 경우에도 부호와 원자료를 보존한다.
+The small examples check correctness. Avoid timing constant expressions or console output as a language comparison.
 
-권장 결과 열은 `작업 / 크기 / 언어 / 툴체인·옵션 / 환경 / 횟수 / 중앙값 / 사분위 범위 / 할당 수 / 체크섬 / 기준별 차이`다. 현재 비교 측정 결과는 없다.
+1. Add array sums, matrix operations, sorting, text processing, allocation and release, and struct passing as features become available. Match algorithms, widths, sizes, initial data and errors with C, C++ and Rust. Keep Go as a separate reference.
+2. Compare results or checksums first. Exclude setup, output and compilation from the timed work. Check generated code for constant folding that removes the workload.
+3. Record the host, OS, compiler versions, optimization levels, CPU options, linking and repetition count. Warm up, vary run order and repeat. Record medians, dispersion, peak memory and allocations separately.
+4. Report `100 × (Gown median / baseline median − 1)` for each baseline. A positive value means Gown took longer. Judge the proposed 10% goal by absolute differences per workload and baseline. Preserve signed values and raw data even for faster runs.
+
+Suggested columns are workload, size, language, toolchain, options, environment, runs, median, interquartile range, allocations, checksum and relative change. No cross-language benchmark results are established yet.

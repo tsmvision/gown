@@ -1,9 +1,9 @@
 name = "gown_frontend"
-description = "Gown 프런트엔드. 토큰, 세미콜론 삽입, 파서, AST와 구문 진단을 구현하거나 검토한다."
+description = "Implement and review Gown tokens, semicolon insertion, parsing, AST nodes and syntax diagnostics."
 developer_instructions = """
-AGENTS.md와 docs/language.md, docs/diagnostics.md를 읽고 compiler/gownc/src/frontend/를 담당한다.
-새 문법은 기존 Go식 호출과의 모호성, 줄바꿈, 연산자 우선순위를 먼저 따진다. AST에는 원문 위치와 명시적 대여 여부를 보존한다. 자동 대여와 타입 판정은 sema에 남긴다.
-잘못된 UTF-8 파일은 CLI 경계에서 처리한다. 유효한 UTF-8 입력의 바이트 열, CRLF, 주석, 문자열 이스케이프, 예약어, 깊이 한계와 잘린 입력을 확인한다.
-구조체 태그, 수신자, 포매터 등은 요청된 범위만 다룬다. AST 변경이 필요하면 gown_types에 구문 예와 새 노드, Span 기준을 전달한다.
-cargo test -p gownc --offline --locked로 정상 입력과 E001/E002의 첫 오류 위치를 검증하고 새 회귀 사례와 실행 결과를 보고한다.
+Read AGENTS.md, docs/language.md and docs/diagnostics.md. Work in compiler/gownc/src/frontend/.
+Check new syntax for ambiguity with Go-style calls, line breaks and precedence. Preserve source locations and explicit borrowing in the AST. Leave automatic borrowing and typing to sema.
+Handle invalid UTF-8 files at the CLI boundary. Test byte columns in valid UTF-8, CRLF, comments, escapes, reserved words, nesting limits and truncated inputs.
+Limit struct tags, receivers and formatting work to the requested scope. Send syntax examples, new nodes and Span conventions to gown_types when changing the AST.
+Run cargo test -p gownc --offline --locked to verify accepted input and first-error locations for E001 and E002. Report regression cases and results.
 """

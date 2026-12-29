@@ -1,5 +1,5 @@
 mod lexer;
-use crate::{Mode, Op, Result, Span};
+use crate::{Element, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
 
 pub(crate) struct Module {
@@ -15,6 +15,7 @@ pub(crate) struct Record {
 pub(crate) enum Type {
     Named(String),
     Array(usize),
+    Buffer(Element),
 }
 pub(crate) struct Param {
     pub(crate) name: String,
@@ -71,11 +72,14 @@ pub(crate) enum Value {
     Text(String),
     Read(Path),
     Address(Path, bool),
+    View(String),
     Binary(Op, Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
     Call(Option<String>, String, Vec<Expr>),
     Record(String, Vec<(String, Span, Expr)>),
     Array(usize, Vec<Expr>),
+    Buffer(Element, Vec<Expr>),
+    Make(Element, Vec<Expr>),
 }
 struct Parser {
     tokens: Vec<Token>,
@@ -150,6 +154,7 @@ impl Parser {
                     | "package"
                     | "int"
                     | "bool"
+                    | "byte"
                     | "true"
                     | "false"
                     | "var"
@@ -204,8 +209,15 @@ impl Parser {
         }
         Ok(Record { at, name, fields })
     }
-    fn array_len(&mut self) -> Result<usize> {
+    fn array_type(&mut self) -> Result<Type> {
         self.expect("[")?;
+        if self.eat("]") {
+            if self.eat("byte") {
+                return Ok(Type::Buffer(Element::Byte));
+            }
+            self.expect("int")?;
+            return Ok(Type::Buffer(Element::Int));
+        }
         let tok = self.take();
         let Kind::Int(len)=tok.kind else{return Err(tok.at.error("E002","expected a fixed array length"))};
         if len > 65536 {
@@ -213,11 +225,11 @@ impl Parser {
         }
         self.expect("]")?;
         self.expect("int")?;
-        Ok(len as usize)
+        Ok(Type::Array(len as usize))
     }
     fn type_name(&mut self) -> Result<Type> {
         if self.is("[") {
-            return self.array_len().map(Type::Array);
+            return self.array_type();
         }
         if self.eat("int") {
             return Ok(Type::Named("int".into()));
@@ -277,6 +289,12 @@ impl Parser {
         let ret = if self.is("{") {
             None
         } else {
+            if self.is("&") {
+                return Err(self.peek().at.error(
+                    "E205",
+                    "a borrowed result requires a surviving input lifetime",
+                ));
+            }
             Some(self.type_name()?)
         };
         let body = self.block(0)?;
@@ -462,9 +480,19 @@ impl Parser {
         } else if self.eat("false") {
             Value::Bool(false)
         } else if self.is("[") {
-            let n = self.array_len()?;
+            let t = self.array_type()?;
             self.expect("{")?;
-            Value::Array(n, self.list("}", depth)?)
+            let values = self.list("}", depth)?;
+            match t {
+                Type::Array(n) => Value::Array(n, values),
+                Type::Buffer(e) => Value::Buffer(e, values),
+                _ => unreachable!(),
+            }
+        } else if self.eat("make") {
+            self.expect("(")?;
+            let Type::Buffer(kind)=self.array_type()? else{return Err(at.error("E102","make requires a dynamic buffer type"))};
+            self.expect(",")?;
+            Value::Make(kind, self.list(")", depth)?)
         } else {
             match self.peek().kind {
                 Kind::Int(n) => {
@@ -490,6 +518,13 @@ impl Parser {
                             self.expect(",")?;
                         }
                         Value::Record(name, fields)
+                    } else if self.is("[")
+                        && matches!(self.tokens[self.idx + 1].kind, Kind::Sym(":"))
+                    {
+                        self.expect("[")?;
+                        self.expect(":")?;
+                        self.expect("]")?;
+                        Value::View(name)
                     } else {
                         let path = self.path(name, depth)?;
                         if self.eat("(") {

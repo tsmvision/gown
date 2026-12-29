@@ -1,64 +1,61 @@
-# 경로별 대여 검사와 소유권 확장
+# Borrow checking and ownership
 
-## 현재 검사하는 것
+## Current guarantees
 
-`int`, `bool`, 정수 필드 구조체와 고정 배열은 복사할 수 있다. 정수를 값으로 전달하거나 `b := a`로 대입하면 독립된 정수가 생긴다. `r := &a`와 `p := &mut a`는 같은 저장 위치를 빌린다. 대여가 유효한 동안의 접근은 아래 표를 따른다.
+Integers, Booleans, integer-field structs and fixed arrays copy by value. A copied integer changes independently. `r := &a` and `p := &mut a` borrow the same storage with different permissions. The following table applies to overlapping locations.
 
-| 현재 살아 있는 대여 | 원본 읽기·공유 대여 | 원본 쓰기·새 배타 대여 | 이미 빌린 참조를 통한 접근 |
+| Live borrow | Original read or new shared borrow | Original write or new exclusive borrow | Through the existing reference |
 |---|---|---|---|
-| 없음 | 허용 | 허용 | 해당 없음 |
-| 공유 대여 하나 이상 | 허용 | 거부 | 각 참조로 읽기만 허용 |
-| 배타 대여 하나 | 거부 | 거부 | 그 참조를 통해 읽기·쓰기 및 호출 중 재대여 허용 |
+| None | Allowed | Allowed | No reference |
+| One or more shared | Allowed | Rejected | Read only |
+| One exclusive | Rejected | Rejected | Read, write and reborrow for a call |
 
-대여는 제어 흐름의 각 경로에서 계산한다. 변수 이름이 함수 끝까지 보여도 마지막 사용을 마치면 원본을 다시 변경할 수 있다. 같은 줄에 있는 여러 명령도 서로 다른 시점이다.
+A reference is live on paths to its next use. After the last reachable use, the owner is available again even if the reference name remains in scope. Instructions on the same line still have a distinct order.
 
-### 한 줄을 옮기면 달라지는 이유
+### Why moving one statement matters
 
-| 순서 | [거부하는 프로그램](../tests/fail/alias.gown) | [허용하는 프로그램](../tests/pass/alias-end.gown) |
+| Step | [Rejected](../tests/fail/alias.gown) | [Accepted](../tests/pass/alias-end.gown) |
 |---|---|---|
 | 1 | `n := 40` | `n := 40` |
 | 2 | `r := &n` | `r := &n` |
-| 3 | `n = 42`에서 `E201` | `println(*r)`로 마지막 읽기 |
-| 4 | `println(*r)`에서 다시 읽을 예정 | `n = 42` 허용 |
-| 5 | 실행 파일을 만들지 않는다. | `println(n)`으로 `42` 출력 |
+| 3 | `n = 42` gives `E201` | `println(*r)` performs the last read |
+| 4 | A later `println(*r)` still needs the borrow | `n = 42` is allowed |
+| 5 | No executable | `println(n)` prints `42` |
 
-`*r`을 읽는 `Load`에서 참조 사용이 끝나며 출력 시점에는 정수 임시 값만 필요하다. 반대로 `r`을 쓰지 않더라도 `r := &mut n`으로 대여를 만드는 순간에는 기존 대여와 충돌할 수 있다.
+Two shared reads can overlap. A new exclusive borrow must be legal at creation even when it is never used. A reference cannot be copied, rebound, returned or stored inside another reference.
 
-## 검사기가 판단하는 순서
+## How the checker decides
 
-1. **전달 권한을 결정한다.** [sema](../compiler/gownc/src/sema/mod.rs)가 `int`, `&int`, `&mut int`를 검사한다. 지역 참조 생성은 `Bind`, 호출 중에만 빌리는 경우는 `Argument::Borrow`로 표현한다. `&int`에 쓰거나 변경 권한을 생략한 오류는 이 단계에서 잡는다.
-2. **마지막 접근을 찾는다.** [borrowck](../compiler/gownc/src/borrowck/mod.rs)는 후속 명령에서 살아 있는 대여의 합집합에서 `Bind`가 정의하는 참조를 빼고 현재 사용을 더한다. 반복문의 역방향 간선에서도 변화가 없을 때까지 계산한다.
-3. **경로를 비교한다.** 원본 전체는 모든 하위 경로와 겹친다. 서로 다른 필드나 다른 정수 리터럴 인덱스는 분리할 수 있다. 계산한 인덱스는 겹친다고 가정한다. 겹치는 다른 경로로 접근하며 기존 대여가 배타적이거나 새 접근이 쓰기라면 `E201`이다.
-4. **인자 간 충돌도 검사한다.** 수신자를 포함한 호출의 대여 인자를 원본 경로로 바꿔 서로 비교한다. [구조체 교환](../examples/fields.gown)은 두 필드가 달라서 허용한다. [같은 필드 두 번](../tests/fail/same-field.gown)은 거부한다.
+1. [Semantic analysis](../compiler/gownc/src/sema/mod.rs) distinguishes value, shared and exclusive access. `Bind` creates a local reference. `Argument::Borrow` describes a call-only borrow. Writes through shared references and missing mutation permissions are diagnosed here.
+2. [Borrow checking](../compiler/gownc/src/borrowck/mod.rs) takes the union of live borrows at successor instructions, removes a binding's definition and adds current uses. Repeat until loop back edges stop changing the result. A return has no successor.
+3. Resolve references to original places. The whole object overlaps every subobject. Distinct fields and distinct literal indices are disjoint. A computed index can overlap any element. Conflicting access through another path gives `E201` when either side requires exclusive access.
+4. Compare all borrowed call arguments, including the receiver. [Swapping separate fields](../examples/fields.gown) is valid. [Borrowing one field twice for mutation](../tests/fail/same-field.gown) fails even if both arguments came through the same reference.
 
-### 인자 평가와 재대여
+### Argument evaluation and reborrowing
 
-`f(dst &mut int, n int)`에 `f(&mut x, x)`를 호출하면 값 인자 `x`의 `Load`가 `Call`보다 먼저 실행된다. 반면 `g(dst &mut int, src &int)`에 `g(&mut x, x)`를 호출하면 두 번째 인자도 대여이므로 같은 `Call` 안에서 충돌한다.
+Value arguments are computed before simultaneous call borrows begin. In `add(&mut n, n)` the second argument is a copy. If its parameter were `&int`, that argument would overlap the exclusive borrow. Passing an existing `&mut int` to a shared parameter lends read permission for that call. The caller may resume using its exclusive reference afterward. Shared access can never grant write permission.
 
-이미 `p := &mut x`인 경우 `g(p, p)`도 충돌한다. 순서가 다른 두 호출에서 `p`를 다시 빌리는 것은 가능하다. 함수 안에서는 각 참조 매개변수를 별도 루트로 다루며 호출부가 대여 규칙을 지켰다는 전제에 의존한다. 외부 언어 호출을 추가할 때 이 전제부터 다시 점검한다.
+## Moves and full views
 
-## 아직 증명하지 않는 것
+The [move analysis](../compiler/gownc/src/borrowck/moves.rs) tracks possibly moved owners forward along reachable edges. A move adds a slot. Full initialization removes it. At a join, union the possibly moved slots from incoming paths. This requires initialization on every path before a use. The analysis includes the previous loop iteration. If a path returns, its state cannot reach a later join. See [buffer tests](../compiler/gownc/tests/buffers.rs).
 
-현재 검사에는 동적 할당과 참조 반환이 없다. 따라서 이 단계의 통과 결과만으로 누수·이중 해제 방지나 스레드 안전성을 판단할 수 없다. [API 설계 사례](../tests/contracts/go-api.json)는 아래 확장의 판정 기준이다.
+- `b := a` transfers an owned `[]int` or `[]byte` to `b`. Reading `a` before reinitialization gives `E204`. No clone is inserted.
+- `v := a[:]` borrows a full read-only view. `a = append(a, x)` takes ownership even if there is spare capacity. A later use of `v` or an element reference blocks the append. See [view.gown](../tests/fail/view.gown).
+- An attempted move through a borrowed buffer, a view escaping as an owned result or a borrowed result signature gives `E205`. The compiler currently accepts owned buffer results.
+- The checker supports one field or index projection. Partial moves, nested aggregates, returned views and arbitrary resource types remain open. The [ownership contracts](ownership-contracts.md) and [API cases](../tests/contracts/go-api.json) specify future tests.
 
-### 이동과 부분 접근
+## Cleanup paths
 
-- 정수 같은 복사 가능 값과 소유 버퍼·파일처럼 이동하는 값을 구분한다. 이동 후 원본은 다시 초기화할 때까지 읽기와 해제 대상에서 제외한다. 암묵적으로 복제하지 않는다. `MoveReuse`로 확인한다.
-- 한 단계의 필드나 인덱스 경로는 이미 검사한다. 서로 다른 필드는 분리할 수 있지만 같은 필드 또는 상위 구조체와 하위 필드는 겹친다. 동적 인덱스가 다름을 증명할 수 없으면 보수적으로 처리한다. `TwoFields`와 `TwoMutable`를 함께 확인한다.
-- 분기 합류점에서 읽으려면 들어오는 모든 경로에서 초기화가 보장돼야 한다. 한쪽에서만 이동했어도 재사용을 거부한다. 루프는 이전 반복에서 들어오는 상태도 포함해 변화가 없을 때까지 분석한다. `ConditionalMove`는 합류점 검사 사례다.
+The compiler emits release operations for remaining owners in reverse declaration order. It computes a return value first. Moving clears the source descriptor. A release skips a null data pointer, including on a branch that already transferred ownership. Assignment releases old storage before storing the new descriptor. Loop exits and updates account for locals in the scope being left. A discarded owned call result is released immediately. A trap terminates without stack unwinding.
 
-### 빌린 결과와 뷰
+[Allocation probes](../tests/memory.py) check successful transfers, replacement, discarded results, early return, loop control, growth and failed acquisition. These tests cover buffers only.
 
-반환되는 참조는 수신자나 유일한 입력 대여와 연결한다. 지역 소유자가 먼저 사라지거나 원본이 모호하면 반환을 거부한다. `LocalEscape`가 첫 거부 사례다. 버퍼 뷰를 쓰는 동안 재할당·초기화·이동을 막는다. `ViewLastUse`와 `ViewAfterReset`은 사용 순서만으로 허용 여부가 달라진다. `NextScan`은 이전 토큰을 빌린 채 다음 스캔을 요청하는 경우다.
-
-### 종료 시 정리
-
-| 경로 | 목표 동작 |
+| Future resource path | Required action |
 |---|---|
-| 소유 자원을 획득하지 못함 | 비활성 핸들을 해제하지 않는다. |
-| 활성 소유자가 정상 또는 오류 반환으로 범위를 나감 | 해당 경로에서 남은 자원을 한 번 정리한다. |
-| 다른 함수로 이동함 | 새 소유자가 정리하며 이전 위치의 정리는 생략한다. |
-| 정리 메서드를 직접 실행함 | 자원 상태를 갱신하여 이후 자동 정리에서 중복 호출을 막는다. |
-| `defer f.Close()`를 등록함 | 원본 교체·이동·중복 예약은 막고 잠깐의 대여는 허용한다. 종료 시 대여가 끝났는지 확인한 뒤 정리한다. |
+| Acquisition fails | Skip release of an inactive handle. |
+| An active owner leaves scope on success or error | Clean up the remaining resource exactly once. |
+| Ownership transfers | The new owner performs cleanup. |
+| An explicit close consumes the handle | Mark it inactive to prevent a second close. |
+| `defer f.Close()` is registered | Allow temporary borrowing. Reject replacement, movement and duplicate registration. End dependent borrows before cleanup. |
 
-자원별 예약과 소멸 순서는 [런타임 설계](runtime.md)를 따른다. `DropBranch`에서는 획득 성공 경로마다 닫기 시도가 한 번이고 실패 경로는 0번이어야 한다. `DeferredMove`는 예약 뒤 이동을 거부한다. 실제 자동 해제 구현에는 제어 흐름별 초기화 상태와 정리 코드를 함께 검증해야 한다.
+Follow the [runtime design](runtime.md) for reservations and destruction order. `DropBranch` requires one close attempt on each successful acquisition path and zero on failure. `DeferredMove` rejects transfers after reservation. A borrowed result will need one surviving source. Detached tasks must never keep a reference beyond its owner's lifetime.

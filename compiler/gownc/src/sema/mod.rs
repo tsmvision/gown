@@ -1,6 +1,6 @@
 use crate::frontend::{self, Expr, Part, Path, Statement, Stmt, Type, Value};
 use crate::mir::*;
-use crate::{Mode, Op, Result, Span, Ty};
+use crate::{Element, Mode, Op, Result, Span, Ty};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone)]
@@ -25,6 +25,7 @@ impl Table {
                 .copied()
                 .ok_or_else(|| at.error("E101", format!("unknown type '{n}'"))),
             Type::Array(len) => Ok(Ty::Array(*len)),
+            Type::Buffer(kind) => Ok(Ty::Buffer(*kind)),
         }
     }
     fn field(&self, ty: Ty, name: &str, at: Span) -> Result<usize> {
@@ -40,7 +41,7 @@ impl Table {
     }
 }
 fn builtin(n: &str) -> bool {
-    matches!(n, "println" | "len")
+    matches!(n, "println" | "len" | "cap" | "make" | "append")
 }
 
 pub(crate) fn lower(module: frontend::Module) -> Result<Vec<Function>> {
@@ -113,7 +114,7 @@ struct Builder<'a> {
     out: Function,
     next: Temp,
     labels: usize,
-    loops: Vec<(Label, Label)>,
+    loops: Vec<(Label, Label, Slot)>,
 }
 fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
     let sig = &table.functions[&f.name];
@@ -138,6 +139,7 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
         if sig.ret != Ty::Unit {
             return Err(f.at.error("E103", "missing return"));
         }
+        b.release_from(0, f.at);
         b.emit(f.at, Action::Return(None));
     }
     Ok(b.out)
@@ -196,6 +198,8 @@ impl Builder<'_> {
             Ty::Int => "int".into(),
             Ty::Bool => "bool".into(),
             Ty::Array(n) => format!("[{n}]int"),
+            Ty::Buffer(Element::Byte) => "[]byte".into(),
+            Ty::Buffer(Element::Int) => "[]int".into(),
             ty => self
                 .table
                 .types
@@ -205,6 +209,25 @@ impl Builder<'_> {
                 .unwrap_or_default(),
         };
         format!("parameter '{name}' is read-only. For exclusive access, declare '{name} &mut {ty}'")
+    }
+    // Active owners are released in reverse declaration order. A moved slot
+    // is zeroed by Move, so cleanup of a conditional move can be shared.
+    fn release_from(&mut self, start: Slot, at: Span) {
+        for s in (start..self.out.locals.len()).rev() {
+            let l = &self.out.locals[s];
+            if matches!(l.ty, Ty::Buffer(_))
+                && l.mode == Mode::Value
+                && self.vars.get(&l.name) == Some(&s)
+            {
+                self.emit(at, Action::Release(s))
+            }
+        }
+    }
+    fn check_borrow(&self, p: Place, at: Span) -> Result<()> {
+        if p.index.is_some() && self.out.locals[p.slot].ty == Ty::Buffer(Element::Byte) {
+            return Err(at.error("E102", "a byte element cannot be borrowed as an int"));
+        }
+        Ok(())
     }
     // A block ends in a terminator iff all its reachable exits transfer control.
     fn block(&mut self, body: Vec<Stmt>) -> Result<bool> {
@@ -216,6 +239,10 @@ impl Builder<'_> {
             }
             ended = self.statement(s)?;
         }
+        if !ended {
+            let at = self.out.code.last().map(|i| i.at).unwrap_or_default();
+            self.release_from(start, at);
+        }
         self.vars.retain(|_, s| *s < start);
         Ok(ended)
     }
@@ -225,11 +252,27 @@ impl Builder<'_> {
             Statement::Let(
                 name,
                 Expr {
+                    kind: Value::View(owner),
+                    ..
+                },
+            ) => {
+                let src = self.slot(&owner, at)?;
+                let local = &self.out.locals[src];
+                if !matches!(local.ty, Ty::Buffer(_)) || local.mode != Mode::Value {
+                    return Err(at.error("E102", "a full view needs an owned buffer"));
+                }
+                let dst = self.declare(name, local.ty, Mode::Shared, at)?;
+                self.emit(at, Action::Bind(dst, Place::local(src)));
+            }
+            Statement::Let(
+                name,
+                Expr {
                     kind: Value::Address(path, unique),
                     ..
                 },
             ) => {
                 let src = self.place(path, at, true)?;
+                self.check_borrow(src, at)?;
                 // Local references never outlive a parent reborrow. Until
                 // nested loans are modeled, only bind directly to owned storage.
                 if self.out.locals[src.slot].mode != Mode::Value {
@@ -263,6 +306,12 @@ impl Builder<'_> {
             Statement::Assign(path, e) => {
                 let dest = self.writable(path, at)?;
                 let val = self.expected(e, self.out.ty(dest))?;
+                if matches!(self.out.ty(dest), Ty::Buffer(_)) {
+                    if self.out.locals[dest.slot].mode != Mode::Value {
+                        return Err(at.error("E102", "only an owner can replace the buffer"));
+                    }
+                    self.emit(at, Action::Release(dest.slot));
+                }
                 self.emit(at, Action::Store(dest, val));
             }
             Statement::Step(path, op) => {
@@ -287,6 +336,7 @@ impl Builder<'_> {
                 } else {
                     None
                 };
+                self.release_from(0, at);
                 self.emit(at, Action::Return(value));
                 return Ok(true);
             }
@@ -303,8 +353,10 @@ impl Builder<'_> {
                         let x = self.expected(arg, Ty::Int)?;
                         self.emit(at, Action::Print(x))
                     }
-                } else {
-                    self.call(recv, name, args, at)?;
+                } else if let Some((Operand::Temp(t), Ty::Buffer(_))) =
+                    self.call(recv, name, args, at)?
+                {
+                    self.emit(at, Action::Discard(t));
                 }
             }
             Statement::If(cond, yes, no) => {
@@ -342,7 +394,7 @@ impl Builder<'_> {
                     self.emit(at, Action::Jump(run))
                 }
                 self.emit(at, Action::Label(run));
-                self.loops.push((post, end));
+                self.loops.push((post, end, self.out.locals.len()));
                 if !self.block(body)? {
                     self.emit(at, Action::Jump(post))
                 }
@@ -356,13 +408,15 @@ impl Builder<'_> {
                 }
                 self.emit(at, Action::Jump(test));
                 self.emit(at, Action::Label(end));
+                self.release_from(start, at);
                 self.vars.retain(|_, s| *s < start);
             }
             Statement::Break | Statement::Continue => {
-                let &(step, end) = self
+                let &(step, end, start) = self
                     .loops
                     .last()
                     .ok_or_else(|| at.error("E103", "expected an enclosing loop"))?;
+                self.release_from(start, at);
                 self.emit(
                     at,
                     Action::Jump(if matches!(s.kind, Statement::Break) {
@@ -393,15 +447,20 @@ impl Builder<'_> {
                 self.table.field(local.ty, &field, at)? as i64
             )),
             Part::Index(i) => {
-                let Ty::Array(n)=local.ty else{return Err(at.error("E102","expected an array"))};
+                let ty = local.ty;
+                if !matches!(ty, Ty::Array(_) | Ty::Buffer(_)) {
+                    return Err(at.error("E102", "expected an array or buffer"));
+                }
                 let pos = i.at;
                 let idx = self.expected(*i, Ty::Int)?;
-                if let Operand::Literal(v) = idx {
-                    if v < 0 || v as usize >= n {
-                        return Err(pos.error("E104", "array index out of bounds"));
+                if let Ty::Array(n) = ty {
+                    if let Operand::Literal(v) = idx {
+                        if v < 0 || v as usize >= n {
+                            return Err(pos.error("E104", "array index out of bounds"));
+                        }
+                    } else {
+                        self.emit(pos, Action::Bounds(idx, n))
                     }
-                } else {
-                    self.emit(pos, Action::Bounds(idx, n))
                 }
                 Some(idx)
             }
@@ -438,7 +497,17 @@ impl Builder<'_> {
             }
             Value::Read(path) => {
                 let p = self.place(path, at, false)?;
-                (self.load(p, at), self.out.ty(p))
+                let ty = self.out.ty(p);
+                if matches!(ty, Ty::Buffer(_)) {
+                    if self.out.locals[p.slot].mode != Mode::Value {
+                        return Err(at.error("E205", "cannot move a buffer out of a borrow"));
+                    }
+                    let t = self.temp();
+                    self.emit(at, Action::Move(t, p.slot));
+                    (Operand::Temp(t), ty)
+                } else {
+                    (self.load(p, at), ty)
+                }
             }
             Value::Binary(op, a, b) => {
                 let (x, ty) = self.value(*a)?;
@@ -472,12 +541,88 @@ impl Builder<'_> {
                 }
                 self.literal(Ty::Array(n), items.into_iter().enumerate().collect(), at)?
             }
-            Value::Call(None, name, args) if name == "len" => {
-                let [expr]=args.as_slice() else{return Err(at.error("E102","len expects one array name"))};
-                let Value::Read(Path{name,part:Part::Whole})=&expr.kind else{return Err(at.error("E102","len expects an array name"))};
-                let Ty::Array(n)=self.out.locals[self.slot(name,at)?].ty else{return Err(at.error("E102","len expects an array"))};
-                (Operand::Literal(n as i64), Ty::Int)
+            Value::Buffer(kind, items) => {
+                let n = Operand::Literal(items.len() as i64);
+                let t = self.temp();
+                self.emit(at, Action::Make(t, kind, n, n));
+                let s = self.out.locals.len();
+                let ty = Ty::Buffer(kind);
+                self.out.locals.push(Local {
+                    name: String::new(),
+                    ty,
+                    mode: Mode::Value,
+                });
+                self.emit(at, Action::Store(Place::local(s), Operand::Temp(t)));
+                for (i, item) in items.into_iter().enumerate() {
+                    let v = self.expected(item, Ty::Int)?;
+                    self.emit(
+                        at,
+                        Action::Store(Place::element(s, Operand::Literal(i as i64)), v),
+                    );
+                }
+                let result = self.temp();
+                self.emit(at, Action::Move(result, s));
+                (Operand::Temp(result), ty)
             }
+            Value::Make(kind, args) => {
+                if !(1..=2).contains(&args.len()) {
+                    return Err(at.error("E102", "make needs length and optional capacity"));
+                }
+                let mut args = args.into_iter();
+                let len = self.expected(args.next().unwrap(), Ty::Int)?;
+                let cap = if let Some(e) = args.next() {
+                    self.expected(e, Ty::Int)?
+                } else {
+                    len
+                };
+                let t = self.temp();
+                self.emit(at, Action::Make(t, kind, len, cap));
+                (Operand::Temp(t), Ty::Buffer(kind))
+            }
+            Value::View(_) | Value::Address(..) => {
+                return Err(at.error("E205", "a borrowed view cannot escape as an owned value"))
+            }
+            Value::Call(None, name, args) if name == "append" => {
+                if args.len() != 2 {
+                    return Err(at.error("E102", "append needs a buffer and one element"));
+                }
+                let mut args = args.into_iter();
+                let owner = args.next().unwrap();
+                // A named buffer can supply its own next element. For other
+                // expressions, preserve left-to-right evaluation of side effects.
+                let item = args.next().unwrap();
+                let ((buf, ty), x) = if matches!(
+                    owner.kind,
+                    Value::Read(Path {
+                        part: Part::Whole,
+                        ..
+                    })
+                ) {
+                    let x = self.expected(item, Ty::Int)?;
+                    (self.value(owner)?, x)
+                } else {
+                    (self.value(owner)?, self.expected(item, Ty::Int)?)
+                };
+                let Ty::Buffer(kind)=ty else{return Err(at.error("E102","append requires an owned buffer"))};
+                let t = self.temp();
+                self.emit(at, Action::Append(t, kind, buf, x));
+                (Operand::Temp(t), ty)
+            }
+            Value::Call(None, op, args) if op == "len" || op == "cap" => {
+                let [expr]=args.as_slice() else{return Err(at.error("E102","expected one array or buffer name"))};
+                let Value::Read(Path{name,part:Part::Whole})=&expr.kind else{return Err(at.error("E102","expected an array or buffer name"))};
+                let s = self.slot(name, at)?;
+                match self.out.locals[s].ty {
+                    Ty::Array(n) => (Operand::Literal(n as i64), Ty::Int),
+                    Ty::Buffer(_) => {
+                        let t = self.temp();
+                        self.emit(at, Action::Length(t, s, op == "cap"));
+                        (Operand::Temp(t), Ty::Int)
+                    }
+                    _ => return Err(at.error("E102", "expected array or buffer")),
+                }
+            }
+
             Value::Call(recv, name, args) => self
                 .call(recv, name, args, at)?
                 .ok_or_else(|| at.error("E102", "expected function result"))?,
@@ -556,6 +701,7 @@ impl Builder<'_> {
                 _ => return Err(arg.at.error("E102", "expected an addressable argument")),
             };
             let p = self.place(path, arg.at, true)?;
+            self.check_borrow(p, arg.at)?;
             let local = &self.out.locals[p.slot];
             if self.out.ty(p) != ty {
                 return Err(arg

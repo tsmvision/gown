@@ -47,7 +47,14 @@ pub(crate) enum Ty {
     Bool,
     Record(usize, usize), // nominal type ID and integer field count
     Array(usize),
+    Buffer(Element),
     Unit,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Element {
+    Int,
+    Byte,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

@@ -55,10 +55,10 @@ default defer     else       fallthrough for        func
 go      goto      if         import     int        interface
 map     mut       package    range      return     select
 struct  switch    type       unsafe     var
-bool    true      false
+bool    true      false      byte
 ```
 
-`main` has a special entry signature and cannot be called by user code. `println` and `len` are built-in calls. `true` and `false` are Boolean literals.
+`main` has a special entry signature and cannot be called by user code. `println`, `len`, `cap`, `make` and `append` are built-ins. `true` and `false` are Boolean literals.
 
 ### Tokens and line breaks
 
@@ -138,7 +138,7 @@ The program prints **15**. The copy in `y` changes independently. The two writes
 
 - `name := expr` infers a type. `var name T = expr` checks the declared type. `var name T` initializes an integer to zero, a Boolean to `false` and every struct field or array element to zero.
 - `r := &x` and `p := &mut x` bind a new reference to owned storage, including a field or array element.
-- `x = expr` and `*p = expr` store a value of the destination type. Integers, Booleans, arrays and structs copy by value. A reference cannot be reassigned or copied into another local.
+- `x = expr` and `*p = expr` store a value of the destination type. Integers, Booleans, fixed arrays and structs copy by value. Owned buffers move. A reference cannot be reassigned or copied into another local.
 - `x++`, `x--`, `*p++` and `*p--` are statements. They read, add or subtract one, then store. They produce no expression value.
 - Parentheses preserve the inner expression kind. For example, `(x) = 2` still targets `x`. A declaration cannot target `*p`.
 
@@ -208,6 +208,33 @@ This prints **42**. The loop skips negative entries and stops at the first zero.
 
 Use `for { ... }` to repeat indefinitely or `for flag { ... }` to test a condition before every iteration. In `for init; test; post { ... }` each clause can be empty. The initial statement runs once. The post statement cannot declare a name. `continue` goes to the post statement, then the next test. `break` exits the nearest loop. A name declared by the initial statement is visible through the loop only.
 
+### Owned buffers and views
+
+Use `[]int` for signed integers and `[]byte` for bytes. A buffer owns its allocation. `var a []int` and `[]int{}` start empty. `make([]int, n)` gives you `n` zeroes. `make([]int, n, c)` reserves capacity `c`. Use `len(a)` for the initialized length and `cap(a)` for capacity. Length and capacity must satisfy `0 <= n <= c`. Allocation failure, size overflow and invalid dynamic bounds trap.
+
+```gown
+package main
+
+func extend(a []int) []int {
+	return append(a, 2)
+}
+
+func main() {
+	a := []int{40}
+	v := a[:]
+	println(len(v))
+	b := extend(a)
+	println(b[0] + b[1])
+}
+```
+
+This prints **1** and **42**. The full view `v := a[:]` borrows `a` for reading through the last use of `v`. The call `extend(a)` then moves `a` into the function. `append(a, 2)` consumes the buffer and returns its new owner. To keep using the same name, write `a = append(a, 2)`.
+
+- Assignment, value arguments and returns transfer buffer ownership. Read or update a moved variable only after fully initializing it again on every incoming path. Moving from a borrowed buffer is invalid.
+- Pass `a` to an `&[]int` parameter for reading or `&mut a` to an `&mut []int` parameter for element updates. Only the owner can replace the buffer. A live view or element borrow blocks movement, growth and replacement, even with spare capacity.
+- Use `a[i]` to read or write. Byte reads produce an integer. Byte stores and appends require a value from 0 through 255 or they trap. A byte cannot be borrowed as an `&int`. Full views bind a new local. Subranges and borrowed results remain proposed.
+- Normal scope exits release remaining storage in reverse declaration order. Transfers clear the old owner. Reassignment releases the previous allocation, and discarding an owned function result releases it immediately. Traps end the program without unwinding.
+
 ### Expressions and precedence
 
 From highest to lowest binding strength, the compiler recognizes these forms.
@@ -218,7 +245,7 @@ From highest to lowest binding strength, the compiler recognizes these forms.
 4. **Addition and subtraction** use `+` and `-`.
 5. **Comparisons** produce a Boolean. Integers support `==`, `!=`, `<`, `<=`, `>` and `>=`. Booleans support `==` and `!=`.
 
-Binary operators at the same level associate to the left. Operands are evaluated from left to right. `2 + 3 * 4` gives 14, `(2 + 3) * 4` gives 20, and `8 - 3 - 1` gives 4. Parentheses can group expressions. The parser rejects recursive expression depth above 60, including nesting due to calls, parentheses and operators.
+Binary operators at the same level associate to the left. Operands are evaluated from left to right. `2 + 3 * 4` gives 14, `(2 + 3) * 4` gives 20, and `8 - 3 - 1` gives 4. Parentheses can group expressions. The parser limits recursive expression depth to 60, each operator chain to 128 and nested block depth to 40.
 
 Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Division, remainder, bitwise operations, short-circuit logic, unary plus and compound assignment have no grammar in 0.1.0.
 
@@ -301,7 +328,8 @@ Function   = "func" [ "(" Name Mode Type ")" ] Name
              "(" [ Group { "," Group } ] ")" [ Type ] Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = "int" | "bool" | Name | Array .
+Type       = "int" | "bool" | Name | Array | Buffer .
+Buffer     = "[" "]" ( "int" | "byte" ) .
 Array      = "[" Decimal "]" "int" .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr ]
@@ -316,7 +344,9 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "(" Expr ")" | Path
            | Name [ "." Name ] "(" [ Expr { "," Expr } ] ")"
            | Name "{" [ Item { "," Item } [ "," ] ] "}"
-           | Array "{" [ Expr { "," Expr } [ "," ] ] "}" .
+           | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
+           | "make" "(" Buffer "," Expr [ "," Expr ] ")"
+           | Name "[" ":" "]" .
 Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
 ```
@@ -335,7 +365,9 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E104` — Out-of-range literal index or excess array initializers.
 - `E201` — Conflicting accesses to one root, including arguments in a single call.
 - `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
-- `E203` — A mutable parameter received a plain integer name or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
+- `E203` — A mutable parameter received a plain value or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
+- `E204` — A buffer was moved on a path reaching this use.
+- `E205` — A borrowed value would escape or become an owner.
 
 ```text
 gown check FILE
@@ -506,7 +538,7 @@ A lookup or iteration copies copyable elements and borrows other values for read
 
 ### Moves, views and cleanup
 
-The draft distinguishes copying a small value from transferring an owned resource. The declared parameter type decides whether passing a value consumes it. The compiler will not insert a clone to make a later read valid.
+The draft extends buffer ownership rules to additional resources. The declared parameter type decides whether passing a value consumes it. The compiler does not insert a clone to make a later read valid.
 
 ```go
 a := []int{3, 1, 2}

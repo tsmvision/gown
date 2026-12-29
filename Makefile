@@ -3,7 +3,7 @@ PYTHON ?= python3
 GOWN ?= target/debug/gown
 .DEFAULT_GOAL := build
 
-.PHONY: build test smoke verify demo contracts lint release platform
+.PHONY: build test smoke memory verify demo contracts lint release platform
 build:
 	$(CARGO) build --workspace --offline --locked
 release:
@@ -22,4 +22,6 @@ lint:
 	$(CARGO) clippy --workspace --all-targets --offline --locked -- -D warnings
 platform:
 	$(PYTHON) tests/platform/check.py
-verify: test smoke contracts lint
+memory: build
+	$(PYTHON) tests/memory.py "$(GOWN)"
+verify: test smoke memory contracts lint

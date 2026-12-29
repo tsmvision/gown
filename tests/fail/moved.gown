@@ -1,0 +1,6 @@
+package main
+func main() {
+	a := []byte{1}
+	b := a
+	println(len(a) + len(b))
+}

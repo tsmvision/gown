@@ -1,6 +1,6 @@
 //! LLVM IR using opaque pointers and the C ABI for console output.
 use crate::mir::*;
-use crate::{Mode, Op, Ty};
+use crate::{Element, Mode, Op, Ty};
 use std::fmt::Write;
 
 fn value(v: &Operand) -> String {
@@ -9,9 +9,16 @@ fn value(v: &Operand) -> String {
         Operand::Literal(n) => n.to_string(),
     }
 }
+fn width(kind: Element) -> usize {
+    match kind {
+        Element::Int => 8,
+        Element::Byte => 1,
+    }
+}
 fn ty(t: Ty) -> String {
     match t {
         Ty::Int | Ty::Bool => "i64".into(),
+        Ty::Buffer(_) => "%buf".into(),
         Ty::Unit => "void".into(),
         Ty::Array(n) | Ty::Record(_, n) => format!("[{n} x i64]"),
     }
@@ -41,6 +48,16 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
     if let Some(pos) = p.index {
         let name = format!("%p{seq}");
         *seq += 1;
+        if let Ty::Buffer(e) = f.locals[p.slot].ty {
+            writeln!(
+                out,
+                "  {name} = call ptr @buf.at(ptr {root}, i64 {}, i64 {})",
+                value(&pos),
+                width(e)
+            )
+            .unwrap();
+            return name;
+        }
         writeln!(
             out,
             "  {name} = getelementptr {}, ptr {root}, i64 0, i64 {}",
@@ -73,6 +90,18 @@ pub(crate) fn module(fs: &[Function]) -> String {
     let mut header=String::from(
         "; Gown host module\ndeclare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\ndeclare void @llvm.trap()\n@.decimal = private constant [6 x i8] c\"%lld\\0A\\00\"\n"
     );
+    if fs.iter().any(|f| {
+        matches!(f.ret, Ty::Buffer(_))
+            || f.locals.iter().any(|l| matches!(l.ty, Ty::Buffer(_)))
+            || f.code.iter().any(|i| {
+                matches!(
+                    i.op,
+                    Action::Make(..) | Action::Append(..) | Action::Discard(..)
+                )
+            })
+    }) {
+        header.push_str(include_str!("buffer.ll"));
+    }
     let mut out = String::new();
     let mut seq = 0;
     for f in fs {
@@ -92,7 +121,17 @@ pub(crate) fn module(fs: &[Function]) -> String {
         }
         for (id, inst) in f.code.iter().enumerate() {
             let mut ptr = |p| address(f, &addr, p, &mut seq, &mut out);
+            let byte =
+                |p: &Place| p.index.is_some() && f.locals[p.slot].ty == Ty::Buffer(Element::Byte);
             let line = match &inst.op {
+                Action::Move(t,s)=>format!("%t{t} = load %buf, ptr %s{s}, align 8\n  store %buf zeroinitializer, ptr %s{s}, align 8"),
+                Action::Make(t,e,n,c)=>format!("%t{t} = call %buf @buf.make(i64 {}, i64 {}, i64 {})",value(n),value(c),width(*e)),
+                Action::Append(t,e,buf,x)=>format!("%t{t} = call %buf @buf.append(%buf {}, i64 {}, i64 {})",value(buf),value(x),width(*e)),
+                Action::Length(t,s,cap)=>format!("%desc{id} = load %buf, ptr {}, align 8\n  %t{t} = extractvalue %buf %desc{id}, {}",addr[*s],if *cap{2}else{1}),
+                Action::Release(s)=>format!("%old{id} = load %buf, ptr %s{s}, align 8\n  store %buf zeroinitializer, ptr %s{s}, align 8\n  call void @buf.drop(%buf %old{id})"),
+                Action::Discard(t)=>format!("call void @buf.drop(%buf %t{t})"),
+                Action::Load(t,p) if byte(p)=>format!("%byte{id} = load i8, ptr {}, align 1\n  %t{t} = zext i8 %byte{id} to i64",ptr(*p)),
+                Action::Store(p,x) if byte(p)=>format!("call void @buf.byte(ptr {}, i64 {})",ptr(*p),value(x)),
                 Action::Bind(dst, src) => {
                     addr[*dst] = ptr(*src);
                     continue;

@@ -1,4 +1,5 @@
 //! Loans of owned storage are live on paths to a use, up to their definition.
+mod moves;
 use crate::mir::*;
 use crate::{Mode, Result};
 use std::collections::BTreeMap;
@@ -13,6 +14,8 @@ struct Loan {
 fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
     match op {
         Action::Bind(dst, src) => vec![(*src, f.locals[*dst].mode == Mode::Unique)],
+        Action::Move(_, s) => vec![(Place::local(*s), true)],
+        Action::Length(_, s, _) => vec![(Place::local(*s), false)],
         Action::Load(_, s) => vec![(*s, false)],
         Action::Store(s, _) => vec![(*s, true)],
         Action::Call(_, _, args) => args
@@ -84,6 +87,7 @@ pub(crate) fn check(f: &Function) -> Result<()> {
             });
         }
     }
+    moves::check(f, &access)?;
     let live = liveness(f, &access, &loans);
     for (i, inst) in f.code.iter().enumerate() {
         let mut pending = Vec::new();

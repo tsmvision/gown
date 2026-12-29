@@ -1,52 +1,52 @@
-# 런타임과 표준 패키지 설계
+# Runtime and standard package design
 
-## 현재 동작
+## Current behavior
 
-`println`만 컴파일러가 인식하는 출력 내장 함수다. [호스트 백엔드](../compiler/gownc/src/llvm/mod.rs)는 정수 지역 변수와 참조를 다루고 C의 `printf`와 `puts`를 이용한다. 동적 소유 버퍼, 파일 핸들, 할당기 API, 스케줄러, Gown 표준 패키지는 아직 구현되지 않았다. Rust 컴파일러가 내부에서 쓰는 `Vec`과 `String`은 컴파일 과정의 자료구조다.
+The [host backend](../compiler/gownc/src/llvm/mod.rs) uses the C functions `printf` and `puts` for `println`. It includes a [buffer implementation](../compiler/gownc/src/llvm/buffer.ll) for owned `[]int` and `[]byte` storage when required. File handles, a public allocator API, scheduling and the Gown standard library remain design work. The Rust compiler's internal `Vec` and `String` belong to the compiler process.
 
-이하 내용은 [Go식 API 설계](go-api.ko.md)를 구현하기 위한 **목표 계약**이다. 사용자는 `import "bytes"`처럼 패키지 이름을 보고, 빌드 설정이 내부 구현의 의존성을 결정한다.
+The following contracts support the [Go-style API design](go-api.md). Users should see ordinary package paths such as `import "bytes"` while build settings determine available dependencies.
 
-## 계층과 기능 요구 사항
+## Runtime layers
 
-| 계층 | 제공할 기능 | 허용할 의존성 | 확인 방법 |
+| Layer | Features | Allowed dependencies | Evidence |
 |---|---|---|---|
-| `core` | 고정 크기 값, 산술, 참조, 배열, 할당 없는 뷰 | 타깃별 기초 연산 지원 | `NoAlloc`의 결과와 링크 맵, `HeapInCore`의 호출 위치 |
-| `alloc` | 소유 문자열, 슬라이스, 맵, 명시적 복제 | `core`와 선택한 할당기 | 실패 주입, 할당·해제 쌍, 재할당 중 뷰 검사 |
-| `std` | 파일, 네트워크, 시간과 호스트 서비스 | 플랫폼 API, 필요한 경우 `alloc` | 오류와 부분 성공, 닫기 횟수, 외부 서비스 없는 테스트 |
-| 선택적 동시성 | 스레드, 채널, 비동기 실행기 | 선택한 실행 환경이 제공하는 자원 | 작업 종료·취소, 소유권 전달, 대여 유출 거부 |
+| `core` | Fixed-size values, arithmetic, references, arrays and allocation-free views | Target primitives | `NoAlloc` result and link map, location of `HeapInCore` rejection |
+| `alloc` | Owned dynamic strings, slices and maps, explicit cloning | `core` and the selected allocator | Fault injection, paired allocation and release, live views during growth |
+| `std` | Files, networking, clocks and host services | Platform APIs and `alloc` as needed | Error paths, partial success, close counts and offline tests |
+| Optional concurrency | Threads, channels and asynchronous execution | Explicitly selected runtime resources | Task completion, cancellation, ownership transfer and escaping borrows |
 
-현재 [사례 파일](../tests/contracts/go-api.json)의 `profile`은 `core`와 `std`만 사용한다. `alloc`은 설계 계층이다. CLI 프로필 옵션은 아직 없다. 계층을 요구하는 연산은 서명이나 패키지 메타데이터를 통해 추적하며 기능이 부족한 빌드에서는 최초 호출 지점을 알려 준다.
+The [case suite](../tests/contracts/go-api.json) currently names `core` and `std` profiles. `alloc` is also a design layer. Track requirements in signatures or package metadata and report the first unavailable operation at its call site.
 
-## 소유 버퍼와 할당기
+## Owned buffers and allocators
 
-- 소유 버퍼는 원소의 초기화 길이, 용량, 저장 공간 및 대응하는 할당기를 추적한다. 크기 계산에서 곱셈 오버플로와 정렬을 확인한다. 성장이 실패하면 기존 원소와 해제 책임이 어디에 남는지 API별로 정한다.
-- `a = append(a, x)`는 소유권을 받아 새 소유권을 돌려준다. 기존 저장소를 유지하든 교체하든 호출 전에 빌린 뷰가 이후에도 사용되면 거부한다. `AppendWhileBorrowed`가 이 조건을 검증한다.
-- `b.Bytes()`는 읽기 뷰다. `b.Reset()` 뒤에도 저장해야 한다면 `bytes.Clone(b.Bytes())`로 명시적으로 복제한다. `Snapshot`은 복제한 값이 `ok`인지 확인한다.
-- 힙 구현은 초기에는 시스템 할당기를 검토한다. 아레나와 풀은 해제 단위와 수명을 계약에 포함한다. 아레나에서 빌린 값을 해제 이후에 사용하거나 자동으로 일반 힙에 옮기지 않는다. 명시적 공유 핸들만 참조 카운팅 대상으로 검토한다.
+- An owned buffer records an initialized length, capacity and data pointer. The host uses `calloc`, `realloc` and `free`. Integers occupy eight bytes and bytes occupy one. Sizes are checked before multiplication. The current strategy traps on invalid sizes or allocation failure. A future fallible allocator must define who owns the old storage after failed growth.
+- `a = append(a, x)` transfers the old owner and returns a new owner. A view used afterward blocks the transfer regardless of spare capacity. `AppendWhileBorrowed` captures this condition.
+- The proposed `b.Bytes()` produces a read view. Use `bytes.Clone(b.Bytes())` to keep data across `b.Reset()`. `Snapshot` checks that a clone retains the bytes `ok`.
+- Pair every allocation with its allocator. Define the release unit and lifetime of arenas and pools. Never keep an arena borrow after release or silently promote it to the heap. Consider reference counting only for explicitly shared handles.
 
-## 자원과 오류 처리
+## Resources and errors
 
-예를 들어 파일의 첫 줄을 반환하려면 다음 순서를 따른다. [FirstLine 전체 설계](go-api.ko.md)에 호출부가 있다.
+The [FirstLine design](go-api.md) illustrates a file operation.
 
-1. `os.Open`이 실패하면 오류와 비활성 핸들을 반환한다. 이 경로에서 닫기를 시도하지 않는다.
-2. 획득한 지역 핸들에 `defer f.Close()`를 등록한다. 정리 대상으로 선언된 메서드만 예약할 수 있다. 이름이 `Close`라는 이유로 특별 취급하지 않는다.
-3. `bufio.NewScanner(&mut f)`로 파일을 빌리고 `Scan`을 실행한다. `Text`로 얻은 문자열은 함수 뒤에도 유효해야 한다. `Bytes`로 얻는 뷰는 다음 스캔 전에 마지막 사용을 마쳐야 한다.
-4. 정상·오류 반환 모두 반환값을 준비하고 대여를 종료한다. 필요한 종속 객체를 먼저 정리한 후 예약된 호출은 역순으로 실행한다. 직접 닫은 핸들은 다시 닫지 않는다. 소유권이 남은 자원에만 자동 해제를 적용한다.
-5. 쓰기 완료 여부처럼 정리 오류가 결과에 영향을 주는 경우에는 `Close` 결과를 명시적으로 처리한다. 일반 `defer`는 등록할 때 인자를 평가한다. 검증할 수 없는 반복 예약과 의존성이 순환하는 정리 순서는 초기 구현에서 거부한다.
+1. A failed `os.Open` returns an error and an inactive handle. No close is attempted.
+2. After acquisition, register `defer f.Close()` on the owned local. Only explicitly designated cleanup methods are eligible. The name `Close` alone has no special effect.
+3. `bufio.NewScanner(&mut f)` borrows the file. After `Scan`, `Text` returns an owned string that can survive the function. The view from `Bytes` must reach its last use before the next scan.
+4. On success and error returns, prepare results and end borrows. Destroy dependent objects first, run deferred calls in reverse order and release remaining active owners. Skip handles that were explicitly closed.
+5. Check a fallible close directly if its result affects success. Ordinary `defer` evaluates arguments at registration. Initially reject unverifiable reservations inside loops and cyclic cleanup dependencies.
 
-`ReadPartial`은 `Read`가 3바이트와 `io.EOF`를 동시에 반환해도 둘 다 보존해야 한다. `LoadUser`는 잘못된 JSON과 없는 파일을 구분하고 반환 문자열이 원본 바이트보다 오래 살 수 있어야 한다. `UserName`은 단건 조회의 오류를 `Scan`에서 보고한다.
+`ReadPartial` preserves both three bytes and `io.EOF`. `LoadUser` distinguishes malformed JSON from a missing file and returns strings that outlive the input. `UserName` reports single-row query errors at `Scan`.
 
-## 공개 API 검토표
+## Reviewing public APIs
 
-| 확인할 내용 | 대표 예 |
+| Question | Example |
 |---|---|
-| 호출 순서와 대소문자가 Go 사용자에게 익숙한가 | `slices.Sort(&mut ids)`, `db.QueryRowContext(ctx, q, id).Scan(&mut name)` |
-| 어떤 인자가 소유·읽기·변경 대상인가 | `json.Unmarshal(data, &mut u)`는 입력을 읽고 출력만 바꾼다. |
-| 반환값을 보관할 수 있는가 | `Bytes`의 뷰와 `Text`의 소유 문자열을 구분한다. |
-| 할당, 복사, 실패 시 상태를 설명할 수 있는가 | `Clone`의 독립성, 닫기 실패 시 재시도 가능 여부를 적는다. |
-| 실행 환경에 어떤 의존성이 생기는가 | `core`에서 힙으로 암묵적으로 전환하지 않는다. |
-| 요청보다 오래 사는 작업이 생기는가 | `WriterEscape`에서 분리 작업에 지역 응답 작성자를 넘기는 호출을 거부한다. |
+| Do names and calls feel familiar to a Go developer? | `slices.Sort(&mut ids)` and `db.QueryRowContext(ctx, q, id).Scan(&mut name)` |
+| Who owns each argument and who may write? | `json.Unmarshal(data, &mut u)` reads `data` and changes `u`. |
+| May callers retain the result? | Distinguish a `Bytes` view from an owned `Text` string. |
+| What are the allocation, copy and failure costs? | Specify clone independence and whether a failed close may be retried. |
+| What runtime is required? | Prohibit implicit heap fallback in `core`. |
+| Can work outlive a request? | Reject lending a local response writer to detached work in `WriterEscape`. |
 
-## 이후의 동시성
+## Future concurrency
 
-이동할 수 있는 타입과 여러 스레드가 공유할 수 있는 타입을 구분한다. `go`와 채널은 소유권 전달을 명확히 하고, 제한된 수명의 대여를 넘길 때는 작업이 원본보다 먼저 끝난다는 근거가 필요하다. 취소를 요청한 시점과 작업이 실제로 끝난 시점을 구분한다. 비동기 I/O와 GPU 버퍼는 완료 확인 전까지 재사용·해제를 막는다. 구체적인 실행기와 메모리 순서는 아직 결정하지 않았다.
+Distinguish types that can move between threads from types that can be shared. Specify ownership transfer for `go` and channels. A scoped borrow requires evidence that the task ends before the owner. Cancellation requests and actual task completion are separate events. Prevent reuse and release of asynchronous I/O or GPU buffers until completion is confirmed. Executor selection and memory ordering are open questions.

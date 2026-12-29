@@ -8,6 +8,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/buffers.gown": "1\n42\n",
+    "tests/pass/cleanup.gown": "42\n42\n3\n255\n",
     "examples/fields.gown": "40\n42\n",
     "examples/arrays.gown": "42\n",
     "tests/pass/branches.gown": "0\n2\n3\n",
@@ -18,7 +20,8 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"same-field": (7,"E201"), "loop-loan": (7,"E201"), "bounds": (4,"E104"),
+FAIL = {"moved": (5,"E204"), "view": (5,"E201"),
+        "same-field": (7,"E201"), "loop-loan": (7,"E201"), "bounds": (4,"E104"),
         "alias": (6,"E201"), "argument":(9,"E201"), "readonly":(6,"E202"), "missing-mut":(9,"E203")}
 
 def invoke(*argv, fail=False):
@@ -43,7 +46,9 @@ def main():
         for i,(path,stdout) in enumerate(PASS.items()):
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
-            assert "define i32 @main()" in ir and "malloc" not in ir
+            assert "define i32 @main()" in ir
+            if path not in ("examples/buffers.gown", "tests/pass/cleanup.gown"):
+                assert "@calloc" not in ir and "@malloc" not in ir
             assert invoke(cli,"run",path).stdout == stdout, path
             ll,exe = root/f"{i}.ll",root/f"{i}-native"
             ll.write_text(ir,encoding="utf8")

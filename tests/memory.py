@@ -1,0 +1,46 @@
+"""Count allocations, ownership transfers and releases in compiler-generated IR."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+CLANG = os.getenv("GOWN_CLANG", "clang")
+CLI = Path(sys.argv[1]).resolve()
+CASES = [
+    ("tests/pass/cleanup.gown", "acquired=8 released=8 resized=0", False),
+    ("examples/buffers.gown", "acquired=1 released=1 resized=1", False),
+    ("tests/pass/cleanup.gown", "acquired=0 released=0 resized=0", True),
+]
+
+
+def instrument(ir):
+    # Match direct calls and declarations, keeping types and arguments unchanged.
+    for symbol in ("free", "calloc", "realloc"):
+        ir = ir.replace("@" + symbol + "(", "@count_" + symbol + "(")
+    return ir.replace("@main()", "@gown_test()").replace("@llvm.trap()", "@count_trap()")
+
+
+def run():
+    with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="memory-") as tmp:
+        path = Path(tmp)
+        src, exe = path / "program.ll", path / "program"
+        for file, counts, fail in CASES:
+            ir = subprocess.check_output([CLI, "emit-llvm", ROOT / file], text=True, timeout=20)
+            src.write_text(instrument(ir))
+            for opt in ("-O0", "-O2"):
+                subprocess.run([CLANG, opt, "-Wno-override-module", src, ROOT / "tests/memory.c",
+                                "-o", exe], check=True, timeout=30)
+                env = dict(os.environ)
+                env.pop("GOWN_TEST_FAIL", None)
+                if fail:
+                    env["GOWN_TEST_FAIL"] = "1"
+                p = subprocess.run([exe], capture_output=True, text=True, env=env, timeout=10)
+                if p.returncode != (77 if fail else 0) or p.stdout.splitlines()[-1:] != [counts]:
+                    raise SystemExit(f"{file} {opt}: expected {counts}, got {p}")
+        print("memory O0/O2: 8/8 releases, growth 1/1, failed allocation 0/0")
+
+
+if __name__ == "__main__":
+    run()
