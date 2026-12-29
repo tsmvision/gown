@@ -13,6 +13,24 @@ impl Table {
         );
     }
 
+    pub(super) fn sql_signatures(&mut self) {
+        use Mode::*;
+        use Ty::*;
+        self.types.insert("sql.DB".into(), Database);
+        self.register("sql.OpenTest", &[(Value, Driver)], &[Database]);
+        self.register(
+            "sql.DB.QueryRowContext",
+            &[
+                (Shared, Database),
+                (Shared, Context),
+                (Shared, String),
+                (Value, Int),
+            ],
+            &[Row],
+        );
+        self.register("sql.Row.Scan", &[(Value, Row), (Unique, String)], &[Error]);
+    }
+
     pub(super) fn http_signatures(&mut self) {
         use Mode::*;
         use Ty::*;
@@ -99,6 +117,17 @@ impl Table {
             .get(&name)
             .ok_or_else(|| at.error("E101", format!("unknown callback '{name}'")))?;
         let (expected, message) = match kind {
+            Ty::Driver => (
+                Signature {
+                    args: vec![
+                        (Mode::Shared, Ty::Context),
+                        (Mode::Shared, Ty::String),
+                        (Mode::Value, Ty::Int),
+                    ],
+                    ret: vec![Ty::String, Ty::Error],
+                },
+                "func(ctx &context.Context, query &string, id int64) (string, error)",
+            ),
             Ty::Handler => (
                 Signature {
                     args: vec![(Mode::Unique, Ty::Writer), (Mode::Unique, Ty::Request)],
@@ -141,6 +170,10 @@ impl Builder<'_> {
         let name = format!("$receiver{}", self.out.locals.len());
         match result {
             CallResult::Header(src, ptr) => self.bind_header(name.clone(), src, ptr, inner.at)?,
+            CallResult::Value(value, Ty::Row) => {
+                let slot = self.declare(name.clone(), Ty::Row, Mode::Value, inner.at)?;
+                self.emit(inner.at, Action::Store(Place::local(slot), value));
+            }
             _ => {
                 return Err(inner.at.error(
                     "E102",

@@ -1,0 +1,9 @@
+package main
+import ("context"; "database/sql")
+func query(db &sql.DB, ctx &context.Context) {
+    name := "old"
+    view := &name
+    db.QueryRowContext(ctx, "SELECT name FROM users WHERE id = ?", 7).Scan(&mut name)
+    println(view)
+}
+func main() {}

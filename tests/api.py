@@ -48,6 +48,11 @@ func main() {
      "close fail-close 0\nfile close failed\nclose fail-close 0\n<nil>\nclose lines 0\nclose empty 0\n"),
 }
 PASS = {
+    "UserName": ("ctx := context.Background(); db := sql.OpenTest(testDriver); "
+                 "found, ok := UserName(ctx, db, 7); if ok == nil { println(found) }; "
+                 "missing, err := UserName(ctx, db, 8); "
+                 "if err == sql.ErrNoRows { println(err); println(len(missing)) }",
+                 "Jo\nsql: no rows\n0\n"),
     "Register": ('mux := http.NewServeMux(); Register(&mut mux); '
                  'code, kind, body := httptest.Serve(mux, "GET", "/users/42"); '
                  'println(code); println(kind); println(body); '
@@ -192,6 +197,15 @@ def run():
                 package = "package main"
                 if name == "Register":
                     package += '\nimport "net/http/httptest"'
+                if name == "UserName":
+                    harness = """
+func testDriver(ctx &context.Context, query &string, id int64) (string, error) {
+    if query != "SELECT name FROM users WHERE id = ?" { return "wrong query", nil }
+    if id == 7 { return "Jo", nil }
+    if id == 8 { return "", sql.ErrNoRows }
+    return "wrong ID", nil
+}
+"""
                 if name == "ReadPartial":
                     harness = """
 type Sample struct { Calls int }

@@ -11,6 +11,8 @@ CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 CASES = {
     "tests/pass/owned-record.gown": "alphabet\n7\nbeta\n4\n10\nparse: input\ninput\n",
+    "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/sql-rows.gown": "<nil>\ncafé\ncafé\nunexpected query\ncafé\nsql: no driver\ncafé\n",
     "examples/http.gown": "200\ntext/plain\n42\n",
     "tests/pass/http-routes.gown": ("404\n200\ntext/plain\nready\n201\ntext/custom\nkey=café\n"
                                     "201\ntext/custom\nkey=77\n404\n404\n404\n404\n"),

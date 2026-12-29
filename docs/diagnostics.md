@@ -74,6 +74,8 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [moved.gown](../tests/fail/moved.gown) | Line 5, `E204` | Inspect the new owner `b`. |
 | [view.gown](../tests/fail/view.gown) | Line 5, `E201` | Finish reading `first` before appending. |
 | [string-write.gown](../tests/fail/string-write.gown) | Line 5, `E202` | Use `[]byte` for mutable contents. |
+| [sql-moved.gown](../tests/fail/sql-moved.gown) | Line 7, `E204` | Read the first result or issue another query before calling `Scan` again. |
+| [sql-out.gown](../tests/fail/sql-out.gown) | Line 6, `E201` | Finish reading the old value before scanning into it. |
 | [http-header.gown](../tests/fail/http-header.gown) | Line 5, `E201` | Finish setting the header before writing the response. |
 | [next-scan.gown](../tests/fail/next-scan.gown) | Line 9, `E201` | Use the bytes before the next scan or keep an owned string with `Text()`. |
 | [deferred-move.gown](../tests/fail/deferred-move.gown) | Line 8, `E206` | Transfer the file before reserving cleanup or let the receiver own cleanup. |

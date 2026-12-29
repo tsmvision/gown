@@ -202,6 +202,14 @@ Use `http.NewServeMux()` or `var mux http.ServeMux` for an empty router in the `
 
 See the [runnable HTTP example](../examples/http.gown) and [multi-route tests](../tests/pass/http-routes.gown).
 
+## Single-row SQL queries
+
+Use `context.Background()` for an inert `context.Context` and `sql.OpenTest(driver)` for an in-memory `sql.DB` in the `std` profile. The driver must be a named function or noncapturing literal with signature `func(ctx &context.Context, query &string, id int64) (string, error)`. It receives the original query and the numeric parameter separately. The test driver defines the `?` placeholder.
+
+The call `db.QueryRowContext(ctx, query, id)` borrows its inputs and returns a row that owns the result. Use `row.Scan(&mut name)` or chain `.Scan(&mut name)` immediately. Scanning consumes the row. On success it releases the previous string and moves the result into `name`. On failure it leaves `name` unchanged and returns the driver error, including `sql.ErrNoRows`. Reusing a consumed row gives `E204`.
+
+See the [driver example](../examples/sql.gown) and [row cleanup fixture](../tests/pass/sql-rows.gown).
+
 ## Aggregates and control flow
 
 - Zero values are 0, `false`, zero-filled structs and arrays, and empty buffers. Distinct named structs and arrays of different lengths have distinct types. Integer-only structs and fixed arrays copy by value.
@@ -242,7 +250,7 @@ See the [map example](../examples/maps.gown).
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves eleven bundled packages. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves thirteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
 
 See the [complete program](../examples/packages.gown). A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` covers `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
 

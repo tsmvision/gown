@@ -1,0 +1,9 @@
+package main
+import ("context"; "database/sql")
+func twice(db &sql.DB, ctx &context.Context) {
+    var name string
+    row := db.QueryRowContext(ctx, "SELECT name FROM users WHERE id = ?", 7)
+    row.Scan(&mut name)
+    row.Scan(&mut name)
+}
+func main() {}

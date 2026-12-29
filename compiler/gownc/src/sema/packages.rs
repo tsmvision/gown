@@ -17,6 +17,24 @@ impl Table {
             let objects = records && path == "encoding/json";
             let source = match path.as_str() {
                 "cmp" => continue,
+                "database/sql" | "context" => {
+                    if self.options.profile != Profile::Std {
+                        return Err(at.error("E302", format!("{path} requires the std profile")));
+                    }
+                    if package == "context" {
+                        self.types.insert("context.Context".into(), Ty::Context);
+                        self.functions.insert(
+                            "context.Background".into(),
+                            Signature {
+                                args: vec![],
+                                ret: vec![Ty::Context],
+                            },
+                        );
+                    } else {
+                        self.sql_signatures();
+                    }
+                    continue;
+                }
                 "net/http" | "net/http/httptest" => {
                     if self.options.profile != Profile::Std {
                         return Err(at.error("E302", format!("{path} requires the std profile")));

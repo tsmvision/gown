@@ -1,0 +1,31 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+)
+
+func UserName(ctx &context.Context, db &sql.DB, id int64) (string, error) {
+	var name string
+	err := db.QueryRowContext(ctx, "SELECT name FROM users WHERE id = ?", id).Scan(&mut name)
+	if err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+func lookup(ctx &context.Context, query &string, id int64) (string, error) {
+	if query == "SELECT name FROM users WHERE id = ?" {
+		if id == 7 { return "Jo", nil }
+	}
+	return "", sql.ErrNoRows
+}
+
+func main() {
+	ctx := context.Background()
+	db := sql.OpenTest(lookup)
+	name, err := UserName(ctx, db, 7)
+	if err == nil { println(name) }
+	missing, failure := UserName(ctx, db, 8)
+	if failure == sql.ErrNoRows { println(failure) }
+}

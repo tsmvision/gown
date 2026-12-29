@@ -65,6 +65,7 @@ pub(crate) enum Action {
     Reader(Slot, Place, String),
     Scanner(Slot, Place, Temp),
     EndOfFile(Temp),
+    NoRows(Temp),
     Release(Place),
     Discard(Temp, Ty),
     // The originating place drives lifetime checks. A returned view also

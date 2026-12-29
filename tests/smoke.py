@@ -9,6 +9,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
     "tests/pass/owned-record.gown": "alphabet\n7\nbeta\n4\n10\nparse: input\ninput\n",
+    "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/sql-rows.gown": "<nil>\ncafé\ncafé\nunexpected query\ncafé\nsql: no driver\ncafé\n",
     "examples/http.gown": "200\ntext/plain\n42\n",
     "tests/pass/http-routes.gown": ("404\n200\ntext/plain\nready\n201\ntext/custom\nkey=café\n"
                                     "201\ntext/custom\nkey=77\n404\n404\n404\n404\n"),
@@ -36,7 +38,8 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"http-header": (5,"E201"), "next-scan": (9,"E201"), "deferred-move": (8,"E206"),
+FAIL = {"sql-moved": (7,"E204"), "sql-out": (6,"E201"),
+        "http-header": (5,"E201"), "next-scan": (9,"E201"), "deferred-move": (8,"E206"),
         "json-record": (8,"E201"), "record-moved": (6,"E204"), "record-borrow": (6,"E201"),
         "string-write": (5,"E202"), "json-output": (8,"E102"), "map-borrow": (6,"E201"),
         "syntax": (4,"E002"), "unknown": (4,"E101"), "type": (4,"E102"),
@@ -68,7 +71,8 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("examples/http.gown", "tests/pass/http-routes.gown",
+            if path not in ("examples/sql.gown", "tests/pass/sql-rows.gown",
+                            "examples/http.gown", "tests/pass/http-routes.gown",
                             "examples/first-line.gown", "tests/pass/scanner.gown",
                             "examples/load-user.gown", "tests/pass/owned-record.gown", "examples/read-file.gown", "tests/pass/strings.gown",
                             "tests/pass/results.gown", "examples/json.gown",

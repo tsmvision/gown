@@ -32,11 +32,13 @@ P1 includes [integer decoding](../library/encoding/json/json.gown), multiple ret
 
 [Register](../examples/http.gown) starts P2 with offline route matching and request-scoped callbacks. [Multiple routes](../tests/pass/http-routes.gown) cover method and path mismatches, header replacement, status codes and owned response bodies.
 
-Next, exercise `UserName` against a test SQL driver with one row and no rows. Reject `WriterEscape` on the detached call with a lifetime diagnostic. Keep unsupported cases pending until their original sources reach the intended check.
+[UserName](../examples/sql.gown) runs against a test driver with a single row and a missing ID. [Row tests](../tests/pass/sql-rows.gown) check transfers, failed scans, discarded results and cleanup.
+
+Next, reject `WriterEscape` on the detached call with a lifetime diagnostic. Keep unsupported cases pending until their original sources reach the intended check.
 
 ## API case priorities
 
-The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 23 original sources. Thirteen execute and ten fail at their expected locations. Two P2 cases remain pending.
+The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 24 original sources. Fourteen execute and ten fail at their expected locations. `WriterEscape` remains pending.
 
 | Stage | Expected acceptance | Expected rejection |
 |---|---|---|

@@ -69,6 +69,8 @@ impl Table {
     }
     fn method(&self, ty: Ty, name: &str, at: Span) -> Result<String> {
         if let Some(receiver) = match ty {
+            Ty::Database => Some("sql.DB"),
+            Ty::Row => Some("sql.Row"),
             Ty::Mux => Some("http.ServeMux"),
             Ty::Writer => Some("http.ResponseWriter"),
             Ty::Request => Some("http.Request"),
@@ -189,7 +191,10 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
         }
         if let Some(recv) = f.receiver.take() {
             let ty = table.resolve(&recv.ty, recv.at)?;
-            if matches!(ty, Ty::ByteBuffer | Ty::File | Ty::Mux) {
+            if matches!(
+                ty,
+                Ty::ByteBuffer | Ty::File | Ty::Mux | Ty::Database | Ty::Context
+            ) {
                 return Err(recv
                     .at
                     .error("E102", "cannot declare a method on an imported type"));
@@ -397,6 +402,7 @@ impl Builder<'_> {
             Ty::Writer => "http.ResponseWriter".into(),
             Ty::Request => "http.Request".into(),
             Ty::Header => "http.Header".into(),
+            Ty::Row => "sql.Row".into(),
             Ty::StringIntMap => "map[string]int".into(),
             Ty::String => "string".into(),
             Ty::Array(n, Integer::Int) => format!("[{n}]int"),
@@ -969,6 +975,14 @@ impl Builder<'_> {
             Value::Read(Path {
                 name,
                 part: Part::Field(field),
+            }) if name == "sql" && field == "ErrNoRows" && self.table.packages.contains("sql") => {
+                let t = self.temp();
+                self.emit(at, Action::NoRows(t));
+                (Operand::Temp(t), Ty::Error)
+            }
+            Value::Read(Path {
+                name,
+                part: Part::Field(field),
             }) if name == "io" && field == "EOF" && self.table.packages.contains("io") => {
                 let t = self.temp();
                 self.emit(at, Action::EndOfFile(t));
@@ -1292,9 +1306,14 @@ impl Builder<'_> {
         mut args: Vec<Expr>,
         at: Span,
     ) -> Result<CallResult> {
+        let mut chain = None;
         let recv = match recv {
             Some(Receiver::Name(n)) => Some(n),
-            Some(Receiver::Result(inner)) => Some(self.chained(*inner)?),
+            Some(Receiver::Result(inner)) => {
+                let n = self.chained(*inner)?;
+                chain = Some(n.clone());
+                Some(n)
+            }
             None => None,
         };
         let mut method = false;
@@ -1359,7 +1378,7 @@ impl Builder<'_> {
         }
         let rest = sig.args.into_iter().skip(operands.len());
         for (i, (arg, (mode, ty))) in args.into_iter().zip(rest).enumerate() {
-            if ty == Ty::Handler {
+            if matches!(ty, Ty::Handler | Ty::Driver) {
                 operands.push(self.table.callback(arg, ty)?);
                 continue;
             }
@@ -1509,6 +1528,11 @@ impl Builder<'_> {
             many => CallResult::Many(many.to_vec()),
         };
         self.emit(at, Action::Call(dest, name, operands));
+        if let Some(binding) = chain {
+            // The receiver is either a reborrow or a row consumed by Scan.
+            // It has no outstanding cleanup obligation at a later block exit.
+            self.vars.remove(&binding);
+        }
         for p in temporary_strings.into_iter().rev() {
             self.emit(at, Action::Release(p));
         }

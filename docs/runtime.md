@@ -77,6 +77,10 @@ The [line scanner](../library/bufio/scan.gown) calls `Read` with a single-byte b
 
 The [path matcher](../library/net/http/http.gown) compares method and path bytes in registration order. A [recorder](../compiler/gownc/src/llvm/http.ll) stores a status, one Content-Type and a growing body. The mux owns its table. Each entry contains a static pattern pointer and a function pointer. `PathValue` copies a bounded range of the path. Header replacement releases the previous value. After the callback, the recorder transfers the header, copies the body into a terminated string and releases its byte buffer. The [language guide](language.md) lists the supported signatures. Networking, query parsing, URL decoding and general header maps remain open.
 
+## Single-row test driver
+
+The [SQL adapter](../compiler/gownc/src/llvm/sql.ll) stores a static function pointer in a copyable `sql.DB`. The driver runs synchronously and receives a shared context, a shared query string and an integer. A zero database produces a missing-driver error. Results pair an owned string and an error. `Scan` consumes the pair and transfers the string only on success. Discarding a row or scanning a failed row releases its storage. The driver controls query interpretation. There is no SQL parser, database connection, cancellation service or connection pool.
+
 ## Reviewing public APIs
 
 | Question | Example |

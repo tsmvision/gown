@@ -327,6 +327,48 @@ func main() {
 }
 ```
 
+### Single-row SQL queries
+
+Use `context.Background()` for an inert `context.Context` and `sql.OpenTest(driver)` for an in-memory `sql.DB` in the `std` profile. The driver must be a named function or noncapturing literal with signature `func(ctx &context.Context, query &string, id int64) (string, error)`. It receives the original query and the numeric parameter separately. The test driver defines the `?` placeholder.
+
+The call `db.QueryRowContext(ctx, query, id)` borrows its inputs and returns a row that owns the result. Use `row.Scan(&mut name)` or chain `.Scan(&mut name)` immediately. Scanning consumes the row. On success it releases the previous string and moves the result into `name`. On failure it leaves `name` unchanged and returns the driver error, including `sql.ErrNoRows`. Reusing a consumed row gives `E204`.
+
+This [example](../examples/sql.gown) prints `Jo` for ID 7 and `sql: no rows` for ID 8. It needs no external database.
+
+```gown
+package main
+
+import (
+	"context"
+	"database/sql"
+)
+
+func UserName(ctx &context.Context, db &sql.DB, id int64) (string, error) {
+	var name string
+	err := db.QueryRowContext(ctx, "SELECT name FROM users WHERE id = ?", id).Scan(&mut name)
+	if err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+func lookup(ctx &context.Context, query &string, id int64) (string, error) {
+	if query == "SELECT name FROM users WHERE id = ?" {
+		if id == 7 { return "Jo", nil }
+	}
+	return "", sql.ErrNoRows
+}
+
+func main() {
+	ctx := context.Background()
+	db := sql.OpenTest(lookup)
+	name, err := UserName(ctx, db, 7)
+	if err == nil { println(name) }
+	missing, failure := UserName(ctx, db, 8)
+	if failure == sql.ErrNoRows { println(failure) }
+}
+```
+
 ### Declarations and updates
 
 A short declaration introduces a fresh name for each result or two for a comma-ok lookup. Its initializer determines the type. There is no separate mutability marker on an integer binding. In `&mut`, the word `mut` describes the borrow.
@@ -599,7 +641,7 @@ A call borrows its reference arguments together. Passing overlapping locations i
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves eleven bundled packages. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves thirteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
 
 ```gown
 package main
@@ -725,7 +767,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E201` — Conflicting accesses to one root, including arguments in a single call.
 - `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
 - `E203` — A mutable parameter received a plain value or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
-- `E204` — A string, owning struct, file, buffer or map was moved on a path reaching this use.
+- `E204` — An owned string, struct, file, row, router, buffer or map was moved on a path reaching this use.
 - `E205` — A borrowed value would escape or become an owner, or a scanner or string field would move separately.
 - `E206` — A file is reserved for deferred cleanup or the requested cleanup cannot be scheduled safely.
 - `E301` — Unsupported C calling convention, signature or symbol.

@@ -65,7 +65,7 @@ Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result t
 | `Print`, `Text`, `PrintString`, `PrintError` | Print an integer, literal, borrowed string or error | Keep user text separate from format strings |
 | `Return`, `ReturnView` | Exit with a list of values or a checked shared pointer | Synthesize a final return where a void function falls through |
 
-A noncapturing function literal becomes a private function with an independent local scope. [Callback checking](../compiler/gownc/src/sema/services.rs) compares the parameter modes, types and result list before emitting a code pointer. A chained header call binds an anonymous exclusive loan. A string returned directly into a shared argument stays alive through the call and is released immediately afterward.
+A noncapturing function literal becomes a private function with an independent local scope. [Callback checking](../compiler/gownc/src/sema/services.rs) compares the parameter modes, types and result list before emitting a code pointer. A chained header call binds an anonymous exclusive loan. A chained SQL scan instead consumes a temporary row. Both follow the ordinary method signature rules. A string returned directly into a shared argument stays alive through the call and is released immediately afterward.
 
 A function with two or more results uses an LLVM aggregate in declared order. The backend inserts each returned value and extracts each component at the call site. Owned components follow the same move and release rules as single results. A discard releases them in reverse order. C imports and exports cannot expose this aggregate representation.
 

@@ -18,12 +18,14 @@ fn width(kind: Element) -> usize {
 }
 fn ty(t: Ty) -> String {
     match t {
-        Ty::Int | Ty::Bool => "i64".into(),
+        Ty::Int | Ty::Bool | Ty::Context => "i64".into(),
         Ty::Uint32 => "i32".into(),
         Ty::Mux | Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => "%buf".into(),
         Ty::Request
         | Ty::Writer
         | Ty::Header
+        | Ty::Driver
+        | Ty::Database
         | Ty::Handler
         | Ty::RoutePattern
         | Ty::HeaderName
@@ -31,6 +33,7 @@ fn ty(t: Ty) -> String {
         | Ty::Reader
         | Ty::View(_)
         | Ty::TextLiteral => "ptr".into(),
+        Ty::Row => "{ %buf, %error }".into(),
         Ty::Scanner => "%scanner".into(),
         Ty::Error => "%error".into(),
         Ty::OwnedRecord(_, n, m) => format!("{{ [{n} x i64], [{m} x %buf] }}"),
@@ -149,6 +152,9 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
     }
 }
 fn drop_value(kind: Ty, value: &str, id: usize) -> String {
+    if kind == Ty::Row {
+        return format!("%row{id} = extractvalue {{ %buf, %error }} {value}, 0\n  call void @buf.drop(%buf %row{id})");
+    }
     if kind == Ty::Scanner {
         return format!(
             "%line{id} = extractvalue %scanner {value}, 0\n  call void @buf.drop(%buf %line{id})"
@@ -254,7 +260,13 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     let files = calls("os.Open") || calls("os.ReadFile") || uses(Ty::File);
     let readers = uses(Ty::Reader);
     let scanners = uses(Ty::Scanner) || calls("bufio.NewScanner");
-    let strings = files || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
+    let sql = uses(Ty::Database)
+        || calls("sql.OpenTest")
+        || fs
+            .iter()
+            .flat_map(|f| &f.code)
+            .any(|i| matches!(i.op, Action::NoRows(_)));
+    let strings = files || sql || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
         || f.locals.iter().any(|l| matches!(l.ty, Ty::String | Ty::OwnedRecord(..)))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
@@ -316,6 +328,12 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     }
     if fs.iter().any(|f| f.name == "http.matchRoute") {
         header.push_str(include_str!("http.ll"));
+    }
+    if calls("context.Background") {
+        header.push_str("define internal i64 @gown.context.Background() {\n  ret i64 0\n}\n");
+    }
+    if sql {
+        header.push_str(include_str!("sql.ll"));
     }
     if scanners {
         header.push_str(include_str!("scanner.ll"));
@@ -387,6 +405,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     let owner = ptr(*source);
                     format!("%object{id} = insertvalue %reader zeroinitializer, ptr {owner}, 0\n  %reader{id} = insertvalue %reader %object{id}, ptr @gown.{method}, 1\n  store %reader %reader{id}, ptr %s{dst}, align 8")
                 }
+                Action::NoRows(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.no_rows, 0"),
                 Action::EndOfFile(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.eof, 0"),
                 Action::Move(t,s) => {
                     let kind = ty(f.locals[*s].ty);

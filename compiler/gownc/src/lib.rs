@@ -74,6 +74,10 @@ pub(crate) enum Ty {
     Request,
     Header,
     Handler,
+    Context,
+    Database,
+    Driver,
+    Row,
     RoutePattern,
     HeaderName,
     StringIntMap,
@@ -109,6 +113,7 @@ impl Ty {
                 | Self::File
                 | Self::Scanner
                 | Self::Mux
+                | Self::Row
                 | Self::StringIntMap
                 | Self::String
                 | Self::OwnedRecord(..)

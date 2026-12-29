@@ -1,0 +1,34 @@
+package main
+
+import (
+    "context"
+    "database/sql"
+    "errors"
+)
+
+func main() {
+    ctx := context.Background()
+    db := sql.OpenTest(func(c &context.Context, q &string, id int64) (string, error) {
+        if q != "SELECT title FROM articles WHERE id = ?" {
+            return "discarded", errors.New("unexpected query")
+        }
+        if id == -4 { return "café", nil }
+        return "unused", sql.ErrNoRows
+    })
+    query := "SELECT title FROM articles WHERE id = ?"
+    title := "old"
+    row := db.QueryRowContext(ctx, query, -4)
+    transferred := row
+    println(transferred.Scan(&mut title))
+    println(title)
+    err := db.QueryRowContext(ctx, query, 19).Scan(&mut title)
+    if errors.Is(err, sql.ErrNoRows) { println(title) }
+    bad := db.QueryRowContext(ctx, "broken", -4).Scan(&mut title)
+    println(bad)
+    println(title)
+    var inactive sql.DB
+    println(inactive.QueryRowContext(ctx, query, 5).Scan(&mut title))
+    println(title)
+    db.QueryRowContext(ctx, query, -4)
+    unused := db.QueryRowContext(ctx, query, -4)
+}
