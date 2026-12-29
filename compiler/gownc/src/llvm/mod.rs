@@ -5,6 +5,7 @@ use std::fmt::Write;
 
 fn value(v: &Operand) -> String {
     match v {
+        Operand::Nil => "null".into(),
         Operand::Temp(t) => format!("%t{t}"),
         Operand::Literal(n) => n.to_string(),
     }
@@ -21,11 +22,47 @@ fn ty(t: Ty) -> String {
         Ty::Uint32 => "i32".into(),
         Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap => "%buf".into(),
         Ty::View(_) | Ty::TextLiteral => "ptr".into(),
-        Ty::Unit => "void".into(),
+        Ty::Error => "ptr".into(),
         Ty::Array(n, Integer::Int) | Ty::Record(_, n) => format!("[{n} x i64]"),
         Ty::Array(n, Integer::Uint32) => format!("[{n} x i32]"),
     }
 }
+fn result_type(types: &[Ty]) -> String {
+    match types {
+        [] => "void".into(),
+        &[t] => ty(t),
+        _ => format!(
+            "{{ {} }}",
+            types.iter().map(|&t| ty(t)).collect::<Vec<_>>().join(", ")
+        ),
+    }
+}
+
+fn return_values(id: usize, f: &Function, values: &[Operand]) -> String {
+    let result = result_type(&f.ret);
+    match values {
+        [] if f.name == "main" => "ret i32 0".into(),
+        [] => "ret void".into(),
+        [x] => format!("ret {result} {}", value(x)),
+        _ => {
+            let mut code = String::new();
+            let mut prev = String::from("undef");
+            for (i, (x, &kind)) in values.iter().zip(&f.ret).enumerate() {
+                let name = format!("%ret{id}.{i}");
+                write!(
+                    code,
+                    "{name} = insertvalue {result} {prev}, {} {}, {i}\n  ",
+                    ty(kind),
+                    value(x)
+                )
+                .unwrap();
+                prev = name;
+            }
+            format!("{code}ret {result} {prev}")
+        }
+    }
+}
+
 fn signature(f: &Function) -> String {
     if f.name == "main" {
         return "i32 @main()".into();
@@ -44,9 +81,13 @@ fn signature(f: &Function) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     if f.linkage == Linkage::Internal {
-        format!("internal {} @gown.{}({params})", ty(f.ret), f.name)
+        format!(
+            "internal {} @gown.{}({params})",
+            result_type(&f.ret),
+            f.name
+        )
     } else {
-        format!("{} @{}({params})", ty(f.ret), f.name)
+        format!("{} @{}({params})", result_type(&f.ret), f.name)
     }
 }
 
@@ -125,7 +166,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     }
 
     if fs.iter().any(|f| {
-        f.ret.owns_storage()
+        f.ret.iter().any(|t| t.owns_storage())
             || f.locals.iter().any(|l| l.ty.owns_storage())
             || f.code.iter().any(|i| {
                 matches!(
@@ -161,6 +202,13 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     // Literal-only maps cannot cross a C boundary. Intern equal UTF-8 keys
     // once across the entire module, including all its internal functions.
     let mut keys = std::collections::HashMap::new();
+    if fs
+        .iter()
+        .flat_map(|f| &f.code)
+        .any(|i| matches!(&i.op, Action::Call(_, name, _) if name == "errors.New"))
+    {
+        header.push_str("define internal ptr @gown.errors.New(ptr %message, i64 %length) {\n  ret ptr %message\n}\n");
+    }
     let mut text_seq = 0;
     let mut out = String::new();
     let mut seq = 0;
@@ -242,12 +290,21 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                         })
                         .collect::<Vec<_>>()
                         .join(", ");
-                    let call = match dst {
-                        Some((t,res)) => format!("%t{t} = call {}",ty(*res)),
-                        None => "call void".into(),
-                    };
                     let prefix=if c_names.contains(name.as_str()){""}else{"gown."};
-                    format!("{call} @{prefix}{name}({params})")
+                    let target = format!("@{prefix}{name}({params})");
+                    match dst.as_slice() {
+                        [] => format!("call void {target}"),
+                        &[(t,res)] => format!("%t{t} = call {} {target}",ty(res)),
+                        many => {
+                            let types = many.iter().map(|x| x.1).collect::<Vec<_>>();
+                            let res = result_type(&types);
+                            let mut code = format!("%results{id} = call {res} {target}");
+                            for (i,(t,_)) in many.iter().enumerate() {
+                                write!(code,"\n  %t{t} = extractvalue {res} %results{id}, {i}").unwrap();
+                            }
+                            code
+                        }
+                    }
                 }
                 Action::Print(x) => format!(
                     "call i32 (ptr, ...) @printf(ptr @.decimal, i64 {})",
@@ -272,9 +329,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Jump(label)=> format!("br label %bb{label}"),
                 Action::Branch(v,a,b)=> format!("%cond{id} = icmp ne i64 {}, 0\n  br i1 %cond{id}, label %bb{a}, label %bb{b}",value(v)),
                 Action::ReturnView(s)=>format!("ret ptr {}",addr[*s]),
-                Action::Return(Some(x)) => format!("ret {} {}",ty(f.ret), value(x)),
-                Action::Return(None) if f.name == "main" => "ret i32 0".into(),
-                Action::Return(None) => "ret void".into(),
+                Action::Return(values) => return_values(id, f, values),
             };
             writeln!(out, "  {line}").unwrap();
         }

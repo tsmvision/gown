@@ -68,7 +68,7 @@ pub(crate) enum Ty {
     StringIntMap,
     View(Element), // A shared buffer result. References in locals use Mode.
     TextLiteral,
-    Unit,
+    Error,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

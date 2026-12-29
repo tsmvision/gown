@@ -15,7 +15,7 @@ The implemented subset and longer-term contracts support the [Go-style API desig
 | `std` | Files, networking, clocks and host services | Platform APIs and `alloc` as needed | Error paths, partial success, close counts and offline tests |
 | Optional concurrency | Threads, channels and asynchronous execution | Explicitly selected runtime resources | Task completion, cancellation, ownership transfer and escaping borrows |
 
-The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits maps, buffers and the bundled `bytes` and `slices` packages. `std` adds host C imports and output. These settings check compiler-generated dependencies. Audit the final link separately.
+The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits maps, buffers and the bundled `bytes`, `encoding/json` and `slices` packages. `std` adds host C imports and output. These settings check compiler-generated dependencies. Audit the final link separately.
 
 ### External allocation hooks
 
@@ -42,6 +42,12 @@ Return suitably aligned zeroed storage or null. Resizing a null pointer allocate
 The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating key IDs and signed values in one owned integer buffer. The compiler assigns equal decoded string literals the same ID across the module. Maps cannot cross a C boundary. The first insertion grows the buffer through the selected allocator. Overwrite and deletion reuse storage. Removal fills the gap with the last pair. Dropping the owner releases the allocation once.
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. Dynamic strings, general key and value types, iteration and hash-based indexing remain open. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
+
+## Error values and integer decoding
+
+An `error` is a copyable status with `nil` for success. `errors.New` accepts a literal and returns a reference to static message storage. A call site can reuse the same message. Compare against `nil` to check the status. Error wrapping, dynamic messages and matching by cause are future work.
+
+The bundled [integer decoder](../library/encoding/json/json.gown) is written in Gown. `json.Unmarshal(data, &mut n)` borrows the input and updates `n` after validating the entire token. It accepts the signed 64-bit minimum by accumulating a negative value. A malformed or out-of-range integer leaves the old destination untouched. The decoder uses no additional heap allocation. General object decoding remains open.
 
 ## Resources and errors
 

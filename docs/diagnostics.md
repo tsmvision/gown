@@ -72,6 +72,7 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [bounds.gown](../tests/fail/bounds.gown) | Line 4, `E104` | Access element 0 or 1. |
 | [moved.gown](../tests/fail/moved.gown) | Line 5, `E204` | Inspect the new owner `b`. |
 | [view.gown](../tests/fail/view.gown) | Line 5, `E201` | Finish reading `first` before appending. |
+| [json-output.gown](../tests/fail/json-output.gown) | Line 8, `E102` | Pass `&mut n` for the output integer. |
 | [map-borrow.gown](../tests/fail/map-borrow.gown) | Line 6, `E201` | Finish reading the map before deleting a key. |
 | [escape.gown](../tests/fail/escape.gown) | Line 8, `E205` | Return `bytes.Clone(b.Bytes())` as an owned `[]byte`. |
 | [capacity.gown](../tests/fail/capacity.gown) | Line 5, `E105` | Reserve at least three elements. |

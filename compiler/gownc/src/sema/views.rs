@@ -4,6 +4,7 @@ use super::*;
 pub(super) enum CallResult {
     Void,
     Value(Operand, Ty),
+    Many(Vec<(Temp, Ty)>),
     View {
         source: Place,
         kind: Element,
@@ -18,6 +19,12 @@ impl CallResult {
             Self::View { .. } => {
                 Err(at.error("E205", "a borrowed view cannot become an owned value"))
             }
+            Self::Many(results) => Err(at
+                .error(
+                    "E102",
+                    format!("expected one value, got {} results", results.len()),
+                )
+                .help("bind all results in a short declaration")),
             Self::Void => Err(at.error("E102", "expected function result")),
         }
     }

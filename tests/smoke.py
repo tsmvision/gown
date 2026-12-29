@@ -8,6 +8,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "tests/pass/results.gown": "42\n7\n0\n",
+    "examples/json.gown": "42\n2\n",
     "examples/maps.gown": "3\n1\n0\n42\n",
     "tests/pass/map-keys.gown": "0\n-10\n2\n999\n0\n10\n0\n",
     "tests/pass/uint32.gown": "4294967295\n0\n42\n4294967295\n",
@@ -25,7 +27,8 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"map-borrow": (6,"E201"), "syntax": (4,"E002"), "unknown": (4,"E101"), "type": (4,"E102"),
+FAIL = {"json-output": (8,"E102"), "map-borrow": (6,"E201"),
+        "syntax": (4,"E002"), "unknown": (4,"E101"), "type": (4,"E102"),
         "overflow": (4,"E106"), "view-bounds": (10,"E104"), "capacity": (5,"E105"),
         "byte": (5,"E105"), "escape": (8,"E205"), "moved": (5,"E204"), "view": (5,"E201"),
         "same-field": (7,"E201"), "loop-loan": (7,"E201"), "bounds": (4,"E104"),
@@ -54,7 +57,8 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("examples/maps.gown", "tests/pass/map-keys.gown",
+            if path not in ("tests/pass/results.gown", "examples/json.gown",
+                            "examples/maps.gown", "tests/pass/map-keys.gown",
                             "examples/packages.gown", "examples/buffers.gown",
                             "examples/views.gown", "tests/pass/cleanup.gown"):
                 assert "@calloc" not in ir and "@malloc" not in ir

@@ -1,0 +1,25 @@
+package main
+
+import "errors"
+
+func pair(fail bool) ([]byte, []int, error) {
+	a := []byte{42}
+	b := []int{7}
+	if fail {
+		return []byte{}, []int{}, errors.New("unavailable")
+	}
+	return a, b, nil
+}
+
+func main() {
+	data, ids, err := pair(false)
+	if err == nil {
+		println(data[0])
+		println(ids[0])
+	}
+	x, y, problem := pair(true)
+	if problem != nil {
+		println(len(x) + len(y))
+	}
+	pair(false)
+}

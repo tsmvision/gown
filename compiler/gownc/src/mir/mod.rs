@@ -31,7 +31,7 @@ pub(crate) struct Local {
 pub(crate) struct Function {
     pub(crate) linkage: Linkage,
     pub(crate) name: String,
-    pub(crate) ret: Ty,
+    pub(crate) ret: Vec<Ty>,
     pub(crate) params: usize,
     pub(crate) locals: Vec<Local>,
     pub(crate) code: Vec<Instruction>,
@@ -68,13 +68,13 @@ pub(crate) enum Action {
     Bounds(Operand, usize),
     Compute(Temp, Op, Operand, Operand, Ty),
     ZeroExtend(Temp, Operand),
-    Call(Option<(Temp, Ty)>, String, Vec<Argument>),
+    Call(Vec<(Temp, Ty)>, String, Vec<Argument>),
     Print(Operand),
     Text(String),
     Label(Label),
     Jump(Label),
     Branch(Operand, Label, Label),
-    Return(Option<Operand>),
+    Return(Vec<Operand>),
     ReturnView(Slot),
 }
 pub(crate) enum Argument {
@@ -84,6 +84,7 @@ pub(crate) enum Argument {
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Operand {
+    Nil,
     Literal(i64),
     Temp(Temp),
 }

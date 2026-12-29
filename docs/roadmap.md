@@ -24,11 +24,11 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 
 [MapValue](../examples/maps.gown) completes P0 for the original cases. Keys are currently text literals. Lookup copies an integer and an optional Boolean. [Native checks](../tests/pass/map-keys.gown) cover deletion, overwrites, moves and cleanup.
 
-P1 starts with the input and output contracts for `LoadUser`. Establish the `encoding/json` boundary with integer decoding, rejection of shared output in `ImmutableOutput` and preservation of the caller's input in `ReadOnlyStillOwned`. Then add file reads, owned strings, tagged record decoding and contextual errors. Keep `LoadUser` pending until both the success and failure paths run unchanged.
+P1 has started with [integer decoding](../library/encoding/json/json.gown), multiple return values and error propagation. `ImmutableOutput` rejects a shared output and `ReadOnlyStillOwned` preserves the input. Next, implement owned strings and `os.ReadFile`, then tagged record decoding and contextual errors. Keep `LoadUser` pending until both the success and failure paths run unchanged.
 
 ## API case priorities
 
-The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 14 original sources. Seven execute and seven fail at their expected locations. The other 11 remain pending.
+The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 16 original sources. Eight execute and eight fail at their expected locations. The other nine remain pending.
 
 | Stage | Expected acceptance | Expected rejection |
 |---|---|---|

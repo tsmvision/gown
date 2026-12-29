@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 CASES = {
+    "tests/pass/results.gown": "42\n7\n0\n",
+    "examples/json.gown": "42\n2\n",
     "tests/pass/map-keys.gown": "0\n-10\n2\n999\n0\n10\n0\n",
     "examples/views.gown": "2\n111\n1\n",
     "examples/buffers.gown": "1\n42\n",

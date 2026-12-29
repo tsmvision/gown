@@ -1,0 +1,58 @@
+package json
+
+import "errors"
+
+func space(b int) bool {
+	if b == 32 { return true }
+	if b == 9 { return true }
+	if b == 10 { return true }
+	return b == 13
+}
+
+func invalid() error {
+	return errors.New("expected one signed JSON integer")
+}
+
+// Unmarshal reads the entire input and commits to the destination only on success.
+func Unmarshal(data &[]byte, dst &mut int) error {
+	i := 0
+	end := len(data)
+	for i < end {
+		if !space(data[i]) { break }
+		i++
+	}
+	if i == end { return invalid() }
+	negative := data[i] == 45
+	if negative { i++ }
+	if i == end { return invalid() }
+	first := i
+	leadingZero := data[i] == 48
+
+	// Accumulate a negative value so the minimum signed integer fits.
+	n := 0
+	for i < end {
+		digit := data[i] - 48
+		if digit < 0 { break }
+		if digit > 9 { break }
+		if leadingZero {
+			if i != first { return invalid() }
+		}
+		if n < -922337203685477580 { return invalid() }
+		if n == -922337203685477580 {
+			if digit > 8 { return invalid() }
+		}
+		n = 10 * n - digit
+		i++
+	}
+	if first == i { return invalid() }
+	for i < end {
+		if !space(data[i]) { return invalid() }
+		i++
+	}
+	if !negative {
+		if n == -9223372036854775807 - 1 { return invalid() }
+		n = -n
+	}
+	*dst = n
+	return nil
+}

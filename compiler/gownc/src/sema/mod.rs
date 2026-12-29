@@ -10,7 +10,7 @@ use views::CallResult;
 #[derive(Clone)]
 struct Signature {
     args: Vec<(Mode, Ty)>,
-    ret: Ty,
+    ret: Vec<Ty>,
 }
 #[derive(Default)]
 struct Table {
@@ -35,6 +35,7 @@ impl Table {
         match spec {
             Type::Named(n) if n == "int" => Ok(Ty::Int),
             Type::Named(n) if n == "uint32" => Ok(Ty::Uint32),
+            Type::Named(n) if n == "error" => Ok(Ty::Error),
             Type::Named(n) if n == "bool" => Ok(Ty::Bool),
             Type::Named(n) => self
                 .types
@@ -147,24 +148,23 @@ pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Fu
         {
             return Err(f.at.error("E101", "duplicate or reserved function name"));
         }
-        let ret = f
+        let mut ret = f
             .ret
-            .as_ref()
+            .iter()
             .map(|t| match t {
                 // Let core diagnose the actual allocation expression in a
                 // result-producing body before rejecting its return type.
                 Type::Buffer(kind) => Ok(Ty::Buffer(*kind)),
                 _ => table.resolve(t, f.at),
             })
-            .transpose()?
-            .unwrap_or(Ty::Unit);
-        let ret = if f.borrowed {
-            let Ty::Buffer(kind)=ret else{return Err(f.at.error("E205","only shared buffer views may be returned"))};
-            Ty::View(kind)
-        } else {
-            ret
-        };
-        if f.name == "main" && (!f.args.is_empty() || ret != Ty::Unit) {
+            .collect::<Result<Vec<_>>>()?;
+        if f.borrowed {
+            let [Ty::Buffer(kind)] = ret.as_slice() else {
+                return Err(f.at.error("E205","only shared buffer views may be returned"));
+            };
+            ret = vec![Ty::View(*kind)];
+        }
+        if f.name == "main" && (!f.args.is_empty() || !ret.is_empty()) {
             return Err(f.at.error("E101", "expected func main() with no result"));
         }
         let args = f
@@ -173,7 +173,8 @@ pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Fu
             .map(|p| Ok((p.mode, table.resolve(&p.ty, p.at)?)))
             .collect::<Result<Vec<_>>>()?;
         if f.linkage != Linkage::Internal
-            && (ret != Ty::Unit && !ret.is_integer()
+            && (ret.len() > 1
+                || ret.iter().any(|t| !t.is_integer())
                 || args
                     .iter()
                     .any(|&(mode, ty)| mode != Mode::Value || !ty.is_integer()))
@@ -219,7 +220,7 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
         out: Function {
             linkage: f.linkage,
             name: f.name,
-            ret: sig.ret,
+            ret: sig.ret.clone(),
             params: f.args.len(),
             locals: vec![],
             code: vec![],
@@ -232,20 +233,28 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
         return Ok(b.out);
     }
     if !b.block(f.body)? {
-        if sig.ret != Ty::Unit {
+        if !sig.ret.is_empty() {
             return Err(f.at.error(
                 "E103",
                 format!(
                     "missing return of '{}' on a path through '{}'",
-                    b.type_name(sig.ret),
+                    sig.ret
+                        .iter()
+                        .map(|&t| b.type_name(t))
+                        .collect::<Vec<_>>()
+                        .join(", "),
                     b.out.name
                 ),
             ));
         }
         b.release_from(0, f.at);
-        b.emit(f.at, Action::Return(None));
+        b.emit(f.at, Action::Return(vec![]));
     }
-    if sig.ret.owns_storage() || matches!(sig.ret, Ty::View(_)) {
+    if sig
+        .ret
+        .iter()
+        .any(|t| t.owns_storage() || matches!(t, Ty::View(_)))
+    {
         table.require_alloc(f.at)?;
     }
     Ok(b.out)
@@ -321,7 +330,7 @@ impl Builder<'_> {
             Ty::View(Element::Int) => "&[]int".into(),
             Ty::View(Element::Byte) => "&[]byte".into(),
             Ty::TextLiteral => "text literal".into(),
-            Ty::Unit => "no result".into(),
+            Ty::Error => "error".into(),
             ty => self
                 .table
                 .types
@@ -445,7 +454,7 @@ impl Builder<'_> {
                     },
                 )
             }
-            Statement::Lookup(value, ok, expr) => self.comma_ok(value, ok, expr, at)?,
+            Statement::Unpack(names, expr) => self.unpack(names, expr, at)?,
             Statement::Multi(paths, exprs) => {
                 if paths.len() != exprs.len() {
                     return Err(at.error("E102", "assignment count mismatch"));
@@ -500,42 +509,44 @@ impl Builder<'_> {
                 let res = self.compute(at, op, src, Operand::Literal(1), self.out.ty(dest));
                 self.emit(at, Action::Store(dest, res));
             }
-            Statement::Return(expr) => {
-                if let Ty::View(kind) = self.out.ret {
-                    self.return_view(expr, kind, at)?;
+            Statement::Return(mut exprs) => {
+                if exprs.len() != self.out.ret.len() {
+                    return Err(at.error(
+                        "E103",
+                        format!(
+                            "expected {} return values, got {}",
+                            self.out.ret.len(),
+                            exprs.len()
+                        ),
+                    ));
+                }
+                if let [Ty::View(kind)] = self.out.ret.as_slice() {
+                    self.return_view(exprs.pop(), *kind, at)?;
                     return Ok(true);
                 }
-                if expr.is_some() != (self.out.ret != Ty::Unit) {
-                    let message = if expr.is_some() {
-                        "this function has no result, use a bare return".into()
-                    } else {
-                        format!(
-                            "return requires a value of type '{}'",
-                            self.type_name(self.out.ret)
-                        )
-                    };
-                    return Err(at.error("E103", message));
-                }
-                let value = if let Some(e) = expr {
-                    let (val, ty) = self.contextual(e, self.out.ret)?;
-                    if ty != self.out.ret {
-                        return Err(at.error(
+                let mut results = Vec::with_capacity(exprs.len());
+                for (i, expr) in exprs.into_iter().enumerate() {
+                    let expected = self.out.ret[i];
+                    let pos = expr.at;
+                    let (value, actual) = self.contextual(expr, expected)?;
+                    if actual != expected {
+                        return Err(pos.error(
                             "E103",
                             format!(
-                                "expected return type '{}', got '{}'",
-                                self.type_name(self.out.ret),
-                                self.type_name(ty)
+                                "return value {} requires '{}', got '{}'",
+                                i + 1,
+                                self.type_name(expected),
+                                self.type_name(actual)
                             ),
                         ));
                     }
-                    Some(val)
-                } else {
-                    None
-                };
+                    results.push(value);
+                }
                 self.release_from(0, at);
-                self.emit(at, Action::Return(value));
+                self.emit(at, Action::Return(results));
                 return Ok(true);
             }
+
             Statement::Eval(e) => {
                 let Value::Call(recv,name,mut args)=e.kind else{return Err(at.error("E102","expected a function call"))};
                 if recv.is_none() && name == "delete" {
@@ -554,11 +565,16 @@ impl Builder<'_> {
                         let x = self.wide_integer(arg)?;
                         self.emit(at, Action::Print(x))
                     }
-                } else if let CallResult::Value(Operand::Temp(t), ty) =
-                    self.call(recv, name, args, at)?
-                {
-                    if ty.owns_storage() {
-                        self.emit(at, Action::Discard(t));
+                } else {
+                    let results = match self.call(recv, name, args, at)? {
+                        CallResult::Value(Operand::Temp(t), ty) => vec![(t, ty)],
+                        CallResult::Many(results) => results,
+                        _ => vec![],
+                    };
+                    for (t, ty) in results.into_iter().rev() {
+                        if ty.owns_storage() {
+                            self.emit(at, Action::Discard(t));
+                        }
                     }
                 }
             }
@@ -604,7 +620,7 @@ impl Builder<'_> {
                 self.loops.pop();
                 self.emit(at, Action::Label(post));
                 if let Some(s) = step {
-                    if matches!(s.kind, Statement::Let(..) | Statement::Lookup(..)) {
+                    if matches!(s.kind, Statement::Let(..) | Statement::Unpack(..)) {
                         return Err(s.at.error("E102", "loop update cannot declare a variable"));
                     }
                     self.statement(*s)?;
@@ -632,6 +648,34 @@ impl Builder<'_> {
             }
         }
         Ok(false)
+    }
+    fn unpack(&mut self, names: Vec<String>, expr: Expr, at: Span) -> Result<()> {
+        let Value::Call(recv, name, args) = expr.kind else {
+            if names.len() == 2 {
+                let mut it = names.into_iter();
+                return self.comma_ok(it.next().unwrap(),it.next().unwrap(),expr,at);
+            }
+            return Err(expr.at.error("E102", "expected a call with multiple results"));
+        };
+        if recv.is_none() && builtin(&name) {
+            return Err(expr
+                .at
+                .error("E102", "this built-in does not return multiple values"));
+        }
+        let CallResult::Many(values) = self.call(recv,name,args,expr.at)? else {
+            return Err(expr.at.error("E102", "expected a call with multiple results"));
+        };
+        if names.len() != values.len() {
+            return Err(at.error(
+                "E102",
+                format!("{} names for {} results", names.len(), values.len()),
+            ));
+        }
+        for (name, (t, ty)) in names.into_iter().zip(values) {
+            let dst = self.declare(name, ty, Mode::Value, at)?;
+            self.emit(at, Action::Store(Place::local(dst), Operand::Temp(t)));
+        }
+        Ok(())
     }
     fn writable(&mut self, path: Path, at: Span) -> Result<Place> {
         let dest = self.place(path, at, false)?;
@@ -732,6 +776,7 @@ impl Builder<'_> {
     fn value(&mut self, e: Expr) -> Result<(Operand, Ty)> {
         let at = e.at;
         Ok(match e.kind {
+            Value::Nil => (Operand::Nil, Ty::Error),
             Value::Int(v) => (Operand::Literal(v), Ty::Int),
             Value::Bool(v) => (Operand::Literal(i64::from(v)), Ty::Bool),
             Value::Not(e) => {
@@ -770,7 +815,9 @@ impl Builder<'_> {
                     let (x, ty) = self.value(*a)?;
                     (x, self.expected(*b, ty)?, ty)
                 };
-                if !(ty.is_integer() || ty == Ty::Bool && matches!(op, Op::Eq | Op::Ne)) {
+                if !(ty.is_integer()
+                    || matches!(ty, Ty::Bool | Ty::Error) && matches!(op, Op::Eq | Op::Ne))
+                {
                     return Err(at.error("E102", "unsupported operands for binary operator"));
                 }
                 let result = if matches!(op, Op::Add | Op::Sub | Op::Mul) {
@@ -1090,9 +1137,13 @@ impl Builder<'_> {
             }
             operands.push(Argument::Borrow(p, write, arg.at))
         }
-        let dest = (sig.ret != Ty::Unit).then(|| (self.temp(), sig.ret));
-        let result = match dest {
-            Some((pointer, Ty::View(kind))) => {
+        let dest = sig
+            .ret
+            .iter()
+            .map(|&ty| (self.temp(), ty))
+            .collect::<Vec<_>>();
+        let result = match dest.as_slice() {
+            &[(pointer, Ty::View(kind))] => {
                 let mut inputs = operands.iter().filter_map(|a| match a {
                     Argument::Borrow(p, ..) => Some(*p),
                     _ => None,
@@ -1109,8 +1160,9 @@ impl Builder<'_> {
                     pointer,
                 }
             }
-            Some((t, ty)) => CallResult::Value(Operand::Temp(t), ty),
-            None => CallResult::Void,
+            &[(t, ty)] => CallResult::Value(Operand::Temp(t), ty),
+            [] => CallResult::Void,
+            many => CallResult::Many(many.to_vec()),
         };
         self.emit(at, Action::Call(dest, name, operands));
         Ok(result)

@@ -34,7 +34,7 @@ pub(crate) struct Function {
     pub(crate) at: Span,
     pub(crate) receiver: Option<Param>,
     pub(crate) args: Vec<Param>,
-    pub(crate) ret: Option<Type>,
+    pub(crate) ret: Vec<Type>,
     pub(crate) borrowed: bool,
     pub(crate) body: Vec<Stmt>,
 }
@@ -49,10 +49,10 @@ pub(crate) enum Statement {
     Var(String, Type, Option<Expr>),
     Assign(Path, Expr),
     Multi(Vec<Path>, Vec<Expr>),
-    Lookup(String, String, Expr),
+    Unpack(Vec<String>, Expr),
     Step(Path, Op),
     Eval(Expr),
-    Return(Option<Expr>),
+    Return(Vec<Expr>),
     If(Expr, Vec<Stmt>, Vec<Stmt>),
     For(
         Option<Box<Stmt>>,
@@ -82,6 +82,7 @@ pub(crate) struct Expr {
 }
 #[derive(Clone)]
 pub(crate) enum Value {
+    Nil,
     Int(i64),
     Bool(bool),
     Text(String),
@@ -204,6 +205,8 @@ impl Parser {
                     | "package"
                     | "int"
                     | "uint32"
+                    | "error"
+                    | "nil"
                     | "bool"
                     | "byte"
                     | "true"
@@ -299,6 +302,9 @@ impl Parser {
         if self.eat("int") {
             return Ok(Type::Named("int".into()));
         }
+        if self.eat("error") {
+            return Ok(Type::Named("error".into()));
+        }
         if self.eat("uint32") {
             return Ok(Type::Named("uint32".into()));
         }
@@ -393,9 +399,20 @@ impl Parser {
         let ret = if !borrowed
             && (self.is("{") || linkage == Linkage::Import && (self.is(";") || self.is("}")))
         {
-            None
+            vec![]
+        } else if !borrowed && self.eat("(") {
+            let mut types = vec![self.type_name()?];
+            self.expect(",")?;
+            loop {
+                types.push(self.type_name()?);
+                if self.eat(")") {
+                    break;
+                }
+                self.expect(",")?;
+            }
+            types
         } else {
-            Some(self.type_name()?)
+            vec![self.type_name()?]
         };
         let body = if linkage == Linkage::Import {
             Vec::new()
@@ -492,11 +509,14 @@ impl Parser {
         } else if self.eat("continue") {
             Statement::Continue
         } else if self.eat("return") {
-            Statement::Return(if self.is(";") || self.is("}") {
-                None
-            } else {
-                Some(self.expr(0, 0)?)
-            })
+            let mut results = vec![];
+            if !self.is(";") && !self.is("}") {
+                results.push(self.expr(0, 0)?);
+                while self.eat(",") {
+                    results.push(self.expr(0, 0)?);
+                }
+            }
+            Statement::Return(results)
         } else {
             return self.simple();
         };
@@ -513,15 +533,13 @@ impl Parser {
                 dst.push(p)
             }
             if self.eat(":=") {
-                let [a, b] = dst.as_slice() else {
-                    return Err(at.error("E002", "map lookup needs exactly two new names"));
-                };
-                if !matches!(a.part, Part::Whole) || !matches!(b.part, Part::Whole) {
-                    return Err(at.error("E002", "expected two new names for a map lookup"));
+                if dst.iter().any(|p| !matches!(p.part, Part::Whole)) {
+                    return Err(at.error("E002", "a short declaration needs new names"));
                 }
+                let names = dst.into_iter().map(|p| p.name).collect();
                 return Ok(Stmt {
                     at,
-                    kind: Statement::Lookup(a.name.clone(), b.name.clone(), self.expr(0, 0)?),
+                    kind: Statement::Unpack(names, self.expr(0, 0)?),
                 });
             }
             self.expect("=")?;
@@ -612,6 +630,8 @@ impl Parser {
             )
         } else if self.eat("!") {
             Value::Not(Box::new(self.expr(4, depth + 1)?))
+        } else if self.eat("nil") {
+            Value::Nil
         } else if self.eat("true") {
             Value::Bool(true)
         } else if self.eat("false") {

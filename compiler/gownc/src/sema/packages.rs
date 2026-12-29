@@ -6,19 +6,31 @@ impl Table {
     pub(super) fn import(&mut self, imports: Vec<(String, Span)>) -> Result<Vec<Function>> {
         let mut result = vec![];
         for (path, at) in imports {
-            if !self.packages.insert(path.clone()) {
+            let package = path.rsplit('/').next().unwrap();
+            if !self.packages.insert(package.to_owned()) {
                 return Err(at.error("E101", "duplicate package import"));
             }
             let source = match path.as_str() {
                 "cmp" => continue,
+                "errors" => {
+                    self.functions.insert(
+                        "errors.New".into(),
+                        Signature {
+                            args: vec![(Mode::Value, Ty::TextLiteral)],
+                            ret: vec![Ty::Error],
+                        },
+                    );
+                    continue;
+                }
+                "encoding/json" => include_str!("../../../../library/encoding/json/json.gown"),
                 "bytes" => {
                     self.types.insert("bytes.Buffer".into(), Ty::ByteBuffer);
                     // Package metadata, including the receiver permissions,
                     // goes through the ordinary argument and result checker.
                     for (name, mode, ret) in [
-                        ("Bytes", Mode::Shared, Ty::View(Element::Byte)),
-                        ("Reset", Mode::Unique, Ty::Unit),
-                        ("WriteString", Mode::Unique, Ty::Unit),
+                        ("Bytes", Mode::Shared, vec![Ty::View(Element::Byte)]),
+                        ("Reset", Mode::Unique, vec![]),
+                        ("WriteString", Mode::Unique, vec![]),
                     ] {
                         let mut args = vec![(mode, Ty::ByteBuffer)];
                         if name == "WriteString" {
@@ -45,10 +57,12 @@ impl Table {
             )?;
             for f in &mut functions {
                 let public = f.name.starts_with(|c: char| c.is_ascii_uppercase());
-                f.name = format!("{path}.{}", f.name);
+                f.name = format!("{package}.{}", f.name);
                 for inst in &mut f.code {
                     if let Action::Call(_, name, _) = &mut inst.op {
-                        *name = format!("{path}.{name}");
+                        if !name.contains('.') {
+                            *name = format!("{package}.{name}");
+                        }
                     }
                 }
                 if public {
@@ -56,8 +70,13 @@ impl Table {
                         .iter()
                         .map(|p| (p.mode, p.ty))
                         .collect();
-                    self.functions
-                        .insert(f.name.clone(), Signature { args, ret: f.ret });
+                    self.functions.insert(
+                        f.name.clone(),
+                        Signature {
+                            args,
+                            ret: f.ret.clone(),
+                        },
+                    );
                 }
             }
             result.extend(functions);
@@ -78,7 +97,7 @@ impl Table {
                 || f.linkage != Linkage::Internal
                 || f.receiver.is_some()
                 || f.args.is_empty()
-                || !matches!(&f.ret,Some(Type::Named(name)) if name==&param)
+                || !matches!(f.ret.as_slice(),[Type::Named(name)] if name==&param)
                 || f.args.iter().any(|p| {
                     p.mode != Mode::Value || !matches!(&p.ty,Type::Named(name) if name==&param)
                 })
@@ -112,7 +131,7 @@ impl Table {
                 for arg in &mut instance.args {
                     arg.ty = Type::Named(name.into())
                 }
-                instance.ret = Some(Type::Named(name.into()));
+                instance.ret = vec![Type::Named(name.into())];
                 expanded.push(instance)
             }
         }

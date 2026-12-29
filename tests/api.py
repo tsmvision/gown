@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 PASS = {
+    "ReadOnlyStillOwned": ("n, size, err := Parse([]byte{52, 50}); "
+                           "if err == nil { println(n); println(size) }", "42\n2\n"),
     "MapValue": ("println(MapValue())", "3\n"),
     "Snapshot": ("v := Snapshot(); println(len(v)); println(v[0]); println(v[1])", "2\n111\n107\n"),
     "ViewLastUse": ("println(ViewLastUse())", "2\n"),
@@ -19,6 +21,7 @@ PASS = {
                   "println(ids[1]); println(ids[2])", "3\n2\n5\n7\n"),
 }
 FAIL = {
+    "ImmutableOutput": "E102",
     "ViewAfterReset": "E201", "LocalEscape": "E205",
     "MoveReuse": "E204", "ConditionalMove": "E204", "AppendWhileBorrowed": "E201",
     "TwoMutable": "E201", "HeapInCore": "E302",
@@ -71,6 +74,8 @@ def run():
                     diag = case["diagnostic"]
                     assert case["expect"] == "reject" and result.returncode == 1, result
                     assert not result.stdout and FAIL[name] in result.stderr, result
+                    if name == "ImmutableOutput":
+                        assert "&mut n" in result.stderr, result
                     prefix = f"{source}:{diag['primary_line']}:"
                     assert result.stderr.startswith(prefix), result
                     col = int(result.stderr[len(prefix):].split(":")[0]) - 1

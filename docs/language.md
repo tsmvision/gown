@@ -19,7 +19,7 @@ func product(a, b int) int {
 
 This prints `42` and `14`. Start an executable UTF-8 file with `package main` and declare exactly one `func main()`. The entry point takes no parameters, has no result and cannot be called directly.
 
-Functions can refer to declarations anywhere in the file. A function with a result must return one value of the declared type on every path. Both arms of an `if` can return. A loop is conservatively treated as capable of falling through. A void function may omit the final `return`. Reject statements after an unconditional transfer within a block. A call statement can discard a result.
+Functions can refer to declarations anywhere in the file. Every path through a function with results must return all declared values in order. Both arms of an `if` can return. A loop is conservatively treated as capable of falling through. A void function may omit the final `return`. Reject statements after an unconditional transfer within a block. A call statement can discard a result.
 
 ## Lexical rules
 
@@ -35,7 +35,7 @@ go      goto      if         import     int        interface
 map     mut       package    range      return     select
 struct  switch    type       unsafe     var
 bool    true      false      byte       extern     export
-uint32
+uint32  error     nil
 ```
 
 The built-ins `println`, `len`, `cap`, `append`, `delete` and `make` cannot be redeclared as ordinary functions, types, parameters or locals. Function names are unique. Locals and parameters cannot hide a visible name. A block and a loop initializer each introduce a scope. The initializer runs before its new name is visible.
@@ -50,7 +50,8 @@ File       = "package" Name ";" { Import ";" }
 Import     = "import" ( Text | "(" [ Text { ";" Text } [ ";" ] ] ")" ) .
 External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
 Prototype  = "func" Name Signature .
-Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer ] .
+Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer | Results ] .
+Results    = "(" Type "," Type { "," Type } ")" .
 Record     = "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
 Fields     = Names "int" .
 Names      = Name { "," Name } .
@@ -58,24 +59,24 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Name [ "." Name ] "]" ] Signature Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = Integer | "bool" | Name [ "." Name ] | Array | Buffer | Map .
+Type       = Integer | "bool" | "error" | Name [ "." Name ] | Array | Buffer | Map .
 Map        = "map" "[" "string" "]" "int" .
 Integer    = "int" | "uint32" .
 Buffer     = "[" "]" ( "int" | "byte" ) .
 Array      = "[" Decimal "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
-Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr ]
+Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
            | If | For | "break" | "continue" .
 If         = "if" Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
            | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
-           | Name "," Name ":=" Name "[" Text "]" .
+           | Name "," Name { "," Name } ":=" Expr .
 Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { "*" Prefix } .
 Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
-           | Decimal | Text | "true" | "false" | "(" Expr ")" | Path
+           | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | Name [ "." Name | "[" ( Integer | "bool" ) "]" ]
              "(" [ Expr { "," Expr } ] ")"
            | Name "{" [ Item { "," Item } [ "," ] ] "}"
@@ -98,7 +99,7 @@ Item       = Name ":" Expr .
 | `x++`, `x--` | Increment or decrement an integer | Use as a statement. |
 | `r := &x`, `p := &mut x` | Borrow owned storage, a field or an eligible element | Local bindings require an owned source. |
 | `*r`, `*p = 3` | Read or write through a reference | Writing requires exclusive permission. |
-| `println(42)`, `println("hello")` | Print one argument and a newline | Text literals also work with `bytes.Buffer.WriteString` and map keys. |
+| `println(42)`, `println("hello")` | Print one argument and a newline | Text literals also work with `errors.New`, `bytes.Buffer.WriteString` and map keys. |
 
 An `int` is a signed 64-bit integer. Decimal literals range from `0` to `9223372036854775807`. A unary minus forms a negative number. Express the minimum as `-9223372036854775807 - 1`. Addition, subtraction and multiplication on `int` variables retain the low 64 bits.
 
@@ -143,6 +144,16 @@ The result is `42`. Argument values are evaluated before call-only borrows start
 
 Passing a reference reborrows it within its permissions for the call. A borrowed buffer result extends the borrow through its last use. Copying or reassigning a reference remains unsupported. See [last uses and conflicts](memory-model.md).
 
+## Multiple results and error values
+
+Write multiple result types in parentheses after the parameters. Return the same number of expressions in order. `n, err := decode(data)` binds both results to fresh names. A single expression cannot consume a list of results. To forward results, bind them first and write `return n, err`. A call statement discards all its results. Each owned result moves to its new binding or is released if discarded. Borrowed views require a single result. C and generic functions retain their single-result restrictions.
+
+An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. An error returned by a running program is distinct from a source diagnostic that stops compilation.
+
+Import `"encoding/json"` to use `json.Unmarshal(data, &mut n)`. The current decoder accepts a single JSON integer in signed 64-bit range with optional surrounding JSON whitespace. It borrows the byte buffer and writes the integer only on success. A shared output such as `&n` fails compilation. Invalid input returns an error and leaves `n` unchanged. Objects, arrays, floating-point input and tagged records are outside this decoder's scope.
+
+See the [JSON example](../examples/json.gown).
+
 ## Aggregates and control flow
 
 - Zero values are 0, `false`, zero-filled structs and arrays, and empty buffers. Distinct named structs and arrays of different lengths have distinct types. Fixed aggregates copy by value.
@@ -183,11 +194,11 @@ See the [map example](../examples/maps.gown).
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves three bundled packages. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. Imports use their literal package names. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves five bundled packages. `encoding/json` provides integer decoding and `errors` constructs status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
 
 See the [complete program](../examples/packages.gown). A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` covers `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
 
-Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. A map lookup also supports a two-name short declaration. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
+Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. A short declaration can bind the results of a call or the value and presence flag of a map lookup. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
 
 ## Libraries and C calls
 
@@ -207,10 +218,10 @@ export "C" func twice(n int) int {
 
 `check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
-- `--profile core` excludes maps, owned buffers, arbitrary C imports and console output. `--profile alloc` enables maps, buffer operations and the bundled `bytes` and `slices` packages. `--profile std` adds console output and C imports.
+- `--profile core` excludes maps, owned buffers, arbitrary C imports and console output. `--profile alloc` enables maps, buffer operations and the bundled `bytes`, `encoding/json` and `slices` packages. `--profile std` adds console output and C imports.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
 - `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
 
 ## Further work
 
-The [roadmap](roadmap.md) tracks `const`, external modules, multiple results, `defer`, generic methods and resource cleanup beyond buffers. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).
+The [roadmap](roadmap.md) tracks `const`, external modules, named results, `defer`, generic methods and resource cleanup beyond buffers. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).

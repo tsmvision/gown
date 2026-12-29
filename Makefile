@@ -26,6 +26,7 @@ memory: build
 	$(PYTHON) tests/memory.py "$(GOWN)"
 api: build
 	$(PYTHON) tests/api.py "$(GOWN)"
+	$(PYTHON) tests/json_integers.py "$(GOWN)"
 sanitize: build
 	$(PYTHON) tests/sanitize.py "$(GOWN)"
 bench: build

@@ -24,6 +24,7 @@ struct State {
 impl State {
     fn number(&self, x: Operand) -> Option<i64> {
         match x {
+            Operand::Nil => None,
             Operand::Literal(n) => Some(n),
             Operand::Temp(t) => match self.temps.get(&t) {
                 Some(Fact::Integer(n)) => Some(*n),
@@ -65,6 +66,7 @@ impl State {
                 let p = root(p, loans);
                 if p.index.is_none() {
                     let fact = match x {
+                        Operand::Nil => None,
                         Operand::Literal(n) => Some(Integer(n)),
                         Operand::Temp(t) => self.temps.get(&t).copied(),
                     };

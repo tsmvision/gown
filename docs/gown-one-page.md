@@ -56,7 +56,7 @@ go      goto      if         import     int        interface
 map     mut       package    range      return     select
 struct  switch    type       unsafe     var
 bool    true      false      byte       extern     export
-uint32
+uint32  error     nil
 ```
 
 `main` has a special entry signature and cannot be called by user code. `println`, `len`, `cap`, `make`, `delete` and `append` are built-ins. `true` and `false` are Boolean literals.
@@ -80,7 +80,7 @@ Keep the opening brace on the same line as the function signature. A line can co
 
 Use `uint32` for unsigned 32-bit integers and `[N]uint32` for fixed arrays of them. For example, `var n uint32 = 4294967295` followed by `n++` produces zero. A decimal constant used as a `uint32` must be in `0..=4294967295`. Variables of different integer types cannot be mixed implicitly. Arithmetic on variables wraps at the operand width. Comparisons on `uint32` are unsigned. Both widths support indexing and decimal output. Overflow of a signed 64-bit constant expression is a compile error (`E106`).
 
-**Text.** A double-quoted UTF-8 literal fits on one source line and can supply a map key or an argument to `println` or `bytes.Buffer.WriteString`. The five escapes are `\n` for newline, `\r` for carriage return, `\t` for tab, `\"` for a quote and `\\` for a backslash. Embedded NUL is rejected. A percent sign is ordinary text.
+**Text.** A double-quoted UTF-8 literal fits on one source line and can supply a map key or an argument to `println`, `errors.New` or `bytes.Buffer.WriteString`. The five escapes are `\n` for newline, `\r` for carriage return, `\t` for tab, `\"` for a quote and `\\` for a backslash. Embedded NUL is rejected. A percent sign is ordinary text.
 
 ```gown
 package main
@@ -95,7 +95,7 @@ Each call prints exactly one integer or text literal followed by a newline. Text
 
 ### Functions and returns
 
-Write `func name(parameters)`, optionally followed by a single value type, then a body in braces. Put names before types. Adjacent names can share a type, as in `a, b int`. Each group takes a value `T`, a shared borrow `&T` or an exclusive borrow `&mut T`. Calls are positional and must supply exactly the declared number of arguments.
+Write `func name(parameters)`, optionally followed by one result type or a parenthesized result list, then a body in braces. Put names before types. Adjacent names can share a type, as in `a, b int`. Each group takes a value `T`, a shared borrow `&T` or an exclusive borrow `&mut T`. Calls are positional and must supply exactly the declared number of arguments.
 
 ```gown
 package main
@@ -113,13 +113,45 @@ func show() {
 }
 ```
 
-A function with a result must return a matching value on every path. Returning in both arms of an `if` suffices. A loop can fall through for this check. A function without a result can use bare `return` or fall off the end. An empty body is valid only without a result. An unconditional transfer ends its block. A call may discard a result. Arithmetic accepts calls that return `int` or `uint32`. A bare expression such as `x + 1` is invalid as a statement.
+Every path through a function with results must return all declared values in order. Returning in both arms of an `if` suffices. A loop can fall through for this check. A function without a result can use bare `return` or fall off the end. An empty body is valid only without a result. An unconditional transfer ends its block. A call may discard a result. Arithmetic accepts calls that return `int` or `uint32`. A bare expression such as `x + 1` is invalid as a statement.
 
 The compiler collects signatures before checking bodies. This permits forward calls and recursive calls between ordinary functions. Use a terminating condition to bound recursion.
 
+### Multiple results and error values
+
+Write multiple result types in parentheses after the parameters. Return the same number of expressions in order. `n, err := decode(data)` binds both results to fresh names. A single expression cannot consume a list of results. To forward results, bind them first and write `return n, err`. A call statement discards all its results. Each owned result moves to its new binding or is released if discarded. Borrowed views require a single result. C and generic functions retain their single-result restrictions.
+
+An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. An error returned by a running program is distinct from a source diagnostic that stops compilation.
+
+Import `"encoding/json"` to use `json.Unmarshal(data, &mut n)`. The current decoder accepts a single JSON integer in signed 64-bit range with optional surrounding JSON whitespace. It borrows the byte buffer and writes the integer only on success. A shared output such as `&n` fails compilation. Invalid input returns an error and leaves `n` unchanged. Objects, arrays, floating-point input and tagged records are outside this decoder's scope.
+
+```gown
+package main
+
+import "encoding/json"
+
+func decode(data &[]byte) (int, error) {
+	var n int
+	err := json.Unmarshal(data, &mut n)
+	return n, err
+}
+
+func main() {
+	data := []byte{52, 50}
+	n, err := decode(data)
+	if err != nil {
+		return
+	}
+	println(n)
+	println(len(data))
+}
+```
+
+This prints `42` and `2`. The original byte buffer is still available after decoding.
+
 ### Declarations and updates
 
-A short declaration introduces one fresh name or two for a map lookup. Its initializer determines the type. There is no separate mutability marker on an integer binding. In `&mut`, the word `mut` describes the borrow.
+A short declaration introduces a fresh name for each result or two for a comma-ok lookup. Its initializer determines the type. There is no separate mutability marker on an integer binding. In `&mut`, the word `mut` describes the borrow.
 
 ```gown
 package main
@@ -389,7 +421,7 @@ A call borrows its reference arguments together. Passing overlapping locations i
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves three bundled packages. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. Imports use their literal package names. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves five bundled packages. `encoding/json` provides integer decoding and `errors` constructs status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
 
 ```gown
 package main
@@ -422,7 +454,7 @@ func main() {
 
 The result is **2**, **5** and **7**. A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` covers `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
 
-Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. A map lookup also supports a two-name short declaration. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
+Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. A short declaration can bind the results of a call or the value and presence flag of a map lookup. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
 
 ### Libraries and C calls
 
@@ -442,7 +474,7 @@ export "C" func twice(n int) int {
 
 `check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
-- `--profile core` excludes maps, owned buffers, arbitrary C imports and console output. `--profile alloc` enables maps, buffer operations and the bundled `bytes` and `slices` packages. `--profile std` adds console output and C imports.
+- `--profile core` excludes maps, owned buffers, arbitrary C imports and console output. `--profile alloc` enables maps, buffer operations and the bundled `bytes`, `encoding/json` and `slices` packages. `--profile std` adds console output and C imports.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
 - `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
 
@@ -456,7 +488,8 @@ File       = "package" Name ";" { Import ";" }
 Import     = "import" ( Text | "(" [ Text { ";" Text } [ ";" ] ] ")" ) .
 External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
 Prototype  = "func" Name Signature .
-Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer ] .
+Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer | Results ] .
+Results    = "(" Type "," Type { "," Type } ")" .
 Record     = "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
 Fields     = Names "int" .
 Names      = Name { "," Name } .
@@ -464,24 +497,24 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Name [ "." Name ] "]" ] Signature Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = Integer | "bool" | Name [ "." Name ] | Array | Buffer | Map .
+Type       = Integer | "bool" | "error" | Name [ "." Name ] | Array | Buffer | Map .
 Map        = "map" "[" "string" "]" "int" .
 Integer    = "int" | "uint32" .
 Buffer     = "[" "]" ( "int" | "byte" ) .
 Array      = "[" Decimal "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
-Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr ]
+Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
            | If | For | "break" | "continue" .
 If         = "if" Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
            | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
-           | Name "," Name ":=" Name "[" Text "]" .
+           | Name "," Name { "," Name } ":=" Expr .
 Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { "*" Prefix } .
 Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
-           | Decimal | Text | "true" | "false" | "(" Expr ")" | Path
+           | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | Name [ "." Name | "[" ( Integer | "bool" ) "]" ]
              "(" [ Expr { "," Expr } ] ")"
            | Name "{" [ Item { "," Item } [ "," ] ] "}"
@@ -493,7 +526,7 @@ Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
 ```
 
-Outside a comma-ok lookup, `:=` requires a simple name and `=` requires a writable location of the matching type. `++` and `--` require writable integers. A statement containing just an expression must be a call. An executable must have an entry point. Library mode forbids `func main()`. Text, references and results are restricted to the contexts described above. These checks narrow the forms admitted by the syntax grammar.
+A short declaration requires one fresh name per result. An assignment with `=` requires a writable location of the matching type. `++` and `--` require writable integers. A statement containing just an expression must be a call. An executable must have an entry point. Library mode forbids `func main()`. Text, references and results are restricted to the contexts described above. These checks narrow the forms admitted by the syntax grammar.
 
 ### Diagnostics and CLI
 
