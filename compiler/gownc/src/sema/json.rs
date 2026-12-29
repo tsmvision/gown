@@ -32,7 +32,7 @@ impl Builder<'_> {
 // A private scope keeps scanner helpers inaccessible to user code and prevents
 // collisions between compiler-generated locals and user-defined symbols.
 pub(super) fn decoders(
-    table: Table,
+    table: &Table,
     records: &[frontend::Record],
     bundled: &[Function],
     result: &mut Vec<Function>,
@@ -50,8 +50,9 @@ pub(super) fn decoders(
         .collect();
     let mut private = Table {
         options: table.options,
-        fields: table.fields,
-        record_fields: table.record_fields,
+        fields: table.fields.clone(),
+        record_base: table.record_base,
+        record_fields: table.record_fields.clone(),
         ..Table::default()
     };
     private.packages.insert("json".into(), "json".into());
@@ -67,12 +68,12 @@ pub(super) fn decoders(
             },
         );
     }
-    for (id, record) in records.iter().enumerate() {
-        let symbol = name(id);
+    for record in records {
+        let ty = table.types[&record.name];
+        let symbol = name(ty.record_id().unwrap());
         if !calls.contains(&symbol) {
             continue;
         }
-        let ty = table.types[&record.name];
         private.types.insert("Target".into(), ty);
         private.functions.insert(symbol.clone(), signature(ty));
         let mut decoder = frontend::parse(&source(record), true)?.functions.remove(0);

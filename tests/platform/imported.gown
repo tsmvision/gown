@@ -1,0 +1,23 @@
+package bridge
+
+import model "test/pairs"
+
+extern "C" {
+	func host_sum(pair &model.Pair) int
+	func host_store(pair &mut model.Pair, value int)
+}
+
+export "C" func gown_sum(pair &model.Pair) int {
+	return pair.Sum()
+}
+
+export "C" func gown_update(pair &mut model.Pair) int {
+	total := host_sum(pair)
+	host_store(pair, total)
+	return pair.Advance()
+}
+
+export "C" func gown_from_local(left, right int) int {
+	pair := model.Pair{First: left, Second: right}
+	return gown_update(&mut pair)
+}

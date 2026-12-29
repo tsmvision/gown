@@ -40,31 +40,40 @@ fn valid_path(path: &str) -> bool {
 }
 
 struct Exports {
+    types: Vec<(String, Ty)>,
     functions: Vec<(String, Signature)>,
     generics: Vec<(String, Generic)>,
 }
 
-fn public(name: &str) -> bool {
+pub(super) fn public(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_uppercase())
 }
 
 // A private symbol prefix separates packages even when their short names
 // coincide. Rewrite references in direct calls and in callback arguments.
-fn qualify(
-    functions: &mut [Function],
-    generics: HashMap<String, Generic>,
-    prefix: &str,
-) -> Exports {
-    let names: HashSet<_> = functions.iter().map(|f| f.name.clone()).collect();
+fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Exports {
+    // Receiver methods already contain the graph-wide nominal record ID.
+    let names: HashSet<_> = functions
+        .iter()
+        .filter(|f| !f.name.starts_with("method."))
+        .map(|f| f.name.clone())
+        .collect();
     let rename = |name: &mut String| {
         if names.contains(name) {
             *name = format!("{prefix}.{name}");
         }
     };
     let mut exports = Exports {
+        types: table
+            .types
+            .drain()
+            .filter(|(name, ty)| public(name) && !name.contains('.') && ty.record_id().is_some())
+            .map(|(name, ty)| (format!("{prefix}.{name}"), ty))
+            .collect(),
         functions: Vec::new(),
-        generics: generics
-            .into_iter()
+        generics: table
+            .generics
+            .drain()
             .filter(|(name, _)| public(name))
             .map(|(name, generic)| (format!("{prefix}.{name}"), generic))
             .collect(),
@@ -113,20 +122,58 @@ fn local_module(package: Package<'_>) -> Result<frontend::Module> {
             )
             .help("use the final import path component as the library package name"));
     }
-    // Until record identities span packages, allowing a dependency to
-    // introduce a record could confuse two independent nominal IDs.
-    if let Some(r) = module.records.first() {
-        return Err(r.at.error(
-            "E102",
-            "local package record declarations require cross-package type identities",
-        ));
-    }
+
     for f in &module.functions {
         if f.linkage != Linkage::Internal {
             return Err(f.at.error("E301", "declare C symbols in the entry file"));
         }
     }
     Ok(module)
+}
+
+fn order(
+    root: frontend::Module,
+    paths: &HashMap<&str, usize>,
+    packages: &[Package<'_>],
+) -> PackageResult<Vec<Unit>> {
+    // An explicit stack keeps dependency depth independent of the Rust stack.
+    // Only reachable sources are compiled. A diamond shares one checked body.
+    let mut stack = vec![Unit {
+        id: None,
+        module: root,
+        next: 0,
+    }];
+    let mut active = HashSet::new();
+    let mut visited = HashSet::new();
+    let mut ordered = Vec::new();
+    while let Some(unit) = stack.last_mut() {
+        if let Some(import) = unit.module.imports.get(unit.next) {
+            unit.next += 1;
+            let Some(&id) = paths.get(import.path.as_str()) else { continue };
+            if visited.contains(&id) {
+                continue;
+            }
+            if !active.insert(id) {
+                return Err(located(unit.id, import.at.error("E101", format!("import cycle through '{}'", import.path))
+                    .help("remove this dependency or move shared functions into a separate package")));
+            }
+            let module = local_module(packages[id]).map_err(|e| located(Some(id), e))?;
+            stack.push(Unit {
+                id: Some(id),
+                module,
+                next: 0,
+            });
+            continue;
+        }
+
+        let unit = stack.pop().unwrap();
+        if let Some(id) = unit.id {
+            active.remove(&id);
+            visited.insert(id);
+        }
+        ordered.push(unit);
+    }
+    Ok(ordered)
 }
 
 pub(crate) fn lower(
@@ -150,53 +197,37 @@ pub(crate) fn lower(
             )));
         }
     }
-
-    // An explicit stack keeps dependency depth independent of the Rust stack.
-    // Only reachable sources are compiled. A diamond shares one checked body.
-    let mut stack = vec![Unit {
-        id: None,
-        module: root,
-        next: 0,
-    }];
-    let mut active = HashSet::new();
+    let ordered = order(root, &paths, packages)?;
+    // Allocate one immutable width table before lowering. Its rows follow
+    // dependency order and are shared by all MIR bodies, including adapters.
+    let mut table = Table {
+        record_fields: record_widths(ordered.iter().flat_map(|u| &u.module.records)),
+        ..Table::default()
+    };
     let mut exports: HashMap<usize, Exports> = HashMap::new();
     let mut linked = HashSet::new();
     let mut result = Vec::new();
-    while let Some(unit) = stack.last_mut() {
-        if let Some(import) = unit.module.imports.get(unit.next) {
-            unit.next += 1;
-            let Some(&id) = paths.get(import.path.as_str()) else { continue };
-            if exports.contains_key(&id) {
-                continue;
-            }
-            if !active.insert(id) {
-                return Err(located(unit.id, import.at.error("E101", format!("import cycle through '{}'", import.path))
-                    .help("remove this dependency or move shared functions into a separate package")));
-            }
-            let module = local_module(packages[id]).map_err(|e| located(Some(id), e))?;
-            stack.push(Unit {
-                id: Some(id),
-                module,
-                next: 0,
-            });
-            continue;
-        }
-
-        let Unit { id, mut module, .. } = stack.pop().unwrap();
+    for Unit { id, mut module, .. } in ordered {
         let report = |e| located(id, e);
-        let mut table = Table {
-            options: Options {
-                library: id.is_some() || options.library,
-                ..options
-            },
-            ..Table::default()
+        table.options = Options {
+            library: id.is_some() || options.library,
+            ..options
         };
+        // Types, imports and free functions are file-local. Only operations
+        // indexed by an already resolved nominal identity survive a file.
+        table.record_base = table.fields.len();
+        table.packages.clear();
+        table.local_imports.clear();
+        table
+            .functions
+            .retain(|name, _| name.starts_with("method."));
         for import in &module.imports {
             if let Some(&child) = paths.get(import.path.as_str()) {
                 table
                     .local_imports
                     .insert(import.path.clone(), format!("local.{child}"));
                 let exported = &exports[&child];
+                table.types.extend(exported.types.iter().cloned());
                 table.functions.extend(exported.functions.iter().cloned());
                 for (name, generic) in &exported.generics {
                     // Related locations must belong to the caller's source.
@@ -216,10 +247,7 @@ pub(crate) fn lower(
                 !module.records.is_empty(),
             )
             .map_err(report)?;
-        let Declarations {
-            bodies: mut functions,
-            generics,
-        } = lower_declarations(module, table, &bundled).map_err(report)?;
+        let mut functions = lower_declarations(module, &mut table, &bundled).map_err(report)?;
         for f in bundled {
             if linked.insert(f.name.clone()) {
                 borrowck::check(&f).map_err(report)?;
@@ -232,9 +260,8 @@ pub(crate) fn lower(
         if let Some(id) = id {
             exports.insert(
                 id,
-                qualify(&mut functions, generics, &format!("local.{id}")),
+                qualify(&mut functions, &mut table, &format!("local.{id}")),
             );
-            active.remove(&id);
         }
         result.extend(functions);
     }

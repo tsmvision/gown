@@ -40,6 +40,7 @@ def main():
         run(clang, "--version")
         bridge = emit("bridge")
         layout = emit("layout")
+        imported = emit("imported", "--package", f"test/pairs={HERE / 'pairs.gown'}")
         mixed = emit("mixed")
         # Test-only LLVM probes use the exact record types emitted by Gown.
         # The C harness supplies real arrays and checks the returned addresses.
@@ -66,10 +67,11 @@ define ptr @next_{name}(ptr %base) {{
             run(clang, level, "-Wno-override-module", HERE / "bridge.c", bridge, "-o", exe)
             run(exe)
             print(f"host {level}: C -> Gown -> C, int64, void and borrowed integer pointers passed", flush=True)
-            exe = work / f"layout{level}"
-            run(clang, level, "-std=c11", "-Wno-override-module", HERE / "layout.c", layout, "-o", exe)
-            run(exe)
-            print(f"host {level}: Gown @repr(C) offsets, stride and pointer updates passed", flush=True)
+            for record in (layout, imported):
+                exe = work / f"{record.stem}{level}"
+                run(clang, level, "-std=c11", "-Wno-override-module", HERE / "layout.c", record, "-o", exe)
+                run(exe)
+            print(f"host {level}: local and imported @repr(C) offsets, stride and pointer updates passed", flush=True)
             exe = work / f"mixed{level}"
             run(clang, level, "-std=c11", "-Wno-override-module", HERE / "mixed.c", mixed, "-o", exe)
             run(exe)

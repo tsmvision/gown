@@ -1,0 +1,15 @@
+package pairs
+
+@repr(C)
+type Pair struct {
+	First, Second int64
+}
+
+func (p &Pair) Sum() int {
+	return p.First + p.Second
+}
+
+func (p &mut Pair) Advance() int {
+	p.Second++
+	return p.Second
+}

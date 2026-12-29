@@ -33,17 +33,16 @@ impl Table {
     pub(super) fn callable_method(&self, ty: Ty, name: &str, at: Span) -> Result<String> {
         let symbol = self.method(ty, name, at)?;
         if let Some(&decl) = self.cleanup_methods.get(&symbol) {
-            return Err(at
-                .error(
-                    "E206",
-                    format!(
-                        "'{name}' runs automatically and cannot be called or deferred explicitly"
-                    ),
-                )
-                .note(decl, "cleanup method designated here")
-                .help(
-                    "let the owner leave scope or define a separate operation for explicit use",
-                ));
+            let mut error = at.error(
+                "E206",
+                format!("'{name}' runs automatically and cannot be called or deferred explicitly"),
+            );
+            if matches!(ty.record_id(), Some(id) if id >= self.record_base) {
+                error = error.note(decl, "cleanup method designated here");
+            }
+            return Err(error.help(
+                "let the owner leave scope or define a separate operation for explicit use",
+            ));
         }
         Ok(symbol)
     }

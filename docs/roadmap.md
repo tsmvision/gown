@@ -58,9 +58,11 @@ The [local package example](../examples/local/main.gown) uses explicit sources a
 
 [Imported generic calls](../examples/local/generic.gown) preserve aliases, constraints and permissions through direct and transitive imports. The tests check both explicit and inferred arguments, single evaluation of indices, overlapping borrows and bad specializations inside dependencies.
 
+[Local struct types](../examples/local/records.gown) preserve identity, field visibility, methods and automatic cleanup across package boundaries. [The C harness](../tests/platform/layout.c) tests both a direct and an imported `@repr(C)` type. Allocation probes check both transferred labels and the CLI checks invalid reuse before code generation.
+
 ## Next implementation unit
 
-Extend phase 5 to local struct types. Preserve nominal identities across packages, expose public fields and methods through aliases, and verify ownership transfer, cleanup and borrow conflicts at package boundaries.
+Extend phase 5 library coverage with shared byte sequence operations in `bytes`. Check equality, lexicographic comparison, prefix and suffix matching, substring search and containment on owners and borrowed views. Verify empty inputs, high bytes, aliasing and release counts.
 
 ## API case priorities
 

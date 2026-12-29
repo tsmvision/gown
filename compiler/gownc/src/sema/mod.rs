@@ -32,7 +32,8 @@ struct Table {
     packages: HashMap<String, String>, // qualifier to canonical package symbol
     local_imports: HashMap<String, String>,
     types: HashMap<String, Ty>,
-    fields: Vec<HashMap<String, usize>>,
+    record_base: usize,
+    fields: std::rc::Rc<Vec<HashMap<String, usize>>>,
     c_records: HashSet<usize>,
     record_fields: RecordFields,
     cleanup_methods: HashMap<String, Span>,
@@ -77,6 +78,9 @@ impl Table {
     }
     fn field(&self, ty: Ty, name: &str, at: Span) -> Result<usize> {
         let Some(id)=ty.record_id() else{return Err(at.error("E102","expected a struct"))};
+        if id < self.record_base && !sources::public(name) {
+            return Err(at.error("E101", format!("field '{name}' is private to its package")));
+        }
         self.fields[id]
             .get(name)
             .copied()
@@ -107,6 +111,9 @@ impl Table {
             return Ok(format!("bytes.Buffer.{name}"));
         }
         let Some(id)=ty.record_id() else{return Err(at.error("E102","method receiver must be a struct"))};
+        if id < self.record_base && !sources::public(name) {
+            return Err(at.error("E101", format!("method '{name}' is private to its package")));
+        }
         Ok(format!("method.{id}.{name}"))
     }
 }
@@ -119,21 +126,34 @@ fn lower_module(mut module: frontend::Module, mut table: Table) -> Result<Vec<Fu
         std::mem::take(&mut module.imports),
         !module.records.is_empty(),
     )?;
-    let functions = lower_declarations(module, table, &result)?;
-    result.extend(functions.bodies);
+    table.record_fields = record_widths(&module.records);
+    let functions = lower_declarations(module, &mut table, &result)?;
+    result.extend(functions);
     Ok(result)
 }
 
-struct Declarations {
-    bodies: Vec<Function>,
-    generics: HashMap<String, Generic>,
+fn record_widths<'a>(records: impl IntoIterator<Item = &'a frontend::Record>) -> RecordFields {
+    std::rc::Rc::new(
+        records
+            .into_iter()
+            .map(|r| {
+                r.fields
+                    .iter()
+                    .filter_map(|field| match field.kind {
+                        frontend::FieldKind::Integer(kind) => Some(kind),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .collect(),
+    )
 }
 
 fn lower_declarations(
     module: frontend::Module,
-    mut table: Table,
+    table: &mut Table,
     bundled: &[Function],
-) -> Result<Declarations> {
+) -> Result<Vec<Function>> {
     let options = table.options;
     let mut result = Vec::new();
 
@@ -161,14 +181,7 @@ fn lower_declarations(
             .iter()
             .filter(|f| f.kind == FieldKind::String)
             .count();
-        let widths: Vec<_> = r
-            .fields
-            .iter()
-            .filter_map(|field| match field.kind {
-                FieldKind::Integer(kind) => Some(kind),
-                _ => None,
-            })
-            .collect();
+        let widths = &table.record_fields[id];
         let integers = widths.len();
         let has_word = widths.contains(&Integer::Uint32);
         let ty = if strings == 0 && files == 0 && r.cleanup.is_none() {
@@ -223,8 +236,7 @@ fn lower_declarations(
                     .error("E101", format!("duplicate JSON key '{}'", field.key)));
             }
         }
-        table.fields.push(fields);
-        std::rc::Rc::make_mut(&mut table.record_fields).push(widths);
+        std::rc::Rc::make_mut(&mut table.fields).push(fields);
         if json && files == 0 && r.cleanup.is_none() && !has_word {
             table.functions.insert(json::name(id), json::signature(ty));
         }
@@ -266,10 +278,12 @@ fn lower_declarations(
         }
         if let Some(recv) = f.receiver.take() {
             let ty = table.resolve(&recv.ty, recv.at)?;
-            if matches!(
-                ty,
-                Ty::ByteBuffer | Ty::File | Ty::Mux | Ty::Database | Ty::Context
-            ) {
+            if matches!(ty.record_id(), Some(id) if id < table.record_base)
+                || matches!(
+                    ty,
+                    Ty::ByteBuffer | Ty::File | Ty::Mux | Ty::Database | Ty::Context
+                )
+            {
                 return Err(recv
                     .at
                     .error("E102", "cannot declare a method on an imported type"));
@@ -334,21 +348,17 @@ fn lower_declarations(
                 .get(base)
                 .map(|generic| (generic.at, format!("while checking {base}[{ty}]")))
         });
-        result.push(lower_body(f, &table).map_err(|mut error| {
+        result.push(lower_body(f, table).map_err(|mut error| {
             if let Some(note) = instance {
                 error.related.push(note);
             }
             error
         })?);
     }
-    let generics = std::mem::take(&mut table.generics);
     if json {
         json::decoders(table, &module.records, bundled, &mut result)?;
     }
-    Ok(Declarations {
-        bodies: result,
-        generics,
-    })
+    Ok(result)
 }
 
 struct Builder<'a> {
@@ -503,7 +513,16 @@ impl Builder<'_> {
                 .types
                 .iter()
                 .find(|(_, t)| **t == ty)
-                .map(|(n, _)| n.clone())
+                .map(|(n, _)| {
+                    if let Some((package, member)) = n.rsplit_once('.') {
+                        if let Some((alias, _)) =
+                            self.table.packages.iter().find(|(_, p)| *p == package)
+                        {
+                            return format!("{alias}.{member}");
+                        }
+                    }
+                    n.clone()
+                })
                 .unwrap_or_else(|| "unknown type".into()),
         }
     }
@@ -1209,6 +1228,11 @@ impl Builder<'_> {
             }
             Value::Record(name, items) => {
                 let ty = self.table.resolve(&Type::Named(name), at)?;
+                if ty.record_id().is_none() {
+                    return Err(
+                        at.error("E102", "a struct literal requires a declared struct type")
+                    );
+                }
                 let mut fields = vec![];
                 let mut seen = HashSet::new();
                 for (name, pos, item) in items {
@@ -1429,9 +1453,14 @@ impl Builder<'_> {
         let local = &self.out.locals[p.slot];
         let ty = expected.unwrap_or_else(|| self.out.ty(p));
         if ty != Ty::Reader && self.out.ty(p) != ty {
-            return Err(arg
-                .at
-                .error("E102", "borrowed type does not match parameter"));
+            return Err(arg.at.error(
+                "E102",
+                format!(
+                    "expected a borrow of '{}', got '{}'",
+                    self.type_name(ty),
+                    self.type_name(self.out.ty(p))
+                ),
+            ));
         }
         if explicit.is_some() && p.index.is_none() && local.mode != Mode::Value {
             return Err(arg.at.error("E102", "pass an existing reference directly"));
@@ -1552,6 +1581,15 @@ impl Builder<'_> {
         }
         if name == "json.Unmarshal" {
             if let Some(id) = self.json_destination(&args) {
+                if id < self.table.record_base {
+                    return Err(args[1]
+                        .at
+                        .error(
+                            "E102",
+                            "JSON record decoding requires the declaring package",
+                        )
+                        .help("define a decoding function alongside the struct and call it here"));
+                }
                 name = json::name(id);
                 if !self.table.functions.contains_key(&name) {
                     return Err(args[1]

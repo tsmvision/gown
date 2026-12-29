@@ -243,3 +243,144 @@ fn imported_generics_check_aliasing_and_permissions_before_emission() {
         reject(&src, &[values], None, "E201");
     }
 }
+
+const RECORDS: &str = include_str!("../../../examples/local/records.gown");
+const TICKETS: Package<'static> = Package {
+    path: "demo/tickets",
+    source: include_str!("../../../examples/local/tickets.gown"),
+};
+
+#[test]
+fn imported_owners_keep_methods_and_reject_invalid_transfers() {
+    let ir = emit_llvm_with_packages(RECORDS, Options::default(), &[TICKETS]).unwrap();
+    assert!(ir.contains("%record.0 = type { i32, i64 }"));
+    assert!(ir.contains("%record.1 = type { i64 }"));
+    assert_eq!(
+        ir.matches("define internal void @gown.cleanup.0(").count(),
+        1
+    );
+    assert!(ir.contains("call void @gown.method.0.Use("));
+    assert!(!ir.contains("@gown.cleanup.1("));
+    for (before, after, code) in [
+        ("consume(first)", "consume(first); first.Use()", "E204"),
+        (
+            "first.Use()",
+            "r := &first.ID; first.Use(); println(*r)",
+            "E201",
+        ),
+        ("first.Use()", "first.Release()", "E206"),
+        ("first.Use()", "first.count++", "E101"),
+        ("first.Use()", "first.hidden()", "E101"),
+        ("Label: \"first\"", "count: 3", "E101"),
+        ("t.Ticket{ID:", "t.private{ID:", "E101"),
+        ("consume(first)", "consume(stub)", "E102"),
+        (
+            "func main()",
+            "func (x &t.Ticket) Extra() {}\nfunc main()",
+            "E102",
+        ),
+        ("var next t.Ticket", "var next Ticket", "E102"),
+    ] {
+        let def = format!(
+            "{}\ntype private struct {{ ID uint32 }}\nfunc (t &Ticket) hidden() {{}}",
+            TICKETS.source
+        );
+        let files = [Package {
+            source: &def,
+            ..TICKETS
+        }];
+        let e = reject(&RECORDS.replace(before, after), &files, None, code);
+        if code == "E206" {
+            assert!(e.diagnostic.related.is_empty());
+        }
+    }
+}
+
+#[test]
+fn equal_layouts_have_distinct_identities_and_diagnostics_use_aliases() {
+    let a = Package {
+        path: "left/item",
+        source: "package item\ntype Item struct { N int }\nfunc Read(r &Item) int { return r.N }\nfunc (r &Item) Get() int { return r.N }",
+    };
+    let b = Package {
+        path: "right/item",
+        ..a
+    };
+    let src = "package main
+import (a \"left/item\"; b \"right/item\")
+type Item struct { N int }
+func main() {
+    x := a.Item{N: 42}
+    y := b.Item{N: 7}
+    var z Item
+    println(a.Read(x))
+    println(y.Get())
+}";
+    for files in [[a, b], [b, a]] {
+        let ir = emit_llvm_with_packages(src, Options::default(), &files).unwrap();
+        for i in 0..3 {
+            assert!(ir.contains(&format!("%record.{i} = type {{ i64 }}")));
+        }
+        let d = reject(&src.replace("a.Read(x)", "a.Read(y)"), &files, None, "E102");
+        assert!(d.diagnostic.message.contains("a.Item") && d.diagnostic.message.contains("b.Item"));
+        reject(&src.replace("a.Read(x)", "a.Read(z)"), &files, None, "E102");
+        reject(
+            &src.replace("println(y.Get())", "x = y"),
+            &files,
+            None,
+            "E102",
+        );
+    }
+}
+
+#[test]
+fn shared_records_keep_one_identity_across_transitive_signatures() {
+    let mid = Package {
+        path: "demo/store",
+        source: "package store\nimport \"demo/tickets\"\nfunc Load() tickets.Ticket { return tickets.Issue(7, \"ok\") }",
+    };
+    let source = "package main\nimport \"demo/store\"\nfunc main() { x := store.Load(); x.Use(); println(x.ID); println(x.Count()) }";
+    let files = [mid, TICKETS];
+    let ir = emit_llvm_with_packages(source, Options::default(), &files).unwrap();
+    assert_eq!(ir.matches("define internal void @gown.cleanup.").count(), 1);
+    reject(&source.replace("x.ID", "x.count"), &files, None, "E101");
+    reject(
+        &source.replace("x :=", "var x tickets.Ticket ="),
+        &files,
+        None,
+        "E101",
+    );
+    let direct = source
+        .replace("func main", "import t \"demo/tickets\"\nfunc main")
+        .replace("x :=", "var x t.Ticket =");
+    check_with_packages(&direct, Options::default(), &files).unwrap();
+    let json = direct
+        .replace("func main", "import \"encoding/json\"\nfunc main")
+        .replace("x.Use()", "data := []byte{}; json.Unmarshal(data, &mut x)");
+    let d = reject(&json, &files, None, "E102");
+    assert!(d.diagnostic.message.contains("declaring package"));
+}
+
+#[test]
+fn imported_c_layouts_retain_their_abi_under_core() {
+    let library = Package {
+        path: "device/packet",
+        source: "package packet\n@repr(C)\ntype Packet struct { Tag uint32; Offset int64 }",
+    };
+    let src = "package bridge\nimport p \"device/packet\"\nexport \"C\" func adjust(x &mut p.Packet) { x.Tag++ }";
+    let opts = Options {
+        profile: Profile::Core,
+        library: true,
+        ..Options::default()
+    };
+    let ir = emit_llvm_with_packages(src, opts, &[library]).unwrap();
+    assert!(ir.contains("%record.0 = type { i32, i64 }") && !ir.contains("@calloc"));
+    let private = library.source.replace("@repr(C)", "");
+    let files = [Package {
+        source: &private,
+        ..library
+    }];
+    let e = check_with_packages(src, opts, &files).unwrap_err();
+    assert_eq!(e, emit_llvm_with_packages(src, opts, &files).unwrap_err());
+    assert_eq!(e.diagnostic.code, "E301");
+}

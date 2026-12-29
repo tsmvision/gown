@@ -721,7 +721,14 @@ The [entry file](../examples/local/main.gown) imports `"demo/counter"` and gives
 - Repeat `--package PATH=FILE` for each local source used by `check`, `emit-llvm`, `build` or `run`. The path is an import name. The CLI reads each specified UTF-8 file relative to the working directory. Imports never trigger a filesystem search or download.
 - Each mapped file declares a package matching the last path component. Import names must be unique and cannot replace bundled paths. Use distinct aliases when two dependencies share a short name.
 - Uppercase function names are public. Each package has a private scope. Calls use the declared argument permissions, including borrows and borrowed results. The compiler checks every reachable package once and rejects import cycles with `E101`.
-- Local packages export concrete and generic functions. Keep struct declarations and C declarations in the entry file.
+- Struct types, fields and methods whose names start with an uppercase letter are public. Declare methods and JSON decoders in the package that defines the type. Keep foreign function declarations in the entry file.
+- A type belongs to its declaration. Importing it under another name preserves its identity. A second declaration with identical fields creates a different type. A public `@repr(C)` type retains its layout when borrowed by a foreign function.
+
+In the [struct example](../examples/local/records.gown), `import t "demo/tickets"` makes the [library type](../examples/local/tickets.gown) available as `t.Ticket`. Construct a value with `first := t.Ticket{ID: 7, Label: "first"}`. Call `first.Use()` to update the private counter and `first.Count()` to read it. Passing `first` to `consume(ticket t.Ticket)` transfers ownership. A subsequent `first.Use()` fails with `E204`. The final owner runs the designated cleanup once.
+
+```text
+./target/debug/gown run examples/local/records.gown --package demo/tickets=examples/local/tickets.gown
+```
 
 The [generic caller](../examples/local/generic.gown) imports [values](../examples/local/values.gown) as `v`. In `v.Raise(&mut n, v.Max[int64](42, 7))`, the type of `n` selects the instance of `Raise`. The explicit `int64` argument selects the signed instance of `Max`. A call to `v.Max[bool](true, false)` fails with `E102` because its constraint only admits `int` and `uint32`.
 
@@ -998,7 +1005,7 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | "func" Signature Block
            | Call [ "." Name Arguments ]
-           | Name "{" [ Item { "," Item } [ "," ] ] "}"
+           | Name [ "." Name ] "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
            | "make" "(" Map ")"

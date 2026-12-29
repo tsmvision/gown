@@ -8,7 +8,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 CLANG = os.getenv("GOWN_CLANG", "clang")
 CLI = Path(sys.argv[1]).resolve()
+PACKAGE_FLAGS = {
+    "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
+}
 CASES = [
+    ("examples/local/records.gown", "acquired=2 released=2 resized=0", False),
     ("tests/pass/drop-fields.gown", "acquired=5 released=5 resized=0", False),
     ("examples/file-record.gown", "acquired=7 released=7 resized=4", False),
     ("examples/imports.gown", "acquired=1 released=1 resized=0", False),
@@ -43,7 +47,7 @@ def run():
         path = Path(tmp)
         src, exe = path / "program.ll", path / "program"
         for file, counts, fail in CASES:
-            ir = subprocess.check_output([CLI, "emit-llvm", ROOT / file, "--allocator", "external"], text=True, timeout=20)
+            ir = subprocess.check_output([CLI, "emit-llvm", ROOT / file, *PACKAGE_FLAGS.get(file, ()), "--allocator", "external"], text=True, timeout=20)
             src.write_text(instrument(ir))
             for opt in ("-O0", "-O2"):
                 subprocess.run([CLANG, opt, "-Wno-override-module", src, ROOT / "tests/memory.c",
@@ -56,7 +60,7 @@ def run():
                 if p.returncode != (77 if fail else 0) or p.stdout.splitlines()[-1:] != [counts]:
                     raise SystemExit(f"{file} {opt}: expected {counts}, got {p}")
         print("memory O0/O2: 8/8 releases, growth 1/1, snapshot 2/2, maps 2/2, "
-              "JSON 1/1, results 6/6, files 2/2, file records 7/7, custom cleanup 5/5, records 7/7, lines 3/3 and 9/9, HTTP 5/5 and 14/14, SQL 3/3 and 7/7, slices 1/1 and 2/2, failed allocation 0/0")
+              "JSON 1/1, results 6/6, files 2/2, file records 7/7, custom cleanup 5/5, imported records 2/2, records 7/7, lines 3/3 and 9/9, HTTP 5/5 and 14/14, SQL 3/3 and 7/7, slices 1/1 and 2/2, failed allocation 0/0")
 
 
 if __name__ == "__main__":

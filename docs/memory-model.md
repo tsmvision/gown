@@ -41,6 +41,10 @@ Two shared reads can overlap. A new exclusive borrow must be legal at creation e
 
 Value arguments are computed before simultaneous call borrows begin. In `add(&mut n, n)` the second argument is a copy. If its parameter were `&int`, that argument would overlap the exclusive borrow. Passing an existing `&mut int` to a shared parameter lends read permission for that call. The caller may resume using its exclusive reference afterward. Shared access can never grant write permission.
 
+## Ownership across packages
+
+An [imported struct](../examples/local/tickets.gown) keeps its move and cleanup obligations under aliases and across function results. In the [caller](../examples/local/records.gown), `consume(first)` transfers both the label and the cleanup obligation. A live borrow of `first.ID` blocks an exclusive call to `first.Use()` because the receiver covers the entire struct. Reusing `first` after the transfer fails even when only a copyable field is read.
+
 ## Moves and full views
 
 The [move analysis](../compiler/gownc/src/borrowck/moves.rs) tracks possibly moved owners forward along reachable edges. A move adds a slot. Full initialization removes it. At a join, union the possibly moved slots from incoming paths. This requires initialization on every path before a use. The analysis includes the previous loop iteration. If a path returns, its state cannot reach a later join. See [buffer tests](../compiler/gownc/tests/buffers.rs).

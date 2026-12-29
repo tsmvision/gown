@@ -9,7 +9,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
+PACKAGE_FLAGS = {
+    "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
+}
 CASES = {
+    "examples/local/records.gown": "1\nfirst\n4294967295\n-1\n1\nlast\n7\n",
     "tests/pass/owned-record.gown": "alphabet\n7\nbeta\n4\n10\nparse: input\ninput\n",
     "tests/pass/drop-fields.gown": "updated\n1\nupdated\n1\nsecond\n2\n",
     "examples/file-record.gown": "first\ninput\n2\n",
@@ -39,7 +43,7 @@ def run():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="asan-") as tmp:
         src, exe = Path(tmp) / "program.ll", Path(tmp) / "program"
         for file, expected in CASES.items():
-            ir = subprocess.check_output([CLI, "emit-llvm", ROOT / file], text=True, timeout=15)
+            ir = subprocess.check_output([CLI, "emit-llvm", ROOT / file, *PACKAGE_FLAGS.get(file, ())], text=True, timeout=15)
             ir = re.sub(r"^(define [^\n]*) \{$", r"\1 sanitize_address {", ir, flags=re.M)
             src.write_text(ir)
             flags = [CLANG, "-O0", "-fsanitize=address", "-Wno-override-module", src]

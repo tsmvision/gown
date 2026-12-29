@@ -1,0 +1,25 @@
+package tickets
+
+@drop(Release)
+type Ticket struct {
+	ID uint32
+	Label string
+	count int
+}
+
+func (t &mut Ticket) Use() {
+	t.count++
+}
+
+func (t &Ticket) Count() int {
+	return t.count
+}
+
+func (t &Ticket) Release() {
+	println(t.Label)
+	println(t.ID)
+}
+
+func Issue(id uint32, label string) Ticket {
+	return Ticket{ID: id, Label: label}
+}

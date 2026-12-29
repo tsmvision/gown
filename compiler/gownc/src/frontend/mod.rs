@@ -933,7 +933,18 @@ impl Parser {
                     Value::Text(t)
                 }
                 Kind::Id(_) => {
-                    let name = self.name()?;
+                    let mut name = self.name()?;
+                    if !self.in_header
+                        && self.is(".")
+                        && matches!(
+                            self.tokens.get(self.idx + 2).map(|t| &t.kind),
+                            Some(Kind::Sym("{"))
+                        )
+                    {
+                        self.expect(".")?;
+                        name.push('.');
+                        name.push_str(&self.name()?);
+                    }
                     if !self.in_header && self.eat("{") {
                         let mut fields = vec![];
                         while !self.eat("}") {

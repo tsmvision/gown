@@ -102,7 +102,35 @@ func Decode(src &[]byte, dst &mut int) error { return json.Unmarshal(src, dst) }
         message = check_failure(work, invalid, 7, "E102", entry=invalid, flags=mapping)
         assert "v.Max" in message and f"note: {invalid}:3:" in message
         assert "int | uint32" in message and "local.0" not in message
-    print("local packages O0/O2: shared dependencies, generics, callbacks and located errors passed")
+        records = ROOT / "examples/local/records.gown"
+        flags = ["--package", "demo/tickets=examples/local/tickets.gown"]
+        module.write_text(run(CLI, "emit-llvm", records, *flags).stdout)
+        for level in ("-O0", "-O2"):
+            run(CLANG, level, "-Wno-override-module", module, "-o", exe)
+            assert run(exe).stdout == "1\nfirst\n4294967295\n-1\n1\nlast\n7\n"
+        invalid.write_text(records.read_text().replace("consume(first)", "consume(first)\n\tfirst.Use()"))
+        message = check_failure(work, invalid, 16, "E204", entry=invalid, flags=flags)
+        assert "first.Use()" in message and f"note: {invalid}:15:" in message
+
+        # Exercise two generated adapters with distinct record IDs in one program.
+        model = work / "model.gown"
+        model.write_text("""package model
+import "encoding/json"
+type Item struct { ID int `json:"id"`; Name string `json:"name"` }
+func Read(data &[]byte) Item {
+    var item Item
+    json.Unmarshal(data, &mut item)
+    return item
+}
+""")
+        reader.write_text((ROOT / "examples/load-user.gown").read_text().replace(
+            "import (", 'import (\n    "demo/model"'
+        ).replace("var u User", "item := model.Read(data)\n\tprintln(item.Name)\n\tvar u User"))
+        module.write_text(run(CLI, "emit-llvm", reader, "--package", f"demo/model={model}").stdout)
+        for level in ("-O0", "-O2"):
+            run(CLANG, level, "-Wno-override-module", module, "-o", exe)
+            assert run(exe).stdout == "Jo\n7\nJo\n"
+    print("local packages O0/O2: records, cleanup, JSON, generics, callbacks and located errors passed")
 
 
 if __name__ == "__main__":

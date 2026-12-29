@@ -1,0 +1,21 @@
+package main
+
+import t "demo/tickets"
+
+type Ticket struct { ID int }
+
+func consume(ticket t.Ticket) {
+	println(ticket.Count())
+}
+
+func main() {
+	stub := Ticket{ID: -1}
+	first := t.Ticket{ID: 4294967295, Label: "first"}
+	first.Use()
+	consume(first)
+	println(stub.ID)
+	last := t.Issue(7, "last")
+	var next t.Ticket = last
+	next.Use()
+	println(next.Count())
+}
