@@ -2,11 +2,20 @@ package main
 
 import fs "os"
 
+extern "C" {
+	func probe_drop(open int)
+}
+
+@drop(Release)
 type Bundle struct {
 	First fs.File
 	Label string
-	ID int
+	Open int
 	Second fs.File
+}
+
+func (b &Bundle) Release() {
+	probe_drop(b.Open)
 }
 
 func pair(left, right &string) (Bundle, error) {
@@ -14,9 +23,11 @@ func pair(left, right &string) (Bundle, error) {
 	a, err := fs.Open(left)
 	if err != nil { return result, err }
 	result.First = a
+	result.Open = 1
 	b, failure := fs.Open(right)
 	if failure != nil { return Bundle{}, failure }
 	result.Second = b
+	result.Open = 2
 	result.Label = "ready"
 	return result, nil
 }

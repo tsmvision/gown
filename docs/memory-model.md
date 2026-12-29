@@ -8,7 +8,7 @@ A detached call has no join that limits the lifetime of a borrow. In [this handl
 
 ## Current guarantees
 
-Integers, Booleans, integer-field structs and fixed arrays copy by value. A copied integer changes independently. `r := &a` and `p := &mut a` borrow the same storage with different permissions. The following table applies to overlapping locations.
+Integers, Booleans, fixed arrays and integer-field structs without `@drop` copy by value. A copied integer changes independently. `r := &a` and `p := &mut a` borrow the same storage with different permissions. The following table applies to overlapping locations.
 
 | Live borrow | Original read or new shared borrow | Original write or new exclusive borrow | Through the existing reference |
 |---|---|---|---|
@@ -66,9 +66,11 @@ The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar va
 
 ## Cleanup paths
 
-A struct containing one or more strings owns its fields. A whole-value transfer clears all fields in the source. Replacing a field requires exclusive access to that field. An outstanding loan of a different field can survive the write. Replacing the entire struct requires exclusive access to it. Partial moves fail with `E205`.
+A struct containing strings, files or a `@drop` annotation owns its fields. A whole-value transfer clears all fields in the source. Replacing a field requires exclusive access to that field. An outstanding loan of a different field can survive the write. Replacing the entire struct requires exclusive access to it. Partial moves fail with `E205`.
 
 The compiler emits release operations for remaining owners in reverse declaration order. It computes a return value first. Moving clears the source descriptor. A release skips a null data pointer, including on a branch that already transferred ownership. Assignment releases old storage before storing the new descriptor. Loop exits and updates account for locals in the scope being left. A discarded owned call result is released immediately. A trap terminates without stack unwinding.
+
+[Automatic struct cleanup](../examples/cleanup.gown) runs once per initialized value on normal exits. The owner transfers its cleanup obligation even when all fields are integers. A moved slot has no obligation until reinitialized. A declared zero value has one. A shared receiver can inspect the fields before their release. Borrowing a field across replacement of the owner fails with `E201`.
 
 [File-owning records](../examples/file-record.gown) transfer their handles and string descriptors together. A move clears the source slots. Replacing a file or an entire record first evaluates the incoming value, then closes the outgoing active handles before storing the new value. During cleanup the compiler closes file fields in reverse declaration order and releases string fields in reverse declaration order. An uninitialized or transferred handle is null and never reaches the host close function. A file cannot move independently out of a record. A [live scanner](../tests/fail/file-field.gown) excludes replacement of its field while allowing disjoint field access.
 

@@ -1,0 +1,50 @@
+package main
+
+@drop(Release)
+type Ticket struct { ID int }
+
+func (t &Ticket) Release() { println(t.ID) }
+
+@drop(Release)
+type Other struct { ID int }
+
+func (o &Other) Release() { println(o.ID + 10) }
+
+type Plain struct { ID int }
+
+func (p &Plain) Release() { println(90) }
+func (p &Plain) Close() { println(91) }
+
+func take(t Ticket) {}
+func makeTicket(id int) Ticket { return Ticket{ID: id} }
+func replace(dst &mut Ticket, id int) { *dst = makeTicket(id) }
+
+func branch(id int, send bool) {
+	t := makeTicket(id)
+	if send { take(t) }
+	t = makeTicket(id + 1)
+	if send { return }
+	replace(&mut t, id + 2)
+}
+
+func main() {
+	var zero Ticket
+	p := Plain{}
+	q := p
+	q.Release()
+	p.Close()
+
+	branch(1, true)
+	branch(3, false)
+	makeTicket(6)
+	for i := 7; i < 11; i++ {
+		t := Ticket{ID: i}
+		if i == 7 { continue }
+		if i == 8 { take(t); continue }
+		break
+	}
+	other := Other{ID: 2}
+	last := makeTicket(10)
+	last = last
+	if t := makeTicket(11); t.ID == 11 { take(t) }
+}

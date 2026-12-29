@@ -1,6 +1,6 @@
 //! LLVM IR using opaque pointers and the C ABI for console output.
 use crate::mir::*;
-use crate::{Element, Integer, Linkage, Mode, Op, Options, Target, Ty};
+use crate::{Element, Integer, Linkage, Mode, Op, Options, RecordLayout, Target, Ty};
 use std::fmt::Write;
 
 fn value(v: &Operand) -> String {
@@ -16,6 +16,23 @@ fn width(kind: Element) -> usize {
         Element::Byte => 1,
     }
 }
+// The last component of a custom owner records whether cleanup is due.
+// A moved slot is all zeroes, distinct from an initialized zero value.
+fn record_type(layout: RecordLayout) -> (String, Option<usize>) {
+    let mut groups = vec![format!("[{} x i64]", layout.integers)];
+    if layout.strings != 0 || layout.files != 0 {
+        groups.push(format!("[{} x %buf]", layout.strings));
+    }
+    if layout.files != 0 {
+        groups.push(format!("[{} x ptr]", layout.files));
+    }
+    let active = layout.custom_drop.then_some(groups.len());
+    if layout.custom_drop {
+        groups.push("i1".into());
+    }
+    (format!("{{ {} }}", groups.join(", ")), active)
+}
+
 fn ty(t: Ty) -> String {
     match t {
         Ty::Int | Ty::Bool | Ty::Context => "i64".into(),
@@ -37,17 +54,7 @@ fn ty(t: Ty) -> String {
         Ty::Row => "{ %buf, %error }".into(),
         Ty::Scanner => "%scanner".into(),
         Ty::Error => "%error".into(),
-        Ty::OwnedRecord(_, layout) => {
-            let files = if layout.files == 0 {
-                String::new()
-            } else {
-                format!(", [{} x ptr]", layout.files)
-            };
-            format!(
-                "{{ [{} x i64], [{} x %buf]{files} }}",
-                layout.integers, layout.strings
-            )
-        }
+        Ty::OwnedRecord(_, layout) => record_type(layout).0,
         Ty::Array(n, Integer::Int) | Ty::Record(_, n) => format!("[{n} x i64]"),
         Ty::Array(n, Integer::Uint32) => format!("[{n} x i32]"),
     }
@@ -158,6 +165,41 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
         root.clone()
     }
 }
+fn initialize(kind: Ty, dest: &str, id: usize) -> String {
+    let (record, active) = match kind {
+        Ty::OwnedRecord(_, layout) => record_type(layout),
+        _ => (ty(kind), None),
+    };
+    match active {
+        Some(index) => format!("%active{id} = insertvalue {record} zeroinitializer, i1 true, {index}\n  store {record} %active{id}, ptr {dest}, align 8"),
+        None => format!("store {record} zeroinitializer, ptr {dest}, align 8"),
+    }
+}
+
+// Both discarded SSA results and values released from slots use this guard.
+// The method borrows the old value until it returns, before field teardown.
+fn cleanup_wrapper(f: &Function, attrs: &str) -> String {
+    let Ty::OwnedRecord(id, layout) = f.locals[0].ty else { unreachable!() };
+    let (record, Some(index)) = record_type(layout) else { unreachable!() };
+    format!(
+        "
+define internal void @gown.cleanup.{id}({record} %owner){attrs} {{
+entry:
+  %active = extractvalue {record} %owner, {index}
+  br i1 %active, label %run, label %done
+run:
+  %receiver = alloca {record}, align 8
+  store {record} %owner, ptr %receiver, align 8
+  call void @gown.{}(ptr %receiver)
+  br label %done
+done:
+  ret void
+}}
+",
+        f.name
+    )
+}
+
 fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     if kind == Ty::Row {
         return format!("%row{id} = extractvalue {{ %buf, %error }} {value}, 0\n  call void @buf.drop(%buf %row{id})");
@@ -170,8 +212,16 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     if kind == Ty::File {
         return format!("call %error @gown.os.File.Close(ptr {value})");
     }
-    if let Ty::OwnedRecord(_, layout) = kind {
+    if let Ty::OwnedRecord(record, layout) = kind {
         let mut code = String::new();
+        if layout.custom_drop {
+            write!(
+                code,
+                "call void @gown.cleanup.{record}({} {value})\n  ",
+                ty(kind)
+            )
+            .unwrap();
+        }
         for i in (0..layout.files).rev() {
             write!(code, "%file{id}.{i} = extractvalue {} {value}, 2, {i}\n  call %error @gown.os.File.Close(ptr %file{id}.{i})\n  ", ty(kind)).unwrap();
         }
@@ -286,18 +336,16 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             .flat_map(|f| &f.code)
             .any(|i| matches!(i.op, Action::NoRows(_)));
     let strings = files || sql || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
-        || f.locals.iter().any(|l| matches!(l.ty, Ty::String | Ty::OwnedRecord(..)))
+        || f.locals.iter().any(|l| l.ty == Ty::String || matches!(l.ty, Ty::OwnedRecord(_, layout) if layout.strings != 0))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
     if strings
         || fs.iter().any(|f| {
-            f.ret.iter().any(|t| t.owns_storage())
-                || f.locals.iter().any(|l| l.ty.owns_storage())
+            f.ret.iter().any(|t| t.needs_alloc())
+                || f.locals.iter().any(|l| l.ty.needs_alloc())
                 || f.code.iter().any(|i| {
-                    matches!(
-                        i.op,
-                        Action::Make(..) | Action::Append(..) | Action::Discard(..)
-                    )
+                    matches!(i.op, Action::Make(..) | Action::Append(..))
+                        || matches!(i.op, Action::Discard(_, kind) if kind.needs_alloc())
                 })
         })
     {
@@ -401,6 +449,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         } else {
             ""
         };
+        if f.is_cleanup {
+            out.push_str(&cleanup_wrapper(f, attrs));
+        }
         writeln!(out, "\ndefine {}{attrs} {{\nentry:", signature(f)).unwrap();
         let mut addr = Vec::new();
         for (i, l) in f.locals.iter().enumerate() {
@@ -475,7 +526,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 }
                 Action::Load(t, s) => format!("%t{t} = load {}, ptr {}, align {}",ty(f.ty(*s)), ptr(*s),alignment(f.ty(*s))),
                 Action::Store(s, x) => format!("store {} {}, ptr {}, align {}", ty(f.ty(*s)),value(x), ptr(*s),alignment(f.ty(*s))),
-                Action::Zero(s)=>format!("store {} zeroinitializer, ptr {}, align 8",ty(f.locals[*s].ty),addr[*s]),
+                Action::Zero(s)=>initialize(f.locals[*s].ty, &addr[*s], id),
                 Action::Bounds(v,n)=>format!("%ok{id} = icmp ult i64 {}, {n}\n  br i1 %ok{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:",value(v)),
                 Action::Compute(t,op,x,y,kind)=>compute(*t,*op,x,y,*kind),
                 Action::ZeroExtend(t,x)=>format!("%t{t} = zext i32 {} to i64", value(x)),

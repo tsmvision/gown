@@ -42,22 +42,29 @@ FAULTS = "ok\n0\nfailed\n0\nmissing\n0\n"
 
 RECORD_CLOSES = """transfer
 ready
+drop 2
 close two 0
 close one 0
 early return
+drop 2
 close two 0
 close one 0
 second open fails
+drop 1
 close one 0
 file not found
 replacement
 close one 0
+drop 2
 close two 0
 close three 0
 discard
+drop 2
 close fail-close 0
 close one 0
 done
+drop 0
+drop 0
 """
 
 
@@ -76,7 +83,7 @@ def record_closes(work):
         output = subprocess.check_output([exe], cwd=work, text=True, timeout=15)
         if output != RECORD_CLOSES:
             raise SystemExit(f"file record cleanup {opt}: {output!r}")
-    print("file records O0/O2: 10 closes in order, including partial acquisition and close failure")
+    print("file records O0/O2: 7 cleanup calls and 10 closes in order, including partial acquisition and close failure")
 
 
 def run():

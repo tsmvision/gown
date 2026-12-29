@@ -93,6 +93,7 @@ pub(crate) struct RecordLayout {
     pub(crate) integers: usize,
     pub(crate) strings: usize,
     pub(crate) files: usize,
+    pub(crate) custom_drop: bool,
 }
 
 impl RecordLayout {
@@ -136,7 +137,15 @@ impl Ty {
         }
     }
 
-    pub(crate) fn owns_storage(self) -> bool {
+    // A cleanup obligation can exist even in an allocation-free core program.
+    pub(crate) fn needs_alloc(self) -> bool {
+        match self {
+            Self::OwnedRecord(_, layout) => layout.strings != 0 || layout.files != 0,
+            _ => self.needs_release(),
+        }
+    }
+
+    pub(crate) fn needs_release(self) -> bool {
         matches!(
             self,
             Self::Buffer(_)

@@ -48,7 +48,7 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E203` | Permissions | Plain value or shared reference passed to a mutable parameter | Pass `&mut x` or an existing exclusive reference. |
 | `E204` | Moves | A previous assignment or call consumed a string, struct, buffer, map or file | Borrow for reading, or initialize the owner on all incoming paths. |
 | `E205` | Lifetimes | Returning a local view, retaining a callback or moving out of a borrow or record field | Return an owner or a view tied to one input. Keep callbacks in scope and move records as a unit. |
-| `E206` | Cleanup | Duplicate or nested registration, or transfer of a reserved file | Reserve the owned file once at function scope. Use an explicit close to inspect failure. |
+| `E206` | Cleanup | Invalid file reservation, use of a reserved file, invalid `@drop` signature or explicit cleanup call | Reserve a file once at function scope. Give automatic cleanup a shared receiver with no arguments or result. |
 | `E207` | Lifetime | A detached call could outlive borrowed storage | Remove `go` and finish the call while the owner is alive. |
 | `E301` | C ABI | Invalid convention, reserved symbol or unsupported C signature | Use `"C"`, free functions, integer parameters, borrowed `@repr(C)` structs or integer callbacks and at most one integer result. |
 | `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
@@ -89,6 +89,9 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [writer-escape.gown](../tests/fail/writer-escape.gown) | `9:5 E207` | Write the response before returning from the handler. |
 | [http-header.gown](../tests/fail/http-header.gown) | Line 5, `E201` | Finish setting the header before writing the response. |
 | [next-scan.gown](../tests/fail/next-scan.gown) | Line 9, `E201` | Use the bytes before the next scan or keep an owned string with `Text()`. |
+| [drop-direct.gown](../tests/fail/drop-direct.gown) | Line 10, `E206` | Remove the explicit call. The related location shows which declaration schedules cleanup. |
+| [drop-signature.gown](../tests/fail/drop-signature.gown) | Line 3, `E206` | Use a separate method to report errors. Automatic cleanup cannot return a status. |
+| [drop-moved.gown](../tests/fail/drop-moved.gown) | Line 11, `E204` | Read the ID from the new owner or borrow the original value. |
 | [deferred-move.gown](../tests/fail/deferred-move.gown) | Line 8, `E206` | Transfer the file before reserving cleanup or let the receiver own cleanup. |
 | [json-record.gown](../tests/fail/json-record.gown) | Line 8, `E201` | Finish reading the borrowed field before replacing the record. |
 | [record-moved.gown](../tests/fail/record-moved.gown) | Line 6, `E204` | Read from the new owner or borrow the original record. |

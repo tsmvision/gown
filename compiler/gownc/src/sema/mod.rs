@@ -25,6 +25,7 @@ struct Table {
     types: HashMap<String, Ty>,
     fields: Vec<HashMap<String, usize>>,
     c_records: HashSet<usize>,
+    cleanup_methods: HashMap<String, Span>,
     functions: HashMap<String, Signature>,
 }
 impl Table {
@@ -141,19 +142,22 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
             .filter(|f| f.kind == FieldKind::String)
             .count();
         let integers = r.fields.len() - strings - files;
-        let ty = if strings == 0 && files == 0 {
+        let ty = if strings == 0 && files == 0 && r.cleanup.is_none() {
             Ty::Record(id, integers)
         } else {
-            table.require_alloc(r.at)?;
             Ty::OwnedRecord(
                 id,
                 crate::RecordLayout {
                     integers,
                     strings,
                     files,
+                    custom_drop: r.cleanup.is_some(),
                 },
             )
         };
+        if ty.needs_alloc() {
+            table.require_alloc(r.at)?;
+        }
         if table.packages.contains_key(&r.name)
             || builtin(&r.name)
             || r.name == "main"
@@ -186,7 +190,7 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
             }
         }
         table.fields.push(fields);
-        if json && files == 0 {
+        if json && files == 0 && r.cleanup.is_none() {
             table.functions.insert(json::name(id), json::signature(ty));
         }
     }
@@ -280,6 +284,7 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
             .functions
             .insert(f.name.clone(), Signature { args, ret });
     }
+    table.register_cleanups(&module.records)?;
     if options.library && table.functions.contains_key("main") {
         return Err(Span { line: 1, column: 1 }
             .error("E101", "a library cannot define the main entry point"));
@@ -315,6 +320,7 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
         loops: vec![],
         deferred: vec![],
         out: Function {
+            is_cleanup: table.cleanup_methods.contains_key(&f.name),
             linkage: f.linkage,
             name: f.name,
             ret: sig.ret.clone(),
@@ -350,7 +356,7 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
     if sig
         .ret
         .iter()
-        .any(|t| t.owns_storage() || matches!(t, Ty::View(_)))
+        .any(|t| t.needs_alloc() || matches!(t, Ty::View(_)))
     {
         table.require_alloc(f.at)?;
     }
@@ -473,7 +479,7 @@ impl Builder<'_> {
             }
             let l = &self.out.locals[s];
             if l.ty != Ty::Scanner
-                && l.ty.owns_storage()
+                && l.ty.needs_release()
                 && l.mode == Mode::Value
                 && self.vars.get(&l.name) == Some(&s)
             {
@@ -644,7 +650,7 @@ impl Builder<'_> {
                 let dest = self.writable(path, at)?;
                 self.available(dest.slot, at)?;
                 let val = self.expected(e, self.out.ty(dest))?;
-                if self.out.ty(dest).owns_storage() {
+                if self.out.ty(dest).needs_release() {
                     if self.out.locals[dest.slot].mode != Mode::Value
                         && !matches!(self.out.locals[dest.slot].ty, Ty::OwnedRecord(..))
                     {
@@ -744,7 +750,7 @@ impl Builder<'_> {
                         _ => vec![],
                     };
                     for (t, ty) in results.into_iter().rev() {
-                        if ty.owns_storage() {
+                        if ty.needs_release() {
                             self.emit(at, Action::Discard(t, ty));
                         }
                     }
@@ -760,7 +766,7 @@ impl Builder<'_> {
                     // Resolve the RHS in the enclosing scope before shadowing.
                     let (val, ty) = self.value(expr)?;
                     if let Some(prev) = self.vars.remove(&name) {
-                        if self.out.locals[prev].ty.owns_storage() {
+                        if self.out.locals[prev].ty.needs_release() {
                             return Err(init.at.error(
                                 "E101",
                                 "cannot shadow an owner or a view in an if initializer",
@@ -1071,7 +1077,7 @@ impl Builder<'_> {
                         format!("a {} borrow cannot become a value", self.type_name(ty)),
                     ));
                 }
-                if ty.owns_storage() {
+                if ty.needs_release() {
                     self.available(p.slot, at)?;
                     if p.index.is_some() {
                         let local = &self.out.locals[p.slot];
@@ -1335,7 +1341,7 @@ impl Builder<'_> {
             let v = self.expected(e, self.out.ty(p))?;
             self.emit(at, Action::Store(p, v));
         }
-        if ty.owns_storage() {
+        if ty.needs_release() {
             let t = self.temp();
             self.emit(at, Action::Move(t, s));
             Ok((Operand::Temp(t), ty))
@@ -1451,7 +1457,9 @@ impl Builder<'_> {
         } else if let Some(n) = recv {
             method = true;
             let slot = self.slot(&n, at)?;
-            name = self.table.method(self.out.locals[slot].ty, &name, at)?;
+            name = self
+                .table
+                .callable_method(self.out.locals[slot].ty, &name, at)?;
             args.insert(
                 0,
                 Expr {
@@ -1469,8 +1477,11 @@ impl Builder<'_> {
                 if !self.table.functions.contains_key(&name) {
                     return Err(args[1]
                         .at
-                        .error("E102", "JSON cannot construct a record with file handles")
-                        .help("decode data separately and open files explicitly"));
+                        .error(
+                            "E102",
+                            "JSON cannot construct a record with file handles or a cleanup method",
+                        )
+                        .help("decode data separately and construct the owner explicitly"));
                 }
             }
         }

@@ -62,10 +62,12 @@ The [object scanner](../library/encoding/json/object.gown) accepts flat integer 
 The [FirstLine example](../examples/first-line.gown) uses [host file handles](../compiler/gownc/src/llvm/file.ll).
 
 1. A failed `os.Open` returns an error and an inactive handle. No close is attempted.
-2. After acquisition, register `defer f.Close()` on the owned local. Only explicitly designated cleanup methods are eligible. The name `Close` alone has no special effect.
+2. After acquisition, register `defer f.Close()` on the owned local. This reservation applies only to an owned `os.File`.
 3. `bufio.NewScanner(&mut f)` borrows the file. After `Scan`, `Text` returns an owned string that can survive the function. The view from `Bytes` must reach its last use before the next scan.
 4. On success and error returns, prepare results and end borrows. Destroy dependent objects first, run deferred calls in reverse order and release remaining active owners. Skip handles that were explicitly closed.
 5. Check a fallible close directly if its result affects success. Only a direct `defer f.Close()` in the outer function block is supported.
+
+For [user-defined owners](../examples/cleanup.gown), `@drop(Method)` schedules a shared, result-free method on each initialized value. The name `Close` alone has no special effect. Let the method handle an inactive or partially initialized resource by inspecting the fields. After it returns, the compiler closes remaining file fields and releases strings. The method cannot consume the receiver or move out its owned fields. Perform any operation whose status matters explicitly before cleanup. A trap can interrupt cleanup and has no recovery path.
 
 A [reader](../compiler/gownc/src/llvm/reader.ll) pairs a borrowed receiver and its method. The compiler checks the exact `Read` parameter modes and result list. No heap allocation is needed for dispatch. Only `&mut io.Reader` parameters are available. General interface declarations remain open.
 

@@ -1,0 +1,25 @@
+package main
+
+@drop(Release)
+type Message struct {
+	Label string
+	ID int
+}
+
+func (m &Message) Release() {
+	println(m.Label)
+	println(m.ID)
+}
+
+func prepare() Message {
+	m := Message{Label: "first", ID: 1}
+	m.Label = "updated"
+	return m
+}
+
+func main() {
+	a := prepare()
+	b := a
+	b = Message{Label: "second", ID: 2}
+	prepare()
+}

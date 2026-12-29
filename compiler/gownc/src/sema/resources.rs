@@ -1,7 +1,53 @@
-//! File cleanup reservations and checked adaptation of exclusive reader borrows.
+//! Record cleanup methods, file reservations and checked reader borrows.
 use super::*;
 
 impl Table {
+    // Resolve the method only after the complete signature pass. A shared
+    // receiver keeps the owner intact for the subsequent field releases.
+    pub(super) fn register_cleanups(&mut self, records: &[frontend::Record]) -> Result<()> {
+        for record in records {
+            let Some((method, at)) = &record.cleanup else { continue };
+            let ty = self.types[&record.name];
+            let symbol = self.method(ty, method, *at)?;
+            let expected = format!(
+                "declare func (r &{}) {method}() with no result",
+                record.name
+            );
+            let Some(sig) = self.functions.get(&symbol) else {
+                return Err(at.error("E206", format!("missing cleanup method '{}.{method}'", record.name))
+                    .help(expected));
+            };
+            if sig.args != [(Mode::Shared, ty)] || !sig.ret.is_empty() {
+                return Err(at
+                    .error(
+                        "E206",
+                        "cleanup requires a shared receiver, no arguments and no result",
+                    )
+                    .help(expected));
+            }
+            self.cleanup_methods.insert(symbol, *at);
+        }
+        Ok(())
+    }
+
+    pub(super) fn callable_method(&self, ty: Ty, name: &str, at: Span) -> Result<String> {
+        let symbol = self.method(ty, name, at)?;
+        if let Some(&decl) = self.cleanup_methods.get(&symbol) {
+            return Err(at
+                .error(
+                    "E206",
+                    format!(
+                        "'{name}' runs automatically and cannot be called or deferred explicitly"
+                    ),
+                )
+                .note(decl, "cleanup method designated here")
+                .help(
+                    "let the owner leave scope or define a separate operation for explicit use",
+                ));
+        }
+        Ok(symbol)
+    }
+
     pub(super) fn scanner_signatures(&mut self) {
         self.functions.insert(
             "bufio.NewScanner".into(),
@@ -83,6 +129,9 @@ impl Builder<'_> {
         let Value::Call(Some(Receiver::Name(owner)), name, args) = expr.kind else {return Err(unsupported())};
         let slot = self.slot(&owner, at)?;
         let local = &self.out.locals[slot];
+        if local.ty.record_id().is_some() {
+            self.table.callable_method(local.ty, &name, at)?;
+        }
         if name != "Close" || !args.is_empty() || local.ty != Ty::File || local.mode != Mode::Value
         {
             return Err(unsupported());

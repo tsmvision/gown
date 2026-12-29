@@ -1,5 +1,6 @@
 /* Instrument native calls to observe cleanup order without exposing handles to Gown. */
 #include <assert.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -10,6 +11,14 @@ struct Stream {
 };
 
 static struct Stream streams[4];
+
+/* The record fixture owns all active streams when its cleanup method runs. */
+void probe_drop(int64_t expected) {
+    int64_t active = 0;
+    for (int i = 0; i < 4; i++) active += streams[i].file != NULL;
+    assert(active == expected);
+    printf("drop %" PRId64 "\n", active);
+}
 
 static struct Stream *find(FILE *file) {
     for (int i = 0; i < 4; i++) {

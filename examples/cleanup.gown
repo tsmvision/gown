@@ -1,0 +1,16 @@
+package main
+
+@drop(Release)
+type Ticket struct { ID int }
+
+func (t &Ticket) Release() {
+	println(t.ID)
+}
+
+func consume(t Ticket) {}
+
+func main() {
+	first := Ticket{ID: 7}
+	next := first
+	consume(next)
+}

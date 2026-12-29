@@ -1,0 +1,8 @@
+package main
+
+@drop(Close)
+type Handle struct { ID int }
+
+func (h &Handle) Close() error { return nil }
+
+func main() { var h Handle }

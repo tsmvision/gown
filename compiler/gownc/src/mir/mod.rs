@@ -29,6 +29,7 @@ pub(crate) struct Local {
     pub(crate) mode: Mode,
 }
 pub(crate) struct Function {
+    pub(crate) is_cleanup: bool,
     pub(crate) linkage: Linkage,
     pub(crate) name: String,
     pub(crate) ret: Vec<Ty>,

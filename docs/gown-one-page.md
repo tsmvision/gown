@@ -127,7 +127,7 @@ An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil`
 
 `int64` and `int` name the same signed type. A struct field can hold this integer type, a `string` or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
 
-A struct with any string or file field moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving an individual string or file field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
+A struct with a string field, a file field or an `@drop` annotation moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving an individual string or file field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
 
 Import `"encoding/json"` to use `json.Unmarshal(data, &mut dst)`. The destination selects either a signed 64-bit JSON integer or a flat JSON object. The decoder borrows the input. A read-only destination fails compilation. The call replaces the destination only after validating the entire input, including trailing whitespace. A decoding error leaves its old value intact.
 
@@ -332,6 +332,36 @@ func main() {
 }
 ```
 
+### Automatic struct cleanup
+
+Place `@drop(Release)` before a struct declaration to designate a method for automatic cleanup. Choose any valid method name. The method must take a shared receiver of that struct type, no arguments and no result. The following [example](../examples/cleanup.gown) prints `7` once when `consume` returns.
+
+```gown
+package main
+
+@drop(Release)
+type Ticket struct { ID int }
+
+func (t &Ticket) Release() {
+	println(t.ID)
+}
+
+func consume(t Ticket) {}
+
+func main() {
+	first := Ticket{ID: 7}
+	next := first
+	consume(next)
+}
+```
+
+- Each initialized value has one cleanup obligation, including `var t Ticket` and `Ticket{}`. Check for an inactive ID inside the method if zero means acquisition failed.
+- Passing the struct by value or returning it transfers that obligation. A borrow leaves it with the owner. Replacing the whole value runs cleanup on the old owner after evaluating the replacement. Updating a single field leaves the owner active.
+- A discarded result runs cleanup immediately. On normal scope exit, including early returns and loop exits, remaining owners run cleanup in reverse declaration order. The method can read the fields before the compiler closes files and releases strings.
+- A direct or deferred call to the designated method fails with `E206`. Other methods, including an ordinary `Close`, keep their declared behavior. Use a separate operation to report errors before cleanup. A trap ends execution without unwinding.
+
+An integer-only struct with `@drop` can run in `core`. A struct with automatic cleanup cannot use `@repr(C)` or serve as a JSON destination.
+
 ### Offline HTTP handlers
 
 Use `http.NewServeMux()` or `var mux http.ServeMux` for an empty router in the `std` profile. `mux.HandleFunc(pattern, handler)` stores a literal pattern and a checked function pointer. Use a named function or a function literal with the exact parameters `w &mut http.ResponseWriter, r &mut http.Request` and no result. Function literals have their own scope. Captures and nested literals are unsupported.
@@ -434,7 +464,7 @@ The program prints **15**. The copy in `y` changes independently. The two writes
 
 - `name := expr` infers a type. `var name T = expr` checks the declared type. `var name T` initializes an integer to zero, a Boolean to `false` and every struct field or array element to zero.
 - `r := &x` and `p := &mut x` bind a new reference to owned storage, including a field or array element.
-- `x = expr` and `*p = expr` store a value of the destination type. Integers, Booleans, fixed arrays and integer-only structs copy by value. Owned strings, buffers and maps move. A reference cannot be reassigned or copied into another local.
+- `x = expr` and `*p = expr` store a value of the destination type. Integers, Booleans, fixed arrays and integer-only structs without `@drop` copy by value. Owned strings, buffers and maps move. A reference cannot be reassigned or copied into another local.
 - `x++`, `x--`, `*p++` and `*p--` are statements. They read, add or subtract one, then store. They produce no expression value.
 - Parentheses preserve the inner expression kind. For example, `(x) = 2` still targets `x`. A declaration cannot target `*p`.
 
@@ -835,7 +865,8 @@ External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
 Prototype  = "func" Name Signature .
 Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer | Results ] .
 Results    = "(" Type "," Type { "," Type } ")" .
-Record     = [ "@" "repr" "(" "C" ")" [ ";" ] ] "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
+Record     = [ Annotation [ ";" ] ] "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
+Annotation = "@" ( "repr" "(" "C" ")" | "drop" "(" Name ")" ) .
 Fields     = Names ( ( Signed | "string" ) [ Tag ] | Name "." "File" ) .
 Tag        = "`" "json" ":" Text "`" .
 Names      = Name { "," Name } .
@@ -896,7 +927,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E203` — A mutable parameter received a plain value or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
 - `E204` — An owned string, struct, file, row, router, buffer or map was moved on a path reaching this use.
 - `E205` — A borrowed value would escape or become an owner, or a scanner or string field would move separately.
-- `E206` — A file is reserved for deferred cleanup or the requested cleanup cannot be scheduled safely.
+- `E206` — A file reservation conflicts with another use, a cleanup declaration is invalid or a call attempts to run automatic cleanup explicitly.
 - `E207` — A detached call could outlive a borrowed argument.
 - `E301` — Unsupported C calling convention, signature or symbol.
 - `E302` — A runtime feature or profile is unavailable on this target.
@@ -1062,7 +1093,7 @@ println(len(c))
 
 A move on just one incoming branch makes the original unavailable after the branches join unless it is reinitialized on every relevant path. A borrowed result such as `func (b &Buffer) Bytes() &[]byte` keeps the receiver borrowed until the view's last use. A result may also borrow from a unique input source. Ambiguous or local sources are rejected. Explicit lifetime notation is undecided.
 
-The compiler currently supports the [file cleanup form](#files-readers-and-deferred-cleanup). General deferred calls would evaluate arguments at registration and run calls in reverse order on return. Other resource types would need to designate their own cleanup methods.
+The compiler supports [deferred file closes](#files-readers-and-deferred-cleanup) and [automatic struct cleanup](#automatic-struct-cleanup). General deferred calls would evaluate arguments at registration and run calls in reverse order on return.
 
 ### Interfaces and generics
 

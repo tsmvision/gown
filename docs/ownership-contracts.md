@@ -30,7 +30,7 @@ The reduced field examples cover the access rules in `TwoFields` and `TwoMutable
 
 ## 2. Movement and control flow
 
-Copying an integer or a record of copyable fields preserves the source. Passing or assigning an owned buffer by value transfers ownership. Reject a use of a moved value until it is fully initialized again. String and file fields currently move only with the whole record. Borrow an individual field for temporary access. A future partial move would need to invalidate that field and reads of the whole record while preserving independent fields.
+Copying an integer or an unannotated record of copyable fields preserves the source. Passing or assigning an owned buffer by value transfers ownership. Reject a use of a moved value until it is fully initialized again. String and file fields currently move only with the whole record. Borrow an individual field for temporary access. A future partial move would need to invalidate that field and reads of the whole record while preserving independent fields.
 
 | Starting state | Accept | Reject |
 |---|---|---|
@@ -61,6 +61,8 @@ Instrument acquisition and release with counters. On successful acquisition the 
 The design cases `MoveReuse`, `ConditionalMove`, `LocalEscape`, `DropBranch`, `DeferredMove` and `WriterEscape` in [go-api.json](../tests/contracts/go-api.json) provide larger integration scenarios. The [API runner](../tests/api.py) exercises all six. `DropBranch` runs at O0 and O2. The remaining five cases fail validation at their required source locations.
 
 ## 4. File ownership inside a record
+
+[Cleanup path tests](../tests/pass/drop-paths.gown) require `@drop` to run on both paths through a conditional transfer, with one invocation for the value that actually survives each transfer. A moved value can be replaced without invoking its former cleanup. A reinitialized binding owns the new value. The same method name on a different type has independent behavior. Reject an invalid signature, an explicit call and any use after transfer before emitting IR.
 
 The [file record probe](../tests/file-records.gown) extends `DropBranch` to two fields. With `First` open, failure to acquire `Second` must close `First` before returning the error. A successful return transfers both handles to the caller. Passing the record by value transfers both cleanup obligations to the callee, including on an early return. Replacing `First` closes the outgoing file once. Dropping the record closes `Second` before the replacement for `First`, even if closing `Second` fails.
 

@@ -1,0 +1,11 @@
+package main
+
+@drop(Release)
+type Ticket struct { ID int }
+
+func (t &Ticket) Release() {}
+
+func main() {
+	t := Ticket{ID: 7}
+	t.Release()
+}

@@ -14,6 +14,7 @@ pub(crate) struct Import {
 }
 pub(crate) struct Record {
     pub(crate) repr_c: bool,
+    pub(crate) cleanup: Option<(String, Span)>,
     pub(crate) at: Span,
     pub(crate) name: String,
     pub(crate) fields: Vec<Field>,
@@ -279,16 +280,31 @@ impl Parser {
     }
 
     fn record(&mut self) -> Result<Record> {
-        let repr_c = self.eat("@");
-        if repr_c {
-            self.expect("repr")?;
-            self.expect("(")?;
-            if !self.eat("C") {
-                return Err(self.peek().at.error("E301", "only @repr(C) is supported"));
+        let mut repr_c = false;
+        let mut cleanup = None;
+        if self.eat("@") {
+            if self.eat("drop") {
+                self.expect("(")?;
+                let at = self.peek().at;
+                cleanup = Some((self.name()?, at));
+            } else {
+                self.expect("repr")?;
+                self.expect("(")?;
+                if !self.eat("C") {
+                    return Err(self.peek().at.error("E301", "only @repr(C) is supported"));
+                }
+                repr_c = true;
             }
             self.expect(")")?;
             // A newline after the annotation inserts a semicolon.
             self.eat(";");
+            if self.is("@") {
+                return Err(self
+                    .peek()
+                    .at
+                    .error("E002", "a struct accepts only one annotation")
+                    .help("choose either @drop(Method) or @repr(C)"));
+            }
         }
         self.expect("type")?;
         let at = self.peek().at;
@@ -366,6 +382,7 @@ impl Parser {
         }
         Ok(Record {
             repr_c,
+            cleanup,
             at,
             name,
             fields,
