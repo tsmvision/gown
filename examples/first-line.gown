@@ -1,0 +1,29 @@
+package main
+
+import (
+	"bufio"
+	"os"
+)
+
+func FirstLine(path &string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	s := bufio.NewScanner(&mut f)
+	if s.Scan() {
+		return s.Text(), nil
+	}
+	return "", s.Err()
+}
+
+func main() {
+	line, err := FirstLine("tests/data/lines.txt")
+	if err != nil {
+		println(err)
+		return
+	}
+	println(line)
+}

@@ -64,9 +64,11 @@ A struct containing one or more strings owns its fields. A whole-value transfer 
 
 The compiler emits release operations for remaining owners in reverse declaration order. It computes a return value first. Moving clears the source descriptor. A release skips a null data pointer, including on a branch that already transferred ownership. Assignment releases old storage before storing the new descriptor. Loop exits and updates account for locals in the scope being left. A discarded owned call result is released immediately. A trap terminates without stack unwinding.
 
-[Allocation probes](../tests/memory.py) check successful transfers, replacement, discarded results, early return, loop control, growth and failed acquisition. These tests cover buffers only.
+[Allocation probes](../tests/memory.py) check successful transfers, replacement, discarded results, early return, loop control, growth and failed acquisition. They include string fields, line storage and scanner output. A [file probe](../tests/handle_probe.c) observes each close separately.
 
-| Future resource path | Required action |
+A [reader adapter](../compiler/gownc/src/sema/resources.rs) pairs a checked method with a borrowed receiver. The scanner borrows this pair, and `Bytes()` in turn borrows the scanner. Lifetime analysis follows these dependencies to the original owner. `Text()` makes an independent copy. A local scanner cannot be moved or returned. The [resource tests](../compiler/gownc/tests/resources.rs) cover overlapping access, registration, escape and cleanup.
+
+| File resource path | Required action |
 |---|---|
 | Acquisition fails | Skip release of an inactive handle. |
 | An active owner leaves scope on success or error | Clean up the remaining resource exactly once. |

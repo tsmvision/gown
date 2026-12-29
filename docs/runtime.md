@@ -2,7 +2,7 @@
 
 ## Current behavior
 
-The [host backend](../compiler/gownc/src/llvm/mod.rs) uses the C functions `printf` and `puts` for `println`. It includes a [buffer implementation](../compiler/gownc/src/llvm/buffer.ll) for owned `[]int` and `[]byte` storage when required. The [slices package](../library/slices/slices.gown) implements in-place integer sorting and independent cloning in Gown. File handles, scheduling and broader library coverage remain design work. The Rust compiler's internal `Vec` and `String` belong to the compiler process.
+The [host backend](../compiler/gownc/src/llvm/mod.rs) uses the C functions `printf` and `puts` for `println`. It includes a [buffer implementation](../compiler/gownc/src/llvm/buffer.ll) for owned `[]int` and `[]byte` storage when required. The [slices package](../library/slices/slices.gown) implements in-place integer sorting and independent cloning in Gown. The host also supports read-only files and line scanning. Scheduling and broader library coverage remain design work. The Rust compiler's internal `Vec` and `String` belong to the compiler process.
 
 The implemented subset and longer-term contracts support the [Go-style API design](go-api.md). Users should see ordinary package paths such as `import "bytes"` while build settings determine available dependencies.
 
@@ -15,7 +15,7 @@ The implemented subset and longer-term contracts support the [Go-style API desig
 | `std` | Files, networking, clocks and host services | Platform APIs and `alloc` as needed | Error paths, partial success, close counts and offline tests |
 | Optional concurrency | Threads, channels and asynchronous execution | Explicitly selected runtime resources | Task completion, cancellation, ownership transfer and escaping borrows |
 
-The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits strings, maps, buffers and the bundled `bytes`, `encoding/json` and `slices` packages. `std` adds host C imports, file reads and output. These settings check compiler-generated dependencies. Audit the final link separately.
+The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits strings, maps, buffers and the bundled `bytes`, `encoding/json`, `io`, `bufio` and `slices` packages. `std` adds host C imports, file reads and output. These settings check compiler-generated dependencies. Audit the final link separately.
 
 ### External allocation hooks
 
@@ -59,13 +59,17 @@ The [object scanner](../library/encoding/json/object.gown) accepts flat integer 
 
 ## Resources and errors
 
-The [FirstLine design](go-api.md) illustrates a file operation.
+The [FirstLine example](../examples/first-line.gown) uses [host file handles](../compiler/gownc/src/llvm/file.ll).
 
 1. A failed `os.Open` returns an error and an inactive handle. No close is attempted.
 2. After acquisition, register `defer f.Close()` on the owned local. Only explicitly designated cleanup methods are eligible. The name `Close` alone has no special effect.
 3. `bufio.NewScanner(&mut f)` borrows the file. After `Scan`, `Text` returns an owned string that can survive the function. The view from `Bytes` must reach its last use before the next scan.
 4. On success and error returns, prepare results and end borrows. Destroy dependent objects first, run deferred calls in reverse order and release remaining active owners. Skip handles that were explicitly closed.
-5. Check a fallible close directly if its result affects success. Ordinary `defer` evaluates arguments at registration. Initially reject unverifiable reservations inside loops and cyclic cleanup dependencies.
+5. Check a fallible close directly if its result affects success. Only a direct `defer f.Close()` in the outer function block is supported.
+
+A [reader](../compiler/gownc/src/llvm/reader.ll) pairs a borrowed receiver and its method. The compiler checks the exact `Read` parameter modes and result list. No heap allocation is needed for dispatch. Only `&mut io.Reader` parameters are available. General interface declarations remain open.
+
+The [line scanner](../library/bufio/scan.gown) calls `Read` with a single-byte buffer. It consumes a reported byte before processing any error, strips a trailing CR and checks the line with the [shared UTF-8 validator](../library/internal/utf8.gown). Invalid counts or 100 consecutive empty reads without an error terminate the scan. This initial implementation allocates a scratch byte buffer for each line and grows owned token storage as needed. `Bytes` borrows that storage. `Text` copies it. Read-ahead buffering and configurable token limits remain open.
 
 `ReadPartial` preserves both three bytes and `io.EOF`. `LoadUser` distinguishes malformed JSON from a missing file and returns strings that outlive the input. `UserName` reports single-row query errors at `Scan`.
 

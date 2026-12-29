@@ -1,6 +1,7 @@
 mod json;
 mod maps;
 mod packages;
+mod resources;
 mod views;
 use crate::frontend::{self, Expr, Part, Path, Statement, Stmt, Type, Value};
 use crate::mir::*;
@@ -66,6 +67,15 @@ impl Table {
             .ok_or_else(|| at.error("E101", format!("unknown field '{name}'")))
     }
     fn method(&self, ty: Ty, name: &str, at: Span) -> Result<String> {
+        if ty == Ty::Scanner {
+            return Ok(format!("bufio.Scanner.{name}"));
+        }
+        if ty == Ty::Reader {
+            return Ok(format!("io.Reader.{name}"));
+        }
+        if ty == Ty::File {
+            return Ok(format!("os.File.{name}"));
+        }
         if ty == Ty::ByteBuffer {
             return Ok(format!("bytes.Buffer.{name}"));
         }
@@ -169,7 +179,7 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
         }
         if let Some(recv) = f.receiver.take() {
             let ty = table.resolve(&recv.ty, recv.at)?;
-            if ty == Ty::ByteBuffer {
+            if matches!(ty, Ty::ByteBuffer | Ty::File) {
                 return Err(recv
                     .at
                     .error("E102", "cannot declare a method on an imported type"));
@@ -210,7 +220,17 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
         let args = f
             .args
             .iter()
-            .map(|p| Ok((p.mode, table.resolve(&p.ty, p.at)?)))
+            .map(|p| {
+                if matches!(&p.ty, Type::Named(n) if n == "io.Reader")
+                    && table.packages.contains("io")
+                {
+                    if p.mode != Mode::Unique {
+                        return Err(p.at.error("E102", "io.Reader parameters require &mut"));
+                    }
+                    return Ok((Mode::Unique, Ty::Reader));
+                }
+                Ok((p.mode, table.resolve(&p.ty, p.at)?))
+            })
             .collect::<Result<Vec<_>>>()?;
         if f.linkage != Linkage::Internal
             && (ret.len() > 1
@@ -251,6 +271,7 @@ struct Builder<'a> {
     next: Temp,
     labels: usize,
     loops: Vec<(Label, Label, Slot)>,
+    deferred: Vec<(Slot, Span)>,
 }
 fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
     let sig = &table.functions[&f.name];
@@ -260,6 +281,7 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
         next: 0,
         labels: 0,
         loops: vec![],
+        deferred: vec![],
         out: Function {
             linkage: f.linkage,
             name: f.name,
@@ -275,7 +297,7 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
     if f.linkage == Linkage::Import {
         return Ok(b.out);
     }
-    if !b.block(f.body)? {
+    if !b.block_in(f.body, true)? {
         if !sig.ret.is_empty() {
             return Err(f.at.error(
                 "E103",
@@ -365,6 +387,9 @@ impl Builder<'_> {
             Ty::Int => "int".into(),
             Ty::Bool => "bool".into(),
             Ty::Uint32 => "uint32".into(),
+            Ty::File => "os.File".into(),
+            Ty::Scanner => "bufio.Scanner".into(),
+            Ty::Reader => "io.Reader".into(),
             Ty::StringIntMap => "map[string]int".into(),
             Ty::String => "string".into(),
             Ty::Array(n, Integer::Int) => format!("[{n}]int"),
@@ -387,9 +412,31 @@ impl Builder<'_> {
     // Active owners are released in reverse declaration order. A moved slot
     // is zeroed by Move, so cleanup of a conditional move can be shared.
     fn release_from(&mut self, start: Slot, at: Span) {
+        // Destroy dependent line storage before closing a borrowed file.
         for s in (start..self.out.locals.len()).rev() {
             let l = &self.out.locals[s];
-            if l.ty.owns_storage() && l.mode == Mode::Value && self.vars.get(&l.name) == Some(&s) {
+            if l.ty == Ty::Scanner && l.mode == Mode::Value && self.vars.get(&l.name) == Some(&s) {
+                self.emit(at, Action::Release(Place::local(s)));
+            }
+        }
+        // Reservations are limited to the outer block. Nested exits release
+        // only their own locals, while a return visits all registrations.
+        for index in (0..self.deferred.len()).rev() {
+            let slot = self.deferred[index].0;
+            if slot >= start {
+                self.emit(at, Action::Release(Place::local(slot)));
+            }
+        }
+        for s in (start..self.out.locals.len()).rev() {
+            if self.deferred.iter().any(|(owner, _)| *owner == s) {
+                continue;
+            }
+            let l = &self.out.locals[s];
+            if l.ty != Ty::Scanner
+                && l.ty.owns_storage()
+                && l.mode == Mode::Value
+                && self.vars.get(&l.name) == Some(&s)
+            {
                 self.emit(at, Action::Release(Place::local(s)))
             }
         }
@@ -407,6 +454,9 @@ impl Builder<'_> {
     }
     // A block ends in a terminator iff all its reachable exits transfer control.
     fn block(&mut self, body: Vec<Stmt>) -> Result<bool> {
+        self.block_in(body, false)
+    }
+    fn block_in(&mut self, body: Vec<Stmt>, outer: bool) -> Result<bool> {
         let start = self.out.locals.len();
         let mut ended = false;
         for s in body {
@@ -414,6 +464,9 @@ impl Builder<'_> {
                 return Err(s.at.error("E103", "unreachable statement"));
             }
             ended = self.statement(s)?;
+        }
+        if outer {
+            return Ok(ended);
         }
         if !ended {
             let at = self.out.code.last().map(|i| i.at).unwrap_or_default();
@@ -425,6 +478,7 @@ impl Builder<'_> {
     fn statement(&mut self, s: Stmt) -> Result<bool> {
         let at = s.at;
         match s.kind {
+            Statement::Defer(expr) => self.reserve(expr, at)?,
             Statement::Let(
                 name,
                 Expr {
@@ -471,6 +525,10 @@ impl Builder<'_> {
             ) if recv.is_some() || !builtin(&func) => {
                 let result = self.call(recv, func, args, pos)?;
                 match result {
+                    CallResult::Scanner(source, temp) => {
+                        let dst = self.declare(name, Ty::Scanner, Mode::Value, at)?;
+                        self.emit(at, Action::Scanner(dst, source, temp));
+                    }
                     CallResult::View {
                         source,
                         kind,
@@ -534,6 +592,7 @@ impl Builder<'_> {
                     return Ok(false);
                 }
                 let dest = self.writable(path, at)?;
+                self.available(dest.slot, at)?;
                 let val = self.expected(e, self.out.ty(dest))?;
                 if self.out.ty(dest).owns_storage() {
                     if self.out.locals[dest.slot].mode != Mode::Value
@@ -890,6 +949,14 @@ impl Builder<'_> {
         let at = e.at;
         Ok(match e.kind {
             Value::Nil => (Operand::Nil, Ty::Error),
+            Value::Read(Path {
+                name,
+                part: Part::Field(field),
+            }) if name == "io" && field == "EOF" && self.table.packages.contains("io") => {
+                let t = self.temp();
+                self.emit(at, Action::EndOfFile(t));
+                (Operand::Temp(t), Ty::Error)
+            }
             Value::Text(text) => {
                 self.table.require_alloc(at)?;
                 let t = self.temp();
@@ -919,7 +986,19 @@ impl Builder<'_> {
                 }
                 let p = self.place(path, at, false)?;
                 let ty = self.out.ty(p);
+                if ty == Ty::Scanner {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "a scanner cannot move away from its borrowed reader",
+                        )
+                        .help("use Text() for an owned copy of the current line"));
+                }
+                if ty == Ty::Reader {
+                    return Err(at.error("E205", "an io.Reader borrow cannot become a value"));
+                }
                 if ty.owns_storage() {
+                    self.available(p.slot, at)?;
                     if p.index.is_some() {
                         return Err(at
                             .error("E205", "cannot move a string field out of a struct")
@@ -1301,7 +1380,7 @@ impl Builder<'_> {
             let p = self.place(path, arg.at, true)?;
             self.check_borrow(p, arg.at)?;
             let local = &self.out.locals[p.slot];
-            if self.out.ty(p) != ty {
+            if ty != Ty::Reader && self.out.ty(p) != ty {
                 return Err(arg
                     .at
                     .error("E102", "borrowed type does not match parameter"));
@@ -1341,6 +1420,11 @@ impl Builder<'_> {
                     return Err(arg.at.error("E203", msg));
                 }
             }
+            let p = if ty == Ty::Reader {
+                self.reader(p, arg.at)?
+            } else {
+                p
+            };
             operands.push(Argument::Borrow(p, write, arg.at))
         }
         let dest = sig
@@ -1349,6 +1433,12 @@ impl Builder<'_> {
             .map(|&ty| (self.temp(), ty))
             .collect::<Vec<_>>();
         let result = match dest.as_slice() {
+            &[(t, Ty::Scanner)] => {
+                let [Argument::Borrow(p, true, _)] = operands.as_slice() else {
+                    return Err(at.error("E205", "a scanner requires one exclusive reader"));
+                };
+                CallResult::Scanner(*p, t)
+            }
             &[(pointer, Ty::View(kind))] => {
                 let mut inputs = operands.iter().filter_map(|a| match a {
                     Argument::Borrow(p, ..) => Some(*p),

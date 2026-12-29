@@ -15,7 +15,11 @@ struct Loan {
 fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
     match op {
         Action::ReturnView(s) => vec![(Place::local(*s), false)],
-        Action::Bind(dst, src, _) => vec![(*src, f.locals[*dst].mode == Mode::Unique)],
+        Action::Scanner(_, p, _) => vec![(*p, true)],
+        Action::ReserveClose(s) => vec![(Place::local(*s), false)],
+        Action::Bind(dst, src, _) | Action::Reader(dst, src, _) => {
+            vec![(*src, f.locals[*dst].mode == Mode::Unique)]
+        }
         Action::Move(_, s) => vec![(Place::local(*s), true)],
         Action::PrintString(p) => vec![(*p, false)],
         Action::Length(_, s, _) | Action::MapLookup(_, _, s, _) => {
@@ -60,7 +64,9 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
                     *last = (*last).max(u);
                 }
             }
-            if let Action::Bind(r, _, _) = inst.op {
+            if let Action::Bind(r, _, _) | Action::Reader(r, _, _) | Action::Scanner(r, _, _) =
+                inst.op
+            {
                 uses.remove(&r);
             }
             for (p, _) in &access[i] {
@@ -103,10 +109,14 @@ pub(crate) fn check(f: &Function) -> Result<()> {
     let mut access = Vec::new();
     for inst in &f.code {
         access.push(accesses(f, &inst.op));
-        if let Action::Bind(dst, owner, _) = inst.op {
+        if let Action::Bind(dst, owner, _)
+        | Action::Reader(dst, owner, _)
+        | Action::Scanner(dst, owner, _) = inst.op
+        {
             loans[dst] = Some(Loan {
                 owner,
-                unique: f.locals[dst].mode == Mode::Unique,
+                unique: f.locals[dst].mode == Mode::Unique
+                    || matches!(inst.op, Action::Scanner(..)),
                 start: inst.at,
             });
         }
@@ -114,6 +124,11 @@ pub(crate) fn check(f: &Function) -> Result<()> {
     moves::check(f, &access)?;
     let live = liveness(f, &access, &loans);
     for (i, inst) in f.code.iter().enumerate() {
+        // A reservation requires a live owner, checked above by moves::check.
+        // It does not read or exclusively borrow the underlying stream yet.
+        if matches!(inst.op, Action::ReserveClose(_)) {
+            continue;
+        }
         let mut pending = Vec::new();
         let mut arguments = match &inst.op {
             Action::Call(_, _, args) => args.as_slice(),
@@ -143,6 +158,15 @@ pub(crate) fn check(f: &Function) -> Result<()> {
                     } else {
                         format!(" by '{binding}'")
                     };
+                    if matches!(&inst.op, Action::Call(_, method, _) if method == "bufio.Scanner.Scan")
+                        && !loan.unique
+                    {
+                        let scanner = &f.locals[p.slot].name;
+                        return Err(inst.at.error("E201", format!("'{scanner}.Scan()' would invalidate the current line borrowed{by}"))
+                            .note(loan.start, "the current line is borrowed here")
+                            .note(end, "this use still needs that line")
+                            .help("finish using the bytes before scanning again or keep an owned copy with Text()"));
+                    }
                     let action = match inst.op {
                         Action::Move(..) => "move",
                         Action::Store(..) | Action::MapSet(..) => "write to",

@@ -243,6 +243,54 @@ func main() {
 
 Run from the project root with the [sample file](../tests/data/answer.json). The program prints `42` and `tests/data/answer.json`. The caller still owns `path` after the call.
 
+### Files, readers and deferred cleanup
+
+Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
+
+Use `defer f.Close()` in the outer function block to reserve an owned file. Temporary borrows remain legal. Moving, replacing, explicitly closing or reserving it again fails with `E206`. On a normal return the function prepares its results, releases dependent scanners, runs the registered closes in reverse order and releases remaining owners. Deferred and automatic closes discard errors. Call `Close` explicitly when its result matters.
+
+An `&mut io.Reader` parameter accepts a file or a struct with `func (r &mut T) Read(p &mut []byte) (int, error)`. Pass `&mut src` or an existing exclusive reference. `n, err := r.Read(&mut p)` can report data and an error together. Process the first `n` bytes even when `err == io.EOF`.
+
+Bind a line scanner with `s := bufio.NewScanner(&mut f)`. It borrows the reader exclusively through its last use. `s.Scan()` advances one line, removing LF and an optional final CR. Read the last unterminated line before checking `s.Err()`. EOF is a normal stop. A line with invalid UTF-8 or NUL stops scanning with an error. A scanner stays in its original local.
+
+- `s.Bytes()` lends a shared byte view until its last use. Scanning again while the view is still needed fails with `E201`.
+- `s.Text()` returns an owned string that survives the next scan and the file close.
+- `s.Err()` returns a read or validation error, or `nil` at EOF.
+
+This [example](../examples/first-line.gown) prints `first` from [lines.txt](../tests/data/lines.txt). The returned string is independent of the file and scanner. See the [scanner tests](../tests/pass/scanner.gown) for a user-defined reader.
+
+```gown
+package main
+
+import (
+	"bufio"
+	"os"
+)
+
+func FirstLine(path &string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	s := bufio.NewScanner(&mut f)
+	if s.Scan() {
+		return s.Text(), nil
+	}
+	return "", s.Err()
+}
+
+func main() {
+	line, err := FirstLine("tests/data/lines.txt")
+	if err != nil {
+		println(err)
+		return
+	}
+	println(line)
+}
+```
+
 ### Declarations and updates
 
 A short declaration introduces a fresh name for each result or two for a comma-ok lookup. Its initializer determines the type. There is no separate mutability marker on an integer binding. In `&mut`, the word `mut` describes the borrow.
@@ -515,7 +563,7 @@ A call borrows its reference arguments together. Passing overlapping locations i
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves seven bundled packages. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves nine bundled packages. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
 
 ```gown
 package main
@@ -568,7 +616,7 @@ export "C" func twice(n int) int {
 
 `check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
-- `--profile core` excludes owned strings, maps, buffers, arbitrary C imports and console output. `--profile alloc` enables owned strings, maps, buffer operations and the bundled `bytes`, `encoding/json` and `slices` packages. `--profile std` adds console output, host file reads and C imports.
+- `--profile core` excludes owned strings, maps, buffers, arbitrary C imports and console output. `--profile alloc` enables owned strings, maps, buffer operations and the bundled `bytes`, `encoding/json`, `io`, `bufio` and `slices` packages. `--profile std` adds console output, host file reads and C imports.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
 - `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
 
@@ -600,7 +648,7 @@ Buffer     = "[" "]" ( Signed | "byte" ) .
 Array      = "[" Decimal "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
-           | If | For | "break" | "continue" .
+           | If | For | "break" | "continue" | "defer" Name "." "Close" "(" ")" .
 If         = "if" [ Name ":=" Expr ";" ] Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
@@ -639,8 +687,9 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E201` — Conflicting accesses to one root, including arguments in a single call.
 - `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
 - `E203` — A mutable parameter received a plain value or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
-- `E204` — A string, owning struct, buffer or map was moved on a path reaching this use.
-- `E205` — A borrowed value would escape or become an owner, or a string field would move separately.
+- `E204` — A string, owning struct, file, buffer or map was moved on a path reaching this use.
+- `E205` — A borrowed value would escape or become an owner, or a scanner or string field would move separately.
+- `E206` — A file is reserved for deferred cleanup or the requested cleanup cannot be scheduled safely.
 - `E301` — Unsupported C calling convention, signature or symbol.
 - `E302` — A runtime feature or profile is unavailable on this target.
 
@@ -810,18 +859,7 @@ println(len(c))
 
 A move on just one incoming branch makes the original unavailable after the branches join unless it is reinitialized on every relevant path. A borrowed result such as `func (b &Buffer) Bytes() &[]byte` keeps the receiver borrowed until the view's last use. A result may also borrow from a unique input source. Ambiguous or local sources are rejected. Explicit lifetime notation is undecided.
 
-```go
-func FirstLine(path &string) (string, error) {
-    f, err := os.Open(path)
-    if err != nil { return "", err }
-    defer f.Close()
-    s := bufio.NewScanner(&mut f)
-    if s.Scan() { return s.Text(), nil }
-    return "", s.Err()
-}
-```
-
-Ordinary `defer` evaluates arguments at registration and runs calls in reverse order on return. A declared cleanup method on an owned local reserves the resource for cleanup. The program can still borrow it temporarily, but cannot move, replace or reserve it twice. Automatic cleanup runs only for resources still owned and active. An explicit close must not trigger a second close. Check a fallible close directly when its result matters.
+The compiler currently supports the [file cleanup form](#files-readers-and-deferred-cleanup). General deferred calls would evaluate arguments at registration and run calls in reverse order on return. Other resource types would need to designate their own cleanup methods.
 
 ### Interfaces and generics
 

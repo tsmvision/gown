@@ -58,9 +58,11 @@ Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result t
 | `Zero`, `Bounds` | Initialize storage or check a dynamic fixed-array index | Unsigned comparison rejects negative indices too |
 | `Label`, `Jump`, `Branch` | Mark blocks and control transfers | Route `continue` through the update and `break` to the loop exit |
 | `Make`, `Append`, `Length` | Create, grow or inspect a buffer | Keep allocation sizes, byte ranges and dynamic bounds checked |
+| `Reader`, `Scanner` | Bind a checked Read method or a dependent scanner | Track exclusive loans back to their original places |
+| `ReserveClose` | Require an available owner at registration | Check subsequent transfers and emit cleanup on return |
 | `Move`, `Release`, `Discard` | Transfer or discharge ownership | Clear the moved slot and release only live storage |
 | `MapLookup`, `MapSet` | Copy a value with optional presence flag, write a value or delete a key | Track read or write access to the entire map and keep references to entries internal |
-| `Print`, `Text`, `PrintString` | Print an integer, literal or borrowed string | Keep user text separate from format strings |
+| `Print`, `Text`, `PrintString`, `PrintError` | Print an integer, literal, borrowed string or error | Keep user text separate from format strings |
 | `Return`, `ReturnView` | Exit with a list of values or a checked shared pointer | Synthesize a final return where a void function falls through |
 
 A function with two or more results uses an LLVM aggregate in declared order. The backend inserts each returned value and extracts each component at the call site. Owned components follow the same move and release rules as single results. A discard releases them in reverse order. C imports and exports cannot expose this aggregate representation.

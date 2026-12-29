@@ -1,0 +1,47 @@
+package bufio
+
+import (
+	"io"
+	"errors"
+)
+
+// Keep the final byte and its error together. Delay CR until the next byte
+// distinguishes a literal carriage return from a line terminator.
+func next(reader &mut io.Reader) ([]byte, error, bool) {
+	var line []byte
+	var status error
+	p := make([]byte, 1)
+	pending := false
+	present := false
+	idle := 0
+	for {
+		n, err := reader.Read(&mut p)
+		status = err
+		if n == 1 {
+			idle = 0
+			present = true
+			if p[0] == 10 { break }
+			if pending { line = append(line, 13) }
+			pending = p[0] == 13
+			if !pending { line = append(line, p[0]) }
+		} else if n == 0 {
+			idle++
+		} else {
+			status = errors.New("invalid reader count")
+			present = false
+			break
+		}
+		if err != nil { break }
+		if idle >= 100 {
+			status = errors.New("reader made no progress")
+			present = false
+			break
+		}
+	}
+	var empty []byte
+	if !present { return empty, status, false }
+	if !valid(line) {
+		return empty, errors.New("invalid UTF-8 or NUL in line"), false
+	}
+	return line, status, present
+}

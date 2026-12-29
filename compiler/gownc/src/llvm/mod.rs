@@ -21,7 +21,8 @@ fn ty(t: Ty) -> String {
         Ty::Int | Ty::Bool => "i64".into(),
         Ty::Uint32 => "i32".into(),
         Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => "%buf".into(),
-        Ty::View(_) | Ty::TextLiteral => "ptr".into(),
+        Ty::File | Ty::Reader | Ty::View(_) | Ty::TextLiteral => "ptr".into(),
+        Ty::Scanner => "%scanner".into(),
         Ty::Error => "%error".into(),
         Ty::OwnedRecord(_, n, m) => format!("{{ [{n} x i64], [{m} x %buf] }}"),
         Ty::Array(n, Integer::Int) | Ty::Record(_, n) => format!("[{n} x i64]"),
@@ -139,6 +140,14 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
     }
 }
 fn drop_value(kind: Ty, value: &str, id: usize) -> String {
+    if kind == Ty::Scanner {
+        return format!(
+            "%line{id} = extractvalue %scanner {value}, 0\n  call void @buf.drop(%buf %line{id})"
+        );
+    }
+    if kind == Ty::File {
+        return format!("call %error @gown.os.File.Close(ptr {value})");
+    }
     if let Ty::OwnedRecord(_, _, count) = kind {
         let mut code = String::new();
         for i in (0..count).rev() {
@@ -229,7 +238,14 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             .flat_map(|f| &f.code)
             .any(|i| matches!(&i.op,Action::Call(_,name,_) if name == target))
     };
-    let strings = fs.iter().any(|f| f.ret.contains(&Ty::String)
+    let uses = |kind| {
+        fs.iter()
+            .any(|f| f.ret.contains(&kind) || f.locals.iter().any(|l| l.ty == kind))
+    };
+    let files = calls("os.Open") || calls("os.ReadFile") || uses(Ty::File);
+    let readers = uses(Ty::Reader);
+    let scanners = uses(Ty::Scanner) || calls("bufio.NewScanner");
+    let strings = files || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
         || f.locals.iter().any(|l| matches!(l.ty, Ty::String | Ty::OwnedRecord(..)))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
@@ -272,7 +288,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     if strings {
         header.push_str(include_str!("string.ll"));
     }
-    if calls("os.ReadFile")
+    if files
         || fs
             .iter()
             .flat_map(|f| &f.code)
@@ -280,13 +296,31 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     {
         header.push_str("@.not_found = private constant [15 x i8] c\"file not found\\00\"\n");
     }
-    if calls("os.ReadFile") {
+    if files
+        || readers
+        || fs
+            .iter()
+            .flat_map(|f| &f.code)
+            .any(|i| matches!(i.op, Action::EndOfFile(_)))
+    {
+        header.push_str("@.eof = private constant [4 x i8] c\"EOF\\00\"\n");
+    }
+    if scanners {
+        header.push_str(include_str!("scanner.ll"));
+    }
+    if readers {
+        header.push_str(include_str!("reader.ll"));
+    }
+    if files {
         let accessor = if cfg!(target_os = "macos") {
             "__error"
         } else {
             "__errno_location"
         };
-        header.push_str(&include_str!("read-file.ll").replace("HOST_ERRNO", accessor));
+        header.push_str(&include_str!("file.ll").replace("HOST_ERRNO", accessor));
+        if calls("os.ReadFile") {
+            header.push_str(include_str!("read-file.ll"));
+        }
     }
     if calls("errors.Is") || calls("errors.New") || calls("fmt.Errorf") {
         header.push_str(include_str!("error.ll"));
@@ -314,7 +348,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         writeln!(out, "\ndefine {} {{\nentry:", signature(f)).unwrap();
         let mut addr = Vec::new();
         for (i, l) in f.locals.iter().enumerate() {
-            if l.mode == Mode::Value {
+            if l.ty == Ty::Reader && i >= f.params {
+                writeln!(out, "  %s{i} = alloca %reader, align 8").unwrap();
+                addr.push(format!("%s{i}"));
+            } else if l.mode == Mode::Value {
                 let t = ty(l.ty);
                 writeln!(out, "  %s{i} = alloca {t}, align 8").unwrap();
                 if i < f.params {
@@ -332,6 +369,13 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     && matches!(f.locals[p.slot].ty, Ty::Buffer(Element::Byte) | Ty::String)
             };
             let line = match &inst.op {
+                Action::ReserveClose(_) => continue,
+                Action::Scanner(dst, _, temp) => format!("store %scanner %t{temp}, ptr %s{dst}, align 8"),
+                Action::Reader(dst, source, method) => {
+                    let owner = ptr(*source);
+                    format!("%object{id} = insertvalue %reader zeroinitializer, ptr {owner}, 0\n  %reader{id} = insertvalue %reader %object{id}, ptr @gown.{method}, 1\n  store %reader %reader{id}, ptr %s{dst}, align 8")
+                }
+                Action::EndOfFile(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.eof, 0"),
                 Action::Move(t,s) => {
                     let kind = ty(f.locals[*s].ty);
                     format!("%t{t} = load {kind}, ptr %s{s}, align 8\n  store {kind} zeroinitializer, ptr %s{s}, align 8")

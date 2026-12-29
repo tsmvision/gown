@@ -46,8 +46,9 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E201` | Borrow checking | Access during an exclusive borrow or overlapping mutable arguments | End the borrow earlier or use disjoint storage. |
 | `E202` | Permissions | `p := &x` followed by `*p = 2` | Borrow with `&mut x` at the original binding if writing is necessary. |
 | `E203` | Permissions | Plain value or shared reference passed to a mutable parameter | Pass `&mut x` or an existing exclusive reference. |
-| `E204` | Moves | A previous assignment or call consumed the string, buffer or map | Borrow for reading, or initialize the owner on all incoming paths. |
+| `E204` | Moves | A previous assignment or call consumed a string, struct, buffer, map or file | Borrow for reading, or initialize the owner on all incoming paths. |
 | `E205` | Lifetimes | Returning a local view or moving out of a borrow | Return an owned buffer or a shared view tied to one borrowed input. |
+| `E206` | Cleanup | Duplicate or nested registration, or transfer of a reserved file | Reserve the owned file once at function scope. Use an explicit close to inspect failure. |
 | `E301` | C ABI | Invalid convention, reserved symbol or a borrowed C parameter | Use `"C"`, free functions and by-value `int` or `uint32` arguments. |
 | `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
 
@@ -73,6 +74,8 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [moved.gown](../tests/fail/moved.gown) | Line 5, `E204` | Inspect the new owner `b`. |
 | [view.gown](../tests/fail/view.gown) | Line 5, `E201` | Finish reading `first` before appending. |
 | [string-write.gown](../tests/fail/string-write.gown) | Line 5, `E202` | Use `[]byte` for mutable contents. |
+| [next-scan.gown](../tests/fail/next-scan.gown) | Line 9, `E201` | Use the bytes before the next scan or keep an owned string with `Text()`. |
+| [deferred-move.gown](../tests/fail/deferred-move.gown) | Line 8, `E206` | Transfer the file before reserving cleanup or let the receiver own cleanup. |
 | [json-record.gown](../tests/fail/json-record.gown) | Line 8, `E201` | Finish reading the borrowed field before replacing the record. |
 | [record-moved.gown](../tests/fail/record-moved.gown) | Line 6, `E204` | Read from the new owner or borrow the original record. |
 | [record-borrow.gown](../tests/fail/record-borrow.gown) | Line 6, `E201` | Replace the field after the last use of its shared reference. |

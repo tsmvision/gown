@@ -10,7 +10,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 |---|---|---|---|
 | 1. Language and memory model | 1, 2, 3, 4 | [Paths, movement, joins, cleanup and examples](ownership-contracts.md) documented | Compare future implementations with both accepted and rejected examples. |
 | 2. Basic compiler | 1, 2, 3, 5 | [Structs and methods](../examples/fields.gown), [arrays and loops](../examples/arrays.gown), [zero values and branches](../tests/pass/branches.gown) run at O0 and O2 | Complete for integer fields and fixed integer arrays. |
-| 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. General resource cleanup remains open. |
+| 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. Read-only files support deferred and automatic closes. Cleanup for arbitrary resource types remains open. |
 | 4. LLVM and platforms | 1, 5, 7, 8 | [Scalar C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, shared target and profile checks | Extend the C interface to explicit layouts, pointers and callbacks. |
 | 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | Expand type constraints, module resolution and library coverage. |
 | 6. Performance and robustness | 1, 4, 5, 6 | [Deterministic mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [one measured workload](testing.md) | Add coverage-guided fuzzing, more workloads and independent hosts. |
@@ -24,13 +24,17 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 
 [MapValue](../examples/maps.gown) completes P0 for the original cases. Keys are currently text literals. Lookup copies an integer and an optional Boolean. [Native checks](../tests/pass/map-keys.gown) cover deletion, overwrites, moves and cleanup.
 
-P1 has started with [integer decoding](../library/encoding/json/json.gown), multiple return values and error propagation. `ImmutableOutput` rejects a shared output and `ReadOnlyStillOwned` preserves the input. [Owned string paths and `os.ReadFile`](../examples/read-file.gown) support host file input, including missing-file matching. The [file probe](../tests/files.py) verifies read and close failures.
+P1 includes [integer decoding](../library/encoding/json/json.gown), multiple return values and error propagation. `ImmutableOutput` rejects a shared output and `ReadOnlyStillOwned` preserves the input. [Owned string paths and `os.ReadFile`](../examples/read-file.gown) support host file input, including missing-file matching. The [file probe](../tests/files.py) verifies read and close failures.
 
-[LoadUser](../examples/load-user.gown) now reads tagged integer and owned string fields. Its unmodified function handles valid, malformed and missing files. The [object tests](../tests/json_objects.py) check Unicode, rollback and cleanup on every input. Next, implement `FirstLine` with `os.Open`, a scanner that borrows the file, and a deferred close after its last use. Verify failed opens and both branches of `DropBranch`. Reject `DeferredMove` and `NextScan` at the original source locations.
+[LoadUser](../examples/load-user.gown) now reads tagged integer and owned string fields. Its unmodified function handles valid, malformed and missing files. The [object tests](../tests/json_objects.py) check Unicode, rollback and cleanup on every input.
+
+[FirstLine](../examples/first-line.gown), `DropBranch` and `ReadPartial` complete the P1 execution cases. The [handle probe](../tests/handle_probe.c) checks close counts and order. `DeferredMove` and `NextScan` fail at the original anchors before IR emission.
+
+Next, implement P2 in order. For `Register`, verify offline HTTP route matching, a request-scoped callback, response headers and body. Exercise `UserName` against a test SQL driver with one row and no rows. Reject `WriterEscape` on the detached call with a lifetime diagnostic. Keep unsupported cases pending until their original sources reach the intended check.
 
 ## API case priorities
 
-The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 17 original sources. Nine execute and eight fail at their expected locations. The other eight remain pending.
+The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 22 original sources across P0 and P1. Twelve execute and ten fail at their expected locations. The three P2 cases remain pending.
 
 | Stage | Expected acceptance | Expected rejection |
 |---|---|---|

@@ -1,0 +1,9 @@
+package main
+import "os"
+func consume(f os.File) {}
+func main() {
+    f, err := os.Open("input")
+    if err != nil { return }
+    defer f.Close()
+    consume(f)
+}

@@ -17,6 +17,19 @@ impl Table {
             let objects = records && path == "encoding/json";
             let source = match path.as_str() {
                 "cmp" => continue,
+                "bufio" => {
+                    self.scanner_signatures();
+                    concat!(
+                        include_str!("../../../../library/bufio/scan.gown"),
+                        "\n",
+                        include_str!("../../../../library/internal/utf8.gown")
+                    )
+                }
+                "io" => {
+                    self.require_alloc(at)?;
+                    self.io_signatures();
+                    continue;
+                }
                 "os" => {
                     if self.options.profile != Profile::Std {
                         return Err(at.error("E302", "os requires the std profile"));
@@ -27,6 +40,7 @@ impl Table {
                             "os.ReadFile currently supports macOS and Linux hosts",
                         ));
                     }
+                    self.file_signatures();
                     self.functions.insert(
                         "os.ReadFile".into(),
                         Signature {
@@ -66,7 +80,9 @@ impl Table {
                 "encoding/json" if objects => concat!(
                     include_str!("../../../../library/encoding/json/json.gown"),
                     "\n",
-                    include_str!("../../../../library/encoding/json/object.gown")
+                    include_str!("../../../../library/encoding/json/object.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/utf8.gown")
                 ),
                 "encoding/json" => include_str!("../../../../library/encoding/json/json.gown"),
                 "bytes" => {
@@ -117,7 +133,9 @@ impl Table {
                 f.name = format!("{package}.{}", f.name);
                 for inst in &mut f.code {
                     if let Action::Call(_, name, _) = &mut inst.op {
-                        if !name.contains('.') {
+                        if objects && name == "decodedText" {
+                            *name = "internal.decodedText".into();
+                        } else if !name.contains('.') {
                             *name = format!("{package}.{name}");
                         }
                     }

@@ -3,42 +3,6 @@ func malformed() error {
 	return errors.New("invalid JSON object")
 }
 
-func at(data &[]byte, i int) int {
-	if i >= len(data) { return -1 }
-	return data[i]
-}
-
-func continuation(b int) bool {
-	if b < 128 { return false }
-	return b < 192
-}
-
-// Reject overlong encodings, surrogate code points, NUL and values above U+10FFFF.
-func valid(data &[]byte) bool {
-	for i := 0; i < len(data); {
-		b := data[i]
-		i++
-		if b == 0 { return false }
-		if b < 128 { continue }
-		if b < 194 { return false }
-		if b > 244 { return false }
-		c := at(data, i)
-		if !continuation(c) { return false }
-		i++
-		if b < 224 { continue }
-		if b == 224 { if c < 160 { return false } }
-		if b == 237 { if c >= 160 { return false } }
-		if !continuation(at(data, i)) { return false }
-		i++
-		if b < 240 { continue }
-		if b == 240 { if c < 144 { return false } }
-		if b == 244 { if c >= 144 { return false } }
-		if !continuation(at(data, i)) { return false }
-		i++
-	}
-	return true
-}
-
 func hex(b int) int {
 	if b < 48 { return -1 }
 	if b <= 57 { return b - 48 }

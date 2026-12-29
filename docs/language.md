@@ -68,7 +68,7 @@ Buffer     = "[" "]" ( Signed | "byte" ) .
 Array      = "[" Decimal "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
-           | If | For | "break" | "continue" .
+           | If | For | "break" | "continue" | "defer" Name "." "Close" "(" ")" .
 If         = "if" [ Name ":=" Expr ";" ] Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
@@ -174,6 +174,22 @@ On macOS and Linux, `import "os"` provides `os.ReadFile(path)` in the `std` prof
 
 See the [file example](../examples/read-file.gown).
 
+## Files, readers and deferred cleanup
+
+Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
+
+Use `defer f.Close()` in the outer function block to reserve an owned file. Temporary borrows remain legal. Moving, replacing, explicitly closing or reserving it again fails with `E206`. On a normal return the function prepares its results, releases dependent scanners, runs the registered closes in reverse order and releases remaining owners. Deferred and automatic closes discard errors. Call `Close` explicitly when its result matters.
+
+An `&mut io.Reader` parameter accepts a file or a struct with `func (r &mut T) Read(p &mut []byte) (int, error)`. Pass `&mut src` or an existing exclusive reference. `n, err := r.Read(&mut p)` can report data and an error together. Process the first `n` bytes even when `err == io.EOF`.
+
+Bind a line scanner with `s := bufio.NewScanner(&mut f)`. It borrows the reader exclusively through its last use. `s.Scan()` advances one line, removing LF and an optional final CR. Read the last unterminated line before checking `s.Err()`. EOF is a normal stop. A line with invalid UTF-8 or NUL stops scanning with an error. A scanner stays in its original local.
+
+- `s.Bytes()` lends a shared byte view until its last use. Scanning again while the view is still needed fails with `E201`.
+- `s.Text()` returns an owned string that survives the next scan and the file close.
+- `s.Err()` returns a read or validation error, or `nil` at EOF.
+
+See [FirstLine](../examples/first-line.gown) for file input and the [scanner tests](../tests/pass/scanner.gown) for a user-defined reader.
+
 ## Aggregates and control flow
 
 - Zero values are 0, `false`, zero-filled structs and arrays, and empty buffers. Distinct named structs and arrays of different lengths have distinct types. Integer-only structs and fixed arrays copy by value.
@@ -214,7 +230,7 @@ See the [map example](../examples/maps.gown).
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves seven bundled packages. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves nine bundled packages. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
 
 See the [complete program](../examples/packages.gown). A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` covers `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
 
@@ -238,10 +254,10 @@ export "C" func twice(n int) int {
 
 `check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
-- `--profile core` excludes owned strings, maps, buffers, arbitrary C imports and console output. `--profile alloc` enables owned strings, maps, buffer operations and the bundled `bytes`, `encoding/json` and `slices` packages. `--profile std` adds console output, host file reads and C imports.
+- `--profile core` excludes owned strings, maps, buffers, arbitrary C imports and console output. `--profile alloc` enables owned strings, maps, buffer operations and the bundled `bytes`, `encoding/json`, `io`, `bufio` and `slices` packages. `--profile std` adds console output, host file reads and C imports.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
 - `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
 
 ## Further work
 
-The [roadmap](roadmap.md) tracks `const`, external modules, named results, `defer`, generic methods and resource cleanup beyond buffers. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).
+The [roadmap](roadmap.md) tracks `const`, external modules, named results, general `defer`, generic methods and resource cleanup beyond files and owned storage. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).

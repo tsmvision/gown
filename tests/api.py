@@ -9,7 +9,47 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
+HANDLES = {
+    "FirstLine": ("""
+func first(path &string) {
+    line, err := FirstLine(path)
+    if err != nil { println(err); return }
+    println(line)
+}
+func main() {
+    first("lines")
+    first("empty")
+    first("crlf")
+    first("tail")
+    first("invalid")
+    first("missing")
+}
+""", "close lines 6\nfirst\nclose empty 1\n\nclose crlf 4\nAb\nclose tail 5\ntail\n"
+     "close invalid 2\ninvalid UTF-8 or NUL in line\nfile not found\n"),
+    "DropBranch": ("""
+func reverse() {
+    a, ea := os.Open("lines")
+    b, eb := os.Open("empty")
+    if ea != nil { return }
+    if eb != nil { return }
+    defer b.Close()
+    defer a.Close()
+}
+func main() {
+    println(DropBranch("lines", true))
+    println(DropBranch("tail", false))
+    println(DropBranch("missing", true))
+    println(DropBranch("missing", false))
+    println(DropBranch("fail-close", true))
+    println(DropBranch("fail-close", false))
+    reverse()
+}
+""", "close lines 0\n<nil>\nclose tail 0\n<nil>\nfile not found\nfile not found\n"
+     "close fail-close 0\nfile close failed\nclose fail-close 0\n<nil>\nclose lines 0\nclose empty 0\n"),
+}
 PASS = {
+    "ReadPartial": ("var r Sample; n, err := ReadPartial(&mut r); println(n); "
+                    "if err == io.EOF { println(err) }; println(r.Calls)", "3\nEOF\n1\n"),
     "ReadOnlyStillOwned": ("n, size, err := Parse([]byte{52, 50}); "
                            "if err == nil { println(n); println(size) }", "42\n2\n"),
     "MapValue": ("println(MapValue())", "3\n"),
@@ -21,6 +61,7 @@ PASS = {
                   "println(ids[1]); println(ids[2])", "3\n2\n5\n7\n"),
 }
 FAIL = {
+    "NextScan": "E201", "DeferredMove": "E206",
     "ImmutableOutput": "E102",
     "ViewAfterReset": "E201", "LocalEscape": "E205",
     "MoveReuse": "E204", "ConditionalMove": "E204", "AppendWhileBorrowed": "E201",
@@ -51,6 +92,24 @@ int main(void) {
         subprocess.run([CLANG, opt, "-Wno-override-module", harness, program, "-o", exe],
                        check=True, timeout=30)
         subprocess.run([exe], check=True, timeout=10)
+
+
+def run_handles(case, source, program, exe):
+    work = source.parent
+    for name, data in {"lines": b"first\nsecond\n", "empty": b"", "crlf": b"Ab\r\nZ",
+                       "tail": b"tail", "invalid": b"\xff", "fail-close": b""}.items():
+        (work / name).write_bytes(data)
+    harness, expected = HANDLES[case["id"]]
+    source.write_text(case["source"].replace("package sample", "package main", 1) + harness)
+    ir = subprocess.check_output([CLI, "emit-llvm", source], text=True, timeout=15)
+    for symbol in ("fopen", "fclose", "fgetc"):
+        ir = ir.replace(f"@{symbol}(", f"@probe_{symbol}(")
+    program.write_text(ir)
+    for opt in ("-O0", "-O2"):
+        subprocess.run([CLANG, opt, "-Wno-override-module", program, ROOT / "tests/handle_probe.c",
+                        "-o", exe], check=True, timeout=30)
+        actual = subprocess.check_output([exe], cwd=work, text=True, timeout=10)
+        assert actual == expected, (case["id"], opt, actual)
 
 
 def run_load_user(case, source, program, exe):
@@ -86,7 +145,7 @@ func main() {
 
 def run():
     cases = json.loads((ROOT / "tests/contracts/go-api.json").read_text())["cases"]
-    accepted = PASS.keys() | {"NoAlloc", "LoadUser"}
+    accepted = PASS.keys() | HANDLES.keys() | {"NoAlloc", "LoadUser"}
     seen = set()
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="contracts-") as tmp:
         source, program, exe = (Path(tmp) / name for name in ("sample.gown", "case.ll", "case"))
@@ -115,14 +174,26 @@ def run():
                     assert start <= col < start + len(diag["anchor"]), (name, line, result.stderr)
             if name == "NoAlloc":
                 run_core(case, source, program, exe)
+            elif name in HANDLES:
+                run_handles(case, source, program, exe)
             elif name == "LoadUser":
                 run_load_user(case, source, program, exe)
             elif name in PASS:
                 # The original package has already passed unchanged. Supply only
                 # an entry point and package name for the executable version.
                 body, expected = PASS[name]
+                harness = ""
+                if name == "ReadPartial":
+                    harness = """
+type Sample struct { Calls int }
+func (r &mut Sample) Read(p &mut []byte) (int, error) {
+    r.Calls++
+    p[0], p[1], p[2] = 97, 98, 99
+    return 3, io.EOF
+}
+"""
                 source.write_text(case["source"].replace("package sample", "package main", 1)
-                                  + "\nfunc main() { " + body + " }\n")
+                                  + harness + "\nfunc main() { " + body + " }\n")
                 program.write_bytes(subprocess.check_output([CLI, "emit-llvm", source], timeout=15))
                 for opt in ("-O0", "-O2"):
                     subprocess.run([CLANG, opt, "-Wno-override-module", program, "-o", exe],

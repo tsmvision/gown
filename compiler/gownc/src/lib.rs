@@ -66,6 +66,9 @@ pub(crate) enum Ty {
     Array(usize, Integer),
     Buffer(Element),
     ByteBuffer,
+    File,
+    Reader,
+    Scanner,
     StringIntMap,
     String,
     View(Element), // A shared buffer result. References in locals use Mode.
@@ -96,6 +99,8 @@ impl Ty {
             self,
             Self::Buffer(_)
                 | Self::ByteBuffer
+                | Self::File
+                | Self::Scanner
                 | Self::StringIntMap
                 | Self::String
                 | Self::OwnedRecord(..)

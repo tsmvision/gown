@@ -20,8 +20,8 @@ entry:
   ret ptr %result
 }
 
-; Private to encoding/json. The scanner validates UTF-8 and rejects NUL first.
-define internal %buf @gown.json.decodedText(ptr %bytes) {
+; Private to bundled decoders that validate UTF-8 and reject NUL first.
+define internal %buf @gown.internal.decodedText(ptr %bytes) {
   %data = call ptr @string.data(ptr %bytes)
   %bufval = load %buf, ptr %bytes, align 8
   %len = extractvalue %buf %bufval, 1

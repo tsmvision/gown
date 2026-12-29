@@ -1,0 +1,11 @@
+package main
+import ("os"; "bufio")
+func main() {
+    f, err := os.Open("input")
+    if err != nil { return }
+    s := bufio.NewScanner(&mut f)
+    if !s.Scan() { return }
+    token := s.Bytes()
+    s.Scan()
+    println(len(token))
+}

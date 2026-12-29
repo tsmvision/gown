@@ -66,6 +66,7 @@ pub(crate) enum Statement {
         Option<Box<Stmt>>,
         Vec<Stmt>,
     ),
+    Defer(Expr),
     Break,
     Continue,
 }
@@ -569,6 +570,16 @@ impl Parser {
                 None
             };
             Statement::Var(n, ty, init)
+        } else if self.eat("defer") {
+            if depth != 0 {
+                return Err(at
+                    .error(
+                        "E206",
+                        "register deferred cleanup in the outer function block",
+                    )
+                    .help("move conditional or repeated cleanup to a helper function"));
+            }
+            Statement::Defer(self.expr(0, 0)?)
         } else if self.eat("break") {
             Statement::Break
         } else if self.eat("continue") {

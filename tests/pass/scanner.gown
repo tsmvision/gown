@@ -1,0 +1,43 @@
+package main
+
+import (
+    "bufio"
+    "io"
+    "os"
+)
+
+type Small struct { Pos int }
+
+func (s &mut Small) Read(p &mut []byte) (int, error) {
+    if len(p) == 0 { return 0, nil }
+    if s.Pos == 2 { return 0, io.EOF }
+    p[0] = 65 + s.Pos
+    s.Pos++
+    if s.Pos == 2 { return 1, io.EOF }
+    return 1, nil
+}
+
+func main() {
+    f, err := os.Open("tests/data/lines.txt")
+    if err != nil { println(err); return }
+    defer f.Close()
+    s := bufio.NewScanner(&mut f)
+    if !s.Scan() { return }
+    original := s.Text()
+    token := s.Bytes()
+    println(len(token))
+    for s.Scan() {
+        println(len(s.Bytes()))
+    }
+    println(original)
+    println(s.Err())
+
+    var src Small
+    other := bufio.NewScanner(&mut src)
+    if other.Scan() {
+        text := other.Text()
+        println(text)
+    }
+    if !other.Scan() { println(other.Err()) }
+    println(src.Pos)
+}

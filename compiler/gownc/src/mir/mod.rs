@@ -61,6 +61,10 @@ pub(crate) enum Action {
     MapSet(Slot, String, Option<Operand>), // None deletes a key.
     Make(Temp, Element, Operand, Operand),
     Append(Temp, Element, Operand, Operand),
+    ReserveClose(Slot),
+    Reader(Slot, Place, String),
+    Scanner(Slot, Place, Temp),
+    EndOfFile(Temp),
     Release(Place),
     Discard(Temp, Ty),
     // The originating place drives lifetime checks. A returned view also

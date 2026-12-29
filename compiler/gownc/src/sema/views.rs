@@ -3,6 +3,7 @@ use super::*;
 
 pub(super) enum CallResult {
     Void,
+    Scanner(Place, Temp),
     Value(Operand, Ty),
     Many(Vec<(Temp, Ty)>),
     View {
@@ -25,6 +26,7 @@ impl CallResult {
                     format!("expected one value, got {} results", results.len()),
                 )
                 .help("bind all results in a short declaration")),
+            Self::Scanner(..) => Err(at.error("E205", "bind a scanner to a local with :=")),
             Self::Void => Err(at.error("E102", "expected function result")),
         }
     }
