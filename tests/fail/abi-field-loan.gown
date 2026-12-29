@@ -1,0 +1,15 @@
+package main
+
+@repr(C)
+type Packet struct { Flags uint32; Value int64 }
+
+extern "C" {
+	func update(p &mut Packet)
+}
+
+func main() {
+	var p Packet
+	r := &p.Flags
+	update(&mut p)
+	println(*r)
+}

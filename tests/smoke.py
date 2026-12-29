@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/mixed-fields.gown": "-7\n0\n1\n0\n",
     "examples/cleanup.gown": "7\n",
     "tests/pass/drop-paths.gown": "90\n91\n1\n2\n3\n4\n5\n6\n7\n8\n9\n11\n10\n12\n0\n",
     "tests/pass/owned-record.gown": "alphabet\n7\nbeta\n4\n10\nparse: input\ninput\n",
@@ -47,7 +48,8 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"drop-direct": (10,"E206"), "drop-signature": (3,"E206"), "drop-moved": (11,"E204"),
+FAIL = {"abi-field-loan": (13,"E201"), "abi-width": (11,"E102"),
+        "drop-direct": (10,"E206"), "drop-signature": (3,"E206"), "drop-moved": (11,"E204"),
         "file-partial-move": (10,"E205"), "file-field": (12,"E201"), "alias-import": (5,"E101"), "slice-alias": (8,"E201"),
         "generic-alias": (9,"E201"), "callback-escape": (4,"E207"), "abi-private": (8,"E301"), "abi-alias": (9,"E201"), "writer-escape": (9,"E207"), "sql-moved": (7,"E204"), "sql-out": (6,"E201"),
         "http-header": (5,"E201"), "next-scan": (9,"E201"), "deferred-move": (8,"E206"),
@@ -119,7 +121,7 @@ def main():
                 assert Path(path).read_text().splitlines()[line-1] in r.stderr, r
                 reports.append(r.stderr)
             assert len(set(reports)) == 1, reports
-            if name in ("drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
+            if name in ("abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
                 assert "note: " in reports[0] and "help: " in reports[0], reports[0]
         out = root/"output with spaces"
         invoke(cli, "build","examples/hello.gown","-o",out)

@@ -149,7 +149,8 @@ fn both_integer_widths_use_borrowed_addresses() {
 fn only_explicit_integer_layouts_cross_by_reference() {
     let src = include_str!("../../../tests/platform/layout.gown");
     let ir = emit_llvm_with(src, library()).unwrap();
-    assert!(ir.contains("getelementptr [2 x i64], ptr %a0, i64 0, i64 1"));
+    assert!(ir.contains("%record.0 = type { i64, i64 }"));
+    assert!(ir.contains("getelementptr %record.0, ptr %a0, i32 0, i32 1"));
     check_with(&src.replace("@repr(C)\n", "@repr(C) "), library()).unwrap();
     for (from, to) in [
         ("@repr(C)", ""),
@@ -221,4 +222,59 @@ fn transfer_callbacks_need_no_host_services_and_cannot_escape() {
     ] {
         reject(&src.replace(from, to), options, code);
     }
+}
+
+#[test]
+fn mixed_layout_preserves_member_widths_and_weakest_legal_alignment() {
+    let src = include_str!("../../../tests/platform/mixed.gown");
+    let ir = emit_llvm_with(src, library()).unwrap();
+    for fragment in [
+        "%record.0 = type { i32, i64, i32 }",
+        "%record.1 = type { i32, i32, i32 }",
+        "load %record.1, ptr %a1, align 4",
+        "store %record.1 %t0, ptr %a0, align 4",
+        "getelementptr %record.0, ptr %a0, i32 0, i32 2",
+        "icmp ugt i32",
+    ] {
+        assert!(ir.contains(fragment), "{fragment}");
+    }
+    let core = Options {
+        target: Target::CortexM4,
+        profile: Profile::Core,
+        ..library()
+    };
+    let device = r#"package device
+@repr(C) type Status struct { flag uint32; count int64; data uint32 }
+export "C" func read(p &Status) uint32 { return p.data }"#;
+    let ir = emit_llvm_with(device, core).unwrap();
+    assert!(ir.contains("%record.0 = type { i32, i64, i32 }"));
+    assert!(!ir.contains("%buf"));
+    reject(&device.replace("@repr(C)", ""), core, "E301");
+    reject(&device.replace("flag uint32", "flag string"), core, "E301");
+}
+
+#[test]
+fn mixed_fields_reject_aliases_overflow_and_implicit_width_changes() {
+    let opts = Options::default();
+    let alias = include_str!("../../../tests/fail/abi-field-loan.gown");
+    let d = check_with(alias, opts).unwrap_err();
+    assert_eq!((d.span.line, d.span.column), (13, 2));
+    assert_eq!((d.related[0].0.line, d.related[1].0.line), (12, 14));
+    reject(alias, opts, "E201");
+    let bad = include_str!("../../../tests/fail/abi-width.gown");
+    for expr in ["p.Value", "4294967296", "-1"] {
+        reject(
+            &bad.replace("= p.Value", &format!("= {expr}")),
+            opts,
+            "E102",
+        );
+    }
+    let src = include_str!("../../../examples/mixed-fields.gown");
+    reject(&src.replace("4294967295", "4294967296"), opts, "E102");
+    check_with(&src.replace("@repr(C)", ""), opts).unwrap();
+    let json = r#"package main
+import "encoding/json"
+type Payload struct { number uint32 }
+func main() { var b []byte; var p Payload; json.Unmarshal(b, &mut p) }"#;
+    reject(json, opts, "E102");
 }

@@ -25,6 +25,7 @@ struct Table {
     types: HashMap<String, Ty>,
     fields: Vec<HashMap<String, usize>>,
     c_records: HashSet<usize>,
+    record_fields: RecordFields,
     cleanup_methods: HashMap<String, Span>,
     functions: HashMap<String, Signature>,
 }
@@ -141,9 +142,23 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
             .iter()
             .filter(|f| f.kind == FieldKind::String)
             .count();
-        let integers = r.fields.len() - strings - files;
+        let widths: Vec<_> = r
+            .fields
+            .iter()
+            .filter_map(|field| match field.kind {
+                FieldKind::Integer(kind) => Some(kind),
+                _ => None,
+            })
+            .collect();
+        let integers = widths.len();
+        let has_word = widths.contains(&Integer::Uint32);
         let ty = if strings == 0 && files == 0 && r.cleanup.is_none() {
-            Ty::Record(id, integers)
+            let widest = if widths.contains(&Integer::Int) {
+                Integer::Int
+            } else {
+                Integer::Uint32
+            };
+            Ty::Record(id, widest)
         } else {
             Ty::OwnedRecord(
                 id,
@@ -171,7 +186,7 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
         for (idx, field) in r
             .fields
             .iter()
-            .filter(|f| f.kind == FieldKind::Integer)
+            .filter(|f| matches!(f.kind, FieldKind::Integer(_)))
             .chain(r.fields.iter().filter(|f| f.kind == FieldKind::String))
             .chain(
                 r.fields
@@ -190,7 +205,8 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
             }
         }
         table.fields.push(fields);
-        if json && files == 0 && r.cleanup.is_none() {
+        std::rc::Rc::make_mut(&mut table.record_fields).push(widths);
+        if json && files == 0 && r.cleanup.is_none() && !has_word {
             table.functions.insert(json::name(id), json::signature(ty));
         }
     }
@@ -320,6 +336,7 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
         loops: vec![],
         deferred: vec![],
         out: Function {
+            record_fields: table.record_fields.clone(),
             is_cleanup: table.cleanup_methods.contains_key(&f.name),
             linkage: f.linkage,
             name: f.name,
@@ -1479,7 +1496,7 @@ impl Builder<'_> {
                         .at
                         .error(
                             "E102",
-                            "JSON cannot construct a record with file handles or a cleanup method",
+                            "JSON cannot construct a record with uint32 fields, file handles or a cleanup method",
                         )
                         .help("decode data separately and construct the owner explicitly"));
                 }

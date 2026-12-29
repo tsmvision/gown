@@ -51,9 +51,11 @@ target/tmp/bridge
 
 ### Shared struct layout
 
-The [Gown module](../tests/platform/layout.gown) marks `Pair` with `@repr(C)`. It requires one or more `int` or `int64` fields, in source order. Each field occupies eight bytes and the struct has eight-byte alignment. A borrow covers the entire initialized struct for the call. A mutable borrow excludes every overlapping field access through other aliases. An ordinary struct remains private even if it currently has the same representation.
+The [Gown module](../tests/platform/layout.gown) marks `Pair` with `@repr(C)`. The annotation accepts one or more `int`, `int64` or `uint32` fields in source order. The two signed fields in `Pair` each occupy eight bytes and the struct has eight-byte alignment. A borrow covers the entire initialized struct for the call. A mutable borrow excludes every overlapping field access through other aliases. An ordinary struct remains private even if it currently has the same representation.
 
 The [C harness](../tests/platform/layout.c) checks size 16, alignment 8 and offsets 0 and 8 with C11 static assertions. It supplies the middle element of a three-element array. Gown reads both fields and calls C to update the second field. The harness checks the result and both neighbors. Gown also allocates a local pair for a separate call with a 64-bit input.
+
+[Mixed records](../tests/platform/mixed.gown) use the target's natural C layout. The [C harness](../tests/platform/mixed.c) checks `Packet` offsets 0, 8 and 16, alignment 8 and size 24. It exercises both a Gown local and the middle element of a C array. A second array supplies `Words` at addresses divisible by four but not eight. Gown copies a whole record and wraps one `uint32` field without changing its neighbors. Two test-only LLVM functions in the [platform runner](../tests/platform/check.py) step forward one element using the actual emitted types. The harness compares these addresses with C array indexing for both 24-byte and 12-byte strides.
 
 ### Synchronous callbacks
 

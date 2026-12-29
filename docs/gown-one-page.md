@@ -125,11 +125,11 @@ An `if` initializer such as `if err := read(); err != nil { return err }` evalua
 
 An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause and the latest prefix. `errors.Is` compares causes. `println(err)` prints the prefix and cause, or `<nil>` for success. Wrapping `nil` preserves `nil`.
 
-`int64` and `int` name the same signed type. A struct field can hold this integer type, a `string` or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
+`int64` and `int` name the same signed type. A struct field can hold `int`, `int64`, `uint32`, `string` or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
 
 A struct with a string field, a file field or an `@drop` annotation moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving an individual string or file field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
 
-Import `"encoding/json"` to use `json.Unmarshal(data, &mut dst)`. The destination selects either a signed 64-bit JSON integer or a flat JSON object. The decoder borrows the input. A read-only destination fails compilation. The call replaces the destination only after validating the entire input, including trailing whitespace. A decoding error leaves its old value intact.
+Import `"encoding/json"` to use `json.Unmarshal(data, &mut dst)`. The destination selects either a signed 64-bit JSON integer or a flat JSON object. Object decoding accepts signed integer and string fields. A `uint32` field in the destination produces `E102`. The decoder borrows the input. A read-only destination fails compilation. The call replaces the destination only after validating the entire input, including trailing whitespace. A decoding error leaves its old value intact.
 
 Object keys must match the field names or their JSON tags. Missing fields take their zero values. For repeated keys the last value wins. Strings support JSON escapes and Unicode surrogate pairs and must contain valid UTF-8 without NUL. Unknown keys, nested values, arrays, floats, Booleans and `null` return an error. Decoded strings own their storage and survive the input buffer.
 
@@ -793,7 +793,7 @@ Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entr
 
 For an integer type `T`, a shared `&T` corresponds to `const T *` in C and an exclusive `&mut T` to `T *`, using the matching C integer type. Pass a local as `host_copy(n, &mut copy)` or forward a compatible reference directly. The two arguments must refer to disjoint storage. C must provide initialized, aligned, non-null storage, respect the borrow mode and keep no pointer after the call. Gown checks Gown code. The C implementation must honor these obligations.
 
-Place `@repr(C)` before `type` on the same line or the preceding line to share a struct layout with C. Use at least one field. Every field must be `int` or `int64`. Fields occupy consecutive eight-byte slots in declaration order. Borrow the entire struct with `&Pair` or `&mut Pair`. A whole-struct write conflicts with a live borrow of any field. C cannot take a Gown struct by value or return one.
+Place `@repr(C)` before `type` on the same line or the preceding line to share a struct layout with C. Use at least one field. Use `int`, `int64` or `uint32` fields in declaration order. The target C ABI determines alignment and padding. Match `uint32` to `uint32_t` and both signed spellings to `int64_t`. Borrow the entire struct with `&Pair` or `&mut Pair`. A whole-struct write conflicts with a live borrow of any field. C cannot take a Gown struct by value or return one.
 
 ```library
 package pairs
@@ -805,6 +805,36 @@ type Pair struct {
 
 export "C" func pair_sum(p &Pair) int {
 	return p.first + p.second
+}
+```
+
+The [mixed-width example](../examples/mixed-fields.gown) prints `-7`, `0`, `1` and `0`. On the tested arm64 host, `Flags`, `Delta` and `Count` start at byte offsets 0, 8 and 16. The struct occupies 24 bytes including tail padding. A struct of three `uint32` fields occupies 12 bytes and needs four-byte alignment.
+
+```gown
+package main
+
+@repr(C)
+type Packet struct {
+	Flags uint32
+	Delta int64
+	Count uint32
+}
+
+func (p &mut Packet) Tick() {
+	p.Flags++
+	p.Count++
+}
+
+func main() {
+	p := Packet{Flags: 4294967295, Delta: -7}
+	snapshot := p
+	r := &p.Delta
+	p.Flags++
+	println(*r)
+	println(p.Flags)
+	snapshot.Tick()
+	println(snapshot.Count)
+	println(p.Count)
 }
 ```
 
@@ -867,7 +897,7 @@ Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer | Results ] .
 Results    = "(" Type "," Type { "," Type } ")" .
 Record     = [ Annotation [ ";" ] ] "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
 Annotation = "@" ( "repr" "(" "C" ")" | "drop" "(" Name ")" ) .
-Fields     = Names ( ( Signed | "string" ) [ Tag ] | Name "." "File" ) .
+Fields     = Names ( ( Integer | "string" ) [ Tag ] | Name "." "File" ) .
 Tag        = "`" "json" ":" Text "`" .
 Names      = Name { "," Name } .
 Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name

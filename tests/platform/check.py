@@ -40,6 +40,17 @@ def main():
         run(clang, "--version")
         bridge = emit("bridge")
         layout = emit("layout")
+        mixed = emit("mixed")
+        # Test-only LLVM probes use the exact record types emitted by Gown.
+        # The C harness supplies real arrays and checks the returned addresses.
+        with mixed.open("a", encoding="utf-8") as module:
+            for i, name in enumerate(("packet", "words")):
+                module.write(f"""
+define ptr @next_{name}(ptr %base) {{
+  %next = getelementptr %record.{i}, ptr %base, i32 1
+  ret ptr %next
+}}
+""")
         callback = emit("callback")
         callbacks = emit("callbacks")
         device = emit("device", "--profile", "core")
@@ -59,6 +70,10 @@ def main():
             run(clang, level, "-std=c11", "-Wno-override-module", HERE / "layout.c", layout, "-o", exe)
             run(exe)
             print(f"host {level}: Gown @repr(C) offsets, stride and pointer updates passed", flush=True)
+            exe = work / f"mixed{level}"
+            run(clang, level, "-std=c11", "-Wno-override-module", HERE / "mixed.c", mixed, "-o", exe)
+            run(exe)
+            print(f"host {level}: mixed integer padding, 24/12-byte strides and four-byte record borrows passed", flush=True)
             for name, module in (("Gown", callback), ("handwritten IR", HERE / "host.ll")):
                 exe = work / f"host-{name}{level}"
                 run(clang, level, "-Wno-override-module", HERE / "host.c", module, "-o", exe)

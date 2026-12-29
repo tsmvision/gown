@@ -28,7 +28,12 @@ pub(crate) struct Local {
     pub(crate) ty: Ty,
     pub(crate) mode: Mode,
 }
+// Share integer widths by nominal type. Each row preserves the declaration
+// order of integer fields, including those grouped inside an owner.
+pub(crate) type RecordFields = std::rc::Rc<Vec<Vec<Integer>>>;
+
 pub(crate) struct Function {
+    pub(crate) record_fields: RecordFields,
     pub(crate) is_cleanup: bool,
     pub(crate) linkage: Linkage,
     pub(crate) name: String,
@@ -41,7 +46,17 @@ impl Function {
     pub(crate) fn ty(&self, place: Place) -> Ty {
         match (self.locals[place.slot].ty, place.index) {
             (ty, None) => ty,
-            (Ty::OwnedRecord(_, layout), Some(Operand::Literal(i))) => layout.field(i as usize).2,
+            (Ty::Record(id, _), Some(Operand::Literal(i))) => {
+                self.record_fields[id][i as usize].ty()
+            }
+            (Ty::OwnedRecord(id, layout), Some(Operand::Literal(i))) => {
+                match layout.field(i as usize) {
+                    (0, member) => self.record_fields[id][member].ty(),
+                    (1, _) => Ty::String,
+                    (2, _) => Ty::File,
+                    _ => unreachable!(),
+                }
+            }
             (Ty::Array(_, Integer::Uint32), _) => Ty::Uint32,
             _ => Ty::Int,
         }

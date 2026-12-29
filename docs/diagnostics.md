@@ -84,6 +84,8 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [slice-alias.gown](../tests/fail/slice-alias.gown) | `8:2 E201` | Finish using the view before reversing the buffer. |
 | [generic-alias.gown](../tests/fail/generic-alias.gown) | `9:2 E201` | Supply disjoint destinations for `Swap`. |
 | [callback-escape.gown](../tests/fail/callback-escape.gown) | `4:2 E207` | Invoke the parameter within its caller’s lifetime. |
+| [abi-width.gown](../tests/fail/abi-width.gown) | `11:12 E102` | Assign a `uint32` value to the unsigned field. |
+| [abi-field-loan.gown](../tests/fail/abi-field-loan.gown) | `13:2 E201` | Finish reading the borrowed field before passing the whole struct for an exclusive update. |
 | [abi-private.gown](../tests/fail/abi-private.gown) | `8:16 E301` | Mark an eligible struct with `@repr(C)` before sharing its layout. |
 | [abi-alias.gown](../tests/fail/abi-alias.gown) | `9:2 E201` | Use a separate output location in `host_copy`. |
 | [writer-escape.gown](../tests/fail/writer-escape.gown) | `9:5 E207` | Write the response before returning from the handler. |

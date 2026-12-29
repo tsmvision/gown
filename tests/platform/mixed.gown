@@ -1,0 +1,35 @@
+package mixed
+
+@repr(C)
+type Packet struct {
+	tag uint32
+	delta int64
+	count uint32
+}
+
+@repr(C)
+type Words struct {
+	first, second, third uint32
+}
+
+extern "C" {
+	func host_adjust(p &mut Packet)
+}
+
+export "C" func gown_adjust(p &mut Packet) int64 {
+	if p.tag > 2147483647 { p.count++ }
+	p.delta = p.delta + 2
+	host_adjust(p)
+	return p.delta
+}
+
+export "C" func gown_local_packet(n uint32) uint32 {
+	p := Packet{tag: n, delta: -4294967298, count: 4294967295}
+	gown_adjust(&mut p)
+	return p.count
+}
+
+export "C" func gown_words(dst &mut Words, src &Words) {
+	*dst = *src
+	dst.second++
+}

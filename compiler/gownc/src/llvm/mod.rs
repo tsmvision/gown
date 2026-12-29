@@ -18,8 +18,8 @@ fn width(kind: Element) -> usize {
 }
 // The last component of a custom owner records whether cleanup is due.
 // A moved slot is all zeroes, distinct from an initialized zero value.
-fn record_type(layout: RecordLayout) -> (String, Option<usize>) {
-    let mut groups = vec![format!("[{} x i64]", layout.integers)];
+fn record_type(id: usize, layout: RecordLayout) -> (String, Option<usize>) {
+    let mut groups = vec![format!("%record.{id}")];
     if layout.strings != 0 || layout.files != 0 {
         groups.push(format!("[{} x %buf]", layout.strings));
     }
@@ -54,8 +54,9 @@ fn ty(t: Ty) -> String {
         Ty::Row => "{ %buf, %error }".into(),
         Ty::Scanner => "%scanner".into(),
         Ty::Error => "%error".into(),
-        Ty::OwnedRecord(_, layout) => record_type(layout).0,
-        Ty::Array(n, Integer::Int) | Ty::Record(_, n) => format!("[{n} x i64]"),
+        Ty::OwnedRecord(record, layout) => record_type(record, layout).0,
+        Ty::Record(id, _) => format!("%record.{id}"),
+        Ty::Array(n, Integer::Int) => format!("[{n} x i64]"),
         Ty::Array(n, Integer::Uint32) => format!("[{n} x i32]"),
     }
 }
@@ -128,11 +129,19 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
     if let Some(pos) = p.index {
         let name = format!("%p{seq}");
         *seq += 1;
-        if let (Ty::OwnedRecord(_, layout), Operand::Literal(i)) = (f.locals[p.slot].ty, pos) {
-            let (group, offset, _) = layout.field(i as usize);
+        if let (Ty::Record(id, _), Operand::Literal(i)) = (f.locals[p.slot].ty, pos) {
             writeln!(
                 out,
-                "  {name} = getelementptr {}, ptr {root}, i32 0, i32 {group}, i64 {offset}",
+                "  {name} = getelementptr %record.{id}, ptr {root}, i32 0, i32 {i}"
+            )
+            .unwrap();
+            return name;
+        }
+        if let (Ty::OwnedRecord(_, layout), Operand::Literal(i)) = (f.locals[p.slot].ty, pos) {
+            let (group, offset) = layout.field(i as usize);
+            writeln!(
+                out,
+                "  {name} = getelementptr {}, ptr {root}, i32 0, i32 {group}, i32 {offset}",
                 ty(f.locals[p.slot].ty)
             )
             .unwrap();
@@ -167,7 +176,7 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
 }
 fn initialize(kind: Ty, dest: &str, id: usize) -> String {
     let (record, active) = match kind {
-        Ty::OwnedRecord(_, layout) => record_type(layout),
+        Ty::OwnedRecord(record, layout) => record_type(record, layout),
         _ => (ty(kind), None),
     };
     match active {
@@ -180,7 +189,7 @@ fn initialize(kind: Ty, dest: &str, id: usize) -> String {
 // The method borrows the old value until it returns, before field teardown.
 fn cleanup_wrapper(f: &Function, attrs: &str) -> String {
     let Ty::OwnedRecord(id, layout) = f.locals[0].ty else { unreachable!() };
-    let (record, Some(index)) = record_type(layout) else { unreachable!() };
+    let (record, Some(index)) = record_type(id, layout) else { unreachable!() };
     format!(
         "
 define internal void @gown.cleanup.{id}({record} %owner){attrs} {{
@@ -235,8 +244,8 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
 }
 
 fn alignment(t: Ty) -> usize {
-    // A borrow may point at an odd element of a packed uint32 array.
-    if t == Ty::Uint32 {
+    // A foreign array of uint32-only records may start four bytes off an eight-byte boundary.
+    if matches!(t, Ty::Uint32 | Ty::Record(_, Integer::Uint32)) {
         4
     } else {
         8
@@ -298,6 +307,23 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         Target::Host=>"; Gown host module\n",
         Target::CortexM4=>"target datalayout = \"e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64\"\ntarget triple = \"thumbv7em-unknown-none-eabi\"\n",
     });
+    // Let the target lay out each integer struct, including tail padding.
+    let mut records = std::collections::BTreeMap::new();
+    for f in fs {
+        for kind in f.ret.iter().copied().chain(f.locals.iter().map(|l| l.ty)) {
+            if let Some(id) = kind.record_id() {
+                records.entry(id).or_insert(&f.record_fields[id]);
+            }
+        }
+    }
+    for (id, widths) in records {
+        let members = widths
+            .iter()
+            .map(|w| ty(w.ty()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        writeln!(header, "%record.{id} = type {{ {members} }}").unwrap();
+    }
     header.push_str("%error = type { ptr, ptr }\ndeclare void @llvm.trap()\n");
     if fs.iter().flat_map(|f| &f.code).any(|i| {
         matches!(

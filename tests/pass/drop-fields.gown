@@ -3,7 +3,7 @@ package main
 @drop(Release)
 type Message struct {
 	Label string
-	ID int
+	ID uint32
 }
 
 func (m &Message) Release() {

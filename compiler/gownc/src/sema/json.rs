@@ -50,6 +50,7 @@ pub(super) fn decoders(
     let mut private = Table {
         options: table.options,
         fields: table.fields,
+        record_fields: table.record_fields,
         ..Table::default()
     };
     private.packages.insert("json".into(), "json".into());

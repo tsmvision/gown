@@ -16,7 +16,7 @@ Follow the [environment setup](../CONTRIBUTING.md) and run commands at the proje
 | `make embedded` | [Freestanding link and emulation](platform-abi.md) | O0 and O2 images, branch decoder checks, integers, pointer writes, callbacks and six simulated device cases per image |
 | `make contracts` | [Project checker](../scripts/check-project.py) | Eight TOML definitions, links, 25 design cases, six Go comparisons and manual consistency |
 | `make lint` | rustfmt and Clippy | Consistent formatting and no warnings in any workspace target |
-| `make platform` | [Platform experiments](platform-abi.md) | Integer pointers in both directions, generated and handwritten callbacks, struct checks and ARM object generation |
+| `make platform` | [Platform experiments](platform-abi.md) | Integer pointers in both directions, generated and handwritten callbacks, mixed-width offsets and stride checks and ARM object generation |
 | `make demo` | [counter.gown](../examples/counter.gown) | `40` and `42` on separate lines |
 
 Leave Python assertions enabled for `make smoke` and `make api`. Avoid `python -O` and `PYTHONOPTIMIZE`. `make test` does not invoke Clang. Report IR text checks separately from native execution.
@@ -79,7 +79,7 @@ The `LoadUser` harness reads a valid file, malformed JSON and a missing file. It
 
 The [mutation test](../compiler/gownc/tests/mutations.rs) compares both compiler entry points on 3,840 deterministic edits and four long expressions. This fixed set runs under `make test`.
 
-`make fuzz` builds the compiler library with LLVM SanitizerCoverage and links a [guard recorder](../tests/fuzz/guards.c) into a separate [driver](../tests/fuzz/driver.rs). It requires a rustc LLVM backend supporting the `sancov-module` pass and trace-pc-guard options. The default run starts with 21 checked fixtures and generates 512 mutations. A candidate enters the working corpus when it reaches a previously unobserved guard. Every fourth mutation targets a value or operator in accepted source to exercise later compiler passes. Guard IDs are specific to a build. Hash table iteration and compiler versions can affect which candidates enter the corpus. Counts describe observed execution paths and do not measure the percentage of supported syntax.
+`make fuzz` builds the compiler library with LLVM SanitizerCoverage and links a [guard recorder](../tests/fuzz/guards.c) into a separate [driver](../tests/fuzz/driver.rs). It requires a rustc LLVM backend supporting the `sancov-module` pass and trace-pc-guard options. The default run starts with 23 checked fixtures and generates 512 mutations. A candidate enters the working corpus when it reaches a previously unobserved guard. Every fourth mutation targets a value or operator in accepted source to exercise later compiler passes. Guard IDs are specific to a build. Hash table iteration and compiler versions can affect which candidates enter the corpus. Counts describe observed execution paths and do not measure the percentage of supported syntax.
 
 The driver checks the same source in both entry points without executing generated programs. Rejections must match in full, including related locations and help. A timeout, abnormal exit, inconsistent result or missing instrumentation ends that fuzzing invocation and saves the source and stderr in a fresh directory under `target/fuzz/`. To extend a run, use `python3 tests/fuzz/run.py --seed 2741 --cases 4096`. Add a minimized regression to the fixed suite for each confirmed defect.
 

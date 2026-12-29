@@ -61,7 +61,7 @@ pub(crate) enum Ty {
     Int,
     Uint32,
     Bool,
-    Record(usize, usize), // nominal type ID and integer field count
+    Record(usize, Integer), // nominal type ID and widest field for alignment
     OwnedRecord(usize, RecordLayout),
     Array(usize, Integer),
     Buffer(Element),
@@ -98,14 +98,14 @@ pub(crate) struct RecordLayout {
 
 impl RecordLayout {
     // Keep field projections and the backend's grouped layout in sync.
-    pub(crate) fn field(self, index: usize) -> (usize, usize, Ty) {
+    pub(crate) fn field(self, index: usize) -> (usize, usize) {
         if index < self.integers {
-            (0, index, Ty::Int)
+            (0, index)
         } else if index < self.integers + self.strings {
-            (1, index - self.integers, Ty::String)
+            (1, index - self.integers)
         } else {
             debug_assert!(index < self.integers + self.strings + self.files);
-            (2, index - self.integers - self.strings, Ty::File)
+            (2, index - self.integers - self.strings)
         }
     }
 }

@@ -1,0 +1,25 @@
+package main
+
+@repr(C)
+type Packet struct {
+	Flags uint32
+	Delta int64
+	Count uint32
+}
+
+func (p &mut Packet) Tick() {
+	p.Flags++
+	p.Count++
+}
+
+func main() {
+	p := Packet{Flags: 4294967295, Delta: -7}
+	snapshot := p
+	r := &p.Delta
+	p.Flags++
+	println(*r)
+	println(p.Flags)
+	snapshot.Tick()
+	println(snapshot.Count)
+	println(p.Count)
+}

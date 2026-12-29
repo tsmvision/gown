@@ -21,7 +21,7 @@ pub(crate) struct Record {
 }
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum FieldKind {
-    Integer,
+    Integer(Integer),
     String,
     File(String), // Source qualifier, resolved in the importing file.
 }
@@ -331,8 +331,7 @@ impl Parser {
                 self.expect("File")?;
                 FieldKind::File(package)
             } else {
-                self.signed_type()?;
-                FieldKind::Integer
+                FieldKind::Integer(self.integer_type()?)
             };
             let tag = if let Kind::Tag(tag) = &self.peek().kind {
                 if matches!(kind, FieldKind::File(_)) {

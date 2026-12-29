@@ -1,0 +1,12 @@
+package main
+
+@repr(C)
+type Packet struct {
+	Flags uint32
+	Value int64
+}
+
+func main() {
+	p := Packet{Value: -1}
+	p.Flags = p.Value
+}

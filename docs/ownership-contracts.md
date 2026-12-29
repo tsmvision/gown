@@ -6,7 +6,7 @@ These are the Phase 1 acceptance criteria. The [roadmap](roadmap.md) records whi
 
 A place consists of a local root plus a path of fields or indices. A reference aliases the original path. A whole record overlaps each of its fields. Two different fields of one record are disjoint. Two distinct known array indices are also disjoint. If either index is dynamic, conservatively assume the elements can overlap. Only an exclusive borrow may write. Shared borrows can overlap other reads.
 
-For the first implementation, a record's fields are signed 64-bit integers in declaration order. Assign field numbers from zero. The first field is at byte offset 0, the second at 8. Both are 8-byte aligned on the host. A method receiver follows the same permission checks as its first parameter. A shared receiver cannot call a mutating method on itself.
+Use field numbers starting at zero to compare access paths independently of storage size. In [mixed-width structs](../examples/mixed-fields.gown), a `uint32` projection preserves its width and alignment. Padding between adjacent fields belongs to neither access path. A method receiver follows the same permission checks as its first parameter. A shared receiver cannot call a mutating method on itself.
 
 ```go
 type Pair struct { X int; Y int }

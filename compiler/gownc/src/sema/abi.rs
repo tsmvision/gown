@@ -12,15 +12,15 @@ impl Table {
         if let Some(field) = record
             .fields
             .iter()
-            .find(|f| f.kind != frontend::FieldKind::Integer)
+            .find(|f| !matches!(f.kind, frontend::FieldKind::Integer(_)))
         {
             return Err(field
                 .at
                 .error("E301", "an owned field cannot cross the C layout boundary")
-                .help("use int or int64 fields in @repr(C) structs"));
+                .help("use int, int64 or uint32 fields in @repr(C) structs"));
         }
-        // With only signed 64-bit fields, the ordinary record layout already
-        // has C field order, alignment and stride on the supported targets.
+        // The backend uses an unpacked struct in source order. The target
+        // data layout determines the padding between and after fields.
         self.c_records.insert(id);
         Ok(())
     }
@@ -53,7 +53,7 @@ impl Table {
                 return Err(param
                     .at
                     .error("E301", "a private struct has no C layout guarantee")
-                    .help("declare the struct with @repr(C) and use int or int64 fields"));
+                    .help("declare the struct with @repr(C) and use int, int64 or uint32 fields"));
             }
             return Err(param.at.error(
                 "E301",
