@@ -135,6 +135,7 @@ pub(crate) enum Value {
     View(String),
     Binary(Op, Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
+    Convert(Integer, Box<Expr>),
     Call(Option<Receiver>, String, Vec<Expr>),
     Function(String),
     Record(String, Vec<(String, Span, Expr)>),
@@ -1029,6 +1030,12 @@ impl Parser {
             )
         } else if self.eat("!") {
             Value::Not(Box::new(self.expr(4, depth + 1)?))
+        } else if self.is("int") || self.is("int64") || self.is("uint32") {
+            let kind = self.integer_type()?;
+            self.expect("(")?;
+            let value = self.expr(0, depth + 1)?;
+            self.expect(")")?;
+            Value::Convert(kind, Box::new(value))
         } else if self.eat("func") {
             self.literal(at)?
         } else if self.eat("nil") {
@@ -1104,6 +1111,10 @@ impl Parser {
                         Value::View(name)
                     } else if self.is("[")
                         && matches!(&self.tokens[self.idx+1].kind,Kind::Id(s) if matches!(s.as_str(), "int" | "int64" | "uint32" | "bool"))
+                        && matches!(
+                            self.tokens.get(self.idx + 2).map(|t| &t.kind),
+                            Some(Kind::Sym("]"))
+                        )
                     {
                         self.typed_call(None, name, depth)?
                     } else {

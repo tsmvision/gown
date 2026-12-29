@@ -1,0 +1,17 @@
+package main
+
+const Max = uint32(4294967295)
+
+func asWord(n int) uint32 {
+	return uint32(n)
+}
+
+func main() {
+	n := 2147483648
+	word := asWord(n)
+	println(int(word))
+	println(int64(Max))
+	word = Max
+	word++
+	println(int(word))
+}

@@ -556,6 +556,8 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Bounds(v,n)=>format!("%ok{id} = icmp ult i64 {}, {n}\n  br i1 %ok{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:",value(v)),
                 Action::Compute(t,op,x,y,kind)=>compute(*t,*op,x,y,*kind),
                 Action::ZeroExtend(t,x)=>format!("%t{t} = zext i32 {} to i64", value(x)),
+                // The unsigned comparison also excludes negative signed inputs.
+                Action::CheckedNarrow(t,x)=>format!("%fits{id} = icmp ule i64 {v}, 4294967295\n  br i1 %fits{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:\n  %t{t} = trunc i64 {v} to i32",v=value(x)),
                 Action::Invoke(dst, slot, args) => {
                     let Ty::Callback(callback) = f.locals[*slot].ty else {unreachable!()};
                     let params = callback.inputs().zip(args)

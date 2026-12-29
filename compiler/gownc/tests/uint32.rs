@@ -59,3 +59,70 @@ export "C" func next(n uint32) uint32 {
     assert!(ir.contains("ret i32"));
     assert!(!ir.contains("call "));
 }
+
+#[test]
+fn narrowing_guards_the_value_before_truncation_in_core() {
+    let source = include_str!("../../../tests/platform/conversions.gown");
+    for target in [Target::Host, Target::CortexM4] {
+        let options = Options {
+            library: true,
+            target,
+            profile: Profile::Core,
+            ..Options::default()
+        };
+        let ir = emit_llvm_with(source, options).unwrap();
+        assert!(ir.find("icmp ule i64").unwrap() < ir.find("trunc i64").unwrap());
+        assert!(ir.contains("4294967295") && ir.contains("zext i32"));
+        assert_eq!(ir.matches("call void @llvm.trap()").count(), 1);
+        assert!(!ir.contains("@calloc"));
+    }
+    let src = "package main\nfunc next(n &mut int) int { *n++; return *n }\nfunc main() { var n int; println(int64(uint32(next(&mut n)))) }";
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir.matches("call i64 @gown.next(").count(), 1);
+}
+
+#[test]
+fn conversions_use_the_same_limits_in_constants_and_on_all_paths() {
+    let known = include_str!("../../../tests/fail/narrow-known.gown");
+    let d = check(known).unwrap_err();
+    assert_eq!((d.code, d.span.line, d.span.column), ("E105", 6, 10));
+    assert!(d.message.contains("4294967296"));
+    assert_eq!(d, emit_llvm(known).unwrap_err());
+    let lit = include_str!("../../../tests/fail/narrow-negative.gown");
+    assert_eq!(check(lit).unwrap_err().code, "E102");
+    let program =
+        |body: &str| format!("package main\nfunc test(ok bool) {{ {body} }}\nfunc main() {{}}");
+    for (body, code) in [
+        ("n := uint32(4294967296)", "E102"),
+        ("n := uint32(true)", "E102"),
+        ("n := int(false)", "E102"),
+        ("n := int64(\"data\")", "E102"),
+        ("n := uint32(2, 3)", "E002"),
+        ("n := uint32()", "E002"),
+        ("n := uint32(0) - 1", "E106"),
+        ("n := uint32(4294967295) + 1", "E106"),
+        (
+            "n := 1; if ok { n = -1 } else { n = -1 }; word := uint32(n)",
+            "E105",
+        ),
+        ("n := 4; var a [4]int; a[int(uint32(n))]++", "E104"),
+    ] {
+        let src = program(body);
+        let e = check(&src).expect_err(body);
+        assert_eq!(e.code, code, "{e}: {body}");
+        assert_eq!(e, emit_llvm(&src).unwrap_err());
+    }
+    check(&program("n := -1; if ok { n = 0 }; word := uint32(n)")).unwrap();
+    check("package main\nconst Word = uint32(2)\nconst Size = Word + 1\nfunc main() { var a [Size]uint32; a[Word] = Word + 1 }").unwrap();
+    for (expr, code) in [
+        ("uint32(4294967295) + 1", "E106"),
+        ("uint32(0) - 1", "E106"),
+        ("uint32(-1)", "E102"),
+        ("uint32(false)", "E102"),
+    ] {
+        let src = format!("package main\nconst N = {expr}\nfunc main() {{}}");
+        let e = check(&src).unwrap_err();
+        assert_eq!(e.code, code, "{expr}");
+        assert_eq!(emit_llvm(&src).unwrap_err(), e);
+    }
+}

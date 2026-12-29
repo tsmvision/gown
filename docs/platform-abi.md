@@ -29,6 +29,8 @@ After [environment setup](../CONTRIBUTING.md), run `make platform` at the root. 
 
 ### Gown and C in both directions
 
+The [conversion exports](../tests/platform/conversions.gown) use `int64_t` and `uint32_t`. The [C probe](../tests/platform/conversions.c) links a test copy of the host IR that redirects `llvm.trap` to a function that exits with code 77. The production module and the cross-compiled Cortex-M4 object retain the trap. The object check establishes compilation only.
+
 The [bridge](../tests/platform/bridge.gown) imports C functions and exports functions using `export "C"`. C calls `gown_roundtrip(19)`. Gown adds two, calls `host_double` and records the result through `host_record`. The [C harness](../tests/platform/bridge.c) checks 42, one callback, a negative operand and a value wider than 32 bits. Use `int64_t` for `int`, `uint32_t` for `uint32`, `void` for an absent result and the target's C calling convention. A mismatched C definition is outside the compiler's guarantees. Structs by value, buffers, pointer results and methods cannot cross this interface.
 
 | Gown parameter | C declaration for `p` | Required access |

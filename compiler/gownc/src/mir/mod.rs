@@ -90,6 +90,7 @@ pub(crate) enum Action {
     Bounds(Operand, usize),
     Compute(Temp, Op, Operand, Operand, Ty),
     ZeroExtend(Temp, Operand),
+    CheckedNarrow(Temp, Operand),
     Call(Vec<(Temp, Ty)>, String, Vec<Argument>),
     // A callback parameter is immutable and lives only for this call.
     Invoke(Temp, Slot, Vec<Operand>),

@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/conversions.gown": "2147483648\n4294967295\n0\n",
     "examples/named-results.gown": "0\n42\n42\n7\nnegative code\n0\n",
     "examples/constant-groups.gown": "10\n20\n40\n40\n42\n44\n0\n",
     "examples/constants.gown": "42\n12\n4294967295\n",
@@ -55,7 +56,8 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"result-duplicate": (3,"E101"), "result-moved": (8,"E204"), "result-shadow": (5,"E103"),
+FAIL = {"narrow-known": (6,"E105"), "narrow-negative": (4,"E102"),
+        "result-duplicate": (3,"E101"), "result-moved": (8,"E204"), "result-shadow": (5,"E103"),
         "const-first": (4, "E002"), "const-repeat": (5, "E106"),
         "const-cycle": (4, "E101"), "const-index": (7, "E104"), "const-write": (6, "E202"),
         "bytes-reset": (9, "E201"), "set-duplicate": (3,"E102"), "set-mismatch": (8,"E102"),

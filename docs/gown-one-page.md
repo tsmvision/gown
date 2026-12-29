@@ -78,7 +78,11 @@ Keep the opening brace on the same line as the function signature. A line can co
 
 **Integers.** An `int` is signed and 64 bits wide. A literal is one or more decimal digits, including leading zeroes. Its maximum is `9223372036854775807`. A leading minus is an operator. Express the minimum as `-9223372036854775807 - 1` because the positive magnitude alone exceeds the literal limit. Addition, subtraction and multiplication on `int` variables retain the low 64 bits.
 
-Use `uint32` for unsigned 32-bit integers and `[N]uint32` for fixed arrays of them. For example, `var n uint32 = 4294967295` followed by `n++` produces zero. A decimal constant used as a `uint32` must be in `0..=4294967295`. Variables of different integer types cannot be mixed implicitly. Arithmetic on variables wraps at the operand width. Comparisons on `uint32` are unsigned. Both widths support indexing and decimal output. Overflow of a signed 64-bit constant expression is a compile error (`E106`).
+Use `uint32` for unsigned 32-bit integers and `[N]uint32` for fixed arrays of them. For example, `var n uint32 = 4294967295` followed by `n++` produces zero. A decimal constant used as a `uint32` must be in `0..=4294967295`. Variables of different integer types cannot be mixed implicitly. Arithmetic on variables wraps at the operand width. Comparisons on `uint32` are unsigned. Both widths support indexing and decimal output. Constant arithmetic that overflows `int` or `uint32` fails to compile (`E106`).
+
+Use `int(word)` or `int64(word)` to widen a `uint32` without changing its value. Use `uint32(n)` when `n` is in `0..=4294967295`. The [conversion example](../examples/conversions.gown) prints `2147483648`, `4294967295` and `0`. Each conversion evaluates its integer argument once. Converting to the same type preserves the value.
+
+A constant such as `uint32(-1)` fails with `E102`. If the compiler can prove a local value out of range, the conversion fails with `E105`. Other signed inputs pass through a runtime range check before narrowing. An invalid input traps. Check the range first to handle a possible error in the program.
 
 **Text.** A double-quoted UTF-8 literal fits on one source line and can supply a map key or an argument to `println`, `errors.New` or `bytes.Buffer.WriteString`. The five escapes are `\n` for newline, `\r` for carriage return, `\t` for tab, `\"` for a quote and `\\` for a backslash. Embedded NUL is rejected. A percent sign is ordinary text.
 
@@ -97,7 +101,7 @@ Each `println` call prints one integer, text literal or named string followed by
 
 Declare a file constant with `const Name = expression`. Its initializer may refer to a later constant. Uppercase constants are visible through local imports, as in `config.Size`. The compiler evaluates all declarations, including unused ones. Each name has one value and no address. Initialize a variable with `n := Size` before taking a borrow or changing it.
 
-Use decimal integers, Booleans, constant names, parentheses, arithmetic, comparisons and Boolean negation. Integers use checked signed 64-bit arithmetic. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, explicit constant types and local constants are outside this subset.
+Use decimal integers, Booleans, constant names, parentheses, integer conversions, arithmetic, comparisons and Boolean negation. Constant arithmetic checks the range of the result type. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, explicit constant types and local constants are outside this subset.
 
 ```gown
 package main
@@ -1105,6 +1109,7 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | "func" Signature Block
            | Call [ "." Name Arguments ]
+           | Integer "(" Expr ")"
            | Name [ "." Name ] "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
@@ -1128,8 +1133,8 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E102` — Invalid expression, target type, argument count, borrow form or direct call to `main`.
 - `E103` — Missing or mismatched return, unreachable statement or loop control outside a loop.
 - `E104` — Provably invalid index or excess array initializers.
-- `E105` — Invalid buffer length, capacity, growth, byte value or HTTP status.
-- `E106` — Arithmetic overflow in a signed integer constant expression.
+- `E105` — Invalid buffer length, capacity, growth, byte value, HTTP status or narrowing conversion.
+- `E106` — Arithmetic overflow in an `int` or `uint32` constant expression.
 - `E201` — Conflicting accesses to one root, including arguments in a single call.
 - `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
 - `E203` — A mutable parameter received a plain value or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
@@ -1186,7 +1191,7 @@ The blank identifier `_` discards a result. Qualified names such as `json.Unmars
 
 ### Types and methods
 
-The draft extends the current types with a standalone `byte`, additional integer widths such as `int64`, and floating-point types such as `float64`. Type names in calls such as `uint32(n)` indicate a proposed conversion. The complete numeric type list, literal formats and overflow policy for conversions are open.
+The draft adds a standalone `byte`, more integer widths and floating-point types such as `float64`. Their literal formats and conversion rules remain open.
 
 ```go
 type User struct {

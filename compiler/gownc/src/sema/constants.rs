@@ -23,8 +23,33 @@ pub(super) fn arithmetic(op: Op, l: i64, r: i64, at: Span) -> Result<i64> {
     })
 }
 
+pub(super) fn check_word(n: i64, at: Span) -> Result<()> {
+    if u32::try_from(n).is_err() {
+        return Err(at
+            .error("E102", format!("constant {n} does not fit uint32"))
+            .help("use an integer between 0 and 4294967295"));
+    }
+    Ok(())
+}
+
+pub(super) fn word_arithmetic(op: Op, l: i64, r: i64, at: Span) -> Result<i64> {
+    let value = match op {
+        Op::Add => (l as u32).checked_add(r as u32),
+        Op::Sub => (l as u32).checked_sub(r as u32),
+        Op::Mul => (l as u32).checked_mul(r as u32),
+        _ => unreachable!(),
+    };
+    value
+        .map(i64::from)
+        .ok_or_else(|| at.error("E106", "constant expression overflows uint32"))
+}
+
 fn binary(op: Op, a: Constant, b: Constant, at: Span) -> Result<Constant> {
-    if a.ty != b.ty || (a.ty == Ty::Bool && !matches!(op, Op::Eq | Op::Ne)) {
+    let word = a.ty == Ty::Uint32 || b.ty == Ty::Uint32;
+    if word && a.ty.is_integer() && b.ty.is_integer() {
+        check_word(a.value, at)?;
+        check_word(b.value, at)?;
+    } else if a.ty != b.ty || (a.ty == Ty::Bool && !matches!(op, Op::Eq | Op::Ne)) {
         return Err(at.error("E102", "incompatible operands in a constant expression"));
     }
     let (l, r) = (a.value, b.value);
@@ -37,8 +62,12 @@ fn binary(op: Op, a: Constant, b: Constant, at: Span) -> Result<Constant> {
         Op::Ge => l >= r,
         Op::Add | Op::Sub | Op::Mul => {
             return Ok(Constant {
-                value: arithmetic(op, l, r, at)?,
-                ty: Ty::Int,
+                value: if word {
+                    word_arithmetic(op, l, r, at)?
+                } else {
+                    arithmetic(op, l, r, at)?
+                },
+                ty: if word { Ty::Uint32 } else { Ty::Int },
                 at,
             });
         }
@@ -55,6 +84,7 @@ enum Step<'a> {
     Finish(&'a frontend::Const, Option<&'a frontend::Const>),
     Binary(Op, Span),
     Not(Span),
+    Convert(Integer, Span),
 }
 
 // A long chain of forward references uses heap storage. Each named value
@@ -139,6 +169,10 @@ impl<'a> Evaluator<'a> {
                             work.push(Step::Visit(right));
                             work.push(Step::Visit(left));
                         }
+                        Value::Convert(kind, inner) => {
+                            work.push(Step::Convert(*kind, at));
+                            work.push(Step::Visit(inner));
+                        }
                         Value::Not(inner) => {
                             work.push(Step::Not(at));
                             work.push(Step::Visit(inner));
@@ -177,6 +211,19 @@ impl<'a> Evaluator<'a> {
                             error
                         }
                     })?;
+                    stack.push(value);
+                }
+                Step::Convert(kind, at) => {
+                    let mut value = stack.pop().unwrap();
+                    if !value.ty.is_integer() {
+                        return Err(
+                            at.error("E102", "integer conversion requires an integer operand")
+                        );
+                    }
+                    if kind == Integer::Uint32 {
+                        check_word(value.value, at)?;
+                    }
+                    value.ty = kind.ty();
                     stack.push(value);
                 }
                 Step::Not(at) => {
@@ -243,7 +290,7 @@ impl Table {
 
     pub(super) fn dimension(&self, expr: &Expr) -> Result<usize> {
         let n = Evaluator::new(self).evaluate(expr, None)?;
-        if n.ty != Ty::Int || !(0..=65536).contains(&n.value) {
+        if !n.ty.is_integer() || !(0..=65536).contains(&n.value) {
             return Err(expr.at.error(
                 "E102",
                 "array length must be an integer constant from 0 through 65536",

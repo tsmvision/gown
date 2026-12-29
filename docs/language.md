@@ -91,6 +91,7 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | "func" Signature Block
            | Call [ "." Name Arguments ]
+           | Integer "(" Expr ")"
            | Name [ "." Name ] "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
@@ -106,7 +107,7 @@ Item       = Name ":" Expr .
 
 Declare a file constant with `const Name = expression`. Its initializer may refer to a later constant. Uppercase constants are visible through local imports, as in `config.Size`. The compiler evaluates all declarations, including unused ones. Each name has one value and no address. Initialize a variable with `n := Size` before taking a borrow or changing it.
 
-Use decimal integers, Booleans, constant names, parentheses, arithmetic, comparisons and Boolean negation. Integers use checked signed 64-bit arithmetic. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, explicit constant types and local constants are outside this subset.
+Use decimal integers, Booleans, constant names, parentheses, integer conversions, arithmetic, comparisons and Boolean negation. Constant arithmetic checks the range of the result type. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, explicit constant types and local constants are outside this subset.
 
 ```gown
 package main
@@ -185,7 +186,11 @@ In this [group example](../examples/constant-groups.gown), `Idle`, `Ready` and `
 
 An `int` is a signed 64-bit integer. Decimal literals range from `0` to `9223372036854775807`. A unary minus forms a negative number. Express the minimum as `-9223372036854775807 - 1`. Addition, subtraction and multiplication on `int` variables retain the low 64 bits.
 
-Use `uint32` for unsigned 32-bit integers and `[N]uint32` for fixed arrays of them. For example, `var n uint32 = 4294967295` followed by `n++` produces zero. A decimal constant used as a `uint32` must be in `0..=4294967295`. Variables of different integer types cannot be mixed implicitly. Arithmetic on variables wraps at the operand width. Comparisons on `uint32` are unsigned. Both widths support indexing and decimal output. Overflow of a signed 64-bit constant expression is a compile error (`E106`).
+Use `uint32` for unsigned 32-bit integers and `[N]uint32` for fixed arrays of them. For example, `var n uint32 = 4294967295` followed by `n++` produces zero. A decimal constant used as a `uint32` must be in `0..=4294967295`. Variables of different integer types cannot be mixed implicitly. Arithmetic on variables wraps at the operand width. Comparisons on `uint32` are unsigned. Both widths support indexing and decimal output. Constant arithmetic that overflows `int` or `uint32` fails to compile (`E106`).
+
+Use `int(word)` or `int64(word)` to widen a `uint32` without changing its value. Use `uint32(n)` when `n` is in `0..=4294967295`. The [conversion example](../examples/conversions.gown) prints `2147483648`, `4294967295` and `0`. Each conversion evaluates its integer argument once. Converting to the same type preserves the value.
+
+A constant such as `uint32(-1)` fails with `E102`. If the compiler can prove a local value out of range, the conversion fails with `E105`. Other signed inputs pass through a runtime range check before narrowing. An invalid input traps. Check the range first to handle a possible error in the program.
 
 Unary `-` and `!` bind most tightly, followed by multiplication, addition and subtraction, then comparisons. Binary operators at the same precedence associate to the left. Two adjacent minus signs form `--`. Integers support all six comparisons. A `bool` is `true` or `false` and supports negation and equality comparisons. Division and short-circuit logic are future work. The parser limits recursive expression depth to 60, each operator chain to 128 and nested blocks to depth 40.
 

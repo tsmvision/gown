@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	word := uint32(-1)
+	println(word)
+}

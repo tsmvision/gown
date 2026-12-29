@@ -74,9 +74,11 @@ The compiler accepts [file constants](../examples/constants.gown) in functions, 
 
 [Named results](../examples/named-results.gown) support zero values, grouped names, explicit returns and bare returns. [Result tests](../compiler/gownc/tests/results.rs) verify owner transfers, hidden names, reinitialization and deferred close reservations.
 
+[Integer conversions](../examples/conversions.gown) reject out-of-range constants and provably invalid locals before emitting IR. [Core profile tests](../tests/platform/conversions.c) cover narrowing and widening at both host optimization levels. The same code compiles for Cortex-M4.
+
 ## Next implementation unit
 
-Add explicit `int`, `int64` and `uint32` conversions. Reject a provably out-of-range narrowing conversion at its source and guard dynamic values before truncation. Verify the behavior in the core profile and use it to support unsigned JSON destinations.
+Extend `encoding/json` to decode `uint32` scalar destinations and fields in mixed records. Reject negative signs and out-of-range values, preserve the destination on malformed input and verify cleanup on all paths.
 
 ## API case priorities
 

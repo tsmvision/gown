@@ -1,0 +1,9 @@
+package conversions
+
+export "C" func narrow_input(value int64) uint32 {
+	return uint32(value)
+}
+
+export "C" func widen_input(value uint32) int {
+	return int(value)
+}

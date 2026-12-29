@@ -1102,6 +1102,7 @@ impl Builder<'_> {
     fn widen(&mut self, v: Operand, ty: Ty, at: Span) -> Result<Operand> {
         match ty {
             Ty::Int => Ok(v),
+            Ty::Uint32 if matches!(v, Operand::Literal(_)) => Ok(v),
             Ty::Uint32 => {
                 let t = self.temp();
                 self.emit(at, Action::ZeroExtend(t, v));
@@ -1114,9 +1115,7 @@ impl Builder<'_> {
         let at = e.at;
         let result = self.value(e)?;
         if let ((Operand::Literal(n), Ty::Int), Ty::Uint32) = (result, ty) {
-            if u32::try_from(n).is_err() {
-                return Err(at.error("E102", format!("constant {n} does not fit uint32")));
-            }
+            constants::check_word(n, at)?;
             return Ok((Operand::Literal(n), ty));
         }
         Ok(result)
@@ -1172,6 +1171,25 @@ impl Builder<'_> {
                 let t = self.temp();
                 self.emit(at, Action::FileNotFound(t));
                 (Operand::Temp(t), Ty::Error)
+            }
+            Value::Convert(kind, expr) => {
+                let (input, source) = self.value(*expr)?;
+                if !source.is_integer() {
+                    return Err(at.error("E102", "integer conversion requires an integer operand"));
+                }
+                let value = if source == kind.ty() {
+                    input
+                } else if kind == Integer::Int {
+                    self.widen(input, source, at)?
+                } else if let Operand::Literal(n) = input {
+                    constants::check_word(n, at)?;
+                    input
+                } else {
+                    let temp = self.temp();
+                    self.emit(at, Action::CheckedNarrow(temp, input));
+                    Operand::Temp(temp)
+                };
+                (value, kind.ty())
             }
             Value::Int(v) => (Operand::Literal(v), Ty::Int),
             Value::Bool(v) => (Operand::Literal(i64::from(v)), Ty::Bool),
@@ -1254,7 +1272,7 @@ impl Builder<'_> {
                 }
                 // A literal has no side effects, so either side can supply its type.
                 let (x, y, ty) = if matches!(a.kind, Value::Int(_))
-                    || matches!(&a.kind, Value::Read(path) if self.table.constant(path).is_some())
+                    || matches!(&a.kind, Value::Read(path) if matches!(self.table.constant(path), Some(c) if c.ty == Ty::Int))
                 {
                     let (y, ty) = self.value(*b)?;
                     (self.expected(*a, ty)?, y, ty)
@@ -1272,6 +1290,10 @@ impl Builder<'_> {
                 } else {
                     Ty::Bool
                 };
+                if let (Ty::Uint32, Operand::Literal(l), Operand::Literal(r)) = (result, x, y) {
+                    let n = constants::word_arithmetic(op, l, r, at)?;
+                    return Ok((Operand::Literal(n), Ty::Uint32));
+                }
                 if let (Ty::Int, Operand::Literal(l), Operand::Literal(r)) = (result, x, y) {
                     let n = constants::arithmetic(op, l, r, at)?;
 

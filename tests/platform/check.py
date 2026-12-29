@@ -55,10 +55,22 @@ define ptr @next_{name}(ptr %base) {{
         callback = emit("callback")
         callbacks = emit("callbacks")
         device = emit("device", "--profile", "core")
+        conversions = emit("conversions", "--profile", "core")
+        # Replace only the trap target so a rejected runtime value has an
+        # observable exit code without signalling or writing a core dump.
+        guarded = work / "guarded.ll"
+        guarded.write_text(conversions.read_text().replace("@llvm.trap()", "@conversion_failed()"))
         core = emit("core", "--target", "thumbv7em-none-eabi")
         if re.search(r"@(printf|puts|malloc|calloc|realloc|free)\b", core.read_text()):
             raise SystemExit("unexpected dependency in core module")
         for level in ("-O0", "-O2"):
+            exe = work / f"convert{level}"
+            run(clang, level, "-std=c11", "-Wno-override-module", HERE / "conversions.c", guarded, "-o", exe)
+            for value in (0, 1, 2**31 - 1, 2**31, 2**32 - 1, -1, 2**32, -(2**63), 2**63 - 1):
+                check = subprocess.run([exe, str(value)], cwd=work, env=env, timeout=10)
+                if check.returncode != (0 if 0 <= value < 2**32 else 77):
+                    raise SystemExit(f"unexpected conversion result for {value} at {level}")
+            print(f"host {level}: five integer round trips and four guarded failures passed", flush=True)
             exe = work / f"device{level}"
             run(clang, level, "-Wno-override-module", HERE / "device.c", device, "-o", exe)
             run(exe)
@@ -99,6 +111,8 @@ define ptr @next_{name}(ptr %base) {{
             raise SystemExit("missing Thumb store instruction in write_register")
         helper = "__aeabi_uldivmod" if "__aeabi_uldivmod" in asm else "not observed"
         print(f"Cortex-M4: ARM object and store passed, division helper: {helper}")
+        thumb_conversions = emit("conversions", "--target", "thumbv7em-none-eabi")
+        run(*flags[:-1], thumb_conversions, "-c", "-o", "conversions.o")
         run(*flags[:-1], core, "-c", "-o", "core.o")
         run(*flags[:-1], core, "-S", "-o", "core.s")
         code = (work / "core.s").read_text()

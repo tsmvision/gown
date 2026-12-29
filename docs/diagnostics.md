@@ -43,8 +43,8 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E102` | Types and calls | Wrong arity, `println(p)` for a reference, nested reference or incompatible argument | Read an integer through `*p` and match the signature. |
 | `E103` | Control flow | Missing or mismatched return, unreachable code or `break` outside a loop | Check the result type and all exits. |
 | `E104` | Bounds | Provably invalid array or buffer index, or too many initializers | Use an index from zero through length minus one. |
-| `E105` | Value limits | Invalid length, capacity, growth, byte value or HTTP status | Use HTTP status 100 through 599. Ensure `0 <= length <= capacity <= 1152921504606846975` and bytes fit in `0..=255`. |
-| `E106` | Arithmetic | A constant expression overflows signed 64-bit arithmetic | Reduce the operands or restructure the calculation to keep intermediate results in range. |
+| `E105` | Value limits | Invalid length, capacity, growth, byte value, narrowing conversion or HTTP status | Keep `uint32` inputs within `0..=4294967295`. Use HTTP status 100 through 599. Ensure `0 <= length <= capacity <= 1152921504606846975` and bytes fit in `0..=255`. |
+| `E106` | Arithmetic | A constant expression overflows `int` or `uint32` | Reduce the operands or restructure the calculation to keep intermediate results in range. |
 | `E201` | Borrow checking | Access during an exclusive borrow or overlapping mutable arguments | End the borrow earlier or use disjoint storage. |
 | `E202` | Permissions | `p := &x` followed by `*p = 2` | Borrow with `&mut x` at the original binding if writing is necessary. |
 | `E203` | Permissions | Plain value or shared reference passed to a mutable parameter | Pass `&mut x` or an existing exclusive reference. |
@@ -79,6 +79,8 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [result-duplicate.gown](../tests/fail/result-duplicate.gown) | Line 3, `E101` | Give the result a name distinct from the input. |
 | [result-shadow.gown](../tests/fail/result-shadow.gown) | Line 5, `E103` | Rename the inner binding or explicitly return its value. |
 | [result-moved.gown](../tests/fail/result-moved.gown) | Line 8, `E204` | Reinitialize the result after passing ownership to `consume`. |
+| [narrow-known.gown](../tests/fail/narrow-known.gown) | Line 6, `E105` | After the increment the value is 4294967296. Keep the signed value or check it before converting. |
+| [narrow-negative.gown](../tests/fail/narrow-negative.gown) | Line 4, `E102` | Use a signed type for a negative number. |
 | [const-first.gown](../tests/fail/const-first.gown) | Line 4, `E002` | Give the first entry its own initializer. |
 | [const-repeat.gown](../tests/fail/const-repeat.gown) | Line 5, `E106` | The repeated expression uses `iota = 1`. Choose an initial value low enough for every entry. |
 | [const-cycle.gown](../tests/fail/const-cycle.gown) | Line 4, `E101` | Break the cycle by assigning one name an independent value. |

@@ -116,7 +116,9 @@ impl State {
                 let (len, cap) = self.buffer(root(Place::local(s), loans).slot);
                 (t, if capacity { cap } else { len }.map(Integer))
             }
-            Action::ZeroExtend(t, x) => (t, self.number(x).map(Integer)),
+            Action::ZeroExtend(t, x) | Action::CheckedNarrow(t, x) => {
+                (t, self.number(x).map(Integer))
+            }
             Action::Compute(t, op, x, y, ty) => {
                 let (Some(x),Some(y)) = (self.number(x),self.number(y)) else { return };
                 let n = match op {
@@ -215,6 +217,18 @@ impl State {
                                 at.error("E105", format!("HTTP status {n} is outside 100..=599"))
                             );
                         }
+                    }
+                }
+            }
+            Action::CheckedNarrow(_, x) => {
+                if let Some(n) = self.number(x) {
+                    if u32::try_from(n).is_err() {
+                        return Err(at
+                            .error(
+                                "E105",
+                                format!("cannot convert {n} to uint32, expected 0..=4294967295"),
+                            )
+                            .help("keep the signed integer or check its range before converting"));
                     }
                 }
             }

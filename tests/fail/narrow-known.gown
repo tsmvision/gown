@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	n := 4294967295
+	n++
+	word := uint32(n)
+	println(word)
+}
