@@ -1003,7 +1003,7 @@ func main() {
 }
 ```
 
-A callback parameter accepts one or two integer arguments and returns one integer. Each position can independently use `int`, `int64` or `uint32`. The C declaration for `f func(int) int` is `int64_t (*f)(int64_t)`. For `f func(int, uint32) int`, use `int64_t (*f)(int64_t, uint32_t)`. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.
+A callback parameter accepts zero, one or two integer arguments and returns either one integer or no value. Each position can independently use `int`, `int64` or `uint32`. The C declaration for `f func(int) int` is `int64_t (*f)(int64_t)`. For `f func(int, uint32) int`, use `int64_t (*f)(int64_t, uint32_t)`. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.
 
 ```gown
 package main
@@ -1023,6 +1023,8 @@ func main() {
 ```
 
 This prints `42` and `81`. The second call squares its input twice.
+
+The [event callback example](../examples/callback-events.gown) reads a value from `func() uint32`, sends it to `func(uint32)` and calls `func()` to signal completion. It prints `4294967295` and `done`. Use a call with no result as a statement. Assigning its result fails with `E102`. The program entry point `main` cannot serve as a callback.
 
 The [binary callback example](../examples/binary-callbacks.gown) prints `42` twice. Gown evaluates each argument once from left to right. A forwarded callback must match the expected parameter count, argument order, widths and result type.
 
@@ -1097,7 +1099,7 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
 Constraint = Name [ "." Name ] | Scalar { "|" Scalar } .
 Scalar     = Integer | "bool" .
 Group      = Names ( Mode Type | Callback ) .
-Callback   = "func" "(" Integer [ "," Integer ] ")" Integer .
+Callback   = "func" "(" [ Integer [ "," Integer ] ] ")" [ Integer ] .
 Mode       = [ "&" [ "mut" ] ] .
 Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map .
 Map        = "map" "[" "string" "]" Signed .

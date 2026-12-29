@@ -2,6 +2,9 @@ package callbacks
 
 extern "C" {
 	func host_apply(n int, callback func(int) int) int
+	func host_run(read func() uint32, emit func(uint32), done func())
+	func host_observe(value uint32)
+	func host_done()
 	func host_inc(n int) int
 	func host_binary(a uint32, b int64, f func(uint32, int64) int64) int64
 }
@@ -46,4 +49,9 @@ export "C" func mixed_literal(a uint32, b int64) int64 {
 		if x == 4294967295 { return y - 1 }
 		return y
 	})
+}
+
+export "C" func events_via_host(done func()) {
+	host_run(func() uint32 { return 4294967295 }, func(n uint32) { host_observe(n) }, done)
+	host_done()
 }

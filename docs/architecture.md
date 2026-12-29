@@ -64,7 +64,7 @@ Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result t
 | `Load(t, p)`, `Store(p, x)` | Read or write through a place | Resolve references and preserve permissions |
 | `Bind(dst, src, pointer)` | Borrow a source place, optionally via a pointer returned from a call | Trace the source to its owner and use the actual returned pointer |
 | `Compute(t, op, a, b, ty)`, `ZeroExtend` | Arithmetic or comparison | Preserve integer width and normalize Boolean results |
-| `Invoke(dst, slot, args)` | Call an immutable function pointer directly from its parameter slot | Evaluate one or two arguments in order, preserving each width and the declared result type. |
+| `Invoke(dst, slot, args)` | Call an immutable function pointer directly from its parameter slot | Evaluate up to two integer arguments in order. Omit the destination for a call with no result. |
 | `Detached(name, args)` | Record the outer call of a `go` statement after checking the signature and evaluating nested arguments | Trace each borrow to its source. Reject escaping borrows with `E207` and other detached calls with `E303` before LLVM emission. |
 | `Call(dst, name, args)` | Invoke a function and bind each result to a typed temporary | Distinguish computed values from call-only `Borrow(place, write)` arguments |
 | `Zero`, `Bounds` | Initialize storage or check a dynamic fixed-array index | Unsigned comparison rejects negative indices too |

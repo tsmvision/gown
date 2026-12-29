@@ -575,7 +575,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     let params = callback.inputs().zip(args)
                         .map(|(width, arg)| format!("{} {}", ty(width.ty()), value(arg)))
                         .collect::<Vec<_>>().join(", ");
-                    format!("%t{dst} = call {} {}({params})", ty(callback.output.ty()), addr[*slot])
+                    match dst {
+                        Some((t, kind)) => format!("%t{t} = call {} {}({params})", ty(*kind), addr[*slot]),
+                        None => format!("call void {}({params})", addr[*slot]),
+                    }
                 }
                 Action::Call(dst, name, args) => {
                     let params = args

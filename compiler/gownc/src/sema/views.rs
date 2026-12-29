@@ -31,7 +31,9 @@ impl CallResult {
                 Err(at.error("E205", "a header borrow cannot become an owned value"))
             }
             Self::Scanner(..) => Err(at.error("E205", "bind a scanner to a local with :=")),
-            Self::Void => Err(at.error("E102", "expected function result")),
+            Self::Void => Err(at
+                .error("E102", "this call returns no value")
+                .help("use the call as a statement or call a function that returns a value")),
         }
     }
 }

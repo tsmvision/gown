@@ -95,7 +95,7 @@ pub(crate) enum Action {
     CheckedNarrow(Temp, Operand),
     Call(Vec<(Temp, Ty)>, String, Vec<Argument>),
     // A callback parameter is immutable and lives only for this call.
-    Invoke(Temp, Slot, Vec<Operand>),
+    Invoke(Option<(Temp, Ty)>, Slot, Vec<Operand>),
     // The detached boundary applies only to the outer call. Argument
     // expressions finish synchronously before a task could be scheduled.
     Detached(String, Vec<Argument>),

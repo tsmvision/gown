@@ -1,0 +1,6 @@
+package events
+
+export "C" func notify(read func() uint32, report func(int, uint32), done func()) {
+	report(-4294967297, read())
+	done()
+}

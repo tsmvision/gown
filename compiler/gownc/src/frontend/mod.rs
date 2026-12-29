@@ -653,17 +653,26 @@ impl Parser {
                 let mode = self.mode();
                 let ty = if self.eat("func") {
                     self.expect("(")?;
-                    let first = self.integer_type()?;
-                    let second = if self.eat(",") {
+                    let first = if self.is(")") {
+                        None
+                    } else {
+                        Some(self.integer_type()?)
+                    };
+                    let second = if first.is_some() && self.eat(",") {
                         Some(self.integer_type()?)
                     } else {
                         None
                     };
                     self.expect(")")?;
+                    let output = if self.is(")") || self.is(",") {
+                        None
+                    } else {
+                        Some(self.integer_type()?)
+                    };
                     Type::Callback(Callback {
                         first,
                         second,
-                        output: self.integer_type()?,
+                        output,
                     })
                 } else {
                     self.type_name()?

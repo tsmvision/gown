@@ -117,6 +117,11 @@ impl Table {
                 ))
             }
         };
+        if name == "main" {
+            return Err(at
+                .error("E102", "the main entry point cannot serve as a callback")
+                .help("declare a separate function with the same parameter list"));
+        }
         let sig = self
             .functions
             .get(&name)
@@ -131,7 +136,7 @@ impl Table {
                             .inputs()
                             .map(|input| (Mode::Value, input.ty()))
                             .collect(),
-                        ret: vec![callback.output.ty()],
+                        ret: callback.output.into_iter().map(Integer::ty).collect(),
                     },
                     callback_signature.as_str(),
                 )
@@ -232,9 +237,12 @@ impl Builder<'_> {
             );
             return Ok(CallResult::Void);
         }
-        let t = self.temp();
-        self.emit(at, Action::Invoke(t, slot, operands));
-        Ok(CallResult::Value(Operand::Temp(t), callback.output.ty()))
+        let dst = callback.output.map(|kind| (self.temp(), kind.ty()));
+        self.emit(at, Action::Invoke(dst, slot, operands));
+        Ok(match dst {
+            Some((t, ty)) => CallResult::Value(Operand::Temp(t), ty),
+            None => CallResult::Void,
+        })
     }
 
     pub(super) fn bind_header(

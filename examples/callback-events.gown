@@ -1,0 +1,18 @@
+package main
+
+func process(read func() uint32, write func(uint32), done func()) {
+	write(read())
+	done()
+}
+
+func forward(read func() uint32, write func(uint32), done func()) {
+	process(read, write, done)
+}
+
+func show(n uint32) {
+	println(n)
+}
+
+func main() {
+	forward(func() uint32 { return 4294967295 }, show, func() { println("done") })
+}

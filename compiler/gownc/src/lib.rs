@@ -127,14 +127,14 @@ impl Integer {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Callback {
-    first: Integer,
+    first: Option<Integer>,
     second: Option<Integer>,
-    output: Integer,
+    output: Option<Integer>,
 }
 
 impl Callback {
     fn inputs(self) -> impl Iterator<Item = Integer> {
-        std::iter::once(self.first).chain(self.second)
+        self.first.into_iter().chain(self.second)
     }
 }
 
@@ -144,11 +144,18 @@ impl fmt::Display for Callback {
             Integer::Int => "int",
             Integer::Uint32 => "uint32",
         };
-        write!(f, "func({}", name(self.first))?;
-        if let Some(second) = self.second {
-            write!(f, ", {}", name(second))?;
+        f.write_str("func(")?;
+        for (i, input) in self.inputs().enumerate() {
+            if i > 0 {
+                f.write_str(", ")?;
+            }
+            f.write_str(name(input))?;
         }
-        write!(f, ") {}", name(self.output))
+        f.write_str(")")?;
+        if let Some(out) = self.output {
+            write!(f, " {}", name(out))?;
+        }
+        Ok(())
     }
 }
 

@@ -56,6 +56,7 @@ define ptr @next_{name}(ptr %base) {{
 """)
         callback = emit("callback")
         callbacks = emit("callbacks")
+        events = emit("events", "--profile", "core")
         device = emit("device", "--profile", "core")
         conversions = emit("conversions", "--profile", "core")
         # Replace only the trap target so a rejected runtime value has an
@@ -101,9 +102,9 @@ define ptr @next_{name}(ptr %base) {{
                 run(exe)
                 print(f"host {level}: C -> {name} -> C callback and struct update passed", flush=True)
             exe = work / f"callbacks{level}"
-            run(clang, level, "-Wno-override-module", HERE / "callbacks.c", callbacks, "-o", exe)
+            run(clang, level, "-Wno-override-module", HERE / "callbacks.c", callbacks, events, "-o", exe)
             run(exe)
-            print(f"host {level}: Gown unary and binary callback forwarding, linkage and widths passed", flush=True)
+            print(f"host {level}: Gown callbacks with 0–2 inputs, optional results and ordered events passed", flush=True)
 
         flags = [clang, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb",
                  "-O2", "-Wno-override-module", HERE / "thumb.ll"]
@@ -118,6 +119,10 @@ define ptr @next_{name}(ptr %base) {{
             raise SystemExit("missing Thumb store instruction in write_register")
         helper = "__aeabi_uldivmod" if "__aeabi_uldivmod" in asm else "not observed"
         print(f"Cortex-M4: ARM object and store passed, division helper: {helper}")
+        thumb_events = emit("events", "--target", "thumbv7em-none-eabi")
+        run(*flags[:-1], thumb_events, "-c", "-o", "events.o")
+        if (work / "events.o").read_bytes()[:20] != header:
+            raise SystemExit("invalid ARM event callback object")
         thumb_arrays = emit("arrays", "--target", "thumbv7em-none-eabi")
         for level in ("-O0", "-O2"):
             obj = work / f"arrays{level}.o"

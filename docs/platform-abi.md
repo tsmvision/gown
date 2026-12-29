@@ -73,7 +73,9 @@ The [C harness](../tests/platform/layout.c) checks size 16, alignment 8 and offs
 
 ### Synchronous callbacks
 
-The [callback module](../tests/platform/callbacks.gown) passes an internal function, an exported function, a C import and a noncapturing literal to `host_apply`. The [C caller](../tests/platform/callbacks.c) checks the result and exact call count. It also forwards a C function through Gown and checks conversion functions with different argument and return widths. A callback receives one or two integers and returns one integer. For example, `func(uint32) int` corresponds to `int64_t (*)(uint32_t)`.
+The [callback module](../tests/platform/callbacks.gown) passes an internal function, an exported function, a C import and a noncapturing literal to `host_apply`. The [C caller](../tests/platform/callbacks.c) checks the result and exact call count. It also forwards a C function through Gown and checks conversion functions with different argument and return widths. A callback takes up to two integers and returns at most one integer. For example, `func(uint32) int` corresponds to `int64_t (*)(uint32_t)`.
+
+The [event example](../tests/platform/events.gown) receives `read func() uint32`, `report func(int, uint32)` and `done func()`. Their C types are `uint32_t (*)(void)`, `void (*)(int64_t, uint32_t)` and `void (*)(void)`. The host checks the order and count of all three calls, then invokes Gown literals through a C function. The entry point has a special ABI and cannot be passed as `func()`.
 
 The binary callback tests use both `func(int64, uint32) uint32` and `func(uint32, int64) int64`. C passes the first callback to Gown and receives a wrapped unsigned result. Gown forwards the second through C and supplies a noncapturing literal in a separate call. The harness checks exact invocation counts and values outside the signed 32-bit range at O0 and O2.
 

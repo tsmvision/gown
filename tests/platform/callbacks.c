@@ -49,6 +49,36 @@ static int64_t combine(uint32_t a, int64_t b) {
     return b - a;
 }
 
+void notify(uint32_t (*read)(void), void (*report)(int64_t, uint32_t), void (*done)(void));
+void events_via_host(void (*done)(void));
+
+static uint32_t read_word(void) {
+    assert(calls == 0);
+    ++calls;
+    return UINT32_MAX;
+}
+
+static void report(int64_t code, uint32_t word) {
+    assert(calls == 1 && code == -INT64_C(4294967297) && word == UINT32_MAX);
+    ++calls;
+}
+
+void host_done(void) {
+    ++calls;
+}
+
+void host_observe(uint32_t value) {
+    assert(calls == 0 && value == UINT32_MAX);
+    ++calls;
+}
+
+void host_run(uint32_t (*read)(void), void (*emit)(uint32_t), void (*done)(void)) {
+    emit(read());
+    assert(calls == 1);
+    done();
+    assert(calls == 2);
+}
+
 int main(void) {
     assert(via_host(5) == 52 && calls == 4);
     assert(forwarded(-INT64_C(4294967297), negate) == INT64_C(4294967297));
@@ -63,5 +93,11 @@ int main(void) {
     assert(mixed_literal(UINT32_MAX, INT64_C(4294967297)) == INT64_C(4294967296));
     assert(mixed_literal(1, -3) == -3);
     assert(calls == 5);
+    calls = 0;
+    notify(read_word, report, host_done);
+    assert(calls == 3);
+    calls = 0;
+    events_via_host(host_done);
+    assert(calls == 3);
     return 0;
 }

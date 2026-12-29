@@ -1006,7 +1006,7 @@ func main() {
 	println(snapshot.Count)
 	println(p.Count)
 }</code></pre></figure>
-<p>A callback parameter accepts one or two integer arguments and returns one integer. Each position can independently use <code>int</code>, <code>int64</code> or <code>uint32</code>. The C declaration for <code>f func(int) int</code> is <code>int64_t (*f)(int64_t)</code>. For <code>f func(int, uint32) int</code>, use <code>int64_t (*f)(int64_t, uint32_t)</code>. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.</p>
+<p>A callback parameter accepts zero, one or two integer arguments and returns either one integer or no value. Each position can independently use <code>int</code>, <code>int64</code> or <code>uint32</code>. The C declaration for <code>f func(int) int</code> is <code>int64_t (*f)(int64_t)</code>. For <code>f func(int, uint32) int</code>, use <code>int64_t (*f)(int64_t, uint32_t)</code>. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex34">Copy</button></figcaption><pre><code id="ex34">package main
 
 func twice(n int, f func(int) int) int {
@@ -1022,6 +1022,7 @@ func main() {
 	println(twice(3, func(x int) int { return x * x }))
 }</code></pre></figure>
 <p>This prints <code>42</code> and <code>81</code>. The second call squares its input twice.</p>
+<p>The <a href="../examples/callback-events.gown">event callback example</a> reads a value from <code>func() uint32</code>, sends it to <code>func(uint32)</code> and calls <code>func()</code> to signal completion. It prints <code>4294967295</code> and <code>done</code>. Use a call with no result as a statement. Assigning its result fails with <code>E102</code>. The program entry point <code>main</code> cannot serve as a callback.</p>
 <p>The <a href="../examples/binary-callbacks.gown">binary callback example</a> prints <code>42</code> twice. Gown evaluates each argument once from left to right. A forwarded callback must match the expected parameter count, argument order, widths and result type.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex35">Copy</button></figcaption><pre><code id="ex35">package main
 
@@ -1082,7 +1083,7 @@ Function   = [ &quot;export&quot; Text ] &quot;func&quot; [ &quot;(&quot; Name M
 Constraint = Name [ &quot;.&quot; Name ] | Scalar { &quot;|&quot; Scalar } .
 Scalar     = Integer | &quot;bool&quot; .
 Group      = Names ( Mode Type | Callback ) .
-Callback   = &quot;func&quot; &quot;(&quot; Integer [ &quot;,&quot; Integer ] &quot;)&quot; Integer .
+Callback   = &quot;func&quot; &quot;(&quot; [ Integer [ &quot;,&quot; Integer ] ] &quot;)&quot; [ Integer ] .
 Mode       = [ &quot;&amp;&quot; [ &quot;mut&quot; ] ] .
 Type       = Integer | &quot;bool&quot; | &quot;error&quot; | &quot;string&quot; | Name [ &quot;.&quot; Name ] | Array | Buffer | Map .
 Map        = &quot;map&quot; &quot;[&quot; &quot;string&quot; &quot;]&quot; Signed .

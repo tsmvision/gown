@@ -154,3 +154,62 @@ fn binary_callbacks_reject_wrong_arity_modes_widths_and_escapes() {
     assert!(d.related[0].1.contains("func(uint32, int) int"));
     assert_eq!((d.span.line, d.related[0].0.line), (6, 5));
 }
+
+#[test]
+fn events_accept_no_inputs_or_result_and_forward_exact_signatures() {
+    let src = include_str!("../../../examples/callback-events.gown");
+    let ir = emit_llvm(src).unwrap();
+    for spelling in ["call i32 %a0()", "call void %a1(i32", "call void %a2()"] {
+        assert!(ir.contains(spelling), "{spelling}");
+    }
+    assert!(!ir.contains("= call void") && !ir.contains("@calloc"));
+    let src = include_str!("../../../tests/platform/events.gown");
+    for target in [Target::Host, Target::CortexM4] {
+        let ir = emit_llvm_with(
+            src,
+            Options {
+                library: true,
+                profile: Profile::Core,
+                target,
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        assert!(ir.contains("call void %a1(i64 -4294967297, i32 %t0)"));
+        assert!(!ir.contains("@printf") && !ir.contains("%buf"));
+    }
+}
+
+#[test]
+fn empty_callback_positions_check_results_captures_and_escapes() {
+    let failure = include_str!("../../../tests/fail/callback-void.gown");
+    reject(failure, "E102");
+    let d = check(failure).unwrap_err();
+    assert_eq!((d.span.line, d.span.column), (4, 12));
+    assert!(d.message.contains("no value") && d.help.unwrap().contains("statement"));
+    for (body, code) in [
+        ("go done()", "E207"),
+        ("go listen(done)", "E207"),
+        ("alias := done", "E205"),
+        ("done(1)", "E102"),
+        ("listen(main)", "E102"),
+        ("listen(func() int { return 0 })", "E102"),
+        ("listen(func(n int) {})", "E102"),
+        ("listen(func() { done() })", "E101"),
+    ] {
+        reject(&failure.replace("result := done()", body), code);
+    }
+    let bad = "package main\nfunc listen(f func()) { f() }\nfunc other(f func() uint32) { listen(f) }\nfunc main() {}";
+    let d = check(bad).unwrap_err();
+    assert!(d.message.contains("func()") && d.related[0].1.contains("func() uint32"));
+    reject(bad, "E102");
+    for sig in [
+        "func(,int)",
+        "func(int,)",
+        "func() bool",
+        "func(bool)",
+        "func(int,int,int)",
+    ] {
+        reject(&failure.replace("func()", sig), "E002");
+    }
+}
