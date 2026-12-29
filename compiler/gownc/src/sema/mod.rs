@@ -41,7 +41,7 @@ impl Table {
     }
     fn resolve(&self, spec: &Type, at: Span) -> Result<Ty> {
         match spec {
-            Type::Callback(input, output) => Ok(Ty::Callback(*input, *output)),
+            Type::Callback(sig) => Ok(Ty::Callback(*sig)),
             Type::Named(n) if n == "int" => Ok(Ty::Int),
             Type::Named(n) if n == "uint32" => Ok(Ty::Uint32),
             Type::Named(n) if n == "string" => {
@@ -446,6 +446,7 @@ impl Builder<'_> {
             Ty::Int => "int".into(),
             Ty::Bool => "bool".into(),
             Ty::Uint32 => "uint32".into(),
+            Ty::Callback(sig) => sig.to_string(),
             Ty::File => "os.File".into(),
             Ty::Scanner => "bufio.Scanner".into(),
             Ty::Reader => "io.Reader".into(),

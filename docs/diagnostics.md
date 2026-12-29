@@ -83,6 +83,8 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [alias-import.gown](../tests/fail/alias-import.gown) | `5:2 E101` | Give each import a distinct name. |
 | [slice-alias.gown](../tests/fail/slice-alias.gown) | `8:2 E201` | Finish using the view before reversing the buffer. |
 | [generic-alias.gown](../tests/fail/generic-alias.gown) | `9:2 E201` | Supply disjoint destinations for `Swap`. |
+| [callback-width.gown](../tests/fail/callback-width.gown) | `10:14 E102` | Match the second parameter to `uint32`. |
+| [callback-forward.gown](../tests/fail/callback-forward.gown) | `6:16 E102` | Use the same parameter order in the forwarded callback and the receiving signature. |
 | [callback-escape.gown](../tests/fail/callback-escape.gown) | `4:2 E207` | Invoke the parameter within its caller’s lifetime. |
 | [abi-width.gown](../tests/fail/abi-width.gown) | `11:12 E102` | Assign a `uint32` value to the unsigned field. |
 | [abi-field-loan.gown](../tests/fail/abi-field-loan.gown) | `13:2 E201` | Finish reading the borrowed field before passing the whole struct for an exclusive update. |

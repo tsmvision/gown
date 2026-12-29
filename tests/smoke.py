@@ -8,6 +8,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/binary-callbacks.gown": "42\n42\n",
+    "tests/pass/callback-order.gown": "12\n2\n4294967295\n",
     "examples/mixed-fields.gown": "-7\n0\n1\n0\n",
     "examples/cleanup.gown": "7\n",
     "tests/pass/drop-paths.gown": "90\n91\n1\n2\n3\n4\n5\n6\n7\n8\n9\n11\n10\n12\n0\n",
@@ -48,7 +50,8 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"abi-field-loan": (13,"E201"), "abi-width": (11,"E102"),
+FAIL = {"callback-width": (10,"E102"), "callback-forward": (6,"E102"),
+        "abi-field-loan": (13,"E201"), "abi-width": (11,"E102"),
         "drop-direct": (10,"E206"), "drop-signature": (3,"E206"), "drop-moved": (11,"E204"),
         "file-partial-move": (10,"E205"), "file-field": (12,"E201"), "alias-import": (5,"E101"), "slice-alias": (8,"E201"),
         "generic-alias": (9,"E201"), "callback-escape": (4,"E207"), "abi-private": (8,"E301"), "abi-alias": (9,"E201"), "writer-escape": (9,"E207"), "sql-moved": (7,"E204"), "sql-out": (6,"E201"),

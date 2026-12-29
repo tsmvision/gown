@@ -123,16 +123,15 @@ impl Table {
             .ok_or_else(|| at.error("E101", format!("unknown callback '{name}'")))?;
         let callback_signature;
         let (expected, message) = match kind {
-            Ty::Callback(input, output) => {
-                let spelling = |integer| match integer {
-                    crate::Integer::Int => "int",
-                    crate::Integer::Uint32 => "uint32",
-                };
-                callback_signature = format!("func({}) {}", spelling(input), spelling(output));
+            Ty::Callback(callback) => {
+                callback_signature = callback.to_string();
                 (
                     Signature {
-                        args: vec![(Mode::Value, input.ty())],
-                        ret: vec![output.ty()],
+                        args: callback
+                            .inputs()
+                            .map(|input| (Mode::Value, input.ty()))
+                            .collect(),
+                        ret: vec![callback.output.ty()],
                     },
                     callback_signature.as_str(),
                 )
@@ -176,8 +175,17 @@ impl Builder<'_> {
         {
             if let Some(&slot) = self.vars.get(name) {
                 let local = &self.out.locals[slot];
-                if matches!(ty, Ty::Callback(..)) && local.ty == ty {
-                    return Ok(Argument::Forward(slot, arg.at));
+                if let (Ty::Callback(expected), Ty::Callback(actual)) = (ty, local.ty) {
+                    if actual == expected {
+                        return Ok(Argument::Forward(slot, arg.at));
+                    }
+                    return Err(arg
+                        .at
+                        .error(
+                            "E102",
+                            format!("callback '{name}' must have signature {expected}"),
+                        )
+                        .note(local.at, format!("declared here as {actual}")));
                 }
                 return Err(arg
                     .at
@@ -191,19 +199,31 @@ impl Builder<'_> {
     pub(super) fn invoke(
         &mut self,
         slot: Slot,
-        mut args: Vec<Expr>,
+        args: Vec<Expr>,
         at: Span,
         detached: Option<Span>,
     ) -> Result<CallResult> {
         let local = &self.out.locals[slot];
-        let Ty::Callback(input, output) = local.ty else { unreachable!() };
-        if args.len() != 1 {
-            return Err(at.error(
-                "E102",
-                format!("callback '{}' expects one argument", local.name),
-            ));
+        let Ty::Callback(callback) = local.ty else { unreachable!() };
+        let count = callback.inputs().count();
+        if args.len() != count {
+            let noun = if count == 1 { "argument" } else { "arguments" };
+            return Err(at
+                .error(
+                    "E102",
+                    format!(
+                        "callback '{}' expects {count} {noun}, got {}",
+                        local.name,
+                        args.len()
+                    ),
+                )
+                .note(local.at, format!("declared here as {callback}")));
         }
-        let argument = self.expected(args.pop().unwrap(), input.ty())?;
+        // Materialize each argument exactly once, in source order.
+        let mut operands = Vec::with_capacity(count);
+        for (arg, width) in args.into_iter().zip(callback.inputs()) {
+            operands.push(self.expected(arg, width.ty())?);
+        }
         if let Some(start) = detached {
             let name = self.out.locals[slot].name.clone();
             self.emit(
@@ -213,8 +233,8 @@ impl Builder<'_> {
             return Ok(CallResult::Void);
         }
         let t = self.temp();
-        self.emit(at, Action::Invoke(t, slot, argument));
-        Ok(CallResult::Value(Operand::Temp(t), output.ty()))
+        self.emit(at, Action::Invoke(t, slot, operands));
+        Ok(CallResult::Value(Operand::Temp(t), callback.output.ty()))
     }
 
     pub(super) fn bind_header(

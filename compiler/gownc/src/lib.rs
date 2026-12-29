@@ -74,7 +74,7 @@ pub(crate) enum Ty {
     Request,
     Header,
     Handler,
-    Callback(Integer, Integer),
+    Callback(Callback),
     Context,
     Database,
     Driver,
@@ -122,6 +122,33 @@ impl Integer {
             Self::Int => Ty::Int,
             Self::Uint32 => Ty::Uint32,
         }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Callback {
+    first: Integer,
+    second: Option<Integer>,
+    output: Integer,
+}
+
+impl Callback {
+    fn inputs(self) -> impl Iterator<Item = Integer> {
+        std::iter::once(self.first).chain(self.second)
+    }
+}
+
+impl fmt::Display for Callback {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = |width| match width {
+            Integer::Int => "int",
+            Integer::Uint32 => "uint32",
+        };
+        write!(f, "func({}", name(self.first))?;
+        if let Some(second) = self.second {
+            write!(f, ", {}", name(second))?;
+        }
+        write!(f, ") {}", name(self.output))
     }
 }
 

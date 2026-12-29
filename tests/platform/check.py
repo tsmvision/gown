@@ -82,7 +82,7 @@ define ptr @next_{name}(ptr %base) {{
             exe = work / f"callbacks{level}"
             run(clang, level, "-Wno-override-module", HERE / "callbacks.c", callbacks, "-o", exe)
             run(exe)
-            print(f"host {level}: Gown callback forwarding, linkage and widths passed", flush=True)
+            print(f"host {level}: Gown unary and binary callback forwarding, linkage and widths passed", flush=True)
 
         flags = [clang, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb",
                  "-O2", "-Wno-override-module", HERE / "thumb.ll"]

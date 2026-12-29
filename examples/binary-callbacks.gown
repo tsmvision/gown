@@ -1,0 +1,18 @@
+package main
+
+func apply(f func(int, int) int, a, b int) int {
+	return f(a, b)
+}
+
+func subtract(x, y int) int {
+	return x - y
+}
+
+func forward(f func(int, int) int) int {
+	return apply(f, 50, 8)
+}
+
+func main() {
+	println(forward(subtract))
+	println(apply(func(x, y int) int { return x * y }, 6, 7))
+}

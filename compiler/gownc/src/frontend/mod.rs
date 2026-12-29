@@ -1,5 +1,5 @@
 mod lexer;
-use crate::{Element, Integer, Linkage, Mode, Op, Result, Span};
+use crate::{Callback, Element, Integer, Linkage, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
 
 pub(crate) struct Module {
@@ -33,7 +33,7 @@ pub(crate) struct Field {
 }
 #[derive(Clone)]
 pub(crate) enum Type {
-    Callback(Integer, Integer),
+    Callback(Callback),
     Named(String),
     StringIntMap,
     Array(usize, Integer),
@@ -534,9 +534,18 @@ impl Parser {
                 let mode = self.mode();
                 let ty = if self.eat("func") {
                     self.expect("(")?;
-                    let input = self.integer_type()?;
+                    let first = self.integer_type()?;
+                    let second = if self.eat(",") {
+                        Some(self.integer_type()?)
+                    } else {
+                        None
+                    };
                     self.expect(")")?;
-                    Type::Callback(input, self.integer_type()?)
+                    Type::Callback(Callback {
+                        first,
+                        second,
+                        output: self.integer_type()?,
+                    })
                 } else {
                     self.type_name()?
                 };

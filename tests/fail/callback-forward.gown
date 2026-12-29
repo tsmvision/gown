@@ -1,0 +1,9 @@
+package main
+
+func invoke(f func(int, uint32) int) int { return f(1, 2) }
+
+func forward(f func(uint32, int) int) int {
+	return invoke(f)
+}
+
+func main() {}

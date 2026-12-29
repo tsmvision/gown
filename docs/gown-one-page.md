@@ -838,7 +838,7 @@ func main() {
 }
 ```
 
-A callback parameter has the form `f func(int) int`. Both the input and the result may independently be `int`, `int64` or `uint32`. The corresponding C declaration for this example is `int64_t (*f)(int64_t)`. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.
+A callback parameter accepts one or two integer arguments and returns one integer. Each position can independently use `int`, `int64` or `uint32`. The C declaration for `f func(int) int` is `int64_t (*f)(int64_t)`. For `f func(int, uint32) int`, use `int64_t (*f)(int64_t, uint32_t)`. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.
 
 ```gown
 package main
@@ -858,6 +858,29 @@ func main() {
 ```
 
 This prints `42` and `81`. The second call squares its input twice.
+
+The [binary callback example](../examples/binary-callbacks.gown) prints `42` twice. Gown evaluates each argument once from left to right. A forwarded callback must match the expected parameter count, argument order, widths and result type.
+
+```gown
+package main
+
+func apply(f func(int, int) int, a, b int) int {
+	return f(a, b)
+}
+
+func subtract(x, y int) int {
+	return x - y
+}
+
+func forward(f func(int, int) int) int {
+	return apply(f, 50, 8)
+}
+
+func main() {
+	println(forward(subtract))
+	println(apply(func(x, y int) int { return x * y }, 6, 7))
+}
+```
 
 ```library
 package bridge
@@ -903,7 +926,7 @@ Names      = Name { "," Name } .
 Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Name [ "." Name ] "]" ] Signature Block .
 Group      = Names ( Mode Type | Callback ) .
-Callback   = "func" "(" Integer ")" Integer .
+Callback   = "func" "(" Integer [ "," Integer ] ")" Integer .
 Mode       = [ "&" [ "mut" ] ] .
 Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map .
 Map        = "map" "[" "string" "]" Signed .

@@ -106,3 +106,51 @@ func main() {{}}"#
     assert!(d.message.contains("callback 'f'"));
     assert!(d.help.unwrap().contains("remove 'go'"));
 }
+
+#[test]
+fn binary_callbacks_preserve_order_and_integer_widths() {
+    let src = include_str!("../../../tests/pass/callback-order.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert!(ir.contains("call i32 %a0(i64 -7, i32 4294967295)"));
+    assert!(!ir.contains("@calloc"));
+    let core = Options {
+        library: true,
+        profile: Profile::Core,
+        target: Target::CortexM4,
+        ..Options::default()
+    };
+    let src = r#"package device
+export "C" func pair(f func(uint32, int64) int64) int64 { return f(4294967295, -3) }"#;
+    let ir = emit_llvm_with(src, core).unwrap();
+    assert!(ir.contains("call i64 %a0(i32 4294967295, i64 -3)"));
+    assert!(!ir.contains("%buf"));
+}
+
+#[test]
+fn binary_callbacks_reject_wrong_arity_modes_widths_and_escapes() {
+    let app = |body: &str| {
+        format!("package main\nfunc test(f func(int, uint32) int) {{ {body} }}\nfunc main() {{}}")
+    };
+    for args in ["", "1", "1, 2, 3", "true, 0", "1, -1", "0, 4294967296"] {
+        reject(&app(&format!("f({args})")), "E102");
+    }
+    reject(&app("go f(1, 2)"), "E207");
+    reject(&app("go f(1, false)"), "E102");
+    reject(&app("other := f"), "E205");
+    let src = include_str!("../../../tests/fail/callback-width.gown");
+    for decl in [
+        "a, b int",
+        "a int",
+        "a uint32, b int",
+        "a int, b &uint32",
+        "a int, b, c uint32",
+    ] {
+        reject(&src.replace("a, b int", decl), "E102");
+    }
+    let src = include_str!("../../../tests/fail/callback-forward.gown");
+    reject(src, "E102");
+    let d = check(src).unwrap_err();
+    assert!(d.message.contains("func(int, uint32) int"));
+    assert!(d.related[0].1.contains("func(uint32, int) int"));
+    assert_eq!((d.span.line, d.related[0].0.line), (6, 5));
+}

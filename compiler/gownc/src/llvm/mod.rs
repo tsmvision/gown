@@ -556,9 +556,12 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Bounds(v,n)=>format!("%ok{id} = icmp ult i64 {}, {n}\n  br i1 %ok{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:",value(v)),
                 Action::Compute(t,op,x,y,kind)=>compute(*t,*op,x,y,*kind),
                 Action::ZeroExtend(t,x)=>format!("%t{t} = zext i32 {} to i64", value(x)),
-                Action::Invoke(dst, slot, argument) => {
-                    let Ty::Callback(input, output) = f.locals[*slot].ty else {unreachable!()};
-                    format!("%t{dst} = call {} {}({} {})", ty(output.ty()), addr[*slot], ty(input.ty()), value(argument))
+                Action::Invoke(dst, slot, args) => {
+                    let Ty::Callback(callback) = f.locals[*slot].ty else {unreachable!()};
+                    let params = callback.inputs().zip(args)
+                        .map(|(width, arg)| format!("{} {}", ty(width.ty()), value(arg)))
+                        .collect::<Vec<_>>().join(", ");
+                    format!("%t{dst} = call {} {}({params})", ty(callback.output.ty()), addr[*slot])
                 }
                 Action::Call(dst, name, args) => {
                     let params = args

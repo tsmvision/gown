@@ -1,0 +1,11 @@
+package main
+
+func run(f func(int, uint32) int) int {
+	return f(8, 3)
+}
+
+func wrong(a, b int) int { return 0 }
+
+func main() {
+	println(run(wrong))
+}
