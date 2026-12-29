@@ -1,0 +1,12 @@
+package callback
+
+@repr(C)
+type Pair struct {
+	first, second int64
+}
+
+export "C" func update(pair &mut Pair, callback func(int) int) int {
+	value := callback(pair.first + pair.second)
+	pair.second = value
+	return value
+}

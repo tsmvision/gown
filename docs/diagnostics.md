@@ -50,7 +50,7 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E205` | Lifetimes | Returning a local view or moving out of a borrow | Return an owned buffer or a shared view tied to one borrowed input. |
 | `E206` | Cleanup | Duplicate or nested registration, or transfer of a reserved file | Reserve the owned file once at function scope. Use an explicit close to inspect failure. |
 | `E207` | Lifetime | A detached call could outlive borrowed storage | Remove `go` and finish the call while the owner is alive. |
-| `E301` | C ABI | Invalid convention, reserved symbol or unsupported C signature | Use `"C"`, free functions, integer parameters or borrowed `@repr(C)` structs and at most one integer result. |
+| `E301` | C ABI | Invalid convention, reserved symbol or unsupported C signature | Use `"C"`, free functions, integer parameters, borrowed `@repr(C)` structs or integer callbacks and at most one integer result. |
 | `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
 | `E303` | Runtime | A detached call needs an unavailable task runtime | Call the function synchronously. |
 
@@ -78,6 +78,7 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [string-write.gown](../tests/fail/string-write.gown) | Line 5, `E202` | Use `[]byte` for mutable contents. |
 | [sql-moved.gown](../tests/fail/sql-moved.gown) | Line 7, `E204` | Read the first result or issue another query before calling `Scan` again. |
 | [sql-out.gown](../tests/fail/sql-out.gown) | Line 6, `E201` | Finish reading the old value before scanning into it. |
+| [callback-escape.gown](../tests/fail/callback-escape.gown) | `4:2 E207` | Invoke the parameter within its caller’s lifetime. |
 | [abi-private.gown](../tests/fail/abi-private.gown) | `8:16 E301` | Mark an eligible struct with `@repr(C)` before sharing its layout. |
 | [abi-alias.gown](../tests/fail/abi-alias.gown) | `9:2 E201` | Use a separate output location in `host_copy`. |
 | [writer-escape.gown](../tests/fail/writer-escape.gown) | `9:5 E207` | Write the response before returning from the handler. |

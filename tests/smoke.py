@@ -31,6 +31,7 @@ PASS = {
     "examples/fields.gown": "40\n42\n",
     "examples/arrays.gown": "42\n",
     "tests/pass/branches.gown": "0\n2\n3\n",
+    "examples/callbacks.gown": "42\n81\n",
     "examples/hello.gown": "Hello, Gown!\n",
     "examples/counter.gown": "40\n42\n",
     "examples/borrowing.gown": "10\n20\n20\n",
@@ -38,7 +39,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"abi-private": (8,"E301"), "abi-alias": (9,"E201"), "writer-escape": (9,"E207"), "sql-moved": (7,"E204"), "sql-out": (6,"E201"),
+FAIL = {"callback-escape": (4,"E207"), "abi-private": (8,"E301"), "abi-alias": (9,"E201"), "writer-escape": (9,"E207"), "sql-moved": (7,"E204"), "sql-out": (6,"E201"),
         "http-header": (5,"E201"), "next-scan": (9,"E201"), "deferred-move": (8,"E206"),
         "json-record": (8,"E201"), "record-moved": (6,"E204"), "record-borrow": (6,"E201"),
         "string-write": (5,"E202"), "json-output": (8,"E102"), "map-borrow": (6,"E201"),
@@ -107,7 +108,7 @@ def main():
                 assert Path(path).read_text().splitlines()[line-1] in r.stderr, r
                 reports.append(r.stderr)
             assert len(set(reports)) == 1, reports
-            if name in ("abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
+            if name in ("callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
                 assert "note: " in reports[0] and "help: " in reports[0], reports[0]
         out = root/"output with spaces"
         invoke(cli, "build","examples/hello.gown","-o",out)

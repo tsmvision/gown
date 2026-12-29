@@ -38,6 +38,7 @@ impl Table {
     }
     fn resolve(&self, spec: &Type, at: Span) -> Result<Ty> {
         match spec {
+            Type::Callback(input, output) => Ok(Ty::Callback(*input, *output)),
             Type::Named(n) if n == "int" => Ok(Ty::Int),
             Type::Named(n) if n == "uint32" => Ok(Ty::Uint32),
             Type::Named(n) if n == "string" => {
@@ -880,6 +881,12 @@ impl Builder<'_> {
     fn place(&mut self, path: Path, at: Span, borrow: bool) -> Result<Place> {
         let slot = self.slot(&path.name, at)?;
         let local = &self.out.locals[slot];
+        if matches!(local.ty, Ty::Callback(..)) {
+            return Err(at
+                .error("E205", "a callback parameter cannot be stored or borrowed")
+                .note(local.at, "the callback is valid only during this call")
+                .help("invoke it or pass it to a matching callback parameter"));
+        }
         let index = match path.part {
             Part::Whole if borrow || local.mode == Mode::Value => None,
             Part::Deref if !borrow && local.mode != Mode::Value => None,
@@ -1319,6 +1326,13 @@ impl Builder<'_> {
         at: Span,
         detached: Option<Span>,
     ) -> Result<CallResult> {
+        if recv.is_none() {
+            if let Some(&slot) = self.vars.get(&name) {
+                if matches!(self.out.locals[slot].ty, Ty::Callback(..)) {
+                    return self.invoke(slot, args, at, detached);
+                }
+            }
+        }
         let mut chain = None;
         let recv = match recv {
             Some(Receiver::Name(n)) => Some(n),
@@ -1391,8 +1405,8 @@ impl Builder<'_> {
         }
         let rest = sig.args.into_iter().skip(operands.len());
         for (i, (arg, (mode, ty))) in args.into_iter().zip(rest).enumerate() {
-            if matches!(ty, Ty::Handler | Ty::Driver) {
-                operands.push(self.table.callback(arg, ty)?);
+            if matches!(ty, Ty::Handler | Ty::Driver | Ty::Callback(..)) {
+                operands.push(self.callback_argument(arg, ty)?);
                 continue;
             }
             if matches!(ty, Ty::RoutePattern | Ty::HeaderName) {

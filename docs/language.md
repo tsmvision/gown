@@ -58,7 +58,8 @@ Tag        = "`" "json" ":" Text "`" .
 Names      = Name { "," Name } .
 Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Name [ "." Name ] "]" ] Signature Block .
-Group      = Names Mode Type .
+Group      = Names ( Mode Type | Callback ) .
+Callback   = "func" "(" Integer ")" Integer .
 Mode       = [ "&" [ "mut" ] ] .
 Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map .
 Map        = "map" "[" "string" "]" Signed .
@@ -261,7 +262,7 @@ Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destinat
 
 ## Libraries and C calls
 
-Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters accept integer values, integer borrows and borrows of explicitly laid out structs. The result can be one integer or absent. Match `int` with `int64_t`, `uint32` with `uint32_t` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
+Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters accept integer values, integer borrows, borrows of explicitly laid out structs and integer callbacks. The result can be one integer or absent. Match `int` with `int64_t`, `uint32` with `uint32_t` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
 
 For an integer type `T`, a shared `&T` corresponds to `const T *` in C and an exclusive `&mut T` to `T *`, using the matching C integer type. Pass a local as `host_copy(n, &mut copy)` or forward a compatible reference directly. The two arguments must refer to disjoint storage. C must provide initialized, aligned, non-null storage, respect the borrow mode and keep no pointer after the call. Gown checks Gown code. The C implementation must honor these obligations.
 
@@ -279,6 +280,27 @@ export "C" func pair_sum(p &Pair) int {
 	return p.first + p.second
 }
 ```
+
+A callback parameter has the form `f func(int) int`. Both the input and the result may independently be `int`, `int64` or `uint32`. The corresponding C declaration for this example is `int64_t (*f)(int64_t)`. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.
+
+```gown
+package main
+
+func twice(n int, f func(int) int) int {
+	return f(f(n))
+}
+
+func increment(x int) int {
+	return x + 1
+}
+
+func main() {
+	println(twice(40, increment))
+	println(twice(3, func(x int) int { return x * x }))
+}
+```
+
+This prints `42` and `81`. The second call squares its input twice.
 
 ```library
 package bridge

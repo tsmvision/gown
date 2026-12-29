@@ -115,6 +115,17 @@ fn detached(
     args: &[Argument],
 ) -> crate::Diagnostic {
     for arg in args {
+        if let Argument::Forward(slot, use_at) = arg {
+            let local = &f.locals[*slot];
+            return at
+                .error(
+                    "E207",
+                    format!("detached call could outlive callback '{}'", local.name),
+                )
+                .note(local.at, "the callback is valid only during this call")
+                .note(*use_at, "this use would cross the task boundary")
+                .help("remove 'go' and finish the callback before returning");
+        }
         let Argument::Borrow(place, _, use_at) = arg else {continue};
         let origin = root(*place, loans);
         let local = &f.locals[origin.slot];

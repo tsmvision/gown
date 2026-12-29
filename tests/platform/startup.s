@@ -21,6 +21,13 @@ Reset_Handler:
     ldr r0, .Lram
     adds r1, r0, #20
     bl increment_word
+    ldr r0, .Lram
+    adds r0, #32
+    ldr r1, .Lcallback
+    bl update
+    ldr r2, .Lram
+    str r0, [r2, #48]
+    str r1, [r2, #52]
     bkpt #0
     b .
 .size Reset_Handler, .-Reset_Handler
@@ -28,3 +35,13 @@ Reset_Handler:
 .balign 4
 .Lram:
     .word 0x20000000
+.Lcallback:
+    .word double_value
+
+.type double_value,%function
+.thumb_func
+double_value:
+    adds r0, r0, r0
+    adcs r1, r1
+    bx lr
+.size double_value, .-double_value

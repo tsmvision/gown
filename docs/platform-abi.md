@@ -8,6 +8,7 @@
 | C to Gown to C | [Bridge](../tests/platform/bridge.c) and [Gown module](../tests/platform/bridge.gown) | Integer values and pointers, integer and void results, imports and exports at O0 and O2 |
 | Gown to freestanding Thumb image | [Core program](../tests/platform/core.gown) and [image test](../tests/platform/embedded.py) | ELF linking, dependency checks and Thumb execution in an instruction emulator |
 | C and Gown sharing a struct | [Layout probe](../tests/platform/layout.c) and [typed module](../tests/platform/layout.gown) | Borrowed `@repr(C)` structs, field offsets, alignment and adjacent records at O0 and O2 |
+| C to Gown to C callback | [Gown update](../tests/platform/callback.gown) and [callback suite](../tests/platform/callbacks.c) | Indirect calls, forwarding, callback counts and mixed integer widths |
 | C to handwritten LLVM IR to C callback | [Host experiment](../tests/platform/host.c) | Pointers, integers, struct updates and a callback on the host |
 | Handwritten LLVM IR to Cortex-M4 | [Thumb experiment](../tests/platform/thumb.ll) | ARM object and assembly generation, store and runtime helper inspection |
 
@@ -52,9 +53,15 @@ The [Gown module](../tests/platform/layout.gown) marks `Pair` with `@repr(C)`. I
 
 The [C harness](../tests/platform/layout.c) checks size 16, alignment 8 and offsets 0 and 8 with C11 static assertions. It supplies the middle element of a three-element array. Gown reads both fields and calls C to update the second field. The harness checks the result and both neighbors. Gown also allocates a local pair for a separate call with a 64-bit input.
 
-### Handwritten host calls
+### Synchronous callbacks
 
-[host.c](../tests/platform/host.c) passes `Pair{19, 2}` with two 64-bit fields and a C function pointer to `update` in [host.ll](../tests/platform/host.ll). The callback doubles the field sum to 42. The function stores that result in the second field and returns it.
+The [callback module](../tests/platform/callbacks.gown) passes an internal function, an exported function, a C import and a noncapturing literal to `host_apply`. The [C caller](../tests/platform/callbacks.c) checks the result and exact call count. It also forwards a C function through Gown and checks conversion functions with different argument and return widths. A callback receives exactly one integer and returns one integer. For example, `func(uint32) int` corresponds to `int64_t (*)(uint32_t)`.
+
+The caller supplies a non-null function pointer with a matching C calling convention. Calls execute on the current thread and finish before control returns to the caller. No side may retain the pointer or unwind across this boundary. Gown rejects captures and checks forwarded signatures. An invocation or forwarding attempt under `go` fails with `E207`. Foreign exceptions must be caught on the foreign side. Return an integer status to report failure.
+
+### Comparing generated and handwritten IR
+
+[host.c](../tests/platform/host.c) passes `Pair{19, 2}` with two 64-bit fields and a C function pointer to `update` in two separate executables. One uses [Gown source](../tests/platform/callback.gown) and the other uses [handwritten LLVM IR](../tests/platform/host.ll). The callback doubles the field sum to 42. The function stores that result in the second field and returns it.
 
 At both `-O0` and `-O2` the caller checks the return value 42, the unchanged first field 19, the updated second field 42 and one callback. The evidence covers a pointer to this particular host struct. Passing aggregates by value, variadic calls and alternative alignment rules require separate checks.
 
@@ -89,6 +96,8 @@ make embedded
 ```
 
 The [runner](../tests/platform/embedded.py) invokes Clang and Zig's LLD with the [startup assembly](../tests/platform/startup.s) and [linker script](../tests/platform/cortex-m4.ld). It rejects unresolved or unexpected global symbols, verifies the initial stack pointer and Thumb entry, and loads the linked ELF into a Thumb instruction emulator. It supplies a signed input in RAM, steps through the reset handler, `add_one` and `increment_word` and checks both results and the stack at the completion breakpoint. The second function reads a `uint32` through a shared pointer and writes through an exclusive pointer. The probe verifies the original input, both adjacent guard words and wraparound to zero. Test pairs are `41 → 42`, `-2 → -1` and `4294967295 → 4294967296`.
+
+The same image links `update` from the callback module and passes a Thumb function pointer to double the sum of `Pair{arg, 1}`. The emulator verifies that the first field stays unchanged and that the second field and return value both equal `2 * (arg + 1)`. The freestanding ABI marks definitions `nounwind` so an indirect call does not introduce a dependency on an ARM exception unwinder. The ELF check rejects unresolved symbols.
 
 Inspect `target/cortex-m4/firmware.elf` and `firmware.map` after the run. The synthetic memory map and instruction emulator cover this small program. Device peripherals, interrupts, timing and physical hardware remain unverified.
 

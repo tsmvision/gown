@@ -33,7 +33,7 @@ impl Table {
                 .error("E301", "C functions return one integer or nothing"));
         }
         for (param, &(mode, ty)) in f.args.iter().zip(args) {
-            if ty.is_integer() {
+            if ty.is_integer() || matches!(ty, Ty::Callback(..)) {
                 continue;
             }
             if let Ty::Record(id, _) = ty {
@@ -53,7 +53,7 @@ impl Table {
             }
             return Err(param.at.error(
                 "E301",
-                "expected an integer value, an integer borrow or a borrowed @repr(C) struct",
+                "expected an integer, integer borrow, callback or borrowed @repr(C) struct",
             ));
         }
         Ok(())

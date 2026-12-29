@@ -1,0 +1,14 @@
+package main
+
+func twice(n int, f func(int) int) int {
+	return f(f(n))
+}
+
+func increment(x int) int {
+	return x + 1
+}
+
+func main() {
+	println(twice(40, increment))
+	println(twice(3, func(x int) int { return x * x }))
+}

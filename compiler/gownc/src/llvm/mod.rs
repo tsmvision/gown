@@ -26,6 +26,7 @@ fn ty(t: Ty) -> String {
         | Ty::Header
         | Ty::Driver
         | Ty::Database
+        | Ty::Callback(..)
         | Ty::Handler
         | Ty::RoutePattern
         | Ty::HeaderName
@@ -375,13 +376,20 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             writeln!(header, "declare {}", signature(f)).unwrap();
             continue;
         }
-        writeln!(out, "\ndefine {} {{\nentry:", signature(f)).unwrap();
+        // The freestanding ABI forbids foreign exceptions crossing a Gown
+        // frame. Otherwise an indirect call can pull in an ARM unwinder.
+        let attrs = if options.target == Target::CortexM4 {
+            " nounwind"
+        } else {
+            ""
+        };
+        writeln!(out, "\ndefine {}{attrs} {{\nentry:", signature(f)).unwrap();
         let mut addr = Vec::new();
         for (i, l) in f.locals.iter().enumerate() {
             if l.ty == Ty::Reader && i >= f.params {
                 writeln!(out, "  %s{i} = alloca %reader, align 8").unwrap();
                 addr.push(format!("%s{i}"));
-            } else if l.mode == Mode::Value {
+            } else if l.mode == Mode::Value && !matches!(l.ty, Ty::Callback(..)) {
                 let t = ty(l.ty);
                 writeln!(out, "  %s{i} = alloca {t}, align 8").unwrap();
                 if i < f.params {
@@ -453,11 +461,19 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Bounds(v,n)=>format!("%ok{id} = icmp ult i64 {}, {n}\n  br i1 %ok{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:",value(v)),
                 Action::Compute(t,op,x,y,kind)=>compute(*t,*op,x,y,*kind),
                 Action::ZeroExtend(t,x)=>format!("%t{t} = zext i32 {} to i64", value(x)),
+                Action::Invoke(dst, slot, argument) => {
+                    let Ty::Callback(input, output) = f.locals[*slot].ty else {unreachable!()};
+                    format!("%t{dst} = call {} {}({} {})", ty(output.ty()), addr[*slot], ty(input.ty()), value(argument))
+                }
                 Action::Call(dst, name, args) => {
                     let params = args
                         .iter()
                         .map(|a| match a {
-                            Argument::Function(name) => format!("ptr @gown.{name}"),
+                            Argument::Function(name) => {
+                                let prefix = if c_names.contains(name.as_str()) { "" } else { "gown." };
+                                format!("ptr @{prefix}{name}")
+                            }
+                            Argument::Forward(slot, _) => format!("ptr {}", addr[*slot]),
                             Argument::Value(x,t) => format!("{} {}",ty(*t), value(x)),
                             Argument::Borrow(s, ..) => format!("ptr {}", ptr(*s)),
 Argument::Text(text) => {

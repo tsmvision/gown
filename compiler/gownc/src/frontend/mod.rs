@@ -21,6 +21,7 @@ pub(crate) struct Field {
 }
 #[derive(Clone)]
 pub(crate) enum Type {
+    Callback(Integer, Integer),
     Named(String),
     StringIntMap,
     Array(usize, Integer),
@@ -365,13 +366,15 @@ impl Parser {
             return Err(tok.at.error("E102", "array length exceeds 65536 elements"));
         }
         self.expect("]")?;
-        let kind = if self.eat("uint32") {
-            Integer::Uint32
+        Ok(Type::Array(len as usize, self.integer_type()?))
+    }
+    fn integer_type(&mut self) -> Result<Integer> {
+        if self.eat("uint32") {
+            Ok(Integer::Uint32)
         } else {
             self.signed_type()?;
-            Integer::Int
-        };
-        Ok(Type::Array(len as usize, kind))
+            Ok(Integer::Int)
+        }
     }
     fn type_name(&mut self) -> Result<Type> {
         if self.eat("map") {
@@ -481,7 +484,14 @@ impl Parser {
                     names.push((self.peek().at, self.name()?));
                 }
                 let mode = self.mode();
-                let ty = self.type_name()?;
+                let ty = if self.eat("func") {
+                    self.expect("(")?;
+                    let input = self.integer_type()?;
+                    self.expect(")")?;
+                    Type::Callback(input, self.integer_type()?)
+                } else {
+                    self.type_name()?
+                };
                 for (at, name) in names {
                     args.push(Param {
                         name,

@@ -1,0 +1,33 @@
+package callbacks
+
+extern "C" {
+	func host_apply(n int, callback func(int) int) int
+	func host_inc(n int) int
+}
+
+func square(n int) int {
+	return n * n
+}
+
+export "C" func doubled(n int) int {
+	return n + n
+}
+
+export "C" func via_host(n int) int {
+	a := host_apply(n, square)
+	b := host_apply(a, doubled)
+	c := host_apply(b, host_inc)
+	return host_apply(c, func(i int) int { return i + 1 })
+}
+
+export "C" func forwarded(n int, callback func(int) int) int {
+	return host_apply(n, callback)
+}
+
+export "C" func wide(n uint32, f func(uint32) int64) int64 {
+	return f(n)
+}
+
+export "C" func narrow(n int, f func(int) uint32) uint32 {
+	return f(n)
+}

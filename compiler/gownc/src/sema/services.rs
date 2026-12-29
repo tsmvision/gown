@@ -1,5 +1,5 @@
-//! Contracts for host packages with callbacks. Only code pointers can be
-//! retained. No environment or reference from the registration site escapes.
+//! Callback contracts. Host packages retain only static code pointers.
+//! User callback parameters may be invoked or forwarded during a call.
 use super::*;
 
 impl Table {
@@ -70,6 +70,12 @@ impl Table {
     }
 
     pub(super) fn parameter(&self, p: &frontend::Param) -> Result<(Mode, Ty)> {
+        if matches!(p.ty, Type::Callback(..)) && p.mode != Mode::Value {
+            return Err(p.at.error(
+                "E102",
+                "a callback parameter already holds a function pointer",
+            ));
+        }
         if let Type::Named(n) = &p.ty {
             if n == "io.Reader" && self.packages.contains("io") {
                 if p.mode != Mode::Unique {
@@ -97,7 +103,7 @@ impl Table {
         Ok((p.mode, self.resolve(&p.ty, p.at)?))
     }
 
-    pub(super) fn callback(&self, arg: Expr, kind: Ty) -> Result<Argument> {
+    fn callback(&self, arg: Expr, kind: Ty) -> Result<Argument> {
         let at = arg.at;
         let name = match arg.kind {
             Value::Function(n)
@@ -116,7 +122,22 @@ impl Table {
             .functions
             .get(&name)
             .ok_or_else(|| at.error("E101", format!("unknown callback '{name}'")))?;
+        let callback_signature;
         let (expected, message) = match kind {
+            Ty::Callback(input, output) => {
+                let spelling = |integer| match integer {
+                    crate::Integer::Int => "int",
+                    crate::Integer::Uint32 => "uint32",
+                };
+                callback_signature = format!("func({}) {}", spelling(input), spelling(output));
+                (
+                    Signature {
+                        args: vec![(Mode::Value, input.ty())],
+                        ret: vec![output.ty()],
+                    },
+                    callback_signature.as_str(),
+                )
+            }
             Ty::Driver => (
                 Signature {
                     args: vec![
@@ -148,6 +169,55 @@ impl Table {
 }
 
 impl Builder<'_> {
+    pub(super) fn callback_argument(&self, arg: Expr, ty: Ty) -> Result<Argument> {
+        if let Value::Read(Path {
+            name,
+            part: Part::Whole,
+        }) = &arg.kind
+        {
+            if let Some(&slot) = self.vars.get(name) {
+                let local = &self.out.locals[slot];
+                if matches!(ty, Ty::Callback(..)) && local.ty == ty {
+                    return Ok(Argument::Forward(slot, arg.at));
+                }
+                return Err(arg
+                    .at
+                    .error("E102", format!("'{name}' is not a matching callback"))
+                    .note(local.at, "the parameter or local is declared here"));
+            }
+        }
+        self.table.callback(arg, ty)
+    }
+
+    pub(super) fn invoke(
+        &mut self,
+        slot: Slot,
+        mut args: Vec<Expr>,
+        at: Span,
+        detached: Option<Span>,
+    ) -> Result<CallResult> {
+        let local = &self.out.locals[slot];
+        let Ty::Callback(input, output) = local.ty else { unreachable!() };
+        if args.len() != 1 {
+            return Err(at.error(
+                "E102",
+                format!("callback '{}' expects one argument", local.name),
+            ));
+        }
+        let argument = self.expected(args.pop().unwrap(), input.ty())?;
+        if let Some(start) = detached {
+            let name = self.out.locals[slot].name.clone();
+            self.emit(
+                start,
+                Action::Detached(name, vec![Argument::Forward(slot, at)]),
+            );
+            return Ok(CallResult::Void);
+        }
+        let t = self.temp();
+        self.emit(at, Action::Invoke(t, slot, argument));
+        Ok(CallResult::Value(Operand::Temp(t), output.ty()))
+    }
+
     pub(super) fn bind_header(
         &mut self,
         name: String,

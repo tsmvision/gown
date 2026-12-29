@@ -40,6 +40,8 @@ def main():
         run(clang, "--version")
         bridge = emit("bridge")
         layout = emit("layout")
+        callback = emit("callback")
+        callbacks = emit("callbacks")
         core = emit("core", "--target", "thumbv7em-none-eabi")
         if re.search(r"@(printf|puts|malloc|calloc|realloc|free)\b", core.read_text()):
             raise SystemExit("unexpected dependency in core module")
@@ -52,10 +54,15 @@ def main():
             run(clang, level, "-std=c11", "-Wno-override-module", HERE / "layout.c", layout, "-o", exe)
             run(exe)
             print(f"host {level}: Gown @repr(C) offsets, stride and pointer updates passed", flush=True)
-            exe = work / f"host{level}"
-            run(clang, level, "-Wno-override-module", HERE / "host.c", HERE / "host.ll", "-o", exe)
+            for name, module in (("Gown", callback), ("handwritten IR", HERE / "host.ll")):
+                exe = work / f"host-{name}{level}"
+                run(clang, level, "-Wno-override-module", HERE / "host.c", module, "-o", exe)
+                run(exe)
+                print(f"host {level}: C -> {name} -> C callback and struct update passed", flush=True)
+            exe = work / f"callbacks{level}"
+            run(clang, level, "-Wno-override-module", HERE / "callbacks.c", callbacks, "-o", exe)
             run(exe)
-            print(f"host {level}: C -> IR -> C callback and struct update passed", flush=True)
+            print(f"host {level}: Gown callback forwarding, linkage and widths passed", flush=True)
 
         flags = [clang, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb",
                  "-O2", "-Wno-override-module", HERE / "thumb.ll"]

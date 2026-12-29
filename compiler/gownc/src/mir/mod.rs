@@ -75,6 +75,8 @@ pub(crate) enum Action {
     Compute(Temp, Op, Operand, Operand, Ty),
     ZeroExtend(Temp, Operand),
     Call(Vec<(Temp, Ty)>, String, Vec<Argument>),
+    // A callback parameter is immutable and lives only for this call.
+    Invoke(Temp, Slot, Operand),
     // The detached boundary applies only to the outer call. Argument
     // expressions finish synchronously before a task could be scheduled.
     Detached(String, Vec<Argument>),
@@ -96,6 +98,7 @@ pub(crate) enum Argument {
     Text(String),
     StaticString(String),
     Function(String),
+    Forward(Slot, Span),
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Operand {

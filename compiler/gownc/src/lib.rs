@@ -74,6 +74,7 @@ pub(crate) enum Ty {
     Request,
     Header,
     Handler,
+    Callback(Integer, Integer),
     Context,
     Database,
     Driver,
@@ -91,6 +92,15 @@ pub(crate) enum Ty {
 pub(crate) enum Integer {
     Int,
     Uint32,
+}
+
+impl Integer {
+    fn ty(self) -> Ty {
+        match self {
+            Self::Int => Ty::Int,
+            Self::Uint32 => Ty::Uint32,
+        }
+    }
 }
 
 impl Ty {

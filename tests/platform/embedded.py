@@ -52,7 +52,7 @@ def load_flash(elf):
             if index == 0:
                 raise SystemExit(f"unresolved external symbol {ident}")
             names.add(ident)
-    if names != {"Reset_Handler", "add_one", "increment_word"}:
+    if names != {"Reset_Handler", "add_one", "increment_word", "update"}:
         raise SystemExit(f"unexpected public symbols: {names}")
     return bytes(flash), sp, reset
 
@@ -73,6 +73,7 @@ def emulate(image, arg):
     flash.write(0, len(code), code)
     memory.write(0, 8, struct.pack("<q", arg))
     memory.write(16, 12, struct.pack("<III", 17, 23, 31))
+    memory.write(32, 24, struct.pack("<qqq", arg, 1, 0))
     cpu.mem.memories = [MemoryController(flash, FLASH, FLASH + len(code)),
                         MemoryController(memory, RAM, RAM + 8192)]
     cpu.registers.set_sp(stack)
@@ -94,24 +95,29 @@ def emulate(image, arg):
     guard, word, end = struct.unpack("<III", memory.read(16, 12))
     if (guard, word, end) != (17, (arg + 1) & 0xffffffff, 31):
         raise SystemExit(f"wrong uint32 output or damaged guards: {guard}, {word}, {end}")
-    return value, word
+    first, second, result = struct.unpack("<qqq", memory.read(32, 24))
+    if (first, second, result) != (arg, 2 * (arg + 1), 2 * (arg + 1)):
+        raise SystemExit(f"wrong callback result or struct update: {first}, {second}, {result}")
+    return value, word, result
+
 
 def run():
     zig = TOOLS / "ziglang/zig"
     if not zig.is_file():
         raise SystemExit("Install the optional project-local tools from docs/platform-abi.md")
     WORK.mkdir(parents=True, exist_ok=True)
-    ir = output(CLI, "emit-llvm", HERE/"core.gown", "--lib", "--target", "thumbv7em-none-eabi")
-    (WORK/"core.ll").write_bytes(ir)
     flags = [CLANG, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb", "-c"]
-    output(*flags, "-O2", "-Wno-override-module", "core.ll", "-o", "core.o")
+    for stem in ("core", "callback"):
+        ir = output(CLI, "emit-llvm", HERE/f"{stem}.gown", "--lib", "--target", "thumbv7em-none-eabi")
+        (WORK/f"{stem}.ll").write_bytes(ir)
+        output(*flags, "-O2", "-Wno-override-module", f"{stem}.ll", "-o", f"{stem}.o")
     output(*flags, HERE/"startup.s", "-o", "startup.o")
     output(zig, "ld.lld", "--no-undefined", "-T", HERE/"cortex-m4.ld",
-           "-Map=firmware.map", "startup.o", "core.o", "-o", "firmware.elf")
+           "-Map=firmware.map", "startup.o", "core.o", "callback.o", "-o", "firmware.elf")
     image = load_flash((WORK/"firmware.elf").read_bytes())
     for arg in (41, -2, 4294967295):
-        wide, word = emulate(image, arg)
-        print(f"Cortex-M4 image, Thumb emulation: {arg} -> {wide}, uint32 pointer result {word}")
+        wide, word, result = emulate(image, arg)
+        print(f"Cortex-M4 image, Thumb emulation: {arg} -> {wide}, uint32 {word}, callback {result}")
     print("Linked without system libraries. ELF and map: target/cortex-m4/")
 
 

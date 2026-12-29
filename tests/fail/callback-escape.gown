@@ -1,0 +1,7 @@
+package main
+
+func later(f func(int) int) {
+	go f(41)
+}
+
+func main() {}
