@@ -187,3 +187,50 @@ func leave() { var ch Channel }"#;
         assert!(!ir.contains("@calloc") && !ir.contains("@free") && !ir.contains("@printf"));
     }
 }
+
+#[test]
+fn a_deferred_cleanup_protects_the_whole_record_but_keeps_fields_usable() {
+    let src = include_str!("../../../tests/fail/close-reserved.gown");
+    let d = reject(src, "E206");
+    assert_eq!((d.span.line, d.related[0].0.line), (12, 11));
+    assert!(d.message.contains("replace"));
+    for change in [
+        "job = Job{}",
+        "job.Finish()",
+        "defer job.Finish()",
+        "copy := job",
+        "if true { copy := job }",
+        "ref := &mut job; replace(ref)",
+        "defer job.Finish(0)",
+    ] {
+        reject(&src.replace("replace(&mut job)", change), "E206");
+    }
+    let previous = src
+        .replace("defer job.Finish()", "ref := &mut job; defer job.Finish()")
+        .replace("replace(&mut job)", "replace(ref)");
+    let d = reject(&previous, "E206");
+    assert_eq!(d.related.len(), 2);
+    assert!(d.message.contains("exclusive borrow"));
+    let before = src
+        .replace("defer job.Finish()", "job.Finish(); defer job.Finish()")
+        .replace("replace(&mut job)", "");
+    reject(&before, "E204");
+    for body in [
+        "p := &mut job.ID; defer job.Finish(); *p++",
+        "p := &job; defer job.Finish(); println(p.ID)",
+        "p := &mut job; replace(p); defer job.Finish()",
+        "defer job.Finish(); job.ID = 7; job.ID++; println(job.ID)",
+    ] {
+        check(&src.replace("defer job.Finish()\n\treplace(&mut job)", body)).unwrap();
+    }
+    let valid = include_str!("../../../examples/deferred-cleanup.gown");
+    check(valid).unwrap();
+    reject(
+        &valid.replace("defer first.Finish()", "s := &first; defer s.Finish()"),
+        "E206",
+    );
+    reject(
+        &valid.replace("defer first.Finish()", "if early { defer first.Finish() }"),
+        "E206",
+    );
+}

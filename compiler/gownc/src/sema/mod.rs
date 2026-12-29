@@ -736,7 +736,9 @@ impl Builder<'_> {
                     return Ok(false);
                 }
                 let dest = self.writable(path, at)?;
-                self.available(dest.slot, at)?;
+                if dest.index.is_none() {
+                    self.available(dest.slot, at)?;
+                }
                 let val = self.expected(e, self.out.ty(dest))?;
                 if self.out.ty(dest).needs_release() {
                     if self.out.locals[dest.slot].mode != Mode::Value

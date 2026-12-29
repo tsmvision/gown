@@ -179,13 +179,30 @@ pub(crate) fn check(f: &Function) -> Result<()> {
     }
     moves::check(f, &access)?;
     let live = liveness(f, &access, &loans);
+    // Registrations occur only in the outer block and dominate all later
+    // accesses. A mutable reference to an entire record permits replacement.
+    let mut reserved = BTreeMap::new();
     for (i, inst) in f.code.iter().enumerate() {
         if let Action::Detached(name, args) = &inst.op {
             return Err(detached(f, &loans, inst.at, name, args));
         }
-        // A reservation requires a live owner, checked above by moves::check.
-        // It does not read or exclusively borrow the underlying stream yet.
-        if matches!(inst.op, Action::ReserveClose(_)) {
+        if let Action::ReserveClose(slot) = inst.op {
+            // A file borrow cannot replace the file. A record borrow can.
+            if f.locals[slot].ty.record_id().is_some() {
+                for (&r, &last) in &live[i] {
+                    let loan = loans[r].unwrap();
+                    let owner = root(loan.owner, &loans);
+                    if loan.unique && owner.slot == slot && owner.index.is_none() {
+                        let name = &f.locals[slot].name;
+                        return Err(inst.at.error("E206", format!(
+                            "cannot reserve '{name}' while an exclusive borrow can replace it"
+                        )).note(loan.start, "exclusive borrow starts here")
+                          .note(f.code[last].at, "borrow is still needed here")
+                          .help("finish the exclusive borrow first or borrow just the field you need"));
+                    }
+                }
+                reserved.insert(slot, inst.at);
+            }
             continue;
         }
         let mut pending = Vec::new();
@@ -203,6 +220,19 @@ pub(crate) fn check(f: &Function) -> Result<()> {
             let at = arguments.next().unwrap_or(inst.at);
 
             let name = &f.locals[owner.slot].name;
+            if write && owner.index.is_none() {
+                if let Some(&registration) = reserved.get(&owner.slot) {
+                    return Err(at
+                        .error(
+                            "E206",
+                            format!(
+                                "exclusive access could replace '{name}' before deferred cleanup"
+                            ),
+                        )
+                        .note(registration, "cleanup registered here")
+                        .help("borrow a field or use a shared receiver for the whole record"));
+                }
+            }
             for (&r, &last) in &live[i] {
                 let loan = loans[r].unwrap();
                 if (write || loan.unique)

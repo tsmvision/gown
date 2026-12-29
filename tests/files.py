@@ -73,6 +73,11 @@ drop 2
 close fail-close 0
 close one 0
 flush failed
+before
+drop 1
+close one 0
+after
+drop 0
 done
 """
 

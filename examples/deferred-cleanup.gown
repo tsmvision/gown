@@ -1,0 +1,33 @@
+package main
+
+import "errors"
+
+@drop(Finish)
+type Job struct {
+	Label string
+	Code int
+}
+
+func (j &Job) Finish() error {
+	println(j.Label)
+	println(j.Code)
+	if j.Code != 0 { return errors.New("work failed") }
+	return nil
+}
+
+func run(early bool) {
+	first := Job{Label: "first"}
+	second := Job{Label: "second"}
+	defer second.Finish()
+	defer first.Finish()
+	first.Code = 1
+	count := &mut first.Code
+	*count++
+	if early { return }
+	second.Label = "updated"
+}
+
+func main() {
+	run(true)
+	run(false)
+}

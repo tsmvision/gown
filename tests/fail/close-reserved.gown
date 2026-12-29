@@ -1,0 +1,13 @@
+package main
+
+@drop(Finish)
+type Job struct { ID int }
+
+func (j &Job) Finish() error { return nil }
+func replace(j &mut Job) { *j = Job{} }
+
+func main() {
+	var job Job
+	defer job.Finish()
+	replace(&mut job)
+}

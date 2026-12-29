@@ -116,7 +116,7 @@ impl Builder<'_> {
             let name = &self.out.locals[s].name;
             return Err(at.error("E206", format!("'{name}' is reserved for a deferred close"))
                 .note(*first, "cleanup registered here")
-                .help("keep this file in place until return or transfer it without scheduling a close"));
+                .help("keep this owner in place until return or transfer it without scheduling cleanup"));
         }
         Ok(())
     }
@@ -125,17 +125,19 @@ impl Builder<'_> {
         let unsupported = || {
             at.error(
                 "E206",
-                "defer requires an owned os.File and a direct Close() call",
+                "defer requires an owned file Close() or a designated cleanup method returning error",
             )
         };
         let Value::Call(Some(Receiver::Name(owner)), name, args) = expr.kind else {return Err(unsupported())};
         let slot = self.slot(&owner, at)?;
         let local = &self.out.locals[slot];
-        if local.ty.record_id().is_some() {
-            self.table.callable_method(local.ty, &name, at)?;
-        }
-        if name != "Close" || !args.is_empty() || local.ty != Ty::File || local.mode != Mode::Value
-        {
+        let designated = if local.ty.record_id().is_some() {
+            let symbol = self.table.callable_method(local.ty, &name, at)?;
+            self.table.cleanup_methods.contains_key(&symbol)
+        } else {
+            local.ty == Ty::File && name == "Close"
+        };
+        if !designated || !args.is_empty() || local.mode != Mode::Value {
             return Err(unsupported());
         }
         self.available(slot, at)?;

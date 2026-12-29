@@ -22,6 +22,28 @@ func (b &Batch) Finish() error {
 	return errors.New("flush failed")
 }
 
+@drop(Finish)
+type Marker struct {
+	Expected int
+	Name string
+}
+
+func (m &Marker) Finish() error {
+	println(m.Name)
+	probe_drop(m.Expected)
+	return errors.New("marker failed")
+}
+
+func ordered() {
+	a := Marker{Name: "before", Expected: 1}
+	b := Marker{Name: "after"}
+	f, err := os.Open("one")
+	if err != nil { return }
+	defer b.Finish()
+	defer f.Close()
+	defer a.Finish()
+}
+
 func main() {
 	one, first := os.Open("one")
 	if first != nil { return }
@@ -29,5 +51,6 @@ func main() {
 	if second != nil { return }
 	batch := Batch{First: one, Second: two, Label: "live"}
 	println(batch.Finish())
+	ordered()
 	println("done")
 }

@@ -55,6 +55,7 @@ func finish(f File, early bool) {
 Instrument acquisition and release with counters. On successful acquisition the early path releases the handle in `Take` exactly once. The other path releases it once at scope exit. A failed acquisition creates no active handle and triggers zero releases. This applies to ordinary and error returns.
 
 - Accept `defer f.Close(); read(f)` if the read ends before cleanup. Reject `defer f.Close(); Take(f)`, replacement of `f` and duplicate registration.
+- A record can reserve its designated fallible method. A shared loan or a loan of one field may survive registration. An exclusive loan of the whole record could transfer a replacement into the slot and must end before registration.
 - Evaluate ordinary deferred arguments at registration. Run deferred calls in reverse order after preparing the return value. End dependent borrows before releasing their owners.
 - Only initialized, active, still-owned resources are eligible for automatic cleanup. A successful move transfers that obligation. An explicit close consumes it. A cleanup path must never release a resource twice.
 

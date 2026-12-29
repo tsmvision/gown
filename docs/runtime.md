@@ -63,10 +63,10 @@ The [object scanner](../library/encoding/json/object.gown) accepts flat signed i
 The [FirstLine example](../examples/first-line.gown) uses [host file handles](../compiler/gownc/src/llvm/file.ll).
 
 1. A failed `os.Open` returns an error and an inactive handle. No close is attempted.
-2. After acquisition, register `defer f.Close()` on the owned local. This reservation applies only to an owned `os.File`.
+2. After acquisition, register `defer f.Close()` on the owned local. An [owned record](../examples/deferred-cleanup.gown) may also reserve its designated fallible method.
 3. `bufio.NewScanner(&mut f)` borrows the file. After `Scan`, `Text` returns an owned string that can survive the function. The view from `Bytes` must reach its last use before the next scan.
 4. On success and error returns, prepare results and end borrows. Destroy dependent objects first, run deferred calls in reverse order and release remaining active owners. Skip handles that were explicitly closed.
-5. Check a fallible close directly if its result affects success. Only a direct `defer f.Close()` in the outer function block is supported.
+5. Check a fallible close directly if its result affects success. Use the outer function block for both file and record reservations. A deferred call discards the result and uses the final state of the reserved owner.
 
 For [user-defined owners](../examples/cleanup.gown), `@drop(Method)` schedules a shared method on each initialized value. The method can return a single `error` or have no result. The name `Close` alone has no special effect. Let the method handle an inactive or partially initialized resource by inspecting the fields. After it returns, the compiler closes remaining file fields and releases strings. The method cannot consume the receiver or move out its owned fields. To observe an error, [call the fallible method directly](../examples/fallible-cleanup.gown) on an owned local. The call returns the method's status after releasing all fields. As in automatic cleanup, later file-field close errors are discarded. A failed call consumes the same resources as a successful one. A trap can interrupt cleanup and has no recovery path.
 

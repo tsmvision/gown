@@ -82,9 +82,11 @@ Phase 3 [static value checks](../compiler/gownc/tests/diagnostics.rs) reject inv
 
 Phase 3 [fallible cleanup paths](../tests/pass/close-paths.gown) cover replacement, discard, transfer, reinitialization and early returns. Explicit cleanup consumes an owner even when the method fails. [File records](../tests/close-records.gown) preserve the method error and release both files after a second failure in field cleanup.
 
+[Deferred record cleanup](../examples/deferred-cleanup.gown) runs in reverse registration order alongside file closes. The [handle test](../tests/close-records.gown) observes the active file count from each deferred method. The [reservation tests](../compiler/gownc/tests/cleanup.rs) allow field access and reject whole-owner replacement, movement and repeated cleanup.
+
 ## Next implementation unit
 
-Support deferred calls to a designated fallible cleanup on an owned record. Check reverse registration order alongside files, prevent replacement, repeated cleanup and movement while reserved, and preserve ordinary field reads and updates.
+Extend phase 4 C interoperability to borrowed fixed integer arrays. Check nonzero lengths, widths, alignments, exclusive writes and aliases across calls in both directions. Verify host execution at O0 and O2 and Cortex-M4 compilation.
 
 ## API case priorities
 

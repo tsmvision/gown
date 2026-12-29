@@ -77,7 +77,7 @@ Buffer     = "[" "]" ( Signed | "byte" ) .
 Array      = "[" Expr "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
-           | If | For | "break" | "continue" | "defer" Name "." "Close" "(" ")"
+           | If | For | "break" | "continue" | "defer" Name "." Name "(" ")"
            | "go" Call [ "." Name Arguments ] .
 If         = "if" [ Name ":=" Expr ";" ] Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
@@ -364,6 +364,10 @@ func main() {
 - A method with no result runs automatically. Calling it directly fails with `E206`. An ordinary method named `Close` keeps its declared behavior unless `@drop` designates it.
 - When the designated method returns `error`, use `err := output.Close()` on the owner to inspect its status. This consumes `output` even if the result is an error. The method can read every field, then the compiler closes file fields and releases strings. Neither a borrowed receiver nor an owner with a live field loan can be consumed.
 - Automatic cleanup discards the status. Use a direct call when it matters. A trap ends execution without unwinding.
+
+Use `defer job.Finish()` in the outer function block when `@drop(Finish)` selects a method returning `error`. The [deferred cleanup example](../examples/deferred-cleanup.gown) registers two jobs and changes their fields before return. Registration reserves the owner. The method sees its final fields, and its error is discarded. File closes and struct cleanups run in reverse registration order.
+
+You can read the record and update or borrow individual fields. Moving, replacing, explicitly closing or reserving the same owner again fails with `E206`. An exclusive borrow of the entire record could replace it. End that borrow before registration and use individual field borrows afterward.
 
 The [fallible cleanup example](../examples/fallible-cleanup.gown) reports `close failed` for its second output. Cleanup for the last output runs at scope exit. Reading a field after calling `Close` fails with [`E204`](../tests/fail/close-moved.gown). Reinitialize the owner before using it again.
 

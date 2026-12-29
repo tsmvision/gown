@@ -50,7 +50,7 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E203` | Permissions | Plain value or shared reference passed to a mutable parameter | Pass `&mut x` or an existing exclusive reference. |
 | `E204` | Moves | A previous assignment or call consumed a string, struct, buffer, map or file | Borrow for reading, or initialize the owner on all incoming paths. |
 | `E205` | Lifetimes | Returning a local view, retaining a callback or moving out of a borrow or record field | Return an owner or a view tied to one input. Keep callbacks in scope and move records as a unit. |
-| `E206` | Cleanup | Invalid file reservation, use of a reserved file, invalid `@drop` signature or invalid cleanup call | Reserve a file once at function scope. Give automatic cleanup a shared receiver, no arguments and at most one `error` result. |
+| `E206` | Cleanup | Invalid reservation, conflicting use of a reserved owner, invalid `@drop` signature or invalid cleanup call | Reserve cleanup once at function scope. Give automatic cleanup a shared receiver, no arguments and at most one `error` result. |
 | `E207` | Lifetime | A detached call could outlive borrowed storage | Remove `go` and finish the call while the owner is alive. |
 | `E301` | C ABI | Invalid convention, reserved symbol or unsupported C signature | Use `"C"`, free functions, integer parameters, borrowed `@repr(C)` structs or integer callbacks and at most one integer result. |
 | `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
@@ -111,6 +111,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [writer-escape.gown](../tests/fail/writer-escape.gown) | `9:5 E207` | Write the response before returning from the handler. |
 | [http-header.gown](../tests/fail/http-header.gown) | Line 5, `E201` | Finish setting the header before writing the response. |
 | [next-scan.gown](../tests/fail/next-scan.gown) | Line 9, `E201` | Use the bytes before the next scan or keep an owned string with `Text()`. |
+| [close-reserved.gown](../tests/fail/close-reserved.gown) | Line 12, `E206` | Borrow a field instead of granting the callee permission to replace the entire reserved record. |
 | [close-loan.gown](../tests/fail/close-loan.gown) | Line 11, `E201` | End the field borrow before consuming the owner with `Finish`. |
 | [close-moved.gown](../tests/fail/close-moved.gown) | Line 11, `E204` | Read the field before closing or reinitialize the entire owner. |
 | [drop-direct.gown](../tests/fail/drop-direct.gown) | Line 10, `E206` | Remove the explicit call. The related location shows which declaration schedules cleanup. |
