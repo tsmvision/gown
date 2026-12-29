@@ -40,7 +40,7 @@ The [bridge](../tests/platform/bridge.gown) imports C functions and exports func
 | `&uint32` | `const uint32_t *p` | Read only, aligned to 4 bytes |
 | `&mut uint32` | `uint32_t *p` | Exclusive, aligned to 4 bytes |
 
-Each pointer covers one initialized integer for the duration of the call. It must be non-null. The caller owns the storage. Multiple readers may share an address. No other access may overlap an exclusive borrow, including through globals or reentrant code. Foreign code must never keep, free or resize borrowed storage. The compiler cannot validate foreign definitions or callers.
+Each scalar pointer covers one initialized integer for the duration of the call. It must be non-null. The caller owns the storage. Multiple readers may share an address. No other access may overlap an exclusive borrow, including through globals or reentrant code. Foreign code must never keep, free or resize borrowed storage. The compiler cannot validate foreign definitions or callers.
 
 The bridge passes a wide negative integer in both directions. It also checks unsigned wraparound at an address aligned to four but not eight bytes and verifies adjacent guard words. [Overlapping arguments](../tests/fail/abi-alias.gown) fail with `E201` before linking.
 
@@ -50,6 +50,18 @@ make build
 clang -O2 -Wno-override-module tests/platform/bridge.c target/tmp/bridge.ll -o target/tmp/bridge
 target/tmp/bridge
 ```
+
+### Fixed array pointers
+
+Borrow a nonempty fixed integer array through a pointer to the entire array. The declared length is part of the type. Only the pointer crosses the ABI. Match the width, length, lifetime and access mode in both declarations.
+
+| Gown parameter | C declaration | Minimum alignment |
+|---|---|---|
+| `src &[3]uint32` | `const uint32_t (*src)[3]` | 4 bytes |
+| `dst &mut [3]uint32` | `uint32_t (*dst)[3]` | 4 bytes |
+| `values &mut [2]int64` | `int64_t (*values)[2]` | 8 bytes |
+
+The [C test](../tests/platform/arrays.c) calls [Gown exports](../tests/platform/arrays.gown) with source and destination rows at addresses four bytes past an eight-byte boundary. A whole-array copy and an increment must leave the source and neighboring rows intact. A signed update uses a checked index. The [Gown caller](../tests/platform/import-arrays.gown) separately passes two local arrays to a C function. Neither side can retain these pointers. C must supply all elements and honor exclusive access. The compiler rejects [an overlapping loan](../tests/fail/abi-array-alias.gown) before linking.
 
 ### Shared struct layout
 

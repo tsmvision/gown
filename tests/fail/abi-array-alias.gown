@@ -1,0 +1,12 @@
+package main
+
+extern "C" {
+	func write(values &mut [3]uint32)
+}
+
+func main() {
+	var values [3]uint32
+	view := &values[1]
+	write(&mut values)
+	println(*view)
+}

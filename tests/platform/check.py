@@ -38,6 +38,8 @@ def main():
             return path
 
         run(clang, "--version")
+        arrays = emit("arrays", "--profile", "core")
+        imported_arrays = emit("import-arrays")
         bridge = emit("bridge")
         layout = emit("layout")
         imported = emit("imported", "--package", f"test/pairs={HERE / 'pairs.gown'}")
@@ -75,6 +77,11 @@ define ptr @next_{name}(ptr %base) {{
             run(clang, level, "-Wno-override-module", HERE / "device.c", device, "-o", exe)
             run(exe)
             print(f"host {level}: six device transfers and wrapping event counters passed", flush=True)
+            exe = work / f"arrays{level}"
+            run(clang, level, "-std=c11", "-Wno-override-module", HERE / "arrays.c",
+                arrays, imported_arrays, "-o", exe)
+            run(exe)
+            print(f"host {level}: C and Gown array pointers, alignment and neighbors passed", flush=True)
             exe = work / f"bridge{level}"
             run(clang, level, "-Wno-override-module", HERE / "bridge.c", bridge, "-o", exe)
             run(exe)
@@ -111,6 +118,13 @@ define ptr @next_{name}(ptr %base) {{
             raise SystemExit("missing Thumb store instruction in write_register")
         helper = "__aeabi_uldivmod" if "__aeabi_uldivmod" in asm else "not observed"
         print(f"Cortex-M4: ARM object and store passed, division helper: {helper}")
+        thumb_arrays = emit("arrays", "--target", "thumbv7em-none-eabi")
+        for level in ("-O0", "-O2"):
+            obj = work / f"arrays{level}.o"
+            run(*flags[:4], level, "-Wno-override-module", thumb_arrays, "-c", "-o", obj)
+            if obj.read_bytes()[:20] != header:
+                raise SystemExit(f"invalid ARM array object at {level}")
+        print("Cortex-M4: fixed array exports compiled at O0 and O2")
         thumb_conversions = emit("conversions", "--target", "thumbv7em-none-eabi")
         run(*flags[:-1], thumb_conversions, "-c", "-o", "conversions.o")
         run(*flags[:-1], core, "-c", "-o", "core.o")

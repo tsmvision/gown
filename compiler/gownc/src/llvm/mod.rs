@@ -252,8 +252,11 @@ fn drop_fields(kind: Ty, value: &str, id: usize) -> String {
 }
 
 fn alignment(t: Ty) -> usize {
-    // A foreign array of uint32-only records may start four bytes off an eight-byte boundary.
-    if matches!(t, Ty::Uint32 | Ty::Record(_, Integer::Uint32)) {
+    // C only guarantees four-byte alignment for uint32 arrays and records.
+    if matches!(
+        t,
+        Ty::Uint32 | Ty::Array(_, Integer::Uint32) | Ty::Record(_, Integer::Uint32)
+    ) {
         4
     } else {
         8

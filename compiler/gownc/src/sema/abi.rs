@@ -40,6 +40,21 @@ impl Table {
             if ty.is_integer() || matches!(ty, Ty::Callback(..)) {
                 continue;
             }
+            if let Ty::Array(n, _) = ty {
+                if mode == Mode::Value {
+                    return Err(param
+                        .at
+                        .error("E301", "C arrays must be passed by reference")
+                        .help("use &[N]T or &mut [N]T with a matching C pointer to an array"));
+                }
+                if n == 0 {
+                    return Err(param
+                        .at
+                        .error("E301", "a borrowed C array must have at least one element")
+                        .help("use a positive array length in the foreign declaration"));
+                }
+                continue;
+            }
             if let Ty::Record(id, _) = ty {
                 if mode == Mode::Value {
                     return Err(param
@@ -57,7 +72,7 @@ impl Table {
             }
             return Err(param.at.error(
                 "E301",
-                "expected an integer, integer borrow, callback or borrowed @repr(C) struct",
+                "expected an integer, integer borrow, borrowed fixed array, callback or borrowed @repr(C) struct",
             ));
         }
         Ok(())

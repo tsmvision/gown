@@ -1,0 +1,12 @@
+package arrays
+
+extern "C" {
+	func host_arrays(src &[2]int64, dst &mut [3]uint32)
+}
+
+export "C" func send_arrays(input int) uint32 {
+	src := [2]int64{input, -7}
+	dst := [3]uint32{5, 6, 7}
+	host_arrays(src, &mut dst)
+	return dst[0] + dst[1] + dst[2]
+}

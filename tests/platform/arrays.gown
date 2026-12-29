@@ -1,0 +1,14 @@
+package arrays
+
+const Width = 3
+
+export "C" func copy_words(src &[Width]uint32, dst &mut [Width]uint32) uint32 {
+	*dst = *src
+	dst[1]++
+	return dst[1]
+}
+
+export "C" func update_signed(values &mut [2]int64, index int, delta int) int {
+	values[index] = values[index] + delta
+	return values[index]
+}

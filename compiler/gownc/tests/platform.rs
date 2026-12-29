@@ -32,11 +32,14 @@ fn reject(s: &str, opts: Options, code: &str) {
     );
 }
 #[test]
-fn c_boundaries_are_scalar_and_explicit() {
+fn c_boundaries_require_supported_explicit_signatures() {
     for decl in [
         r#"extern "C" { func test(p &mut bool) }"#,
         r#"extern "C" { func test(p &[]int) }"#,
-        r#"extern "C" { func test(p &[2]uint32) }"#,
+        r#"extern "C" { func test(p [2]uint32) }"#,
+        r#"extern "C" { func test(p &[0]uint32) }"#,
+        r#"export "C" func test(p &mut [0]int) {}"#,
+        r#"export "C" func test() [2]int { return [2]int{} }"#,
         r#"export "C" func test(p &string) {}"#,
         r#"export "C" func test(p int) (int, int) { return p, p }"#,
         r#"export "C" func test() bool { return true }"#,
@@ -305,4 +308,61 @@ fn synthetic_event_state_needs_disjoint_exclusive_outputs() {
     ] {
         reject(&program.replace(from, to), options, code);
     }
+}
+
+#[test]
+fn foreign_fixed_arrays_preserve_length_mutability_and_alignment() {
+    let src = include_str!("../../../tests/platform/arrays.gown");
+    for target in [Target::Host, Target::CortexM4] {
+        let opts = Options {
+            target,
+            profile: Profile::Core,
+            ..library()
+        };
+        let ir = emit_llvm_with(src, opts).unwrap();
+        assert!(ir.contains("define i32 @copy_words(ptr %a0, ptr %a1)"));
+        assert!(ir.contains("load [3 x i32], ptr %a0, align 4"));
+        assert!(ir.contains("store [3 x i32]") && ir.contains(", ptr %a1, align 4"));
+        assert!(ir.contains("icmp ult i64") && ir.contains("@llvm.trap()"));
+        assert!(!ir.contains("@calloc") && !ir.contains("@free"));
+        reject(&src.replace("*dst = *src", "*src = *dst"), opts, "E202");
+        reject(&src.replace("dst[1]++", "dst[Width]++"), opts, "E104");
+    }
+    let call = include_str!("../../../tests/platform/import-arrays.gown");
+    check_with(call, library()).unwrap();
+    for (from, to, code) in [
+        ("dst &mut [3]uint32", "dst &mut [2]uint32", "E102"),
+        ("dst &mut [3]uint32", "dst &mut [3]int", "E102"),
+        (
+            "host_arrays(src, &mut dst)",
+            "host_arrays(src, dst)",
+            "E203",
+        ),
+        (
+            "host_arrays(src, &mut dst)",
+            "host_arrays(src, &dst)",
+            "E102",
+        ),
+    ] {
+        reject(&call.replace(from, to), library(), code);
+    }
+    let alias = include_str!("../../../tests/fail/abi-array-alias.gown");
+    let d = check_with(alias, Options::default()).unwrap_err();
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (10, 9, 11)
+    );
+    reject(alias, Options::default(), "E201");
+    check_with(
+        &alias.replace(
+            "write(&mut values)\n\tprintln(*view)",
+            "println(*view)\n\twrite(&mut values)",
+        ),
+        Options::default(),
+    )
+    .unwrap();
+    let combined = r#"package lib
+extern "C" { func edit(a &[2]int, b &mut [2]int) }
+func call() { var x [2]int; edit(x, &mut x) }"#;
+    reject(combined, library(), "E201");
 }

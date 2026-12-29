@@ -52,7 +52,7 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E205` | Lifetimes | Returning a local view, retaining a callback or moving out of a borrow or record field | Return an owner or a view tied to one input. Keep callbacks in scope and move records as a unit. |
 | `E206` | Cleanup | Invalid reservation, conflicting use of a reserved owner, invalid `@drop` signature or invalid cleanup call | Reserve cleanup once at function scope. Give automatic cleanup a shared receiver, no arguments and at most one `error` result. |
 | `E207` | Lifetime | A detached call could outlive borrowed storage | Remove `go` and finish the call while the owner is alive. |
-| `E301` | C ABI | Invalid convention, reserved symbol or unsupported C signature | Use `"C"`, free functions, integer parameters, borrowed `@repr(C)` structs or integer callbacks and at most one integer result. |
+| `E301` | C ABI | Invalid convention, reserved symbol or unsupported C signature | Use `"C"`, free functions, integer parameters, borrowed nonempty fixed arrays, borrowed `@repr(C)` structs or integer callbacks and at most one integer result. |
 | `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
 | `E303` | Runtime | A detached call needs an unavailable task runtime | Call the function synchronously. |
 
@@ -104,6 +104,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [callback-width.gown](../tests/fail/callback-width.gown) | `10:14 E102` | Match the second parameter to `uint32`. |
 | [callback-forward.gown](../tests/fail/callback-forward.gown) | `6:16 E102` | Use the same parameter order in the forwarded callback and the receiving signature. |
 | [callback-escape.gown](../tests/fail/callback-escape.gown) | `4:2 E207` | Invoke the parameter within its caller’s lifetime. |
+| [abi-array-alias.gown](../tests/fail/abi-array-alias.gown) | Line 10, `E201` | Finish reading the borrowed element before allowing C to overwrite the array. |
 | [abi-width.gown](../tests/fail/abi-width.gown) | `11:12 E102` | Assign a `uint32` value to the unsigned field. |
 | [abi-field-loan.gown](../tests/fail/abi-field-loan.gown) | `13:2 E201` | Finish reading the borrowed field before passing the whole struct for an exclusive update. |
 | [abi-private.gown](../tests/fail/abi-private.gown) | `8:16 E301` | Mark an eligible struct with `@repr(C)` before sharing its layout. |
