@@ -1,0 +1,26 @@
+package bench
+
+// Row-major 8x8 products. Weight the output to observe row and column order.
+export "C" func gown_kernel(x, n int) int {
+	var left [64]int
+	var right [64]int
+	var sum int
+	for batch := 0; batch < n; batch++ {
+		for i := 0; i < 64; i++ {
+			x = x * 3 + i
+			left[i] = x
+			x = x * 5 - i
+			right[i] = x
+		}
+		for row := 0; row < 8; row++ {
+			for col := 0; col < 8; col++ {
+				var cell int
+				for k := 0; k < 8; k++ {
+					cell = cell + left[row * 8 + k] * right[k * 8 + col]
+				}
+				sum = sum + cell * (row * 8 + col + 1)
+			}
+		}
+	}
+	return sum
+}

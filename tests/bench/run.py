@@ -1,4 +1,4 @@
-"""Check two allocation-free kernels before measuring them with a common native timer."""
+"""Check allocation-free kernels before measuring them with a common native timer."""
 import json
 import os
 from pathlib import Path
@@ -46,11 +46,31 @@ def sort_checksum(x, n):
     return signed(total)
 
 
+def matrix_checksum(x, n):
+    # Use explicit row/column sequences and exact Python arithmetic. Reducing
+    # the final sum modulo 2**64 gives the same result as wrapping each step.
+    total = 0
+    for _ in range(n):
+        left, right = [], []
+        for i in range(64):
+            x = signed(3*x + i)
+            left.append(x)
+            x = signed(5*x - i)
+            right.append(x)
+        rows = [left[i:i+8] for i in range(0, 64, 8)]
+        columns = list(zip(*(right[i:i+8] for i in range(0, 64, 8))))
+        cells = (sum(a*b for a, b in zip(row, col)) for row in rows for col in columns)
+        total += sum(weight * cell for weight, cell in enumerate(cells, 1))
+    return signed(total)
+
+
 def run(stem, workload, iterations, expected, filename):
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="bench-") as tmp:
         work = Path(tmp)
         ir = work / "kernel.ll"
         ir.write_text(output(CLI, "emit-llvm", HERE / f"{stem}.gown", "--lib", "--profile", "core"))
+        if re.search(r"@(calloc|malloc|free|realloc|gown_alloc_zeroed|gown_resize|gown_release)\b", ir.read_text()):
+            raise SystemExit(f"unexpected allocator reference in {stem}")
         objects = [work / f"k{i}.o" for i in range(4)]
         for lang, src, obj in zip(("ir", "c", "c++"), [ir, HERE/f"{stem}.c", HERE/f"{stem}.c"], objects):
             output(CLANG, "-x", lang, "-O2", "-fwrapv", "-Wno-override-module", "-c", src, "-o", obj)
@@ -104,3 +124,5 @@ if __name__ == "__main__":
     run("kernel", "x = 3*x + i, signed 64-bit wrapping", 2_000_000, recurrence, "benchmark.json")
     run("sort", "32-element insertion sort with signed 64-bit inputs and weighted sum",
         10_000, sort_checksum, "benchmark-sort.json")
+    run("matrix", "8x8 matrix multiplication with wrapping int64 elements and weighted sum",
+        5_000, matrix_checksum, "benchmark-matrix.json")

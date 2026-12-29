@@ -2,6 +2,7 @@
 
 import json
 import re
+import statistics
 import tomllib
 from collections import Counter
 from pathlib import Path
@@ -93,6 +94,32 @@ def check_cases():
     print(f"design only: {len(seen)} cases (14 accept, 11 reject), {baselines} Go texts, {calls} calls")
 
 
+def check_benchmarks():
+    records = ("reference.json", "sort-reference.json", "matrix-reference.json")
+    for file in records:
+        record = json.loads((ROOT / "tests/bench" / file).read_bytes())
+        names = record["index_order"]
+        samples = record["nanoseconds"]
+        orders = record["orders"]
+        require(names == ["Gown", "C", "C++", "Rust"], f"{file}: wrong implementation order")
+        require(all(sorted(order) == list("0123") for order in orders), f"{file}: invalid run order")
+        runs = len(orders) - record["warmups"]
+        require(runs > 1 and 0 <= record["warmups"] < len(orders), f"{file}: invalid warmup count")
+        require(set(samples) == set(names), f"{file}: missing timing data")
+        medians = {}
+        for name, times in samples.items():
+            require(len(times) == runs and all(t > 0 for t in times), f"{file}: bad {name} samples")
+            medians[name] = statistics.median(times)
+            q1, _, q3 = statistics.quantiles(times)
+            require(q3 - q1 == record["iqr_ns"][name], f"{file}: invalid {name} spread")
+        require(medians == record["median_ns"], f"{file}: invalid medians")
+        relative = {name: round(100 * (medians["Gown"] / medians[name] - 1), 2)
+                    for name in names[1:]}
+        require(relative == record["gown_difference_pct"], f"{file}: invalid comparison")
+    print(f"benchmarks: verified recorded samples and statistics for {len(records)} workloads")
+
+
 if __name__ == "__main__":
     check_docs()
     check_cases()
+    check_benchmarks()
