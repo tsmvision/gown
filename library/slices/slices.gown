@@ -1,0 +1,24 @@
+package slices
+
+// Sort orders integers in place without allocating.
+func Sort(a &mut []int) {
+	for i := 1; i < len(a); i++ {
+		x := a[i]
+		j := i
+		for j > 0 {
+			if a[j - 1] <= x { break }
+			a[j] = a[j - 1]
+			j--
+		}
+		a[j] = x
+	}
+}
+
+// Clone returns an independent owner.
+func Clone(a &[]int) []int {
+	b := make([]int, len(a))
+	for i := 0; i < len(a); i++ {
+		b[i] = a[i]
+	}
+	return b
+}

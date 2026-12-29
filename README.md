@@ -48,15 +48,17 @@ To check a file or inspect the generated code without running it, use `./target/
 
 | Area | Available in the bootstrap compiler | Planned |
 |---|---|---|
-| Language | Functions, `int`, `bool`, [structs and methods](examples/fields.gown), [fixed arrays and loops](examples/arrays.gown), `if` and `println` | Packages, multiple results and generics |
+| Language | Functions, `int`, `bool`, [structs and methods](examples/fields.gown), [fixed arrays and loops](examples/arrays.gown), `if`, `println`, [bundled packages and scalar generics](examples/packages.gown) | External modules, multiple results and generic methods |
 | Memory | Shared and exclusive borrows, last uses across branches and loops, [owned buffers and views](examples/buffers.gown), moves and automatic buffer cleanup | Borrowed results, general resource cleanup and `defer` |
-| Native code | LLVM IR, host executables and console output through the C runtime | User-defined C interfaces, heap-free targets and runtime profiles |
+| Native code | LLVM IR, host executables, [scalar C interfaces](tests/platform/bridge.gown), allocator selection and [Cortex-M4 core IR](tests/platform/core.gown) | Aggregate C interfaces and physical board validation |
 
 Gown follows Go naming and calling conventions. It does not import Go packages or link the Go runtime. The [roadmap](docs/roadmap.md) tracks language features and performance goals.
 
 ## Verification
 
-`make verify` runs Rust tests, native CLI tests at two optimization levels, allocation and release counts, documentation and API contract checks, rustfmt and Clippy. It requires Python 3.11 or later and the Rust formatting and lint components. `make platform` separately tests Clang with handwritten IR for host C callbacks and Cortex-M4 object generation.
+`make verify` runs Rust tests, native CLI tests at two optimization levels, allocation and release counts, documentation and API contract checks, rustfmt and Clippy. It requires Python 3.11 or later and the Rust formatting and lint components. `make platform` tests Gown-generated and handwritten IR for C calls and Cortex-M4 object generation.
+
+The [test guide](docs/testing.md) covers `make sanitize`, `make bench` and the executable subset of the API suite. The [embedded guide](docs/platform-abi.md) explains optional local tools for `make embedded`, which links a freestanding image and runs it in a Thumb instruction emulator.
 
 ## Developer guide
 

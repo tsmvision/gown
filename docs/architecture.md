@@ -19,7 +19,7 @@ flowchart TD
     Clang --> Run["run / temporary execution"]
 ```
 
-The public functions `check(&str)` and `emit_llvm(&str)` both call `checked`. This private function lowers every body and validates ownership before returning. The first error produces a single `Diagnostic` before IR generation begins.
+The public functions `check(&str)` and `emit_llvm(&str)` use host defaults. Their configurable counterparts `check_with` and `emit_llvm_with` pass the same `Options` to `checked`. This private function lowers every body and validates ownership before returning. The first error produces a single `Diagnostic` before IR generation begins.
 
 | Stage | Transformation | Information to preserve |
 |---|---|---|
@@ -31,6 +31,12 @@ The public functions `check(&str)` and `emit_llvm(&str)` both call `checked`. Th
 | [CLI](../cmd/gown/src/main.rs) | IR to output or execution | Compiler failures, temporary file cleanup and existing output protection |
 
 The parser represents `++` and `--` as updates. Semantic analysis lowers them to a read, arithmetic and a store. It turns `println` into output instructions and determines automatic borrowing in `Builder::call` from the callee's signature.
+
+## Packages and profiles
+
+[Package resolution](../compiler/gownc/src/sema/packages.rs) checks bundled sources in a separate scope. Public signatures supply permissions and result types for qualified calls. The package name resolves a symbol. It never selects how an argument is borrowed. The current finite scalar constraints produce one checked instance per supported type. Multiple integer assignment evaluates destinations and values before committing stores.
+
+The selected target restricts runtime profiles before lowering. The backend emits the Thumb data layout for Cortex-M4, preserves C import and export names and gives internal functions a Gown prefix. Buffer IR is included only when needed. An external allocator uses the [runtime hook ABI](runtime.md).
 
 ## MIR representation
 

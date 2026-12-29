@@ -53,6 +53,16 @@ Without `-o`, the compiler uses `build/<stem>`, stripping the last extension. Fo
 
 Use `--help` for supported commands. The CLI reports failures on standard error with exit code 1. `run` forwards the program's normal exit code. File access errors and Clang failures may have no language diagnostic code.
 
+### Libraries and targets
+
+```sh
+./target/debug/gown check tests/platform/bridge.gown --lib
+./target/debug/gown emit-llvm tests/platform/core.gown --lib --target thumbv7em-none-eabi
+make platform
+```
+
+Both inspection commands accept `--lib`, `--target host` or `--target thumbv7em-none-eabi`, `--profile core`, `--profile alloc` or `--profile std`, and `--allocator system` or `--allocator external`. See [runtime contracts](docs/runtime.md) and [platform tests](docs/platform-abi.md).
+
 ## Completing a change
 
 1. **Reproduce the behavior.** Find the first unexpected result in `check`, `emit-llvm` or `run`. Check the [diagnostic code and location](docs/diagnostics.md).
@@ -70,4 +80,4 @@ Use `--help` for supported commands. The CLI reports failures on standard error 
 | `choose a fresh -o path` | Check the parent directory and permissions. Use a new output name. |
 | Missing `tomllib` | Pass Make a Python 3.11 or later executable. |
 | Missing `fmt` or `clippy` | Check the active toolchain components. Run `make test smoke memory contracts` for the other checks. |
-| Error at `package sample` | The design cases assume package support. Choose a runnable file from [examples](examples/). |
+| Error at `package sample` | Use `--lib` to check a package without a main function. Some design cases need additional features. Choose a standalone file from [examples](examples/) for `run`. |

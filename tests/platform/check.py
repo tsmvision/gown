@@ -1,6 +1,7 @@
-"""Probe Clang with handwritten LLVM IR, independently of Gown language support."""
+"""Check Gown-generated modules and independent handwritten LLVM probes."""
 
 import os
+import sys
 import re
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ CLANG = os.environ.get("GOWN_CLANG", "clang")
 
 
 def main():
+    cli = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/debug/gown").resolve()
     clang_path = shutil.which(CLANG)
     if not clang_path:
         raise SystemExit(f"Clang not found: {CLANG}")
@@ -26,8 +28,25 @@ def main():
         def run(*args):
             subprocess.run(args, cwd=work, check=True, timeout=45, env=env)
 
+        def emit(stem, *flags):
+            src = HERE / (stem + ".gown")
+            run(cli, "check", src, "--lib", *flags)
+            ir = subprocess.check_output([cli, "emit-llvm", src, "--lib", *flags],
+                                         cwd=work, env=env, text=True, timeout=30)
+            path = work / (stem + ".ll")
+            path.write_text(ir, encoding="utf-8")
+            return path
+
         run(clang, "--version")
+        bridge = emit("bridge")
+        core = emit("core", "--target", "thumbv7em-none-eabi")
+        if re.search(r"@(printf|puts|malloc|calloc|realloc|free)\b", core.read_text()):
+            raise SystemExit("unexpected dependency in core module")
         for level in ("-O0", "-O2"):
+            exe = work / f"bridge{level}"
+            run(clang, level, "-Wno-override-module", HERE / "bridge.c", bridge, "-o", exe)
+            run(exe)
+            print(f"host {level}: C -> Gown -> C, int64 and void passed", flush=True)
             exe = work / f"host{level}"
             run(clang, level, "-Wno-override-module", HERE / "host.c", HERE / "host.ll", "-o", exe)
             run(exe)
@@ -46,7 +65,14 @@ def main():
             raise SystemExit("missing Thumb store instruction in write_register")
         helper = "__aeabi_uldivmod" if "__aeabi_uldivmod" in asm else "not observed"
         print(f"Cortex-M4: ARM object and store passed, division helper: {helper}")
-        print("Handwritten IR only. No firmware link or board execution.")
+        run(*flags[:-1], core, "-c", "-o", "core.o")
+        run(*flags[:-1], core, "-S", "-o", "core.s")
+        code = (work / "core.s").read_text()
+        if (work / "core.o").read_bytes()[:20] != header or "add_one:" not in code:
+            raise SystemExit("invalid Gown ARM object or missing export")
+        if re.search(r"^\s*(?:blx?|b\.w)\s+[A-Za-z_]", code, re.M):
+            raise SystemExit("unexpected external call in add_one")
+        print("Gown Cortex-M4: core object and add_one export passed. No board execution.")
 
 
 if __name__ == "__main__":

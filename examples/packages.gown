@@ -1,0 +1,26 @@
+package main
+
+import (
+	"cmp"
+	"slices"
+)
+
+func Min[T cmp.Ordered](a, b T) T {
+	if a < b { return a }
+	return b
+}
+
+func Identity[T any](v T) T {
+	return v
+}
+
+func main() {
+	a := []int{7, 2, 5}
+	b := slices.Clone(a)
+	slices.Sort(&mut b)
+	if Identity(true) {
+		println(Min[int](a[0], b[0]))
+		println(Min(a[0], b[1]))
+		println(Identity(a[0]))
+	}
+}

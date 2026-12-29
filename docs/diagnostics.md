@@ -23,7 +23,7 @@ Lexing covers the entire file before parsing. Signature collection, body lowerin
 | Code | Stage | Example | Remedy |
 |---|---|---|---|
 | `E001` | Lexer | `1 / 2`, unterminated text or oversized integer | Check supported operators, escapes and literal range. |
-| `E002` | Parser | Wrong package, reserved name, missing bracket or excessive nesting | Check the [grammar](language.md). Split complex expressions into locals. |
+| `E002` | Parser | Wrong executable package, reserved name, missing bracket or excessive nesting | Check the [grammar](language.md). Split complex expressions into locals. |
 | `E101` | Names and signatures | Missing entry point, duplicate declaration, unknown local or call | Declare names first. Use `=` to update an existing value. |
 | `E102` | Types and calls | Wrong arity, `println(p)` for a reference, nested reference or incompatible argument | Read an integer through `*p` and match the signature. |
 | `E103` | Control flow | Missing or mismatched return, unreachable code or `break` outside a loop | Check the result type and all exits. |
@@ -33,6 +33,8 @@ Lexing covers the entire file before parsing. Signature collection, body lowerin
 | `E203` | Permissions | Plain value or shared reference passed to a mutable parameter | Pass `&mut x` or an existing exclusive reference. |
 | `E204` | Moves | A previous assignment or call consumed the buffer | Borrow for reading, or initialize the owner on all incoming paths. |
 | `E205` | Lifetimes | Returning a local view or moving out of a borrow | Return an owned buffer. Borrowed results require lifetime support. |
+| `E301` | C ABI | Invalid convention, reserved symbol or a borrowed C parameter | Use `"C"`, free functions and by-value `int` arguments. |
+| `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
 
 [Semantic analysis](../compiler/gownc/src/sema/mod.rs) diagnoses `E202` and `E203`. Explicitly passing `&n` to `&mut int` gives `E102`. The [borrow checker](../compiler/gownc/src/borrowck/mod.rs) determines `E201` from MIR access order and overlapping places.
 

@@ -1,0 +1,21 @@
+package bridge
+
+extern "C" {
+	func host_double(value int) int
+	func host_record(value int)
+}
+
+func sum(left, right int) int {
+	return left + right
+}
+
+export "C" func gown_add(left, right int) int {
+	return sum(left, right)
+}
+
+export "C" func gown_roundtrip(x int) int {
+	total := gown_add(x, 2)
+	result := host_double(total)
+	host_record(result)
+	return result
+}

@@ -6,11 +6,13 @@ use std::{
 };
 
 const USAGE: &str = "Gown 0.1.0 (bootstrap)
-  gown check FILE
-  gown emit-llvm FILE
+  gown check FILE [OPTIONS]
+  gown emit-llvm FILE [OPTIONS]
   gown build FILE [-o OUTPUT]
   gown run FILE
   gown --version
+OPTIONS: --lib  --profile core|alloc|std  --target host|thumbv7em-none-eabi
+  --allocator system|external
 Set GOWN_CLANG to the path of an LLVM Clang executable.";
 
 struct Scratch(PathBuf);
@@ -90,6 +92,7 @@ fn compile(file: &Path, ir: &str, run: bool, output: Option<&str>) -> Result<u8,
 fn execute() -> Result<u8, String> {
     let args: Vec<_> = env::args().skip(1).collect();
     let a: Vec<_> = args.iter().map(String::as_str).collect();
+    let mut options = gownc::Options::default();
     let (cmd, filename, output) = match a.as_slice() {
         [] | ["help" | "--help" | "-h"] => {
             println!("{USAGE}");
@@ -99,7 +102,44 @@ fn execute() -> Result<u8, String> {
             println!("gown {}", env!("CARGO_PKG_VERSION"));
             return Ok(0);
         }
-        [cmd @ ("check" | "run" | "emit-llvm" | "build"), f] => (*cmd, *f, None),
+        [cmd @ ("check" | "emit-llvm"), f, flags @ ..] => {
+            let mut iter = flags.iter();
+            let mut profile = None;
+            while let Some(&flag) = iter.next() {
+                match flag {
+                    "--lib" => options.library = true,
+                    "--target" => {
+                        options.target = match iter.next().copied() {
+                            Some("host") => gownc::Target::Host,
+                            Some("thumbv7em-none-eabi") => gownc::Target::CortexM4,
+                            _ => return Err(USAGE.into()),
+                        }
+                    }
+                    "--allocator" => {
+                        options.external_allocator = match iter.next().copied() {
+                            Some("system") => false,
+                            Some("external") => true,
+                            _ => return Err(USAGE.into()),
+                        }
+                    }
+                    "--profile" => {
+                        profile = Some(match iter.next().copied() {
+                            Some("core") => gownc::Profile::Core,
+                            Some("alloc") => gownc::Profile::Alloc,
+                            Some("std") => gownc::Profile::Std,
+                            _ => return Err(USAGE.into()),
+                        })
+                    }
+                    _ => return Err(USAGE.into()),
+                }
+            }
+            options.profile = profile.unwrap_or(match options.target {
+                gownc::Target::Host => gownc::Profile::Std,
+                gownc::Target::CortexM4 => gownc::Profile::Core,
+            });
+            (*cmd, *f, None)
+        }
+        [cmd @ ("run" | "build"), f] => (*cmd, *f, None),
         ["build", f, "-o", out] => ("build", *f, Some(*out)),
         _ => return Err(USAGE.into()),
     };
@@ -107,10 +147,10 @@ fn execute() -> Result<u8, String> {
     let source = fs::read_to_string(path).map_err(|e| format!("{filename}: {e}"))?;
     let report = |d: gownc::Diagnostic| format!("{filename}:{d}");
     if cmd == "check" {
-        gownc::check(&source).map_err(report)?;
+        gownc::check_with(&source, options).map_err(report)?;
         return Ok(0);
     }
-    let ir = gownc::emit_llvm(&source).map_err(report)?;
+    let ir = gownc::emit_llvm_with(&source, options).map_err(report)?;
     if cmd == "emit-llvm" {
         print!("{ir}");
         return Ok(0);

@@ -2,19 +2,23 @@
 
 ## Choosing a check
 
-Follow the [environment setup](../CONTRIBUTING.md) and run commands at the project root. `make verify` includes `test`, `smoke`, `memory`, `contracts` and `lint`. Run `make platform` separately because it requires a cross target.
+Follow the [environment setup](../CONTRIBUTING.md) and run commands at the project root. `make verify` includes `test`, `smoke`, `memory`, `api`, `contracts` and `lint`. Run `make platform` separately because it requires a cross target.
 
 | Command | Subject | Expected evidence |
 |---|---|---|
 | `make test` | [Rust integration tests](../compiler/gownc/tests/) | Calls, control flow, moves, borrow conflicts, names, syntax, returns, source locations and IR properties |
 | `make smoke` | [CLI tests](../tests/smoke.py) with host Clang | Matching `-O0` and `-O2` outputs, rejection diagnostics and output protection |
 | `make memory` | [Allocator probes](../tests/memory.py) | Matching allocation and release counts on each tested path |
+| `make api` | [Selected API cases](../tests/api.py) | Three native successes and five rejections at the expected anchors |
+| `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on three native programs |
+| `make bench` | [Arithmetic benchmark](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
+| `make embedded` | [Freestanding link and emulation](platform-abi.md) | Linked image and three input/output pairs |
 | `make contracts` | [Project checker](../scripts/check-project.py) | Eight TOML definitions, links, 25 design cases, six Go comparisons and manual consistency |
 | `make lint` | rustfmt and Clippy | Consistent formatting and no warnings in any workspace target |
 | `make platform` | [Platform experiments](platform-abi.md) | Host callbacks, struct checks and ARM object generation |
 | `make demo` | [counter.gown](../examples/counter.gown) | `40` and `42` on separate lines |
 
-Leave Python assertions enabled for `make smoke`. Avoid `python -O` and `PYTHONOPTIMIZE`. `make test` does not invoke Clang. Report IR text checks separately from native execution.
+Leave Python assertions enabled for `make smoke` and `make api`. Avoid `python -O` and `PYTHONOPTIMIZE`. `make test` does not invoke Clang. Report IR text checks separately from native execution.
 
 Edit the [manual in Markdown](gown-one-page.md), then run `python3 scripts/render-manual.py` to update the [HTML page](gown-one-page.html). `make contracts` checks both navigation menus and the copy targets. `make smoke` lowers complete `gown` examples in the README, specification and manual to IR.
 
@@ -37,6 +41,8 @@ make build
 
 ## Design cases and implementation tests
 
+`make api` checks the original package text for eight cases using `--lib`. For `TwoFields`, `DeclaringStruct` and `SortedIDs` it then changes only the package name and adds a test entry point to verify output at both optimization levels. `MoveReuse`, `ConditionalMove`, `AppendWhileBorrowed`, `TwoMutable` and `HeapInCore` must fail in both entry points at the specified line and within the source anchor. Seventeen other cases still require additional features.
+
 [go-api.json](../tests/contracts/go-api.json) defines 14 expected accepts and 11 expected rejections. `make contracts` validates unique IDs, stages, profiles, source, contracts and the diagnostic `anchor` on the expected line. For six Go comparisons, it reverses the listed declaration and call changes, compares the result with the [archived Go files](history/work/reference/audit/) and checks the order of all 22 `.Name(` occurrences. This comparison is textual. It executes neither Go nor Gown.
 
 | Result | Criterion for a future executable test |
@@ -48,11 +54,21 @@ make build
 
 ## Memory checks and fuzzing
 
+The [mutation test](../compiler/gownc/tests/mutations.rs) compares both compiler entry points on 1,280 deterministic edits and four long expressions. This provides reproducible coverage before introducing a coverage-guided fuzzer.
+
+Use `make sanitize` with an AddressSanitizer-capable Clang. The runner adds the LLVM `sanitize_address` function attribute, verifies emitted access checks and compares three native outputs at O0. Use `make memory` for release counts independently of the sanitizer.
+
 The [test allocator](../tests/memory.c) counts acquisitions, releases and resizes using the same generated IR at both optimization levels. The [cleanup fixture](../tests/pass/cleanup.gown) expects eight acquisitions and eight releases across normal and early returns, transfers, replacement, discarded results and loop exits. The [growth fixture](../examples/buffers.gown) expects one acquisition, one resize and one release. Inject a failed first allocation and verify zero acquisitions and releases. A test trap hook exits with code 77 to make that failure observable.
 
 - Mutate line endings, escapes, non-ASCII input, long expressions and nested parentheses. Expect valid output or a located diagnostic. Record aborts and timeouts separately and minimize failures.
 - Cross identical and distinct owners with uses before and after mutation, simultaneous and successive calls, branch joins and loops.
 - Extend failure injection to file doubles. Count opens and closes by path. Retain independent results from memory error detectors on supported hosts.
+
+## Arithmetic benchmark
+
+`make bench` compares the same two-million-step signed 64-bit recurrence `x = 3*x + i` with wrapping arithmetic. A common native timer calls separately compiled Gown, C, C++ and Rust functions in randomized order at O2. The runner checks every result against Python integer arithmetic modulo 2⁶⁴. Three warmups per implementation precede 15 recorded runs. Each run starts at 42 and returns `2861036538996454506`. The timed loop has no allocation or I/O.
+
+[Reference observations](../tests/bench/reference.json) include all 60 samples and tool versions from a macOS arm64 run. Local reruns write `target/benchmark.json`. A small difference in this single arithmetic loop cannot establish overall language performance.
 
 ## Benchmark plan
 
@@ -63,4 +79,4 @@ The small examples check correctness. Avoid timing constant expressions or conso
 3. Record the host, OS, compiler versions, optimization levels, CPU options, linking and repetition count. Warm up, vary run order and repeat. Record medians, dispersion, peak memory and allocations separately.
 4. Report `100 × (Gown median / baseline median − 1)` for each baseline. A positive value means Gown took longer. Judge the proposed 10% goal by absolute differences per workload and baseline. Preserve signed values and raw data even for faster runs.
 
-Suggested columns are workload, size, language, toolchain, options, environment, runs, median, interquartile range, allocations, checksum and relative change. No cross-language benchmark results are established yet.
+Suggested columns are workload, size, language, toolchain, options, environment, runs, median, interquartile range, allocations, checksum and relative change. Collect other workload results separately.

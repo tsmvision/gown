@@ -6,7 +6,7 @@ import re
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 PAGE = DOCS / "gown-one-page.html"
-LABELS = {"ebnf": "EBNF", "gown": "Runnable program", "go": "Design draft", "text": "Reference"}
+LABELS = {"library": "Library · requires a C implementation", "ebnf": "EBNF", "gown": "Runnable program", "go": "Design draft", "text": "Reference"}
 
 
 def inline(s):

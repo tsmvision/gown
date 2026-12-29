@@ -6,14 +6,14 @@
 
 static int acquired, released, resized;
 
-void *count_calloc(uint64_t n, uint64_t width) {
+void *gown_alloc_zeroed(uint64_t n, uint64_t width) {
     if (getenv("GOWN_TEST_FAIL")) return NULL;
     void *p = calloc(n, width);
     if (p) acquired++;
     return p;
 }
 
-void *count_realloc(void *old, uint64_t size) {
+void *gown_resize(void *old, uint64_t size) {
     int fresh = old == NULL;
     void *p = realloc(old, size);
     if (p) {
@@ -23,7 +23,7 @@ void *count_realloc(void *old, uint64_t size) {
     return p;
 }
 
-void count_free(void *p) {
+void gown_release(void *p) {
     assert(p && released < acquired);
     released++;
     free(p);

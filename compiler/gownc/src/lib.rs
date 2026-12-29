@@ -77,16 +77,57 @@ pub(crate) enum Op {
     Ge,
 }
 
-fn checked(source: &str) -> Result<Vec<mir::Function>> {
-    let functions = sema::lower(frontend::parse(source)?)?;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Target {
+    #[default]
+    Host,
+    CortexM4,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Profile {
+    Core,
+    Alloc,
+    #[default]
+    Std,
+}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    pub library: bool,
+    pub target: Target,
+    pub profile: Profile,
+    pub external_allocator: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Linkage {
+    Internal,
+    Import,
+    Export,
+}
+
+fn checked(source: &str, options: Options) -> Result<Vec<mir::Function>> {
+    if options.target == Target::CortexM4 && options.profile != Profile::Core {
+        return Err(
+            Span { line: 1, column: 1 }.error("E302", "Cortex-M4 requires the core profile")
+        );
+    }
+    if options.external_allocator && options.profile == Profile::Core {
+        return Err(Span { line: 1, column: 1 }.error("E302", "core cannot select an allocator"));
+    }
+    let functions = sema::lower(frontend::parse(source, options.library)?, options)?;
     for f in &functions {
         borrowck::check(f)?;
     }
     Ok(functions)
 }
+pub fn check_with(source: &str, options: Options) -> Result<()> {
+    checked(source, options).map(|_| ())
+}
+pub fn emit_llvm_with(source: &str, options: Options) -> Result<String> {
+    Ok(llvm::module(&checked(source, options)?, options))
+}
 pub fn check(source: &str) -> Result<()> {
-    checked(source).map(|_| ())
+    check_with(source, Options::default())
 }
 pub fn emit_llvm(source: &str) -> Result<String> {
-    Ok(llvm::module(&checked(source)?))
+    emit_llvm_with(source, Options::default())
 }

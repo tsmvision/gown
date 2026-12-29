@@ -1,6 +1,7 @@
+mod packages;
 use crate::frontend::{self, Expr, Part, Path, Statement, Stmt, Type, Value};
 use crate::mir::*;
-use crate::{Element, Mode, Op, Result, Span, Ty};
+use crate::{Element, Linkage, Mode, Op, Options, Profile, Result, Span, Ty};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone)]
@@ -10,11 +11,20 @@ struct Signature {
 }
 #[derive(Default)]
 struct Table {
+    options: Options,
+    generics: HashSet<String>,
+    packages: HashSet<String>,
     types: HashMap<String, Ty>,
     fields: Vec<HashMap<String, usize>>,
     functions: HashMap<String, Signature>,
 }
 impl Table {
+    fn require_alloc(&self, at: Span) -> Result<()> {
+        if self.options.profile == Profile::Core {
+            return Err(at.error("E302", "owned buffers require the alloc or std profile"));
+        }
+        Ok(())
+    }
     fn resolve(&self, spec: &Type, at: Span) -> Result<Ty> {
         match spec {
             Type::Named(n) if n == "int" => Ok(Ty::Int),
@@ -25,7 +35,10 @@ impl Table {
                 .copied()
                 .ok_or_else(|| at.error("E101", format!("unknown type '{n}'"))),
             Type::Array(len) => Ok(Ty::Array(*len)),
-            Type::Buffer(kind) => Ok(Ty::Buffer(*kind)),
+            Type::Buffer(kind) => {
+                self.require_alloc(at)?;
+                Ok(Ty::Buffer(*kind))
+            }
         }
     }
     fn field(&self, ty: Ty, name: &str, at: Span) -> Result<usize> {
@@ -44,11 +57,16 @@ fn builtin(n: &str) -> bool {
     matches!(n, "println" | "len" | "cap" | "make" | "append")
 }
 
-pub(crate) fn lower(module: frontend::Module) -> Result<Vec<Function>> {
-    let mut table = Table::default();
+pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Function>> {
+    let mut table = Table {
+        options,
+        ..Table::default()
+    };
+    let mut result = table.import(module.imports)?;
     for r in module.records {
         let id = table.fields.len();
-        if builtin(&r.name)
+        if table.packages.contains(&r.name)
+            || builtin(&r.name)
             || r.name == "main"
             || table
                 .types
@@ -65,8 +83,35 @@ pub(crate) fn lower(module: frontend::Module) -> Result<Vec<Function>> {
         }
         table.fields.push(fields);
     }
-    let mut functions = module.functions;
+    let mut functions = table.specialize(module.functions)?;
     for f in &mut functions {
+        if f.linkage != Linkage::Internal {
+            if f.receiver.is_some()
+                || matches!(
+                    f.name.as_str(),
+                    "main"
+                        | "printf"
+                        | "puts"
+                        | "calloc"
+                        | "free"
+                        | "realloc"
+                        | "malloc"
+                        | "gown_alloc_zeroed"
+                        | "gown_resize"
+                        | "gown_release"
+                )
+            {
+                return Err(f.at.error(
+                    "E301",
+                    "C functions require a free function and a non-runtime symbol",
+                ));
+            }
+            if f.linkage == Linkage::Import && options.profile != Profile::Std {
+                return Err(f
+                    .at
+                    .error("E302", "importing arbitrary C functions requires std"));
+            }
+        }
         if let Some(recv) = f.receiver.take() {
             let ty = table.resolve(&recv.ty, recv.at)?;
             if table.field(ty, &f.name, f.at).is_ok() {
@@ -75,7 +120,9 @@ pub(crate) fn lower(module: frontend::Module) -> Result<Vec<Function>> {
             f.name = table.method(ty, &f.name, f.at)?;
             f.args.insert(0, recv);
         }
-        if builtin(&f.name)
+        if table.generics.contains(&f.name)
+            || table.packages.contains(&f.name)
+            || builtin(&f.name)
             || table.functions.contains_key(&f.name)
             || table.types.contains_key(&f.name)
         {
@@ -84,7 +131,12 @@ pub(crate) fn lower(module: frontend::Module) -> Result<Vec<Function>> {
         let ret = f
             .ret
             .as_ref()
-            .map(|t| table.resolve(t, f.at))
+            .map(|t| match t {
+                // Let core diagnose the actual allocation expression in a
+                // result-producing body before rejecting its return type.
+                Type::Buffer(kind) => Ok(Ty::Buffer(*kind)),
+                _ => table.resolve(t, f.at),
+            })
             .transpose()?
             .unwrap_or(Ty::Unit);
         if f.name == "main" && (!f.args.is_empty() || ret != Ty::Unit) {
@@ -95,17 +147,30 @@ pub(crate) fn lower(module: frontend::Module) -> Result<Vec<Function>> {
             .iter()
             .map(|p| Ok((p.mode, table.resolve(&p.ty, p.at)?)))
             .collect::<Result<Vec<_>>>()?;
+        if f.linkage != Linkage::Internal
+            && (!matches!(ret, Ty::Unit | Ty::Int)
+                || args.iter().any(|&arg| arg != (Mode::Value, Ty::Int)))
+        {
+            return Err(f.at.error(
+                "E301",
+                "C parameters must be int values and the result must be int or absent",
+            ));
+        }
         table
             .functions
             .insert(f.name.clone(), Signature { args, ret });
     }
-    if !table.functions.contains_key("main") {
+    if options.library && table.functions.contains_key("main") {
+        return Err(Span { line: 1, column: 1 }
+            .error("E101", "a library cannot define the main entry point"));
+    }
+    if !options.library && !table.functions.contains_key("main") {
         return Err(Span { line: 1, column: 1 }.error("E101", "missing func main()"));
     }
-    functions
-        .into_iter()
-        .map(|f| lower_body(f, &table))
-        .collect()
+    for f in functions {
+        result.push(lower_body(f, &table)?);
+    }
+    Ok(result)
 }
 
 struct Builder<'a> {
@@ -125,6 +190,7 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
         labels: 0,
         loops: vec![],
         out: Function {
+            linkage: f.linkage,
             name: f.name,
             ret: sig.ret,
             params: f.args.len(),
@@ -135,12 +201,18 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
     for (p, &(mode, ty)) in f.args.into_iter().zip(&sig.args) {
         b.declare(p.name, ty, mode, p.at)?;
     }
+    if f.linkage == Linkage::Import {
+        return Ok(b.out);
+    }
     if !b.block(f.body)? {
         if sig.ret != Ty::Unit {
             return Err(f.at.error("E103", "missing return"));
         }
         b.release_from(0, f.at);
         b.emit(f.at, Action::Return(None));
+    }
+    if matches!(sig.ret, Ty::Buffer(_)) {
+        table.require_alloc(f.at)?;
     }
     Ok(b.out)
 }
@@ -160,7 +232,9 @@ impl Builder<'_> {
         id
     }
     fn declare(&mut self, name: String, ty: Ty, mode: Mode, at: Span) -> Result<Slot> {
-        if self.vars.contains_key(&name)
+        if self.table.packages.contains(&name)
+            || self.table.generics.contains(&name)
+            || self.vars.contains_key(&name)
             || self.table.functions.contains_key(&name)
             || self.table.types.contains_key(&name)
             || builtin(&name)
@@ -303,6 +377,28 @@ impl Builder<'_> {
                     },
                 )
             }
+            Statement::Multi(paths, exprs) => {
+                if paths.len() != exprs.len() {
+                    return Err(at.error("E102", "assignment count mismatch"));
+                }
+                let mut destinations = vec![];
+                for path in paths {
+                    let p = self.writable(path, at)?;
+                    if self.out.ty(p) != Ty::Int {
+                        return Err(
+                            at.error("E102", "multiple assignment requires int destinations")
+                        );
+                    }
+                    destinations.push(p);
+                }
+                let values = exprs
+                    .into_iter()
+                    .map(|e| self.expected(e, Ty::Int))
+                    .collect::<Result<Vec<_>>>()?;
+                for (p, x) in destinations.into_iter().zip(values) {
+                    self.emit(at, Action::Store(p, x))
+                }
+            }
             Statement::Assign(path, e) => {
                 let dest = self.writable(path, at)?;
                 let val = self.expected(e, self.out.ty(dest))?;
@@ -343,6 +439,9 @@ impl Builder<'_> {
             Statement::Eval(e) => {
                 let Value::Call(recv,name,mut args)=e.kind else{return Err(at.error("E102","expected a function call"))};
                 if recv.is_none() && name == "println" {
+                    if self.table.options.profile != Profile::Std {
+                        return Err(at.error("E302", "println requires the std profile"));
+                    }
                     if args.len() != 1 {
                         return Err(at.error("E102", "println takes one argument"));
                     }
@@ -542,6 +641,7 @@ impl Builder<'_> {
                 self.literal(Ty::Array(n), items.into_iter().enumerate().collect(), at)?
             }
             Value::Buffer(kind, items) => {
+                self.table.require_alloc(at)?;
                 let n = Operand::Literal(items.len() as i64);
                 let t = self.temp();
                 self.emit(at, Action::Make(t, kind, n, n));
@@ -565,6 +665,7 @@ impl Builder<'_> {
                 (Operand::Temp(result), ty)
             }
             Value::Make(kind, args) => {
+                self.table.require_alloc(at)?;
                 if !(1..=2).contains(&args.len()) {
                     return Err(at.error("E102", "make needs length and optional capacity"));
                 }
@@ -583,31 +684,41 @@ impl Builder<'_> {
                 return Err(at.error("E205", "a borrowed view cannot escape as an owned value"))
             }
             Value::Call(None, name, args) if name == "append" => {
-                if args.len() != 2 {
-                    return Err(at.error("E102", "append needs a buffer and one element"));
+                if args.len() < 2 {
+                    return Err(at.error("E102", "append needs a buffer and at least one element"));
                 }
                 let mut args = args.into_iter();
                 let owner = args.next().unwrap();
-                // A named buffer can supply its own next element. For other
-                // expressions, preserve left-to-right evaluation of side effects.
-                let item = args.next().unwrap();
-                let ((buf, ty), x) = if matches!(
+                // Delay consuming a named owner until its own elements have
+                // been evaluated. Preserve evaluation order for computed owners.
+                let mut items = vec![];
+                let (mut buf, ty) = if matches!(
                     owner.kind,
                     Value::Read(Path {
                         part: Part::Whole,
                         ..
                     })
                 ) {
-                    let x = self.expected(item, Ty::Int)?;
-                    (self.value(owner)?, x)
+                    for item in args {
+                        items.push(self.expected(item, Ty::Int)?)
+                    }
+                    self.value(owner)?
                 } else {
-                    (self.value(owner)?, self.expected(item, Ty::Int)?)
+                    let value = self.value(owner)?;
+                    for item in args {
+                        items.push(self.expected(item, Ty::Int)?)
+                    }
+                    value
                 };
                 let Ty::Buffer(kind)=ty else{return Err(at.error("E102","append requires an owned buffer"))};
-                let t = self.temp();
-                self.emit(at, Action::Append(t, kind, buf, x));
-                (Operand::Temp(t), ty)
+                for x in items {
+                    let t = self.temp();
+                    self.emit(at, Action::Append(t, kind, buf, x));
+                    buf = Operand::Temp(t)
+                }
+                (buf, ty)
             }
+
             Value::Call(None, op, args) if op == "len" || op == "cap" => {
                 let [expr]=args.as_slice() else{return Err(at.error("E102","expected one array or buffer name"))};
                 let Value::Read(Path{name,part:Part::Whole})=&expr.kind else{return Err(at.error("E102","expected an array or buffer name"))};
@@ -654,8 +765,12 @@ impl Builder<'_> {
         mut args: Vec<Expr>,
         at: Span,
     ) -> Result<Option<(Operand, Ty)>> {
-        let method = recv.is_some();
-        if let Some(n) = recv {
+        let mut method = false;
+        let mut operands = vec![];
+        if let Some(n) = recv.as_ref().filter(|s| self.table.packages.contains(*s)) {
+            name = format!("{n}.{name}");
+        } else if let Some(n) = recv {
+            method = true;
             let slot = self.slot(&n, at)?;
             name = self.table.method(self.out.locals[slot].ty, &name, at)?;
             args.insert(
@@ -669,6 +784,22 @@ impl Builder<'_> {
                 },
             )
         }
+        if self.table.generics.contains(&name) {
+            if args.is_empty() {
+                return Err(at.error("E102", "type inference needs a first argument"));
+            }
+            let (v, ty) = self.value(args.remove(0))?;
+            let kind = match ty {
+                Ty::Int => "int",
+                Ty::Bool => "bool",
+                _ => return Err(at.error("E102", "generic instances require scalar arguments")),
+            };
+            name = format!("{name}.{kind}");
+            if !self.table.functions.contains_key(&name) {
+                return Err(at.error("E102", "argument violates the type constraint"));
+            }
+            operands.push(Argument::Value(v, ty));
+        }
         if name == "main" {
             return Err(at.error("E102", "main is the entry point"));
         }
@@ -678,7 +809,7 @@ impl Builder<'_> {
             .get(&name)
             .ok_or_else(|| at.error("E101", format!("unknown function '{name}'")))?
             .clone();
-        if args.len() != sig.args.len() {
+        if args.len() + operands.len() != sig.args.len() {
             return Err(at.error(
                 "E102",
                 format!(
@@ -687,8 +818,8 @@ impl Builder<'_> {
                 ),
             ));
         }
-        let mut operands = vec![];
-        for (i, (arg, (mode, ty))) in args.into_iter().zip(sig.args).enumerate() {
+        let rest = sig.args.into_iter().skip(operands.len());
+        for (i, (arg, (mode, ty))) in args.into_iter().zip(rest).enumerate() {
             if mode == Mode::Value {
                 operands.push(Argument::Value(self.expected(arg, ty)?, ty));
                 continue;

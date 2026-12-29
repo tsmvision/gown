@@ -1,0 +1,8 @@
+package bench
+
+export "C" func gown_kernel(x, n int) int {
+	for i := 0; i < n; i++ {
+		x = x * 3 + i
+	}
+	return x
+}

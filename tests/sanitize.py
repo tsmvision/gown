@@ -1,0 +1,38 @@
+"""Test actual AddressSanitizer instrumentation on checked Gown buffer programs."""
+from pathlib import Path
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI = Path(sys.argv[1]).resolve()
+CLANG = os.getenv("GOWN_CLANG", "clang")
+CASES = {
+    "examples/buffers.gown": "1\n42\n",
+    "examples/packages.gown": "2\n5\n7\n",
+    "tests/pass/cleanup.gown": "42\n42\n3\n255\n",
+}
+
+
+def run():
+    with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="asan-") as tmp:
+        src, exe = Path(tmp) / "program.ll", Path(tmp) / "program"
+        for file, expected in CASES.items():
+            ir = subprocess.check_output([CLI, "emit-llvm", ROOT / file], text=True, timeout=15)
+            ir = re.sub(r"^(define [^\n]*) \{$", r"\1 sanitize_address {", ir, flags=re.M)
+            src.write_text(ir)
+            flags = [CLANG, "-O0", "-fsanitize=address", "-Wno-override-module", src]
+            probe = subprocess.check_output([*flags, "-S", "-emit-llvm", "-o", "-"], timeout=30)
+            if b"call void @__asan_report" not in probe:
+                raise SystemExit(f"no ASan access checks in {file}")
+            subprocess.run([*flags, "-o", exe], check=True, timeout=30)
+            output = subprocess.check_output([exe], text=True, timeout=15)
+            if output != expected:
+                raise SystemExit(f"unexpected output for {file}: {output}")
+        print(f"ASan: {len(CASES)} instrumented native cases passed")
+
+
+if __name__ == "__main__":
+    run()

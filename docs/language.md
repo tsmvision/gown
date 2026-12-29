@@ -17,7 +17,7 @@ func product(a, b int) int {
 }
 ```
 
-This prints `42` and `14`. Start a UTF-8 file with `package main` and declare exactly one `func main()`. The entry point takes no parameters, has no result and cannot be called directly.
+This prints `42` and `14`. Start an executable UTF-8 file with `package main` and declare exactly one `func main()`. The entry point takes no parameters, has no result and cannot be called directly.
 
 Functions can refer to declarations anywhere in the file. A function with a result must return one value of the declared type on every path. Both arms of an `if` can return. A loop is conservatively treated as capable of falling through. A void function may omit the final `return`. Reject statements after an unconditional transfer within a block. A call statement can discard a result.
 
@@ -34,7 +34,7 @@ default defer     else       fallthrough for        func
 go      goto      if         import     int        interface
 map     mut       package    range      return     select
 struct  switch    type       unsafe     var
-bool    true      false      byte
+bool    true      false      byte       extern     export
 ```
 
 The built-ins `println`, `len`, `cap`, `append` and `make` cannot be redeclared as ordinary functions, types, parameters or locals. Function names are unique. Locals and parameters cannot hide a visible name. A block and a loop initializer each introduce a scope. The initializer runs before its new name is visible.
@@ -44,12 +44,17 @@ The built-ins `println`, `len`, `cap`, `append` and `make` cannot be redeclared 
 After semicolon insertion, quoted strings denote tokens, brackets mark optional parts and braces indicate repetition. Parentheses preserve an expression's inner kind. Type, permission and contextual checks further restrict these forms.
 
 ```ebnf
-File       = "package" "main" ";" { ( Record | Function ) ";" } .
+File       = "package" Name ";" { Import ";" }
+             { ( Record | Function | External ) ";" } .
+Import     = "import" ( Text | "(" [ Text { ";" Text } [ ";" ] ] ")" ) .
+External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
+Prototype  = "func" Name Signature .
+Signature  = "(" [ Group { "," Group } ] ")" [ Type ] .
 Record     = "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
 Fields     = Names "int" .
 Names      = Name { "," Name } .
-Function   = "func" [ "(" Name Mode Type ")" ] Name
-             "(" [ Group { "," Group } ] ")" [ Type ] Block .
+Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
+             [ "[" Name Name [ "." Name ] "]" ] Signature Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
 Type       = "int" | "bool" | Name | Array | Buffer .
@@ -60,13 +65,15 @@ Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr ]
            | If | For | "break" | "continue" .
 If         = "if" Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
-Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ] .
+Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
+           | Expr "," Expr { "," Expr } "=" Expr { "," Expr } .
 Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { "*" Prefix } .
 Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "(" Expr ")" | Path
-           | Name [ "." Name ] "(" [ Expr { "," Expr } ] ")"
+           | Name [ "." Name | "[" ( "int" | "bool" ) "]" ]
+             "(" [ Expr { "," Expr } ] ")"
            | Name "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
@@ -147,6 +154,36 @@ See the [buffer example](../examples/buffers.gown). In `v := a[:]` the view borr
 - Use `a[i]` to read or write. Byte reads produce an integer. Byte stores and appends require a value from 0 through 255 or they trap. A byte cannot be borrowed as an `&int`. Full views bind a new local. Subranges and borrowed results remain proposed.
 - Normal scope exits release remaining storage in reverse declaration order. Transfers clear the old owner. Reassignment releases the previous allocation, and discarding an owned function result releases it immediately. Traps end the program without unwinding.
 
+## Packages and generic functions
+
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves two bundled packages. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. Imports use their literal package names. Aliases and external modules remain proposed.
+
+See the [complete program](../examples/packages.gown). A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` currently covers `int` and `bool`. `cmp.Ordered` covers `int`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
+
+Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. Multiple short declarations remain proposed. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
+
+## Libraries and C calls
+
+Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. The current ABI accepts only by-value `int` parameters and one `int` result or no result. Use `int64_t` and `void` on the C side. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
+
+```library
+package bridge
+
+extern "C" {
+	func host_double(value int) int
+}
+
+export "C" func twice(n int) int {
+	return host_double(n)
+}
+```
+
+`check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
+
+- `--profile core` excludes owned buffers, arbitrary C imports and console output. `--profile alloc` enables buffer operations and the bundled `slices` package. `--profile std` adds console output and C imports.
+- `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
+- `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
+
 ## Further work
 
-The [roadmap](roadmap.md) tracks `const`, packages, multiple assignment, `defer`, generics and resource cleanup beyond buffers. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).
+The [roadmap](roadmap.md) tracks `const`, external modules, multiple results, `defer`, generic methods and resource cleanup beyond buffers. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).

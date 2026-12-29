@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/packages.gown": "2\n5\n7\n",
     "examples/buffers.gown": "1\n42\n",
     "tests/pass/cleanup.gown": "42\n42\n3\n255\n",
     "examples/fields.gown": "40\n42\n",
@@ -37,17 +38,17 @@ def main():
     clang = os.getenv("GOWN_CLANG","clang")
     with tempfile.TemporaryDirectory(prefix="gown tests ") as tmp:
         root=Path(tmp)
-        # Only complete programs have a gown fence. Draft snippets use go.
+        # Draft snippets use go. Library examples need no main function.
         for doc in ["README.md", "docs/gown-one-page.md", "docs/language.md"]:
-            for program in re.findall(r"```gown\n(.*?)```", (ROOT/doc).read_text(), re.S):
+            for kind, program in re.findall(r"```(gown|library)\n(.*?)```", (ROOT/doc).read_text(), re.S):
                 sample = root / "manual.gown"
                 sample.write_text(program, encoding="utf8")
-                invoke(cli, "emit-llvm", sample)
+                invoke(cli, "emit-llvm", sample, *(["--lib"] if kind == "library" else []))
         for i,(path,stdout) in enumerate(PASS.items()):
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("examples/buffers.gown", "tests/pass/cleanup.gown"):
+            if path not in ("examples/packages.gown", "examples/buffers.gown", "tests/pass/cleanup.gown"):
                 assert "@calloc" not in ir and "@malloc" not in ir
             assert invoke(cli,"run",path).stdout == stdout, path
             ll,exe = root/f"{i}.ll",root/f"{i}-native"

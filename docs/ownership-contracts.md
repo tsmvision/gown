@@ -26,7 +26,7 @@ Starting with `p := Pair{X: 1, Y: 2}`, test each fragment separately.
 | `r := &p.X; println(*r); p = Pair{}` | `r := &p.X; p = Pair{}; println(*r)` | A whole-record store overwrites every field. |
 | `exchange(&mut a[0], &mut a[1])` | `exchange(&mut a[i], &mut a[1])` | Distinct constant indices are provable. Dynamic equality is unresolved. |
 
-The reduced field examples cover the access rules in `TwoFields` and `TwoMutable`. Full API cases also require a package entry harness and simultaneous assignment.
+The reduced field examples cover the access rules in `TwoFields` and `TwoMutable`. The [API runner](../tests/api.py) also checks the original packages and simultaneous assignment.
 
 ## 2. Movement and control flow
 
@@ -58,4 +58,4 @@ Instrument acquisition and release with counters. On successful acquisition the 
 - Evaluate ordinary deferred arguments at registration. Run deferred calls in reverse order after preparing the return value. End dependent borrows before releasing their owners.
 - Only initialized, active, still-owned resources are eligible for automatic cleanup. A successful move transfers that obligation. An explicit close consumes it. A cleanup path must never release a resource twice.
 
-The design cases `MoveReuse`, `ConditionalMove`, `LocalEscape`, `DropBranch`, `DeferredMove` and `WriterEscape` in [go-api.json](../tests/contracts/go-api.json) provide larger integration scenarios. They remain design cases until the required language and library features are available.
+The design cases `MoveReuse`, `ConditionalMove`, `LocalEscape`, `DropBranch`, `DeferredMove` and `WriterEscape` in [go-api.json](../tests/contracts/go-api.json) provide larger integration scenarios. The API runner checks `MoveReuse` and `ConditionalMove` at the expected locations. The other four cases still need language or library features.

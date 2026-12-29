@@ -43,7 +43,7 @@ This section covers the complete single-file language accepted by Gown 0.1.0. Ea
 
 ### Source files and names
 
-A program is one UTF-8 file. Start with `package main`. Declare exactly one `func main()` with no parameters or result. Other functions can appear before or after it. File scope accepts functions, struct declarations and methods. Imports are still proposed.
+An executable program is one UTF-8 file. Start with `package main`. Declare exactly one `func main()` with no parameters or result. Other functions can appear before or after it. File scope accepts functions, struct declarations and methods. Bundled imports precede these declarations. Library mode accepts a package name without an entry point.
 
 Identifiers match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. Names such as `size2` and `_count` work. A lone underscore is reserved. Each block has a local scope. Parameters and locals cannot shadow a visible name, type, function or built-in. Declare a local before reading it. The initializer is evaluated before its new name becomes available.
 
@@ -55,7 +55,7 @@ default defer     else       fallthrough for        func
 go      goto      if         import     int        interface
 map     mut       package    range      return     select
 struct  switch    type       unsafe     var
-bool    true      false      byte
+bool    true      false      byte       extern     export
 ```
 
 `main` has a special entry signature and cannot be called by user code. `println`, `len`, `cap`, `make` and `append` are built-ins. `true` and `false` are Boolean literals.
@@ -315,17 +315,81 @@ The first fragment changes `n` while `v` will still be read. The second complete
 
 A call borrows its reference arguments together. Passing overlapping locations is valid for two shared reads. If either parameter is mutable, overlapping arguments conflict. The whole struct overlaps all its fields. Distinct fields or different literal indices are disjoint. A computed index may overlap any element. Passing the same mutable reference as both arguments does not bypass that rule. Passing it to two successive calls is allowed. References cannot escape through returns, nested references or assignments.
 
+### Packages and generic functions
+
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves two bundled packages. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. Imports use their literal package names. Aliases and external modules remain proposed.
+
+```gown
+package main
+
+import (
+	"cmp"
+	"slices"
+)
+
+func Min[T cmp.Ordered](a, b T) T {
+	if a < b { return a }
+	return b
+}
+
+func Identity[T any](v T) T {
+	return v
+}
+
+func main() {
+	a := []int{7, 2, 5}
+	b := slices.Clone(a)
+	slices.Sort(&mut b)
+	if Identity(true) {
+		println(Min[int](a[0], b[0]))
+		println(Min(a[0], b[1]))
+		println(Identity(a[0]))
+	}
+}
+```
+
+The result is **2**, **5** and **7**. A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` currently covers `int` and `bool`. `cmp.Ordered` covers `int`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
+
+Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. Multiple short declarations remain proposed. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
+
+### Libraries and C calls
+
+Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. The current ABI accepts only by-value `int` parameters and one `int` result or no result. Use `int64_t` and `void` on the C side. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
+
+```library
+package bridge
+
+extern "C" {
+	func host_double(value int) int
+}
+
+export "C" func twice(n int) int {
+	return host_double(n)
+}
+```
+
+`check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
+
+- `--profile core` excludes owned buffers, arbitrary C imports and console output. `--profile alloc` enables buffer operations and the bundled `slices` package. `--profile std` adds console output and C imports.
+- `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
+- `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
+
 ### Complete grammar
 
 This EBNF describes the token stream after semicolon insertion. Quotation marks denote literal tokens. Brackets mean optional, braces mean repetition, and a vertical bar separates alternatives. `Name`, `Decimal` and `Text` follow the lexical rules above. The grammar keeps parsing separate from the checks below it.
 
 ```ebnf
-File       = "package" "main" ";" { ( Record | Function ) ";" } .
+File       = "package" Name ";" { Import ";" }
+             { ( Record | Function | External ) ";" } .
+Import     = "import" ( Text | "(" [ Text { ";" Text } [ ";" ] ] ")" ) .
+External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
+Prototype  = "func" Name Signature .
+Signature  = "(" [ Group { "," Group } ] ")" [ Type ] .
 Record     = "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
 Fields     = Names "int" .
 Names      = Name { "," Name } .
-Function   = "func" [ "(" Name Mode Type ")" ] Name
-             "(" [ Group { "," Group } ] ")" [ Type ] Block .
+Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
+             [ "[" Name Name [ "." Name ] "]" ] Signature Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
 Type       = "int" | "bool" | Name | Array | Buffer .
@@ -336,13 +400,15 @@ Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr ]
            | If | For | "break" | "continue" .
 If         = "if" Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
-Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ] .
+Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
+           | Expr "," Expr { "," Expr } "=" Expr { "," Expr } .
 Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { "*" Prefix } .
 Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "(" Expr ")" | Path
-           | Name [ "." Name ] "(" [ Expr { "," Expr } ] ")"
+           | Name [ "." Name | "[" ( "int" | "bool" ) "]" ]
+             "(" [ Expr { "," Expr } ] ")"
            | Name "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
@@ -351,7 +417,7 @@ Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
 ```
 
-After parsing, `:=` requires a simple name and `=` requires a writable location of the matching type. `++` and `--` require writable integers. A statement containing just an expression must be a call. A program must have an entry point. Text, references and results are restricted to the contexts described above. These checks narrow the forms admitted by the syntax grammar.
+After parsing, `:=` requires a simple name and `=` requires a writable location of the matching type. `++` and `--` require writable integers. A statement containing just an expression must be a call. An executable must have an entry point. Library mode forbids `func main()`. Text, references and results are restricted to the contexts described above. These checks narrow the forms admitted by the syntax grammar.
 
 ### Diagnostics and CLI
 
@@ -368,10 +434,12 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E203` — A mutable parameter received a plain value or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
 - `E204` — A buffer was moved on a path reaching this use.
 - `E205` — A borrowed value would escape or become an owner.
+- `E301` — Unsupported C calling convention, signature or symbol.
+- `E302` — A runtime feature or profile is unavailable on this target.
 
 ```text
-gown check FILE
-gown emit-llvm FILE
+gown check FILE [OPTIONS]
+gown emit-llvm FILE [OPTIONS]
 gown build FILE [-o OUTPUT]
 gown run FILE
 gown --help
@@ -419,7 +487,7 @@ The blank identifier `_` discards a result. Qualified names such as `json.Unmars
 
 ### Types and methods
 
-The draft extends the current types with `byte`, `string`, integer widths such as `int64` and `uint32`, and floating-point types such as `float64`. Type names in calls such as `uint32(n)` indicate a proposed conversion. The complete numeric type list, literal formats and overflow policy for conversions are open.
+The draft extends the current types with a standalone `byte`, `string`, integer widths such as `int64` and `uint32`, and floating-point types such as `float64`. Type names in calls such as `uint32(n)` indicate a proposed conversion. The complete numeric type list, literal formats and overflow policy for conversions are open.
 
 ```go
 type User struct {
@@ -642,9 +710,9 @@ func writeRegister(addr uintptr, value uint32) {
 }
 ```
 
-The example assumes a valid, aligned device address. Volatile access does not provide atomic synchronization. Another proposed surface uses `import "C"`, `C.size_t(n)` and `unsafe.Sizeof(p)`. The choice of external declaration form, raw casts, export names, layout annotations, callback types and safety requirements is open.
+The example assumes a valid, aligned device address. Volatile access does not provide atomic synchronization. Another proposed surface uses `import "C"`, `C.size_t(n)` and `unsafe.Sizeof(p)`. The compiler already supports scalar C functions. Raw casts, renamed exports, layout annotations, callback types and their safety requirements remain open.
 
-The planned `core` profile excludes heap and OS services. `alloc` adds owned dynamic storage. `std` adds platform services. Candidate library calls include `arena.New()`, `defer a.Free()`, `arena.MakeSlice[byte](&mut a, n, n)` and `atomic.LoadUint32(p)`. Allocation strategy is a library and build decision. Gown has no syntax yet for inline assembly, unions, pinning, explicit SIMD, GPU kernels or allocator selection.
+The `core` profile excludes heap and OS services. `alloc` adds owned dynamic storage. `std` adds platform services. Candidate library calls include `arena.New()`, `defer a.Free()`, `arena.MakeSlice[byte](&mut a, n, n)` and `atomic.LoadUint32(p)`. Allocation strategy is a library and build decision. Gown has no syntax yet for inline assembly, unions, pinning, explicit SIMD, GPU kernels or per-expression allocator selection.
 
 ## References
 

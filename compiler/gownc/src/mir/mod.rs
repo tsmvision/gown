@@ -1,5 +1,5 @@
 //! Typed instructions. A Place identifies a whole local or one integer element.
-use crate::{Element, Mode, Op, Span, Ty};
+use crate::{Element, Linkage, Mode, Op, Span, Ty};
 
 pub(crate) type Slot = usize;
 pub(crate) type Temp = usize;
@@ -28,6 +28,7 @@ pub(crate) struct Local {
     pub(crate) mode: Mode,
 }
 pub(crate) struct Function {
+    pub(crate) linkage: Linkage,
     pub(crate) name: String,
     pub(crate) ret: Ty,
     pub(crate) params: usize,

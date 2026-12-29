@@ -2,9 +2,9 @@
 
 ## Current behavior
 
-The [host backend](../compiler/gownc/src/llvm/mod.rs) uses the C functions `printf` and `puts` for `println`. It includes a [buffer implementation](../compiler/gownc/src/llvm/buffer.ll) for owned `[]int` and `[]byte` storage when required. File handles, a public allocator API, scheduling and the Gown standard library remain design work. The Rust compiler's internal `Vec` and `String` belong to the compiler process.
+The [host backend](../compiler/gownc/src/llvm/mod.rs) uses the C functions `printf` and `puts` for `println`. It includes a [buffer implementation](../compiler/gownc/src/llvm/buffer.ll) for owned `[]int` and `[]byte` storage when required. The [slices package](../library/slices/slices.gown) implements in-place integer sorting and independent cloning in Gown. File handles, scheduling and broader library coverage remain design work. The Rust compiler's internal `Vec` and `String` belong to the compiler process.
 
-The following contracts support the [Go-style API design](go-api.md). Users should see ordinary package paths such as `import "bytes"` while build settings determine available dependencies.
+The implemented subset and longer-term contracts support the [Go-style API design](go-api.md). Users should see ordinary package paths such as `import "bytes"` while build settings determine available dependencies.
 
 ## Runtime layers
 
@@ -15,7 +15,20 @@ The following contracts support the [Go-style API design](go-api.md). Users shou
 | `std` | Files, networking, clocks and host services | Platform APIs and `alloc` as needed | Error paths, partial success, close counts and offline tests |
 | Optional concurrency | Threads, channels and asynchronous execution | Explicitly selected runtime resources | Task completion, cancellation, ownership transfer and escaping borrows |
 
-The [case suite](../tests/contracts/go-api.json) currently names `core` and `std` profiles. `alloc` is also a design layer. Track requirements in signatures or package metadata and report the first unavailable operation at its call site.
+The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits buffers and the bundled `slices` package. `std` adds host C imports and output. These settings check compiler-generated dependencies. Audit the final link separately.
+
+### External allocation hooks
+
+Select `--allocator external` on the host with `alloc` or `std`. The generated IR then requires the following host C ABI. The default `--allocator system` uses the C runtime. Do not declare these reserved symbols as Gown functions.
+
+```c
+#include <stdint.h>
+void *gown_alloc_zeroed(uint64_t count, uint64_t width);
+void *gown_resize(void *old, uint64_t bytes);
+void gown_release(void *allocation);
+```
+
+Return suitably aligned zeroed storage or null. Resizing a null pointer allocates fresh storage. A successful resize preserves the existing prefix and consumes the old pointer. A failed resize leaves the old allocation intact and the current runtime traps. Release each live allocation once using its matching provider. The [test provider](../tests/memory.c) counts calls and supports failure injection.
 
 ## Owned buffers and allocators
 

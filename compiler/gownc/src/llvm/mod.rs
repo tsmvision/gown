@@ -1,6 +1,6 @@
 //! LLVM IR using opaque pointers and the C ABI for console output.
 use crate::mir::*;
-use crate::{Element, Mode, Op, Ty};
+use crate::{Element, Linkage, Mode, Op, Options, Target, Ty};
 use std::fmt::Write;
 
 fn value(v: &Operand) -> String {
@@ -40,7 +40,11 @@ fn signature(f: &Function) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ");
-    format!("internal {} @gown.{}({params})", ty(f.ret), f.name)
+    if f.linkage == Linkage::Internal {
+        format!("internal {} @gown.{}({params})", ty(f.ret), f.name)
+    } else {
+        format!("{} @{}({params})", ty(f.ret), f.name)
+    }
 }
 
 fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut String) -> String {
@@ -86,10 +90,25 @@ fn compute(t: Temp, op: Op, x: &Operand, y: &Operand) -> String {
     format!("%cmp{t} = icmp {cmp} {args}\n  %t{t} = zext i1 %cmp{t} to i64")
 }
 
-pub(crate) fn module(fs: &[Function]) -> String {
-    let mut header=String::from(
-        "; Gown host module\ndeclare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\ndeclare void @llvm.trap()\n@.decimal = private constant [6 x i8] c\"%lld\\0A\\00\"\n"
-    );
+pub(crate) fn module(fs: &[Function], options: Options) -> String {
+    let c_names = fs
+        .iter()
+        .filter(|f| f.linkage != Linkage::Internal)
+        .map(|f| f.name.as_str())
+        .collect::<std::collections::HashSet<_>>();
+    let mut header=String::from(match options.target{
+        Target::Host=>"; Gown host module\n",
+        Target::CortexM4=>"target datalayout = \"e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64\"\ntarget triple = \"thumbv7em-unknown-none-eabi\"\n",
+    });
+    header.push_str("declare void @llvm.trap()\n");
+    if fs
+        .iter()
+        .flat_map(|f| &f.code)
+        .any(|i| matches!(i.op, Action::Print(_) | Action::Text(_)))
+    {
+        header.push_str("declare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\n@.decimal = private constant [6 x i8] c\"%lld\\0A\\00\"\n");
+    }
+
     if fs.iter().any(|f| {
         matches!(f.ret, Ty::Buffer(_))
             || f.locals.iter().any(|l| matches!(l.ty, Ty::Buffer(_)))
@@ -100,11 +119,25 @@ pub(crate) fn module(fs: &[Function]) -> String {
                 )
             })
     }) {
-        header.push_str(include_str!("buffer.ll"));
+        let runtime = include_str!("buffer.ll");
+        if options.external_allocator {
+            header.push_str(
+                &runtime
+                    .replace("@calloc(", "@gown_alloc_zeroed(")
+                    .replace("@realloc(", "@gown_resize(")
+                    .replace("@free(", "@gown_release("),
+            );
+        } else {
+            header.push_str(runtime)
+        }
     }
     let mut out = String::new();
     let mut seq = 0;
     for f in fs {
+        if f.linkage == Linkage::Import {
+            writeln!(header, "declare {}", signature(f)).unwrap();
+            continue;
+        }
         writeln!(out, "\ndefine {} {{\nentry:", signature(f)).unwrap();
         let mut addr = Vec::new();
         for (i, l) in f.locals.iter().enumerate() {
@@ -154,7 +187,8 @@ pub(crate) fn module(fs: &[Function]) -> String {
                         Some((t,res)) => format!("%t{t} = call {}",ty(*res)),
                         None => "call void".into(),
                     };
-                    format!("{call} @gown.{name}({params})")
+                    let prefix=if c_names.contains(name.as_str()){""}else{"gown."};
+                    format!("{call} @{prefix}{name}({params})")
                 }
                 Action::Print(x) => format!(
                     "call i32 (ptr, ...) @printf(ptr @.decimal, i64 {})",

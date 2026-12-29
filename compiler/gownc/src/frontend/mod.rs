@@ -1,8 +1,9 @@
 mod lexer;
-use crate::{Element, Mode, Op, Result, Span};
+use crate::{Element, Linkage, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
 
 pub(crate) struct Module {
+    pub(crate) imports: Vec<(String, Span)>,
     pub(crate) records: Vec<Record>,
     pub(crate) functions: Vec<Function>,
 }
@@ -17,13 +18,17 @@ pub(crate) enum Type {
     Array(usize),
     Buffer(Element),
 }
+#[derive(Clone)]
 pub(crate) struct Param {
     pub(crate) name: String,
     pub(crate) at: Span,
     pub(crate) mode: Mode,
     pub(crate) ty: Type,
 }
+#[derive(Clone)]
 pub(crate) struct Function {
+    pub(crate) linkage: Linkage,
+    pub(crate) generic: Option<(String, String)>,
     pub(crate) name: String,
     pub(crate) at: Span,
     pub(crate) receiver: Option<Param>,
@@ -31,14 +36,17 @@ pub(crate) struct Function {
     pub(crate) ret: Option<Type>,
     pub(crate) body: Vec<Stmt>,
 }
+#[derive(Clone)]
 pub(crate) struct Stmt {
     pub(crate) at: Span,
     pub(crate) kind: Statement,
 }
+#[derive(Clone)]
 pub(crate) enum Statement {
     Let(String, Expr),
     Var(String, Type, Option<Expr>),
     Assign(Path, Expr),
+    Multi(Vec<Path>, Vec<Expr>),
     Step(Path, Op),
     Eval(Expr),
     Return(Option<Expr>),
@@ -52,20 +60,24 @@ pub(crate) enum Statement {
     Break,
     Continue,
 }
+#[derive(Clone)]
 pub(crate) struct Path {
     pub(crate) name: String,
     pub(crate) part: Part,
 }
+#[derive(Clone)]
 pub(crate) enum Part {
     Whole,
     Deref,
     Field(String),
     Index(Box<Expr>),
 }
+#[derive(Clone)]
 pub(crate) struct Expr {
     pub(crate) at: Span,
     pub(crate) kind: Value,
 }
+#[derive(Clone)]
 pub(crate) enum Value {
     Int(i64),
     Bool(bool),
@@ -87,24 +99,58 @@ struct Parser {
     in_header: bool,
 }
 
-pub(crate) fn parse(s: &str) -> Result<Module> {
+pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
     let mut p = Parser {
         tokens: lexer::lex(s)?,
         idx: 0,
         in_header: false,
     };
     p.expect("package")?;
-    p.expect("main")?;
+    if library {
+        p.name()?;
+    } else {
+        p.expect("main")?;
+    }
     p.expect(";")?;
+    let mut imports = vec![];
+    while p.eat("import") {
+        if p.eat("(") {
+            while !p.eat(")") {
+                imports.push(p.import()?);
+                if !p.is(")") {
+                    p.expect(";")?;
+                }
+            }
+        } else {
+            imports.push(p.import()?);
+        }
+        p.expect(";")?;
+    }
     let mut module = Module {
+        imports,
         records: vec![],
         functions: vec![],
     };
     while p.peek().kind != Kind::End {
         if p.eat("type") {
             module.records.push(p.record()?);
+        } else if p.eat("extern") {
+            p.abi()?;
+            p.expect("{")?;
+            while !p.eat("}") {
+                module.functions.push(p.function(Linkage::Import)?);
+                if !p.is("}") {
+                    p.expect(";")?;
+                }
+            }
         } else {
-            module.functions.push(p.function()?);
+            let linkage = if p.eat("export") {
+                p.abi()?;
+                Linkage::Export
+            } else {
+                Linkage::Internal
+            };
+            module.functions.push(p.function(linkage)?);
         }
         p.expect(";")?;
     }
@@ -159,6 +205,8 @@ impl Parser {
                     | "false"
                     | "var"
                     | "type"
+                    | "extern"
+                    | "export"
                     | "unsafe"
                     | "defer"
                     | "go"
@@ -248,7 +296,19 @@ impl Parser {
             Mode::Shared
         }
     }
-    fn function(&mut self) -> Result<Function> {
+    fn import(&mut self) -> Result<(String, Span)> {
+        let token = self.take();
+        let Kind::Str(path)=token.kind else{return Err(token.at.error("E002","expected an import path"))};
+        Ok((path, token.at))
+    }
+    fn abi(&mut self) -> Result<()> {
+        let token = self.take();
+        if !matches!(token.kind,Kind::Str(ref s) if s=="C") {
+            return Err(token.at.error("E301", "expected the C calling convention"));
+        }
+        Ok(())
+    }
+    fn function(&mut self, linkage: Linkage) -> Result<Function> {
         self.expect("func")?;
         let receiver = if self.eat("(") {
             let at = self.peek().at;
@@ -262,6 +322,18 @@ impl Parser {
         };
         let at = self.peek().at;
         let name = self.name()?;
+        let generic = if self.eat("[") {
+            let param = self.name()?;
+            let mut constraint = self.name()?;
+            if self.eat(".") {
+                constraint.push('.');
+                constraint.push_str(&self.name()?);
+            }
+            self.expect("]")?;
+            Some((param, constraint))
+        } else {
+            None
+        };
         self.expect("(")?;
         let mut args = vec![];
         if !self.eat(")") {
@@ -286,7 +358,7 @@ impl Parser {
                 self.expect(",")?;
             }
         }
-        let ret = if self.is("{") {
+        let ret = if self.is("{") || linkage == Linkage::Import && (self.is(";") || self.is("}")) {
             None
         } else {
             if self.is("&") {
@@ -297,8 +369,14 @@ impl Parser {
             }
             Some(self.type_name()?)
         };
-        let body = self.block(0)?;
+        let body = if linkage == Linkage::Import {
+            Vec::new()
+        } else {
+            self.block(0)?
+        };
         Ok(Function {
+            generic,
+            linkage,
             name,
             at,
             receiver,
@@ -398,7 +476,20 @@ impl Parser {
     fn simple(&mut self) -> Result<Stmt> {
         let left = self.expr(0, 0)?;
         let at = left.at;
-        let kind = if self.is(":=") || self.is("=") || self.is("++") || self.is("--") {
+        let kind = if self.is(",") {
+            let Value::Read(first)=left.kind else{return Err(at.error("E002","expected assignment target"))};
+            let mut dst = vec![first];
+            while self.eat(",") {
+                let Value::Read(p)=self.expr(0,0)?.kind else{return Err(at.error("E002","expected assignment target"))};
+                dst.push(p)
+            }
+            self.expect("=")?;
+            let mut values = vec![self.expr(0, 0)?];
+            while self.eat(",") {
+                values.push(self.expr(0, 0)?)
+            }
+            Statement::Multi(dst, values)
+        } else if self.is(":=") || self.is("=") || self.is("++") || self.is("--") {
             let Value::Read(path)=left.kind else{return Err(at.error("E002","expected assignment target"))};
             if self.eat(":=") {
                 if !matches!(path.part, Part::Whole) {
@@ -525,6 +616,14 @@ impl Parser {
                         self.expect(":")?;
                         self.expect("]")?;
                         Value::View(name)
+                    } else if self.is("[")
+                        && matches!(&self.tokens[self.idx+1].kind,Kind::Id(s) if s=="int"||s=="bool")
+                    {
+                        self.expect("[")?;
+                        let Kind::Id(t)=self.take().kind else{unreachable!()};
+                        self.expect("]")?;
+                        self.expect("(")?;
+                        Value::Call(None, format!("{name}.{t}"), self.list(")", depth)?)
                     } else {
                         let path = self.path(name, depth)?;
                         if self.eat("(") {

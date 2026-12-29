@@ -17,8 +17,8 @@ CASES = [
 
 def instrument(ir):
     # Match direct calls and declarations, keeping types and arguments unchanged.
-    for symbol in ("free", "calloc", "realloc"):
-        ir = ir.replace("@" + symbol + "(", "@count_" + symbol + "(")
+    if any("@" + name + "(" in ir for name in ("free", "calloc", "realloc")):
+        raise SystemExit("external allocation profile leaked system symbols")
     return ir.replace("@main()", "@gown_test()").replace("@llvm.trap()", "@count_trap()")
 
 
@@ -27,7 +27,7 @@ def run():
         path = Path(tmp)
         src, exe = path / "program.ll", path / "program"
         for file, counts, fail in CASES:
-            ir = subprocess.check_output([CLI, "emit-llvm", ROOT / file], text=True, timeout=20)
+            ir = subprocess.check_output([CLI, "emit-llvm", ROOT / file, "--allocator", "external"], text=True, timeout=20)
             src.write_text(instrument(ir))
             for opt in ("-O0", "-O2"):
                 subprocess.run([CLANG, opt, "-Wno-override-module", src, ROOT / "tests/memory.c",

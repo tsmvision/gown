@@ -1,0 +1,8 @@
+package firmware
+
+export "C" func add_one(n int) int {
+	var slots [2]int
+	slots[0] = n
+	slots[1] = 1
+	return slots[0] + slots[1]
+}
