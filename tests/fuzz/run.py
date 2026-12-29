@@ -102,6 +102,7 @@ LOCAL = [
     ("main", ("counter", "math")),
     ("generic", ("values",)),
     ("records", ("tickets",)),
+    ("callbacks", ("dispatch", "math")),
 ]
 
 

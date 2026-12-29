@@ -91,6 +91,18 @@ func Decode(src &[]byte, dst &mut int) error { return json.Unmarshal(src, dst) }
         for level in ("-O0", "-O2"):
             run(CLANG, level, "-Wno-override-module", module, "-o", exe)
             assert run(exe).stdout == "7\nJo\n"
+        callbacks = ROOT / "examples/local/callbacks.gown"
+        dispatch = "demo/dispatch=examples/local/dispatch.gown"
+        mappings = ["--package", dispatch, "--package", MATH]
+        module.write_text(run(CLI, "emit-llvm", callbacks, *mappings).stdout)
+        for level in ("-O0", "-O2"):
+            run(CLANG, level, "-Wno-override-module", module, "-o", exe)
+            assert run(exe).stdout == "42\n42\n"
+        broken = work / "bad callback.gown"
+        broken.write_text(callbacks.read_text().replace("m.Add", "m.hidden"))
+        message = check_failure(work, broken, 9, "E101", entry=broken, flags=mappings)
+        assert "m.hidden" in message and "local.1" not in message
+
         generic = ROOT / "examples/local/generic.gown"
         mapping = ["--package", "demo/values=examples/local/values.gown"]
         module.write_text(run(CLI, "emit-llvm", generic, *mapping).stdout)

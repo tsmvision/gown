@@ -454,6 +454,12 @@ The [entry file](../examples/local/main.gown) imports `"demo/counter"` and gives
 - Struct types, fields and methods whose names start with an uppercase letter are public. Declare methods and JSON decoders in the package that defines the type. Keep foreign function declarations in the entry file.
 - A type belongs to its declaration. Importing it under another name preserves its identity. A second declaration with identical fields creates a different type. A public `@repr(C)` type retains its layout when borrowed by a foreign function.
 
+Pass an exported function from a mapped package directly as a callback. In the [callback example](../examples/local/callbacks.gown), `dispatch.Apply(20, 22, m.Add)` expects `func(int, int) int`. The [dispatch package](../examples/local/dispatch.gown) imports the same function as `numbers.Add`. Both uses refer to one function and print `42`. Private functions are unavailable outside their package. A callback must match every argument mode, integer width and result.
+
+```text
+./target/debug/gown run examples/local/callbacks.gown --package demo/dispatch=examples/local/dispatch.gown --package demo/math=examples/local/math.gown
+```
+
 In the [struct example](../examples/local/records.gown), `import t "demo/tickets"` makes the [library type](../examples/local/tickets.gown) available as `t.Ticket`. Construct a value with `first := t.Ticket{ID: 7, Label: "first"}`. Call `first.Use()` to update the private counter and `first.Count()` to read it. Passing `first` to `consume(ticket t.Ticket)` transfers ownership. A subsequent `first.Use()` fails with `E204`. The final owner runs the designated cleanup once.
 
 ```text

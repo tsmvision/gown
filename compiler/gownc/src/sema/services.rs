@@ -104,7 +104,33 @@ impl Table {
 
     fn callback(&self, arg: Expr, kind: Ty) -> Result<Argument> {
         let at = arg.at;
+        let mut source_name = None;
         let name = match arg.kind {
+            Value::Read(Path {
+                name: alias,
+                part: Part::Field(member),
+            }) => {
+                let Some(package) = self.package(&alias) else {
+                    return Err(at.error("E101", format!("unknown package qualifier '{alias}'"))
+                        .help("use a function declared in this file or an imported package"));
+                };
+                let symbol = format!("{package}.{member}");
+                if self.generics.contains_key(&symbol) {
+                    return Err(at
+                        .error(
+                            "E102",
+                            format!("'{alias}.{member}' needs a concrete callback signature"),
+                        )
+                        .help("pass a noncapturing function that calls the generic function"));
+                }
+                if !package.starts_with("local.") || !self.functions.contains_key(&symbol) {
+                    return Err(at
+                        .error("E101", format!("no exported callback '{alias}.{member}'"))
+                        .help("pass the name of a public function from a mapped package"));
+                }
+                source_name = Some(format!("{alias}.{member}"));
+                symbol
+            }
             Value::Function(n)
             | Value::Read(Path {
                 name: n,
@@ -162,6 +188,7 @@ impl Table {
             _ => unreachable!(),
         };
         if sig.args != expected.args || sig.ret != expected.ret {
+            let name = source_name.as_deref().unwrap_or(&name);
             return Err(at.error(
                 "E102",
                 format!("callback '{name}' must have signature {message}"),

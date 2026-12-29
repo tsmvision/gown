@@ -1,0 +1,11 @@
+package main
+
+import (
+	m "demo/math"
+	"demo/dispatch"
+)
+
+func main() {
+	println(dispatch.Apply(20, 22, m.Add))
+	println(dispatch.Sum(19, 23))
+}

@@ -88,9 +88,11 @@ Phase 4 [fixed array borrows](platform-abi.md#fixed-array-pointers) preserve int
 
 The phase 4 [callback example](../examples/callback-events.gown) supports no-argument and result-free functions. A [host probe](../tests/platform/callbacks.c) checks exact event order and mixed argument widths in both directions. The compiler rejects invalid forwarding, captures, use of the entry point and detached invocations.
 
+Phase 5 [imported callbacks](../examples/local/callbacks.gown) resolve a public function once across two import aliases. [Package tests](../compiler/gownc/tests/local_packages.rs) check symbol identity, colliding short names, private functions and mismatched signatures. CLI failures point to the callback argument in the calling file.
+
 ## Next implementation unit
 
-Extend phase 5 package integration so an exported function from an explicitly mapped package can be passed directly as a synchronous callback. Preserve aliases and linked symbol identities, reject private names and mismatched signatures, and test native execution at O0 and O2.
+Select a scalar generic callback instance from its expected signature. Cover local and imported functions, permission mismatches, excluded types, mixed argument widths and result-free callbacks. Keep the generated instance set finite.
 
 ## API case priorities
 

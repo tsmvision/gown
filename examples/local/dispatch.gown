@@ -1,0 +1,11 @@
+package dispatch
+
+import numbers "demo/math"
+
+func Apply(x, y int, combine func(int, int) int) int {
+	return combine(x, y)
+}
+
+func Sum(x, y int) int {
+	return Apply(x, y, numbers.Add)
+}

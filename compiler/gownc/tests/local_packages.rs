@@ -413,3 +413,85 @@ func main() {
     };
     reject(&src.replace("Finish", "finish"), &[hidden], None, "E101");
 }
+
+#[test]
+fn imported_function_callbacks_share_a_symbol_across_aliases_and_dependencies() {
+    let entry = include_str!("../../../examples/local/callbacks.gown");
+    let dispatch = Package {
+        path: "demo/dispatch",
+        source: include_str!("../../../examples/local/dispatch.gown"),
+    };
+    for (files, id) in [([MATH, dispatch], 0), ([dispatch, MATH], 1)] {
+        let ir = emit_llvm_with_packages(entry, Options::default(), &files).unwrap();
+        let target = format!("@gown.local.{id}.Add");
+        assert_eq!(ir.matches(&format!("ptr {target}")).count(), 2);
+        assert_eq!(
+            ir.matches(&format!("define internal i64 {target}")).count(),
+            1
+        );
+        let other = entry
+            .replace("m \"demo/math\"", "ops \"demo/math\"")
+            .replace("m.Add", "ops.Add");
+        assert_eq!(
+            emit_llvm_with_packages(&other, Options::default(), &files).unwrap(),
+            ir
+        );
+    }
+    let via = dispatch.source.replace("numbers.Add", "numbers.missing");
+    let d = reject(
+        entry,
+        &[
+            MATH,
+            Package {
+                source: &via,
+                ..dispatch
+            },
+        ],
+        Some(1),
+        "E101",
+    );
+    assert!(d.diagnostic.message.contains("numbers.missing"));
+    assert!(!d.diagnostic.message.contains("local."));
+}
+
+#[test]
+fn imported_callback_signatures_and_visibility_are_checked_at_the_argument() {
+    let entry = r#"package main
+import ops "demo/math"
+func apply(fn func(int, int) int) int { return fn(19, 23) }
+func main() { println(apply(ops.Add)) }"#;
+    for (source, member, code) in [
+        ("func add(x, y int) int { return x + y }", "add", "E101"),
+        ("func Add(x, y int) {}", "Add", "E102"),
+        ("func Add(x, y int) uint32 { return 1 }", "Add", "E102"),
+        ("func Add(x, y &int) int { return *x + *y }", "Add", "E102"),
+        ("func Add[T int](x, y T) T { return x + y }", "Add", "E102"),
+        ("const Add = 2", "Add", "E101"),
+    ] {
+        let source = format!("package math\n{source}");
+        let arg = format!("ops.{member}");
+        let e = reject(
+            &entry.replace("ops.Add", &arg),
+            &[Package {
+                source: &source,
+                ..MATH
+            }],
+            None,
+            code,
+        );
+        assert_eq!(e.diagnostic.span.line, 4);
+        assert!(e.diagnostic.message.contains(&arg), "{e:?}");
+        assert!(!e.diagnostic.message.contains("local."));
+    }
+    let a = Package {
+        path: "x/math",
+        source: "package math\nfunc Done() {}",
+    };
+    let b = Package {
+        path: "y/math",
+        ..a
+    };
+    let src = "package main\nimport (a \"x/math\"; b \"y/math\")\nfunc call(done func()) { done() }\nfunc main() { call(a.Done); call(b.Done) }";
+    let ir = emit_llvm_with_packages(src, Options::default(), &[a, b]).unwrap();
+    assert!(ir.contains("ptr @gown.local.0.Done") && ir.contains("ptr @gown.local.1.Done"));
+}
