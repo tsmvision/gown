@@ -1,0 +1,16 @@
+package firmware
+
+// Read a ready word, add one with uint32 wraparound, then wait for the
+// write acknowledgement. Count only transfers the device acknowledged.
+export "C" func transfer(limit uint32, read, write func(uint32) uint32, count &mut uint32) uint32 {
+	*count = 0
+	for *count < limit {
+		status := read(0)
+		if status == 0 { return 0 }
+		if status != 1 { return 2 }
+		value := read(4)
+		if write(value + 1) != 1 { return 3 }
+		*count++
+	}
+	return 1
+}

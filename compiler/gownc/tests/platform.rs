@@ -192,3 +192,33 @@ func run() {{ var p Pair; {body} }}"#
         "E201",
     );
 }
+
+#[test]
+fn transfer_callbacks_need_no_host_services_and_cannot_escape() {
+    let options = Options {
+        target: Target::CortexM4,
+        profile: Profile::Core,
+        ..library()
+    };
+    let src = include_str!("../../../tests/platform/device.gown");
+    let ir = emit_llvm_with(src, options).unwrap();
+    assert!(ir.contains("define i32 @transfer(i32 %a0, ptr %a1, ptr %a2, ptr %a3) nounwind"));
+    assert!(ir.contains("call i32 %a1(i32 0)"));
+    assert!(ir.contains("call i32 %a1(i32 4)"));
+    assert!(ir.contains("call i32 %a2(i32 %t"));
+    for line in ir.lines().filter(|line| line.starts_with("declare ")) {
+        assert!(
+            line.contains("@llvm."),
+            "unexpected runtime dependency: {line}"
+        );
+    }
+    for (from, to, code) in [
+        ("count &mut", "count &", "E202"),
+        ("*count = 0", "go read(0)", "E207"),
+        ("*count = 0", "println(limit)", "E302"),
+        ("*count = 0", "var data []byte", "E302"),
+        ("status := read(0)", "status := read(4294967296)", "E102"),
+    ] {
+        reject(&src.replace(from, to), options, code);
+    }
+}

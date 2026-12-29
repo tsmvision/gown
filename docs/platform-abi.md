@@ -95,10 +95,27 @@ python3 -m pip install --disable-pip-version-check --no-cache-dir --no-compile -
 make embedded
 ```
 
-The [runner](../tests/platform/embedded.py) invokes Clang and Zig's LLD with the [startup assembly](../tests/platform/startup.s) and [linker script](../tests/platform/cortex-m4.ld). It rejects unresolved or unexpected global symbols, verifies the initial stack pointer and Thumb entry, and loads the linked ELF into a Thumb instruction emulator. It supplies a signed input in RAM, steps through the reset handler, `add_one` and `increment_word` and checks both results and the stack at the completion breakpoint. The second function reads a `uint32` through a shared pointer and writes through an exclusive pointer. The probe verifies the original input, both adjacent guard words and wraparound to zero. Test pairs are `41 → 42`, `-2 → -1` and `4294967295 → 4294967296`.
+At both `-O0` and `-O2`, the [runner](../tests/platform/embedded.py) invokes Clang and Zig's LLD with the [startup assembly](../tests/platform/startup.s) and [linker script](../tests/platform/cortex-m4.ld). It rejects unresolved or unexpected global symbols, verifies the initial stack pointer and Thumb entry, and loads the linked ELF into a Thumb instruction emulator. It supplies a signed input in RAM, steps through the reset handler, `add_one` and `increment_word` and checks both results and the stack at the completion breakpoint. The second function reads a `uint32` through a shared pointer and writes through an exclusive pointer. The probe verifies the original input, both adjacent guard words and wraparound to zero. Test pairs are `41 → 42`, `-2 → -1` and `4294967295 → 4294967296`.
 
 The same image links `update` from the callback module and passes a Thumb function pointer to double the sum of `Pair{arg, 1}`. The emulator verifies that the first field stays unchanged and that the second field and return value both equal `2 * (arg + 1)`. The freestanding ABI marks definitions `nounwind` so an indirect call does not introduce a dependency on an ARM exception unwinder. The ELF check rejects unresolved symbols.
 
-Inspect `target/cortex-m4/firmware.elf` and `firmware.map` after the run. The synthetic memory map and instruction emulator cover this small program. Device peripherals, interrupts, timing and physical hardware remain unverified.
+### Simulated device transfers
+
+The [freestanding transfer loop](../tests/platform/device.gown) takes a word limit, two synchronous `func(uint32) uint32` callbacks and one exclusive count parameter. The Gown code uses no raw pointer or device-specific address. A [host C test](../tests/platform/device.c) provides ordinary callbacks. The [Thumb assembly](../tests/platform/startup.s) connects the same function to a [simulated device](../tests/platform/device.py) at `0x40000000` in the emulator. The address belongs to this test fixture. Do not flash the test image to a board.
+
+Each event is a single 32-bit transaction. The reader checks status at offset 0 and reads a ready sample at offset 4. The writer sends the incremented word to offset 8 and reads the acknowledgement at offset 12. A successful acknowledgement advances the count. Only the requested number of words may be processed. A limit of zero must produce no device access.
+
+| Status | Meaning | Verified case |
+|---|---|---|
+| 0 | Device idle | Immediate idle or idle after two transfers, including unsigned wraparound |
+| 1 | Limit reached | Zero budget or one acknowledged transfer |
+| 2 | Read status invalid | No sample read and no write attempted |
+| 3 | Write failed | First transfer counted, second attempt unacknowledged |
+
+The emulator checks the order, width, direction and value of each transaction. It checks adjacent memory, the final count and status, the stack pointer and the flash image. On the host the C harness independently checks results, writes and guard words.
+
+Armulator 1.1.3 doubles the Thumb `CBZ` and `CBNZ` displacement. The [test runner](../tests/platform/embedded.py) corrects that specific decoding discrepancy in its CPU subclass. An independent [assembly probe](../tests/platform/branches.s) checks taken and untaken branches against the positions of assembler-generated breakpoint markers before either firmware run. The installed dependency stays unchanged.
+
+Inspect `target/cortex-m4/firmware.elf` and `firmware.map` for O2 or `firmware-O0.elf` and `firmware-O0.map` for O0. This synthetic model does not validate physical hardware, hardware interrupts, timing or a vendor register map.
 
 RISC-V, WebAssembly and GPUs are longer-term targets. GPU work needs its own address spaces, kernel entry points and synchronization contracts.

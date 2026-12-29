@@ -28,6 +28,14 @@ Reset_Handler:
     ldr r2, .Lram
     str r0, [r2, #48]
     str r1, [r2, #52]
+    ldr r3, .Lram
+    ldr r0, [r3, #64]
+    ldr r1, .Lread
+    ldr r2, .Lwrite
+    adds r3, #68
+    bl transfer
+    ldr r1, .Lram
+    str r0, [r1, #72]
     bkpt #0
     b .
 .size Reset_Handler, .-Reset_Handler
@@ -37,6 +45,10 @@ Reset_Handler:
     .word 0x20000000
 .Lcallback:
     .word double_value
+.Lread:
+    .word read_word
+.Lwrite:
+    .word write_word
 
 .type double_value,%function
 .thumb_func
@@ -45,3 +57,25 @@ double_value:
     adcs r1, r1
     bx lr
 .size double_value, .-double_value
+
+@ Device access belongs to the emulator adapter. Gown receives only callbacks.
+.type read_word,%function
+.thumb_func
+read_word:
+    ldr r1, .Ldevice
+    ldr r0, [r1, r0]
+    bx lr
+.size read_word, .-read_word
+
+.type write_word,%function
+.thumb_func
+write_word:
+    ldr r1, .Ldevice
+    str r0, [r1, #8]
+    ldr r0, [r1, #12]
+    bx lr
+.size write_word, .-write_word
+
+.balign 4
+.Ldevice:
+    .word 0x40000000

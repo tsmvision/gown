@@ -5,6 +5,8 @@ import struct
 import subprocess
 import sys
 
+import device
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 TOOLS = ROOT / "target/embedded-tools"
@@ -52,30 +54,73 @@ def load_flash(elf):
             if index == 0:
                 raise SystemExit(f"unresolved external symbol {ident}")
             names.add(ident)
-    if names != {"Reset_Handler", "add_one", "increment_word", "update"}:
+    if names != {"Reset_Handler", "add_one", "increment_word", "update", "transfer"}:
         raise SystemExit(f"unexpected public symbols: {names}")
     return bytes(flash), sp, reset
 
 
-def emulate(image, arg):
-    sys.path.insert(0, str(ROOT / "target/arm-tools"))
+def thumb_cpu(code):
     from armulator.armv6.arm_v6 import ArmV6
+    from armulator.armv6.opcodes.concrete.cbz_t1 import CbzT1
     from armulator.armv6.memory_controller_hub import MemoryController
     from armulator.armv6.memory_types import RAM as Bank
     from armulator.armv6.enums import InstrSet
 
-    code, stack, start = image
-    cpu = ArmV6()
+    class Thumb(ArmV6):
+        def execute_instruction(self, opcode):
+            # Armulator 1.1.3 shifts the CBZ/CBNZ halfword displacement
+            # by two. Correct this specific decoder issue before execution.
+            if isinstance(opcode, CbzT1):
+                bits = opcode.instruction
+                displacement = (((bits >> 9) & 1) << 6) | (((bits >> 3) & 31) << 1)
+                if opcode.imm32 != displacement:
+                    if opcode.imm32 != 2 * displacement:
+                        raise SystemExit("unexpected CBZ/CBNZ decoder behavior")
+                    opcode.imm32 = displacement
+            super().execute_instruction(opcode)
+
+    cpu = Thumb()
     cpu.take_reset()
     cpu.registers.sctlr.m = 0
     cpu.registers.select_instr_set(InstrSet.THUMB)
-    flash, memory = Bank(len(code)), Bank(8192)
+    flash = Bank(len(code))
     flash.write(0, len(code), code)
+    cpu.mem.memories = [MemoryController(flash, FLASH, FLASH + len(code))]
+    return cpu, flash
+
+
+def check_branches(code):
+    # Locate the targets by their assembled breakpoint markers, independently
+    # of the instruction decoder. Exercise both outcomes and both offset widths.
+    near, far = code.index(b"\x01\xbe"), code.index(b"\x02\xbe")
+    for offset, register, taken, target in [(0, 0, 0, near), (near + 2, 1, 1, far)]:
+        for value in (0, 1):
+            cpu, _ = thumb_cpu(code)
+            cpu.registers.set(register, value)
+            cpu.registers.branch_to(FLASH + offset)
+            cpu.emulate_cycle()
+            expected = target if value == taken else offset + 2
+            if cpu.registers.pc_store_value() != FLASH + expected:
+                raise SystemExit(f"wrong Thumb branch at {offset}, register value {value}")
+    print("Thumb decoder: CBZ and CBNZ taken and fallthrough checks passed")
+
+
+def emulate(image, arg, case):
+    from armulator.armv6.memory_controller_hub import MemoryController
+    from armulator.armv6.memory_types import RAM as Bank
+
+    code, stack, start = image
+    cpu, flash = thumb_cpu(code)
+    memory = Bank(8192)
     memory.write(0, 8, struct.pack("<q", arg))
     memory.write(16, 12, struct.pack("<III", 17, 23, 31))
     memory.write(32, 24, struct.pack("<qqq", arg, 1, 0))
-    cpu.mem.memories = [MemoryController(flash, FLASH, FLASH + len(code)),
-                        MemoryController(memory, RAM, RAM + 8192)]
+    port = device.Device(case)
+    memory.write(64, 16, struct.pack("<IIII", port.limit, 77, 88, 99))
+    cpu.mem.memories.extend([
+        MemoryController(port, device.BASE, device.BASE + 16),
+        MemoryController(memory, RAM, RAM + 8192),
+    ])
     cpu.registers.set_sp(stack)
     cpu.registers.branch_to(start & ~1)
     for _ in range(256):
@@ -98,6 +143,10 @@ def emulate(image, arg):
     first, second, result = struct.unpack("<qqq", memory.read(32, 24))
     if (first, second, result) != (arg, 2 * (arg + 1), 2 * (arg + 1)):
         raise SystemExit(f"wrong callback result or struct update: {first}, {second}, {result}")
+    limit, count, status, guard = struct.unpack("<IIII", memory.read(64, 16))
+    if limit != port.limit or guard != 99:
+        raise SystemExit(f"{case}: transfer modified adjacent memory")
+    port.verify(count, status)
     return value, word, result
 
 
@@ -107,17 +156,30 @@ def run():
         raise SystemExit("Install the optional project-local tools from docs/platform-abi.md")
     WORK.mkdir(parents=True, exist_ok=True)
     flags = [CLANG, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb", "-c"]
-    for stem in ("core", "callback"):
+    modules = ("core", "callback", "device")
+    for stem in modules:
         ir = output(CLI, "emit-llvm", HERE/f"{stem}.gown", "--lib", "--target", "thumbv7em-none-eabi")
         (WORK/f"{stem}.ll").write_bytes(ir)
-        output(*flags, "-O2", "-Wno-override-module", f"{stem}.ll", "-o", f"{stem}.o")
+    sys.path.insert(0, str(ROOT / "target/arm-tools"))
+    output(*flags, HERE/"branches.s", "-o", "branches.o")
+    output(zig, "ld.lld", "--oformat=binary", "-Ttext=0", "--entry=branch_probe",
+           "branches.o", "-o", "branches.bin")
+    check_branches((WORK/"branches.bin").read_bytes())
     output(*flags, HERE/"startup.s", "-o", "startup.o")
-    output(zig, "ld.lld", "--no-undefined", "-T", HERE/"cortex-m4.ld",
-           "-Map=firmware.map", "startup.o", "core.o", "callback.o", "-o", "firmware.elf")
-    image = load_flash((WORK/"firmware.elf").read_bytes())
-    for arg in (41, -2, 4294967295):
-        wide, word, result = emulate(image, arg)
-        print(f"Cortex-M4 image, Thumb emulation: {arg} -> {wide}, uint32 {word}, callback {result}")
+    for level in ("-O0", "-O2"):
+        suffix = "-O0" if level == "-O0" else ""
+        for stem in modules:
+            output(*flags, level, "-Wno-override-module", f"{stem}.ll", "-o", f"{stem}{suffix}.o")
+        elf = f"firmware{suffix}.elf"
+        output(zig, "ld.lld", "--no-undefined", "-T", HERE/"cortex-m4.ld",
+               f"-Map=firmware{suffix}.map", "startup.o", *(f"{s}{suffix}.o" for s in modules),
+               "-o", elf)
+        image = load_flash((WORK/elf).read_bytes())
+        for i, case in enumerate(device.CASES):
+            arg = (41, -2, 4294967295)[i % 3]
+            wide, word, result = emulate(image, arg, case)
+            print(f"Cortex-M4 {level}, Thumb emulation: {arg} -> {wide}, uint32 {word}, "
+                  f"callback {result}, device {case} passed")
     print("Linked without system libraries. ELF and map: target/cortex-m4/")
 
 

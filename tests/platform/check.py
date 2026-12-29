@@ -42,10 +42,15 @@ def main():
         layout = emit("layout")
         callback = emit("callback")
         callbacks = emit("callbacks")
+        device = emit("device", "--profile", "core")
         core = emit("core", "--target", "thumbv7em-none-eabi")
         if re.search(r"@(printf|puts|malloc|calloc|realloc|free)\b", core.read_text()):
             raise SystemExit("unexpected dependency in core module")
         for level in ("-O0", "-O2"):
+            exe = work / f"device{level}"
+            run(clang, level, "-Wno-override-module", HERE / "device.c", device, "-o", exe)
+            run(exe)
+            print(f"host {level}: six core device transfer cases passed", flush=True)
             exe = work / f"bridge{level}"
             run(clang, level, "-Wno-override-module", HERE / "bridge.c", bridge, "-o", exe)
             run(exe)

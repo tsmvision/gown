@@ -14,11 +14,11 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 | 4. LLVM and platforms | 1, 5, 7, 8 | [Integer and pointer C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, [explicit record layouts](../tests/platform/layout.gown) and [typed callbacks](../tests/platform/callbacks.gown) | Integer values, borrowed structs and unary integer callbacks are covered. Additional layouts and callback signatures remain open. |
 | 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | Expand type constraints, module resolution and library coverage. |
 | 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [two measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
-| 7. Embedded and external integration | 1, 5, 6, 7 | [Gown-generated Cortex-M4 image](platform-abi.md) linked without system libraries and tested in a Thumb emulator | Verify on physical hardware and extend device integration. |
+| 7. Embedded and external integration | 1, 5, 6, 7 | [Gown-generated Cortex-M4 image](platform-abi.md) linked without system libraries, with [simulated device transfers](../tests/platform/device.gown) at O0 and O2 | Verify a board-specific adapter on physical hardware and test interrupt behavior. |
 
 [Field borrowing tests](../compiler/gownc/tests/aggregates.rs) distinguish separate fields, repeated access to one field and whole-struct access. The [API runner](../tests/api.py) also checks the original `TwoFields` and `TwoMutable` sources with simultaneous assignment.
 
-## Next implementation unit
+## Implementation progress
 
 [Shared results](../examples/views.gown) now cover `ViewLastUse`, `ViewAfterReset`, `LocalEscape` and `Snapshot`. `NoAlloc` uses `uint32` in the `core` profile. The [diagnostic regressions](../compiler/gownc/tests/diagnostics.rs) require source errors to stop compilation before LLVM emission. Invalidated borrows, moved owners and escaping views identify related locations.
 
@@ -36,7 +36,15 @@ P1 includes [integer decoding](../library/encoding/json/json.gown), multiple ret
 
 [WriterEscape](../tests/fail/writer-escape.gown) completes P2. The lifetime check rejects the detached call at `go` and identifies the borrowed writer. [Task diagnostics](../compiler/gownc/tests/tasks.rs) distinguish escaping arguments from calls that need a future runtime.
 
-The [C bridge](platform-abi.md) accepts integer borrows in both directions. The host probe checks four-byte alignment and the Thumb image checks pointer writes with adjacent guard words. [Overlapping pointers](../tests/fail/abi-alias.gown) fail before linking. The [layout probe](../tests/platform/layout.c) checks two signed fields shared through `@repr(C)`. The [generated callback](../tests/platform/callback.gown) passes the original handwritten IR harness and runs in the Thumb emulator. In phase 5, [generic borrows](../examples/generic-borrows.gown) preserve permissions for `any`, `comparable` and `cmp.Ordered`. [Index tests](../tests/pass/generic-indices.gown) verify that inference evaluates each argument once. The [import tests](../compiler/gownc/tests/imports.rs) compare IR with and without aliases across all thirteen packages. [Slice operations](../tests/pass/slices.gown) add search, comparison, ordering checks and in-place reversal. External module resolution remains open.
+The [C bridge](platform-abi.md) accepts integer borrows in both directions. The host probe checks four-byte alignment and the Thumb image checks pointer writes with adjacent guard words. [Overlapping pointers](../tests/fail/abi-alias.gown) fail before linking. The [layout probe](../tests/platform/layout.c) checks two signed fields shared through `@repr(C)`. The [generated callback](../tests/platform/callback.gown) passes the original handwritten IR harness and runs in the Thumb emulator.
+
+In phase 5, [generic borrows](../examples/generic-borrows.gown) preserve permissions for `any`, `comparable` and `cmp.Ordered`. [Index tests](../tests/pass/generic-indices.gown) verify that inference evaluates each argument once. The [import tests](../compiler/gownc/tests/imports.rs) compare IR with and without aliases across all thirteen packages. [Slice operations](../tests/pass/slices.gown) add search, comparison, ordering checks and in-place reversal. External module resolution remains open.
+
+In phase 6, [the coverage runner](../tests/fuzz/run.py) compares validation and emission on generated source. [The sorting benchmark](../tests/bench/sort-reference.json) adds a second workload. In phase 7, the [device model](../tests/platform/device.py) checks six transfer paths against the exact sequence of reads and writes.
+
+## Next implementation unit
+
+Extend phase 3 cleanup beyond built-in owners. Start with a small, explicit resource contract for one field, including moves, early returns, replacement and failure. Require equivalent behavior on every control-flow path and reject accesses after transfer. Keep physical-board results separate from emulation.
 
 ## API case priorities
 
