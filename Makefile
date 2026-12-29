@@ -3,7 +3,7 @@ PYTHON ?= python3
 GOWN ?= target/debug/gown
 .DEFAULT_GOAL := build
 
-.PHONY: build test smoke memory api sanitize bench fuzz embedded verify demo contracts lint release platform
+.PHONY: build test smoke bounds memory api sanitize bench fuzz embedded verify demo contracts lint release platform
 build:
 	$(CARGO) build --workspace --offline --locked
 release:
@@ -25,6 +25,8 @@ lint:
 	$(CARGO) clippy --workspace --all-targets --offline --locked -- -D warnings
 platform: build
 	$(PYTHON) tests/platform/check.py "$(GOWN)"
+bounds: build
+	$(PYTHON) tests/bounds.py "$(GOWN)"
 memory: build
 	$(PYTHON) tests/memory.py "$(GOWN)"
 api: build
@@ -40,4 +42,4 @@ bench: build
 	$(PYTHON) tests/bench/run.py "$(GOWN)"
 embedded: build
 	$(PYTHON) tests/platform/embedded.py "$(GOWN)"
-verify: test smoke memory api contracts lint
+verify: test smoke bounds memory api contracts lint

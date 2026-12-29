@@ -2,12 +2,13 @@
 
 ## Choosing a check
 
-Follow the [environment setup](../CONTRIBUTING.md) and run commands at the project root. `make verify` includes `test`, `smoke`, `memory`, `api`, `contracts` and `lint`. Run `make platform` separately because it requires a cross target.
+Follow the [environment setup](../CONTRIBUTING.md) and run commands at the project root. `make verify` includes `test`, `smoke`, `bounds`, `memory`, `api`, `contracts` and `lint`. Run `make platform` separately because it requires a cross target.
 
 | Command | Subject | Expected evidence |
 |---|---|---|
 | `make test` | [Rust integration tests](../compiler/gownc/tests/) | Calls, control flow, moves, borrow conflicts, names, syntax, returns, source locations and IR properties |
 | `make smoke` | [CLI tests](../tests/smoke.py) with host Clang | Matching `-O0` and `-O2` outputs, rejection diagnostics and output protection |
+| `make bounds` | [Generated bounds cases](../tests/bounds.py) | 88 native results per optimization level and 64 sources rejected at the expected lines |
 | `make memory` | [Allocator probes](../tests/memory.py) | Matching allocation and release counts on each tested path |
 | `make api` | [Original API cases](../tests/api.py) | Fourteen native successes and eleven rejections at the expected anchors |
 | `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on 28 native programs |
@@ -40,6 +41,8 @@ The [event callbacks](../tests/platform/events.gown) run under the [C caller](..
 The [C array harness](../tests/platform/arrays.c) in `make platform` checks signed and unsigned arrays, alignment, whole-array copies, adjacent rows and calls in both directions at O0 and O2. The runner separately checks the ARM object headers for both levels.
 
 The [conversion harness](../tests/platform/conversions.c) checks five signed to unsigned round trips and four failures at O0 and O2. It observes failed checks through a test-only exit code. The [compiler tests](../compiler/gownc/tests/uint32.rs) also cover constant expressions, branches, indices and single evaluation.
+
+The [bounds generator](../tests/bounds.py) enumerates lengths 0, 1, 2, 5 and 9 and distinct indices around both ends. Expected values come from Python lists with an explicit nonnegative index check. The compiler must accept 44 generated functions. The runner executes each branch at O0 and O2, including paths that change the buffer length by appending or replacing the buffer. Each of 64 invalid programs must fail with `E104` on the indexed access. The runner compares the full diagnostics from `check` and `emit-llvm` and requires empty standard output on failure.
 
 The [diagnostic tests](../compiler/gownc/tests/diagnostics.rs) require errors through fixed array copies, moves of records, field borrows, constant indices and agreeing branches. Separate cases verify that dynamic updates, opaque calls and loops preserve runtime checks. Saved length and capacity tests cover full views, distinct string fields, growth, replacement and control-flow joins.
 

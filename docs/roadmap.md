@@ -94,9 +94,11 @@ Phase 5 [generic callback selection](../examples/generic-callbacks.gown) checks 
 
 The [saved length regression](../tests/fail/saved-length.gown) now fails at the index with a note at the original length read. [Boundary tests](../compiler/gownc/tests/diagnostics.rs) cover aliases, capacity, branches, loops and invalidation on growth. Different string fields retain independent bounds.
 
+Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers and views. At each optimization level, 44 functions produce 88 checked results. All 64 invalid programs must fail at the expected line without emitting IR. Run `make bounds` directly or as part of `make verify`.
+
 ## Next implementation unit
 
-Extend phase 6 with generated bounds cases that have independent expected outcomes. Compare acceptance, rejection, source locations and native results at O0 and O2 for fixed arrays, buffers and views. Include both integer widths, mutations and branch joins.
+Extend phase 7 emulation to the fixed array exports. Pass aligned signed rows and four-byte-aligned unsigned rows, check all neighbors and the returned values, and verify the checked failure path for invalid dynamic indices at O0 and O2. Keep physical board measurements separate.
 
 ## API case priorities
 
