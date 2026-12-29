@@ -18,6 +18,7 @@ import (
 )
 
 type Entry struct {
+    Count uint32 `json:"n"`
     Text string `json:"title"`
     Code int64 `json:"item-1"`
     Tail string
@@ -26,7 +27,7 @@ type Entry struct {
 func parse() (Entry, error) {
     bytes, err := os.ReadFile("input")
     if err != nil { return Entry{}, err }
-    row := Entry{Text: "old", Code: 99, Tail: "keep"}
+    row := Entry{Count: 88, Text: "old", Code: 99, Tail: "keep"}
     result := json.Unmarshal(bytes, &mut row)
     if len(bytes) > 0 { bytes[0] = 0 }
     return row, result
@@ -35,25 +36,32 @@ func parse() (Entry, error) {
 func main() {
     entry, err := parse()
     if err == nil { println("ok") } else { println("error") }
+    println(entry.Count)
     println(entry.Code)
     println(entry.Text)
     println(entry.Tail)
 }
 '''
 GOOD = {
-    b'{}': (0, "", ""),
-    b'{"title":""}': (0, "", ""),
-    b' \t{"Tail": "ok", "title":"test", "item-1": -7 }\r\n': (-7, "test", "ok"),
-    b'{"title":"first","title":"last","item-1":1,"item-1":2}': (2, "last", ""),
-    b'{"item-1":-9223372036854775808}': (-9223372036854775808, "", ""),
-    b'{"item-1":9223372036854775807}': (9223372036854775807, "", ""),
-    '{"title":"한글 λ 🚀", "Tail":"é"}'.encode(): (0, "한글 λ 🚀", "é"),
-    br'{"tit\u006ce":"\u0041\u03bb\uD55C\uD83D\uDE80"}': (0, "Aλ한🚀", ""),
-    br'{"title":"\"\\\/\b\f\n\r\t"}': (0, '"\\/\b\f\n\r\t', ""),
+    b'{}': (0, 0, "", ""),
+    b'{"title":""}': (0, 0, "", ""),
+    b' \t{"Tail": "ok", "title":"test", "item-1": -7 }\r\n': (0, -7, "test", "ok"),
+    b'{"title":"first","title":"last","item-1":1,"item-1":2}': (0, 2, "last", ""),
+    b'{"item-1":-9223372036854775808}': (0, -9223372036854775808, "", ""),
+    b'{"item-1":9223372036854775807}': (0, 9223372036854775807, "", ""),
+    '{"title":"한글 λ 🚀", "Tail":"é"}'.encode(): (0, 0, "한글 λ 🚀", "é"),
+    br'{"tit\u006ce":"\u0041\u03bb\uD55C\uD83D\uDE80"}': (0, 0, "Aλ한🚀", ""),
+    br'{"title":"\"\\\/\b\f\n\r\t"}': (0, 0, '"\\/\b\f\n\r\t', ""),
     br'{"title":"\u007f\u0080\u07ff\u0800\ud7ff\ue000\uffff\ud800\udc00\udbff\udfff"}':
-        (0, "\u007f\u0080\u07ff\u0800\ud7ff\ue000\uffff\U00010000\U0010ffff", ""),
+        (0, 0, "\u007f\u0080\u07ff\u0800\ud7ff\ue000\uffff\U00010000\U0010ffff", ""),
+    b'{"n":4294967295,"title":"ok","item-1":-2}': (4294967295, -2, "ok", ""),
+    b'{"title":"hi","n":1,"n":2147483648}': (2147483648, 0, "hi", ""),
+    b'{"n": 0}': (0, 0, "", ""),
 }
 BAD = [
+    b'{"title":"new","n":4294967296}', b'{"n":1,"n":-1}', b'{"n":-0}',
+    b'{"title":"new","n":01}', b'{"n":1e1}', b'{"n":1.0}', b'{"n":"1"}',
+    b'{"title":"new","n":4294967295}extra', b'{"n":18446744073709551615}',
     b"", b"{", b"42", b"[]", b"null", b"{}{}", b"{}\x00", b"{,}", b'{"title"}',
     b'{"title" 1}', b'{"title":0}', b'{"item-1":"1"}', b'{"unknown":1}',
     b'{"title":"new","item-1":}', b'{"title":"new",}', b'{"title":"new"}garbage',
@@ -87,9 +95,9 @@ def run():
                 output = subprocess.check_output([exe], cwd=work, timeout=10)
                 # The allocator checks balance on every process exit.
                 actual, marker, _ = output.rpartition(b"acquired=")
-                code, title, tail = GOOD.get(payload, (99, "old", "keep"))
+                count, code, title, tail = GOOD.get(payload, (88, 99, "old", "keep"))
                 status = "ok" if payload in GOOD else "error"
-                expected = f"{status}\n{code}\n{title}\n{tail}\n".encode()
+                expected = f"{status}\n{count}\n{code}\n{title}\n{tail}\n".encode()
                 if not marker or actual != expected:
                     raise SystemExit(f"{opt} {payload!r}: expected {expected!r}, got {output!r}")
     print(f"JSON objects O0/O2: {len(GOOD)} accepted, {len(BAD)} rolled back, allocations balanced")

@@ -185,7 +185,6 @@ fn lower_declarations(
             .count();
         let widths = &table.record_fields[id];
         let integers = widths.len();
-        let has_word = widths.contains(&Integer::Uint32);
         let ty = if strings == 0 && files == 0 && r.cleanup.is_none() {
             let widest = if widths.contains(&Integer::Int) {
                 Integer::Int
@@ -239,7 +238,7 @@ fn lower_declarations(
             }
         }
         std::rc::Rc::make_mut(&mut table.fields).push(fields);
-        if json && files == 0 && r.cleanup.is_none() && !has_word {
+        if json && files == 0 && r.cleanup.is_none() {
             table.functions.insert(json::name(id), json::signature(ty));
         }
     }
@@ -1656,7 +1655,10 @@ impl Builder<'_> {
             )
         }
         if name == "json.Unmarshal" {
-            if let Some(id) = self.json_destination(&args) {
+            let dst = self.json_destination(&args);
+            if dst == Some(Ty::Uint32) {
+                name = json::WORD.into();
+            } else if let Some(id) = dst.and_then(Ty::record_id) {
                 if id < self.table.record_base {
                     return Err(args[1]
                         .at
@@ -1672,7 +1674,7 @@ impl Builder<'_> {
                         .at
                         .error(
                             "E102",
-                            "JSON cannot construct a record with uint32 fields, file handles or a cleanup method",
+                            "JSON cannot construct a record with file handles or a cleanup method",
                         )
                         .help("decode data separately and construct the owner explicitly"));
                 }

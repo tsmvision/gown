@@ -1,0 +1,24 @@
+package main
+
+import "encoding/json"
+
+type Packet struct {
+	Count uint32 `json:"n"`
+}
+
+func main() {
+	data := []byte{52, 50} // 42
+	var count uint32
+	if json.Unmarshal(data, &mut count) != nil { return }
+	println(count)
+
+	body := []byte{123, 34, 110, 34, 58, 55, 125} // {"n":7}
+	var packet Packet
+	if json.Unmarshal(body, &mut packet) != nil { return }
+	println(packet.Count)
+
+	negative := []byte{45, 49} // -1
+	if json.Unmarshal(negative, &mut packet.Count) != nil {
+		println(packet.Count)
+	}
+}

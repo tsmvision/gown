@@ -1,0 +1,11 @@
+package main
+
+import "encoding/json"
+
+func main() {
+	data := []byte{52, 50}
+	var word uint32
+	view := &word
+	json.Unmarshal(data, &mut word)
+	println(*view)
+}

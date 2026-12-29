@@ -198,7 +198,11 @@ impl Table {
             let mut functions = lower_module(module, package_scope)?;
             for f in &mut functions {
                 let public = f.name.starts_with(|c: char| c.is_ascii_uppercase());
-                f.name = format!("{package}.{}", f.name);
+                f.name = if package == "json" && f.name == "unmarshalWord" {
+                    json::WORD.into()
+                } else {
+                    format!("{package}.{}", f.name)
+                };
                 for inst in &mut f.code {
                     if let Action::Call(_, name, _) = &mut inst.op {
                         if objects && name == "decodedText" {
@@ -208,7 +212,7 @@ impl Table {
                         }
                     }
                 }
-                if public {
+                if public || f.name == json::WORD {
                     let args = f.locals[..f.params]
                         .iter()
                         .map(|p| (p.mode, p.ty))

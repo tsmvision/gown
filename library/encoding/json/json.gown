@@ -63,3 +63,26 @@ func Unmarshal(data &[]byte, dst &mut int) error {
 	*dst = value
 	return nil
 }
+
+func invalidWord() error {
+	return errors.New("expected one unsigned 32-bit JSON integer")
+}
+
+// Reject a minus sign even for -0, before the signed scanner loses the sign.
+func word(data &[]byte, i int) (uint32, int, error) {
+	if i < len(data) {
+		if data[i] == 45 { return 0, i, invalidWord() }
+	}
+	n, end, err := number(data, i)
+	if err != nil { return 0, end, invalidWord() }
+	if n > 4294967295 { return 0, end, invalidWord() }
+	return uint32(n), end, nil
+}
+
+func unmarshalWord(data &[]byte, dst &mut uint32) error {
+	value, end, err := word(data, skip(data, 0))
+	if err != nil { return err }
+	if skip(data, end) != len(data) { return invalidWord() }
+	*dst = value
+	return nil
+}

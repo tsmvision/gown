@@ -76,9 +76,11 @@ The compiler accepts [file constants](../examples/constants.gown) in functions, 
 
 [Integer conversions](../examples/conversions.gown) reject out-of-range constants and provably invalid locals before emitting IR. [Core profile tests](../tests/platform/conversions.c) cover narrowing and widening at both host optimization levels. The same code compiles for Cortex-M4.
 
+[Unsigned JSON decoding](../examples/json-uint32.gown) supports scalar destinations and mixed records. [Integer tests](../tests/json_integers.py) check the range, signs and syntax at both widths. [Object tests](../tests/json_objects.py) require balanced allocations and unchanged fields on every error.
+
 ## Next implementation unit
 
-Extend `encoding/json` to decode `uint32` scalar destinations and fields in mixed records. Reject negative signs and out-of-range values, preserve the destination on malformed input and verify cleanup on all paths.
+Extend the compiler's value analysis to reject provably invalid indices and narrowing conversions derived from fixed array elements and integer fields. Check mutation through aliases, dynamic writes and joins. Keep runtime guards when a value becomes unknown.
 
 ## API case priorities
 

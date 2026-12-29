@@ -3,6 +3,9 @@
 use super::*;
 use std::fmt::Write;
 
+// This internal suffix cannot be written as a generic type argument.
+pub(super) const WORD: &str = "json.Unmarshal.word";
+
 pub(super) fn name(id: usize) -> String {
     format!("json.Unmarshal.record{id}")
 }
@@ -18,14 +21,25 @@ pub(super) fn signature(ty: Ty) -> Signature {
 }
 
 impl Builder<'_> {
-    pub(super) fn json_destination(&self, args: &[Expr]) -> Option<usize> {
+    pub(super) fn json_destination(&self, args: &[Expr]) -> Option<Ty> {
         let [_, dst] = args else { return None };
         let (Value::Address(p, _) | Value::Read(p)) = &dst.kind else { return None };
-        if !matches!(p.part, Part::Whole) {
-            return None;
-        }
         let slot = *self.vars.get(&p.name)?;
-        self.out.locals[slot].ty.record_id()
+        let ty = self.out.locals[slot].ty;
+        // Inspect only declared types. The ordinary argument checker lowers
+        // the index expression exactly once and validates access permissions.
+        match &p.part {
+            Part::Whole => Some(ty),
+            Part::Field(field) => {
+                let i = self.table.field(ty, field, dst.at).ok()?;
+                Some(
+                    self.out
+                        .ty(Place::element(slot, Operand::Literal(i as i64))),
+                )
+            }
+            Part::Index(_) if matches!(ty, Ty::Array(_, Integer::Uint32)) => Some(Ty::Uint32),
+            _ => None,
+        }
     }
 }
 
@@ -105,10 +119,11 @@ func decode(data &[]byte, dst &mut Target) error {
     // The frontend restricts names to identifiers and keys to ASCII letters,
     // digits, dots, underscores and hyphens. No source fragments are accepted.
     for field in &record.fields {
-        let parser = if field.kind == frontend::FieldKind::String {
-            "text"
-        } else {
-            "number"
+        let parser = match field.kind {
+            frontend::FieldKind::String => "text",
+            frontend::FieldKind::Integer(Integer::Uint32) => "word",
+            frontend::FieldKind::Integer(Integer::Int) => "number",
+            frontend::FieldKind::File(_) => unreachable!("file records have no JSON decoder"),
         };
         writeln!(
             code,

@@ -276,7 +276,9 @@ fn mixed_fields_reject_aliases_overflow_and_implicit_width_changes() {
 import "encoding/json"
 type Payload struct { number uint32 }
 func main() { var b []byte; var p Payload; json.Unmarshal(b, &mut p) }"#;
-    reject(json, opts, "E102");
+    check_with(json, opts).unwrap();
+    let ir = emit_llvm_with(json, opts).unwrap();
+    assert!(ir.contains("call { i32, i64, %error } @gown.json.word("));
 }
 
 #[test]

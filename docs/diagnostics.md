@@ -79,6 +79,7 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [result-duplicate.gown](../tests/fail/result-duplicate.gown) | Line 3, `E101` | Give the result a name distinct from the input. |
 | [result-shadow.gown](../tests/fail/result-shadow.gown) | Line 5, `E103` | Rename the inner binding or explicitly return its value. |
 | [result-moved.gown](../tests/fail/result-moved.gown) | Line 8, `E204` | Reinitialize the result after passing ownership to `consume`. |
+| [json-word-loan.gown](../tests/fail/json-word-loan.gown) | Line 9, `E201` | Finish reading the borrowed integer before passing it as an exclusive output. |
 | [narrow-known.gown](../tests/fail/narrow-known.gown) | Line 6, `E105` | After the increment the value is 4294967296. Keep the signed value or check it before converting. |
 | [narrow-negative.gown](../tests/fail/narrow-negative.gown) | Line 4, `E102` | Use a signed type for a negative number. |
 | [const-first.gown](../tests/fail/const-first.gown) | Line 4, `E002` | Give the first entry its own initializer. |

@@ -52,3 +52,58 @@ fn ordinary_argument_and_lifetime_checks_apply_to_record_outputs() {
     assert_eq!(diagnostic.code, "E201");
     assert_eq!(emit_llvm(conflict).unwrap_err(), diagnostic);
 }
+
+#[test]
+fn unsigned_decoding_uses_the_destination_without_repeating_indices() {
+    let program = r#"package main
+import wire "encoding/json"
+type Frame struct { label string; seq uint32 }
+func index(count &mut int) int { *count++; return 0 }
+func fill(data &[]byte, out &mut uint32) error {
+    return wire.Unmarshal(data, out)
+}
+func main() {
+    data := []byte{52, 50}
+    var count int
+    var values [2]uint32
+    wire.Unmarshal(data, &mut values[index(&mut count)])
+    var frame Frame
+    wire.Unmarshal(data, &mut frame.seq)
+    fill(data, &mut frame.seq)
+}"#;
+    let ir = emit_llvm(program).unwrap();
+    assert_eq!(ir.matches("call i64 @gown.index(").count(), 1);
+    assert_eq!(
+        ir.matches("call %error @gown.json.Unmarshal.word(").count(),
+        3
+    );
+    for (from, to, expected) in [
+        ("&mut values[index(&mut count)]", "&mut values[2]", "E104"),
+        (
+            "wire.Unmarshal(data, &mut frame.seq)",
+            "wire.Unmarshal(data, &frame.seq)",
+            "E102",
+        ),
+        ("out &mut uint32", "out &uint32", "E203"),
+        (
+            "wire.Unmarshal(data, out)",
+            "wire.unmarshalWord(data, out)",
+            "E101",
+        ),
+        (
+            "wire.Unmarshal(data, out)",
+            "wire.Unmarshal[uint32](data, out)",
+            "E101",
+        ),
+        ("wire.Unmarshal(data, out)", "wire.word(data, 0)", "E101"),
+    ] {
+        let src = program.replace(from, to);
+        let d = check(&src).expect_err(to);
+        assert_eq!(d.code, expected, "{d}: {to}");
+        assert_eq!(emit_llvm(&src).unwrap_err(), d);
+    }
+    let conflict = include_str!("../../../tests/fail/json-word-loan.gown");
+    let d = check(conflict).unwrap_err();
+    assert_eq!((d.code, d.span.line), ("E201", 9));
+    assert_eq!(emit_llvm(conflict).unwrap_err(), d);
+}
