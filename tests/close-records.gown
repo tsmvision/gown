@@ -1,0 +1,33 @@
+package main
+
+import (
+	"errors"
+	"os"
+)
+
+extern "C" {
+	func probe_drop(open int)
+}
+
+@drop(Finish)
+type Batch struct {
+	Label string
+	First os.File
+	Second os.File
+}
+
+func (b &Batch) Finish() error {
+	println(b.Label)
+	probe_drop(2)
+	return errors.New("flush failed")
+}
+
+func main() {
+	one, first := os.Open("one")
+	if first != nil { return }
+	two, second := os.Open("fail-close")
+	if second != nil { return }
+	batch := Batch{First: one, Second: two, Label: "live"}
+	println(batch.Finish())
+	println("done")
+}

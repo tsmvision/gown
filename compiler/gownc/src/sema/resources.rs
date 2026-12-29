@@ -10,18 +10,18 @@ impl Table {
             let ty = self.types[&record.name];
             let symbol = self.method(ty, method, *at)?;
             let expected = format!(
-                "declare func (r &{}) {method}() with no result",
+                "declare func (r &{}) {method}() with no result or one error result",
                 record.name
             );
             let Some(sig) = self.functions.get(&symbol) else {
                 return Err(at.error("E206", format!("missing cleanup method '{}.{method}'", record.name))
                     .help(expected));
             };
-            if sig.args != [(Mode::Shared, ty)] || !sig.ret.is_empty() {
+            if sig.args != [(Mode::Shared, ty)] || !matches!(sig.ret.as_slice(), [] | [Ty::Error]) {
                 return Err(at
                     .error(
                         "E206",
-                        "cleanup requires a shared receiver, no arguments and no result",
+                        "cleanup requires a shared receiver, no arguments and at most one error result",
                     )
                     .help(expected));
             }
@@ -33,6 +33,9 @@ impl Table {
     pub(super) fn callable_method(&self, ty: Ty, name: &str, at: Span) -> Result<String> {
         let symbol = self.method(ty, name, at)?;
         if let Some(&decl) = self.cleanup_methods.get(&symbol) {
+            if self.functions[&symbol].ret == [Ty::Error] {
+                return Ok(symbol);
+            }
             let mut error = at.error(
                 "E206",
                 format!("'{name}' runs automatically and cannot be called or deferred explicitly"),

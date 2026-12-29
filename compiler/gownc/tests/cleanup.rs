@@ -10,7 +10,7 @@ fn reject(source: &str, code: &str) -> Diagnostic {
 #[test]
 fn cleanup_is_a_single_checked_method_on_the_named_owner() {
     let source = include_str!("../../../tests/fail/drop-signature.gown");
-    let method = "func (h &Handle) Close() error { return nil }";
+    let method = "func (h &Handle) Close() int { return 0 }";
     for declaration in [
         method,
         "",
@@ -120,5 +120,70 @@ func work() { var initial Ticket; issue() }";
         for forbidden in ["@calloc", "@free", "@gown_alloc", "%buf", "@printf"] {
             assert!(!ir.contains(forbidden), "{forbidden} in {ir}");
         }
+    }
+}
+
+#[test]
+fn explicit_fallible_cleanup_consumes_even_on_error() {
+    let moved = include_str!("../../../tests/fail/close-moved.gown");
+    let d = reject(moved, "E204");
+    assert_eq!((d.span.line, d.related[0].0.line), (11, 10));
+    let loan = include_str!("../../../tests/fail/close-loan.gown");
+    let d = reject(loan, "E201");
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (11, 10, 12)
+    );
+    for use_after in [
+        "job.Close()",
+        "if err != nil { println(job.ID) }",
+        "if err == nil { next := job }",
+    ] {
+        reject(&moved.replace("println(job.ID)", use_after), "E204");
+    }
+    let ok = moved.replace("println(job.ID)", "job = Job{}; println(job.Close())");
+    check(&ok).unwrap();
+    for (from, to, code) in [
+        ("err := job.Close()", "r := &job; err := r.Close()", "E206"),
+        (
+            "err := job.Close()",
+            "r := &mut job; err := r.Close()",
+            "E206",
+        ),
+        ("err := job.Close()", "err := job.Close(1)", "E102"),
+        ("Close() error", "Close() (error, error)", "E206"),
+        ("Close() error", "Close() bool", "E206"),
+        ("(j &Job)", "(j &mut Job)", "E206"),
+        ("(j &Job)", "(j Job)", "E206"),
+        ("return nil", "return j.Close()", "E206"),
+    ] {
+        reject(&ok.replace(from, to), code);
+    }
+    let sample = include_str!("../../../examples/fallible-cleanup.gown");
+    let ir = emit_llvm(sample).unwrap();
+    assert!(ir.contains("call %error @gown.method.0.Close(ptr %receiver)"));
+    assert!(!ir.contains("call void @gown.method.0.Close("));
+}
+
+#[test]
+fn integer_only_fallible_cleanup_in_core_keeps_errors_as_values() {
+    let source = r#"package device
+@drop(Stop) type Channel struct { Number uint32 }
+func (c &Channel) Stop() error { return nil }
+func close(c Channel) error { return c.Stop() }
+func leave() { var ch Channel }"#;
+    for target in [Target::Host, Target::CortexM4] {
+        let ir = emit_llvm_with(
+            source,
+            Options {
+                library: true,
+                profile: Profile::Core,
+                target,
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(ir.matches("call %error @gown.method.0.Stop(").count(), 2);
+        assert!(!ir.contains("@calloc") && !ir.contains("@free") && !ir.contains("@printf"));
     }
 }

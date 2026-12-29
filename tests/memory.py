@@ -12,6 +12,7 @@ PACKAGE_FLAGS = {
     "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
 }
 CASES = [
+    ("tests/pass/close-paths.gown", "acquired=6 released=6 resized=0", False),
     ("examples/named-results.gown", "acquired=4 released=4 resized=0", False),
     # WriteString grows from 1 to 3 to 7. The key allocates once.
     ("examples/bytes.gown", "acquired=2 released=2 resized=2", False),
@@ -63,7 +64,7 @@ def run():
                 if p.returncode != (77 if fail else 0) or p.stdout.splitlines()[-1:] != [counts]:
                     raise SystemExit(f"{file} {opt}: expected {counts}, got {p}")
         print("memory O0/O2: 8/8 releases, growth 1/1, snapshot 2/2, maps 2/2, byte search 2/2, "
-              "JSON 1/1, results 6/6, named results 4/4, files 2/2, file records 7/7, custom cleanup 5/5, imported records 2/2, records 7/7, lines 3/3 and 9/9, HTTP 5/5 and 14/14, SQL 3/3 and 7/7, slices 1/1 and 2/2, failed allocation 0/0")
+              "JSON 1/1, results 6/6, named results 4/4, files 2/2, file records 7/7, custom cleanup 5/5, fallible cleanup 6/6, imported records 2/2, records 7/7, lines 3/3 and 9/9, HTTP 5/5 and 14/14, SQL 3/3 and 7/7, slices 1/1 and 2/2, failed allocation 0/0")
 
 
 if __name__ == "__main__":

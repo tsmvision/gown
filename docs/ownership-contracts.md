@@ -62,7 +62,9 @@ The design cases `MoveReuse`, `ConditionalMove`, `LocalEscape`, `DropBranch`, `D
 
 ## 4. File ownership inside a record
 
-[Cleanup path tests](../tests/pass/drop-paths.gown) require `@drop` to run on both paths through a conditional transfer, with one invocation for the value that actually survives each transfer. A moved value can be replaced without invoking its former cleanup. A reinitialized binding owns the new value. The same method name on a different type has independent behavior. Reject an invalid signature, an explicit call and any use after transfer before emitting IR.
+[Cleanup path tests](../tests/pass/drop-paths.gown) require `@drop` to run on both paths through a conditional transfer, with one invocation for the value that actually survives each transfer. A moved value can be replaced without invoking its former cleanup. A reinitialized binding owns the new value. The same method name on a different type has independent behavior. Reject an invalid signature, an explicit call to a result-free cleanup and any use after transfer before emitting IR.
+
+[Fallible cleanup](../tests/pass/close-paths.gown) consumes the owner on success or failure when called directly. An early return, replacement or discarded result can also trigger cleanup. Each path must release each initialized string once. The [file probe](../tests/close-records.gown) requires the method to see both open handles, followed by both closes even when the method and the first close each fail.
 
 The [file record probe](../tests/file-records.gown) extends `DropBranch` to two fields. With `First` open, failure to acquire `Second` must close `First` before returning the error. A successful return transfers both handles to the caller. Passing the record by value transfers both cleanup obligations to the callee, including on an early return. Replacing `First` closes the outgoing file once. Dropping the record closes `Second` before the replacement for `First`, even if closing `Second` fails.
 

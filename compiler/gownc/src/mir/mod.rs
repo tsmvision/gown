@@ -84,6 +84,8 @@ pub(crate) enum Action {
     NoRows(Temp),
     Release(Place),
     Discard(Temp, Ty),
+    // The user-defined cleanup method has already returned its status.
+    ReleaseFields(Temp, Ty),
     // The originating place drives lifetime checks. A returned view also
     // carries the actual pointer produced by the call.
     Bind(Slot, Place, Option<Temp>),

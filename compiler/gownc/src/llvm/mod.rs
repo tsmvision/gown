@@ -199,12 +199,13 @@ entry:
 run:
   %receiver = alloca {record}, align 8
   store {record} %owner, ptr %receiver, align 8
-  call void @gown.{}(ptr %receiver)
+  call {} @gown.{}(ptr %receiver)
   br label %done
 done:
   ret void
 }}
 ",
+        result_type(&f.ret),
         f.name
     )
 }
@@ -231,16 +232,23 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
             )
             .unwrap();
         }
-        for i in (0..layout.files).rev() {
-            write!(code, "%file{id}.{i} = extractvalue {} {value}, 2, {i}\n  call %error @gown.os.File.Close(ptr %file{id}.{i})\n  ", ty(kind)).unwrap();
-        }
-        for i in (0..layout.strings).rev() {
-            write!(code, "%field{id}.{i} = extractvalue {} {value}, 1, {i}\n  call void @buf.drop(%buf %field{id}.{i})\n  ", ty(kind)).unwrap();
-        }
+        code.push_str(&drop_fields(kind, value, id));
         code.trim_end().to_owned()
     } else {
         format!("call void @buf.drop(%buf {value})")
     }
+}
+
+fn drop_fields(kind: Ty, value: &str, id: usize) -> String {
+    let Ty::OwnedRecord(_, layout) = kind else { unreachable!() };
+    let mut code = String::new();
+    for i in (0..layout.files).rev() {
+        write!(code, "%file{id}.{i} = extractvalue {} {value}, 2, {i}\n  call %error @gown.os.File.Close(ptr %file{id}.{i})\n  ", ty(kind)).unwrap();
+    }
+    for i in (0..layout.strings).rev() {
+        write!(code, "%field{id}.{i} = extractvalue {} {value}, 1, {i}\n  call void @buf.drop(%buf %field{id}.{i})\n  ", ty(kind)).unwrap();
+    }
+    code.trim_end().to_owned()
 }
 
 fn alignment(t: Ty) -> usize {
@@ -544,6 +552,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     format!("%old{id} = load {kind}, ptr {dest}, align 8\n  store {kind} zeroinitializer, ptr {dest}, align 8\n  {cleanup}")
                 }
                 Action::Discard(t,kind)=>drop_value(*kind,&format!("%t{t}"),id),
+                Action::ReleaseFields(t,kind)=>drop_fields(*kind,&format!("%t{t}"),id),
                 Action::Load(t,p) if byte(p)=>format!("%byte{id} = load i8, ptr {}, align 1\n  %t{t} = zext i8 %byte{id} to i64",ptr(*p)),
                 Action::Store(p,x) if byte(p)=>format!("call void @buf.byte(ptr {}, i64 {})",ptr(*p),value(x)),
                 Action::Bind(dst,src,pointer)=>{

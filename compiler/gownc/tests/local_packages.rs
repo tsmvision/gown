@@ -384,3 +384,32 @@ fn imported_c_layouts_retain_their_abi_under_core() {
     assert_eq!(e, emit_llvm_with_packages(src, opts, &files).unwrap_err());
     assert_eq!(e.diagnostic.code, "E301");
 }
+
+#[test]
+fn imported_cleanup_consumes_the_owner_and_keeps_its_method_private_when_requested() {
+    let src = r#"package main
+import device "demo/unit"
+func main() {
+    var unit device.Port
+    err := unit.Finish()
+    println(err)
+}"#;
+    let pkg = Package {
+        path: "demo/unit",
+        source: "package unit\n@drop(Finish) type Port struct { ID int }\nfunc (p &Port) Finish() error { return nil }"
+    };
+    let ir = emit_llvm_with_packages(src, Options::default(), &[pkg]).unwrap();
+    assert_eq!(ir.matches("call %error @gown.method.0.Finish(").count(), 2);
+    reject(
+        &src.replace("println(err)", "unit.Finish()"),
+        &[pkg],
+        None,
+        "E204",
+    );
+    let private = pkg.source.replace("Finish", "finish");
+    let hidden = Package {
+        source: &private,
+        ..pkg
+    };
+    reject(&src.replace("Finish", "finish"), &[hidden], None, "E101");
+}

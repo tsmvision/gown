@@ -1,0 +1,37 @@
+package main
+
+import "errors"
+
+@drop(Finish)
+type Job struct {
+	ID int
+	Name string
+}
+
+func (j &Job) Finish() error {
+	println(j.ID)
+	println(j.Name)
+	if j.ID == 2 { return errors.New("write failed") }
+	return nil
+}
+
+func create(id int, name string) Job {
+	return Job{ID: id, Name: name}
+}
+
+func run(job Job, early bool) error {
+	if early { return errors.New("early") }
+	return job.Finish()
+}
+
+func main() {
+	a := create(1, "old")
+	a = create(2, "new")
+	moved := a
+	println(run(moved, false))
+	println(run(create(3, "exit"), true))
+	create(4, "discard")
+	a = create(5, "again")
+	println(a.Finish())
+	a = create(6, "scope")
+}

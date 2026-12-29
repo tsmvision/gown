@@ -337,7 +337,7 @@ See [FirstLine](../examples/first-line.gown) for file input and the [scanner tes
 
 ## Automatic struct cleanup
 
-Place `@drop(Release)` before a struct declaration to designate a method for automatic cleanup. Choose any valid method name. The method must take a shared receiver of that struct type, no arguments and no result. The following [example](../examples/cleanup.gown) prints `7` once when `consume` returns.
+Place `@drop(Release)` before a struct declaration to designate a method for automatic cleanup. Choose any valid method name. The method takes a shared receiver of that struct type and no arguments. It can return either nothing or a single `error`. The following [example](../examples/cleanup.gown) prints `7` once when `consume` returns.
 
 ```gown
 package main
@@ -361,7 +361,11 @@ func main() {
 - Each initialized value has one cleanup obligation, including `var t Ticket` and `Ticket{}`. Check for an inactive ID inside the method if zero means acquisition failed.
 - Passing the struct by value or returning it transfers that obligation. A borrow leaves it with the owner. Replacing the whole value runs cleanup on the old owner after evaluating the replacement. Updating a single field leaves the owner active.
 - A discarded result runs cleanup immediately. On normal scope exit, including early returns and loop exits, remaining owners run cleanup in reverse declaration order. The method can read the fields before the compiler closes files and releases strings.
-- A direct or deferred call to the designated method fails with `E206`. Other methods, including an ordinary `Close`, keep their declared behavior. Use a separate operation to report errors before cleanup. A trap ends execution without unwinding.
+- A method with no result runs automatically. Calling it directly fails with `E206`. An ordinary method named `Close` keeps its declared behavior unless `@drop` designates it.
+- When the designated method returns `error`, use `err := output.Close()` on the owner to inspect its status. This consumes `output` even if the result is an error. The method can read every field, then the compiler closes file fields and releases strings. Neither a borrowed receiver nor an owner with a live field loan can be consumed.
+- Automatic cleanup discards the status. Use a direct call when it matters. A trap ends execution without unwinding.
+
+The [fallible cleanup example](../examples/fallible-cleanup.gown) reports `close failed` for its second output. Cleanup for the last output runs at scope exit. Reading a field after calling `Close` fails with [`E204`](../tests/fail/close-moved.gown). Reinitialize the owner before using it again.
 
 An integer-only struct with `@drop` can run in `core`. A struct with automatic cleanup cannot use `@repr(C)` or serve as a JSON destination.
 
@@ -653,4 +657,4 @@ export "C" func twice(n int) int {
 
 ## Further work
 
-The [roadmap](roadmap.md) tracks versioned modules, general `defer`, generic methods and fallible cleanup protocols. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).
+The [roadmap](roadmap.md) tracks versioned modules, general `defer` and generic methods. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).

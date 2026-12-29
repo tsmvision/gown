@@ -3,6 +3,6 @@ package main
 @drop(Close)
 type Handle struct { ID int }
 
-func (h &Handle) Close() error { return nil }
+func (h &Handle) Close() int { return 0 }
 
 func main() { var h Handle }

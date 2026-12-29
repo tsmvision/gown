@@ -14,7 +14,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 |---|---|---|---|
 | 1. Language and memory model | 1, 2, 3, 4 | [Paths, movement, joins, cleanup and examples](ownership-contracts.md) documented | Compare future implementations with both accepted and rejected examples. |
 | 2. Basic compiler | 1, 2, 3, 5 | [Structs and methods](../examples/fields.gown), [arrays and loops](../examples/arrays.gown), [zero values and branches](../tests/pass/branches.gown) run at O0 and O2 | Complete for integer fields and fixed integer arrays. |
-| 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. Read-only files support deferred closes and [record ownership](../examples/file-record.gown). [User-defined cleanup](../examples/cleanup.gown) runs before field release. Fallible cleanup methods remain open. |
+| 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. Read-only files support deferred closes and [record ownership](../examples/file-record.gown). [User-defined cleanup](../examples/cleanup.gown) runs before field release. [Fallible cleanup](../examples/fallible-cleanup.gown) returns its error on a direct call. |
 | 4. LLVM and platforms | 1, 5, 7, 8 | [Integer and pointer C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, [explicit record layouts](../tests/platform/layout.gown) and [typed callbacks](../tests/platform/callbacks.gown) | Integer values, mixed-width borrowed structs and unary and binary integer callbacks are covered. Additional layouts and callback signatures remain open. |
 | 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | [Explicit scalar type sets](../examples/type-sets.gown) are supported. Explicit local sources support offline resolution. Extend cross-package signatures and library coverage. |
 | 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [three measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
@@ -46,7 +46,7 @@ In phase 5, [generic borrows](../examples/generic-borrows.gown) preserve permiss
 
 In phase 6, [the coverage runner](../tests/fuzz/run.py) compares validation and emission on generated source. [The sorting benchmark](../tests/bench/sort-reference.json) adds a second workload. In phase 7, the [device model](../tests/platform/device.py) checks six transfer paths against the exact sequence of reads and writes.
 
-Phase 3 covers [file-owning records](../tests/file-records.gown) across moves, replacement, failed acquisition, discard and early return. A live field borrow prevents replacement. [Automatic cleanup](../tests/pass/drop-paths.gown) uses `@drop(Method)` on a struct and a shared receiver with no result. [Rejection tests](../compiler/gownc/tests/cleanup.rs) cover wrong signatures, explicit calls, conflicting borrows and invalid transfers.
+Phase 3 covers [file-owning records](../tests/file-records.gown) across moves, replacement, failed acquisition, discard and early return. A live field borrow prevents replacement. [Automatic cleanup](../tests/pass/drop-paths.gown) uses `@drop(Method)` on a struct and a shared receiver with no result. [Rejection tests](../compiler/gownc/tests/cleanup.rs) cover wrong signatures, invalid explicit calls, conflicting borrows and invalid transfers.
 
 Phase 4 now covers [mixed-width C records](../tests/platform/mixed.gown). The [host harness](../tests/platform/mixed.c) checks 24-byte and 12-byte strides, field offsets, alignment, unsigned wraparound and neighboring records at O0 and O2. A [live field loan](../tests/fail/abi-field-loan.gown) excludes a mutable call on the whole record.
 
@@ -80,9 +80,11 @@ The compiler accepts [file constants](../examples/constants.gown) in functions, 
 
 Phase 3 [static value checks](../compiler/gownc/tests/diagnostics.rs) reject invalid indices and conversions through fixed array elements and integer fields. [An array offset](../tests/fail/array-index.gown) and [a moved record](../tests/fail/record-value.gown) reproduce both diagnostics. Unknown writes and disagreeing branch results retain runtime guards.
 
+Phase 3 [fallible cleanup paths](../tests/pass/close-paths.gown) cover replacement, discard, transfer, reinitialization and early returns. Explicit cleanup consumes an owner even when the method fails. [File records](../tests/close-records.gown) preserve the method error and release both files after a second failure in field cleanup.
+
 ## Next implementation unit
 
-Extend phase 3 cleanup to support an explicit fallible close on an owned record. Return its error to the caller, consume the owner even on failure and test exactly one cleanup on moves, replacement, discard and early exits. Keep the existing result-free cleanup contract.
+Support deferred calls to a designated fallible cleanup on an owned record. Check reverse registration order alongside files, prevent replacement, repeated cleanup and movement while reserved, and preserve ordinary field reads and updates.
 
 ## API case priorities
 

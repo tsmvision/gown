@@ -68,10 +68,19 @@ drop 0
 """
 
 
-def record_closes(work):
+EXPLICIT_CLOSES = """live
+drop 2
+close fail-close 0
+close one 0
+flush failed
+done
+"""
+
+
+def record_closes(work, fixture, expected):
     for name in ("one", "two", "three", "fail-close"):
         (work / name).write_bytes(b"")
-    src = ROOT / "tests/file-records.gown"
+    src = ROOT / "tests" / fixture
     ir = subprocess.check_output([CLI, "emit-llvm", src], text=True, timeout=15)
     for symbol in ("fopen", "fclose", "fgetc"):
         ir = ir.replace(f"@{symbol}(", f"@probe_{symbol}(")
@@ -81,9 +90,9 @@ def record_closes(work):
         subprocess.run([CLANG, opt, "-Wno-override-module", module, ROOT / "tests/handle_probe.c",
                         "-o", exe], cwd=work, check=True, timeout=30)
         output = subprocess.check_output([exe], cwd=work, text=True, timeout=15)
-        if output != RECORD_CLOSES:
-            raise SystemExit(f"file record cleanup {opt}: {output!r}")
-    print("file records O0/O2: 7 cleanup calls and 10 closes in order, including partial acquisition and close failure")
+        if output != expected:
+            raise SystemExit(f"{fixture} cleanup {opt}: {output!r}")
+    print(f"{fixture} O0/O2: ordered cleanup and file closes passed")
 
 
 def run():
@@ -114,7 +123,8 @@ def run():
                     output = subprocess.check_output([exe], cwd=work, env=env, text=True, timeout=15)
                     if output != (FAULTS if inject else REAL):
                         raise SystemExit(f"{mode} {opt}: {output!r}")
-        record_closes(work)
+        record_closes(work, "file-records.gown", RECORD_CLOSES)
+        record_closes(work, "close-records.gown", EXPLICIT_CLOSES)
         print("ReadFile O0/O2: empty, binary, missing, partial read and close failure passed")
 
 

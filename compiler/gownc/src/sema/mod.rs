@@ -1606,6 +1606,7 @@ impl Builder<'_> {
             None => None,
         };
         let mut method = false;
+        let mut finish_owner = None;
         let mut imported_name = None;
         let mut temporary_strings = Vec::new();
         let mut operands = vec![];
@@ -1643,6 +1644,20 @@ impl Builder<'_> {
             name = self
                 .table
                 .callable_method(self.out.locals[slot].ty, &name, at)?;
+            if self.table.cleanup_methods.contains_key(&name) {
+                let receiver = &self.out.locals[slot];
+                if receiver.mode != Mode::Value {
+                    return Err(at
+                        .error(
+                            "E206",
+                            format!("cannot run cleanup through the borrowed receiver '{n}'"),
+                        )
+                        .note(receiver.at, "this binding only borrows the owner")
+                        .help("call the cleanup method on the owned value"));
+                }
+                self.available(slot, at)?;
+                finish_owner = Some((slot, receiver.ty));
+            }
             args.insert(
                 0,
                 Expr {
@@ -1839,6 +1854,13 @@ impl Builder<'_> {
             many => CallResult::Many(many.to_vec()),
         };
         self.emit(at, Action::Call(dest, name, operands));
+        if let Some((slot, ty)) = finish_owner {
+            // The shared method saw all live fields. Consume even on failure,
+            // then release the fields without calling the method again.
+            let old = self.temp();
+            self.emit(at, Action::Move(old, slot));
+            self.emit(at, Action::ReleaseFields(old, ty));
+        }
         if let Some(binding) = chain {
             // The receiver is either a reborrow or a row consumed by Scan.
             // It has no outstanding cleanup obligation at a later block exit.

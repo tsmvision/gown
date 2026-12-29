@@ -1,0 +1,12 @@
+package main
+
+@drop(Close)
+type Job struct { ID int }
+
+func (j &Job) Close() error { return nil }
+
+func main() {
+	job := Job{ID: 7}
+	err := job.Close()
+	println(job.ID)
+}

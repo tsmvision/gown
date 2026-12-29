@@ -1,0 +1,29 @@
+package main
+
+import "errors"
+
+@drop(Close)
+type Output struct {
+	Name string
+	Code int
+}
+
+func (o &Output) Close() error {
+	println(o.Name)
+	if o.Code != 0 { return errors.New("close failed") }
+	return nil
+}
+
+func finish(o Output) error {
+	return o.Close()
+}
+
+func main() {
+	first := Output{Name: "first"}
+	println(first.Close())
+	second := Output{Name: "second", Code: 1}
+	if err := finish(second); err != nil {
+		println(err)
+	}
+	last := Output{Name: "automatic"}
+}

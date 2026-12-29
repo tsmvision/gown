@@ -1,0 +1,13 @@
+package main
+
+@drop(Finish)
+type Job struct { ID int }
+
+func (j &Job) Finish() error { return nil }
+
+func main() {
+	var job Job
+	view := &job.ID
+	err := job.Finish()
+	println(*view)
+}
