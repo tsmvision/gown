@@ -39,21 +39,41 @@ fn valid_path(path: &str) -> bool {
     })
 }
 
+struct Exports {
+    functions: Vec<(String, Signature)>,
+    generics: Vec<(String, Generic)>,
+}
+
+fn public(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_uppercase())
+}
+
 // A private symbol prefix separates packages even when their short names
 // coincide. Rewrite references in direct calls and in callback arguments.
-fn qualify(functions: &mut [Function], prefix: &str) -> Vec<(String, Signature)> {
+fn qualify(
+    functions: &mut [Function],
+    generics: HashMap<String, Generic>,
+    prefix: &str,
+) -> Exports {
     let names: HashSet<_> = functions.iter().map(|f| f.name.clone()).collect();
     let rename = |name: &mut String| {
         if names.contains(name) {
             *name = format!("{prefix}.{name}");
         }
     };
-    let mut exports = Vec::new();
+    let mut exports = Exports {
+        functions: Vec::new(),
+        generics: generics
+            .into_iter()
+            .filter(|(name, _)| public(name))
+            .map(|(name, generic)| (format!("{prefix}.{name}"), generic))
+            .collect(),
+    };
     for f in functions {
-        let public = f.name.starts_with(|c: char| c.is_ascii_uppercase());
+        let visible = public(&f.name);
         rename(&mut f.name);
-        if public {
-            exports.push((
+        if visible {
+            exports.functions.push((
                 f.name.clone(),
                 Signature {
                     args: f.locals[..f.params]
@@ -105,12 +125,6 @@ fn local_module(package: Package<'_>) -> Result<frontend::Module> {
         if f.linkage != Linkage::Internal {
             return Err(f.at.error("E301", "declare C symbols in the entry file"));
         }
-        if f.generic.is_some() && f.name.starts_with(|c: char| c.is_ascii_uppercase()) {
-            return Err(f
-                .at
-                .error("E102", "imported generic functions are not yet supported")
-                .help("expose a concrete function that calls a private generic helper"));
-        }
     }
     Ok(module)
 }
@@ -145,7 +159,7 @@ pub(crate) fn lower(
         next: 0,
     }];
     let mut active = HashSet::new();
-    let mut exports: HashMap<usize, Vec<(String, Signature)>> = HashMap::new();
+    let mut exports: HashMap<usize, Exports> = HashMap::new();
     let mut linked = HashSet::new();
     let mut result = Vec::new();
     while let Some(unit) = stack.last_mut() {
@@ -182,7 +196,18 @@ pub(crate) fn lower(
                 table
                     .local_imports
                     .insert(import.path.clone(), format!("local.{child}"));
-                table.functions.extend(exports[&child].iter().cloned());
+                let exported = &exports[&child];
+                table.functions.extend(exported.functions.iter().cloned());
+                for (name, generic) in &exported.generics {
+                    // Related locations must belong to the caller's source.
+                    table.generics.insert(
+                        name.clone(),
+                        Generic {
+                            at: import.at,
+                            ..generic.clone()
+                        },
+                    );
+                }
             }
         }
         let bundled = table
@@ -191,7 +216,10 @@ pub(crate) fn lower(
                 !module.records.is_empty(),
             )
             .map_err(report)?;
-        let mut functions = lower_declarations(module, table, &bundled).map_err(report)?;
+        let Declarations {
+            bodies: mut functions,
+            generics,
+        } = lower_declarations(module, table, &bundled).map_err(report)?;
         for f in bundled {
             if linked.insert(f.name.clone()) {
                 borrowck::check(&f).map_err(report)?;
@@ -202,7 +230,10 @@ pub(crate) fn lower(
             borrowck::check(f).map_err(report)?;
         }
         if let Some(id) = id {
-            exports.insert(id, qualify(&mut functions, &format!("local.{id}")));
+            exports.insert(
+                id,
+                qualify(&mut functions, generics, &format!("local.{id}")),
+            );
             active.remove(&id);
         }
         result.extend(functions);

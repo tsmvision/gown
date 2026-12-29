@@ -56,9 +56,11 @@ Phase 5 [explicit type sets](../examples/type-sets.gown) preserve inferred and e
 
 The [local package example](../examples/local/main.gown) uses explicit sources and a shared dependency. [CLI tests](../tests/local_packages.py) check the generated code, callback symbols and diagnostics against the defining file. [Resolver tests](../compiler/gownc/tests/local_packages.rs) cover aliases, cycles, profiles and borrow conflicts across calls.
 
+[Imported generic calls](../examples/local/generic.gown) preserve aliases, constraints and permissions through direct and transitive imports. The tests check both explicit and inferred arguments, single evaluation of indices, overlapping borrows and bad specializations inside dependencies.
+
 ## Next implementation unit
 
-Carry phase 5 scalar generic signatures across explicit local imports. Support inferred and explicit calls with aliases, preserve input modes and the declared type set, and reject excluded arguments before code generation.
+Extend phase 5 to local struct types. Preserve nominal identities across packages, expose public fields and methods through aliases, and verify ownership transfer, cleanup and borrow conflicts at package boundaries.
 
 ## API case priorities
 

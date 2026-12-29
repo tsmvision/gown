@@ -25,7 +25,7 @@ help: finish using the borrow before accessing the owner, or use disjoint storag
 
 The CLI reports `file:line:column: code: message`. [Span](../compiler/gownc/src/lib.rs) counts lines and UTF-8 byte columns from one. A tab occupies one byte. A three-byte character advances the column by three. The compiler reports one error per invocation.
 
-For a local package, the CLI shows the file supplied by `--package`. A missing dependency points to the import that needs a mapping. A cycle points to the import that closes it. A bad body points into the defining file even if no caller uses the function.
+For a local package, the CLI shows the file supplied by `--package`. A missing dependency points to the import that needs a mapping. A cycle points to the import that closes it. A bad body points into the defining file even if no caller uses the function. For an excluded type argument on an imported function, `E102` names the call using its local alias and lists the allowed types at the import.
 
 Lexing covers the entire file before parsing. Signature collection, body lowering, ownership checks and static bounds analysis follow. The first failing stage determines the diagnostic. An error can therefore point to a later line than an issue in another stage.
 

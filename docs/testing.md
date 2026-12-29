@@ -23,7 +23,7 @@ Leave Python assertions enabled for `make smoke` and `make api`. Avoid `python -
 
 Edit the [manual in Markdown](gown-one-page.md), then run `python3 scripts/render-manual.py` to update the [HTML page](gown-one-page.html). `make contracts` checks both navigation menus and the copy targets. `make smoke` lowers complete `gown` examples in the README, specification and manual to IR.
 
-The [local package runner](../tests/local_packages.py) in `make smoke` checks all four CLI actions with paths containing spaces and O0 and O2 execution. It verifies shared dependencies, named and literal callback references, invalid UTF-8, import cycles and use after a move in an unused dependency function. [Library tests](../compiler/gownc/tests/local_packages.rs) also check profiles, duplicate paths, alias isolation and borrowed result lifetimes.
+The [local package runner](../tests/local_packages.py) in `make smoke` checks all four CLI actions with paths containing spaces and O0 and O2 execution. It verifies shared dependencies, named and literal callback references, shared JSON helpers, inferred and explicit generics, excluded type arguments, invalid UTF-8, import cycles and use after a move in an unused dependency function. [Library tests](../compiler/gownc/tests/local_packages.rs) also check profiles, duplicate paths, alias isolation and borrowed result lifetimes.
 
 ## Continuing after checks
 

@@ -44,7 +44,7 @@ The first program prints `Hello, Gown!`. The demo runs [counter.gown](examples/c
 
 To check a file or inspect the generated code without running it, use `./target/debug/gown check FILE` or `./target/debug/gown emit-llvm FILE`. Set `GOWN_CLANG` to select a Clang executable.
 
-The [local package example](examples/local/main.gown) prints `42`. All four CLI commands accept repeated `--package PATH=FILE` mappings. The compiler resolves the supplied files offline.
+The [local package example](examples/local/main.gown) prints `42`. All four CLI commands accept repeated `--package PATH=FILE` mappings. The compiler resolves the supplied files offline. [Imported generics](examples/local/generic.gown) support explicit and inferred scalar type arguments.
 
 ```sh
 ./target/debug/gown run examples/local/main.gown --package demo/counter=examples/local/counter.gown --package demo/math=examples/local/math.gown

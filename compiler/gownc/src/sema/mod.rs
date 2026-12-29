@@ -18,6 +18,7 @@ struct Signature {
     args: Vec<(Mode, Ty)>,
     ret: Vec<Ty>,
 }
+#[derive(Clone)]
 struct Generic {
     first_mode: Mode,
     at: Span,
@@ -119,15 +120,20 @@ fn lower_module(mut module: frontend::Module, mut table: Table) -> Result<Vec<Fu
         !module.records.is_empty(),
     )?;
     let functions = lower_declarations(module, table, &result)?;
-    result.extend(functions);
+    result.extend(functions.bodies);
     Ok(result)
+}
+
+struct Declarations {
+    bodies: Vec<Function>,
+    generics: HashMap<String, Generic>,
 }
 
 fn lower_declarations(
     module: frontend::Module,
     mut table: Table,
     bundled: &[Function],
-) -> Result<Vec<Function>> {
+) -> Result<Declarations> {
     let options = table.options;
     let mut result = Vec::new();
 
@@ -335,10 +341,14 @@ fn lower_declarations(
             error
         })?);
     }
+    let generics = std::mem::take(&mut table.generics);
     if json {
         json::decoders(table, &module.records, bundled, &mut result)?;
     }
-    Ok(result)
+    Ok(Declarations {
+        bodies: result,
+        generics,
+    })
 }
 
 struct Builder<'a> {
@@ -1492,6 +1502,7 @@ impl Builder<'_> {
             None => None,
         };
         let mut method = false;
+        let mut imported_name = None;
         let mut temporary_strings = Vec::new();
         let mut operands = vec![];
         if let Some((alias, package)) = recv
@@ -1499,13 +1510,27 @@ impl Builder<'_> {
             .and_then(|alias| self.table.packages.get(alias).map(|p| (alias, p)))
         {
             let symbol = format!("{package}.{name}");
-            if package.starts_with("local.") && !self.table.functions.contains_key(&symbol) {
-                return Err(at
-                    .error(
-                        "E101",
-                        format!("package '{alias}' has no public function '{name}'"),
-                    )
-                    .help("check the import alias and the function's exported name"));
+            if package.starts_with("local.") {
+                let (base, explicit) = name
+                    .split_once('.')
+                    .map_or((name.as_str(), false), |(base, _)| (base, true));
+                let key = format!("{package}.{base}");
+                if !self.table.generics.contains_key(&key) {
+                    if !self.table.functions.contains_key(&key) {
+                        return Err(at
+                            .error(
+                                "E101",
+                                format!("package '{alias}' has no public function '{base}'"),
+                            )
+                            .help("check the import alias and the function's exported name"));
+                    }
+                    if explicit {
+                        return Err(
+                            at.error("E102", format!("'{alias}.{base}' has no type parameter"))
+                        );
+                    }
+                }
+                imported_name = Some(format!("{alias}.{base}"));
             }
             name = symbol;
         } else if let Some(n) = recv {
@@ -1562,10 +1587,11 @@ impl Builder<'_> {
             name = format!("{name}.{kind}");
             operands.push(argument);
         }
-        if let Some((base, kind)) = name.split_once('.') {
+        if let Some((base, kind)) = name.rsplit_once('.') {
             if let Some(generic) = self.table.generics.get(base) {
                 if !generic.types.contains(&kind) {
                     let allowed = generic.types.join(" | ");
+                    let base = imported_name.as_deref().unwrap_or(base);
                     return Err(at
                         .error(
                             "E102",
@@ -1586,6 +1612,7 @@ impl Builder<'_> {
             .ok_or_else(|| at.error("E101", format!("unknown function '{name}'")))?
             .clone();
         if args.len() + operands.len() != sig.args.len() {
+            let name = imported_name.as_deref().unwrap_or(&name);
             return Err(at.error(
                 "E102",
                 format!(

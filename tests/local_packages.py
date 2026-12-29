@@ -19,14 +19,15 @@ def run(*args, fail=False, env=None):
     return p
 
 
-def check_failure(work, dependency, line, code):
-    flags = ["--package", COUNTER, "--package", f"demo/math={dependency}"]
+def check_failure(work, dependency, line, code, *, entry=ENTRY, flags=None):
+    if flags is None:
+        flags = ["--package", COUNTER, "--package", f"demo/math={dependency}"]
     env = dict(os.environ, GOWN_CLANG=str(work / "missing-clang"))
     messages = []
     out = work / "invalid"
     for action in ("check", "emit-llvm", "build", "run"):
         dest = ["-o", out] if action == "build" else []
-        p = run(CLI, action, ENTRY, *flags, *dest, fail=True, env=env)
+        p = run(CLI, action, entry, *flags, *dest, fail=True, env=env)
         assert not p.stdout and not out.exists(), p
         assert p.stderr.startswith(f"{dependency}:{line}:") and code in p.stderr, p
         assert "^" in p.stderr, p
@@ -90,7 +91,18 @@ func Decode(src &[]byte, dst &mut int) error { return json.Unmarshal(src, dst) }
         for level in ("-O0", "-O2"):
             run(CLANG, level, "-Wno-override-module", module, "-o", exe)
             assert run(exe).stdout == "7\nJo\n"
-    print("local packages O0/O2: shared dependencies, aliases, callbacks and located errors passed")
+        generic = ROOT / "examples/local/generic.gown"
+        mapping = ["--package", "demo/values=examples/local/values.gown"]
+        module.write_text(run(CLI, "emit-llvm", generic, *mapping).stdout)
+        for level in ("-O0", "-O2"):
+            run(CLANG, level, "-Wno-override-module", module, "-o", exe)
+            assert run(exe).stdout == "42\n4294967295\n1\n"
+        invalid = work / "constraint.gown"
+        invalid.write_text(generic.read_text().replace("v.Max[int64](42, 7)", "v.Max[bool](true, false)"))
+        message = check_failure(work, invalid, 7, "E102", entry=invalid, flags=mapping)
+        assert "v.Max" in message and f"note: {invalid}:3:" in message
+        assert "int | uint32" in message and "local.0" not in message
+    print("local packages O0/O2: shared dependencies, generics, callbacks and located errors passed")
 
 
 if __name__ == "__main__":

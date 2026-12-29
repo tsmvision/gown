@@ -1,0 +1,16 @@
+package values
+
+import order "cmp"
+
+func Raise[T int | uint32](dst &mut T, value T) {
+	if *dst < value { *dst = value }
+}
+
+func Max[T order.Ordered](a, b T) T {
+	if a > b { return a }
+	return b
+}
+
+func Same[T comparable](a, b &T) bool {
+	return *a == *b
+}

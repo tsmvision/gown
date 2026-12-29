@@ -92,7 +92,7 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
            | "make" "(" Map ")"
            | Name "[" ":" "]" .
-Call       = Name [ "." Name | "[" ( Integer | "bool" ) "]" ] Arguments .
+Call       = Name [ "." Name ] [ "[" Scalar "]" ] Arguments .
 Arguments  = "(" [ Expr { "," Expr } ] ")" .
 Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
@@ -336,7 +336,13 @@ The [entry file](../examples/local/main.gown) imports `"demo/counter"` and gives
 - Repeat `--package PATH=FILE` for each local source used by `check`, `emit-llvm`, `build` or `run`. The path is an import name. The CLI reads each specified UTF-8 file relative to the working directory. Imports never trigger a filesystem search or download.
 - Each mapped file declares a package matching the last path component. Import names must be unique and cannot replace bundled paths. Use distinct aliases when two dependencies share a short name.
 - Uppercase function names are public. Each package has a private scope. Calls use the declared argument permissions, including borrows and borrowed results. The compiler checks every reachable package once and rejects import cycles with `E101`.
-- Local packages currently expose concrete functions. Keep struct declarations, public generic functions and C declarations in the entry file. Private generic helpers can be called from a concrete wrapper.
+- Local packages export concrete and generic functions. Keep struct declarations and C declarations in the entry file.
+
+The [generic caller](../examples/local/generic.gown) imports [values](../examples/local/values.gown) as `v`. In `v.Raise(&mut n, v.Max[int64](42, 7))`, the type of `n` selects the instance of `Raise`. The explicit `int64` argument selects the signed instance of `Max`. A call to `v.Max[bool](true, false)` fails with `E102` because its constraint only admits `int` and `uint32`.
+
+```text
+./target/debug/gown run examples/local/generic.gown --package demo/values=examples/local/values.gown
+```
 
 ## Packages and generic functions
 
@@ -365,7 +371,7 @@ func main() {
 }
 ```
 
-See the [complete program](../examples/packages.gown). A generic function takes one type parameter. Use one or more parameters of type `T`, `&T` or `&mut T`. Return `T`, return `bool` or omit the result. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
+See the [complete program](../examples/packages.gown). A generic function takes one type parameter. Use one or more parameters of type `T`, `&T` or `&mut T`. Return `T`, return `bool` or omit the result. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Imported generic functions retain the same constraints and argument modes. Generic methods and explicit type parameters in local `var` declarations remain outside this subset.
 
 Use an explicit type set to restrict a parameter to one or more scalar types. For example, `T int | uint32` permits the two integer widths, and `T bool` permits only Booleans. `int64` names the same type as `int`. Listing both in one set gives `E102` with both locations. Use a named constraint such as `cmp.Ordered` on its own. The `|` token separates constraint terms only.
 

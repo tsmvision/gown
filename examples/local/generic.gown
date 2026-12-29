@@ -1,0 +1,14 @@
+package main
+
+import v "demo/values"
+
+func main() {
+	n := -1
+	v.Raise(&mut n, v.Max[int64](42, 7))
+	println(n)
+	var word uint32 = 1
+	v.Raise[uint32](&mut word, 4294967295)
+	if v.Same(word, word) { println(word) }
+	flag := true
+	if v.Same[bool](flag, flag) { println(1) }
+}

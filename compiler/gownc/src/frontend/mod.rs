@@ -839,6 +839,30 @@ impl Parser {
         }
         Ok(args)
     }
+    fn typed_call(&mut self, recv: Option<Receiver>, name: String, depth: usize) -> Result<Value> {
+        self.expect("[")?;
+        let kind = if self.eat("int") || self.eat("int64") {
+            "int"
+        } else if self.eat("uint32") {
+            "uint32"
+        } else if self.eat("bool") {
+            "bool"
+        } else {
+            return Err(self.peek().at.error(
+                "E002",
+                "expected int, int64, uint32 or bool as the type argument",
+            ));
+        };
+
+        self.expect("]")?;
+        self.expect("(")?;
+        Ok(Value::Call(
+            recv,
+            format!("{name}.{kind}"),
+            self.list(")", depth)?,
+        ))
+    }
+
     fn expr(&mut self, min: u8, depth: usize) -> Result<Expr> {
         let at = self.peek().at;
         if depth > 60 {
@@ -933,21 +957,20 @@ impl Parser {
                     } else if self.is("[")
                         && matches!(&self.tokens[self.idx+1].kind,Kind::Id(s) if matches!(s.as_str(), "int" | "int64" | "uint32" | "bool"))
                     {
-                        self.expect("[")?;
-                        let Kind::Id(t)=self.take().kind else{unreachable!()};
-                        let t = if t == "int64" { "int" } else { &t };
-                        self.expect("]")?;
-                        self.expect("(")?;
-                        Value::Call(None, format!("{name}.{t}"), self.list(")", depth)?)
+                        self.typed_call(None, name, depth)?
                     } else {
                         let path = self.path(name, depth)?;
-                        if self.eat("(") {
+                        if self.is("(") || (self.is("[") && matches!(path.part, Part::Field(_))) {
                             let (recv, name) = match path.part {
                                 Part::Whole => (None, path.name),
                                 Part::Field(field) => (Some(Receiver::Name(path.name)), field),
                                 _ => return Err(at.error("E002", "invalid call target")),
                             };
-                            Value::Call(recv, name, self.list(")", depth)?)
+                            if self.eat("(") {
+                                Value::Call(recv, name, self.list(")", depth)?)
+                            } else {
+                                self.typed_call(recv, name, depth)?
+                            }
                         } else {
                             Value::Read(path)
                         }
