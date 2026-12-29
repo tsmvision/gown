@@ -34,6 +34,7 @@ impl Builder<'_> {
 pub(super) fn decoders(
     table: Table,
     records: &[frontend::Record],
+    bundled: &[Function],
     result: &mut Vec<Function>,
 ) -> Result<()> {
     let calls: HashSet<_> = result
@@ -54,7 +55,7 @@ pub(super) fn decoders(
         ..Table::default()
     };
     private.packages.insert("json".into(), "json".into());
-    for f in result.iter().filter(|f| f.name.starts_with("json.")) {
+    for f in bundled.iter().filter(|f| f.name.starts_with("json.")) {
         private.functions.insert(
             f.name.clone(),
             Signature {

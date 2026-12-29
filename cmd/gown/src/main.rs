@@ -8,11 +8,11 @@ use std::{
 const USAGE: &str = "Gown 0.1.0 (bootstrap)
   gown check FILE [OPTIONS]
   gown emit-llvm FILE [OPTIONS]
-  gown build FILE [-o OUTPUT]
-  gown run FILE
+  gown build FILE [-o OUTPUT] [--package PATH=FILE]...
+  gown run FILE [--package PATH=FILE]...
   gown --version
 OPTIONS: --lib  --profile core|alloc|std  --target host|thumbv7em-none-eabi
-  --allocator system|external
+  --allocator system|external  --package PATH=FILE (repeatable)
 Set GOWN_CLANG to the path of an LLVM Clang executable.";
 
 struct Scratch(PathBuf);
@@ -130,10 +130,36 @@ fn render(filename: &str, source: &str, error: gownc::Diagnostic) -> String {
     out
 }
 
+fn read_source(filename: &str) -> Result<String, String> {
+    let path = Path::new(filename);
+    let bytes = fs::read(path).map_err(|e| format!("{filename}: {e}"))?;
+    String::from_utf8(bytes).map_err(|bad| {
+        let offset = bad.utf8_error().valid_up_to();
+        let prefix = &bad.as_bytes()[..offset];
+        let line = prefix.iter().filter(|&&b| b == b'\n').count() + 1;
+        let column = prefix
+            .iter()
+            .rposition(|&b| b == b'\n')
+            .map_or(offset + 1, |i| offset - i);
+        let error = gownc::Diagnostic {
+            span: gownc::Span { line, column },
+            code: "E001",
+            message: format!(
+                "invalid UTF-8 sequence starting with byte 0x{:02X}",
+                bad.as_bytes()[offset]
+            ),
+            related: vec![],
+            help: Some("save the source file as UTF-8".into()),
+        };
+        render(filename, &String::from_utf8_lossy(bad.as_bytes()), error)
+    })
+}
+
 fn execute() -> Result<u8, String> {
     let args: Vec<_> = env::args().skip(1).collect();
     let a: Vec<_> = args.iter().map(String::as_str).collect();
     let mut options = gownc::Options::default();
+    let mut mappings = Vec::new();
     let (cmd, filename, output) = match a.as_slice() {
         [] | ["help" | "--help" | "-h"] => {
             println!("{USAGE}");
@@ -143,11 +169,25 @@ fn execute() -> Result<u8, String> {
             println!("gown {}", env!("CARGO_PKG_VERSION"));
             return Ok(0);
         }
-        [cmd @ ("check" | "emit-llvm"), f, flags @ ..] => {
+        [cmd @ ("check" | "emit-llvm" | "build" | "run"), f, flags @ ..] => {
+            let inspect = matches!(*cmd, "check" | "emit-llvm");
+            let mut output = None;
             let mut iter = flags.iter();
             let mut profile = None;
             while let Some(&flag) = iter.next() {
                 match flag {
+                    "--package" => {
+                        let (path, file) = iter
+                            .next()
+                            .and_then(|s| s.split_once('='))
+                            .filter(|(p, f)| !p.is_empty() && !f.is_empty())
+                            .ok_or("expected --package PATH=FILE")?;
+                        mappings.push((path, file));
+                    }
+                    "-o" if *cmd == "build" && output.is_none() => {
+                        output = Some(iter.next().copied().ok_or(USAGE)?);
+                    }
+                    _ if !inspect => return Err(USAGE.into()),
                     "--lib" => options.library = true,
                     "--target" => {
                         options.target = match iter.next().copied() {
@@ -178,40 +218,29 @@ fn execute() -> Result<u8, String> {
                 gownc::Target::Host => gownc::Profile::Std,
                 gownc::Target::CortexM4 => gownc::Profile::Core,
             });
-            (*cmd, *f, None)
+            (*cmd, *f, output)
         }
-        [cmd @ ("run" | "build"), f] => (*cmd, *f, None),
-        ["build", f, "-o", out] => ("build", *f, Some(*out)),
         _ => return Err(USAGE.into()),
     };
     let path = Path::new(filename);
-    let bytes = fs::read(path).map_err(|e| format!("{filename}: {e}"))?;
-    let source = String::from_utf8(bytes).map_err(|bad| {
-        let offset = bad.utf8_error().valid_up_to();
-        let prefix = &bad.as_bytes()[..offset];
-        let line = prefix.iter().filter(|&&b| b == b'\n').count() + 1;
-        let column = prefix
-            .iter()
-            .rposition(|&b| b == b'\n')
-            .map_or(offset + 1, |i| offset - i);
-        let error = gownc::Diagnostic {
-            span: gownc::Span { line, column },
-            code: "E001",
-            message: format!(
-                "invalid UTF-8 sequence starting with byte 0x{:02X}",
-                bad.as_bytes()[offset]
-            ),
-            related: vec![],
-            help: Some("save the source file as UTF-8".into()),
-        };
-        render(filename, &String::from_utf8_lossy(bad.as_bytes()), error)
-    })?;
-    let report = |d: gownc::Diagnostic| render(filename, &source, d);
+    let source = read_source(filename)?;
+    let mut sources = Vec::new();
+    for (name, file) in mappings {
+        sources.push((name, file, read_source(file)?));
+    }
+    let packages: Vec<_> = sources
+        .iter()
+        .map(|(path, _, source)| gownc::Package { path, source })
+        .collect();
+    let report = |error: gownc::PackageDiagnostic| match error.package {
+        Some(id) => render(sources[id].1, &sources[id].2, error.diagnostic),
+        None => render(filename, &source, error.diagnostic),
+    };
     if cmd == "check" {
-        gownc::check_with(&source, options).map_err(report)?;
+        gownc::check_with_packages(&source, options, &packages).map_err(report)?;
         return Ok(0);
     }
-    let ir = gownc::emit_llvm_with(&source, options).map_err(report)?;
+    let ir = gownc::emit_llvm_with_packages(&source, options, &packages).map_err(report)?;
     if cmd == "emit-llvm" {
         print!("{ir}");
         return Ok(0);

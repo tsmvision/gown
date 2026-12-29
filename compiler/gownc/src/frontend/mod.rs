@@ -3,6 +3,8 @@ use crate::{Callback, Element, Integer, Linkage, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
 
 pub(crate) struct Module {
+    pub(crate) package: String,
+    pub(crate) package_at: Span,
     pub(crate) imports: Vec<Import>,
     pub(crate) records: Vec<Record>,
     pub(crate) functions: Vec<Function>,
@@ -149,11 +151,13 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
         in_literal: false,
     };
     p.expect("package")?;
-    if library {
-        p.name()?;
+    let package_at = p.peek().at;
+    let package = if library {
+        p.name()?
     } else {
         p.expect("main")?;
-    }
+        "main".into()
+    };
     p.expect(";")?;
     let mut imports = vec![];
     while p.eat("import") {
@@ -170,6 +174,8 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
         p.expect(";")?;
     }
     let mut module = Module {
+        package,
+        package_at,
         imports,
         records: vec![],
         functions: vec![],

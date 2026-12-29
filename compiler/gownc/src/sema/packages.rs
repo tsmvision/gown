@@ -49,6 +49,10 @@ impl Table {
                     .note(first, "first declared here")
                     .help("use a distinct import alias"));
             }
+            if let Some(symbol) = self.local_imports.get(&path) {
+                self.packages.insert(local, symbol.clone());
+                continue;
+            }
             self.packages.insert(local, package.to_owned());
             let objects = records && path == "encoding/json";
             let source = match path.as_str() {

@@ -1,0 +1,97 @@
+"""Exercise explicit source mappings through the four CLI actions."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI = Path(sys.argv[1]).resolve()
+CLANG = os.getenv("GOWN_CLANG", "clang")
+ENTRY = "examples/local/main.gown"
+COUNTER = "demo/counter=examples/local/counter.gown"
+MATH = "demo/math=examples/local/math.gown"
+
+
+def run(*args, fail=False, env=None):
+    p = subprocess.run(args, cwd=ROOT, env=env, text=True, capture_output=True, timeout=30)
+    assert p.returncode == int(fail), (args, p)
+    return p
+
+
+def check_failure(work, dependency, line, code):
+    flags = ["--package", COUNTER, "--package", f"demo/math={dependency}"]
+    env = dict(os.environ, GOWN_CLANG=str(work / "missing-clang"))
+    messages = []
+    out = work / "invalid"
+    for action in ("check", "emit-llvm", "build", "run"):
+        dest = ["-o", out] if action == "build" else []
+        p = run(CLI, action, ENTRY, *flags, *dest, fail=True, env=env)
+        assert not p.stdout and not out.exists(), p
+        assert p.stderr.startswith(f"{dependency}:{line}:") and code in p.stderr, p
+        assert "^" in p.stderr, p
+        messages.append(p.stderr)
+    assert len(set(messages)) == 1
+    return messages[0]
+
+
+def main():
+    (ROOT / "target/tmp").mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="local sources ") as tmp:
+        work = Path(tmp)
+        flags = ["--package", COUNTER, "--package", MATH]
+        run(CLI, "check", ENTRY, *flags)
+        assert run(CLI, "run", ENTRY, *flags).stdout == "42\n"
+        ir = run(CLI, "emit-llvm", ENTRY, *flags).stdout
+        module = work / "app.ll"
+        module.write_text(ir)
+        exe = work / "native"
+        run(CLANG, "-O0", "-Wno-override-module", module, "-o", exe)
+        assert run(exe).stdout == "42\n"
+        built = work / "built"
+        run(CLI, "build", ENTRY, "-o", built, *flags)
+        assert run(built).stdout == "42\n"
+        source = work / "math.gown"
+        source.write_text('''package math
+func helper(n int) int { return n * 2 }
+func apply(n int, f func(int) int) int { return f(n) }
+func Add(a, b int) int {
+    return apply(a, helper) + apply(b, func(v int) int { return v + 1 })
+}
+''')
+        # Both importers use Add(a, b) = 2*a + b + 1. Add(19, 19) yields
+        # 58 inside counter, then Add(58, 4) yields 121 in main.
+        assert run(CLI, "run", ENTRY, *flags[:-1], f"demo/math={source}").stdout == "121\n"
+        source.write_text('''package math
+func unused() {
+    a := []int{1}
+    b := a
+    println(len(a))
+}
+''')
+        message = check_failure(work, source, 5, "E204")
+        assert f"note: {source}:4:" in message and "println(len(a))" in message
+        source.write_text('package math\nimport "demo/counter"\n')
+        assert "cycle" in check_failure(work, source, 2, "E101")
+        source.write_bytes(b"package math\n\xff")
+        check_failure(work, source, 2, "E001")
+        run(CLI, "check", ENTRY, "--package", "missing-mapping", fail=True)
+        # Shared JSON scanner helpers must stay available to generated decoders.
+        source.write_text("""package math
+import "encoding/json"
+func Decode(src &[]byte, dst &mut int) error { return json.Unmarshal(src, dst) }
+""")
+        reader = work / "reader.gown"
+        reader.write_text((ROOT / "examples/load-user.gown").read_text().replace(
+            "import (", 'import (\n    "demo/math"'
+        ))
+        args = (reader, "--package", f"demo/math={source}")
+        module.write_text(run(CLI, "emit-llvm", *args).stdout)
+        for level in ("-O0", "-O2"):
+            run(CLANG, level, "-Wno-override-module", module, "-o", exe)
+            assert run(exe).stdout == "7\nJo\n"
+    print("local packages O0/O2: shared dependencies, aliases, callbacks and located errors passed")
+
+
+if __name__ == "__main__":
+    main()

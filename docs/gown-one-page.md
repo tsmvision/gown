@@ -39,11 +39,11 @@ make build
 
 ## Implemented syntax
 
-This section covers the complete single-file language accepted by Gown 0.1.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+This section covers the complete language accepted by Gown 0.1.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
-An executable program is one UTF-8 file. Start with `package main`. Declare exactly one `func main()` with no parameters or result. Other functions can appear before or after it. File scope accepts functions, struct declarations and methods. Bundled imports precede these declarations. Library mode accepts a package name without an entry point.
+An executable has one UTF-8 entry file and may import local source packages. Start with `package main`. Declare exactly one `func main()` with no parameters or result. Other functions can appear before or after it. File scope accepts functions, struct declarations and methods. Imports precede these declarations. Library mode accepts a package name without an entry point.
 
 Identifiers match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. Names such as `size2` and `_count` work. A lone underscore is reserved. Each block has a local scope. Only an `if` initializer may shadow a local or parameter. Types, functions and built-ins cannot be shadowed. Declare a local before reading it. The initializer is evaluated before its new name becomes available.
 
@@ -710,9 +710,22 @@ The first fragment changes `n` while `v` will still be read. The second complete
 
 A call borrows its reference arguments together. Passing overlapping locations is valid for two shared reads. If either parameter is mutable, overlapping arguments conflict. The whole struct overlaps all its fields. Distinct fields or different literal indices are disjoint. A computed index may overlap any element. Passing the same mutable reference as both arguments does not bypass that rule. Passing it to two successive calls is allowed. Only a shared buffer view from a single borrowed input may cross a return. Nested references and rebinding remain unsupported.
 
+### Local source packages
+
+The [entry file](../examples/local/main.gown) imports `"demo/counter"` and gives `"demo/math"` the alias `m`. The [counter package](../examples/local/counter.gown) uses the same [math package](../examples/local/math.gown). Run this from the repository root after `make build`. It prints `42`.
+
+```text
+./target/debug/gown run examples/local/main.gown --package demo/counter=examples/local/counter.gown --package demo/math=examples/local/math.gown
+```
+
+- Repeat `--package PATH=FILE` for each local source used by `check`, `emit-llvm`, `build` or `run`. The path is an import name. The CLI reads each specified UTF-8 file relative to the working directory. Imports never trigger a filesystem search or download.
+- Each mapped file declares a package matching the last path component. Import names must be unique and cannot replace bundled paths. Use distinct aliases when two dependencies share a short name.
+- Uppercase function names are public. Each package has a private scope. Calls use the declared argument permissions, including borrows and borrowed results. The compiler checks every reachable package once and rejects import cycles with `E101`.
+- Local packages currently expose concrete functions. Keep struct declarations, public generic functions and C declarations in the entry file. Private generic helpers can be called from a concrete wrapper.
+
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves thirteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. External modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves thirteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings. Network resolution and versioned modules remain proposed.
 
 The [import example](../examples/imports.gown) uses aliases for `slices` and `cmp`. These operations on integer buffers also accept compatible views for shared parameters.
 
@@ -1018,8 +1031,8 @@ The compiler reports the first error from the first failing stage as `file:line:
 ```text
 gown check FILE [OPTIONS]
 gown emit-llvm FILE [OPTIONS]
-gown build FILE [-o OUTPUT]
-gown run FILE
+gown build FILE [-o OUTPUT] [--package PATH=FILE]...
+gown run FILE [--package PATH=FILE]...
 gown --help
 gown --version
 ```

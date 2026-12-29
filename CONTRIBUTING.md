@@ -53,6 +53,14 @@ Without `-o`, the compiler uses `build/<stem>`, stripping the last extension. Fo
 
 Use `--help` for supported commands. The CLI reports failures on standard error with exit code 1. `run` forwards the program's normal exit code. File access errors and Clang failures may have no language diagnostic code.
 
+### Local source packages
+
+Use one `--package PATH=FILE` per local library on all four commands. The same source may be reachable through several imports. Supply its mapping once. The [package example](examples/local/) includes an alias, a shared dependency and an exclusive argument.
+
+```sh
+./target/debug/gown check examples/local/main.gown --package demo/counter=examples/local/counter.gown --package demo/math=examples/local/math.gown
+```
+
 ### Libraries and targets
 
 ```sh

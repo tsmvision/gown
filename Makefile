@@ -12,6 +12,7 @@ test:
 	$(CARGO) test --workspace --offline --locked
 smoke: build
 	$(PYTHON) tests/smoke.py "$(GOWN)"
+	$(PYTHON) tests/local_packages.py "$(GOWN)"
 demo: build
 	"$(GOWN)" run examples/counter.gown
 contracts:

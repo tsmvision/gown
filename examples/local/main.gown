@@ -1,0 +1,12 @@
+package main
+
+import (
+	"demo/counter"
+	m "demo/math"
+)
+
+func main() {
+	n := 19
+	counter.Double(&mut n)
+	println(m.Add(n, 4))
+}

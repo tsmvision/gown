@@ -1,4 +1,4 @@
-//! Gown's single-file compiler. Every public code generation path checks loans first.
+//! Gown's source compiler. Every public code generation path checks loans first.
 #![forbid(unsafe_code)]
 mod borrowck;
 mod frontend;
@@ -241,7 +241,32 @@ pub(crate) enum Linkage {
     Export,
 }
 
-fn checked(source: &str, options: Options) -> Result<Vec<mir::Function>> {
+/// A local dependency. The compiler never interprets the import path as a filename.
+#[derive(Clone, Copy)]
+pub struct Package<'a> {
+    pub path: &'a str,
+    pub source: &'a str,
+}
+
+/// The package index identifies the supplied source. None denotes the entry file.
+#[derive(Debug, PartialEq, Eq)]
+pub struct PackageDiagnostic {
+    pub package: Option<usize>,
+    pub diagnostic: Diagnostic,
+}
+
+impl From<Diagnostic> for PackageDiagnostic {
+    fn from(diagnostic: Diagnostic) -> Self {
+        Self {
+            package: None,
+            diagnostic,
+        }
+    }
+}
+
+type PackageResult<T> = std::result::Result<T, PackageDiagnostic>;
+
+fn validate_options(options: Options) -> Result<()> {
     if options.target == Target::CortexM4 && options.profile != Profile::Core {
         return Err(
             Span { line: 1, column: 1 }.error("E302", "Cortex-M4 requires the core profile")
@@ -250,17 +275,40 @@ fn checked(source: &str, options: Options) -> Result<Vec<mir::Function>> {
     if options.external_allocator && options.profile == Profile::Core {
         return Err(Span { line: 1, column: 1 }.error("E302", "core cannot select an allocator"));
     }
-    let functions = sema::lower(frontend::parse(source, options.library)?, options)?;
-    for f in &functions {
-        borrowck::check(f)?;
-    }
-    Ok(functions)
+    Ok(())
 }
+
+fn checked(
+    source: &str,
+    options: Options,
+    packages: &[Package<'_>],
+) -> PackageResult<Vec<mir::Function>> {
+    validate_options(options)?;
+    sema::lower(frontend::parse(source, options.library)?, options, packages)
+}
+
+pub fn check_with_packages(
+    source: &str,
+    options: Options,
+    packages: &[Package<'_>],
+) -> PackageResult<()> {
+    checked(source, options, packages).map(|_| ())
+}
+
+pub fn emit_llvm_with_packages(
+    source: &str,
+    options: Options,
+    packages: &[Package<'_>],
+) -> PackageResult<String> {
+    Ok(llvm::module(&checked(source, options, packages)?, options))
+}
+
 pub fn check_with(source: &str, options: Options) -> Result<()> {
-    checked(source, options).map(|_| ())
+    check_with_packages(source, options, &[]).map_err(|e| e.diagnostic)
 }
+
 pub fn emit_llvm_with(source: &str, options: Options) -> Result<String> {
-    Ok(llvm::module(&checked(source, options)?, options))
+    emit_llvm_with_packages(source, options, &[]).map_err(|e| e.diagnostic)
 }
 pub fn check(source: &str) -> Result<()> {
     check_with(source, Options::default())

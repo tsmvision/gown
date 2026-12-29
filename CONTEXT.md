@@ -15,7 +15,7 @@ Use the [continuous workflow](AGENTS.md#continuous-roadmap-work) and the [next i
 
 ## Implementation
 
-The [CLI](cmd/gown/src/main.rs) calls a [Rust compiler](compiler/gownc/src/lib.rs) for single-file programs. The compiler parses source, checks types, lowers to MIR, checks ownership and emits LLVM IR. Clang produces native code.
+The [CLI](cmd/gown/src/main.rs) calls a [Rust compiler](compiler/gownc/src/lib.rs) for entry files and explicitly mapped local source packages. The compiler parses source, checks types, lowers to MIR, checks ownership and emits LLVM IR. Clang produces native code.
 
 Run `make test smoke` to check language behavior, execution and diagnostics. `make demo` prints 40 and 42. Pass small integers by value as in `next(n int)` and mark changes to the caller's storage with `bump(&mut n)`. In the [borrowing example](examples/borrowing.gown), `r := &a` grants read access. After the last use of `r`, `p := &mut a` grants exclusive access. Because `read` expects `&int`, `read(a)` automatically borrows for reading.
 

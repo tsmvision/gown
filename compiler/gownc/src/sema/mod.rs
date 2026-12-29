@@ -4,6 +4,8 @@ mod maps;
 mod packages;
 mod resources;
 mod services;
+mod sources;
+pub(crate) use sources::lower;
 mod views;
 use crate::frontend::{self, Expr, Part, Path, Receiver, Statement, Stmt, Type, Value};
 use crate::mir::*;
@@ -26,7 +28,8 @@ struct Table {
     options: Options,
     // The first formal mode determines how an inferred argument is evaluated.
     generics: HashMap<String, Generic>,
-    packages: HashMap<String, String>, // local qualifier to bundled package
+    packages: HashMap<String, String>, // qualifier to canonical package symbol
+    local_imports: HashMap<String, String>,
     types: HashMap<String, Ty>,
     fields: Vec<HashMap<String, usize>>,
     c_records: HashSet<usize>,
@@ -110,19 +113,24 @@ fn builtin(n: &str) -> bool {
     matches!(n, "println" | "len" | "cap" | "make" | "append" | "delete")
 }
 
-pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Function>> {
-    lower_module(
-        module,
-        Table {
-            options,
-            ..Table::default()
-        },
-    )
+fn lower_module(mut module: frontend::Module, mut table: Table) -> Result<Vec<Function>> {
+    let mut result = table.import(
+        std::mem::take(&mut module.imports),
+        !module.records.is_empty(),
+    )?;
+    let functions = lower_declarations(module, table, &result)?;
+    result.extend(functions);
+    Ok(result)
 }
 
-fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Function>> {
+fn lower_declarations(
+    module: frontend::Module,
+    mut table: Table,
+    bundled: &[Function],
+) -> Result<Vec<Function>> {
     let options = table.options;
-    let mut result = table.import(module.imports, !module.records.is_empty())?;
+    let mut result = Vec::new();
+
     let json = table.packages.values().any(|p| p == "json") && !module.records.is_empty();
     for r in &module.records {
         let id = table.fields.len();
@@ -328,7 +336,7 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
         })?);
     }
     if json {
-        json::decoders(table, &module.records, &mut result)?;
+        json::decoders(table, &module.records, bundled, &mut result)?;
     }
     Ok(result)
 }
@@ -1486,8 +1494,20 @@ impl Builder<'_> {
         let mut method = false;
         let mut temporary_strings = Vec::new();
         let mut operands = vec![];
-        if let Some(n) = recv.as_ref().and_then(|s| self.table.packages.get(s)) {
-            name = format!("{n}.{name}");
+        if let Some((alias, package)) = recv
+            .as_ref()
+            .and_then(|alias| self.table.packages.get(alias).map(|p| (alias, p)))
+        {
+            let symbol = format!("{package}.{name}");
+            if package.starts_with("local.") && !self.table.functions.contains_key(&symbol) {
+                return Err(at
+                    .error(
+                        "E101",
+                        format!("package '{alias}' has no public function '{name}'"),
+                    )
+                    .help("check the import alias and the function's exported name"));
+            }
+            name = symbol;
         } else if let Some(n) = recv {
             method = true;
             let slot = self.slot(&n, at)?;

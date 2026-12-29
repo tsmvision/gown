@@ -2,7 +2,7 @@
 
 The [CLI](../cmd/gown/src/main.rs) handles files and processes. The [gownc library](../compiler/gownc/src/lib.rs) checks a source string or returns a string of LLVM IR. The compiler itself is written in Rust. It lowers Gown directly to MIR and LLVM IR without generating intermediate Rust source.
 
-## Single-file pipeline
+## Compilation pipeline
 
 ```mermaid
 flowchart TD
@@ -33,6 +33,10 @@ The public functions `check(&str)` and `emit_llvm(&str)` use host defaults. Thei
 The parser represents `++` and `--` as updates. Semantic analysis lowers them to a read, arithmetic and a store. It turns `println` into output instructions and determines automatic borrowing in `Builder::call` from the callee's signature.
 
 ## Packages and profiles
+
+The library entry points `check_with_packages` and `emit_llvm_with_packages` accept a slice of `Package` values with import paths and source strings. The [resolver](../compiler/gownc/src/sema/sources.rs) walks the reachable dependency graph using an explicit stack. It rejects cycles and conflicting mappings. It compiles each dependency before its importers, checks all bodies including private functions, then qualifies local calls and callback references. A shared dependency contributes one set of definitions. The entry file and its dependencies use the same target and profile. A `PackageDiagnostic` carries an optional index into the supplied sources so the CLI renders both primary and related locations against the correct file.
+
+Local mappings support one file per package. They currently expose concrete functions. Record identities and foreign symbols still belong to the entry module.
 
 [Package resolution](../compiler/gownc/src/sema/packages.rs) checks bundled sources in a separate scope. Public signatures supply permissions and result types for qualified calls. The import table maps each local name to its bundled package before resolving symbols, constants, types or constraints. An alias preserves the original signature and emitted symbols. The compiler expands a named constraint or an explicit scalar type set once per member. It normalizes `int64` to `int` before checking for duplicates. It retains the constraint location for call errors and identifies the concrete instance when a body fails to type check. Type inference evaluates the first operand once using its declared mode. The resulting value or borrow enters the specialized call unchanged. Multiple assignment of integers and Booleans evaluates destinations and values before committing stores.
 

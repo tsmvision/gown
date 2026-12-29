@@ -1,0 +1,11 @@
+package counter
+
+import "demo/math"
+
+func twice(n int) int {
+	return math.Add(n, n)
+}
+
+func Double(n &mut int) {
+	*n = twice(*n)
+}

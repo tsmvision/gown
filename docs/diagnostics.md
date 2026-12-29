@@ -25,6 +25,8 @@ help: finish using the borrow before accessing the owner, or use disjoint storag
 
 The CLI reports `file:line:column: code: message`. [Span](../compiler/gownc/src/lib.rs) counts lines and UTF-8 byte columns from one. A tab occupies one byte. A three-byte character advances the column by three. The compiler reports one error per invocation.
 
+For a local package, the CLI shows the file supplied by `--package`. A missing dependency points to the import that needs a mapping. A cycle points to the import that closes it. A bad body points into the defining file even if no caller uses the function.
+
 Lexing covers the entire file before parsing. Signature collection, body lowering, ownership checks and static bounds analysis follow. The first failing stage determines the diagnostic. An error can therefore point to a later line than an issue in another stage.
 
 `check`, `emit-llvm`, `build` and `run` all reject a source error with exit status 1. The error goes to standard error. The compiler emits no IR, invokes no linker and leaves existing output untouched. [CLI tests](../tests/smoke.py) run each negative case with an unavailable backend to verify that validation finishes first.

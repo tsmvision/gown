@@ -325,9 +325,22 @@ Passing or assigning a map by value moves it. Borrow with `&map[string]int` for 
 
 See the [map example](../examples/maps.gown).
 
+## Local source packages
+
+The [entry file](../examples/local/main.gown) imports `"demo/counter"` and gives `"demo/math"` the alias `m`. The [counter package](../examples/local/counter.gown) uses the same [math package](../examples/local/math.gown). Run this from the repository root after `make build`. It prints `42`.
+
+```text
+./target/debug/gown run examples/local/main.gown --package demo/counter=examples/local/counter.gown --package demo/math=examples/local/math.gown
+```
+
+- Repeat `--package PATH=FILE` for each local source used by `check`, `emit-llvm`, `build` or `run`. The path is an import name. The CLI reads each specified UTF-8 file relative to the working directory. Imports never trigger a filesystem search or download.
+- Each mapped file declares a package matching the last path component. Import names must be unique and cannot replace bundled paths. Use distinct aliases when two dependencies share a short name.
+- Uppercase function names are public. Each package has a private scope. Calls use the declared argument permissions, including borrows and borrowed results. The compiler checks every reachable package once and rejects import cycles with `E101`.
+- Local packages currently expose concrete functions. Keep struct declarations, public generic functions and C declarations in the entry file. Private generic helpers can be called from a concrete wrapper.
+
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves thirteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. External modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves thirteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings. Network resolution and versioned modules remain proposed.
 
 The [import example](../examples/imports.gown) uses aliases for `slices` and `cmp`. These operations on integer buffers also accept compatible views for shared parameters.
 
@@ -520,4 +533,4 @@ export "C" func twice(n int) int {
 
 ## Further work
 
-The [roadmap](roadmap.md) tracks `const`, external modules, named results, general `defer`, generic methods and fallible cleanup protocols. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).
+The [roadmap](roadmap.md) tracks `const`, versioned modules, named results, general `defer`, generic methods and fallible cleanup protocols. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).
