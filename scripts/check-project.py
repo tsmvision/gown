@@ -1,0 +1,92 @@
+"""Validate project instructions, local links and design data without running Gown."""
+
+import json
+import re
+import tomllib
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ROLES = ("architect", "frontend", "types", "memory", "llvm", "qa", "platform", "runtime")
+
+
+def require(ok, reason):
+    if not ok:
+        raise SystemExit(reason)
+
+
+def check_docs():
+    guide = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    for role in ROLES:
+        path = ROOT / ".codex" / "agents" / f"gown_{role}.toml"
+        with path.open("rb") as stream:
+            config = tomllib.load(stream)
+        require(config.get("name") == path.stem, f"{path}: agent name mismatch")
+        for key in ("description", "developer_instructions"):
+            value = config.get(key)
+            require(isinstance(value, str) and value.strip(), f"{path}: empty {key}")
+        require(str(path.relative_to(ROOT)) in guide, f"AGENTS.md: missing {path.name}")
+
+    docs = sorted(ROOT.glob("*.md")) + sorted((ROOT / "docs").glob("*.md"))
+    for doc in docs:
+        content = doc.read_text(encoding="utf-8")
+        # Go generic signatures can also contain the Markdown delimiter "](".
+        prose = re.sub(r"```.*?```|`[^`\n]*`", "", content, flags=re.S)
+        for link in re.findall(r"\[[^\]\n]*\]\(([^)]+)\)", prose):
+            if link.startswith(("https://", "http://", "#")):
+                continue
+            dest = (doc.parent / link.split("#", 1)[0]).resolve()
+            require(dest.is_relative_to(ROOT) and dest.exists(), f"{doc}: invalid link {link}")
+    print(f"project: {len(ROLES)} agent definitions, local links in {len(docs)} documents")
+
+
+def check_baseline(case):
+    """Reconstruct the Go comparison text, without changing the archived fixtures."""
+    source = case["source"]
+    name = case["id"]
+    for edit in case["go_baseline"]["changes"]:
+        require(source.count(edit["proposed"]) == 1, f"{name}: ambiguous Go change")
+        source = source.replace(edit["proposed"], edit["go"])
+    fixture = ROOT / "docs/history/work/reference/audit" / f"{name.lower()}.go"
+    require(source == fixture.read_text(encoding="utf-8"), f"{name}: Go reference differs")
+    calls = re.compile(r"\.([A-Za-z_]\w*)\(")
+    require(calls.findall(source) == calls.findall(case["source"]), f"{name}: call order differs")
+    return len(calls.findall(source))
+
+
+def check_cases():
+    data = json.loads((ROOT / "tests/contracts/go-api.json").read_text(encoding="utf-8"))
+    require(data["language"] == "Gown" and data["status"] == "design_only", "unexpected API status")
+    seen = set()
+    counts = Counter()
+    baselines = calls = 0
+    for case in data["cases"]:
+        name = case["id"]
+        require(re.fullmatch(r"[A-Za-z]\w*", name) and name not in seen, f"invalid or duplicate ID {name}")
+        seen.add(name)
+        require(case["stage"] in data["stages"], f"{name}: unknown stage")
+        require(case["profile"] in data["profiles"], f"{name}: unknown profile")
+        require(case["source"].strip() and case["contract_ko"].strip(), f"{name}: empty case")
+        expect = case["expect"]
+        counts[expect] += 1
+        if expect == "reject":
+            diagnostic = case["diagnostic"]
+            lines = case["source"].splitlines()
+            line = diagnostic["primary_line"]
+            anchor = diagnostic["anchor"]
+            require(diagnostic["category"] and 1 <= line <= len(lines), f"{name}: bad diagnostic")
+            require(anchor and anchor in lines[line - 1], f"{name}:{line}: missing {anchor}")
+        else:
+            require(expect == "accept" and "diagnostic" not in case, f"{name}: invalid expectation")
+        if "go_baseline" in case:
+            calls += check_baseline(case)
+            baselines += 1
+
+    require(counts == {"accept": 14, "reject": 11}, f"unexpected 0.1 contract counts: {counts}")
+    require((baselines, calls) == (6, 22), f"unexpected Go comparison: {baselines} samples, {calls} calls")
+    print(f"design only: {len(seen)} cases (14 accept, 11 reject), {baselines} Go texts, {calls} calls")
+
+
+if __name__ == "__main__":
+    check_docs()
+    check_cases()

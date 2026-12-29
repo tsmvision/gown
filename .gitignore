@@ -1,0 +1,13 @@
+/target/
+/build/
+/dist/
+# Keep private conversation exports on the developer's machine.
+/docs/history/conversation*.md
+*.dSYM/
+.DS_Store
+.env
+.env.*
+__pycache__/
+*.pyc
+.idea/
+.vscode/

@@ -1,0 +1,9 @@
+[workspace]
+members = ["compiler/gownc", "cmd/gown"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.68"
+version = "0.1.0"
+publish = false

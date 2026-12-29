@@ -1,0 +1,57 @@
+"""Test the actual CLI and native binaries without external packages or network."""
+from pathlib import Path
+import argparse
+import os
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+PASS = {
+    "examples/hello.gown": "Hello, Gown!\n",
+    "examples/counter.gown": "40\n42\n",
+    "examples/borrowing.gown": "10\n20\n20\n",
+    "examples/arithmetic.gown": "42\n14\n",
+    "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
+    "tests/pass/alias-end.gown": "40\n42\n",
+}
+FAIL = {"alias": (6,"E201"), "argument":(9,"E201"), "readonly":(6,"E202"), "missing-mut":(9,"E203")}
+
+def invoke(*argv, fail=False):
+    result = subprocess.run(argv, cwd=ROOT, text=True, capture_output=True, timeout=45)
+    if result.returncode != int(fail):
+        raise SystemExit(f"{argv} -> {result.returncode}\n{result.stdout}\n{result.stderr}")
+    return result
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("gown", nargs="?", default=ROOT/"target/debug/gown", type=Path)
+    cli = parser.parse_args().gown.resolve()
+    clang = os.getenv("GOWN_CLANG","clang")
+    with tempfile.TemporaryDirectory(prefix="gown tests ") as tmp:
+        root=Path(tmp)
+        for i,(path,stdout) in enumerate(PASS.items()):
+            invoke(cli, "check", path)
+            ir = invoke(cli, "emit-llvm", path).stdout
+            assert "define i32 @main()" in ir and "malloc" not in ir
+            assert invoke(cli,"run",path).stdout == stdout, path
+            ll,exe = root/f"{i}.ll",root/f"{i}-native"
+            ll.write_text(ir,encoding="utf8")
+            invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
+            assert invoke(exe).stdout == stdout,path
+        for name,(line,code) in FAIL.items():
+            path = f"tests/fail/{name}.gown"
+            for action in ["check","emit-llvm"]:
+                r = invoke(cli,action,path,fail=True)
+                assert f"{path}:{line}:" in r.stderr and code in r.stderr and not r.stdout,r
+        out = root/"output with spaces"
+        invoke(cli, "build","examples/hello.gown","-o",out)
+        assert invoke(out).stdout == PASS["examples/hello.gown"]
+        invoke(cli, "build","examples/counter.gown","-o",out,fail=True)
+        assert invoke(out).stdout == PASS["examples/hello.gown"]
+        bad=root/"bad"
+        invoke(cli, "build","tests/fail/alias.gown","-o",bad,fail=True)
+        assert not bad.exists()
+    print(f"native O0/O2: {len(PASS)} passed | diagnostics: {len(FAIL)} passed | output checks passed")
+
+if __name__ == "__main__":
+    main()

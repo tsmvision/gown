@@ -1,0 +1,16 @@
+package main
+
+func read(x &int) int {
+	return *x
+}
+
+func main() {
+	a := 10
+	r := &a
+	println(*r)
+
+	p := &mut a
+	*p = 20
+	println(read(p))
+	println(read(a))
+}

@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gown language manual · 0.1.0</title>
+<style>
+:root {
+  --paper:#faf9f5; --ink:#172f33; --soft:#486162; --line:#d2dcd5;
+  --teal:#00695e; --mint:#e1f2e9; --rust:#a34226;
+  --mono:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.59 -apple-system,BlinkMacSystemFont,sans-serif;overflow-wrap:break-word;letter-spacing:-.012em}
+main{max-width:1160px;width:91%;margin:auto;padding:36px 0 28px}
+header,.brand,.row,.bar,.result,footer{display:flex;align-items:center}
+header,.bar,.row,footer{justify-content:space-between}
+header{border-bottom:2px solid var(--ink);padding-bottom:20px;gap:14px}
+.brand{gap:13px}
+h1,h2,h3,p,pre,dl,dd,figure{margin:0}
+h1{font:700 57px/.95 Georgia,"Times New Roman",serif;letter-spacing:-.065em}
+.brand svg{width:46px;height:52px}
+.subtitle{font-size:19px;margin-left:9px;border-left:1px solid #b6c8c1;padding:1px 0 1px 21px;font-weight:650;letter-spacing:-.02em}
+.version,.num,.label{font:600 13px/1.35 var(--mono);letter-spacing:.01em;color:var(--teal)}
+.version{white-space:nowrap}
+nav{display:flex;gap:20px;align-items:center}
+a{color:var(--teal);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+a:hover{color:var(--rust)}
+nav a{text-decoration:none;color:var(--soft);font-size:14px;font-weight:550}
+h2{font-size:23px;line-height:1.35;letter-spacing:-.03em;display:flex;gap:12px;align-items:baseline}
+.num{font-size:14px;letter-spacing:0}
+.intro{display:grid;grid-template-columns:1.01fr 1fr;gap:5%;align-items:start;margin:29px 0 31px}
+.intro>*{min-width:0}
+.lede{font-size:17px;margin:10px 0 16px}
+section{scroll-margin-top:15px}
+code,pre{font: .91em/1.45 var(--mono);font-variant-ligatures:none;letter-spacing:0;tab-size:4}
+code{color:var(--teal);font-weight:550}
+button{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font:inherit;letter-spacing:inherit;font-size:13px;color:var(--teal);padding:5px 7px;border:0;background:transparent;border-radius:5px;white-space:nowrap}
+button:hover{background:#00695e12}
+button:focus-visible,a:focus-visible{outline:3px solid #da8520;outline-offset:2px}
+button svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.6}
+[hidden]{display:none}
+pre{overflow:auto}
+pre code{font:inherit;color:inherit}
+.editor{background:#122f35;color:#f1f8f2;border-radius:12px;overflow:hidden}
+.bar{padding:9px 16px 9px 22px;border-bottom:1px solid #385258;color:#cce3dd;font:13px/1.35 var(--mono);letter-spacing:.015em}
+.bar button{color:#cce3dd;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif}
+.bar button:hover{background:#ffffff17}
+.editor pre{padding:16px 0 17px;line-height:1.36;font-size:14px;counter-reset:lines}
+.ln{display:inline-block;min-width:100%;padding-right:14px}
+.ln:before{counter-increment:lines;content:counter(lines);display:inline-block;color:#89a6a8;text-align:right;width:34px;margin:0 21px 0 0;font-size:.84em;user-select:none}
+.kw{color:#79e3c3}.lit{color:#ffd08e}.fn{color:#a8d4ff}
+.ln b{font-weight:500}
+.result{padding:11px 20px;background:#1b4146;gap:13px}
+.result .label{color:#bddad7;font-size:13px}
+.result samp{font:600 16px var(--mono);color:#a3f3cf}
+.result small{margin-left:auto;color:#cee1df;font-size:13px}
+dl{margin-top:12px}
+dl>div{display:grid;grid-template-columns:43% 57%;padding:7px 0;gap:0;align-items:baseline;border-top:1px solid var(--line);font-size:15px}
+dd{color:var(--soft)}
+.shell{margin-top:22px}
+.shell pre{border-left:3px solid var(--teal);background:#e6efea;margin:11px 0 8px;padding:12px 14px;font-size:14px;line-height:1.65}
+.hint{color:var(--soft);font-size:14px}
+
+.shell pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.eyebrow{font:600 12px/1.4 var(--mono);color:var(--teal);text-transform:uppercase;letter-spacing:.08em}
+.intro h2{font-size:26px}
+.intro section{align-self:center}
+.shell h2{font-size:21px}
+.guide{display:grid;grid-template-columns:24% minmax(0,1fr);gap:5%;border-top:2px solid var(--ink);padding-top:24px}
+.toc{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 30px);overflow:auto;padding-right:10px;scrollbar-width:thin;display:block}
+.toc a{display:block;padding:4px 10px;font-size:14px;font-weight:450;border-left:2px solid var(--line);line-height:1.35;text-decoration:none;color:var(--soft)}
+.toc .group{font:600 12px/1.3 var(--mono);letter-spacing:.055em;text-transform:uppercase;color:var(--teal);padding:10px 0;border:0}
+.toc .group:not(:first-child){margin-top:10px}
+.toc a:hover,.toc a[aria-current]{background:var(--mint);color:var(--teal);border-color:var(--teal)}
+.toc .draft-link{color:var(--rust)}
+article{min-width:0}
+article h2{font-size:33px;font-family:Georgia,serif;letter-spacing:-.035em;margin-bottom:9px}
+article section>p{font-size:17px;line-height:1.55;color:var(--soft)}
+article h3{font-size:23px;letter-spacing:-.026em;line-height:1.3;margin-bottom:13px}
+article p,article ul,article ol{margin:11px 0}
+article li{padding-left:3px;margin:7px 0}
+article li::marker{color:var(--teal)}
+article ul,article ol{padding-left:21px}
+article section+section{margin-top:44px;border-top:2px solid var(--ink);padding-top:24px}
+.topic{border-top:1px solid var(--line);margin-top:24px;padding-top:23px;scroll-margin-top:8px}
+.topic .num{display:inline-block;font:550 12px var(--mono);margin-right:12px;vertical-align:middle;letter-spacing:.02em}
+.example{margin:16px 0;border-radius:7px;background:#edf2ed}
+.example .bar{border-color:#d7e3dc;color:var(--teal);padding:4px 10px 4px 18px;font:600 11px var(--mono);letter-spacing:.055em;text-transform:uppercase}
+.example .bar button{color:var(--teal);font-weight:450;letter-spacing:0}
+.example pre{padding:15px 18px;color:#133d3e;line-height:1.58;font-size:14px;tab-size:4}
+.example .bar button:hover{background:#00695e12}
+#proposed-syntax>p{border-left:3px solid var(--rust);padding:12px 17px;background:#f8eae2;color:#78361f}
+#proposed-syntax .num{color:var(--rust)}
+#proposed-syntax .example{background:#f2efe7}
+#proposed-syntax .bar{color:#88431f;border-color:#e5ddcc}
+#references{padding:18px 0;border-top:1px solid var(--line);margin-top:30px}
+#references h2{font-size:22px}
+#references p{font-size:14px;line-height:1.75}
+footer{border-top:2px solid var(--ink);padding-top:16px;margin-top:18px;font-size:14px;color:var(--soft)}
+details{display:none}
+@media(max-width:970px) {
+  main{width:93%}.intro{gap:3%;grid-template-columns:1fr 1.1fr}
+  .shell pre{font-size:12px}.editor pre{font-size:13.5px}
+  dl>div{font-size:14px}.guide{gap:3%;grid-template-columns:25% minmax(0,1fr)}
+  .toc a{font-size:13px}.intro h2{font-size:21px}
+}
+@media(max-width:800px) {
+  main{max-width:640px;width:90%;padding-top:22px}
+  header{padding-bottom:16px}.brand{gap:8px}.brand svg{width:32px;height:37px}
+  h1{font-size:40px}.subtitle{font-size:15px;border:0;padding:0;margin:0 0 0 6px}
+  .version{font-size:12px}header nav a{display:none}
+  .intro{display:flex;flex-direction:column;align-items:stretch;gap:20px;margin:20px 0}
+  .intro section{order:-1;align-self:stretch}.lede{font-size:16px}
+  .shell pre{font-size:clamp(11px,2.9vw,14px)}
+  .guide{display:block;padding-top:16px}aside.toc{display:none}
+  details{display:block;margin:16px 0 0;border:1px solid #b9cfc2;background:#edf4ec;border-radius:6px}
+  summary{cursor:pointer;color:var(--teal);font-size:15px;font-weight:600;padding:10px 14px}
+  details .toc{position:static;max-height:none;padding:0 14px 15px}
+  details .toc a{font-size:15px;padding:7px 10px}
+  article h2{font-size:29px}article h3{font-size:21px}
+  .example pre{font-size:13px;padding:13px}
+  article section>p{font-size:16px}
+  article p,article li{overflow-wrap:anywhere}
+}
+@media(max-width:480px){
+  main{width:91%}.brand svg{width:26px}h1{font-size:35px}.subtitle{margin-left:3px;font-size:14px}
+  .ln:before{width:24px;margin-right:12px}.ln{padding-right:6px}
+  .editor pre{font-size:clamp(11px,3.6vw,14px)}
+  .result{gap:11px;padding:10px 13px}.result small{font-size:12px}
+  .example pre{font-size:12px}article h3{font-size:20px}
+  .example:not(.wide) pre{white-space:pre-wrap;overflow-wrap:anywhere}
+}
+@media print{
+  header nav a,aside.toc,details,button{display:none}
+  main{width:100%;padding:0}.guide{display:block}
+  .example,.editor{break-inside:avoid;color:#14292e;background:white}
+  .editor *,.example *{color:#14292e!important;background:transparent}
+  h2,h3{break-after:avoid}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+}
+</style>
+<style>
+.comparison{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.comparison figure{padding:15px 17px;border-radius:7px;background:#f8eae2;color:var(--rust)}
+.comparison figure+figure{background:var(--mint);color:var(--teal)}
+.comparison figcaption{font-size:14px;font-weight:700;margin-bottom:8px}
+.comparison pre{line-height:1.6;color:var(--ink)}
+.comparison strong{color:var(--rust)}
+.comparison figure+figure strong{color:var(--teal)}
+@media(max-width:480px){.comparison figure{padding:12px 9px}.comparison pre,.comparison figcaption{font-size:12px}}
+</style>
+</head>
+<body>
+<main id="top">
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 48 54" aria-hidden="true"><path fill="#00695e" d="M2 12 24 1l22 11-10 6-12-6-12 6v18l12 6 12-6v-6H24V20h22v22L24 53 2 42Z"/><path fill="#39a993" d="M2 12 12 18v18L2 42Z"/><path fill="#9bd7bb" d="m24 1 22 11-10 6-12-6Z"/></svg>
+    <h1>Gown</h1><span class="subtitle">Language manual</span>
+  </div>
+  <nav aria-label="Manual sections"><a href="#implemented-syntax">Syntax</a><a href="#complete-grammar">Grammar</a><a href="#proposed-syntax">Design draft</a><span class="version">v0.1.0</span></nav>
+</header>
+<details><summary>On this page</summary><nav class="toc" aria-label="Mobile contents"><a class="group" href="#implemented-syntax">Implemented syntax</a>
+<a href="#source-files-and-names">Source files and names</a>
+<a href="#tokens-and-line-breaks">Tokens and line breaks</a>
+<a href="#integers-and-text">Integers and text</a>
+<a href="#functions-and-returns">Functions and returns</a>
+<a href="#declarations-and-updates">Declarations and updates</a>
+<a href="#expressions-and-precedence">Expressions and precedence</a>
+<a href="#arguments-and-reborrowing">Arguments and reborrowing</a>
+<a href="#borrow-lifetimes">Borrow lifetimes</a>
+<a href="#complete-grammar">Complete grammar</a>
+<a href="#diagnostics-and-cli">Diagnostics and CLI</a>
+<a class="group draft-link" href="#proposed-syntax">Proposed syntax</a>
+<a href="#packages-and-declarations">Packages and declarations</a>
+<a href="#types-and-methods">Types and methods</a>
+<a href="#control-flow-and-operators">Control flow and operators</a>
+<a href="#functions-and-errors">Functions and errors</a>
+<a href="#arrays-slices-and-maps">Arrays, slices and maps</a>
+<a href="#moves-views-and-cleanup">Moves, views and cleanup</a>
+<a href="#interfaces-and-generics">Interfaces and generics</a>
+<a href="#tasks-and-channels">Tasks and channels</a>
+<a href="#low-level-code-and-c">Low-level code and C</a>
+<a class="group" href="#references">References</a></nav></details>
+<div class="intro">
+  <figure class="editor" aria-label="Gown counter example">
+    <figcaption class="bar">counter.gown<button type="button" data-copy="program" hidden>Copy code</button></figcaption>
+    <pre><code id="program"><span class="ln" id="l1"><b class="kw">package</b> <b class="fn">main</b></span>
+<span class="ln" id="l2"></span>
+<span class="ln" id="l3"><b class="kw">func</b> <b class="fn">next</b>(n <b class="lit">int</b>) <b class="lit">int</b> {</span>
+<span class="ln" id="l4">	<b class="kw">return</b> n + <b class="lit">1</b></span>
+<span class="ln" id="l5">}</span>
+<span class="ln" id="l6"></span>
+<span class="ln" id="l7"><b class="kw">func</b> <b class="fn">bump</b>(n &amp;<b class="kw">mut</b> <b class="lit">int</b>) {</span>
+<span class="ln" id="l8">	*n = <b class="fn">next</b>(*n)</span>
+<span class="ln" id="l9">}</span>
+<span class="ln" id="l10"></span>
+<span class="ln" id="l11"><b class="kw">func</b> <b class="fn">main</b>() {</span>
+<span class="ln" id="l12">	n := <b class="lit">40</b></span>
+<span class="ln" id="l13">	v := &amp;n</span>
+<span class="ln" id="l14">	<b class="fn">println</b>(*v)</span>
+<span class="ln" id="l15">	<b class="fn">bump</b>(&amp;<b class="kw">mut</b> n)</span>
+<span class="ln" id="l16">	p := &amp;<b class="kw">mut</b> n</span>
+<span class="ln" id="l17">	<b class="fn">bump</b>(p)</span>
+<span class="ln" id="l18">	<b class="fn">println</b>(n)</span>
+<span class="ln" id="l19">}</span></code></pre>
+    <div class="result"><span class="label">Output</span><samp>40</samp><span aria-hidden="true">→</span><samp>42</samp><small>Two calls to bump</small></div>
+  </figure>
+  <section id="start">
+    <h2>Read and change a counter</h2>
+    <p class="lede">Pass small integers by value for calculations. Use <code>&amp;</code> for a read-only borrow and <code>&amp;mut</code> for exclusive access to the original.</p>
+    <dl>
+      <div><dt><code>next(n int)</code></dt><dd>Calculate with a copy of the integer.</dd></div>
+      <div><dt><code>v := &amp;n</code></dt><dd>Borrow the counter for reading.</dd></div>
+      <div><dt><code>println(*v)</code></dt><dd>Print 40. This is the last use of <code>v</code>.</dd></div>
+      <div><dt><code>bump(&amp;mut n)</code></dt><dd>Update the counter to 41.</dd></div>
+      <div><dt><code>p := &amp;mut n</code></dt><dd>Borrow the counter exclusively.</dd></div>
+      <div><dt><code>bump(p)</code></dt><dd>Reborrow through <code>p</code> to reach 42.</dd></div>
+    </dl>
+    <div class="shell">
+      <div class="row"><h2>Build and run</h2><button type="button" data-copy="commands" hidden>Copy commands</button></div>
+      <pre><code id="commands">make build
+./target/debug/gown run examples/counter.gown</code></pre>
+      <p class="hint">Run from the project root with Rust and Cargo 1.68 or later, Make, and Clang with LLVM opaque pointer support.</p>
+    </div>
+  </section>
+</div>
+<div class="guide">
+<aside class="toc" aria-label="Table of contents"><a class="group" href="#implemented-syntax">Implemented syntax</a>
+<a href="#source-files-and-names">Source files and names</a>
+<a href="#tokens-and-line-breaks">Tokens and line breaks</a>
+<a href="#integers-and-text">Integers and text</a>
+<a href="#functions-and-returns">Functions and returns</a>
+<a href="#declarations-and-updates">Declarations and updates</a>
+<a href="#expressions-and-precedence">Expressions and precedence</a>
+<a href="#arguments-and-reborrowing">Arguments and reborrowing</a>
+<a href="#borrow-lifetimes">Borrow lifetimes</a>
+<a href="#complete-grammar">Complete grammar</a>
+<a href="#diagnostics-and-cli">Diagnostics and CLI</a>
+<a class="group draft-link" href="#proposed-syntax">Proposed syntax</a>
+<a href="#packages-and-declarations">Packages and declarations</a>
+<a href="#types-and-methods">Types and methods</a>
+<a href="#control-flow-and-operators">Control flow and operators</a>
+<a href="#functions-and-errors">Functions and errors</a>
+<a href="#arrays-slices-and-maps">Arrays, slices and maps</a>
+<a href="#moves-views-and-cleanup">Moves, views and cleanup</a>
+<a href="#interfaces-and-generics">Interfaces and generics</a>
+<a href="#tasks-and-channels">Tasks and channels</a>
+<a href="#low-level-code-and-c">Low-level code and C</a>
+<a class="group" href="#references">References</a></aside>
+<article>
+<section id="implemented-syntax"><h2>Implemented syntax</h2>
+<p>This section covers the complete single-file language accepted by Gown 0.1.0. Each full program starts with <code>package main</code>. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.</p>
+<div class="topic" id="source-files-and-names"><h3><span class="num">01</span>Source files and names</h3>
+<p>A program is one UTF-8 file. Start with <code>package main</code>. Declare exactly one <code>func main()</code> with no parameters or result. Other functions can appear before or after it. Only functions are allowed at file scope. There are no imports or nested blocks in this version.</p>
+<p>Identifiers match <code>[A-Za-z_][A-Za-z0-9_]*</code> and are case-sensitive. Names such as <code>size2</code> and <code>_count</code> work. A lone underscore is reserved. A function has one local scope. Parameters and locals cannot shadow each other or any function in the file. Declare a local before reading it. The initializer is evaluated before its new name becomes available.</p>
+<p>The parser reserves every word below. Reservation alone does not enable a feature.</p>
+<figure class="example"><figcaption class="bar">Reference<button type="button" hidden data-copy="ex1">Copy</button></figcaption><pre><code id="ex1">_       break     case       chan       const      continue
+default defer     else       fallthrough for        func
+go      goto      if         import     int        interface
+map     mut       package    range      return     select
+struct  switch    type       unsafe     var</code></pre></figure>
+<p><code>main</code> has a special entry signature and cannot be called by user code. <code>println</code> is a built-in call and cannot be redeclared. Names like <code>true</code>, <code>false</code> and <code>nil</code> have no built-in literal meaning in this compiler.</p>
+</div>
+<div class="topic" id="tokens-and-line-breaks"><h3><span class="num">02</span>Tokens and line breaks</h3>
+<p>Use spaces or tabs between tokens. The lexer accepts LF and CRLF. Outside a string, <code>//</code> consumes the rest of the line. Block comments are unsupported. These are all punctuation and operator tokens, with longer tokens recognized first.</p>
+<figure class="example"><figcaption class="bar">Reference<button type="button" hidden data-copy="ex2">Copy</button></figcaption><pre><code id="ex2">:=   ++   --   (   )   {   }   ;   =   ,   +   -   *   &amp;</code></pre></figure>
+<p>A line ending in a word (including a keyword), integer, string, <code>)</code>, <code>}</code>, <code>++</code> or <code>--</code> gets an implicit semicolon. This also applies to the last line without a trailing newline. A blank or comment-only line adds no statement. Explicit semicolons separate statements on the same line. The last one before <code>}</code> is optional. Empty statements are rejected.</p>
+<p>Keep the opening brace on the same line as the function signature. A line can continue after an operator or a comma. A trailing comma before <code>)</code> is invalid. Write <code>&amp;mut n</code> with a boundary after <code>mut</code>. The lexer reads <code>&amp;mutn</code> as a shared borrow of a name called <code>mutn</code>. Use <code>x - -y</code> for subtraction of a negative value because <code>x--</code> means decrement.</p>
+</div>
+<div class="topic" id="integers-and-text"><h3><span class="num">03</span>Integers and text</h3>
+<p><strong>Integers.</strong> An <code>int</code> is signed and 64 bits wide. A literal is one or more decimal digits, including leading zeroes. Its maximum is <code>9223372036854775807</code>. A leading minus is an operator. Express the minimum as <code>-9223372036854775807 - 1</code> because the positive magnitude alone exceeds the literal limit. Addition, subtraction and multiplication retain the low 64 bits in the current backend. No runtime overflow check is inserted.</p>
+<p><strong>Text.</strong> A double-quoted UTF-8 literal fits on one source line and is accepted only as the argument to a standalone <code>println</code>. The five escapes are <code>\n</code> for newline, <code>\r</code> for carriage return, <code>\t</code> for tab, <code>\&quot;</code> for a quote and <code>\\</code> for a backslash. Embedded NUL is rejected. A percent sign is ordinary text.</p>
+<figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex3">Copy</button></figcaption><pre><code id="ex3">package main
+
+func main() {
+	println(&quot;Gown\t\&quot;100%\&quot;&quot;)
+	println(-4 + 9)
+}</code></pre></figure>
+<p>Each call prints exactly one integer or text literal followed by a newline. Text variables, format strings with substitutions, runes, floats, numeric separators and hexadecimal literals are outside this version.</p>
+</div>
+<div class="topic" id="functions-and-returns"><h3><span class="num">04</span>Functions and returns</h3>
+<p>Write <code>func name(parameters)</code>, optionally followed by <code>int</code>, then a body in braces. Put names before types. Adjacent names can share a type, as in <code>a, b int</code>. Each group takes <code>int</code>, <code>&amp;int</code> or <code>&amp;mut int</code>. Calls are positional and must supply exactly the declared number of arguments.</p>
+<figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex4">Copy</button></figcaption><pre><code id="ex4">package main
+
+func main() {
+	println(sum(6, 7))
+	show()
+}
+
+func sum(a, b int) int { return a + b }
+
+func show() {
+	println(&quot;done&quot;)
+	return
+}</code></pre></figure>
+<p>An integer function must finish with <code>return expr</code>. A function without a result can use bare <code>return</code> or fall off the end. An empty body is valid only without a result. No statement may follow a return. A call may discard an integer result. Only a call returning <code>int</code> may appear inside arithmetic or supply an integer value. A bare expression such as <code>x + 1</code> is invalid as a statement.</p>
+<p>The compiler collects signatures before checking bodies. This permits forward calls and recursive calls between ordinary functions. There is no conditional base case in the current language, so avoid running unbounded recursion.</p>
+</div>
+<div class="topic" id="declarations-and-updates"><h3><span class="num">05</span>Declarations and updates</h3>
+<p>Each <code>:=</code> introduces one fresh name. Its initializer determines the type. There is no separate mutability marker on an integer binding. In <code>&amp;mut</code>, the word <code>mut</code> describes the borrow.</p>
+<figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex5">Copy</button></figcaption><pre><code id="ex5">package main
+
+func main() {
+	x := 4
+	y := x
+	x = x * 3
+	x++
+	y--
+	p := &amp;mut x
+	*p = *p + y
+	*p--
+	println(x)
+}</code></pre></figure>
+<p>The program prints <strong>15</strong>. The copy in <code>y</code> changes independently. The two writes through <code>p</code> update <code>x</code>.</p>
+<ul>
+<li><code>name := expr</code> initializes an integer from a literal, integer read, arithmetic expression or integer-returning call.</li>
+<li><code>r := &amp;x</code> and <code>p := &amp;mut x</code> bind a new reference to an integer local or an integer parameter.</li>
+<li><code>x = expr</code> and <code>*p = expr</code> store an integer. A reference cannot be reassigned or copied into another local.</li>
+<li><code>x++</code>, <code>x--</code>, <code>*p++</code> and <code>*p--</code> are statements. They read, add or subtract one, then store. They produce no expression value.</li>
+<li>Parentheses preserve the inner expression kind. For example, <code>(x) = 2</code> still targets <code>x</code>. A declaration cannot target <code>*p</code>.</li>
+</ul>
+</div>
+<div class="topic" id="expressions-and-precedence"><h3><span class="num">06</span>Expressions and precedence</h3>
+<p>From highest to lowest binding strength, the compiler recognizes these forms.</p>
+<ol>
+<li><strong>Primary forms</strong> include decimal literals, names, <code>(expr)</code>, calls such as <code>f(x, y)</code>, and the restricted text literal. Prefix <code>*p</code> reads the integer behind a reference. Address forms <code>&amp;x</code> and <code>&amp;mut x</code> require a bare name.</li>
+<li><strong>Unary minus</strong> negates an integer. For example, <code>-x * y</code> groups as <code>(-x) * y</code>.</li>
+<li><strong>Multiplication</strong> uses <code>*</code> between integer expressions.</li>
+<li><strong>Addition and subtraction</strong> use <code>+</code> and <code>-</code>.</li>
+</ol>
+<p>Binary operators at the same level associate to the left. Operands are evaluated from left to right. <code>2 + 3 * 4</code> gives 14, <code>(2 + 3) * 4</code> gives 20, and <code>8 - 3 - 1</code> gives 4. Parentheses can group expressions. The parser rejects recursive expression depth above 60, including nesting due to calls, parentheses and operators.</p>
+<p>Unary <code>*</code> must be followed by a reference name. <code>*(p)</code>, <code>**p</code>, <code>&amp;*p</code> and <code>&amp;(x + 1)</code> are invalid. Division, remainder, bitwise operations, comparisons, logical operations, unary plus and compound assignment have no grammar in 0.1.0.</p>
+</div>
+<div class="topic" id="arguments-and-reborrowing"><h3><span class="num">07</span>Arguments and reborrowing</h3>
+<p><strong>For Go readers.</strong> In Gown, <code>r := &amp;a</code> creates a read-only reference. You can read <code>*r</code>, but <code>*r = 20</code> would trigger <code>E202</code>. To change <code>a</code>, borrow it with <code>p := &amp;mut a</code> and write through <code>*p</code>.</p>
+<figure class="example"><figcaption class="bar">borrowing.gown<button type="button" hidden data-copy="borrow-example">Copy</button></figcaption><pre><code id="borrow-example">package main
+
+func read(x &amp;int) int {
+	return *x
+}
+
+func main() {
+	a := 10
+	r := &amp;a
+	println(*r)
+
+	p := &amp;mut a
+	*p = 20
+	println(read(p))
+	println(read(a))
+}</code></pre></figure>
+<p>This example prints <code>10</code>, <code>20</code> and <code>20</code>. It uses an <code>&amp;int</code> parameter to demonstrate borrowing. The call <code>read(p)</code> borrows through an existing mutable reference for reading. After the last use of <code>p</code>, <code>read(a)</code> automatically borrows the original. You can also spell that call <code>read(&amp;a)</code>. For a calculation that only needs a number, prefer a value parameter as in <code>next(n int)</code>.</p>
+<p>Suppose <code>n</code> is an integer, <code>r</code> a shared reference, and <code>p</code> a mutable reference. The examples below are independent. The parameter type determines what the call does.</p>
+<ul>
+<li><strong>Value, <code>x int</code>.</strong> Pass <code>n</code>, <code>*r</code>, <code>*p</code>, <code>2 + n</code> or an integer-returning call. The function receives a copy. A bare reference cannot stand in for an integer.</li>
+<li><strong>Shared, <code>x &amp;int</code>.</strong> Pass <code>n</code> to borrow automatically, <code>&amp;n</code> to borrow explicitly, or <code>r</code> or <code>p</code> to reborrow for reading. Neither a temporary like <code>n + 1</code> nor an explicitly mutable address like <code>&amp;mut n</code> matches this parameter.</li>
+<li><strong>Mutable, <code>x &amp;mut int</code>.</strong> Pass <code>&amp;mut n</code> or reborrow through <code>p</code>. Passing <code>n</code> or <code>r</code> gives <code>E203</code>. Explicit <code>&amp;n</code> has the wrong borrow kind and gives <code>E102</code>.</li>
+</ul>
+<p>A call computes its value arguments before its call-only borrows begin. This matters even when the borrowed argument comes first.</p>
+<figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex6">Copy</button></figcaption><pre><code id="ex6">package main
+
+func add(dst &amp;mut int, delta int) {
+	*dst = *dst + delta
+}
+
+func main() {
+	n := 21
+	add(&amp;mut n, n)
+	println(n)
+}</code></pre></figure>
+<p>The second argument captures 21 by value. Then <code>add</code> changes <code>n</code> to 42. If <code>delta</code> had type <code>&amp;int</code> and the body read <code>*delta</code>, the same call would borrow <code>n</code> twice with conflicting permissions.</p>
+</div>
+<div class="topic" id="borrow-lifetimes"><h3><span class="num">08</span>Borrow lifetimes</h3>
+<p>Several shared borrows may coexist. While any of them is live, the original can be read but cannot be written or borrowed for mutation. A mutable borrow gives exclusive access through that reference. Until its last use, other paths cannot read or write the same integer.</p>
+<p>A local borrow lasts through the last relevant access in the instruction sequence. Compare these fragments after <code>n := 40</code>.</p>
+<div class="comparison"><figure><figcaption>E201 · Conflict</figcaption><pre><code>v := &amp;n
+<strong>n++</strong>
+println(*v)</code></pre></figure><figure><figcaption>OK · Prints 40</figcaption><pre><code>v := &amp;n
+println(*v)
+<strong>n++</strong></code></pre></figure></div>
+<p>The first fragment changes <code>n</code> while <code>v</code> will still be read. The second completes that read before changing <code>n</code>. Even a new borrow that will never be used must be legal at the moment it is created.</p>
+<p>A call borrows its reference arguments together. Passing the same root twice is valid for two shared reads. If either parameter is mutable, the pair conflicts. Passing the same mutable reference as both arguments does not bypass that rule. Passing it to two successive calls is allowed. References cannot escape through returns, nested references or assignments.</p>
+</div>
+<div class="topic" id="complete-grammar"><h3><span class="num">09</span>Complete grammar</h3>
+<p>This EBNF describes the token stream after semicolon insertion. Quotation marks denote literal tokens. Brackets mean optional, braces mean repetition, and a vertical bar separates alternatives. <code>Name</code>, <code>Decimal</code> and <code>Text</code> follow the lexical rules above. The grammar keeps parsing separate from the checks below it.</p>
+<figure class="example wide"><figcaption class="bar">EBNF<button type="button" hidden data-copy="ex8">Copy</button></figcaption><pre><code id="ex8">File       = &quot;package&quot; &quot;main&quot; &quot;;&quot; { Function &quot;;&quot; } .
+Function   = &quot;func&quot; Name &quot;(&quot; [ Params ] &quot;)&quot; [ &quot;int&quot; ] Block .
+Params     = Group { &quot;,&quot; Group } .
+Group      = Name { &quot;,&quot; Name } Type .
+Type       = [ &quot;&amp;&quot; [ &quot;mut&quot; ] ] &quot;int&quot; .
+Block      = &quot;{&quot; [ Stmt { &quot;;&quot; Stmt } [ &quot;;&quot; ] ] &quot;}&quot; .
+Stmt       = &quot;return&quot; [ Expr ]
+           | Expr [ &quot;:=&quot; Expr | &quot;=&quot; Expr | &quot;++&quot; | &quot;--&quot; ] .
+Expr       = Product { ( &quot;+&quot; | &quot;-&quot; ) Product } .
+Product    = Prefix { &quot;*&quot; Prefix } .
+Prefix     = &quot;-&quot; Prefix | &quot;&amp;&quot; [ &quot;mut&quot; ] Name | &quot;*&quot; Name
+           | Decimal | Text | Name [ Args ] | &quot;(&quot; Expr &quot;)&quot; .
+Args       = &quot;(&quot; [ Expr { &quot;,&quot; Expr } ] &quot;)&quot; .</code></pre></figure>
+<p>After parsing, <code>:=</code> requires a simple name and <code>=</code>, <code>++</code> and <code>--</code> require a writable integer location. A statement containing just an expression must be a call. A program must have an entry point. Text, references and results are restricted to the contexts described above. These checks narrow the forms admitted by the syntax grammar.</p>
+</div>
+<div class="topic" id="diagnostics-and-cli"><h3><span class="num">10</span>Diagnostics and CLI</h3>
+<p>The compiler reports the first error from the first failing stage as <code>file:line:column: code: message</code>. Lines and UTF-8 byte columns start at one. A tab counts as one byte.</p>
+<ul>
+<li><code>E001</code> — Unknown token, invalid string or out-of-range decimal literal.</li>
+<li><code>E002</code> — Invalid syntax, reserved identifier or excessive expression nesting.</li>
+<li><code>E101</code> — Missing or invalid entry point, unknown name or duplicate declaration.</li>
+<li><code>E102</code> — Invalid expression, target type, argument count, borrow form or direct call to <code>main</code>.</li>
+<li><code>E103</code> — Missing or mismatched return, or a statement after a return.</li>
+<li><code>E201</code> — Conflicting accesses to one root, including arguments in a single call.</li>
+<li><code>E202</code> — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as <code>r := &amp;mut a</code>.</li>
+<li><code>E203</code> — A mutable parameter received a plain integer name or a shared reference. Pass <code>&amp;mut n</code> when you have exclusive access to <code>n</code>.</li>
+</ul>
+<figure class="example"><figcaption class="bar">Reference<button type="button" hidden data-copy="ex9">Copy</button></figcaption><pre><code id="ex9">gown check FILE
+gown emit-llvm FILE
+gown build FILE [-o OUTPUT]
+gown run FILE
+gown --help
+gown --version</code></pre></figure>
+<p>Use <code>./target/debug/gown</code> after <code>make build</code>. <code>check</code> is silent on success. <code>emit-llvm</code> writes checked IR to standard output. <code>build</code> writes a new executable to <code>build/&lt;stem&gt;</code> or a fresh path supplied with <code>-o</code>. It will not overwrite an existing file. <code>run</code> compiles and executes a temporary binary. Both native commands use Clang at <code>-O2</code>. Set <code>GOWN_CLANG</code> to select the executable. <code>help</code>, <code>-h</code> and no arguments also show help. <code>-V</code> prints the version.</p>
+</div>
+</section>
+<section id="proposed-syntax"><h2>Proposed syntax</h2>
+<p>Everything in this section is a design example for a future Gown compiler. These examples are not accepted as complete programs by 0.1.0. They illustrate the agreed direction and candidate spellings. Open questions are marked explicitly.</p>
+<div class="topic" id="packages-and-declarations"><h3><span class="num">11</span>Packages and declarations</h3>
+<p>Use a short lowercase package name. Import one path or a parenthesized group. The final path component supplies the default package name. A local alias can replace it. An initial uppercase letter exports a package declaration, field or method.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex10">Copy</button></figcaption><pre><code id="ex10">package account
+
+import &quot;fmt&quot;
+import (
+    &quot;encoding/json&quot;
+    fs &quot;io/fs&quot;
+)
+
+const (
+    Pending = iota
+    Ready
+)
+const Limit = 16
+var count int
+var label = &quot;user&quot;</code></pre></figure>
+<p><code>var</code> with a type and no initializer requests its zero value where the type permits one. <code>const</code> names a compile-time value. <code>iota</code> enumerates constants within a group. <code>:=</code> infers local types. Multiple short declarations must introduce at least one new nonblank name in the same block.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex11">Copy</button></figcaption><pre><code id="ex11">a, b := 1, 2
+a, b = b, a
+value, ok := table[key]
+_, err := LoadUser(path)</code></pre></figure>
+<p>The blank identifier <code>_</code> discards a result. Qualified names such as <code>json.Unmarshal</code> refer to exported package members. Use <code>UserID</code> and <code>ServeHTTP</code> to preserve common initialisms. The proposed libraries follow Go naming conventions and have independent implementations.</p>
+</div>
+<div class="topic" id="types-and-methods"><h3><span class="num">12</span>Types and methods</h3>
+<p>The draft uses <code>bool</code>, <code>true</code>, <code>false</code>, <code>byte</code>, <code>string</code>, integer widths such as <code>int64</code> and <code>uint32</code>, and floating-point types such as <code>float64</code>. Type names in calls such as <code>uint32(n)</code> indicate a proposed conversion. The complete numeric type list, literal formats and overflow policy for conversions are open.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex12">Copy</button></figcaption><pre><code id="ex12">type User struct {
+    ID   int64  `json:&quot;id&quot;`
+    Name string `json:&quot;name&quot;`
+}
+
+type Count struct {
+    N int
+}
+
+func (c &amp;Count) Value() int { return c.N }
+func (c &amp;mut Count) Inc() { c.N++ }
+
+var c Count
+c.Inc()
+n := c.Value()
+u := User{ID: 7, Name: &quot;Jo&quot;}</code></pre></figure>
+<p>These are declarations followed by function-body fragments. A receiver appears before the method name. <code>&amp;Count</code> reads, <code>&amp;mut Count</code> changes, and <code>Count</code> passes by value. The call syntax stays <code>c.Inc()</code> because the receiver borrows according to its declaration. A composite literal initializes named fields. Backtick tags on exported fields describe serialization.</p>
+<p>The checker should permit simultaneous writes to separate fields such as <code>Swap(&amp;mut p.X, &amp;mut p.Y)</code>. Borrowing the entire record for mutation while one of its fields is live would conflict.</p>
+</div>
+<div class="topic" id="control-flow-and-operators"><h3><span class="num">13</span>Control flow and operators</h3>
+<p>The draft uses <code>if</code> with an optional initializer, <code>else if</code>, <code>else</code>, condition-only and three-clause <code>for</code> loops, an unconditional <code>for</code>, <code>range</code> and <code>switch</code>. Blocks introduce local scopes. The statements below are independent fragments.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex13">Copy</button></figcaption><pre><code id="ex13">if err := save(u); err != nil {
+    return err
+} else if ready {
+    notify()
+} else {
+    retry()
+}
+
+for i := 0; i &lt; len(xs); i++ {
+    if xs[i] == 0 { continue }
+    total = total + xs[i]
+}
+for remaining &gt; 0 { remaining-- }
+for {
+    if done { break }
+}
+for _, value := range xs { visit(value) }
+
+switch state {
+case Pending:
+    wait()
+case Ready:
+    start()
+default:
+    stop()
+}</code></pre></figure>
+<p>Examples use equality <code>==</code>, inequality <code>!=</code>, ordering <code>&lt;</code> and <code>&gt;</code>, and Boolean negation <code>!</code>. Other Go-style operator families under consideration include division and remainder (<code>/</code>, <code>%</code>), comparison (<code>&lt;=</code>, <code>&gt;=</code>), short-circuit logic (<code>&amp;&amp;</code>, <code>||</code>), bit operations (<code>&amp;</code>, <code>|</code>, <code>^</code>, <code>&amp;^</code>, <code>&lt;&lt;</code>, <code>&gt;&gt;</code>) and compound assignment such as <code>+=</code>. Their exact precedence, error rules and supported types remain open. <code>goto</code> and <code>fallthrough</code> are reserved, with no committed control-flow semantics.</p>
+</div>
+<div class="topic" id="functions-and-errors"><h3><span class="num">14</span>Functions and errors</h3>
+<p>Multiple results appear in parentheses. Receivers and parameter groups follow the same name-before-type order. Return recoverable errors alongside values. Use <code>nil</code> only where a type has an explicit empty state. A safe reference must always be valid.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex14">Copy</button></figcaption><pre><code id="ex14">func LoadUser(path &amp;string) (User, error) {
+    data, err := os.ReadFile(path)
+    if err != nil {
+        return User{}, fmt.Errorf(&quot;read user: %w&quot;, err)
+    }
+    var u User
+    if err := json.Unmarshal(data, &amp;mut u); err != nil {
+        return User{}, err
+    }
+    return u, nil
+}</code></pre></figure>
+<p><code>path</code> and <code>data</code> are read during their calls. <code>&amp;mut u</code> identifies the output that the decoder can change. A successful result owns its decoded text independently of the input bytes. Use <code>errors.Is(err, target)</code> to inspect a wrapped error or <code>errors.As(err, &amp;mut dst)</code> to populate an output.</p>
+<p>A function literal can act as a callback. A handler must not retain request-scoped references after the request ends. Capture modes for closures that escape their defining scope are still open.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex15">Copy</button></figcaption><pre><code id="ex15">mux.HandleFunc(&quot;GET /users/{id}&quot;, func(w &amp;mut http.ResponseWriter, r &amp;mut http.Request) {
+    io.WriteString(w, r.PathValue(&quot;id&quot;))
+})</code></pre></figure>
+</div>
+<div class="topic" id="arrays-slices-and-maps"><h3><span class="num">15</span>Arrays, slices and maps</h3>
+<p><code>[N]T</code> is a fixed-size array. <code>[]T</code> owns a buffer. <code>&amp;[]T</code> and <code>&amp;mut []T</code> borrow it for reading or writing. <code>make</code> constructs storage, <code>len</code> reports length and <code>cap</code> reports capacity where defined.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex16">Copy</button></figcaption><pre><code id="ex16">var slots [2]uint32
+slots[0] = 41
+slots[1] = 1
+ids := make([]int, 0, 3)
+ids = append(ids, 7, 2, 5)
+slices.Sort(&amp;mut ids)
+part := ids[:2]
+saved := slices.Clone(part)
+ids = append(ids, 9)</code></pre></figure>
+<p><code>xs[i]</code> selects an element. <code>xs[i:j]</code> borrows the half-open range from <code>i</code> to <code>j</code>. Omitted bounds select the start or end. <code>&amp;mut xs[i:j]</code> requests a writable view. While a view is live, operations that could reallocate or move the owner are rejected. <code>copy(&amp;mut dst, src)</code> copies eligible elements. A clone owns separate storage.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex17">Copy</button></figcaption><pre><code id="ex17">m := make(map[string]int)
+m[&quot;count&quot;] = 3
+n, ok := m[&quot;count&quot;]
+if !ok { return 0 }
+delete(m, &quot;count&quot;)
+return n</code></pre></figure>
+<p>A lookup or iteration copies copyable elements and borrows other values for reading. Use <code>maps.Take(&amp;mut m, key)</code> to remove and own a noncopyable value. Do not change the map&#x27;s structure while a borrowed entry is live. <code>maps.Clone</code> and <code>slices.Clone</code> require an available copy or clone operation.</p>
+</div>
+<div class="topic" id="moves-views-and-cleanup"><h3><span class="num">16</span>Moves, views and cleanup</h3>
+<p>The draft distinguishes copying a small value from transferring an owned resource. The declared parameter type decides whether passing a value consumes it. The compiler will not insert a clone to make a later read valid.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex18">Copy</button></figcaption><pre><code id="ex18">a := []int{3, 1, 2}
+b := a
+slices.Sort(&amp;mut b)
+c := slices.Clone(b)
+println(len(c))
+// len(a) would use a moved value.</code></pre></figure>
+<p>A move on just one incoming branch makes the original unavailable after the branches join unless it is reinitialized on every relevant path. A borrowed result such as <code>func (b &amp;Buffer) Bytes() &amp;[]byte</code> keeps the receiver borrowed until the view&#x27;s last use. A result may also borrow from a unique input source. Ambiguous or local sources are rejected. Explicit lifetime notation is undecided.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex19">Copy</button></figcaption><pre><code id="ex19">func FirstLine(path &amp;string) (string, error) {
+    f, err := os.Open(path)
+    if err != nil { return &quot;&quot;, err }
+    defer f.Close()
+    s := bufio.NewScanner(&amp;mut f)
+    if s.Scan() { return s.Text(), nil }
+    return &quot;&quot;, s.Err()
+}</code></pre></figure>
+<p>Ordinary <code>defer</code> evaluates arguments at registration and runs calls in reverse order on return. A declared cleanup method on an owned local reserves the resource for cleanup. The program can still borrow it temporarily, but cannot move, replace or reserve it twice. Automatic cleanup runs only for resources still owned and active. An explicit close must not trigger a second close. Check a fallible close directly when its result matters.</p>
+</div>
+<div class="topic" id="interfaces-and-generics"><h3><span class="num">17</span>Interfaces and generics</h3>
+<p>A type satisfies a small interface through its method set, including receiver permissions, parameter modes and lifetime constraints. Named results can describe the values a method returns.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex20">Copy</button></figcaption><pre><code id="ex20">type Reader interface {
+    Read(p &amp;mut []byte) (n int, err error)
+}
+
+type Writer interface {
+    Write(p &amp;[]byte) (n int, err error)
+}
+
+func Copy(dst &amp;mut Writer, src &amp;mut Reader) (int64, error)</code></pre></figure>
+<p>A reader may return data and an error together. Process the first <code>n</code> bytes before handling the error. A writer may read the input but cannot keep a borrowed buffer after returning unless the signature explicitly permits it.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex21">Copy</button></figcaption><pre><code id="ex21">func Min[T cmp.Ordered](a, b T) T {
+    if a &lt; b { return a }
+    return b
+}
+
+func Marshal[T any](v &amp;T) ([]byte, error)
+func Unmarshal[T any](data &amp;[]byte, dst &amp;mut T) error</code></pre></figure>
+<p>A bracketed parameter list binds a type name to a constraint. Calls may use <code>Min[int](a, b)</code> or infer <code>T</code> from <code>Min(a, b)</code>. Declarations without bodies in these excerpts describe package interfaces. Their syntax as standalone source declarations is still open.</p>
+</div>
+<div class="topic" id="tasks-and-channels"><h3><span class="num">18</span>Tasks and channels</h3>
+<p>The draft makes concurrency optional. A send transfers an owned value. A detached task must not keep access to a local or request that may end before the task does.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex22">Copy</button></figcaption><pre><code id="ex22">jobs := make(chan Job, 8)
+go work(jobs)
+jobs &lt;- item
+value, ok := &lt;-results
+
+select {
+case next := &lt;-results:
+    consume(next)
+case &lt;-ctx.Done():
+    return
+default:
+    poll()
+}</code></pre></figure>
+<p>The example assumes a channel handle that may be shared safely. The ownership rules for channel handles, cancellation and task joins still need a specification. A borrowed buffer must outlive all uses, including asynchronous I/O. The spelling and semantics of async functions and suspension are open.</p>
+</div>
+<div class="topic" id="low-level-code-and-c"><h3><span class="num">19</span>Low-level code and C</h3>
+<p>The design separates ordinary references from raw pointers. A raw pointer such as <code>*uint32</code> would require an explicit safety boundary for dereferencing. The following declarations illustrate candidate C ABI syntax.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex23">Copy</button></figcaption><pre><code id="ex23">extern &quot;C&quot; {
+    func malloc(size usize) *void
+    func free(ptr *void)
+}
+
+@repr(C)
+type Point struct {
+    X float64
+    Y float64
+}</code></pre></figure>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex24">Copy</button></figcaption><pre><code id="ex24">func writeRegister(addr uintptr, value uint32) {
+    unsafe {
+        ptr := addr as *uint32
+        volatileStore(ptr, value)
+    }
+}</code></pre></figure>
+<p>The example assumes a valid, aligned device address. Volatile access does not provide atomic synchronization. Another proposed surface uses <code>import &quot;C&quot;</code>, <code>C.size_t(n)</code> and <code>unsafe.Sizeof(p)</code>. The choice of external declaration form, raw casts, export names, layout annotations, callback types and safety requirements is open.</p>
+<p>The planned <code>core</code> profile excludes heap and OS services. <code>alloc</code> adds owned dynamic storage. <code>std</code> adds platform services. Candidate library calls include <code>arena.New()</code>, <code>defer a.Free()</code>, <code>arena.MakeSlice[byte](&amp;mut a, n, n)</code> and <code>atomic.LoadUint32(p)</code>. Allocation strategy is a library and build decision. Gown has no syntax yet for inline assembly, unions, pinning, explicit SIMD, GPU kernels or allocator selection.</p>
+</div>
+</section>
+<section id="references"><h2>References</h2>
+<p>The <a href="https://go.dev/ref/spec#Short_variable_declarations">Go specification</a> and <a href="https://go.dev/doc/effective_go#semicolons">Effective Go</a> inform the declaration syntax and line breaks. The Rust book covers <a href="https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html">ownership</a> and <a href="https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html">references and borrowing</a>. The <a href="https://doc.rust-lang.org/reference/expressions/operator-expr.html#borrow-operators">Rust Reference</a> describes borrow operators. Gown defines its own automatic borrowing, call evaluation, diagnostics and proposed cleanup rules.</p>
+</section>
+</article>
+</div>
+<footer><span>Gown language manual · 0.1.0</span><a href="#top">Back to top ↑</a></footer>
+</main>
+<script>
+for (const button of document.querySelectorAll('[data-copy]')) {
+  const label = button.textContent
+  const code = document.getElementById(button.dataset.copy)
+  const icon = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="10" height="11" rx="2"/><path d="M4 13H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1"/></svg>'
+  button.innerHTML = icon + label
+  button.hidden = false
+  button.setAttribute('aria-live','polite')
+  let timer
+  button.addEventListener('click', async () => {
+    clearTimeout(timer)
+    try {
+      await navigator.clipboard.writeText(code.textContent + '\n')
+      button.textContent = 'Copied'
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(code)
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      button.textContent = 'Selected · press Copy'
+    }
+    timer = setTimeout(() => { button.innerHTML = icon + label }, 2400)
+  })
+}
+
+document.querySelectorAll('details .toc a').forEach(link => {
+  link.addEventListener('click', () => { link.closest('details').open = false })
+})
+const entries = Array.from(document.querySelectorAll('aside.toc a'))
+const targets = entries.map(a => document.getElementById(a.hash.slice(1)))
+let current
+function updateCurrent() {
+  let active
+  targets.forEach((el,i) => { if (el.getBoundingClientRect().top < 100) active = entries[i] })
+  if (active === current) return
+  if (current) current.removeAttribute('aria-current')
+  current = active
+  if (current) {
+    current.setAttribute('aria-current','location')
+    const toc = current.parentElement
+    const pos = current.offsetTop - toc.scrollTop
+    if (pos < 0 || pos + current.offsetHeight > toc.clientHeight)
+        toc.scrollTop = current.offsetTop - toc.clientHeight / 2
+  }
+}
+window.addEventListener('scroll', updateCurrent, {passive:true})
+updateCurrent()
+</script>
+</body>
+</html>

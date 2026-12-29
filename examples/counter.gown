@@ -1,0 +1,19 @@
+package main
+
+func next(n int) int {
+	return n + 1
+}
+
+func bump(n &mut int) {
+	*n = next(*n)
+}
+
+func main() {
+	n := 40
+	v := &n
+	println(*v)
+	bump(&mut n)
+	p := &mut n
+	bump(p)
+	println(n)
+}

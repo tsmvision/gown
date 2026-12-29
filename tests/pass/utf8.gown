@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	println("안녕, Gown! \"100%\"")
+	println(-4 + 9)
+}

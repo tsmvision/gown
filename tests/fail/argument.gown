@@ -1,0 +1,10 @@
+package main
+
+func update(x &mut int, y &int) {
+	*x = *y
+}
+
+func main() {
+	n := 1
+	update(&mut n, &n)
+}

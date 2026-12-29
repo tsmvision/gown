@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	n := 40
+	r := &n
+	println(*r)
+	n = 42
+	println(n)
+}

@@ -1,0 +1,536 @@
+# Gown language manual
+
+**Version 0.1.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+
+## Quick start
+
+Gown uses Go-style declarations and Rust-style borrowing. Pass small integers by value for calculations. Use `&` for a read-only borrow and `&mut` for exclusive access to the original.
+
+```gown
+package main
+
+func next(n int) int {
+	return n + 1
+}
+
+func bump(n &mut int) {
+	*n = next(*n)
+}
+
+func main() {
+	n := 40
+	v := &n
+	println(*v)
+	bump(&mut n)
+	p := &mut n
+	bump(p)
+	println(n)
+}
+```
+
+The program prints **40** and **42**. The last use of `v` ends its shared borrow. Both calls to `bump` change the same counter, first through `&mut n` and then through `p`. Inside `bump`, `next(*n)` receives a copy of the integer. The assignment writes the result back to the original.
+
+From the project root, use Rust and Cargo 1.68 or later, Make, and Clang with LLVM opaque pointer support.
+
+```sh
+make build
+./target/debug/gown run examples/counter.gown
+```
+
+## Implemented syntax
+
+This section covers the complete single-file language accepted by Gown 0.1.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+
+### Source files and names
+
+A program is one UTF-8 file. Start with `package main`. Declare exactly one `func main()` with no parameters or result. Other functions can appear before or after it. Only functions are allowed at file scope. There are no imports or nested blocks in this version.
+
+Identifiers match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. Names such as `size2` and `_count` work. A lone underscore is reserved. A function has one local scope. Parameters and locals cannot shadow each other or any function in the file. Declare a local before reading it. The initializer is evaluated before its new name becomes available.
+
+The parser reserves every word below. Reservation alone does not enable a feature.
+
+```text
+_       break     case       chan       const      continue
+default defer     else       fallthrough for        func
+go      goto      if         import     int        interface
+map     mut       package    range      return     select
+struct  switch    type       unsafe     var
+```
+
+`main` has a special entry signature and cannot be called by user code. `println` is a built-in call and cannot be redeclared. Names like `true`, `false` and `nil` have no built-in literal meaning in this compiler.
+
+### Tokens and line breaks
+
+Use spaces or tabs between tokens. The lexer accepts LF and CRLF. Outside a string, `//` consumes the rest of the line. Block comments are unsupported. These are all punctuation and operator tokens, with longer tokens recognized first.
+
+```text
+:=   ++   --   (   )   {   }   ;   =   ,   +   -   *   &
+```
+
+A line ending in a word (including a keyword), integer, string, `)`, `}`, `++` or `--` gets an implicit semicolon. This also applies to the last line without a trailing newline. A blank or comment-only line adds no statement. Explicit semicolons separate statements on the same line. The last one before `}` is optional. Empty statements are rejected.
+
+Keep the opening brace on the same line as the function signature. A line can continue after an operator or a comma. A trailing comma before `)` is invalid. Write `&mut n` with a boundary after `mut`. The lexer reads `&mutn` as a shared borrow of a name called `mutn`. Use `x - -y` for subtraction of a negative value because `x--` means decrement.
+
+### Integers and text
+
+**Integers.** An `int` is signed and 64 bits wide. A literal is one or more decimal digits, including leading zeroes. Its maximum is `9223372036854775807`. A leading minus is an operator. Express the minimum as `-9223372036854775807 - 1` because the positive magnitude alone exceeds the literal limit. Addition, subtraction and multiplication retain the low 64 bits in the current backend. No runtime overflow check is inserted.
+
+**Text.** A double-quoted UTF-8 literal fits on one source line and is accepted only as the argument to a standalone `println`. The five escapes are `\n` for newline, `\r` for carriage return, `\t` for tab, `\"` for a quote and `\\` for a backslash. Embedded NUL is rejected. A percent sign is ordinary text.
+
+```gown
+package main
+
+func main() {
+	println("Gown\t\"100%\"")
+	println(-4 + 9)
+}
+```
+
+Each call prints exactly one integer or text literal followed by a newline. Text variables, format strings with substitutions, runes, floats, numeric separators and hexadecimal literals are outside this version.
+
+### Functions and returns
+
+Write `func name(parameters)`, optionally followed by `int`, then a body in braces. Put names before types. Adjacent names can share a type, as in `a, b int`. Each group takes `int`, `&int` or `&mut int`. Calls are positional and must supply exactly the declared number of arguments.
+
+```gown
+package main
+
+func main() {
+	println(sum(6, 7))
+	show()
+}
+
+func sum(a, b int) int { return a + b }
+
+func show() {
+	println("done")
+	return
+}
+```
+
+An integer function must finish with `return expr`. A function without a result can use bare `return` or fall off the end. An empty body is valid only without a result. No statement may follow a return. A call may discard an integer result. Only a call returning `int` may appear inside arithmetic or supply an integer value. A bare expression such as `x + 1` is invalid as a statement.
+
+The compiler collects signatures before checking bodies. This permits forward calls and recursive calls between ordinary functions. There is no conditional base case in the current language, so avoid running unbounded recursion.
+
+### Declarations and updates
+
+Each `:=` introduces one fresh name. Its initializer determines the type. There is no separate mutability marker on an integer binding. In `&mut`, the word `mut` describes the borrow.
+
+```gown
+package main
+
+func main() {
+	x := 4
+	y := x
+	x = x * 3
+	x++
+	y--
+	p := &mut x
+	*p = *p + y
+	*p--
+	println(x)
+}
+```
+
+The program prints **15**. The copy in `y` changes independently. The two writes through `p` update `x`.
+
+- `name := expr` initializes an integer from a literal, integer read, arithmetic expression or integer-returning call.
+- `r := &x` and `p := &mut x` bind a new reference to an integer local or an integer parameter.
+- `x = expr` and `*p = expr` store an integer. A reference cannot be reassigned or copied into another local.
+- `x++`, `x--`, `*p++` and `*p--` are statements. They read, add or subtract one, then store. They produce no expression value.
+- Parentheses preserve the inner expression kind. For example, `(x) = 2` still targets `x`. A declaration cannot target `*p`.
+
+### Expressions and precedence
+
+From highest to lowest binding strength, the compiler recognizes these forms.
+
+1. **Primary forms** include decimal literals, names, `(expr)`, calls such as `f(x, y)`, and the restricted text literal. Prefix `*p` reads the integer behind a reference. Address forms `&x` and `&mut x` require a bare name.
+2. **Unary minus** negates an integer. For example, `-x * y` groups as `(-x) * y`.
+3. **Multiplication** uses `*` between integer expressions.
+4. **Addition and subtraction** use `+` and `-`.
+
+Binary operators at the same level associate to the left. Operands are evaluated from left to right. `2 + 3 * 4` gives 14, `(2 + 3) * 4` gives 20, and `8 - 3 - 1` gives 4. Parentheses can group expressions. The parser rejects recursive expression depth above 60, including nesting due to calls, parentheses and operators.
+
+Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Division, remainder, bitwise operations, comparisons, logical operations, unary plus and compound assignment have no grammar in 0.1.0.
+
+### Arguments and reborrowing
+
+**For Go readers.** In Gown, `r := &a` creates a read-only reference. You can read `*r`, but `*r = 20` would trigger `E202`. To change `a`, borrow it with `p := &mut a` and write through `*p`.
+
+```gown
+package main
+
+func read(x &int) int {
+	return *x
+}
+
+func main() {
+	a := 10
+	r := &a
+	println(*r)
+
+	p := &mut a
+	*p = 20
+	println(read(p))
+	println(read(a))
+}
+```
+
+This example prints `10`, `20` and `20`. It uses an `&int` parameter to demonstrate borrowing. The call `read(p)` borrows through an existing mutable reference for reading. After the last use of `p`, `read(a)` automatically borrows the original. You can also spell that call `read(&a)`. For a calculation that only needs a number, prefer a value parameter as in `next(n int)`.
+
+Suppose `n` is an integer, `r` a shared reference, and `p` a mutable reference. The examples below are independent. The parameter type determines what the call does.
+
+- **Value, `x int`.** Pass `n`, `*r`, `*p`, `2 + n` or an integer-returning call. The function receives a copy. A bare reference cannot stand in for an integer.
+- **Shared, `x &int`.** Pass `n` to borrow automatically, `&n` to borrow explicitly, or `r` or `p` to reborrow for reading. Neither a temporary like `n + 1` nor an explicitly mutable address like `&mut n` matches this parameter.
+- **Mutable, `x &mut int`.** Pass `&mut n` or reborrow through `p`. Passing `n` or `r` gives `E203`. Explicit `&n` has the wrong borrow kind and gives `E102`.
+
+A call computes its value arguments before its call-only borrows begin. This matters even when the borrowed argument comes first.
+
+```gown
+package main
+
+func add(dst &mut int, delta int) {
+	*dst = *dst + delta
+}
+
+func main() {
+	n := 21
+	add(&mut n, n)
+	println(n)
+}
+```
+
+The second argument captures 21 by value. Then `add` changes `n` to 42. If `delta` had type `&int` and the body read `*delta`, the same call would borrow `n` twice with conflicting permissions.
+
+### Borrow lifetimes
+
+Several shared borrows may coexist. While any of them is live, the original can be read but cannot be written or borrowed for mutation. A mutable borrow gives exclusive access through that reference. Until its last use, other paths cannot read or write the same integer.
+
+A local borrow lasts through the last relevant access in the instruction sequence. Compare these fragments after `n := 40`.
+
+```text
+Rejected · E201          Accepted · prints 40
+v := &n                  v := &n
+n++                      println(*v)
+println(*v)              n++
+```
+
+The first fragment changes `n` while `v` will still be read. The second completes that read before changing `n`. Even a new borrow that will never be used must be legal at the moment it is created.
+
+A call borrows its reference arguments together. Passing the same root twice is valid for two shared reads. If either parameter is mutable, the pair conflicts. Passing the same mutable reference as both arguments does not bypass that rule. Passing it to two successive calls is allowed. References cannot escape through returns, nested references or assignments.
+
+### Complete grammar
+
+This EBNF describes the token stream after semicolon insertion. Quotation marks denote literal tokens. Brackets mean optional, braces mean repetition, and a vertical bar separates alternatives. `Name`, `Decimal` and `Text` follow the lexical rules above. The grammar keeps parsing separate from the checks below it.
+
+```ebnf
+File       = "package" "main" ";" { Function ";" } .
+Function   = "func" Name "(" [ Params ] ")" [ "int" ] Block .
+Params     = Group { "," Group } .
+Group      = Name { "," Name } Type .
+Type       = [ "&" [ "mut" ] ] "int" .
+Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
+Stmt       = "return" [ Expr ]
+           | Expr [ ":=" Expr | "=" Expr | "++" | "--" ] .
+Expr       = Product { ( "+" | "-" ) Product } .
+Product    = Prefix { "*" Prefix } .
+Prefix     = "-" Prefix | "&" [ "mut" ] Name | "*" Name
+           | Decimal | Text | Name [ Args ] | "(" Expr ")" .
+Args       = "(" [ Expr { "," Expr } ] ")" .
+```
+
+After parsing, `:=` requires a simple name and `=`, `++` and `--` require a writable integer location. A statement containing just an expression must be a call. A program must have an entry point. Text, references and results are restricted to the contexts described above. These checks narrow the forms admitted by the syntax grammar.
+
+### Diagnostics and CLI
+
+The compiler reports the first error from the first failing stage as `file:line:column: code: message`. Lines and UTF-8 byte columns start at one. A tab counts as one byte.
+
+- `E001` — Unknown token, invalid string or out-of-range decimal literal.
+- `E002` — Invalid syntax, reserved identifier or excessive expression nesting.
+- `E101` — Missing or invalid entry point, unknown name or duplicate declaration.
+- `E102` — Invalid expression, target type, argument count, borrow form or direct call to `main`.
+- `E103` — Missing or mismatched return, or a statement after a return.
+- `E201` — Conflicting accesses to one root, including arguments in a single call.
+- `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
+- `E203` — A mutable parameter received a plain integer name or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
+
+```text
+gown check FILE
+gown emit-llvm FILE
+gown build FILE [-o OUTPUT]
+gown run FILE
+gown --help
+gown --version
+```
+
+Use `./target/debug/gown` after `make build`. `check` is silent on success. `emit-llvm` writes checked IR to standard output. `build` writes a new executable to `build/<stem>` or a fresh path supplied with `-o`. It will not overwrite an existing file. `run` compiles and executes a temporary binary. Both native commands use Clang at `-O2`. Set `GOWN_CLANG` to select the executable. `help`, `-h` and no arguments also show help. `-V` prints the version.
+
+## Proposed syntax
+
+Everything in this section is a design example for a future Gown compiler. These examples are not accepted as complete programs by 0.1.0. They illustrate the agreed direction and candidate spellings. Open questions are marked explicitly.
+
+### Packages and declarations
+
+Use a short lowercase package name. Import one path or a parenthesized group. The final path component supplies the default package name. A local alias can replace it. An initial uppercase letter exports a package declaration, field or method.
+
+```go
+package account
+
+import "fmt"
+import (
+    "encoding/json"
+    fs "io/fs"
+)
+
+const (
+    Pending = iota
+    Ready
+)
+const Limit = 16
+var count int
+var label = "user"
+```
+
+`var` with a type and no initializer requests its zero value where the type permits one. `const` names a compile-time value. `iota` enumerates constants within a group. `:=` infers local types. Multiple short declarations must introduce at least one new nonblank name in the same block.
+
+```go
+a, b := 1, 2
+a, b = b, a
+value, ok := table[key]
+_, err := LoadUser(path)
+```
+
+The blank identifier `_` discards a result. Qualified names such as `json.Unmarshal` refer to exported package members. Use `UserID` and `ServeHTTP` to preserve common initialisms. The proposed libraries follow Go naming conventions and have independent implementations.
+
+### Types and methods
+
+The draft uses `bool`, `true`, `false`, `byte`, `string`, integer widths such as `int64` and `uint32`, and floating-point types such as `float64`. Type names in calls such as `uint32(n)` indicate a proposed conversion. The complete numeric type list, literal formats and overflow policy for conversions are open.
+
+```go
+type User struct {
+    ID   int64  `json:"id"`
+    Name string `json:"name"`
+}
+
+type Count struct {
+    N int
+}
+
+func (c &Count) Value() int { return c.N }
+func (c &mut Count) Inc() { c.N++ }
+
+var c Count
+c.Inc()
+n := c.Value()
+u := User{ID: 7, Name: "Jo"}
+```
+
+These are declarations followed by function-body fragments. A receiver appears before the method name. `&Count` reads, `&mut Count` changes, and `Count` passes by value. The call syntax stays `c.Inc()` because the receiver borrows according to its declaration. A composite literal initializes named fields. Backtick tags on exported fields describe serialization.
+
+The checker should permit simultaneous writes to separate fields such as `Swap(&mut p.X, &mut p.Y)`. Borrowing the entire record for mutation while one of its fields is live would conflict.
+
+### Control flow and operators
+
+The draft uses `if` with an optional initializer, `else if`, `else`, condition-only and three-clause `for` loops, an unconditional `for`, `range` and `switch`. Blocks introduce local scopes. The statements below are independent fragments.
+
+```go
+if err := save(u); err != nil {
+    return err
+} else if ready {
+    notify()
+} else {
+    retry()
+}
+
+for i := 0; i < len(xs); i++ {
+    if xs[i] == 0 { continue }
+    total = total + xs[i]
+}
+for remaining > 0 { remaining-- }
+for {
+    if done { break }
+}
+for _, value := range xs { visit(value) }
+
+switch state {
+case Pending:
+    wait()
+case Ready:
+    start()
+default:
+    stop()
+}
+```
+
+Examples use equality `==`, inequality `!=`, ordering `<` and `>`, and Boolean negation `!`. Other Go-style operator families under consideration include division and remainder (`/`, `%`), comparison (`<=`, `>=`), short-circuit logic (`&&`, `||`), bit operations (`&`, `|`, `^`, `&^`, `<<`, `>>`) and compound assignment such as `+=`. Their exact precedence, error rules and supported types remain open. `goto` and `fallthrough` are reserved, with no committed control-flow semantics.
+
+### Functions and errors
+
+Multiple results appear in parentheses. Receivers and parameter groups follow the same name-before-type order. Return recoverable errors alongside values. Use `nil` only where a type has an explicit empty state. A safe reference must always be valid.
+
+```go
+func LoadUser(path &string) (User, error) {
+    data, err := os.ReadFile(path)
+    if err != nil {
+        return User{}, fmt.Errorf("read user: %w", err)
+    }
+    var u User
+    if err := json.Unmarshal(data, &mut u); err != nil {
+        return User{}, err
+    }
+    return u, nil
+}
+```
+
+`path` and `data` are read during their calls. `&mut u` identifies the output that the decoder can change. A successful result owns its decoded text independently of the input bytes. Use `errors.Is(err, target)` to inspect a wrapped error or `errors.As(err, &mut dst)` to populate an output.
+
+A function literal can act as a callback. A handler must not retain request-scoped references after the request ends. Capture modes for closures that escape their defining scope are still open.
+
+```go
+mux.HandleFunc("GET /users/{id}", func(w &mut http.ResponseWriter, r &mut http.Request) {
+    io.WriteString(w, r.PathValue("id"))
+})
+```
+
+### Arrays, slices and maps
+
+`[N]T` is a fixed-size array. `[]T` owns a buffer. `&[]T` and `&mut []T` borrow it for reading or writing. `make` constructs storage, `len` reports length and `cap` reports capacity where defined.
+
+```go
+var slots [2]uint32
+slots[0] = 41
+slots[1] = 1
+ids := make([]int, 0, 3)
+ids = append(ids, 7, 2, 5)
+slices.Sort(&mut ids)
+part := ids[:2]
+saved := slices.Clone(part)
+ids = append(ids, 9)
+```
+
+`xs[i]` selects an element. `xs[i:j]` borrows the half-open range from `i` to `j`. Omitted bounds select the start or end. `&mut xs[i:j]` requests a writable view. While a view is live, operations that could reallocate or move the owner are rejected. `copy(&mut dst, src)` copies eligible elements. A clone owns separate storage.
+
+```go
+m := make(map[string]int)
+m["count"] = 3
+n, ok := m["count"]
+if !ok { return 0 }
+delete(m, "count")
+return n
+```
+
+A lookup or iteration copies copyable elements and borrows other values for reading. Use `maps.Take(&mut m, key)` to remove and own a noncopyable value. Do not change the map's structure while a borrowed entry is live. `maps.Clone` and `slices.Clone` require an available copy or clone operation.
+
+### Moves, views and cleanup
+
+The draft distinguishes copying a small value from transferring an owned resource. The declared parameter type decides whether passing a value consumes it. The compiler will not insert a clone to make a later read valid.
+
+```go
+a := []int{3, 1, 2}
+b := a
+slices.Sort(&mut b)
+c := slices.Clone(b)
+println(len(c))
+// len(a) would use a moved value.
+```
+
+A move on just one incoming branch makes the original unavailable after the branches join unless it is reinitialized on every relevant path. A borrowed result such as `func (b &Buffer) Bytes() &[]byte` keeps the receiver borrowed until the view's last use. A result may also borrow from a unique input source. Ambiguous or local sources are rejected. Explicit lifetime notation is undecided.
+
+```go
+func FirstLine(path &string) (string, error) {
+    f, err := os.Open(path)
+    if err != nil { return "", err }
+    defer f.Close()
+    s := bufio.NewScanner(&mut f)
+    if s.Scan() { return s.Text(), nil }
+    return "", s.Err()
+}
+```
+
+Ordinary `defer` evaluates arguments at registration and runs calls in reverse order on return. A declared cleanup method on an owned local reserves the resource for cleanup. The program can still borrow it temporarily, but cannot move, replace or reserve it twice. Automatic cleanup runs only for resources still owned and active. An explicit close must not trigger a second close. Check a fallible close directly when its result matters.
+
+### Interfaces and generics
+
+A type satisfies a small interface through its method set, including receiver permissions, parameter modes and lifetime constraints. Named results can describe the values a method returns.
+
+```go
+type Reader interface {
+    Read(p &mut []byte) (n int, err error)
+}
+
+type Writer interface {
+    Write(p &[]byte) (n int, err error)
+}
+
+func Copy(dst &mut Writer, src &mut Reader) (int64, error)
+```
+
+A reader may return data and an error together. Process the first `n` bytes before handling the error. A writer may read the input but cannot keep a borrowed buffer after returning unless the signature explicitly permits it.
+
+```go
+func Min[T cmp.Ordered](a, b T) T {
+    if a < b { return a }
+    return b
+}
+
+func Marshal[T any](v &T) ([]byte, error)
+func Unmarshal[T any](data &[]byte, dst &mut T) error
+```
+
+A bracketed parameter list binds a type name to a constraint. Calls may use `Min[int](a, b)` or infer `T` from `Min(a, b)`. Declarations without bodies in these excerpts describe package interfaces. Their syntax as standalone source declarations is still open.
+
+### Tasks and channels
+
+The draft makes concurrency optional. A send transfers an owned value. A detached task must not keep access to a local or request that may end before the task does.
+
+```go
+jobs := make(chan Job, 8)
+go work(jobs)
+jobs <- item
+value, ok := <-results
+
+select {
+case next := <-results:
+    consume(next)
+case <-ctx.Done():
+    return
+default:
+    poll()
+}
+```
+
+The example assumes a channel handle that may be shared safely. The ownership rules for channel handles, cancellation and task joins still need a specification. A borrowed buffer must outlive all uses, including asynchronous I/O. The spelling and semantics of async functions and suspension are open.
+
+### Low-level code and C
+
+The design separates ordinary references from raw pointers. A raw pointer such as `*uint32` would require an explicit safety boundary for dereferencing. The following declarations illustrate candidate C ABI syntax.
+
+```go
+extern "C" {
+    func malloc(size usize) *void
+    func free(ptr *void)
+}
+
+@repr(C)
+type Point struct {
+    X float64
+    Y float64
+}
+```
+
+```go
+func writeRegister(addr uintptr, value uint32) {
+    unsafe {
+        ptr := addr as *uint32
+        volatileStore(ptr, value)
+    }
+}
+```
+
+The example assumes a valid, aligned device address. Volatile access does not provide atomic synchronization. Another proposed surface uses `import "C"`, `C.size_t(n)` and `unsafe.Sizeof(p)`. The choice of external declaration form, raw casts, export names, layout annotations, callback types and safety requirements is open.
+
+The planned `core` profile excludes heap and OS services. `alloc` adds owned dynamic storage. `std` adds platform services. Candidate library calls include `arena.New()`, `defer a.Free()`, `arena.MakeSlice[byte](&mut a, n, n)` and `atomic.LoadUint32(p)`. Allocation strategy is a library and build decision. Gown has no syntax yet for inline assembly, unions, pinning, explicit SIMD, GPU kernels or allocator selection.
+
+## References
+
+The [Go specification](https://go.dev/ref/spec#Short_variable_declarations) and [Effective Go](https://go.dev/doc/effective_go#semicolons) inform the declaration syntax and line breaks. The Rust book covers [ownership](https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html) and [references and borrowing](https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html). The [Rust Reference](https://doc.rust-lang.org/reference/expressions/operator-expr.html#borrow-operators) describes borrow operators. Gown defines its own automatic borrowing, call evaluation, diagnostics and proposed cleanup rules.
