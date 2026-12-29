@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/type-sets.gown": "42\n4294967295\n1\n",
     "examples/binary-callbacks.gown": "42\n42\n",
     "tests/pass/callback-order.gown": "12\n2\n4294967295\n",
     "examples/mixed-fields.gown": "-7\n0\n1\n0\n",
@@ -50,7 +51,8 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"callback-width": (10,"E102"), "callback-forward": (6,"E102"),
+FAIL = {"set-duplicate": (3,"E102"), "set-mismatch": (8,"E102"),
+        "callback-width": (10,"E102"), "callback-forward": (6,"E102"),
         "abi-field-loan": (13,"E201"), "abi-width": (11,"E102"),
         "drop-direct": (10,"E206"), "drop-signature": (3,"E206"), "drop-moved": (11,"E204"),
         "file-partial-move": (10,"E205"), "file-field": (12,"E201"), "alias-import": (5,"E101"), "slice-alias": (8,"E201"),
@@ -124,7 +126,7 @@ def main():
                 assert Path(path).read_text().splitlines()[line-1] in r.stderr, r
                 reports.append(r.stderr)
             assert len(set(reports)) == 1, reports
-            if name in ("abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
+            if name in ("set-duplicate", "set-mismatch", "abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
                 assert "note: " in reports[0] and "help: " in reports[0], reports[0]
         out = root/"output with spaces"
         invoke(cli, "build","examples/hello.gown","-o",out)

@@ -14,6 +14,7 @@ WORK = ROOT / "target" / "fuzz"
 RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
+    "examples/type-sets.gown", "tests/fail/set-duplicate.gown",
     "tests/pass/callback-order.gown", "tests/fail/callback-forward.gown",
     "examples/mixed-fields.gown", "tests/fail/abi-field-loan.gown",
     "examples/cleanup.gown", "tests/pass/drop-fields.gown", "tests/fail/drop-direct.gown",
@@ -25,7 +26,7 @@ SEEDS = [
     "tests/fail/view.gown", "tests/fail/generic-alias.gown",
 ]
 TOKENS = ("", "0", "-1", "4294967296", "true", "&", "&mut ", "go ", "[0]", "[:]",
-          "@drop(Release)", "uint32", "return", "(", ")", "//", "λ", "\0", '"', "\r\n")
+          " | uint32", "@drop(Release)", "uint32", "return", "(", ")", "//", "λ", "\0", '"', "\r\n")
 
 
 def build(directory):

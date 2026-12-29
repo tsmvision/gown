@@ -223,12 +223,42 @@ impl Table {
         Ok(result)
     }
 
+    fn constraint_types(&self, terms: &[(String, Span)]) -> Result<Vec<&'static str>> {
+        let mut seen = HashMap::new();
+        let mut types = Vec::new();
+        for (term, at) in terms {
+            let name =
+                match self.qualified(term, *at)?.as_ref() {
+                    "any" | "comparable" if terms.len() == 1 => {
+                        return Ok(vec!["int", "uint32", "bool"])
+                    }
+                    "cmp.Ordered" if terms.len() == 1 => return Ok(vec!["int", "uint32"]),
+                    "int" | "int64" => "int",
+                    "uint32" => "uint32",
+                    "bool" => "bool",
+                    _ => return Err(at
+                        .error("E102", format!("unsupported constraint term '{term}'"))
+                        .help(
+                            "use a single named constraint or join int, uint32 and bool with '|'",
+                        )),
+                };
+            if let Some(previous) = seen.insert(name, *at) {
+                return Err(at
+                    .error("E102", format!("duplicate type '{name}' in constraint"))
+                    .note(previous, "the same type first appears here")
+                    .help("list each type once. int64 and int name the same type"));
+            }
+            types.push(name);
+        }
+        Ok(types)
+    }
+
     // The current constraint domain is finite. Check every supported
     // specialization once so even unused ill-typed bodies are diagnosed.
     pub(super) fn specialize(&mut self, decls: Vec<Decl>) -> Result<Vec<Decl>> {
         let mut expanded = vec![];
         for mut f in decls {
-            let Some((param,constraint))=f.generic.take() else{
+            let Some(frontend::TypeParameter { name: param, terms }) = f.generic.take() else {
                 expanded.push(f);
                 continue;
             };
@@ -251,21 +281,14 @@ impl Table {
                 || builtin(&f.name)
                 || self.types.contains_key(&f.name)
                 || self.packages.contains_key(&f.name)
-                || self
-                    .generics
-                    .insert(f.name.clone(), f.args[0].mode)
-                    .is_some()
+                || self.generics.contains_key(&f.name)
             {
                 return Err(f
                     .at
                     .error("E101", "duplicate or reserved generic function name"));
             }
-            let types: &[&str] = match self.qualified(&constraint, f.at)?.as_ref() {
-                "any" | "comparable" => &["int", "uint32", "bool"],
-                "cmp.Ordered" => &["int", "uint32"],
-                _ => return Err(f.at.error("E102", "unsupported generic constraint")),
-            };
-            for &name in types {
+            let types = self.constraint_types(&terms)?;
+            for &name in &types {
                 let mut instance = f.clone();
                 instance.name = format!("{}.{name}", f.name);
                 for arg in &mut instance.args {
@@ -276,6 +299,14 @@ impl Table {
                 }
                 expanded.push(instance)
             }
+            self.generics.insert(
+                f.name,
+                Generic {
+                    first_mode: f.args[0].mode,
+                    at: terms[0].1,
+                    types,
+                },
+            );
         }
         Ok(expanded)
     }

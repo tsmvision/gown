@@ -1,0 +1,9 @@
+package main
+
+func Identity[T int | uint32](value T) T {
+	return value
+}
+
+func main() {
+	Identity(true)
+}

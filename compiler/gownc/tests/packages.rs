@@ -82,3 +82,76 @@ fn generic_inference_evaluates_indices_once() {
         "E201",
     );
 }
+
+#[test]
+fn explicit_type_sets_emit_exactly_the_declared_instances() {
+    let source = include_str!("../../../examples/type-sets.gown");
+    let ir = emit_llvm(source).unwrap();
+    for (signature, count) in [
+        ("define internal void @gown.Raise.int(", 1),
+        ("define internal void @gown.Raise.uint32(", 1),
+        ("define internal void @gown.Raise.bool(", 0),
+        ("define internal i64 @gown.Same.bool(", 1),
+        ("define internal i64 @gown.Same.uint32(", 1),
+        ("define internal i64 @gown.Same.int(", 0),
+    ] {
+        assert_eq!(ir.matches(signature).count(), count, "{signature}");
+    }
+    assert!(!ir.contains("@calloc"));
+    let single = "package main\nfunc No[T bool](x T) bool { return !x }\nfunc main() { No(false) }";
+    check(single).unwrap();
+    generic_error(&single.replace("No(false)", "No(1)"), "E102");
+    check(&source.replace("int | uint32", "int64 |\nuint32")).unwrap();
+    check(&source.replace("bool | uint32", "bool | uint32 | int")).unwrap();
+}
+
+#[test]
+fn type_set_diagnostics_locate_the_conflicting_term_and_call() {
+    let duplicate = include_str!("../../../tests/fail/set-duplicate.gown");
+    let d = check(duplicate).unwrap_err();
+    assert_eq!((d.span.line, d.span.column), (3, 32));
+    assert_eq!(d.related[0].0.column, 17);
+    assert!(d.help.unwrap().contains("int64"));
+    generic_error(duplicate, "E102");
+    let bad = include_str!("../../../tests/fail/set-mismatch.gown");
+    for call in ["Identity(true)", "Identity[bool](true)"] {
+        let source = bad.replace("Identity(true)", call);
+        generic_error(&source, "E102");
+        let d = check(&source).unwrap_err();
+        assert_eq!((d.span.line, d.related[0].0.line), (8, 3));
+        assert!(d.related[0].1.contains("int | uint32"));
+    }
+    for (domain, code) in [
+        ("bool | bool", "E102"),
+        ("any | int", "E102"),
+        ("int | comparable", "E102"),
+        ("uint32 |", "E002"),
+        ("| int", "E002"),
+        ("int || uint32", "E002"),
+        ("int | Other", "E102"),
+    ] {
+        generic_error(&bad.replace("int | uint32", domain), code);
+    }
+    let unused =
+        "package main\nfunc Less[T int | bool](a, b T) bool { return a < b }\nfunc main() {}";
+    generic_error(unused, "E102");
+    let d = check(unused).unwrap_err();
+    assert!(d
+        .related
+        .iter()
+        .any(|(_, note)| note.contains("Less[bool]")));
+}
+
+#[test]
+fn type_set_inference_preserves_borrows_and_side_effects() {
+    let source =
+        include_str!("../../../tests/pass/generic-indices.gown").replace("T any", "T int | uint32");
+    let ir = emit_llvm(&source).unwrap();
+    assert_eq!(ir.matches("call i64 @gown.Index(").count(), 2);
+    let source =
+        include_str!("../../../tests/fail/generic-alias.gown").replace("T any", "T int | uint32");
+    assert!(source.contains("T int | uint32"));
+    generic_error(&source, "E201");
+    let source = include_str!("../../../examples/type-sets.gown");
+    generic_error(&source.replace("Raise(&mut word,", "Raise(word,"), "E203");
+}

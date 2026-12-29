@@ -1,0 +1,20 @@
+package main
+
+func Raise[T int | uint32](dst &mut T, value T) {
+	if *dst < value { *dst = value }
+}
+
+func Same[T bool | uint32](x, y &T) bool {
+	return *x == *y
+}
+
+func main() {
+	n := -1
+	Raise[int64](&mut n, 42)
+	println(n)
+	var word uint32 = 2147483648
+	Raise(&mut word, 4294967295)
+	if Same(word, word) { println(word) }
+	ok := true
+	if Same(ok, ok) { println(1) }
+}

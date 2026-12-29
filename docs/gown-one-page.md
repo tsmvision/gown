@@ -768,6 +768,33 @@ func main() {
 
 The result is **2**, **5** and **7**. A generic function takes one type parameter. Use one or more parameters of type `T`, `&T` or `&mut T`. Return `T`, return `bool` or omit the result. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
 
+Use an explicit type set to restrict a parameter to one or more scalar types. For example, `T int | uint32` permits the two integer widths, and `T bool` permits only Booleans. `int64` names the same type as `int`. Listing both in one set gives `E102` with both locations. Use a named constraint such as `cmp.Ordered` on its own. The `|` token separates constraint terms only.
+
+The compiler checks every member even if the program never calls that instance. For example, `T int | bool` permits equality but an ordering comparison fails when checking the Boolean instance. The [type set example](../examples/type-sets.gown) prints `42`, `4294967295` and `1`.
+
+```gown
+package main
+
+func Raise[T int | uint32](dst &mut T, value T) {
+	if *dst < value { *dst = value }
+}
+
+func Same[T bool | uint32](x, y &T) bool {
+	return *x == *y
+}
+
+func main() {
+	n := -1
+	Raise[int64](&mut n, 42)
+	println(n)
+	var word uint32 = 2147483648
+	Raise(&mut word, 4294967295)
+	if Same(word, word) { println(word) }
+	ok := true
+	if Same(ok, ok) { println(1) }
+}
+```
+
 A borrowed first argument determines the type without reading or copying the owner. Index expressions run once. The [full example](../examples/generic-borrows.gown) uses shared borrows for equality and exclusive borrows for swapping. The ordinary alias rules reject `Swap(&mut a, &mut a)`.
 
 ```gown
@@ -924,7 +951,9 @@ Fields     = Names ( ( Integer | "string" ) [ Tag ] | Name "." "File" ) .
 Tag        = "`" "json" ":" Text "`" .
 Names      = Name { "," Name } .
 Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
-             [ "[" Name Name [ "." Name ] "]" ] Signature Block .
+             [ "[" Name Constraint "]" ] Signature Block .
+Constraint = Name [ "." Name ] | Scalar { "|" Scalar } .
+Scalar     = Integer | "bool" .
 Group      = Names ( Mode Type | Callback ) .
 Callback   = "func" "(" Integer [ "," Integer ] ")" Integer .
 Mode       = [ "&" [ "mut" ] ] .

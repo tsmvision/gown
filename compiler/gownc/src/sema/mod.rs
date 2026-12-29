@@ -16,11 +16,16 @@ struct Signature {
     args: Vec<(Mode, Ty)>,
     ret: Vec<Ty>,
 }
+struct Generic {
+    first_mode: Mode,
+    at: Span,
+    types: Vec<&'static str>,
+}
 #[derive(Default)]
 struct Table {
     options: Options,
     // The first formal mode determines how an inferred argument is evaluated.
-    generics: HashMap<String, Mode>,
+    generics: HashMap<String, Generic>,
     packages: HashMap<String, String>, // local qualifier to bundled package
     types: HashMap<String, Ty>,
     fields: Vec<HashMap<String, usize>>,
@@ -309,7 +314,18 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
         return Err(Span { line: 1, column: 1 }.error("E101", "missing func main()"));
     }
     for f in functions {
-        result.push(lower_body(f, &table)?);
+        let instance = f.name.split_once('.').and_then(|(base, ty)| {
+            table
+                .generics
+                .get(base)
+                .map(|generic| (generic.at, format!("while checking {base}[{ty}]")))
+        });
+        result.push(lower_body(f, &table).map_err(|mut error| {
+            if let Some(note) = instance {
+                error.related.push(note);
+            }
+            error
+        })?);
     }
     if json {
         json::decoders(table, &module.records, &mut result)?;
@@ -1503,7 +1519,8 @@ impl Builder<'_> {
                 }
             }
         }
-        if let Some(&mode) = self.table.generics.get(&name) {
+        if let Some(generic) = self.table.generics.get(&name) {
+            let mode = generic.first_mode;
             if args.is_empty() {
                 return Err(at.error("E102", "type inference needs a first argument"));
             }
@@ -1525,10 +1542,19 @@ impl Builder<'_> {
             name = format!("{name}.{kind}");
             operands.push(argument);
         }
-        if !self.table.functions.contains_key(&name)
-            && matches!(name.split_once('.'), Some((base, _)) if self.table.generics.contains_key(base))
-        {
-            return Err(at.error("E102", "argument violates the type constraint"));
+        if let Some((base, kind)) = name.split_once('.') {
+            if let Some(generic) = self.table.generics.get(base) {
+                if !generic.types.contains(&kind) {
+                    let allowed = generic.types.join(" | ");
+                    return Err(at
+                        .error(
+                            "E102",
+                            format!("'{kind}' violates the type constraint of '{base}'"),
+                        )
+                        .note(generic.at, format!("allowed types are {allowed}"))
+                        .help("use a value and type argument from the declared type set"));
+                }
+            }
         }
         if name == "main" {
             return Err(at.error("E102", "main is the entry point"));

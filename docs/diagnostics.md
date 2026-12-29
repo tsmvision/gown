@@ -82,6 +82,8 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [file-field.gown](../tests/fail/file-field.gown) | `12:2 E201` | Finish scanning before replacing the record’s file. |
 | [alias-import.gown](../tests/fail/alias-import.gown) | `5:2 E101` | Give each import a distinct name. |
 | [slice-alias.gown](../tests/fail/slice-alias.gown) | `8:2 E201` | Finish using the view before reversing the buffer. |
+| [set-duplicate.gown](../tests/fail/set-duplicate.gown) | `3:32 E102` | Remove the repeated signed integer type. `int64` and `int` denote one type. |
+| [set-mismatch.gown](../tests/fail/set-mismatch.gown) | `8:2 E102` | Select a type in the declared set. Inference chose `bool` for an integer-only parameter. |
 | [generic-alias.gown](../tests/fail/generic-alias.gown) | `9:2 E201` | Supply disjoint destinations for `Swap`. |
 | [callback-width.gown](../tests/fail/callback-width.gown) | `10:14 E102` | Match the second parameter to `uint32`. |
 | [callback-forward.gown](../tests/fail/callback-forward.gown) | `6:16 E102` | Use the same parameter order in the forwarded callback and the receiving signature. |

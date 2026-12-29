@@ -47,9 +47,15 @@ pub(crate) struct Param {
     pub(crate) ty: Type,
 }
 #[derive(Clone)]
+pub(crate) struct TypeParameter {
+    pub(crate) name: String,
+    pub(crate) terms: Vec<(String, Span)>,
+}
+
+#[derive(Clone)]
 pub(crate) struct Function {
     pub(crate) linkage: Linkage,
-    pub(crate) generic: Option<(String, String)>,
+    pub(crate) generic: Option<TypeParameter>,
     pub(crate) name: String,
     pub(crate) at: Span,
     pub(crate) receiver: Option<Param>,
@@ -493,14 +499,29 @@ impl Parser {
         let at = self.peek().at;
         let name = self.name()?;
         let generic = if self.eat("[") {
-            let param = self.name()?;
-            let mut constraint = self.name()?;
-            if self.eat(".") {
-                constraint.push('.');
-                constraint.push_str(&self.name()?);
+            let name = self.name()?;
+            let mut terms = Vec::new();
+            loop {
+                let at = self.peek().at;
+                let term =
+                    if self.is("int") || self.is("int64") || self.is("uint32") || self.is("bool") {
+                        let Kind::Id(word) = self.take().kind else { unreachable!() };
+                        word
+                    } else {
+                        let mut term = self.name()?;
+                        if self.eat(".") {
+                            term.push('.');
+                            term.push_str(&self.name()?);
+                        }
+                        term
+                    };
+                terms.push((term, at));
+                if !self.eat("|") {
+                    break;
+                }
             }
             self.expect("]")?;
-            Some((param, constraint))
+            Some(TypeParameter { name, terms })
         } else {
             None
         };
