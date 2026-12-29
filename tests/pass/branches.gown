@@ -1,0 +1,38 @@
+package main
+
+type Counter struct { N int }
+
+func (c Counter) Bumped() Counter {
+	c.N++
+	return c
+}
+
+func pick(c Counter, flag bool) int {
+	r := &c.N
+	if flag {
+		return *r
+	} else if c.N <= 1 {
+		c.N++
+		return c.N
+	} else {
+		return 0
+	}
+}
+
+func main() {
+	var c Counter
+	var flag bool
+	d := c.Bumped()
+	println(pick(c, !flag))
+	println(pick(d, flag))
+	a := [3]int{1, 2}
+	for a[0] != 0 {
+		a[0]--
+	}
+	for {
+		if a[2] >= 3 { break }
+		r := &mut a[2]
+		*r++
+	}
+	println(a[0] + a[2])
+}

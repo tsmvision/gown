@@ -43,9 +43,9 @@ This section covers the complete single-file language accepted by Gown 0.1.0. Ea
 
 ### Source files and names
 
-A program is one UTF-8 file. Start with `package main`. Declare exactly one `func main()` with no parameters or result. Other functions can appear before or after it. Only functions are allowed at file scope. There are no imports or nested blocks in this version.
+A program is one UTF-8 file. Start with `package main`. Declare exactly one `func main()` with no parameters or result. Other functions can appear before or after it. File scope accepts functions, struct declarations and methods. Imports are still proposed.
 
-Identifiers match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. Names such as `size2` and `_count` work. A lone underscore is reserved. A function has one local scope. Parameters and locals cannot shadow each other or any function in the file. Declare a local before reading it. The initializer is evaluated before its new name becomes available.
+Identifiers match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. Names such as `size2` and `_count` work. A lone underscore is reserved. Each block has a local scope. Parameters and locals cannot shadow a visible name, type, function or built-in. Declare a local before reading it. The initializer is evaluated before its new name becomes available.
 
 The parser reserves every word below. Reservation alone does not enable a feature.
 
@@ -55,19 +55,21 @@ default defer     else       fallthrough for        func
 go      goto      if         import     int        interface
 map     mut       package    range      return     select
 struct  switch    type       unsafe     var
+bool    true      false
 ```
 
-`main` has a special entry signature and cannot be called by user code. `println` is a built-in call and cannot be redeclared. Names like `true`, `false` and `nil` have no built-in literal meaning in this compiler.
+`main` has a special entry signature and cannot be called by user code. `println` and `len` are built-in calls. `true` and `false` are Boolean literals.
 
 ### Tokens and line breaks
 
 Use spaces or tabs between tokens. The lexer accepts LF and CRLF. Outside a string, `//` consumes the rest of the line. Block comments are unsupported. These are all punctuation and operator tokens, with longer tokens recognized first.
 
 ```text
-:=   ++   --   (   )   {   }   ;   =   ,   +   -   *   &
+:=  ++  --  ==  !=  <=  >=  <  >  !  =  +  -  *  &
+(   )   [   ]   {   }   ;   ,   .  :
 ```
 
-A line ending in a word (including a keyword), integer, string, `)`, `}`, `++` or `--` gets an implicit semicolon. This also applies to the last line without a trailing newline. A blank or comment-only line adds no statement. Explicit semicolons separate statements on the same line. The last one before `}` is optional. Empty statements are rejected.
+A line ending in a word (including a keyword), integer, string, `)`, `]`, `}`, `++` or `--` gets an implicit semicolon. This also applies to the last line without a trailing newline. A blank or comment-only line adds no statement. Explicit semicolons separate statements on the same line. The last one before `}` is optional. Empty statements are rejected.
 
 Keep the opening brace on the same line as the function signature. A line can continue after an operator or a comma. A trailing comma before `)` is invalid. Write `&mut n` with a boundary after `mut`. The lexer reads `&mutn` as a shared borrow of a name called `mutn`. Use `x - -y` for subtraction of a negative value because `x--` means decrement.
 
@@ -90,7 +92,7 @@ Each call prints exactly one integer or text literal followed by a newline. Text
 
 ### Functions and returns
 
-Write `func name(parameters)`, optionally followed by `int`, then a body in braces. Put names before types. Adjacent names can share a type, as in `a, b int`. Each group takes `int`, `&int` or `&mut int`. Calls are positional and must supply exactly the declared number of arguments.
+Write `func name(parameters)`, optionally followed by a single value type, then a body in braces. Put names before types. Adjacent names can share a type, as in `a, b int`. Each group takes a value `T`, a shared borrow `&T` or an exclusive borrow `&mut T`. Calls are positional and must supply exactly the declared number of arguments.
 
 ```gown
 package main
@@ -108,9 +110,9 @@ func show() {
 }
 ```
 
-An integer function must finish with `return expr`. A function without a result can use bare `return` or fall off the end. An empty body is valid only without a result. No statement may follow a return. A call may discard an integer result. Only a call returning `int` may appear inside arithmetic or supply an integer value. A bare expression such as `x + 1` is invalid as a statement.
+A function with a result must return a matching value on every path. Returning in both arms of an `if` suffices. A loop can fall through for this check. A function without a result can use bare `return` or fall off the end. An empty body is valid only without a result. An unconditional transfer ends its block. A call may discard a result. Only a call returning `int` may appear inside arithmetic or supply an integer value. A bare expression such as `x + 1` is invalid as a statement.
 
-The compiler collects signatures before checking bodies. This permits forward calls and recursive calls between ordinary functions. There is no conditional base case in the current language, so avoid running unbounded recursion.
+The compiler collects signatures before checking bodies. This permits forward calls and recursive calls between ordinary functions. Use a terminating condition to bound recursion.
 
 ### Declarations and updates
 
@@ -134,24 +136,91 @@ func main() {
 
 The program prints **15**. The copy in `y` changes independently. The two writes through `p` update `x`.
 
-- `name := expr` initializes an integer from a literal, integer read, arithmetic expression or integer-returning call.
-- `r := &x` and `p := &mut x` bind a new reference to an integer local or an integer parameter.
-- `x = expr` and `*p = expr` store an integer. A reference cannot be reassigned or copied into another local.
+- `name := expr` infers a type. `var name T = expr` checks the declared type. `var name T` initializes an integer to zero, a Boolean to `false` and every struct field or array element to zero.
+- `r := &x` and `p := &mut x` bind a new reference to owned storage, including a field or array element.
+- `x = expr` and `*p = expr` store a value of the destination type. Integers, Booleans, arrays and structs copy by value. A reference cannot be reassigned or copied into another local.
 - `x++`, `x--`, `*p++` and `*p--` are statements. They read, add or subtract one, then store. They produce no expression value.
 - Parentheses preserve the inner expression kind. For example, `(x) = 2` still targets `x`. A declaration cannot target `*p`.
+
+### Structs and methods
+
+A named struct has its own type even when another struct has identical fields. Fields currently have type `int`. Use `X, Y int` or separate declarations. A keyed literal like `Pair{Y: 40}` sets each named field once. Missing fields start at zero. Use a trailing comma when the closing brace is on the next line. Declare the value before using it in an `if` or `for` header, where keyed literals are unavailable.
+
+```gown
+package main
+
+type Pair struct {
+	X, Y int
+}
+
+func exchange(a, b &mut int) {
+	t := *a
+	*a = *b
+	*b = t
+}
+
+func (p &mut Pair) Swap() {
+	exchange(&mut p.X, &mut p.Y)
+}
+
+func (p &Pair) Sum() int {
+	return p.X + p.Y
+}
+
+func main() {
+	p := Pair{X: 2, Y: 40}
+	p.Swap()
+	println(p.X)
+	println(p.Sum())
+}
+```
+
+The output is **40** and **42**. The call `p.Swap()` borrows the entire pair exclusively. Inside the method, `p.X` and `p.Y` name disjoint locations. Passing `&mut p.X` twice gives `E201`. The receiver in `p.Sum()` borrows for reading. A receiver declared as `(p Pair)` receives an independent copy. Select a field or call a method directly on a named variable or reference.
+
+### Arrays and control flow
+
+An array `[N]int` has a decimal length from 0 to 65536. Its length is part of its type. A literal fills elements in order and zeroes the remainder. `len(a)` accepts an array name or a reference to an array. Indexing starts at zero. An out-of-range literal index gives `E104`. A computed index must pass a runtime bounds check before any access, including a borrow. Failure traps.
+
+```gown
+package main
+
+func total(a &[5]int) int {
+	var sum int
+	for i := 0; i < len(a); i++ {
+		if a[i] < 0 {
+			continue
+		}
+		if a[i] == 0 {
+			break
+		}
+		sum = sum + a[i]
+	}
+	return sum
+}
+
+func main() {
+	a := [5]int{40, -3, 2, 0, 5}
+	println(total(a))
+}
+```
+
+This prints **42**. The loop skips negative entries and stops at the first zero. A `bool` is `true` or `false`. Conditions require a Boolean expression. Write `if flag { ... } else if !done { ... } else { ... }` with each `else` on the line of the preceding closing brace.
+
+Use `for { ... }` to repeat indefinitely or `for flag { ... }` to test a condition before every iteration. In `for init; test; post { ... }` each clause can be empty. The initial statement runs once. The post statement cannot declare a name. `continue` goes to the post statement, then the next test. `break` exits the nearest loop. A name declared by the initial statement is visible through the loop only.
 
 ### Expressions and precedence
 
 From highest to lowest binding strength, the compiler recognizes these forms.
 
-1. **Primary forms** include decimal literals, names, `(expr)`, calls such as `f(x, y)`, and the restricted text literal. Prefix `*p` reads the integer behind a reference. Address forms `&x` and `&mut x` require a bare name.
-2. **Unary minus** negates an integer. For example, `-x * y` groups as `(-x) * y`.
+1. **Primary forms** include decimal literals, names, `(expr)`, calls such as `f(x, y)`, and the restricted text literal. Fields, indexed elements, method calls, Boolean literals and composite literals are primary forms too. Prefix `*p` reads the value behind a reference. Use `&` or `&mut` on an addressable path.
+2. **Unary operators** negate an integer with `-` or invert a Boolean with `!`. For example, `-x * y` groups as `(-x) * y`.
 3. **Multiplication** uses `*` between integer expressions.
 4. **Addition and subtraction** use `+` and `-`.
+5. **Comparisons** produce a Boolean. Integers support `==`, `!=`, `<`, `<=`, `>` and `>=`. Booleans support `==` and `!=`.
 
 Binary operators at the same level associate to the left. Operands are evaluated from left to right. `2 + 3 * 4` gives 14, `(2 + 3) * 4` gives 20, and `8 - 3 - 1` gives 4. Parentheses can group expressions. The parser rejects recursive expression depth above 60, including nesting due to calls, parentheses and operators.
 
-Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Division, remainder, bitwise operations, comparisons, logical operations, unary plus and compound assignment have no grammar in 0.1.0.
+Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Division, remainder, bitwise operations, short-circuit logic, unary plus and compound assignment have no grammar in 0.1.0.
 
 ### Arguments and reborrowing
 
@@ -204,9 +273,9 @@ The second argument captures 21 by value. Then `add` changes `n` to 42. If `delt
 
 ### Borrow lifetimes
 
-Several shared borrows may coexist. While any of them is live, the original can be read but cannot be written or borrowed for mutation. A mutable borrow gives exclusive access through that reference. Until its last use, other paths cannot read or write the same integer.
+Several shared borrows may coexist. While any of them is live, the original can be read but cannot be written or borrowed for mutation. A mutable borrow gives exclusive access through that reference. Until its last use, other paths cannot read or write the same location.
 
-A local borrow lasts through the last relevant access in the instruction sequence. Compare these fragments after `n := 40`.
+A local borrow lasts through the last reachable use on each path. A use on the next loop iteration keeps it live. A return ends that path. Compare these fragments after `n := 40`.
 
 ```text
 Rejected · E201          Accepted · prints 40
@@ -217,29 +286,42 @@ println(*v)              n++
 
 The first fragment changes `n` while `v` will still be read. The second completes that read before changing `n`. Even a new borrow that will never be used must be legal at the moment it is created.
 
-A call borrows its reference arguments together. Passing the same root twice is valid for two shared reads. If either parameter is mutable, the pair conflicts. Passing the same mutable reference as both arguments does not bypass that rule. Passing it to two successive calls is allowed. References cannot escape through returns, nested references or assignments.
+A call borrows its reference arguments together. Passing overlapping locations is valid for two shared reads. If either parameter is mutable, overlapping arguments conflict. The whole struct overlaps all its fields. Distinct fields or different literal indices are disjoint. A computed index may overlap any element. Passing the same mutable reference as both arguments does not bypass that rule. Passing it to two successive calls is allowed. References cannot escape through returns, nested references or assignments.
 
 ### Complete grammar
 
 This EBNF describes the token stream after semicolon insertion. Quotation marks denote literal tokens. Brackets mean optional, braces mean repetition, and a vertical bar separates alternatives. `Name`, `Decimal` and `Text` follow the lexical rules above. The grammar keeps parsing separate from the checks below it.
 
 ```ebnf
-File       = "package" "main" ";" { Function ";" } .
-Function   = "func" Name "(" [ Params ] ")" [ "int" ] Block .
-Params     = Group { "," Group } .
-Group      = Name { "," Name } Type .
-Type       = [ "&" [ "mut" ] ] "int" .
+File       = "package" "main" ";" { ( Record | Function ) ";" } .
+Record     = "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
+Fields     = Names "int" .
+Names      = Name { "," Name } .
+Function   = "func" [ "(" Name Mode Type ")" ] Name
+             "(" [ Group { "," Group } ] ")" [ Type ] Block .
+Group      = Names Mode Type .
+Mode       = [ "&" [ "mut" ] ] .
+Type       = "int" | "bool" | Name | Array .
+Array      = "[" Decimal "]" "int" .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
-Stmt       = "return" [ Expr ]
-           | Expr [ ":=" Expr | "=" Expr | "++" | "--" ] .
-Expr       = Product { ( "+" | "-" ) Product } .
+Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr ]
+           | If | For | "break" | "continue" .
+If         = "if" Expr Block [ "else" ( If | Block ) ] .
+For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
+Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ] .
+Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
+Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { "*" Prefix } .
-Prefix     = "-" Prefix | "&" [ "mut" ] Name | "*" Name
-           | Decimal | Text | Name [ Args ] | "(" Expr ")" .
-Args       = "(" [ Expr { "," Expr } ] ")" .
+Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
+           | Decimal | Text | "true" | "false" | "(" Expr ")" | Path
+           | Name [ "." Name ] "(" [ Expr { "," Expr } ] ")"
+           | Name "{" [ Item { "," Item } [ "," ] ] "}"
+           | Array "{" [ Expr { "," Expr } [ "," ] ] "}" .
+Path       = Name [ "." Name | "[" Expr "]" ] .
+Item       = Name ":" Expr .
 ```
 
-After parsing, `:=` requires a simple name and `=`, `++` and `--` require a writable integer location. A statement containing just an expression must be a call. A program must have an entry point. Text, references and results are restricted to the contexts described above. These checks narrow the forms admitted by the syntax grammar.
+After parsing, `:=` requires a simple name and `=` requires a writable location of the matching type. `++` and `--` require writable integers. A statement containing just an expression must be a call. A program must have an entry point. Text, references and results are restricted to the contexts described above. These checks narrow the forms admitted by the syntax grammar.
 
 ### Diagnostics and CLI
 
@@ -249,7 +331,8 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E002` — Invalid syntax, reserved identifier or excessive expression nesting.
 - `E101` — Missing or invalid entry point, unknown name or duplicate declaration.
 - `E102` — Invalid expression, target type, argument count, borrow form or direct call to `main`.
-- `E103` — Missing or mismatched return, or a statement after a return.
+- `E103` — Missing or mismatched return, unreachable statement or loop control outside a loop.
+- `E104` — Out-of-range literal index or excess array initializers.
 - `E201` — Conflicting accesses to one root, including arguments in a single call.
 - `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
 - `E203` — A mutable parameter received a plain integer name or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
@@ -267,7 +350,7 @@ Use `./target/debug/gown` after `make build`. `check` is silent on success. `emi
 
 ## Proposed syntax
 
-Everything in this section is a design example for a future Gown compiler. These examples are not accepted as complete programs by 0.1.0. They illustrate the agreed direction and candidate spellings. Open questions are marked explicitly.
+These design examples combine implemented forms with extensions under consideration. They illustrate the agreed direction and candidate spellings. Open questions are marked explicitly.
 
 ### Packages and declarations
 
@@ -304,7 +387,7 @@ The blank identifier `_` discards a result. Qualified names such as `json.Unmars
 
 ### Types and methods
 
-The draft uses `bool`, `true`, `false`, `byte`, `string`, integer widths such as `int64` and `uint32`, and floating-point types such as `float64`. Type names in calls such as `uint32(n)` indicate a proposed conversion. The complete numeric type list, literal formats and overflow policy for conversions are open.
+The draft extends the current types with `byte`, `string`, integer widths such as `int64` and `uint32`, and floating-point types such as `float64`. Type names in calls such as `uint32(n)` indicate a proposed conversion. The complete numeric type list, literal formats and overflow policy for conversions are open.
 
 ```go
 type User struct {
@@ -327,11 +410,11 @@ u := User{ID: 7, Name: "Jo"}
 
 These are declarations followed by function-body fragments. A receiver appears before the method name. `&Count` reads, `&mut Count` changes, and `Count` passes by value. The call syntax stays `c.Inc()` because the receiver borrows according to its declaration. A composite literal initializes named fields. Backtick tags on exported fields describe serialization.
 
-The checker should permit simultaneous writes to separate fields such as `Swap(&mut p.X, &mut p.Y)`. Borrowing the entire record for mutation while one of its fields is live would conflict.
+The checker permits simultaneous writes to separate fields such as `Swap(&mut p.X, &mut p.Y)`. Borrowing the entire record for mutation while one of its fields is live would conflict.
 
 ### Control flow and operators
 
-The draft uses `if` with an optional initializer, `else if`, `else`, condition-only and three-clause `for` loops, an unconditional `for`, `range` and `switch`. Blocks introduce local scopes. The statements below are independent fragments.
+The draft adds an optional initializer to `if` and introduces `range` and `switch`. Blocks introduce local scopes. The statements below are independent fragments.
 
 ```go
 if err := save(u); err != nil {
@@ -362,7 +445,7 @@ default:
 }
 ```
 
-Examples use equality `==`, inequality `!=`, ordering `<` and `>`, and Boolean negation `!`. Other Go-style operator families under consideration include division and remainder (`/`, `%`), comparison (`<=`, `>=`), short-circuit logic (`&&`, `||`), bit operations (`&`, `|`, `^`, `&^`, `<<`, `>>`) and compound assignment such as `+=`. Their exact precedence, error rules and supported types remain open. `goto` and `fallthrough` are reserved, with no committed control-flow semantics.
+Examples use equality `==`, inequality `!=`, ordering `<` and `>`, and Boolean negation `!`. Other Go-style operator families under consideration include division and remainder (`/`, `%`), short-circuit logic (`&&`, `||`), bit operations (`&`, `|`, `^`, `&^`, `<<`, `>>`) and compound assignment such as `+=`. Their exact precedence, error rules and supported types remain open. `goto` and `fallthrough` are reserved, with no committed control-flow semantics.
 
 ### Functions and errors
 

@@ -1,12 +1,33 @@
 mod lexer;
-use crate::{Op, Result, Span, Ty};
+use crate::{Mode, Op, Result, Span};
 use lexer::{Kind, Token};
 
+pub(crate) struct Module {
+    pub(crate) records: Vec<Record>,
+    pub(crate) functions: Vec<Function>,
+}
+pub(crate) struct Record {
+    pub(crate) at: Span,
+    pub(crate) name: String,
+    pub(crate) fields: Vec<(String, Span)>,
+}
+#[derive(Clone)]
+pub(crate) enum Type {
+    Named(String),
+    Array(usize),
+}
+pub(crate) struct Param {
+    pub(crate) name: String,
+    pub(crate) at: Span,
+    pub(crate) mode: Mode,
+    pub(crate) ty: Type,
+}
 pub(crate) struct Function {
     pub(crate) name: String,
     pub(crate) at: Span,
-    pub(crate) args: Vec<(String, Span, Ty)>,
-    pub(crate) ret: Ty,
+    pub(crate) receiver: Option<Param>,
+    pub(crate) args: Vec<Param>,
+    pub(crate) ret: Option<Type>,
     pub(crate) body: Vec<Stmt>,
 }
 pub(crate) struct Stmt {
@@ -15,9 +36,30 @@ pub(crate) struct Stmt {
 }
 pub(crate) enum Statement {
     Let(String, Expr),
-    Assign(String, bool, Expr),
+    Var(String, Type, Option<Expr>),
+    Assign(Path, Expr),
+    Step(Path, Op),
     Eval(Expr),
     Return(Option<Expr>),
+    If(Expr, Vec<Stmt>, Vec<Stmt>),
+    For(
+        Option<Box<Stmt>>,
+        Option<Expr>,
+        Option<Box<Stmt>>,
+        Vec<Stmt>,
+    ),
+    Break,
+    Continue,
+}
+pub(crate) struct Path {
+    pub(crate) name: String,
+    pub(crate) part: Part,
+}
+pub(crate) enum Part {
+    Whole,
+    Deref,
+    Field(String),
+    Index(Box<Expr>),
 }
 pub(crate) struct Expr {
     pub(crate) at: Span,
@@ -25,33 +67,44 @@ pub(crate) struct Expr {
 }
 pub(crate) enum Value {
     Int(i64),
+    Bool(bool),
     Text(String),
-    Read(String, bool),
-    Address(String, bool),
+    Read(Path),
+    Address(Path, bool),
     Binary(Op, Box<Expr>, Box<Expr>),
-    Call(String, Vec<Expr>),
+    Not(Box<Expr>),
+    Call(Option<String>, String, Vec<Expr>),
+    Record(String, Vec<(String, Span, Expr)>),
+    Array(usize, Vec<Expr>),
 }
 struct Parser {
     tokens: Vec<Token>,
     idx: usize,
+    in_header: bool,
 }
 
-pub(crate) fn parse(s: &str) -> Result<Vec<Function>> {
+pub(crate) fn parse(s: &str) -> Result<Module> {
     let mut p = Parser {
         tokens: lexer::lex(s)?,
         idx: 0,
+        in_header: false,
     };
     p.expect("package")?;
     p.expect("main")?;
     p.expect(";")?;
-    let mut fs = vec![];
+    let mut module = Module {
+        records: vec![],
+        functions: vec![],
+    };
     while p.peek().kind != Kind::End {
-        fs.push(p.function()?);
-        if p.peek().kind != Kind::End {
-            p.expect(";")?;
+        if p.eat("type") {
+            module.records.push(p.record()?);
+        } else {
+            module.functions.push(p.function()?);
         }
+        p.expect(";")?;
     }
-    Ok(fs)
+    Ok(module)
 }
 impl Parser {
     fn peek(&self) -> &Token {
@@ -96,6 +149,9 @@ impl Parser {
                     | "mut"
                     | "package"
                     | "int"
+                    | "bool"
+                    | "true"
+                    | "false"
                     | "var"
                     | "type"
                     | "unsafe"
@@ -126,30 +182,91 @@ impl Parser {
         }
         Err(t.at.error("E002", "expected identifier"))
     }
+
+    fn record(&mut self) -> Result<Record> {
+        let at = self.peek().at;
+        let name = self.name()?;
+        self.expect("struct")?;
+        self.expect("{")?;
+        let mut fields = vec![];
+        while !self.eat("}") {
+            loop {
+                let pos = self.peek().at;
+                fields.push((self.name()?, pos));
+                if !self.eat(",") {
+                    break;
+                }
+            }
+            self.expect("int")?;
+            if !self.is("}") {
+                self.expect(";")?;
+            }
+        }
+        Ok(Record { at, name, fields })
+    }
+    fn array_len(&mut self) -> Result<usize> {
+        self.expect("[")?;
+        let tok = self.take();
+        let Kind::Int(len)=tok.kind else{return Err(tok.at.error("E002","expected a fixed array length"))};
+        if len > 65536 {
+            return Err(tok.at.error("E102", "array length exceeds 65536 elements"));
+        }
+        self.expect("]")?;
+        self.expect("int")?;
+        Ok(len as usize)
+    }
+    fn type_name(&mut self) -> Result<Type> {
+        if self.is("[") {
+            return self.array_len().map(Type::Array);
+        }
+        if self.eat("int") {
+            return Ok(Type::Named("int".into()));
+        }
+        if self.eat("bool") {
+            return Ok(Type::Named("bool".into()));
+        }
+        self.name().map(Type::Named)
+    }
+    fn mode(&mut self) -> Mode {
+        if !self.eat("&") {
+            Mode::Value
+        } else if self.eat("mut") {
+            Mode::Unique
+        } else {
+            Mode::Shared
+        }
+    }
     fn function(&mut self) -> Result<Function> {
         self.expect("func")?;
+        let receiver = if self.eat("(") {
+            let at = self.peek().at;
+            let name = self.name()?;
+            let mode = self.mode();
+            let ty = self.type_name()?;
+            self.expect(")")?;
+            Some(Param { name, at, mode, ty })
+        } else {
+            None
+        };
         let at = self.peek().at;
         let name = self.name()?;
         self.expect("(")?;
-        let mut args = Vec::new();
+        let mut args = vec![];
         if !self.eat(")") {
             loop {
                 let mut names = vec![(self.peek().at, self.name()?)];
                 while self.eat(",") {
                     names.push((self.peek().at, self.name()?));
                 }
-                let ty = if self.eat("&") {
-                    if self.eat("mut") {
-                        Ty::Unique
-                    } else {
-                        Ty::Shared
-                    }
-                } else {
-                    Ty::Int
-                };
-                self.expect("int")?;
-                for (at, n) in names {
-                    args.push((n, at, ty))
+                let mode = self.mode();
+                let ty = self.type_name()?;
+                for (at, name) in names {
+                    args.push(Param {
+                        name,
+                        at,
+                        mode,
+                        ty: ty.clone(),
+                    })
                 }
                 if self.eat(")") {
                     break;
@@ -157,67 +274,159 @@ impl Parser {
                 self.expect(",")?;
             }
         }
-        let ret = if self.eat("int") { Ty::Int } else { Ty::Unit };
-        self.expect("{")?;
-        let mut body = vec![];
-        while !self.eat("}") {
-            let here = self.peek().at;
-            let kind = self.statement()?;
-            body.push(Stmt { kind, at: here });
-            if !self.is("}") {
-                self.expect(";")?;
-            }
-        }
+        let ret = if self.is("{") {
+            None
+        } else {
+            Some(self.type_name()?)
+        };
+        let body = self.block(0)?;
         Ok(Function {
             name,
             at,
+            receiver,
             args,
             ret,
             body,
         })
     }
-    fn statement(&mut self) -> Result<Statement> {
-        if self.eat("return") {
-            return Ok(Statement::Return(if self.is(";") || self.is("}") {
+    fn block(&mut self, depth: usize) -> Result<Vec<Stmt>> {
+        if depth > 40 {
+            return Err(self.peek().at.error("E002", "block nesting limit reached"));
+        }
+        self.expect("{")?;
+        let mut body = vec![];
+        while !self.eat("}") {
+            body.push(self.statement(depth)?);
+            if !self.is("}") {
+                self.expect(";")?
+            }
+        }
+        Ok(body)
+    }
+    fn statement(&mut self, depth: usize) -> Result<Stmt> {
+        let at = self.peek().at;
+        let kind = if self.eat("if") {
+            self.in_header = true;
+            let cond = self.expr(0, 0)?;
+            self.in_header = false;
+            let yes = self.block(depth + 1)?;
+            let no = if self.eat("else") {
+                if self.is("if") {
+                    vec![self.statement(depth + 1)?]
+                } else {
+                    self.block(depth + 1)?
+                }
+            } else {
+                vec![]
+            };
+            Statement::If(cond, yes, no)
+        } else if self.eat("for") {
+            self.in_header = true;
+            let first = if self.is("{") || self.is(";") {
+                None
+            } else {
+                Some(self.simple()?)
+            };
+            let (init, cond, step) = if self.eat(";") {
+                let cond = if self.is(";") {
+                    None
+                } else {
+                    Some(self.expr(0, 0)?)
+                };
+                self.expect(";")?;
+                let step = if self.is("{") {
+                    None
+                } else {
+                    Some(Box::new(self.simple()?))
+                };
+                (first.map(Box::new), cond, step)
+            } else {
+                let cond = match first {
+                    None => None,
+                    Some(Stmt {
+                        kind: Statement::Eval(e),
+                        ..
+                    }) => Some(e),
+                    _ => return Err(at.error("E002", "expected loop condition or three clauses")),
+                };
+                (None, cond, None)
+            };
+            self.in_header = false;
+            Statement::For(init, cond, step, self.block(depth + 1)?)
+        } else if self.eat("var") {
+            let n = self.name()?;
+            let ty = self.type_name()?;
+            let init = if self.eat("=") {
+                Some(self.expr(0, 0)?)
+            } else {
+                None
+            };
+            Statement::Var(n, ty, init)
+        } else if self.eat("break") {
+            Statement::Break
+        } else if self.eat("continue") {
+            Statement::Continue
+        } else if self.eat("return") {
+            Statement::Return(if self.is(";") || self.is("}") {
                 None
             } else {
                 Some(self.expr(0, 0)?)
-            }));
-        }
+            })
+        } else {
+            return self.simple();
+        };
+        Ok(Stmt { at, kind })
+    }
+    fn simple(&mut self) -> Result<Stmt> {
         let left = self.expr(0, 0)?;
-        if self.is(":=") || self.is("=") || self.is("++") || self.is("--") {
-            let op = self.take();
-            let Value::Read(name,indirect)=left.kind else{return Err(left.at.error("E002","expected assignment target"))};
-            return match op.kind {
-                Kind::Sym(":=") if !indirect => Ok(Statement::Let(name, self.expr(0, 0)?)),
-                Kind::Sym("=") => Ok(Statement::Assign(name, indirect, self.expr(0, 0)?)),
-                Kind::Sym("++" | "--") => {
-                    let kind = if op.kind == Kind::Sym("++") {
-                        Op::Add
-                    } else {
-                        Op::Sub
-                    };
-                    let a = Expr {
-                        at: left.at,
-                        kind: Value::Read(name.clone(), indirect),
-                    };
-                    let one = Expr {
-                        at: op.at,
-                        kind: Value::Int(1),
-                    };
-                    Ok(Statement::Assign(
-                        name,
-                        indirect,
-                        Expr {
-                            at: op.at,
-                            kind: Value::Binary(kind, Box::new(a), Box::new(one)),
-                        },
-                    ))
+        let at = left.at;
+        let kind = if self.is(":=") || self.is("=") || self.is("++") || self.is("--") {
+            let Value::Read(path)=left.kind else{return Err(at.error("E002","expected assignment target"))};
+            if self.eat(":=") {
+                if !matches!(path.part, Part::Whole) {
+                    return Err(at.error("E002", "expected one new name"));
                 }
-                _ => Err(op.at.error("E002", "invalid declaration")),
-            };
+                Statement::Let(path.name, self.expr(0, 0)?)
+            } else if self.eat("=") {
+                Statement::Assign(path, self.expr(0, 0)?)
+            } else if self.eat("++") {
+                Statement::Step(path, Op::Add)
+            } else {
+                self.expect("--")?;
+                Statement::Step(path, Op::Sub)
+            }
+        } else {
+            Statement::Eval(left)
+        };
+        Ok(Stmt { at, kind })
+    }
+    fn path(&mut self, name: String, depth: usize) -> Result<Path> {
+        let part = if self.eat(".") {
+            Part::Field(self.name()?)
+        } else if self.eat("[") {
+            let i = self.expr(0, depth + 1)?;
+            self.expect("]")?;
+            Part::Index(Box::new(i))
+        } else {
+            Part::Whole
+        };
+        Ok(Path { name, part })
+    }
+    fn list(&mut self, end: &str, depth: usize) -> Result<Vec<Expr>> {
+        let mut args = vec![];
+        if !self.eat(end) {
+            loop {
+                args.push(self.expr(0, depth + 1)?);
+                if self.eat(end) {
+                    break;
+                }
+                self.expect(",")?;
+                if end == "}" && self.eat("}") {
+                    break;
+                }
+            }
         }
-        Ok(Statement::Eval(left))
+        Ok(args)
     }
     fn expr(&mut self, min: u8, depth: usize) -> Result<Expr> {
         let at = self.peek().at;
@@ -230,19 +439,32 @@ impl Parser {
             x.kind
         } else if self.eat("&") {
             let write = self.eat("mut");
-            Value::Address(self.name()?, write)
+            let name = self.name()?;
+            Value::Address(self.path(name, depth)?, write)
         } else if self.eat("*") {
-            Value::Read(self.name()?, true)
+            Value::Read(Path {
+                name: self.name()?,
+                part: Part::Deref,
+            })
         } else if self.eat("-") {
-            let r = self.expr(3, depth + 1)?;
             Value::Binary(
                 Op::Sub,
                 Box::new(Expr {
-                    kind: Value::Int(0),
                     at,
+                    kind: Value::Int(0),
                 }),
-                Box::new(r),
+                Box::new(self.expr(4, depth + 1)?),
             )
+        } else if self.eat("!") {
+            Value::Not(Box::new(self.expr(4, depth + 1)?))
+        } else if self.eat("true") {
+            Value::Bool(true)
+        } else if self.eat("false") {
+            Value::Bool(false)
+        } else if self.is("[") {
+            let n = self.array_len()?;
+            self.expect("{")?;
+            Value::Array(n, self.list("}", depth)?)
         } else {
             match self.peek().kind {
                 Kind::Int(n) => {
@@ -254,36 +476,58 @@ impl Parser {
                     Value::Text(t)
                 }
                 Kind::Id(_) => {
-                    let n = self.name()?;
-                    if self.eat("(") {
-                        let mut args = vec![];
-                        if !self.eat(")") {
-                            loop {
-                                args.push(self.expr(0, depth + 1)?);
-                                if self.eat(")") {
-                                    break;
-                                }
-                                self.expect(",")?;
+                    let name = self.name()?;
+                    if !self.in_header && self.eat("{") {
+                        let mut fields = vec![];
+                        while !self.eat("}") {
+                            let pos = self.peek().at;
+                            let key = self.name()?;
+                            self.expect(":")?;
+                            fields.push((key, pos, self.expr(0, depth + 1)?));
+                            if self.eat("}") {
+                                break;
                             }
+                            self.expect(",")?;
                         }
-                        Value::Call(n, args)
+                        Value::Record(name, fields)
                     } else {
-                        Value::Read(n, false)
+                        let path = self.path(name, depth)?;
+                        if self.eat("(") {
+                            let (recv, name) = match path.part {
+                                Part::Whole => (None, path.name),
+                                Part::Field(field) => (Some(path.name), field),
+                                _ => return Err(at.error("E002", "invalid call target")),
+                            };
+                            Value::Call(recv, name, self.list(")", depth)?)
+                        } else {
+                            Value::Read(path)
+                        }
                     }
                 }
                 _ => return Err(at.error("E002", "expected expression")),
             }
         };
         let mut left = Expr { at, kind };
+        let mut chain = 0;
         loop {
             let (op, prec) = match self.peek().kind {
-                Kind::Sym("+") => (Op::Add, 1),
-                Kind::Sym("-") => (Op::Sub, 1),
-                Kind::Sym("*") => (Op::Mul, 2),
+                Kind::Sym("==") => (Op::Eq, 1),
+                Kind::Sym("!=") => (Op::Ne, 1),
+                Kind::Sym("<") => (Op::Lt, 1),
+                Kind::Sym("<=") => (Op::Le, 1),
+                Kind::Sym(">") => (Op::Gt, 1),
+                Kind::Sym(">=") => (Op::Ge, 1),
+                Kind::Sym("+") => (Op::Add, 2),
+                Kind::Sym("-") => (Op::Sub, 2),
+                Kind::Sym("*") => (Op::Mul, 3),
                 _ => break,
             };
             if prec < min {
                 break;
+            }
+            chain += 1;
+            if chain > 128 {
+                return Err(at.error("E002", "expression chain limit reached"));
             }
             self.take();
             let rhs = self.expr(prec + 1, depth + 1)?;

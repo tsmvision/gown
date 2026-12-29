@@ -1,11 +1,31 @@
-//! Straight-line typed MIR. A Slot is an addressable local, a Temp is an i64 result.
-use crate::{Op, Span, Ty};
+//! Typed instructions. A Place identifies a whole local or one integer element.
+use crate::{Mode, Op, Span, Ty};
 
 pub(crate) type Slot = usize;
 pub(crate) type Temp = usize;
+pub(crate) type Label = usize;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Place {
+    pub(crate) slot: Slot,
+    pub(crate) index: Option<Operand>,
+}
+impl Place {
+    pub(crate) fn local(slot: Slot) -> Self {
+        Self { slot, index: None }
+    }
+    pub(crate) fn element(slot: Slot, index: Operand) -> Self {
+        Self {
+            slot,
+            index: Some(index),
+        }
+    }
+}
+
 pub(crate) struct Local {
     pub(crate) name: String,
     pub(crate) ty: Ty,
+    pub(crate) mode: Mode,
 }
 pub(crate) struct Function {
     pub(crate) name: String,
@@ -14,25 +34,61 @@ pub(crate) struct Function {
     pub(crate) locals: Vec<Local>,
     pub(crate) code: Vec<Instruction>,
 }
+impl Function {
+    pub(crate) fn ty(&self, place: Place) -> Ty {
+        if place.index.is_some() {
+            Ty::Int
+        } else {
+            self.locals[place.slot].ty
+        }
+    }
+}
 pub(crate) struct Instruction {
     pub(crate) at: Span,
     pub(crate) op: Action,
 }
 pub(crate) enum Action {
-    Load(Temp, Slot),
-    Store(Slot, Operand),
-    Bind(Slot, Slot),
+    Load(Temp, Place),
+    Store(Place, Operand),
+    Zero(Slot),
+    Bind(Slot, Place),
+    Bounds(Operand, usize),
     Compute(Temp, Op, Operand, Operand),
-    Call(Option<Temp>, String, Vec<Argument>),
+    Call(Option<(Temp, Ty)>, String, Vec<Argument>),
     Print(Operand),
     Text(String),
+    Label(Label),
+    Jump(Label),
+    Branch(Operand, Label, Label),
     Return(Option<Operand>),
 }
 pub(crate) enum Argument {
-    Value(Operand),
-    Borrow(Slot, bool),
+    Value(Operand, Ty),
+    Borrow(Place, bool),
 }
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Operand {
     Literal(i64),
     Temp(Temp),
+}
+
+impl Function {
+    pub(crate) fn successors(&self) -> Vec<Vec<usize>> {
+        let mut labels = std::collections::HashMap::new();
+        for (i, inst) in self.code.iter().enumerate() {
+            if let Action::Label(id) = inst.op {
+                labels.insert(id, i);
+            }
+        }
+        self.code
+            .iter()
+            .enumerate()
+            .map(|(i, inst)| match inst.op {
+                Action::Jump(id) => vec![labels[&id]],
+                Action::Branch(_, a, b) => vec![labels[&a], labels[&b]],
+                Action::Return(_) => vec![],
+                _ => vec![i + 1],
+            })
+            .collect()
+    }
 }

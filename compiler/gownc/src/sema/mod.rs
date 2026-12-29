@@ -1,34 +1,110 @@
-use crate::frontend::{self, Expr, Statement, Value};
+use crate::frontend::{self, Expr, Part, Path, Statement, Stmt, Type, Value};
 use crate::mir::*;
-use crate::{Result, Span, Ty};
-use std::collections::HashMap;
+use crate::{Mode, Op, Result, Span, Ty};
+use std::collections::{HashMap, HashSet};
 
+#[derive(Clone)]
 struct Signature {
-    args: Vec<Ty>,
+    args: Vec<(Mode, Ty)>,
     ret: Ty,
 }
-type Table = HashMap<String, Signature>;
-pub(crate) fn lower(fs: Vec<frontend::Function>) -> Result<Vec<Function>> {
-    let mut table = Table::new();
-    for f in &fs {
-        if f.name == "println" || table.contains_key(&f.name) {
+#[derive(Default)]
+struct Table {
+    types: HashMap<String, Ty>,
+    fields: Vec<HashMap<String, usize>>,
+    functions: HashMap<String, Signature>,
+}
+impl Table {
+    fn resolve(&self, spec: &Type, at: Span) -> Result<Ty> {
+        match spec {
+            Type::Named(n) if n == "int" => Ok(Ty::Int),
+            Type::Named(n) if n == "bool" => Ok(Ty::Bool),
+            Type::Named(n) => self
+                .types
+                .get(n)
+                .copied()
+                .ok_or_else(|| at.error("E101", format!("unknown type '{n}'"))),
+            Type::Array(len) => Ok(Ty::Array(*len)),
+        }
+    }
+    fn field(&self, ty: Ty, name: &str, at: Span) -> Result<usize> {
+        let Ty::Record(id,_)=ty else{return Err(at.error("E102","expected a struct"))};
+        self.fields[id]
+            .get(name)
+            .copied()
+            .ok_or_else(|| at.error("E101", format!("unknown field '{name}'")))
+    }
+    fn method(&self, ty: Ty, name: &str, at: Span) -> Result<String> {
+        let Ty::Record(id,_)=ty else{return Err(at.error("E102","method receiver must be a struct"))};
+        Ok(format!("method.{id}.{name}"))
+    }
+}
+fn builtin(n: &str) -> bool {
+    matches!(n, "println" | "len")
+}
+
+pub(crate) fn lower(module: frontend::Module) -> Result<Vec<Function>> {
+    let mut table = Table::default();
+    for r in module.records {
+        let id = table.fields.len();
+        if builtin(&r.name)
+            || r.name == "main"
+            || table
+                .types
+                .insert(r.name, Ty::Record(id, r.fields.len()))
+                .is_some()
+        {
+            return Err(r.at.error("E101", "duplicate or reserved type name"));
+        }
+        let mut fields = HashMap::new();
+        for (idx, (name, at)) in r.fields.into_iter().enumerate() {
+            if fields.insert(name, idx).is_some() {
+                return Err(at.error("E101", "duplicate field name"));
+            }
+        }
+        table.fields.push(fields);
+    }
+    let mut functions = module.functions;
+    for f in &mut functions {
+        if let Some(recv) = f.receiver.take() {
+            let ty = table.resolve(&recv.ty, recv.at)?;
+            if table.field(ty, &f.name, f.at).is_ok() {
+                return Err(f.at.error("E101", "method conflicts with a field"));
+            }
+            f.name = table.method(ty, &f.name, f.at)?;
+            f.args.insert(0, recv);
+        }
+        if builtin(&f.name)
+            || table.functions.contains_key(&f.name)
+            || table.types.contains_key(&f.name)
+        {
             return Err(f.at.error("E101", "duplicate or reserved function name"));
         }
-        if f.name == "main" && (!f.args.is_empty() || f.ret != Ty::Unit) {
+        let ret = f
+            .ret
+            .as_ref()
+            .map(|t| table.resolve(t, f.at))
+            .transpose()?
+            .unwrap_or(Ty::Unit);
+        if f.name == "main" && (!f.args.is_empty() || ret != Ty::Unit) {
             return Err(f.at.error("E101", "expected func main() with no result"));
         }
-        table.insert(
-            f.name.clone(),
-            Signature {
-                args: f.args.iter().map(|a| a.2).collect(),
-                ret: f.ret,
-            },
-        );
+        let args = f
+            .args
+            .iter()
+            .map(|p| Ok((p.mode, table.resolve(&p.ty, p.at)?)))
+            .collect::<Result<Vec<_>>>()?;
+        table
+            .functions
+            .insert(f.name.clone(), Signature { args, ret });
     }
-    if !table.contains_key("main") {
+    if !table.functions.contains_key("main") {
         return Err(Span { line: 1, column: 1 }.error("E101", "missing func main()"));
     }
-    fs.into_iter().map(|f| lower_body(f, &table)).collect()
+    functions
+        .into_iter()
+        .map(|f| lower_body(f, &table))
+        .collect()
 }
 
 struct Builder<'a> {
@@ -36,86 +112,30 @@ struct Builder<'a> {
     vars: HashMap<String, Slot>,
     out: Function,
     next: Temp,
+    labels: usize,
+    loops: Vec<(Label, Label)>,
 }
 fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
+    let sig = &table.functions[&f.name];
     let mut b = Builder {
         table,
         vars: HashMap::new(),
         next: 0,
+        labels: 0,
+        loops: vec![],
         out: Function {
             name: f.name,
-            ret: f.ret,
+            ret: sig.ret,
             params: f.args.len(),
             locals: vec![],
             code: vec![],
         },
     };
-    for (name, at, ty) in f.args {
-        b.declare(name, ty, at)?;
+    for (p, &(mode, ty)) in f.args.into_iter().zip(&sig.args) {
+        b.declare(p.name, ty, mode, p.at)?;
     }
-    let mut ended = false;
-    for s in f.body {
-        let at = s.at;
-        if ended {
-            return Err(at.error("E103", "statement after return"));
-        }
-        match s.kind {
-            Statement::Let(
-                name,
-                Expr {
-                    kind: Value::Address(owner, unique),
-                    ..
-                },
-            ) => {
-                let src = b.slot(&owner, at)?;
-                if b.ty(src) != Ty::Int {
-                    return Err(at.error("E102", "only local integers can be borrowed directly"));
-                }
-                let dst = b.declare(name, if unique { Ty::Unique } else { Ty::Shared }, at)?;
-                b.emit(at, Action::Bind(dst, src));
-            }
-            Statement::Let(name, e) => {
-                let val = b.value(e)?;
-                let dst = b.declare(name, Ty::Int, at)?;
-                b.emit(at, Action::Store(dst, val));
-            }
-            Statement::Assign(name, via, e) => {
-                let slot = b.place(&name, via, at)?;
-                if b.ty(slot) == Ty::Shared {
-                    return Err(at.error("E202", b.shared_write_message(slot)));
-                }
-                let val = b.value(e)?;
-                b.emit(at, Action::Store(slot, val));
-            }
-            Statement::Return(opt) => {
-                if opt.is_some() != (f.ret == Ty::Int) {
-                    return Err(at.error("E103", "return type mismatch"));
-                }
-                let val = opt.map(|e| b.value(e)).transpose()?;
-                b.emit(at, Action::Return(val));
-                ended = true;
-            }
-            Statement::Eval(e) => {
-                let Value::Call(name,mut args)=e.kind else{return Err(at.error("E102","expected a function call"))};
-                if name == "println" {
-                    if args.len() != 1 {
-                        return Err(at.error("E102", "println takes one argument"));
-                    }
-                    let arg = args.pop().unwrap();
-                    if let Value::Text(t) = arg.kind {
-                        b.emit(at, Action::Text(t));
-                    } else {
-                        let x = b.value(arg)?;
-                        b.emit(at, Action::Print(x));
-                    }
-                } else {
-                    b.call(name, args, at)?;
-                }
-            }
-        }
-    }
-    if !ended {
-        if f.ret == Ty::Int {
+    if !b.block(f.body)? {
+        if sig.ret != Ty::Unit {
             return Err(f.at.error("E103", "missing return"));
         }
         b.emit(f.at, Action::Return(None));
@@ -128,18 +148,27 @@ impl Builder<'_> {
         self.out.code.push(Instruction { at, op })
     }
     fn temp(&mut self) -> Temp {
-        let n = self.next;
+        let id = self.next;
         self.next += 1;
-        n
+        id
     }
-    fn declare(&mut self, name: String, ty: Ty, at: Span) -> Result<Slot> {
-        if self.vars.contains_key(&name) || self.table.contains_key(&name) || name == "println" {
+    fn label(&mut self) -> Label {
+        let id = self.labels;
+        self.labels += 1;
+        id
+    }
+    fn declare(&mut self, name: String, ty: Ty, mode: Mode, at: Span) -> Result<Slot> {
+        if self.vars.contains_key(&name)
+            || self.table.functions.contains_key(&name)
+            || self.table.types.contains_key(&name)
+            || builtin(&name)
+        {
             return Err(at.error("E101", format!("duplicate or reserved name '{name}'")));
         }
-        let i = self.out.locals.len();
-        self.vars.insert(name.clone(), i);
-        self.out.locals.push(Local { name, ty });
-        Ok(i)
+        let s = self.out.locals.len();
+        self.vars.insert(name.clone(), s);
+        self.out.locals.push(Local { name, ty, mode });
+        Ok(s)
     }
     fn slot(&self, name: &str, at: Span) -> Result<Slot> {
         self.vars
@@ -147,106 +176,428 @@ impl Builder<'_> {
             .copied()
             .ok_or_else(|| at.error("E101", format!("unknown variable '{name}'")))
     }
-    fn ty(&self, s: Slot) -> Ty {
-        self.out.locals[s].ty
-    }
     fn shared_write_message(&self, slot: Slot) -> String {
         let name = &self.out.locals[slot].name;
-        // Only look up the original binding on the error path. Borrowing
-        // the reference itself would not grant write access to its owner.
         for inst in &self.out.code {
-            if let Action::Bind(dst, src) = &inst.op {
-                if *dst == slot {
-                    let owner = &self.out.locals[*src].name;
+            if let Action::Bind(dst, src) = inst.op {
+                if dst == slot {
+                    let owner = &self.out.locals[src.slot].name;
+                    if src.index.is_none() {
+                        return format!("'{name}' is read-only. For exclusive access, use '{name} := &mut {owner}' at line {}",inst.at.line);
+                    }
                     return format!(
-                        "'{name}' is read-only. For exclusive access, use '{name} := &mut {owner}' at line {}",
+                        "'{name}' is read-only. Borrow the element with '&mut' at line {}",
                         inst.at.line
                     );
                 }
             }
         }
-        format!("parameter '{name}' is read-only. For exclusive access, declare '{name} &mut int'")
+        let ty = match self.out.locals[slot].ty {
+            Ty::Int => "int".into(),
+            Ty::Bool => "bool".into(),
+            Ty::Array(n) => format!("[{n}]int"),
+            ty => self
+                .table
+                .types
+                .iter()
+                .find(|(_, t)| **t == ty)
+                .map(|(n, _)| n.clone())
+                .unwrap_or_default(),
+        };
+        format!("parameter '{name}' is read-only. For exclusive access, declare '{name} &mut {ty}'")
     }
-    fn place(&self, name: &str, indirect: bool, at: Span) -> Result<Slot> {
-        let s = self.slot(name, at)?;
-        if indirect == (self.ty(s) == Ty::Int) {
-            return Err(at.error("E102", "expected an integer or a dereferenced reference"));
+    // A block ends in a terminator iff all its reachable exits transfer control.
+    fn block(&mut self, body: Vec<Stmt>) -> Result<bool> {
+        let start = self.out.locals.len();
+        let mut ended = false;
+        for s in body {
+            if ended {
+                return Err(s.at.error("E103", "unreachable statement"));
+            }
+            ended = self.statement(s)?;
         }
-        Ok(s)
+        self.vars.retain(|_, s| *s < start);
+        Ok(ended)
     }
-    fn value(&mut self, e: Expr) -> Result<Operand> {
+    fn statement(&mut self, s: Stmt) -> Result<bool> {
+        let at = s.at;
+        match s.kind {
+            Statement::Let(
+                name,
+                Expr {
+                    kind: Value::Address(path, unique),
+                    ..
+                },
+            ) => {
+                let src = self.place(path, at, true)?;
+                // Local references never outlive a parent reborrow. Until
+                // nested loans are modeled, only bind directly to owned storage.
+                if self.out.locals[src.slot].mode != Mode::Value {
+                    return Err(at.error("E102", "borrow an owned location directly"));
+                }
+                let dst = self.declare(
+                    name,
+                    self.out.ty(src),
+                    if unique { Mode::Unique } else { Mode::Shared },
+                    at,
+                )?;
+                self.emit(at, Action::Bind(dst, src));
+            }
+            Statement::Let(name, e) => {
+                let (val, ty) = self.value(e)?;
+                let dst = self.declare(name, ty, Mode::Value, at)?;
+                self.emit(at, Action::Store(Place::local(dst), val))
+            }
+            Statement::Var(name, t, e) => {
+                let ty = self.table.resolve(&t, at)?;
+                let val = e.map(|e| self.expected(e, ty)).transpose()?;
+                let s = self.declare(name, ty, Mode::Value, at)?;
+                self.emit(
+                    at,
+                    match val {
+                        Some(x) => Action::Store(Place::local(s), x),
+                        None => Action::Zero(s),
+                    },
+                )
+            }
+            Statement::Assign(path, e) => {
+                let dest = self.writable(path, at)?;
+                let val = self.expected(e, self.out.ty(dest))?;
+                self.emit(at, Action::Store(dest, val));
+            }
+            Statement::Step(path, op) => {
+                let dest = self.writable(path, at)?;
+                if self.out.ty(dest) != Ty::Int {
+                    return Err(at.error("E102", "increment and decrement require int"));
+                }
+                let src = self.load(dest, at);
+                let res = self.compute(at, op, src, Operand::Literal(1));
+                self.emit(at, Action::Store(dest, res));
+            }
+            Statement::Return(expr) => {
+                if expr.is_some() != (self.out.ret != Ty::Unit) {
+                    return Err(at.error("E103", "return type mismatch"));
+                }
+                let value = if let Some(e) = expr {
+                    let (val, ty) = self.value(e)?;
+                    if ty != self.out.ret {
+                        return Err(at.error("E103", "return type mismatch"));
+                    }
+                    Some(val)
+                } else {
+                    None
+                };
+                self.emit(at, Action::Return(value));
+                return Ok(true);
+            }
+            Statement::Eval(e) => {
+                let Value::Call(recv,name,mut args)=e.kind else{return Err(at.error("E102","expected a function call"))};
+                if recv.is_none() && name == "println" {
+                    if args.len() != 1 {
+                        return Err(at.error("E102", "println takes one argument"));
+                    }
+                    let arg = args.pop().unwrap();
+                    if let Value::Text(t) = arg.kind {
+                        self.emit(at, Action::Text(t))
+                    } else {
+                        let x = self.expected(arg, Ty::Int)?;
+                        self.emit(at, Action::Print(x))
+                    }
+                } else {
+                    self.call(recv, name, args, at)?;
+                }
+            }
+            Statement::If(cond, yes, no) => {
+                let test = self.expected(cond, Ty::Bool)?;
+                let (then_label, else_label, join) = (self.label(), self.label(), self.label());
+                self.emit(at, Action::Branch(test, then_label, else_label));
+                self.emit(at, Action::Label(then_label));
+                let a = self.block(yes)?;
+                if !a {
+                    self.emit(at, Action::Jump(join))
+                }
+                self.emit(at, Action::Label(else_label));
+                let b = self.block(no)?;
+                if !b {
+                    self.emit(at, Action::Jump(join))
+                }
+                if a && b {
+                    return Ok(true);
+                }
+                self.emit(at, Action::Label(join));
+            }
+            Statement::For(init, cond, step, body) => {
+                let start = self.out.locals.len();
+                if let Some(s) = init {
+                    self.statement(*s)?;
+                }
+                let (test, run, post, end) =
+                    (self.label(), self.label(), self.label(), self.label());
+                self.emit(at, Action::Jump(test));
+                self.emit(at, Action::Label(test));
+                if let Some(c) = cond {
+                    let x = self.expected(c, Ty::Bool)?;
+                    self.emit(at, Action::Branch(x, run, end));
+                } else {
+                    self.emit(at, Action::Jump(run))
+                }
+                self.emit(at, Action::Label(run));
+                self.loops.push((post, end));
+                if !self.block(body)? {
+                    self.emit(at, Action::Jump(post))
+                }
+                self.loops.pop();
+                self.emit(at, Action::Label(post));
+                if let Some(s) = step {
+                    if matches!(s.kind, Statement::Let(..)) {
+                        return Err(s.at.error("E102", "loop update cannot declare a variable"));
+                    }
+                    self.statement(*s)?;
+                }
+                self.emit(at, Action::Jump(test));
+                self.emit(at, Action::Label(end));
+                self.vars.retain(|_, s| *s < start);
+            }
+            Statement::Break | Statement::Continue => {
+                let &(step, end) = self
+                    .loops
+                    .last()
+                    .ok_or_else(|| at.error("E103", "expected an enclosing loop"))?;
+                self.emit(
+                    at,
+                    Action::Jump(if matches!(s.kind, Statement::Break) {
+                        end
+                    } else {
+                        step
+                    }),
+                );
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+    fn writable(&mut self, path: Path, at: Span) -> Result<Place> {
+        let dest = self.place(path, at, false)?;
+        if self.out.locals[dest.slot].mode == Mode::Shared {
+            return Err(at.error("E202", self.shared_write_message(dest.slot)));
+        }
+        Ok(dest)
+    }
+    fn place(&mut self, path: Path, at: Span, borrow: bool) -> Result<Place> {
+        let slot = self.slot(&path.name, at)?;
+        let local = &self.out.locals[slot];
+        let index = match path.part {
+            Part::Whole if borrow || local.mode == Mode::Value => None,
+            Part::Deref if !borrow && local.mode != Mode::Value => None,
+            Part::Field(field) => Some(Operand::Literal(
+                self.table.field(local.ty, &field, at)? as i64
+            )),
+            Part::Index(i) => {
+                let Ty::Array(n)=local.ty else{return Err(at.error("E102","expected an array"))};
+                let pos = i.at;
+                let idx = self.expected(*i, Ty::Int)?;
+                if let Operand::Literal(v) = idx {
+                    if v < 0 || v as usize >= n {
+                        return Err(pos.error("E104", "array index out of bounds"));
+                    }
+                } else {
+                    self.emit(pos, Action::Bounds(idx, n))
+                }
+                Some(idx)
+            }
+            _ => return Err(at.error("E102", "expected a value or dereferenced reference")),
+        };
+        Ok(Place { slot, index })
+    }
+    fn load(&mut self, src: Place, at: Span) -> Operand {
+        let t = self.temp();
+        self.emit(at, Action::Load(t, src));
+        Operand::Temp(t)
+    }
+    fn compute(&mut self, at: Span, op: Op, a: Operand, b: Operand) -> Operand {
+        let t = self.temp();
+        self.emit(at, Action::Compute(t, op, a, b));
+        Operand::Temp(t)
+    }
+    fn expected(&mut self, e: Expr, ty: Ty) -> Result<Operand> {
         let at = e.at;
-        match e.kind {
-            Value::Int(v) => Ok(Operand::Literal(v)),
-            Value::Read(name, via) => {
-                let slot = self.place(&name, via, at)?;
-                let t = self.temp();
-                self.emit(at, Action::Load(t, slot));
-                Ok(Operand::Temp(t))
+        let (v, actual) = self.value(e)?;
+        if actual != ty {
+            return Err(at.error("E102", format!("expected {ty:?}, got {actual:?}")));
+        }
+        Ok(v)
+    }
+    fn value(&mut self, e: Expr) -> Result<(Operand, Ty)> {
+        let at = e.at;
+        Ok(match e.kind {
+            Value::Int(v) => (Operand::Literal(v), Ty::Int),
+            Value::Bool(v) => (Operand::Literal(i64::from(v)), Ty::Bool),
+            Value::Not(e) => {
+                let v = self.expected(*e, Ty::Bool)?;
+                (self.compute(at, Op::Eq, v, Operand::Literal(0)), Ty::Bool)
+            }
+            Value::Read(path) => {
+                let p = self.place(path, at, false)?;
+                (self.load(p, at), self.out.ty(p))
             }
             Value::Binary(op, a, b) => {
-                let x = self.value(*a)?;
-                let y = self.value(*b)?;
-                let t = self.temp();
-                self.emit(at, Action::Compute(t, op, x, y));
-                Ok(Operand::Temp(t))
+                let (x, ty) = self.value(*a)?;
+                let y = self.expected(*b, ty)?;
+                if !(ty == Ty::Int || ty == Ty::Bool && matches!(op, Op::Eq | Op::Ne)) {
+                    return Err(at.error("E102", "unsupported operands for binary operator"));
+                }
+                let result = if matches!(op, Op::Add | Op::Sub | Op::Mul) {
+                    Ty::Int
+                } else {
+                    Ty::Bool
+                };
+                (self.compute(at, op, x, y), result)
             }
-            Value::Call(name, args) => self
-                .call(name, args, at)?
-                .map(Operand::Temp)
-                .ok_or_else(|| at.error("E102", "expected integer result")),
-            _ => Err(at.error("E102", "expected integer expression")),
-        }
+            Value::Record(name, items) => {
+                let ty = self.table.resolve(&Type::Named(name), at)?;
+                let mut fields = vec![];
+                let mut seen = HashSet::new();
+                for (name, pos, item) in items {
+                    let idx = self.table.field(ty, &name, pos)?;
+                    if !seen.insert(idx) {
+                        return Err(pos.error("E101", "duplicate initializer"));
+                    }
+                    fields.push((idx, item));
+                }
+                self.literal(ty, fields, at)?
+            }
+            Value::Array(n, items) => {
+                if items.len() > n {
+                    return Err(at.error("E104", "too many array elements"));
+                }
+                self.literal(Ty::Array(n), items.into_iter().enumerate().collect(), at)?
+            }
+            Value::Call(None, name, args) if name == "len" => {
+                let [expr]=args.as_slice() else{return Err(at.error("E102","len expects one array name"))};
+                let Value::Read(Path{name,part:Part::Whole})=&expr.kind else{return Err(at.error("E102","len expects an array name"))};
+                let Ty::Array(n)=self.out.locals[self.slot(name,at)?].ty else{return Err(at.error("E102","len expects an array"))};
+                (Operand::Literal(n as i64), Ty::Int)
+            }
+            Value::Call(recv, name, args) => self
+                .call(recv, name, args, at)?
+                .ok_or_else(|| at.error("E102", "expected function result"))?,
+            _ => return Err(at.error("E102", "expected a value expression")),
+        })
     }
-    fn call(&mut self, name: String, args: Vec<Expr>, at: Span) -> Result<Option<Temp>> {
+    fn literal(&mut self, ty: Ty, fields: Vec<(usize, Expr)>, at: Span) -> Result<(Operand, Ty)> {
+        // The temporary has no source name. Each execution initializes it afresh.
+        let s = self.out.locals.len();
+        self.out.locals.push(Local {
+            name: String::new(),
+            ty,
+            mode: Mode::Value,
+        });
+        self.emit(at, Action::Zero(s));
+        for (index, e) in fields {
+            let v = self.expected(e, Ty::Int)?;
+            self.emit(
+                at,
+                Action::Store(Place::element(s, Operand::Literal(index as i64)), v),
+            );
+        }
+        Ok((self.load(Place::local(s), at), ty))
+    }
+    fn call(
+        &mut self,
+        recv: Option<String>,
+        mut name: String,
+        mut args: Vec<Expr>,
+        at: Span,
+    ) -> Result<Option<(Operand, Ty)>> {
+        let method = recv.is_some();
+        if let Some(n) = recv {
+            let slot = self.slot(&n, at)?;
+            name = self.table.method(self.out.locals[slot].ty, &name, at)?;
+            args.insert(
+                0,
+                Expr {
+                    at,
+                    kind: Value::Read(Path {
+                        name: n,
+                        part: Part::Whole,
+                    }),
+                },
+            )
+        }
         if name == "main" {
             return Err(at.error("E102", "main is the entry point"));
         }
         let sig = self
             .table
+            .functions
             .get(&name)
-            .ok_or_else(|| at.error("E101", format!("unknown function '{name}'")))?;
+            .ok_or_else(|| at.error("E101", format!("unknown function '{name}'")))?
+            .clone();
         if args.len() != sig.args.len() {
             return Err(at.error(
                 "E102",
-                format!("'{name}' expects {} arguments", sig.args.len()),
+                format!(
+                    "'{name}' expects {} arguments",
+                    sig.args.len() - usize::from(method)
+                ),
             ));
         }
         let mut operands = vec![];
-        // Value arguments are evaluated before the short, call-only loans begin.
-        for (arg, expected) in args.into_iter().zip(&sig.args) {
-            if *expected == Ty::Int {
-                operands.push(Argument::Value(self.value(arg)?));
+        for (i, (arg, (mode, ty))) in args.into_iter().zip(sig.args).enumerate() {
+            if mode == Mode::Value {
+                operands.push(Argument::Value(self.expected(arg, ty)?, ty));
                 continue;
             }
-            let write = *expected == Ty::Unique;
-            let s = match arg.kind {
-                Value::Address(n, w) if write == w => self.place(&n, false, arg.at)?,
-                Value::Address(n, false) if write => {
-                    self.place(&n, false, arg.at)?;
-                    return Err(arg.at.error(
-                        "E102",
-                        format!("'&{n}' is read-only. Pass '&mut {n}' for exclusive access"),
-                    ));
-                }
-                Value::Read(n, false) => {
-                    let s = self.slot(&n, arg.at)?;
-                    if write && self.ty(s) == Ty::Shared {
-                        return Err(arg.at.error("E203", self.shared_write_message(s)));
-                    }
-                    if write && self.ty(s) == Ty::Int {
-                        return Err(arg
-                            .at
-                            .error("E203", format!("pass '&mut {n}' to allow mutation")));
-                    }
-                    s
-                }
-                _ => return Err(arg.at.error("E102", "borrow kind does not match parameter")),
+            let write = mode == Mode::Unique;
+            let auto_receiver = method && i == 0;
+            let (path, explicit) = match arg.kind {
+                Value::Address(p, w) => (p, Some(w)),
+                Value::Read(p) if !matches!(p.part, Part::Deref) => (p, None),
+                _ => return Err(arg.at.error("E102", "expected an addressable argument")),
             };
-            operands.push(Argument::Borrow(s, write));
+            let p = self.place(path, arg.at, true)?;
+            let local = &self.out.locals[p.slot];
+            if self.out.ty(p) != ty {
+                return Err(arg
+                    .at
+                    .error("E102", "borrowed type does not match parameter"));
+            }
+            if explicit.is_some() && p.index.is_none() && local.mode != Mode::Value {
+                return Err(arg.at.error("E102", "pass an existing reference directly"));
+            }
+            if explicit == Some(!write) {
+                let msg = if write {
+                    if p.index.is_none() {
+                        format!(
+                            "'&{}' is read-only. Pass '&mut {}' for exclusive access",
+                            local.name, local.name
+                        )
+                    } else {
+                        "use '&mut' to change this element".into()
+                    }
+                } else {
+                    "expected a shared borrow".into()
+                };
+                return Err(arg.at.error("E102", msg));
+            }
+            if write {
+                if local.mode == Mode::Shared {
+                    return Err(arg.at.error("E203", self.shared_write_message(p.slot)));
+                }
+                let reborrow = local.mode == Mode::Unique && p.index.is_none();
+                if !auto_receiver && explicit.is_none() && !reborrow {
+                    let msg = if p.index.is_some() {
+                        "pass the element with '&mut' to allow mutation".into()
+                    } else {
+                        format!("pass '&mut {}' to allow mutation", local.name)
+                    };
+                    return Err(arg.at.error("E203", msg));
+                }
+            }
+            operands.push(Argument::Borrow(p, write))
         }
-        let dest = (sig.ret == Ty::Int).then(|| self.temp());
+        let dest = (sig.ret != Ty::Unit).then(|| (self.temp(), sig.ret));
         self.emit(at, Action::Call(dest, name, operands));
-        Ok(dest)
+        Ok(dest.map(|(t, ty)| (Operand::Temp(t), ty)))
     }
 }

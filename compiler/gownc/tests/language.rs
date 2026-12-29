@@ -127,7 +127,8 @@ fn reject_unsupported_syntax() {
     rejects("println(1, 2)", "E102");
     rejects("x := 9999999999999999999999999", "E001");
     rejects("println(\"oops)", "E001");
-    rejects("if x { y++ }", "E002");
+    rejects("if x { y++ }", "E101");
+    rejects("if { y++ }", "E002");
     rejects("x := 1; p := &x; y := p", "E102");
     rejects("x := 4; p := &x; q := &p", "E102");
     rejects("n := 0; *n++", "E102");

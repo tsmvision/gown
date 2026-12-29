@@ -7,7 +7,7 @@
 | 명령 | 검사 대상 | 관찰할 결과 |
 |---|---|---|
 | `make test` | [Rust 통합 테스트](../compiler/gownc/tests/language.rs) | 정상 호출과 대여, 잘못된 이름·구문·반환, 오류 위치, IR 속성 |
-| `make smoke` | [실제 CLI](../tests/smoke.py)와 호스트 Clang | [대여 예제](../examples/borrowing.gown)를 포함해 6개 프로그램의 `-O0`·`-O2` 출력, 거부 4개와 산출물 보호 |
+| `make smoke` | [실제 CLI](../tests/smoke.py)와 호스트 Clang | [대여 예제](../examples/borrowing.gown)를 포함해 모든 실행 예제의 `-O0`·`-O2` 출력, 거부 사례와 산출물 보호 |
 | `make contracts` | [프로젝트 검사기](../scripts/check-project.py) | TOML 8개, 문서 링크, API 기대값 25개, Go 비교본 6개의 호출 순서 |
 | `make lint` | rustfmt와 Clippy | 워크스페이스 형식 일치, 모든 Rust 타깃의 경고 없음 |
 | `make platform` | [수기 LLVM 실험](platform-abi.md) | 호스트 콜백·구조체 검증과 ARM 오브젝트 생성 |
@@ -15,7 +15,7 @@
 
 `make smoke`는 Python의 `assert`를 사용하므로 `python -O` 또는 `PYTHONOPTIMIZE`를 사용하지 않는다. `make test`로는 Clang을 실행하지 않는다. IR 텍스트를 검사하는 테스트도 실제 네이티브 실행과 구분한다.
 
-## 회귀 테스트 추가
+영문 매뉴얼의 구현 문법과 설계 예제는 Markdown을 수정한 뒤 `python3 scripts/render-manual.py`로 HTML에 반영한다. `make contracts`는 두 목차와 코드 복사 대상도 확인한다. `make smoke`는 README와 명세, 매뉴얼의 `gown` 예제를 IR로 변환한다.\n\n## 회귀 테스트 추가
 
 1. **최소 입력을 만든다.** [언어 테스트](../compiler/gownc/tests/language.rs)의 `program`으로 함수 본문만 감싸거나 여러 함수가 필요하면 전체 파일을 쓴다. 허용과 거부 사례는 한 가지 규칙만 다르게 만든다.
 2. **언어 진단을 고정한다.** `check`와 `emit_llvm` 모두 같은 오류 코드를 내는지 확인한다. 위치가 중요하면 `span.line`과 `span.column`을 함께 검사한다. 오류 문장 전체의 표현보다 원인·원본·마지막 사용이 맞는지 확인한다.

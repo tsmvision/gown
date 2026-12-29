@@ -1,6 +1,6 @@
 # Gown 0.1.0 언어 명세
 
-이 문서는 부트스트랩 컴파일러의 **현재 동작**을 설명한다. [Go식 API 초안](go-api.ko.md)에는 패키지와 구조체 등 이후 목표도 포함돼 있다. 여기서는 `gown` 코드 블록을 독립 파일로 실행할 수 있다.
+이 문서는 부트스트랩 컴파일러의 **현재 동작**을 설명한다. [Go식 API 초안](go-api.ko.md)에는 패키지와 제네릭 등 이후 목표도 포함돼 있다. 여기서는 `gown` 코드 블록을 독립 파일로 실행할 수 있다.
 
 ## 파일과 함수
 
@@ -19,41 +19,54 @@ func product(a, b int) int {
 
 이 프로그램은 `42`와 `14`를 출력한다. 파일은 UTF-8이며 첫 선언은 `package main`이다. `func main()`이 정확히 하나 있어야 한다. 매개변수나 결과를 지정할 수 없고 다른 함수에서 직접 호출할 수도 없다.
 
-함수는 파일 안에서 선언 순서와 무관하게 참조할 수 있다. 결과가 있는 함수는 `int` 한 개를 반환하고 명시적인 `return`으로 끝나야 한다. 결과가 없는 함수는 `return`을 생략할 수 있다. `return` 뒤 문장은 거부한다. 함수 결과를 사용하지 않는 호출문은 허용한다.
+함수는 파일 안에서 선언 순서와 무관하게 참조할 수 있다. 결과가 있는 함수는 선언한 타입의 값 한 개를 모든 경로에서 반환해야 한다. 두 분기가 모두 반환하면 뒤의 `return`은 필요 없다. 결과가 없는 함수는 `return`을 생략할 수 있다. `return` 뒤 문장은 거부한다. 함수 결과를 사용하지 않는 호출문은 허용한다.
 
 ## 어휘와 줄바꿈
 
 - 이름은 `[A-Za-z_][A-Za-z0-9_]*` 형식이며 대소문자를 구분한다. `_` 단독 사용은 지원하지 않는다. 주석은 `//`부터 줄 끝까지다.
-- 공백과 탭을 구분자로 쓰며 LF와 CRLF를 처리한다. 줄의 마지막 토큰이 식별자(키워드 포함), 정수, 문자열, `)`, `}`, `++`, `--` 중 하나면 `;`를 삽입한다. 파일 끝에서 줄바꿈을 생략해도 마지막 줄에 이 규칙을 적용한다.
+- 공백과 탭을 구분자로 쓰며 LF와 CRLF를 처리한다. 줄의 마지막 토큰이 식별자(키워드 포함), 정수, 문자열, `)`, `]`, `}`, `++`, `--` 중 하나면 `;`를 삽입한다. 파일 끝에서 줄바꿈을 생략해도 마지막 줄에 이 규칙을 적용한다.
 - 함수 선언의 여는 중괄호는 `)` 또는 결과 타입과 같은 줄에 둔다. 닫는 중괄호 앞 마지막 문장의 `;`는 생략할 수 있다. 같은 줄에서 여러 문장을 구분하려면 `;`를 쓴다. 빈 문장과 마지막 인자 뒤의 쉼표는 지원하지 않는다.
 - 현재 [파서](../compiler/gownc/src/frontend/mod.rs)가 이름으로 받지 않는 단어는 아래와 같다. 예약된 문법 중 상당수는 구현 예정이다.
 
 ```text
 _ break case chan const continue default defer else fallthrough for func
 go goto if import int interface map mut package range return select struct
-switch type unsafe var
+switch type unsafe var bool true false
 ```
 
-`println`은 내장 함수 이름이다. 함수, 매개변수, 지역 변수 이름으로 등록할 수 없다. 파일 안의 함수 이름은 서로 달라야 한다. 함수 내부는 단일 범위이며 매개변수와 지역 변수는 기존 이름이나 파일의 함수 이름을 가릴 수 없다.
+`println`과 `len`은 내장 함수 이름이다. 함수, 매개변수, 지역 변수 이름으로 등록할 수 없다. 파일 안의 함수 이름은 서로 달라야 한다. 블록과 반복문의 초기 선언은 각각 지역 범위를 만들며 매개변수와 지역 변수는 기존 이름이나 파일의 함수 이름을 가릴 수 없다.
 
 ## 구문 요약
 
 아래 EBNF는 세미콜론 삽입 후의 기본 형태다. 대괄호는 선택, 중괄호는 반복, 따옴표는 토큰을 나타낸다. 괄호로 감싼 식은 안쪽 식의 종류를 유지한다. 타입과 대여 권한은 구문을 읽은 다음 판정한다.
 
 ```ebnf
-file       = "package" "main" ";" { function ";" } .
-function   = "func" name "(" [ params ] ")" [ "int" ] block .
-params     = group { "," group } .
-group      = name { "," name } [ "&" [ "mut" ] ] "int" .
-block      = "{" [ stmt { ";" stmt } [ ";" ] ] "}" .
-stmt       = name ":=" expr | place "=" expr | place ( "++" | "--" )
-           | call | "return" [ expr ] .
-place      = name | "*" name .
-expr       = product { ( "+" | "-" ) product } .
-product    = unary { "*" unary } .
-unary      = "-" unary | "&" [ "mut" ] name | place | call
-           | decimal | string | "(" expr ")" .
-call       = name "(" [ expr { "," expr } ] ")" .
+File       = "package" "main" ";" { ( Record | Function ) ";" } .
+Record     = "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
+Fields     = Names "int" .
+Names      = Name { "," Name } .
+Function   = "func" [ "(" Name Mode Type ")" ] Name
+             "(" [ Group { "," Group } ] ")" [ Type ] Block .
+Group      = Names Mode Type .
+Mode       = [ "&" [ "mut" ] ] .
+Type       = "int" | "bool" | Name | Array .
+Array      = "[" Decimal "]" "int" .
+Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
+Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr ]
+           | If | For | "break" | "continue" .
+If         = "if" Expr Block [ "else" ( If | Block ) ] .
+For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
+Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ] .
+Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
+Sum        = Product { ( "+" | "-" ) Product } .
+Product    = Prefix { "*" Prefix } .
+Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
+           | Decimal | Text | "true" | "false" | "(" Expr ")" | Path
+           | Name [ "." Name ] "(" [ Expr { "," Expr } ] ")"
+           | Name "{" [ Item { "," Item } [ "," ] ] "}"
+           | Array "{" [ Expr { "," Expr } [ "," ] ] "}" .
+Path       = Name [ "." Name | "[" Expr "]" ] .
+Item       = Name ":" Expr .
 ```
 
 ## 값과 연산
@@ -70,7 +83,7 @@ call       = name "(" [ expr { "," expr } ] ")" .
 
 `int`는 현재 부호 있는 64비트다. 숫자 토큰은 십진수 `0`부터 `9223372036854775807`까지다. 음수는 단항 `-`로 계산한다. 따라서 최솟값을 쓰려면 `-9223372036854775807 - 1`로 표현한다. 현재 LLVM 코드는 덧셈·뺄셈·곱셈의 하위 64비트를 보존하며 오버플로를 따로 진단하지 않는다.
 
-단항 `-`, 곱셈, 덧셈과 뺄셈 순으로 결합력이 높다. 같은 우선순위의 이항 연산자는 왼쪽부터 묶는다. `-` 두 개를 연속으로 적으면 `--` 토큰이 된다. 나눗셈, 비교 연산, 논리 연산은 지원하지 않는다. 파서는 식 재귀 깊이가 60을 넘으면 `E002`를 낸다.
+단항 `-`, 곱셈, 덧셈과 뺄셈 순으로 결합력이 높다. 같은 우선순위의 이항 연산자는 왼쪽부터 묶는다. `-` 두 개를 연속으로 적으면 `--` 토큰이 된다. 비교 연산의 우선순위는 산술 연산보다 낮다. `bool`은 `true`, `false`, `!`와 동등성 비교를 지원한다. 나눗셈과 단락 논리 연산은 지원하지 않는다. 파서는 식 재귀 깊이가 60을 넘으면 `E002`를 낸다.
 
 문자열은 한 줄의 큰따옴표 리터럴이다. `\n`, `\t`, `\r`, `\"`, `\\`를 해석한다. NUL은 허용하지 않는다. `%`는 글자 그대로 출력한다. 문자열 변수, 문자열 반환과 일반 형식 지정은 구현 전이다.
 
@@ -111,6 +124,14 @@ func main() {
 
 기존 참조 이름을 넘기면 호출 동안 그 권한 범위 안에서 다시 빌린다. 참조를 결과로 반환하거나 새 지역 변수에 복사하거나 재지정할 수 없다. 여러 대여가 겹치면 [마지막 사용과 충돌 규칙](memory-model.md)을 적용한다.
 
+## 값 타입과 제어 흐름
+
+`var x T`는 0, `false` 또는 모든 원소가 0인 값으로 초기화한다. `var x T = e`에서는 타입이 일치해야 한다. 이름이 다른 구조체와 길이가 다른 배열은 서로 다른 타입이다. 모두 값으로 복사할 수 있다.
+
+- [구조체 예제](../examples/fields.gown)의 필드는 선언 순서대로 배치한 `int`다. 리터럴은 필드 이름을 쓰며 생략한 필드는 0이다. `if`와 `for` 헤더에서는 구조체 리터럴을 쓸 수 없다. 메서드는 수신자 선언에 따라 복사, 공유, 배타 접근을 자동으로 선택한다.
+- [배열 예제](../examples/arrays.gown)는 `[N]int`와 `len(a)`를 사용한다. 길이는 0부터 65536까지다. 범위를 벗어난 숫자 인덱스는 `E104`이며 계산한 인덱스는 주소 계산 전에 검사하고 실패하면 실행을 중단한다.
+- `if`와 `for` 조건은 `bool`이다. `else`는 앞 블록의 닫는 중괄호와 같은 줄에 둔다. `for`에 조건이 없으면 무한 반복이다. `continue`는 갱신문을 거쳐 다음 조건을 검사하며 `break`는 가장 가까운 반복을 끝낸다. 갱신문에서는 변수를 선언할 수 없다.
+
 ## 지원 범위 확인
 
-`var`, `const`, `if`, `for`, `struct`, `import`, 사용자 정의 타입, `defer`, 제네릭, 비복사 값 이동과 자동 해제는 [개발 계획](roadmap.md)에 있다. 미지원 입력에는 전용 오류 대신 일반 어휘·구문 오류가 나올 수 있다. [진단 목록](diagnostics.md)과 [실행 테스트](../tests/smoke.py)를 함께 확인한다.
+`const`, `import`, 복수 대입, `defer`, 제네릭, 비복사 값 이동과 자동 해제는 [개발 계획](roadmap.md)에 있다. 미지원 입력에는 전용 오류 대신 일반 어휘·구문 오류가 나올 수 있다. [진단 목록](diagnostics.md)과 [실행 테스트](../tests/smoke.py)를 함께 확인한다.

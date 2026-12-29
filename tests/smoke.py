@@ -2,11 +2,15 @@
 from pathlib import Path
 import argparse
 import os
+import re
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/fields.gown": "40\n42\n",
+    "examples/arrays.gown": "42\n",
+    "tests/pass/branches.gown": "0\n2\n3\n",
     "examples/hello.gown": "Hello, Gown!\n",
     "examples/counter.gown": "40\n42\n",
     "examples/borrowing.gown": "10\n20\n20\n",
@@ -14,7 +18,8 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"alias": (6,"E201"), "argument":(9,"E201"), "readonly":(6,"E202"), "missing-mut":(9,"E203")}
+FAIL = {"same-field": (7,"E201"), "loop-loan": (7,"E201"), "bounds": (4,"E104"),
+        "alias": (6,"E201"), "argument":(9,"E201"), "readonly":(6,"E202"), "missing-mut":(9,"E203")}
 
 def invoke(*argv, fail=False):
     result = subprocess.run(argv, cwd=ROOT, text=True, capture_output=True, timeout=45)
@@ -29,6 +34,12 @@ def main():
     clang = os.getenv("GOWN_CLANG","clang")
     with tempfile.TemporaryDirectory(prefix="gown tests ") as tmp:
         root=Path(tmp)
+        # Only complete programs have a gown fence. Draft snippets use go.
+        for doc in ["README.md", "docs/gown-one-page.md", "docs/language.md"]:
+            for program in re.findall(r"```gown\n(.*?)```", (ROOT/doc).read_text(), re.S):
+                sample = root / "manual.gown"
+                sample.write_text(program, encoding="utf8")
+                invoke(cli, "emit-llvm", sample)
         for i,(path,stdout) in enumerate(PASS.items()):
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout

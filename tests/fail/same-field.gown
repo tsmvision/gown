@@ -1,0 +1,8 @@
+package main
+
+type Pair struct { X, Y int }
+func touch(x, y &mut int) { *x++; *y++ }
+func main() {
+	var p Pair
+	touch(&mut p.X, &mut p.X)
+}

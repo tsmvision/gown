@@ -44,9 +44,17 @@ type Result<T> = std::result::Result<T, Diagnostic>;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ty {
     Int,
+    Bool,
+    Record(usize, usize), // nominal type ID and integer field count
+    Array(usize),
+    Unit,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Value,
     Shared,
     Unique,
-    Unit,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -54,6 +62,12 @@ pub(crate) enum Op {
     Add,
     Sub,
     Mul,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
 }
 
 fn checked(source: &str) -> Result<Vec<mir::Function>> {

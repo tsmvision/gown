@@ -48,8 +48,8 @@ To check a file or inspect the generated code without running it, use `./target/
 
 | Area | Available in the bootstrap compiler | Planned |
 |---|---|---|
-| Language | Single-file programs, functions, signed 64-bit integers, arithmetic and `println` | Structs, methods, control flow and packages |
-| Memory | Integer copies, shared and exclusive borrows, last-use analysis in straight-line code | Moves of owned resources, borrowed results, automatic cleanup and `defer` |
+| Language | Functions, `int`, `bool`, [structs and methods](examples/fields.gown), [fixed arrays and loops](examples/arrays.gown), `if` and `println` | Packages, multiple results and generics |
+| Memory | Value copies, shared and exclusive borrows, field and element checks, last use across branches and loops | Moves of owned resources, borrowed results, automatic cleanup and `defer` |
 | Native code | LLVM IR, host executables and console output through the C runtime | User-defined C interfaces, heap-free targets and runtime profiles |
 
 Gown follows Go naming and calling conventions. It does not import Go packages or link the Go runtime. The [roadmap](docs/roadmap.md) tracks language features and performance goals.

@@ -1,0 +1,20 @@
+package main
+
+func total(a &[5]int) int {
+	var sum int
+	for i := 0; i < len(a); i++ {
+		if a[i] < 0 {
+			continue
+		}
+		if a[i] == 0 {
+			break
+		}
+		sum = sum + a[i]
+	}
+	return sum
+}
+
+func main() {
+	a := [5]int{40, -3, 2, 0, 5}
+	println(total(a))
+}

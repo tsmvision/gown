@@ -1,0 +1,26 @@
+package main
+
+type Pair struct {
+	X, Y int
+}
+
+func exchange(a, b &mut int) {
+	t := *a
+	*a = *b
+	*b = t
+}
+
+func (p &mut Pair) Swap() {
+	exchange(&mut p.X, &mut p.Y)
+}
+
+func (p &Pair) Sum() int {
+	return p.X + p.Y
+}
+
+func main() {
+	p := Pair{X: 2, Y: 40}
+	p.Swap()
+	println(p.X)
+	println(p.Sum())
+}

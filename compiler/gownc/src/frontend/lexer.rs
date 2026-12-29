@@ -17,7 +17,7 @@ pub(crate) struct Token {
 fn terminates(tokens: &[Token]) -> bool {
     matches!(
         tokens.last().map(|t| &t.kind),
-        Some(Kind::Id(_) | Kind::Int(_) | Kind::Str(_) | Kind::Sym(")" | "}" | "++" | "--"))
+        Some(Kind::Id(_) | Kind::Int(_) | Kind::Str(_) | Kind::Sym(")" | "]" | "}" | "++" | "--"))
     )
 }
 pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
@@ -90,7 +90,8 @@ pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
                 }
                 _ => {
                     let sym = [
-                        ":=", "++", "--", "(", ")", "{", "}", ";", "=", ",", "+", "-", "*", "&",
+                        ":=", "++", "--", "==", "!=", "<=", ">=", "<", ">", "(", ")", "[", "]",
+                        "{", "}", ";", "=", ",", ".", ":", "+", "-", "*", "&", "!",
                     ]
                     .into_iter()
                     .find(|sym| line[i..].starts_with(sym))

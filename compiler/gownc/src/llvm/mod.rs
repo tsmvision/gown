@@ -1,6 +1,6 @@
-//! Host-only LLVM IR using opaque pointers and the C ABI for console output.
+//! LLVM IR using opaque pointers and the C ABI for console output.
 use crate::mir::*;
-use crate::{Op, Ty};
+use crate::{Mode, Op, Ty};
 use std::fmt::Write;
 
 fn value(v: &Operand) -> String {
@@ -9,11 +9,11 @@ fn value(v: &Operand) -> String {
         Operand::Literal(n) => n.to_string(),
     }
 }
-fn ty(t: Ty) -> &'static str {
+fn ty(t: Ty) -> String {
     match t {
-        Ty::Int => "i64",
-        Ty::Unit => "void",
-        Ty::Shared | Ty::Unique => "ptr",
+        Ty::Int | Ty::Bool => "i64".into(),
+        Ty::Unit => "void".into(),
+        Ty::Array(n) | Ty::Record(_, n) => format!("[{n} x i64]"),
     }
 }
 fn signature(f: &Function) -> String {
@@ -23,14 +23,55 @@ fn signature(f: &Function) -> String {
     let params = f.locals[..f.params]
         .iter()
         .enumerate()
-        .map(|(i, s)| format!("{} %a{i}", ty(s.ty)))
+        .map(|(i, s)| {
+            let t = if s.mode == Mode::Value {
+                ty(s.ty)
+            } else {
+                "ptr".into()
+            };
+            format!("{t} %a{i}")
+        })
         .collect::<Vec<_>>()
         .join(", ");
     format!("internal {} @gown.{}({params})", ty(f.ret), f.name)
 }
+
+fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut String) -> String {
+    let root = &addr[p.slot];
+    if let Some(pos) = p.index {
+        let name = format!("%p{seq}");
+        *seq += 1;
+        writeln!(
+            out,
+            "  {name} = getelementptr {}, ptr {root}, i64 0, i64 {}",
+            ty(f.locals[p.slot].ty),
+            value(&pos)
+        )
+        .unwrap();
+        name
+    } else {
+        root.clone()
+    }
+}
+fn compute(t: Temp, op: Op, x: &Operand, y: &Operand) -> String {
+    let args = format!("i64 {}, {}", value(x), value(y));
+    let cmp = match op {
+        Op::Add => return format!("%t{t} = add {args}"),
+        Op::Sub => return format!("%t{t} = sub {args}"),
+        Op::Mul => return format!("%t{t} = mul {args}"),
+        Op::Eq => "eq",
+        Op::Ne => "ne",
+        Op::Lt => "slt",
+        Op::Le => "sle",
+        Op::Gt => "sgt",
+        Op::Ge => "sge",
+    };
+    format!("%cmp{t} = icmp {cmp} {args}\n  %t{t} = zext i1 %cmp{t} to i64")
+}
+
 pub(crate) fn module(fs: &[Function]) -> String {
     let mut header=String::from(
-        "; Gown host module\ndeclare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\n@.decimal = private constant [6 x i8] c\"%lld\\0A\\00\"\n"
+        "; Gown host module\ndeclare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\ndeclare void @llvm.trap()\n@.decimal = private constant [6 x i8] c\"%lld\\0A\\00\"\n"
     );
     let mut out = String::new();
     let mut seq = 0;
@@ -38,43 +79,40 @@ pub(crate) fn module(fs: &[Function]) -> String {
         writeln!(out, "\ndefine {} {{\nentry:", signature(f)).unwrap();
         let mut addr = Vec::new();
         for (i, l) in f.locals.iter().enumerate() {
-            if l.ty == Ty::Int {
-                writeln!(out, "  %s{i} = alloca i64, align 8").unwrap();
+            if l.mode == Mode::Value {
+                let t = ty(l.ty);
+                writeln!(out, "  %s{i} = alloca {t}, align 8").unwrap();
                 if i < f.params {
-                    writeln!(out, "  store i64 %a{i}, ptr %s{i}, align 8").unwrap();
+                    writeln!(out, "  store {t} %a{i}, ptr %s{i}, align 8").unwrap();
                 }
                 addr.push(format!("%s{i}"));
             } else {
                 addr.push(format!("%a{i}"))
             }
         }
-        for inst in &f.code {
+        for (id, inst) in f.code.iter().enumerate() {
+            let mut ptr = |p| address(f, &addr, p, &mut seq, &mut out);
             let line = match &inst.op {
                 Action::Bind(dst, src) => {
-                    addr[*dst] = addr[*src].clone();
+                    addr[*dst] = ptr(*src);
                     continue;
                 }
-                Action::Load(t, s) => format!("%t{t} = load i64, ptr {}, align 8", addr[*s]),
-                Action::Store(s, x) => format!("store i64 {}, ptr {}, align 8", value(x), addr[*s]),
-                Action::Compute(t, op, x, y) => {
-                    let name = match op {
-                        Op::Add => "add",
-                        Op::Sub => "sub",
-                        Op::Mul => "mul",
-                    };
-                    format!("%t{t} = {name} i64 {}, {}", value(x), value(y))
-                }
+                Action::Load(t, s) => format!("%t{t} = load {}, ptr {}, align 8",ty(f.ty(*s)), ptr(*s)),
+                Action::Store(s, x) => format!("store {} {}, ptr {}, align 8", ty(f.ty(*s)),value(x), ptr(*s)),
+                Action::Zero(s)=>format!("store {} zeroinitializer, ptr {}, align 8",ty(f.locals[*s].ty),addr[*s]),
+                Action::Bounds(v,n)=>format!("%ok{id} = icmp ult i64 {}, {n}\n  br i1 %ok{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:",value(v)),
+                Action::Compute(t,op,x,y)=>compute(*t,*op,x,y),
                 Action::Call(dst, name, args) => {
                     let params = args
                         .iter()
                         .map(|a| match a {
-                            Argument::Value(x) => format!("i64 {}", value(x)),
-                            Argument::Borrow(s, _) => format!("ptr {}", addr[*s]),
+                            Argument::Value(x,t) => format!("{} {}",ty(*t), value(x)),
+                            Argument::Borrow(s, _) => format!("ptr {}", ptr(*s)),
                         })
                         .collect::<Vec<_>>()
                         .join(", ");
                     let call = match dst {
-                        Some(t) => format!("%t{t} = call i64"),
+                        Some((t,res)) => format!("%t{t} = call {}",ty(*res)),
                         None => "call void".into(),
                     };
                     format!("{call} @gown.{name}({params})")
@@ -98,7 +136,10 @@ pub(crate) fn module(fs: &[Function]) -> String {
                     seq += 1;
                     instr
                 }
-                Action::Return(Some(x)) => format!("ret i64 {}", value(x)),
+                Action::Label(label)=>format!("bb{label}:"),
+                Action::Jump(label)=> format!("br label %bb{label}"),
+                Action::Branch(v,a,b)=> format!("%cond{id} = icmp ne i64 {}, 0\n  br i1 %cond{id}, label %bb{a}, label %bb{b}",value(v)),
+                Action::Return(Some(x)) => format!("ret {} {}",ty(f.ret), value(x)),
                 Action::Return(None) if f.name == "main" => "ret i32 0".into(),
                 Action::Return(None) => "ret void".into(),
             };

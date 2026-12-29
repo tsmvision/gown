@@ -24,7 +24,7 @@ flowchart TD
 | 단계 | 입력에서 출력까지 | 반드시 보존할 사실 |
 |---|---|---|
 | [lexer](../compiler/gownc/src/frontend/lexer.rs) | `&str` → `Vec<Token>` | UTF-8 바이트 위치, 세미콜론 삽입, 정수 범위와 문자열 내용 |
-| [parser](../compiler/gownc/src/frontend/mod.rs) | 토큰 → `Vec<frontend::Function>` | 인자 순서, 직접 접근과 역참조, 명시적 `&mut`, 연산 결합 순서 |
+| [parser](../compiler/gownc/src/frontend/mod.rs) | 토큰 → `frontend::Module` | 인자 순서, 직접 접근과 역참조, 명시적 `&mut`, 연산 결합 순서 |
 | [sema](../compiler/gownc/src/sema/mod.rs) | AST → `Vec<mir::Function>` | 전체 서명을 먼저 수집하고 함수별 지역 이름, 결과 타입, 읽기·쓰기 권한과 반환 경로 확인 |
 | [borrowck](../compiler/gownc/src/borrowck/mod.rs) | `&mir::Function` → 성공 또는 오류 | 모든 명령의 접근 순서와 마지막 사용, 한 호출의 인자 간 충돌 |
 | [llvm](../compiler/gownc/src/llvm/mod.rs) | 검사된 함수 목록 → `String` | 주소, 정수 폭, 호출 대상, 반환, 문자열 바이트 |
@@ -34,19 +34,21 @@ flowchart TD
 
 ## MIR 자료구조
 
-[mir/mod.rs](../compiler/gownc/src/mir/mod.rs)의 MIR은 함수당 직선 명령열 하나다. 각 `Function`에 이름, 반환 타입, 매개변수 수, `locals`와 `code`가 있다. `locals`의 앞 `params`개가 매개변수다. 각 명령은 원문 위치 `at`와 동작 `op`를 갖는다.
+[mir/mod.rs](../compiler/gownc/src/mir/mod.rs)의 MIR은 레이블이 있는 함수별 명령열이다. `Function::successors`가 분기, 반복, 반환 경로를 계산한다. 각 `Function`에 이름, 반환 타입, 매개변수 수, `locals`와 `code`가 있다. `locals`의 앞 `params`개가 매개변수다. 각 명령은 원문 위치 `at`와 동작 `op`를 갖는다.
 
-- `Slot`은 지역 변수 테이블의 인덱스다. `Ty::Int`는 정수 저장 위치, `Shared`와 `Unique`는 그 위치에 대한 서로 다른 권한이다. `Unit`은 결과가 없는 함수를 나타낸다.
-- `Temp`는 계산 결과의 번호다. 현재 임시 값은 모두 `i64`이며 한 번 정의한 결과만 참조한다. `Operand`는 정수 리터럴 또는 이미 계산한 `Temp`다.
+- `Slot`은 지역 변수 테이블의 인덱스다. `Ty`가 값 타입과 구조체 번호 또는 배열 길이를 기록한다. `Mode`는 값, 공유, 배타 권한을 구분한다. `Place`는 슬롯에 선택적인 필드 번호나 인덱스를 더한다. `Unit`은 결과가 없는 함수를 나타낸다.
+- `Temp`는 계산 결과의 번호다. 정수와 논리값은 `i64`, 구조체와 고정 배열은 `[N x i64]`이며 한 번 정의한 결과만 참조한다. `Operand`는 정수 리터럴 또는 이미 계산한 `Temp`다.
 - `Slot`과 `Temp`는 둘 다 Rust의 `usize` 별칭이다. 이름만으로는 두 번호 공간을 혼동한 오류를 타입 검사에서 걸러낼 수 없으므로 생성과 사용 순서를 함께 검토한다.
 
 | 명령 | 의미 | 소비 시 주의점 |
 |---|---|---|
-| `Load(t, s)` | `s`를 통해 정수를 읽어 `t`에 둔다. | 참조 슬롯은 원본을 읽는다. |
+| `Load(t, s)` | `s`를 통해 값을 읽어 `t`에 둔다. | 참조 슬롯은 원본을 읽는다. |
 | `Store(s, x)` | `s`를 통해 `x`를 쓴다. | 공유 참조를 통한 쓰기는 의미 분석에서 이미 거부해야 한다. |
-| `Bind(dst, src)` | 새 지역 참조를 정수 슬롯에 연결한다. | 권한은 `dst` 타입에서 얻는다. 원본 정수를 복사하지 않는다. |
-| `Compute(t, op, a, b)` | 두 피연산자를 계산한다. | `Add`, `Sub`, `Mul`만 있다. |
-| `Call(dst, name, args)` | 함수 이름과 인자 목록으로 호출한다. | `Value`는 계산된 값, `Borrow(slot, write)`는 호출 기간 접근이다. 정수 결과가 있으면 `dst`가 있다. |
+| `Bind(dst, src)` | 새 지역 참조를 저장 위치에 연결한다. | 권한은 `dst`의 `Mode`에서 얻는다. |
+| `Compute(t, op, a, b)` | 두 피연산자를 계산한다. | 산술 또는 비교 연산을 수행한다. |
+| `Call(dst, name, args)` | 함수 이름과 인자 목록으로 호출한다. | `Value`는 계산된 값, `Borrow(place, write)`는 호출 기간 접근이다. 결과가 있으면 `dst`가 있다. |
+| `Zero(slot)`, `Bounds(index, n)` | 초기화하거나 동적 인덱스를 검사한다. | 부호 없는 비교로 음수도 거부한다. |
+| `Label`, `Jump`, `Branch` | 기본 블록을 구분하고 분기한다. | `continue`는 갱신, `break`는 반복 종료를 향한다. |
 | `Print(x)`, `Text(s)` | 정수 또는 문자열을 한 줄 출력한다. | 형식 문자열과 사용자 문자열을 분리한다. |
 | `Return(x)` | 결과 유무에 맞게 함수를 끝낸다. | 결과가 없는 함수는 필요할 때 마지막 명령을 합성한다. |
 
@@ -80,8 +82,8 @@ make build
 
 | 바뀌는 동작 | 먼저 합의할 표현 | 후속 검증 |
 |---|---|---|
-| 구조체 필드 | 슬롯과 필드 경로를 함께 갖는 위치, 루트가 같은 필드의 겹침 판정 | `TwoFields` 허용과 `TwoMutable` 거부 |
-| `if`와 반복 | 기본 블록, 분기·반환 종결자, 합류점의 초기화·대여 상태 | 분기 한쪽의 이동과 반복을 넘는 대여 |
+| 다단계 필드 | 중첩 구조체와 부분 이동 경로 | `TwoFields` 허용과 `TwoMutable` 거부 |
+| 소유권 합류 | 분기와 반복에서 초기화 상태의 교집합 | 분기 한쪽의 이동과 반복을 넘는 대여 |
 | 소유 자원 | 이동·정리 명령, 초기화 상태, 정상·오류 종료 경로별 정리 순서 | 이동한 값 사용 거부, 경로마다 정확한 해제 횟수 |
 | 제네릭 | 타입 매개변수와 제약, 구체화할 서명, 인스턴스 식별자 | 같은 인스턴스의 중복 생성 방지와 권한 일치 |
 | 외부 ABI | 타깃별 레이아웃, 공개 심벌, 호출 규약 | 양방향 C 호출과 정렬 검증 |

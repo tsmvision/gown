@@ -16,6 +16,7 @@ demo: build
 	"$(GOWN)" run examples/counter.gown
 contracts:
 	$(PYTHON) scripts/check-project.py
+	$(PYTHON) scripts/render-manual.py --check
 lint:
 	$(CARGO) fmt --all -- --check
 	$(CARGO) clippy --workspace --all-targets --offline --locked -- -D warnings
