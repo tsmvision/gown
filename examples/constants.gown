@@ -1,0 +1,22 @@
+package main
+
+const Size = Last + 1
+const Enabled = !(Size < 3)
+const Last = 2
+const MaxWord = 4294967295
+
+func total(a &[Size]int) int {
+	var sum int
+	for i := 0; i < Size; i++ {
+		sum = sum + a[i]
+	}
+	return sum
+}
+
+func main() {
+	a := [Last + 1]int{10, 20, 12}
+	if Enabled { println(total(a)) }
+	println(a[Last])
+	var word uint32 = MaxWord
+	println(word)
+}

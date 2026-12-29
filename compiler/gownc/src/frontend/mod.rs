@@ -6,6 +6,7 @@ pub(crate) struct Module {
     pub(crate) package: String,
     pub(crate) package_at: Span,
     pub(crate) imports: Vec<Import>,
+    pub(crate) constants: Vec<Const>,
     pub(crate) records: Vec<Record>,
     pub(crate) functions: Vec<Function>,
 }
@@ -13,6 +14,11 @@ pub(crate) struct Import {
     pub(crate) path: String,
     pub(crate) alias: Option<String>,
     pub(crate) at: Span,
+}
+pub(crate) struct Const {
+    pub(crate) at: Span,
+    pub(crate) name: String,
+    pub(crate) init: Expr,
 }
 pub(crate) struct Record {
     pub(crate) repr_c: bool,
@@ -38,7 +44,7 @@ pub(crate) enum Type {
     Callback(Callback),
     Named(String),
     StringIntMap,
-    Array(usize, Integer),
+    Array(Box<Expr>, Integer),
     Buffer(Element),
 }
 #[derive(Clone)]
@@ -129,7 +135,7 @@ pub(crate) enum Value {
     Call(Option<Receiver>, String, Vec<Expr>),
     Function(String),
     Record(String, Vec<(String, Span, Expr)>),
-    Array(usize, Integer, Vec<Expr>),
+    Array(Box<Expr>, Integer, Vec<Expr>),
     Buffer(Element, Vec<Expr>),
     Make(Element, Vec<Expr>),
     MakeMap,
@@ -138,6 +144,7 @@ struct Parser {
     tokens: Vec<Token>,
     idx: usize,
     in_header: bool,
+    in_dimension: bool,
     literals: Vec<Function>,
     in_literal: bool,
 }
@@ -147,6 +154,7 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
         tokens: lexer::lex(s)?,
         idx: 0,
         in_header: false,
+        in_dimension: false,
         literals: Vec::new(),
         in_literal: false,
     };
@@ -177,11 +185,18 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
         package,
         package_at,
         imports,
+        constants: vec![],
         records: vec![],
         functions: vec![],
     };
     while p.peek().kind != Kind::End {
-        if p.is("type") || p.is("@") {
+        if p.eat("const") {
+            let at = p.peek().at;
+            let name = p.name()?;
+            p.expect("=")?;
+            let init = p.expr(0, 0)?;
+            module.constants.push(Const { at, name, init });
+        } else if p.is("type") || p.is("@") {
             module.records.push(p.record()?);
         } else if p.eat("extern") {
             p.abi()?;
@@ -405,7 +420,7 @@ impl Parser {
         }
         Ok(())
     }
-    fn array_type(&mut self) -> Result<Type> {
+    fn array_type(&mut self, depth: usize) -> Result<Type> {
         self.expect("[")?;
         if self.eat("]") {
             if self.eat("byte") {
@@ -414,13 +429,20 @@ impl Parser {
             self.signed_type()?;
             return Ok(Type::Buffer(Element::Int));
         }
-        let tok = self.take();
-        let Kind::Int(len)=tok.kind else{return Err(tok.at.error("E002","expected a fixed array length"))};
-        if len > 65536 {
-            return Err(tok.at.error("E102", "array length exceeds 65536 elements"));
+        // An array length cannot itself contain another array type. Keep
+        // type parsing through make and function literals from restarting
+        // the expression depth counter on a malformed nested length.
+        if self.in_dimension {
+            return Err(self
+                .peek()
+                .at
+                .error("E102", "expected a scalar array length"));
         }
+        self.in_dimension = true;
+        let len = self.expr(0, depth + 1)?;
+        self.in_dimension = false;
         self.expect("]")?;
-        Ok(Type::Array(len as usize, self.integer_type()?))
+        Ok(Type::Array(Box::new(len), self.integer_type()?))
     }
     fn integer_type(&mut self) -> Result<Integer> {
         if self.eat("uint32") {
@@ -439,7 +461,7 @@ impl Parser {
             return Ok(Type::StringIntMap);
         }
         if self.is("[") {
-            return self.array_type();
+            return self.array_type(0);
         }
         if self.eat("int") || self.eat("int64") {
             return Ok(Type::Named("int".into()));
@@ -901,7 +923,7 @@ impl Parser {
         } else if self.eat("false") {
             Value::Bool(false)
         } else if self.is("[") {
-            let t = self.array_type()?;
+            let t = self.array_type(depth)?;
             self.expect("{")?;
             let values = self.list("}", depth)?;
             match t {

@@ -1,0 +1,6 @@
+package main
+
+const First = Second + 1
+const Second = First - 1
+
+func main() {}

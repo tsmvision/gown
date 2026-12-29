@@ -1,0 +1,8 @@
+package main
+
+const Size = 2 * 2
+
+func main() {
+	var data [Size]int
+	println(data[Size])
+}

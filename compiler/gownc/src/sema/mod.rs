@@ -1,4 +1,5 @@
 mod abi;
+mod constants;
 mod json;
 mod maps;
 mod packages;
@@ -32,6 +33,7 @@ struct Table {
     packages: HashMap<String, String>, // qualifier to canonical package symbol
     local_imports: HashMap<String, String>,
     types: HashMap<String, Ty>,
+    constants: HashMap<String, constants::Constant>,
     record_base: usize,
     fields: std::rc::Rc<Vec<HashMap<String, usize>>>,
     c_records: HashSet<usize>,
@@ -65,7 +67,7 @@ impl Table {
                 .get(self.qualified(n, at)?.as_ref())
                 .copied()
                 .ok_or_else(|| at.error("E101", format!("unknown type '{n}'"))),
-            Type::Array(len, kind) => Ok(Ty::Array(*len, *kind)),
+            Type::Array(len, kind) => Ok(Ty::Array(self.dimension(len)?, *kind)),
             Type::StringIntMap => {
                 self.require_alloc(at)?;
                 Ok(Ty::StringIntMap)
@@ -241,6 +243,7 @@ fn lower_declarations(
             table.functions.insert(json::name(id), json::signature(ty));
         }
     }
+    table.register_constants(&module.constants)?;
     let mut functions = table.specialize(module.functions)?;
     for f in &mut functions {
         if f.linkage != Linkage::Internal {
@@ -295,6 +298,7 @@ fn lower_declarations(
             f.args.insert(0, recv);
         }
         if table.generics.contains_key(&f.name)
+            || table.constants.contains_key(&f.name)
             || table.packages.contains_key(&f.name)
             || builtin(&f.name)
             || table.functions.contains_key(&f.name)
@@ -441,6 +445,7 @@ impl Builder<'_> {
     fn declare(&mut self, name: String, ty: Ty, mode: Mode, at: Span) -> Result<Slot> {
         if self.table.packages.contains_key(&name)
             || self.table.generics.contains_key(&name)
+            || self.table.constants.contains_key(&name)
             || self.vars.contains_key(&name)
             || self.table.functions.contains_key(&name)
             || self.table.types.contains_key(&name)
@@ -987,6 +992,16 @@ impl Builder<'_> {
         Ok(dest)
     }
     fn place(&mut self, path: Path, at: Span, borrow: bool) -> Result<Place> {
+        if let Some(value) = self.table.constant(&path) {
+            let error = if borrow {
+                at.error("E102", "a constant has no storage to borrow")
+            } else {
+                at.error("E202", "cannot assign to a constant")
+            };
+            return Err(error
+                .note(value.at, "constant introduced here")
+                .help("initialize a local variable from the constant first"));
+        }
         let slot = self.slot(&path.name, at)?;
         let local = &self.out.locals[slot];
         if matches!(local.ty, Ty::Callback(..)) {
@@ -1129,6 +1144,9 @@ impl Builder<'_> {
                 )
             }
             Value::Read(path) => {
+                if let Some(value) = self.table.constant(&path) {
+                    return Ok((Operand::Literal(value.value), value.ty));
+                }
                 if let Some((s, key)) = self.map_entry(&path, at, false)? {
                     return Ok((self.map_lookup(s, key, None, at), Ty::Int));
                 }
@@ -1196,7 +1214,9 @@ impl Builder<'_> {
                     }
                 }
                 // A literal has no side effects, so either side can supply its type.
-                let (x, y, ty) = if matches!(a.kind, Value::Int(_)) {
+                let (x, y, ty) = if matches!(a.kind, Value::Int(_))
+                    || matches!(&a.kind, Value::Read(path) if self.table.constant(path).is_some())
+                {
                     let (y, ty) = self.value(*b)?;
                     (self.expected(*a, ty)?, y, ty)
                 } else {
@@ -1214,14 +1234,8 @@ impl Builder<'_> {
                     Ty::Bool
                 };
                 if let (Ty::Int, Operand::Literal(l), Operand::Literal(r)) = (result, x, y) {
-                    let (value, symbol) = match op {
-                        Op::Add => (l.checked_add(r), "+"),
-                        Op::Sub => (l.checked_sub(r), "-"),
-                        Op::Mul => (l.checked_mul(r), "*"),
-                        _ => unreachable!(),
-                    };
-                    let n = value.ok_or_else(|| at.error("E106",
-                        format!("constant expression {l} {symbol} {r} overflows a signed 64-bit int")))?;
+                    let n = constants::arithmetic(op, l, r, at)?;
+
                     return Ok((Operand::Literal(n), Ty::Int));
                 }
                 (self.compute(at, op, x, y, ty), result)
@@ -1244,7 +1258,8 @@ impl Builder<'_> {
                 }
                 self.literal(ty, fields, at)?
             }
-            Value::Array(n, kind, items) => {
+            Value::Array(size, kind, items) => {
+                let n = self.table.dimension(&size)?;
                 if items.len() > n {
                     return Err(items[n].at.error(
                         "E104",

@@ -68,9 +68,11 @@ The phase 6 [matrix benchmark](../tests/bench/matrix.gown) checks 5,000 products
 
 Phase 7 [synthetic interrupt delivery](platform-abi.md#synthetic-interrupt-delivery) executes the linked Gown handler after 23 peripheral transactions per optimization level. The harness checks the interrupted transfer against its baseline and validates the suspended state. No physical board or vendor adapter is configured in this project. Board execution and timing remain open.
 
+The compiler accepts [file constants](../examples/constants.gown) in functions, array lengths and indices. The [constant tests](../compiler/gownc/tests/constants.rs) cover local imports, long dependency chains, invalid addresses, cycles, overflow and bounds errors.
+
 ## Next implementation unit
 
-Return to the compiler features listed in the [language specification](language.md). Implement file-scope scalar `const` declarations with checked constant expressions, forward references, cycle diagnostics and compile-time bounds checks. Cover valid and invalid uses through the compiler library and CLI.
+Complete the [constant group syntax](gown-one-page.md) with parenthesized declarations, `iota` and repeated initializers. Check counter resets, explicit and implicit initializers, overflow, forward references and spans in failing declarations.
 
 ## API case priorities
 

@@ -46,7 +46,8 @@ After semicolon insertion, quoted strings denote tokens, brackets mark optional 
 
 ```ebnf
 File       = "package" Name ";" { Import ";" }
-             { ( Record | Function | External ) ";" } .
+             { ( Constant | Record | Function | External ) ";" } .
+Constant   = "const" Name "=" Expr .
 Import     = "import" ( Package | "(" [ Package { ";" Package } [ ";" ] ] ")" ) .
 Package    = [ Name ] Text .
 External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
@@ -70,7 +71,7 @@ Map        = "map" "[" "string" "]" Signed .
 Signed     = "int" | "int64" .
 Integer    = Signed | "uint32" .
 Buffer     = "[" "]" ( Signed | "byte" ) .
-Array      = "[" Decimal "]" Integer .
+Array      = "[" Expr "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
            | If | For | "break" | "continue" | "defer" Name "." "Close" "(" ")"
@@ -97,6 +98,39 @@ Arguments  = "(" [ Expr { "," Expr } ] ")" .
 Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
 ```
+
+## File constants
+
+Declare a file constant with `const Name = expression`. Its initializer may refer to a later constant. Uppercase constants are visible through local imports, as in `config.Size`. The compiler evaluates all declarations, including unused ones. Each name has one value and no address. Initialize a variable with `n := Size` before taking a borrow or changing it.
+
+Use decimal integers, Booleans, constant names, parentheses, arithmetic, comparisons and Boolean negation. Integers use checked signed 64-bit arithmetic. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, grouped declarations, `iota` and local constants are outside this subset.
+
+```gown
+package main
+
+const Size = Last + 1
+const Enabled = !(Size < 3)
+const Last = 2
+const MaxWord = 4294967295
+
+func total(a &[Size]int) int {
+	var sum int
+	for i := 0; i < Size; i++ {
+		sum = sum + a[i]
+	}
+	return sum
+}
+
+func main() {
+	a := [Last + 1]int{10, 20, 12}
+	if Enabled { println(total(a)) }
+	println(a[Last])
+	var word uint32 = MaxWord
+	println(word)
+}
+```
+
+This [example](../examples/constants.gown) prints `42`, `12` and `4294967295`. A fixed array length may be an integer constant expression from 0 through 65536. The compiler checks the length in signatures, declarations and literals. With `Size = 3`, the index `a[Size]` fails with `E104`. A cycle gives `E101` with a related declaration and overflow gives `E106`.
 
 ## Values and operators
 
@@ -555,4 +589,4 @@ export "C" func twice(n int) int {
 
 ## Further work
 
-The [roadmap](roadmap.md) tracks `const`, versioned modules, named results, general `defer`, generic methods and fallible cleanup protocols. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).
+The [roadmap](roadmap.md) tracks constant groups, versioned modules, named results, general `defer`, generic methods and fallible cleanup protocols. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).

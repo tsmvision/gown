@@ -284,6 +284,7 @@ impl Table {
             if f.name == "main"
                 || builtin(&f.name)
                 || self.types.contains_key(&f.name)
+                || self.constants.contains_key(&f.name)
                 || self.packages.contains_key(&f.name)
                 || self.generics.contains_key(&f.name)
             {

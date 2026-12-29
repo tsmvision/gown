@@ -43,7 +43,7 @@ This section covers the complete language accepted by Gown 0.1.0. Each full prog
 
 ### Source files and names
 
-An executable has one UTF-8 entry file and may import local source packages. Start with `package main`. Declare exactly one `func main()` with no parameters or result. Other functions can appear before or after it. File scope accepts functions, struct declarations and methods. Imports precede these declarations. Library mode accepts a package name without an entry point.
+An executable has one UTF-8 entry file and may import local source packages. Start with `package main`. Declare exactly one `func main()` with no parameters or result. Other functions can appear before or after it. File scope accepts constants, functions, struct declarations and methods. Imports precede these declarations. Library mode accepts a package name without an entry point.
 
 Identifiers match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. Names such as `size2` and `_count` work. A lone underscore is reserved. Each block has a local scope. Only an `if` initializer may shadow a local or parameter. Types, functions and built-ins cannot be shadowed. Declare a local before reading it. The initializer is evaluated before its new name becomes available.
 
@@ -92,6 +92,39 @@ func main() {
 ```
 
 Each `println` call prints one integer, text literal or named string followed by a newline. Format strings with substitutions, runes, floats, numeric separators and hexadecimal literals are outside this version.
+
+### File constants
+
+Declare a file constant with `const Name = expression`. Its initializer may refer to a later constant. Uppercase constants are visible through local imports, as in `config.Size`. The compiler evaluates all declarations, including unused ones. Each name has one value and no address. Initialize a variable with `n := Size` before taking a borrow or changing it.
+
+Use decimal integers, Booleans, constant names, parentheses, arithmetic, comparisons and Boolean negation. Integers use checked signed 64-bit arithmetic. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, grouped declarations, `iota` and local constants are outside this subset.
+
+```gown
+package main
+
+const Size = Last + 1
+const Enabled = !(Size < 3)
+const Last = 2
+const MaxWord = 4294967295
+
+func total(a &[Size]int) int {
+	var sum int
+	for i := 0; i < Size; i++ {
+		sum = sum + a[i]
+	}
+	return sum
+}
+
+func main() {
+	a := [Last + 1]int{10, 20, 12}
+	if Enabled { println(total(a)) }
+	println(a[Last])
+	var word uint32 = MaxWord
+	println(word)
+}
+```
+
+This [example](../examples/constants.gown) prints `42`, `12` and `4294967295`. A fixed array length may be an integer constant expression from 0 through 65536. The compiler checks the length in signatures, declarations and literals. With `Size = 3`, the index `a[Size]` fails with `E104`. A cycle gives `E101` with a related declaration and overflow gives `E106`.
 
 ### Functions and returns
 
@@ -973,7 +1006,8 @@ This EBNF describes the token stream after semicolon insertion. Quotation marks 
 
 ```ebnf
 File       = "package" Name ";" { Import ";" }
-             { ( Record | Function | External ) ";" } .
+             { ( Constant | Record | Function | External ) ";" } .
+Constant   = "const" Name "=" Expr .
 Import     = "import" ( Package | "(" [ Package { ";" Package } [ ";" ] ] ")" ) .
 Package    = [ Name ] Text .
 External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
@@ -997,7 +1031,7 @@ Map        = "map" "[" "string" "]" Signed .
 Signed     = "int" | "int64" .
 Integer    = Signed | "uint32" .
 Buffer     = "[" "]" ( Signed | "byte" ) .
-Array      = "[" Decimal "]" Integer .
+Array      = "[" Expr "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
            | If | For | "break" | "continue" | "defer" Name "." "Close" "(" ")"

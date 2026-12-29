@@ -40,6 +40,7 @@ fn valid_path(path: &str) -> bool {
 }
 
 struct Exports {
+    constants: Vec<(String, constants::Constant)>,
     types: Vec<(String, Ty)>,
     functions: Vec<(String, Signature)>,
     generics: Vec<(String, Generic)>,
@@ -64,6 +65,12 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
         }
     };
     let mut exports = Exports {
+        constants: table
+            .constants
+            .drain()
+            .filter(|(name, _)| public(name))
+            .map(|(name, value)| (format!("{prefix}.{name}"), value))
+            .collect(),
         types: table
             .types
             .drain()
@@ -228,6 +235,15 @@ pub(crate) fn lower(
                     .insert(import.path.clone(), format!("local.{child}"));
                 let exported = &exports[&child];
                 table.types.extend(exported.types.iter().cloned());
+                for (name, value) in &exported.constants {
+                    table.constants.insert(
+                        name.clone(),
+                        constants::Constant {
+                            at: import.at,
+                            ..*value
+                        },
+                    );
+                }
                 table.functions.extend(exported.functions.iter().cloned());
                 for (name, generic) in &exported.generics {
                     // Related locations must belong to the caller's source.
