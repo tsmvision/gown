@@ -11,6 +11,24 @@ impl Table {
             }
             let source = match path.as_str() {
                 "cmp" => continue,
+                "bytes" => {
+                    self.types.insert("bytes.Buffer".into(), Ty::ByteBuffer);
+                    // Package metadata, including the receiver permissions,
+                    // goes through the ordinary argument and result checker.
+                    for (name, mode, ret) in [
+                        ("Bytes", Mode::Shared, Ty::View(Element::Byte)),
+                        ("Reset", Mode::Unique, Ty::Unit),
+                        ("WriteString", Mode::Unique, Ty::Unit),
+                    ] {
+                        let mut args = vec![(mode, Ty::ByteBuffer)];
+                        if name == "WriteString" {
+                            args.push((Mode::Value, Ty::TextLiteral))
+                        }
+                        self.functions
+                            .insert(format!("bytes.Buffer.{name}"), Signature { args, ret });
+                    }
+                    include_str!("../../../../library/bytes/bytes.gown")
+                }
                 "slices" => include_str!("../../../../library/slices/slices.gown"),
                 _ => return Err(at.error("E101", format!("unknown package '{path}'"))),
             };
@@ -56,7 +74,8 @@ impl Table {
                 expanded.push(f);
                 continue;
             };
-            if f.linkage != Linkage::Internal
+            if f.borrowed
+                || f.linkage != Linkage::Internal
                 || f.receiver.is_some()
                 || f.args.is_empty()
                 || !matches!(&f.ret,Some(Type::Named(name)) if name==&param)
@@ -80,8 +99,8 @@ impl Table {
                     .error("E101", "duplicate or reserved generic function name"));
             }
             let types: &[&str] = match constraint.as_str() {
-                "any" => &["int", "bool"],
-                "cmp.Ordered" if self.packages.contains("cmp") => &["int"],
+                "any" => &["int", "uint32", "bool"],
+                "cmp.Ordered" if self.packages.contains("cmp") => &["int", "uint32"],
                 "cmp.Ordered" => {
                     return Err(f.at.error("E101", "import cmp before using cmp.Ordered"))
                 }

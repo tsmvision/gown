@@ -48,9 +48,11 @@ To check a file or inspect the generated code without running it, use `./target/
 
 | Area | Available in the bootstrap compiler | Planned |
 |---|---|---|
-| Language | Functions, `int`, `bool`, [structs and methods](examples/fields.gown), [fixed arrays and loops](examples/arrays.gown), `if`, `println`, [bundled packages and scalar generics](examples/packages.gown) | External modules, multiple results and generic methods |
-| Memory | Shared and exclusive borrows, last uses across branches and loops, [owned buffers and views](examples/buffers.gown), moves and automatic buffer cleanup | Borrowed results, general resource cleanup and `defer` |
+| Language | Functions, `int`, [`uint32`](tests/pass/uint32.gown), `bool`, [structs and methods](examples/fields.gown), [fixed arrays and loops](examples/arrays.gown), `if`, `println`, [bundled packages and scalar generics](examples/packages.gown) | External modules, multiple results and generic methods |
+| Memory | Shared and exclusive borrows, last uses across branches and loops, [owned buffers and views](examples/buffers.gown), [returned views and copies](examples/views.gown), moves and automatic buffer cleanup | General resource cleanup and `defer` |
 | Native code | LLVM IR, host executables, [scalar C interfaces](tests/platform/bridge.gown), allocator selection and [Cortex-M4 core IR](tests/platform/core.gown) | Aggregate C interfaces and physical board validation |
+
+A source error stops `check`, `emit-llvm`, `build` and `run` before code generation. [Diagnostics](docs/diagnostics.md) show the offending expression and related ownership locations. Runtime guards handle bounds and allocation failures that depend on execution.
 
 Gown follows Go naming and calling conventions. It does not import Go packages or link the Go runtime. The [roadmap](docs/roadmap.md) tracks language features and performance goals.
 

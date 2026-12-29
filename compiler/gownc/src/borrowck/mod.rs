@@ -1,19 +1,21 @@
 //! Loans of owned storage are live on paths to a use, up to their definition.
+mod limits;
 mod moves;
 use crate::mir::*;
-use crate::{Mode, Result};
+use crate::{Mode, Result, Span};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy)]
 struct Loan {
     owner: Place,
     unique: bool,
-    start: usize,
+    start: Span,
 }
 
 fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
     match op {
-        Action::Bind(dst, src) => vec![(*src, f.locals[*dst].mode == Mode::Unique)],
+        Action::ReturnView(s) => vec![(Place::local(*s), false)],
+        Action::Bind(dst, src, _) => vec![(*src, f.locals[*dst].mode == Mode::Unique)],
         Action::Move(_, s) => vec![(Place::local(*s), true)],
         Action::Length(_, s, _) => vec![(Place::local(*s), false)],
         Action::Load(_, s) => vec![(*s, false)],
@@ -21,7 +23,7 @@ fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
         Action::Call(_, _, args) => args
             .iter()
             .filter_map(|a| match a {
-                Argument::Borrow(place, write) => Some((*place, *write)),
+                Argument::Borrow(place, write, _) => Some((*place, *write)),
                 _ => None,
             })
             .collect(),
@@ -54,7 +56,7 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
                     *last = (*last).max(u);
                 }
             }
-            if let Action::Bind(r, _) = inst.op {
+            if let Action::Bind(r, _, _) = inst.op {
                 uses.remove(&r);
             }
             for (p, _) in &access[i] {
@@ -74,16 +76,34 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
     }
 }
 
+// Each shared result can reborrow another reference. Resolve every step
+// back to owned storage while preserving the element of a projected access.
+fn root(mut p: Place, loans: &[Option<Loan>]) -> Place {
+    while let Some(loan) = loans[p.slot] {
+        p = Place {
+            slot: loan.owner.slot,
+            index: p.index.or(loan.owner.index),
+        };
+    }
+    p
+}
+fn through(mut s: Slot, ancestor: Slot, loans: &[Option<Loan>]) -> bool {
+    while s != ancestor {
+        let Some(l) = loans[s] else { return false };
+        s = l.owner.slot;
+    }
+    true
+}
 pub(crate) fn check(f: &Function) -> Result<()> {
     let mut loans = vec![None; f.locals.len()];
     let mut access = Vec::new();
     for inst in &f.code {
         access.push(accesses(f, &inst.op));
-        if let Action::Bind(dst, owner) = inst.op {
+        if let Action::Bind(dst, owner, _) = inst.op {
             loans[dst] = Some(Loan {
                 owner,
                 unique: f.locals[dst].mode == Mode::Unique,
-                start: inst.at.line,
+                start: inst.at,
             });
         }
     }
@@ -91,37 +111,61 @@ pub(crate) fn check(f: &Function) -> Result<()> {
     let live = liveness(f, &access, &loans);
     for (i, inst) in f.code.iter().enumerate() {
         let mut pending = Vec::new();
+        let mut arguments = match &inst.op {
+            Action::Call(_, _, args) => args.as_slice(),
+            _ => &[],
+        }
+        .iter()
+        .filter_map(|a| match a {
+            Argument::Borrow(_, _, at) => Some(*at),
+            _ => None,
+        });
         for &(p, write) in &access[i] {
-            let owner = if let Some(l) = loans[p.slot] {
-                Place {
-                    slot: l.owner.slot,
-                    index: p.index.or(l.owner.index),
-                }
-            } else {
-                p
-            };
+            let owner = root(p, &loans);
+            let at = arguments.next().unwrap_or(inst.at);
+
             let name = &f.locals[owner.slot].name;
             for (&r, &last) in &live[i] {
                 let loan = loans[r].unwrap();
-                if r != p.slot && (write || loan.unique) && overlaps(loan.owner, owner) {
-                    let last_line = f.code[last].at.line;
+                if (write || loan.unique)
+                    && !through(p.slot, r, &loans)
+                    && overlaps(root(loan.owner, &loans), owner)
+                {
+                    let end = f.code[last].at;
+                    let kind = if loan.unique { "exclusive" } else { "shared" };
+                    let binding = &f.locals[r].name;
+                    let by = if binding.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" by '{binding}'")
+                    };
+                    let action = match inst.op {
+                        Action::Move(..) => "move",
+                        Action::Store(..) => "write to",
+                        _ if write => "exclusively borrow",
+                        _ => "read",
+                    };
+                    let article = if loan.unique { "an" } else { "a" };
                     return Err(inst.at.error("E201",format!(
-                        "conflicting access to '{name}': '{}' borrowed it at line {}, last used at line {last_line}",
-                        f.locals[r].name,loan.start
-                    )));
+                        "cannot {action} '{name}' during {article} {kind} borrow{by}, last used at line {}", end.line
+                    )).note(loan.start, format!("{kind} borrow starts here"))
+                      .note(end, if last < i { "borrow is used again on a loop iteration" } else { "borrow is still needed here" })
+                      .help("finish using the borrow before accessing the owner, or use disjoint storage"));
                 }
             }
-            if pending
+            if let Some(&(_, _, first)) = pending
                 .iter()
-                .any(|&(root, unique)| overlaps(root, owner) && (unique || write))
+                .find(|&&(root, unique, _)| overlaps(root, owner) && (unique || write))
             {
                 return Err(inst.at.error(
                     "E201",
                     format!("overlapping arguments borrow '{name}' in the same call"),
-                ));
+                ).note(first, "first borrow in this call")
+                 .note(at, "this argument overlaps the first borrow")
+                 .help("pass disjoint locations or copy the value before borrowing it for mutation"));
             }
-            pending.push((owner, write));
+            pending.push((owner, write, at));
         }
     }
-    Ok(())
+    limits::check(f, &access, &loans)
 }

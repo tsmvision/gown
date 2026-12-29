@@ -1,5 +1,5 @@
 //! Typed instructions. A Place identifies a whole local or one integer element.
-use crate::{Element, Linkage, Mode, Op, Span, Ty};
+use crate::{Element, Integer, Linkage, Mode, Op, Span, Ty};
 
 pub(crate) type Slot = usize;
 pub(crate) type Temp = usize;
@@ -23,6 +23,7 @@ impl Place {
 }
 
 pub(crate) struct Local {
+    pub(crate) at: Span,
     pub(crate) name: String,
     pub(crate) ty: Ty,
     pub(crate) mode: Mode,
@@ -37,10 +38,10 @@ pub(crate) struct Function {
 }
 impl Function {
     pub(crate) fn ty(&self, place: Place) -> Ty {
-        if place.index.is_some() {
-            Ty::Int
-        } else {
-            self.locals[place.slot].ty
+        match (self.locals[place.slot].ty, place.index) {
+            (ty, None) => ty,
+            (Ty::Array(_, Integer::Uint32), _) => Ty::Uint32,
+            _ => Ty::Int,
         }
     }
 }
@@ -58,9 +59,12 @@ pub(crate) enum Action {
     Append(Temp, Element, Operand, Operand),
     Release(Slot),
     Discard(Temp),
-    Bind(Slot, Place),
+    // The originating place drives lifetime checks. A returned view also
+    // carries the actual pointer produced by the call.
+    Bind(Slot, Place, Option<Temp>),
     Bounds(Operand, usize),
-    Compute(Temp, Op, Operand, Operand),
+    Compute(Temp, Op, Operand, Operand, Ty),
+    ZeroExtend(Temp, Operand),
     Call(Option<(Temp, Ty)>, String, Vec<Argument>),
     Print(Operand),
     Text(String),
@@ -68,10 +72,12 @@ pub(crate) enum Action {
     Jump(Label),
     Branch(Operand, Label, Label),
     Return(Option<Operand>),
+    ReturnView(Slot),
 }
 pub(crate) enum Argument {
     Value(Operand, Ty),
-    Borrow(Place, bool),
+    Borrow(Place, bool, Span),
+    Text(String),
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Operand {
@@ -93,7 +99,7 @@ impl Function {
             .map(|(i, inst)| match inst.op {
                 Action::Jump(id) => vec![labels[&id]],
                 Action::Branch(_, a, b) => vec![labels[&a], labels[&b]],
-                Action::Return(_) => vec![],
+                Action::Return(_) | Action::ReturnView(_) => vec![],
                 _ => vec![i + 1],
             })
             .collect()

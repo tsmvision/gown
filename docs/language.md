@@ -35,6 +35,7 @@ go      goto      if         import     int        interface
 map     mut       package    range      return     select
 struct  switch    type       unsafe     var
 bool    true      false      byte       extern     export
+uint32
 ```
 
 The built-ins `println`, `len`, `cap`, `append` and `make` cannot be redeclared as ordinary functions, types, parameters or locals. Function names are unique. Locals and parameters cannot hide a visible name. A block and a loop initializer each introduce a scope. The initializer runs before its new name is visible.
@@ -49,7 +50,7 @@ File       = "package" Name ";" { Import ";" }
 Import     = "import" ( Text | "(" [ Text { ";" Text } [ ";" ] ] ")" ) .
 External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
 Prototype  = "func" Name Signature .
-Signature  = "(" [ Group { "," Group } ] ")" [ Type ] .
+Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer ] .
 Record     = "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
 Fields     = Names "int" .
 Names      = Name { "," Name } .
@@ -57,9 +58,10 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Name [ "." Name ] "]" ] Signature Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = "int" | "bool" | Name | Array | Buffer .
+Type       = Integer | "bool" | Name [ "." Name ] | Array | Buffer .
+Integer    = "int" | "uint32" .
 Buffer     = "[" "]" ( "int" | "byte" ) .
-Array      = "[" Decimal "]" "int" .
+Array      = "[" Decimal "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr ]
            | If | For | "break" | "continue" .
@@ -72,7 +74,7 @@ Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { "*" Prefix } .
 Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "(" Expr ")" | Path
-           | Name [ "." Name | "[" ( "int" | "bool" ) "]" ]
+           | Name [ "." Name | "[" ( Integer | "bool" ) "]" ]
              "(" [ Expr { "," Expr } ] ")"
            | Name "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
@@ -93,9 +95,11 @@ Item       = Name ":" Expr .
 | `x++`, `x--` | Increment or decrement an integer | Use as a statement. |
 | `r := &x`, `p := &mut x` | Borrow owned storage, a field or an eligible element | Local bindings require an owned source. |
 | `*r`, `*p = 3` | Read or write through a reference | Writing requires exclusive permission. |
-| `println(42)`, `println("hello")` | Print one argument and a newline | Text literals are permitted only here. |
+| `println(42)`, `println("hello")` | Print one argument and a newline | Text literals also work with `bytes.Buffer.WriteString`. |
 
-An `int` is a signed 64-bit integer. Decimal literals range from `0` to `9223372036854775807`. A unary minus forms a negative number. Express the minimum as `-9223372036854775807 - 1`. Addition, subtraction and multiplication keep the low 64 bits without an overflow diagnostic.
+An `int` is a signed 64-bit integer. Decimal literals range from `0` to `9223372036854775807`. A unary minus forms a negative number. Express the minimum as `-9223372036854775807 - 1`. Addition, subtraction and multiplication on `int` variables retain the low 64 bits.
+
+Use `uint32` for unsigned 32-bit integers and `[N]uint32` for fixed arrays of them. For example, `var n uint32 = 4294967295` followed by `n++` produces zero. A decimal constant used as a `uint32` must be in `0..=4294967295`. Variables of different integer types cannot be mixed implicitly. Arithmetic on variables wraps at the operand width. Comparisons on `uint32` are unsigned. Both widths support indexing and decimal output. Overflow of a signed 64-bit constant expression is a compile error (`E106`).
 
 Unary `-` and `!` bind most tightly, followed by multiplication, addition and subtraction, then comparisons. Binary operators at the same precedence associate to the left. Two adjacent minus signs form `--`. Integers support all six comparisons. A `bool` is `true` or `false` and supports negation and equality comparisons. Division and short-circuit logic are future work. The parser limits recursive expression depth to 60, each operator chain to 128 and nested blocks to depth 40.
 
@@ -134,7 +138,7 @@ The result is `42`. Argument values are evaluated before call-only borrows start
 | `&int` | Automatic borrow of `n`, explicit `&n`, a shared or exclusive reference | Literals, calculations, explicit `&mut n` |
 | `&mut int` | `&mut n` or an existing exclusive reference `p` | Plain `n`, a shared reference or `&n` |
 
-Passing a reference reborrows it within its permissions for the call. Reference results, reassignment and copying to another local are unsupported. See [last uses and conflicts](memory-model.md).
+Passing a reference reborrows it within its permissions for the call. A borrowed buffer result extends the borrow through its last use. Copying or reassigning a reference remains unsupported. See [last uses and conflicts](memory-model.md).
 
 ## Aggregates and control flow
 
@@ -145,26 +149,36 @@ Passing a reference reborrows it within its permissions for the call. Reference 
 
 ## Owned storage
 
-Use `[]int` for signed integers and `[]byte` for bytes. A buffer owns its allocation. `var a []int` and `[]int{}` start empty. `make([]int, n)` gives you `n` zeroes. `make([]int, n, c)` reserves capacity `c`. Use `len(a)` for the initialized length and `cap(a)` for capacity. Length and capacity must satisfy `0 <= n <= c`. Allocation failure, size overflow and invalid dynamic bounds trap.
+Use `[]int` for signed integers and `[]byte` for bytes. A buffer owns its allocation. `var a []int` and `[]int{}` start empty. `make([]int, n)` gives you `n` zeroes. `make([]int, n, c)` reserves capacity `c`. Use `len(a)` for the initialized length and `cap(a)` for capacity. Length and capacity must satisfy `0 <= n <= c`. Allocation failure traps.
+
+The compiler rejects provably invalid indices, byte values and buffer dimensions. For example, `make([]int, 3, 2)` fails because the requested length exceeds capacity. The compiler preserves a known value at a branch or loop join only when the incoming paths agree. Dynamic access and allocation checks remain in the generated program. A failed runtime check traps.
 
 See the [buffer example](../examples/buffers.gown). In `v := a[:]` the view borrows the entire owner. `a = append(a, x)` evaluates the element before transferring the named buffer to the operation. It returns a buffer with one extra element.
 
 - Assignment, value arguments and returns transfer buffer ownership. Read or update a moved variable only after fully initializing it again on every incoming path. Moving from a borrowed buffer is invalid.
 - Pass `a` to an `&[]int` parameter for reading or `&mut a` to an `&mut []int` parameter for element updates. Only the owner can replace the buffer. A live view or element borrow blocks movement, growth and replacement, even with spare capacity.
-- Use `a[i]` to read or write. Byte reads produce an integer. Byte stores and appends require a value from 0 through 255 or they trap. A byte cannot be borrowed as an `&int`. Full views bind a new local. Subranges and borrowed results remain proposed.
+- Use `a[i]` to read or write. Byte reads produce an integer. Byte stores and appends require a value from 0 through 255 or they trap. A byte cannot be borrowed as an `&int`. A full view can bind a local, supply a shared argument or serve as a borrowed result. Subranges remain proposed.
 - Normal scope exits release remaining storage in reverse declaration order. Transfers clear the old owner. Reassignment releases the previous allocation, and discarding an owned function result releases it immediately. Traps end the program without unwinding.
+
+## Returned views and byte buffers
+
+A function may return `&[]byte` or `&[]int` from exactly one borrowed input. For example, `func view(a &[]int) &[]int { return a[:] }` lends a read-only view. The caller cannot change, replace or move the original until the last use of that view, including uses through another call. Returning a view of a local or a by-value parameter fails with `E205`.
+
+Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `WriteString` appends the UTF-8 bytes of a text literal. `Bytes` borrows the contents and `Reset` clears the length while retaining capacity. Both mutating methods require exclusive access. Use `bytes.Clone` for an independent `[]byte`.
+
+See the [complete program](../examples/views.gown).
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves two bundled packages. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. Imports use their literal package names. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves three bundled packages. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. Imports use their literal package names. Aliases and external modules remain proposed.
 
-See the [complete program](../examples/packages.gown). A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` currently covers `int` and `bool`. `cmp.Ordered` covers `int`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
+See the [complete program](../examples/packages.gown). A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` covers `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
 
 Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. Multiple short declarations remain proposed. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
 
 ## Libraries and C calls
 
-Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. The current ABI accepts only by-value `int` parameters and one `int` result or no result. Use `int64_t` and `void` on the C side. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
+Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters must be integers passed by value. The result can be one integer or absent. Match `int` with `int64_t`, `uint32` with `uint32_t` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
 
 ```library
 package bridge
@@ -180,7 +194,7 @@ export "C" func twice(n int) int {
 
 `check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
-- `--profile core` excludes owned buffers, arbitrary C imports and console output. `--profile alloc` enables buffer operations and the bundled `slices` package. `--profile std` adds console output and C imports.
+- `--profile core` excludes owned buffers, arbitrary C imports and console output. `--profile alloc` enables buffer operations and the bundled `bytes` and `slices` packages. `--profile std` adds console output and C imports.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
 - `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
 

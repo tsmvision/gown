@@ -1,0 +1,22 @@
+package main
+
+func Id[T any](value T) T {
+	return value
+}
+
+func bump(p &mut uint32) {
+	*p++
+}
+
+func main() {
+	slots := [2]uint32{0, 4294967295}
+	var i uint32 = 1
+	if slots[i] > 2147483647 {
+		println(Id(slots[i]))
+	}
+	bump(&mut slots[1])
+	println(slots[1])
+	slots[0], slots[1] = 41, 1
+	println(slots[0] + slots[1])
+	println(0 - slots[1])
+}

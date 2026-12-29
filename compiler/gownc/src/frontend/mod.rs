@@ -1,5 +1,5 @@
 mod lexer;
-use crate::{Element, Linkage, Mode, Op, Result, Span};
+use crate::{Element, Integer, Linkage, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
 
 pub(crate) struct Module {
@@ -15,7 +15,7 @@ pub(crate) struct Record {
 #[derive(Clone)]
 pub(crate) enum Type {
     Named(String),
-    Array(usize),
+    Array(usize, Integer),
     Buffer(Element),
 }
 #[derive(Clone)]
@@ -34,6 +34,7 @@ pub(crate) struct Function {
     pub(crate) receiver: Option<Param>,
     pub(crate) args: Vec<Param>,
     pub(crate) ret: Option<Type>,
+    pub(crate) borrowed: bool,
     pub(crate) body: Vec<Stmt>,
 }
 #[derive(Clone)]
@@ -89,7 +90,7 @@ pub(crate) enum Value {
     Not(Box<Expr>),
     Call(Option<String>, String, Vec<Expr>),
     Record(String, Vec<(String, Span, Expr)>),
-    Array(usize, Vec<Expr>),
+    Array(usize, Integer, Vec<Expr>),
     Buffer(Element, Vec<Expr>),
     Make(Element, Vec<Expr>),
 }
@@ -199,6 +200,7 @@ impl Parser {
                     | "mut"
                     | "package"
                     | "int"
+                    | "uint32"
                     | "bool"
                     | "byte"
                     | "true"
@@ -272,8 +274,13 @@ impl Parser {
             return Err(tok.at.error("E102", "array length exceeds 65536 elements"));
         }
         self.expect("]")?;
-        self.expect("int")?;
-        Ok(Type::Array(len as usize))
+        let kind = if self.eat("uint32") {
+            Integer::Uint32
+        } else {
+            self.expect("int")?;
+            Integer::Int
+        };
+        Ok(Type::Array(len as usize, kind))
     }
     fn type_name(&mut self) -> Result<Type> {
         if self.is("[") {
@@ -282,10 +289,18 @@ impl Parser {
         if self.eat("int") {
             return Ok(Type::Named("int".into()));
         }
+        if self.eat("uint32") {
+            return Ok(Type::Named("uint32".into()));
+        }
         if self.eat("bool") {
             return Ok(Type::Named("bool".into()));
         }
-        self.name().map(Type::Named)
+        let mut name = self.name()?;
+        if self.eat(".") {
+            name.push('.');
+            name.push_str(&self.name()?);
+        }
+        Ok(Type::Named(name))
     }
     fn mode(&mut self) -> Mode {
         if !self.eat("&") {
@@ -358,15 +373,18 @@ impl Parser {
                 self.expect(",")?;
             }
         }
-        let ret = if self.is("{") || linkage == Linkage::Import && (self.is(";") || self.is("}")) {
+        let borrowed = self.eat("&");
+        if borrowed && self.is("mut") {
+            return Err(self
+                .peek()
+                .at
+                .error("E205", "only shared buffer results can be borrowed"));
+        }
+        let ret = if !borrowed
+            && (self.is("{") || linkage == Linkage::Import && (self.is(";") || self.is("}")))
+        {
             None
         } else {
-            if self.is("&") {
-                return Err(self.peek().at.error(
-                    "E205",
-                    "a borrowed result requires a surviving input lifetime",
-                ));
-            }
             Some(self.type_name()?)
         };
         let body = if linkage == Linkage::Import {
@@ -376,6 +394,7 @@ impl Parser {
         };
         Ok(Function {
             generic,
+            borrowed,
             linkage,
             name,
             at,
@@ -529,7 +548,12 @@ impl Parser {
                 if self.eat(end) {
                     break;
                 }
-                self.expect(",")?;
+                if !self.eat(",") {
+                    return Err(self
+                        .peek()
+                        .at
+                        .error("E002", format!("expected '{end}' or ',' after expression")));
+                }
                 if end == "}" && self.eat("}") {
                     break;
                 }
@@ -575,7 +599,7 @@ impl Parser {
             self.expect("{")?;
             let values = self.list("}", depth)?;
             match t {
-                Type::Array(n) => Value::Array(n, values),
+                Type::Array(n, kind) => Value::Array(n, kind, values),
                 Type::Buffer(e) => Value::Buffer(e, values),
                 _ => unreachable!(),
             }
@@ -617,7 +641,7 @@ impl Parser {
                         self.expect("]")?;
                         Value::View(name)
                     } else if self.is("[")
-                        && matches!(&self.tokens[self.idx+1].kind,Kind::Id(s) if s=="int"||s=="bool")
+                        && matches!(&self.tokens[self.idx+1].kind,Kind::Id(s) if matches!(s.as_str(), "int" | "uint32" | "bool"))
                     {
                         self.expect("[")?;
                         let Kind::Id(t)=self.take().kind else{unreachable!()};

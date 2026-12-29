@@ -89,6 +89,46 @@ fn compile(file: &Path, ir: &str, run: bool, output: Option<&str>) -> Result<u8,
     println!("{}", out.display());
     Ok(0)
 }
+fn render(filename: &str, source: &str, error: gownc::Diagnostic) -> String {
+    use std::fmt::Write;
+    let mut out = format!("{filename}:{error}");
+    let excerpt = |out: &mut String, at: gownc::Span| {
+        let Some(line) = source.lines().nth(at.line.saturating_sub(1)) else { return };
+        // Locations are UTF-8 byte columns. Preserve tabs in the pointer line.
+        let Some(before) = line.get(..at.column.saturating_sub(1)) else { return };
+        let padding: String = before
+            .chars()
+            .map(|ch| if ch == '\t' { ch } else { ' ' })
+            .collect();
+        let safe: String = line
+            .chars()
+            .map(|ch| {
+                if ch.is_control() && ch != '\t' {
+                    '�'
+                } else {
+                    ch
+                }
+            })
+            .collect();
+        let width = at.line.to_string().len();
+        write!(
+            out,
+            "\n  {} | {safe}\n  {:width$} | {padding}^",
+            at.line, ""
+        )
+        .unwrap();
+    };
+    excerpt(&mut out, error.span);
+    for (at, note) in error.related {
+        write!(out, "\nnote: {filename}:{}:{}: {note}", at.line, at.column).unwrap();
+        excerpt(&mut out, at);
+    }
+    if let Some(help) = error.help {
+        write!(out, "\nhelp: {help}").unwrap();
+    }
+    out
+}
+
 fn execute() -> Result<u8, String> {
     let args: Vec<_> = env::args().skip(1).collect();
     let a: Vec<_> = args.iter().map(String::as_str).collect();
@@ -145,7 +185,7 @@ fn execute() -> Result<u8, String> {
     };
     let path = Path::new(filename);
     let source = fs::read_to_string(path).map_err(|e| format!("{filename}: {e}"))?;
-    let report = |d: gownc::Diagnostic| format!("{filename}:{d}");
+    let report = |d: gownc::Diagnostic| render(filename, &source, d);
     if cmd == "check" {
         gownc::check_with(&source, options).map_err(report)?;
         return Ok(0);

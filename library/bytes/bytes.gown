@@ -1,0 +1,10 @@
+package bytes
+
+// Clone explicitly allocates independent storage for a borrowed byte sequence.
+func Clone(src &[]byte) []byte {
+	dst := make([]byte, len(src))
+	for i := 0; i < len(src); i++ {
+		dst[i] = src[i]
+	}
+	return dst
+}

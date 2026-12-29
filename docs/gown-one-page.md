@@ -56,6 +56,7 @@ go      goto      if         import     int        interface
 map     mut       package    range      return     select
 struct  switch    type       unsafe     var
 bool    true      false      byte       extern     export
+uint32
 ```
 
 `main` has a special entry signature and cannot be called by user code. `println`, `len`, `cap`, `make` and `append` are built-ins. `true` and `false` are Boolean literals.
@@ -75,9 +76,11 @@ Keep the opening brace on the same line as the function signature. A line can co
 
 ### Integers and text
 
-**Integers.** An `int` is signed and 64 bits wide. A literal is one or more decimal digits, including leading zeroes. Its maximum is `9223372036854775807`. A leading minus is an operator. Express the minimum as `-9223372036854775807 - 1` because the positive magnitude alone exceeds the literal limit. Addition, subtraction and multiplication retain the low 64 bits in the current backend. No runtime overflow check is inserted.
+**Integers.** An `int` is signed and 64 bits wide. A literal is one or more decimal digits, including leading zeroes. Its maximum is `9223372036854775807`. A leading minus is an operator. Express the minimum as `-9223372036854775807 - 1` because the positive magnitude alone exceeds the literal limit. Addition, subtraction and multiplication on `int` variables retain the low 64 bits.
 
-**Text.** A double-quoted UTF-8 literal fits on one source line and is accepted only as the argument to a standalone `println`. The five escapes are `\n` for newline, `\r` for carriage return, `\t` for tab, `\"` for a quote and `\\` for a backslash. Embedded NUL is rejected. A percent sign is ordinary text.
+Use `uint32` for unsigned 32-bit integers and `[N]uint32` for fixed arrays of them. For example, `var n uint32 = 4294967295` followed by `n++` produces zero. A decimal constant used as a `uint32` must be in `0..=4294967295`. Variables of different integer types cannot be mixed implicitly. Arithmetic on variables wraps at the operand width. Comparisons on `uint32` are unsigned. Both widths support indexing and decimal output. Overflow of a signed 64-bit constant expression is a compile error (`E106`).
+
+**Text.** A double-quoted UTF-8 literal fits on one source line and can be passed to `println` or `bytes.Buffer.WriteString`. The five escapes are `\n` for newline, `\r` for carriage return, `\t` for tab, `\"` for a quote and `\\` for a backslash. Embedded NUL is rejected. A percent sign is ordinary text.
 
 ```gown
 package main
@@ -110,7 +113,7 @@ func show() {
 }
 ```
 
-A function with a result must return a matching value on every path. Returning in both arms of an `if` suffices. A loop can fall through for this check. A function without a result can use bare `return` or fall off the end. An empty body is valid only without a result. An unconditional transfer ends its block. A call may discard a result. Only a call returning `int` may appear inside arithmetic or supply an integer value. A bare expression such as `x + 1` is invalid as a statement.
+A function with a result must return a matching value on every path. Returning in both arms of an `if` suffices. A loop can fall through for this check. A function without a result can use bare `return` or fall off the end. An empty body is valid only without a result. An unconditional transfer ends its block. A call may discard a result. Arithmetic accepts calls that return `int` or `uint32`. A bare expression such as `x + 1` is invalid as a statement.
 
 The compiler collects signatures before checking bodies. This permits forward calls and recursive calls between ordinary functions. Use a terminating condition to bound recursion.
 
@@ -179,7 +182,7 @@ The output is **40** and **42**. The call `p.Swap()` borrows the entire pair exc
 
 ### Arrays and control flow
 
-An array `[N]int` has a decimal length from 0 to 65536. Its length is part of its type. A literal fills elements in order and zeroes the remainder. `len(a)` accepts an array name or a reference to an array. Indexing starts at zero. An out-of-range literal index gives `E104`. A computed index must pass a runtime bounds check before any access, including a borrow. Failure traps.
+An array `[N]int` or `[N]uint32` has a decimal length from 0 to 65536. Its length is part of its type. A literal fills elements in order and zeroes the remainder. `len(a)` accepts an array name or a reference to an array. Indexing starts at zero. An out-of-range literal index gives `E104`. A computed index must pass a runtime bounds check before any access, including a borrow. Failure traps.
 
 ```gown
 package main
@@ -210,7 +213,9 @@ Use `for { ... }` to repeat indefinitely or `for flag { ... }` to test a conditi
 
 ### Owned buffers and views
 
-Use `[]int` for signed integers and `[]byte` for bytes. A buffer owns its allocation. `var a []int` and `[]int{}` start empty. `make([]int, n)` gives you `n` zeroes. `make([]int, n, c)` reserves capacity `c`. Use `len(a)` for the initialized length and `cap(a)` for capacity. Length and capacity must satisfy `0 <= n <= c`. Allocation failure, size overflow and invalid dynamic bounds trap.
+Use `[]int` for signed integers and `[]byte` for bytes. A buffer owns its allocation. `var a []int` and `[]int{}` start empty. `make([]int, n)` gives you `n` zeroes. `make([]int, n, c)` reserves capacity `c`. Use `len(a)` for the initialized length and `cap(a)` for capacity. Length and capacity must satisfy `0 <= n <= c`. Allocation failure traps.
+
+The compiler rejects provably invalid indices, byte values and buffer dimensions. For example, `make([]int, 3, 2)` fails because the requested length exceeds capacity. The compiler preserves a known value at a branch or loop join only when the incoming paths agree. Dynamic access and allocation checks remain in the generated program. A failed runtime check traps.
 
 ```gown
 package main
@@ -232,8 +237,38 @@ This prints **1** and **42**. The full view `v := a[:]` borrows `a` for reading 
 
 - Assignment, value arguments and returns transfer buffer ownership. Read or update a moved variable only after fully initializing it again on every incoming path. Moving from a borrowed buffer is invalid.
 - Pass `a` to an `&[]int` parameter for reading or `&mut a` to an `&mut []int` parameter for element updates. Only the owner can replace the buffer. A live view or element borrow blocks movement, growth and replacement, even with spare capacity.
-- Use `a[i]` to read or write. Byte reads produce an integer. Byte stores and appends require a value from 0 through 255 or they trap. A byte cannot be borrowed as an `&int`. Full views bind a new local. Subranges and borrowed results remain proposed.
+- Use `a[i]` to read or write. Byte reads produce an integer. Byte stores and appends require a value from 0 through 255 or they trap. A byte cannot be borrowed as an `&int`. A full view can bind a local, supply a shared argument or serve as a borrowed result. Subranges remain proposed.
 - Normal scope exits release remaining storage in reverse declaration order. Transfers clear the old owner. Reassignment releases the previous allocation, and discarding an owned function result releases it immediately. Traps end the program without unwinding.
+
+### Returning views and keeping a copy
+
+A function may return `&[]byte` or `&[]int` from exactly one borrowed input. For example, `func view(a &[]int) &[]int { return a[:] }` lends a read-only view. The caller cannot change, replace or move the original until the last use of that view, including uses through another call. Returning a view of a local or a by-value parameter fails with `E205`.
+
+Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `WriteString` appends the UTF-8 bytes of a text literal. `Bytes` borrows the contents and `Reset` clears the length while retaining capacity. Both mutating methods require exclusive access. Use `bytes.Clone` for an independent `[]byte`.
+
+```gown
+package main
+
+import "bytes"
+
+func peek(b &bytes.Buffer) &[]byte {
+	return b.Bytes()
+}
+
+func main() {
+	var b bytes.Buffer
+	b.WriteString("ok")
+	v := peek(b)
+	saved := bytes.Clone(v)
+	b.Reset()
+	b.WriteString("x")
+	println(len(saved))
+	println(saved[0])
+	println(len(b.Bytes()))
+}
+```
+
+This prints `2`, `111` and `1`. The clone keeps the original two bytes. Moving `b.Reset()` before the clone fails with `E201` because `v` is still needed.
 
 ### Expressions and precedence
 
@@ -313,11 +348,11 @@ println(*v)              n++
 
 The first fragment changes `n` while `v` will still be read. The second completes that read before changing `n`. Even a new borrow that will never be used must be legal at the moment it is created.
 
-A call borrows its reference arguments together. Passing overlapping locations is valid for two shared reads. If either parameter is mutable, overlapping arguments conflict. The whole struct overlaps all its fields. Distinct fields or different literal indices are disjoint. A computed index may overlap any element. Passing the same mutable reference as both arguments does not bypass that rule. Passing it to two successive calls is allowed. References cannot escape through returns, nested references or assignments.
+A call borrows its reference arguments together. Passing overlapping locations is valid for two shared reads. If either parameter is mutable, overlapping arguments conflict. The whole struct overlaps all its fields. Distinct fields or different literal indices are disjoint. A computed index may overlap any element. Passing the same mutable reference as both arguments does not bypass that rule. Passing it to two successive calls is allowed. Only a shared buffer view from a single borrowed input may cross a return. Nested references and rebinding remain unsupported.
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves two bundled packages. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. Imports use their literal package names. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves three bundled packages. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. Imports use their literal package names. Aliases and external modules remain proposed.
 
 ```gown
 package main
@@ -348,13 +383,13 @@ func main() {
 }
 ```
 
-The result is **2**, **5** and **7**. A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` currently covers `int` and `bool`. `cmp.Ordered` covers `int`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
+The result is **2**, **5** and **7**. A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` covers `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
 
 Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. Multiple short declarations remain proposed. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
 
 ### Libraries and C calls
 
-Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. The current ABI accepts only by-value `int` parameters and one `int` result or no result. Use `int64_t` and `void` on the C side. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
+Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters must be integers passed by value. The result can be one integer or absent. Match `int` with `int64_t`, `uint32` with `uint32_t` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
 
 ```library
 package bridge
@@ -370,7 +405,7 @@ export "C" func twice(n int) int {
 
 `check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
-- `--profile core` excludes owned buffers, arbitrary C imports and console output. `--profile alloc` enables buffer operations and the bundled `slices` package. `--profile std` adds console output and C imports.
+- `--profile core` excludes owned buffers, arbitrary C imports and console output. `--profile alloc` enables buffer operations and the bundled `bytes` and `slices` packages. `--profile std` adds console output and C imports.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
 - `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
 
@@ -384,7 +419,7 @@ File       = "package" Name ";" { Import ";" }
 Import     = "import" ( Text | "(" [ Text { ";" Text } [ ";" ] ] ")" ) .
 External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
 Prototype  = "func" Name Signature .
-Signature  = "(" [ Group { "," Group } ] ")" [ Type ] .
+Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer ] .
 Record     = "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
 Fields     = Names "int" .
 Names      = Name { "," Name } .
@@ -392,9 +427,10 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Name [ "." Name ] "]" ] Signature Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = "int" | "bool" | Name | Array | Buffer .
+Type       = Integer | "bool" | Name [ "." Name ] | Array | Buffer .
+Integer    = "int" | "uint32" .
 Buffer     = "[" "]" ( "int" | "byte" ) .
-Array      = "[" Decimal "]" "int" .
+Array      = "[" Decimal "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr ]
            | If | For | "break" | "continue" .
@@ -407,7 +443,7 @@ Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { "*" Prefix } .
 Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "(" Expr ")" | Path
-           | Name [ "." Name | "[" ( "int" | "bool" ) "]" ]
+           | Name [ "." Name | "[" ( Integer | "bool" ) "]" ]
              "(" [ Expr { "," Expr } ] ")"
            | Name "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
@@ -421,14 +457,16 @@ After parsing, `:=` requires a simple name and `=` requires a writable location 
 
 ### Diagnostics and CLI
 
-The compiler reports the first error from the first failing stage as `file:line:column: code: message`. Lines and UTF-8 byte columns start at one. A tab counts as one byte.
+The compiler reports the first error from the first failing stage as `file:line:column: code: message`. Lines and UTF-8 byte columns start at one. A tab counts as one byte. Each error shows the source line and a caret. Related locations identify the earlier move or borrow when applicable. All four commands fail before code generation on a source error. No IR or executable is produced.
 
 - `E001` — Unknown token, invalid string or out-of-range decimal literal.
 - `E002` — Invalid syntax, reserved identifier or excessive expression nesting.
 - `E101` — Missing or invalid entry point, unknown name or duplicate declaration.
 - `E102` — Invalid expression, target type, argument count, borrow form or direct call to `main`.
 - `E103` — Missing or mismatched return, unreachable statement or loop control outside a loop.
-- `E104` — Out-of-range literal index or excess array initializers.
+- `E104` — Provably invalid index or excess array initializers.
+- `E105` — Invalid buffer length, capacity, growth or byte value.
+- `E106` — Arithmetic overflow in a signed integer constant expression.
 - `E201` — Conflicting accesses to one root, including arguments in a single call.
 - `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
 - `E203` — A mutable parameter received a plain value or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
@@ -487,7 +525,7 @@ The blank identifier `_` discards a result. Qualified names such as `json.Unmars
 
 ### Types and methods
 
-The draft extends the current types with a standalone `byte`, `string`, integer widths such as `int64` and `uint32`, and floating-point types such as `float64`. Type names in calls such as `uint32(n)` indicate a proposed conversion. The complete numeric type list, literal formats and overflow policy for conversions are open.
+The draft extends the current types with a standalone `byte`, `string`, additional integer widths such as `int64`, and floating-point types such as `float64`. Type names in calls such as `uint32(n)` indicate a proposed conversion. The complete numeric type list, literal formats and overflow policy for conversions are open.
 
 ```go
 type User struct {

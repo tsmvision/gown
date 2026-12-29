@@ -7,7 +7,16 @@ After `make build` at the repository root, reproduce a borrow conflict with this
 ```
 
 ```text
-tests/fail/alias.gown:6:2: E201: conflicting access to 'n': 'r' borrowed it at line 5, last used at line 7
+tests/fail/alias.gown:6:2: E201: cannot write to 'n' during a shared borrow by 'r', last used at line 7
+  6 | 	n = 42
+    | 	^
+note: tests/fail/alias.gown:5:2: shared borrow starts here
+  5 | 	r := &n
+    | 	^
+note: tests/fail/alias.gown:7:10: borrow is still needed here
+  7 | 	println(*r)
+    | 	        ^
+help: finish using the borrow before accessing the owner, or use disjoint storage
 ```
 
 `6:2` marks the attempted change. In the [failing file](../tests/fail/alias.gown), `r` borrows `n` on line 5 and reads it on line 7. Move the write after that read as in the [accepted file](../tests/pass/alias-end.gown). To keep the old integer independently, use `old := n`.
@@ -16,7 +25,11 @@ tests/fail/alias.gown:6:2: E201: conflicting access to 'n': 'r' borrowed it at l
 
 The CLI reports `file:line:column: code: message`. [Span](../compiler/gownc/src/lib.rs) counts lines and UTF-8 byte columns from one. A tab occupies one byte. A three-byte character advances the column by three. The compiler reports one error per invocation.
 
-Lexing covers the entire file before parsing. Signature collection, body lowering and ownership checks follow. The first failing stage wins, so its diagnostic may appear later in the file than another problem. `check` and `emit-llvm` should agree.
+Lexing covers the entire file before parsing. Signature collection, body lowering, ownership checks and static bounds analysis follow. The first failing stage determines the diagnostic. An error can therefore point to a later line than an issue in another stage.
+
+`check`, `emit-llvm`, `build` and `run` all reject a source error with exit status 1. The error goes to standard error. The compiler emits no IR, invokes no linker and leaves existing output untouched. [CLI tests](../tests/smoke.py) run each negative case with an unavailable backend to verify that validation finishes first.
+
+The caret marks the primary location. A `note` points to a related operation, such as the original move, an overlapping argument, the start of a borrow or its later use. A `help` line suggests a correction when one is available.
 
 ## Diagnostic codes
 
@@ -27,18 +40,24 @@ Lexing covers the entire file before parsing. Signature collection, body lowerin
 | `E101` | Names and signatures | Missing entry point, duplicate declaration, unknown local or call | Declare names first. Use `=` to update an existing value. |
 | `E102` | Types and calls | Wrong arity, `println(p)` for a reference, nested reference or incompatible argument | Read an integer through `*p` and match the signature. |
 | `E103` | Control flow | Missing or mismatched return, unreachable code or `break` outside a loop | Check the result type and all exits. |
-| `E104` | Arrays | Out-of-range literal index or too many initializers | Use an index from zero through length minus one. |
+| `E104` | Bounds | Provably invalid array or buffer index, or too many initializers | Use an index from zero through length minus one. |
+| `E105` | Buffer values | Invalid length, capacity, growth or byte value | Ensure `0 <= length <= capacity <= 1152921504606846975` and bytes fit in `0..=255`. |
+| `E106` | Arithmetic | A constant expression overflows signed 64-bit arithmetic | Reduce the operands or restructure the calculation to keep intermediate results in range. |
 | `E201` | Borrow checking | Access during an exclusive borrow or overlapping mutable arguments | End the borrow earlier or use disjoint storage. |
 | `E202` | Permissions | `p := &x` followed by `*p = 2` | Borrow with `&mut x` at the original binding if writing is necessary. |
 | `E203` | Permissions | Plain value or shared reference passed to a mutable parameter | Pass `&mut x` or an existing exclusive reference. |
 | `E204` | Moves | A previous assignment or call consumed the buffer | Borrow for reading, or initialize the owner on all incoming paths. |
-| `E205` | Lifetimes | Returning a local view or moving out of a borrow | Return an owned buffer. Borrowed results require lifetime support. |
-| `E301` | C ABI | Invalid convention, reserved symbol or a borrowed C parameter | Use `"C"`, free functions and by-value `int` arguments. |
+| `E205` | Lifetimes | Returning a local view or moving out of a borrow | Return an owned buffer or a shared view tied to one borrowed input. |
+| `E301` | C ABI | Invalid convention, reserved symbol or a borrowed C parameter | Use `"C"`, free functions and by-value `int` or `uint32` arguments. |
 | `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
 
 [Semantic analysis](../compiler/gownc/src/sema/mod.rs) diagnoses `E202` and `E203`. Explicitly passing `&n` to `&mut int` gives `E102`. The [borrow checker](../compiler/gownc/src/borrowck/mod.rs) determines `E201` from MIR access order and overlapping places.
 
 For a read-only `r := &a`, an attempted write or mutable call points to the original binding and suggests `r := &mut a`. Taking `&mut r` would address the reference itself. If `r` is a parameter, consider whether the function needs `r &mut int` and whether its caller can grant that permission.
+
+## Limits of static checking
+
+The compiler tracks exact integer values, buffer lengths and capacities within a function. It discards a fact when control-flow paths disagree or a mutable call can change it. It checks every index and buffer dimension that it can prove invalid, including values reached through assignments and views. Unknown input, changes inside opaque calls and memory availability can still require runtime checks. Dynamic bounds violations and allocation failures trap. External C code must respect its declared signature.
 
 ## Reproducers
 
@@ -53,3 +72,8 @@ For a read-only `r := &a`, an attempted write or mutable call points to the orig
 | [bounds.gown](../tests/fail/bounds.gown) | Line 4, `E104` | Access element 0 or 1. |
 | [moved.gown](../tests/fail/moved.gown) | Line 5, `E204` | Inspect the new owner `b`. |
 | [view.gown](../tests/fail/view.gown) | Line 5, `E201` | Finish reading `first` before appending. |
+| [escape.gown](../tests/fail/escape.gown) | Line 8, `E205` | Return `bytes.Clone(b.Bytes())` as an owned `[]byte`. |
+| [capacity.gown](../tests/fail/capacity.gown) | Line 5, `E105` | Reserve at least three elements. |
+| [view-bounds.gown](../tests/fail/view-bounds.gown) | Line 10, `E104` | Use `len(v) - 1` after checking the view is nonempty. |
+| [byte.gown](../tests/fail/byte.gown) | Line 5, `E105` | Store at most 255 or use `[]int`. |
+| [overflow.gown](../tests/fail/overflow.gown) | Line 4, `E106` | Keep the constant within signed 64-bit range. |

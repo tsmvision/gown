@@ -10,7 +10,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 |---|---|---|---|
 | 1. Language and memory model | 1, 2, 3, 4 | [Paths, movement, joins, cleanup and examples](ownership-contracts.md) documented | Compare future implementations with both accepted and rejected examples. |
 | 2. Basic compiler | 1, 2, 3, 5 | [Structs and methods](../examples/fields.gown), [arrays and loops](../examples/arrays.gown), [zero values and branches](../tests/pass/branches.gown) run at O0 and O2 | Complete for integer fields and fixed integer arrays. |
-| 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. Buffer cases pass. Borrowed results and general resource cleanup remain open. |
+| 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. General resource cleanup remains open. |
 | 4. LLVM and platforms | 1, 5, 7, 8 | [Scalar C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, shared target and profile checks | Extend the C interface to explicit layouts, pointers and callbacks. |
 | 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | Expand type constraints, module resolution and library coverage. |
 | 6. Performance and robustness | 1, 4, 5, 6 | [Deterministic mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [one measured workload](testing.md) | Add coverage-guided fuzzing, more workloads and independent hosts. |
@@ -20,11 +20,13 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 
 ## Next implementation unit
 
-Generalize [ownership contracts](ownership-contracts.md) to views returned from a single surviving receiver. Start with `ViewLastUse` and `ViewAfterReset`, then require `LocalEscape` to fail at the return site. Also extend fixed-width integers to run `NoAlloc` unchanged. The current firmware example exercises signed 64-bit integers. The original design case uses `uint32`.
+[Shared results](../examples/views.gown) now cover `ViewLastUse`, `ViewAfterReset`, `LocalEscape` and `Snapshot`. `NoAlloc` uses `uint32` in the `core` profile. The [diagnostic regressions](../compiler/gownc/tests/diagnostics.rs) require source errors to stop compilation before LLVM emission. Invalidated borrows, moved owners and escaping views identify related locations.
+
+The next P0 case is `MapValue`. Implement owned `map[string]int` storage, literal keys, assignment, comma-ok lookup and deterministic cleanup. Check missing keys and repeated insertion independently of the original example.
 
 ## API case priorities
 
-The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies eight original sources. Three run with a test entry point and five fail at their expected locations. The other 17 remain pending.
+The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 13 original sources. Six execute and seven fail at their expected locations. The other 12 remain pending.
 
 | Stage | Expected acceptance | Expected rejection |
 |---|---|---|

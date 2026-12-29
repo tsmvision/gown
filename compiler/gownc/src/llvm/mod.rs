@@ -1,6 +1,6 @@
 //! LLVM IR using opaque pointers and the C ABI for console output.
 use crate::mir::*;
-use crate::{Element, Linkage, Mode, Op, Options, Target, Ty};
+use crate::{Element, Integer, Linkage, Mode, Op, Options, Target, Ty};
 use std::fmt::Write;
 
 fn value(v: &Operand) -> String {
@@ -18,9 +18,12 @@ fn width(kind: Element) -> usize {
 fn ty(t: Ty) -> String {
     match t {
         Ty::Int | Ty::Bool => "i64".into(),
-        Ty::Buffer(_) => "%buf".into(),
+        Ty::Uint32 => "i32".into(),
+        Ty::Buffer(_) | Ty::ByteBuffer => "%buf".into(),
+        Ty::View(_) | Ty::TextLiteral => "ptr".into(),
         Ty::Unit => "void".into(),
-        Ty::Array(n) | Ty::Record(_, n) => format!("[{n} x i64]"),
+        Ty::Array(n, Integer::Int) | Ty::Record(_, n) => format!("[{n} x i64]"),
+        Ty::Array(n, Integer::Uint32) => format!("[{n} x i32]"),
     }
 }
 fn signature(f: &Function) -> String {
@@ -74,14 +77,26 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
         root.clone()
     }
 }
-fn compute(t: Temp, op: Op, x: &Operand, y: &Operand) -> String {
-    let args = format!("i64 {}, {}", value(x), value(y));
+fn alignment(t: Ty) -> usize {
+    // A borrow may point at an odd element of a packed uint32 array.
+    if t == Ty::Uint32 {
+        4
+    } else {
+        8
+    }
+}
+fn compute(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
+    let args = format!("{} {}, {}", ty(kind), value(x), value(y));
     let cmp = match op {
         Op::Add => return format!("%t{t} = add {args}"),
         Op::Sub => return format!("%t{t} = sub {args}"),
         Op::Mul => return format!("%t{t} = mul {args}"),
         Op::Eq => "eq",
         Op::Ne => "ne",
+        Op::Lt if kind == Ty::Uint32 => "ult",
+        Op::Le if kind == Ty::Uint32 => "ule",
+        Op::Gt if kind == Ty::Uint32 => "ugt",
+        Op::Ge if kind == Ty::Uint32 => "uge",
         Op::Lt => "slt",
         Op::Le => "sle",
         Op::Gt => "sgt",
@@ -110,8 +125,8 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     }
 
     if fs.iter().any(|f| {
-        matches!(f.ret, Ty::Buffer(_))
-            || f.locals.iter().any(|l| matches!(l.ty, Ty::Buffer(_)))
+        f.ret.owns_storage()
+            || f.locals.iter().any(|l| l.ty.owns_storage())
             || f.code.iter().any(|i| {
                 matches!(
                     i.op,
@@ -131,6 +146,13 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             header.push_str(runtime)
         }
     }
+    if fs
+        .iter()
+        .any(|f| f.locals.iter().any(|l| l.ty == Ty::ByteBuffer))
+    {
+        header.push_str(include_str!("bytes.ll"));
+    }
+    let mut text_seq = 0;
     let mut out = String::new();
     let mut seq = 0;
     for f in fs {
@@ -165,21 +187,30 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Discard(t)=>format!("call void @buf.drop(%buf %t{t})"),
                 Action::Load(t,p) if byte(p)=>format!("%byte{id} = load i8, ptr {}, align 1\n  %t{t} = zext i8 %byte{id} to i64",ptr(*p)),
                 Action::Store(p,x) if byte(p)=>format!("call void @buf.byte(ptr {}, i64 {})",ptr(*p),value(x)),
-                Action::Bind(dst, src) => {
-                    addr[*dst] = ptr(*src);
+                Action::Bind(dst,src,pointer)=>{
+                    addr[*dst]=match pointer{Some(t)=>format!("%t{t}"),None=>ptr(*src)};
                     continue;
                 }
-                Action::Load(t, s) => format!("%t{t} = load {}, ptr {}, align 8",ty(f.ty(*s)), ptr(*s)),
-                Action::Store(s, x) => format!("store {} {}, ptr {}, align 8", ty(f.ty(*s)),value(x), ptr(*s)),
+                Action::Load(t, s) => format!("%t{t} = load {}, ptr {}, align {}",ty(f.ty(*s)), ptr(*s),alignment(f.ty(*s))),
+                Action::Store(s, x) => format!("store {} {}, ptr {}, align {}", ty(f.ty(*s)),value(x), ptr(*s),alignment(f.ty(*s))),
                 Action::Zero(s)=>format!("store {} zeroinitializer, ptr {}, align 8",ty(f.locals[*s].ty),addr[*s]),
                 Action::Bounds(v,n)=>format!("%ok{id} = icmp ult i64 {}, {n}\n  br i1 %ok{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:",value(v)),
-                Action::Compute(t,op,x,y)=>compute(*t,*op,x,y),
+                Action::Compute(t,op,x,y,kind)=>compute(*t,*op,x,y,*kind),
+                Action::ZeroExtend(t,x)=>format!("%t{t} = zext i32 {} to i64", value(x)),
                 Action::Call(dst, name, args) => {
                     let params = args
                         .iter()
                         .map(|a| match a {
                             Argument::Value(x,t) => format!("{} {}",ty(*t), value(x)),
-                            Argument::Borrow(s, _) => format!("ptr {}", ptr(*s)),
+                            Argument::Borrow(s, ..) => format!("ptr {}", ptr(*s)),
+                            Argument::Text(text)=>{
+                                let id=text_seq;
+                                text_seq+=1;
+                                let mut bytes=String::new();
+                                for b in text.bytes(){write!(bytes,"\\{b:02X}").unwrap();}
+                                writeln!(header,"@.literal{id} = private constant [{} x i8] c\"{bytes}\\00\"",text.len()+1).unwrap();
+                                format!("ptr @.literal{id}, i64 {}",text.len())
+                            }
                         })
                         .collect::<Vec<_>>()
                         .join(", ");
@@ -212,6 +243,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Label(label)=>format!("bb{label}:"),
                 Action::Jump(label)=> format!("br label %bb{label}"),
                 Action::Branch(v,a,b)=> format!("%cond{id} = icmp ne i64 {}, 0\n  br i1 %cond{id}, label %bb{a}, label %bb{b}",value(v)),
+                Action::ReturnView(s)=>format!("ret ptr {}",addr[*s]),
                 Action::Return(Some(x)) => format!("ret {} {}",ty(f.ret), value(x)),
                 Action::Return(None) if f.name == "main" => "ret i32 0".into(),
                 Action::Return(None) => "ret void".into(),

@@ -38,31 +38,33 @@ The parser represents `++` and `--` as updates. Semantic analysis lowers them to
 
 The selected target restricts runtime profiles before lowering. The backend emits the Thumb data layout for Cortex-M4, preserves C import and export names and gives internal functions a Gown prefix. Buffer IR is included only when needed. An external allocator uses the [runtime hook ABI](runtime.md).
 
+All commands validate the same typed MIR. [Returned views](../compiler/gownc/src/sema/views.rs) require one surviving borrowed input. [Bounds analysis](../compiler/gownc/src/borrowck/limits.rs) runs after ownership checks. For any source error the compiler returns a diagnostic before generating IR. The CLI displays the primary span, relevant earlier or later uses and available repair advice.
+
 ## MIR representation
 
 Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result type, parameter count, `locals` and `code`. The first `params` locals are parameters. Every instruction has a source location `at` and an action `op`. `Function::successors` identifies the next instructions across branches, loops and returns.
 
 - A `Slot` indexes the local table. `Ty` records the value type, nominal struct identity, array length or buffer element type. `Mode` selects value, shared or exclusive access. `Unit` denotes no result.
 - A `Place` identifies a slot with an optional field number or index. Each field or fixed array element is an integer.
-- A `Temp` names one computed result. An `Operand` is an integer literal or a previously defined temporary. Integers and Booleans use `i64`, fixed aggregates use `[N x i64]` and buffers use a pointer, length and capacity.
+- A `Temp` names one computed result. An `Operand` is an integer literal or a previously defined temporary. Signed integers and Booleans use `i64`. Unsigned 32-bit integers use `i32`. Fixed arrays preserve their element width. Buffers contain a pointer, length and capacity.
 - Both `Slot` and `Temp` are Rust `usize` aliases. Check their definitions and uses carefully because Rust cannot distinguish the two index spaces.
 
 | Action | Meaning | Consumer responsibility |
 |---|---|---|
 | `Load(t, p)`, `Store(p, x)` | Read or write through a place | Resolve references and preserve permissions |
-| `Bind(dst, src)` | Associate a new reference with storage | Obtain permissions from the destination mode |
-| `Compute(t, op, a, b)` | Arithmetic or comparison | Preserve integer width and normalize Boolean results |
+| `Bind(dst, src, pointer)` | Borrow a source place, optionally via a pointer returned from a call | Trace the source to its owner and use the actual returned pointer |
+| `Compute(t, op, a, b, ty)`, `ZeroExtend` | Arithmetic or comparison | Preserve integer width and normalize Boolean results |
 | `Call(dst, name, args)` | Invoke a function with an optional result | Distinguish computed values from call-only `Borrow(place, write)` arguments |
 | `Zero`, `Bounds` | Initialize storage or check a dynamic fixed-array index | Unsigned comparison rejects negative indices too |
 | `Label`, `Jump`, `Branch` | Mark blocks and control transfers | Route `continue` through the update and `break` to the loop exit |
 | `Make`, `Append`, `Length` | Create, grow or inspect a buffer | Keep allocation sizes, byte ranges and dynamic bounds checked |
 | `Move`, `Release`, `Discard` | Transfer or discharge ownership | Clear the moved slot and release only live storage |
 | `Print`, `Text` | Print an integer or a text line | Keep user text separate from format strings |
-| `Return` | Exit with an optional result | Synthesize a final return where a void function falls through |
+| `Return`, `ReturnView` | Exit with an optional result or a checked shared pointer | Synthesize a final return where a void function falls through |
 
 ## Tracing counter.gown
 
-The [example](../examples/counter.gown) declares `n`, `v` and `p` in that order. This illustrative trace substitutes variable names for slot numbers. The CLI currently has no MIR dump option.
+The [example](../examples/counter.gown) declares `n`, `v` and `p` in that order. This illustrative trace substitutes variable names for slot numbers and omits source locations and optional pointers. The CLI currently has no MIR dump option.
 
 ```text
 Store(n, 40)

@@ -1,0 +1,351 @@
+//! Reject accesses proven invalid before emitting IR. The runtime still checks
+//! every dynamic access, including cases where the compiler lacks a fact.
+use super::*;
+use crate::{Element, Op, Ty};
+use std::collections::VecDeque;
+
+// Matches the element count limit used by @buf.make and @buf.append.
+const MAX_CAP: i64 = i64::MAX / 8;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Fact {
+    Integer(i64),
+    Buffer { len: Option<i64>, cap: Option<i64> },
+}
+type Locals = BTreeMap<Slot, Fact>;
+
+#[derive(Default)]
+struct State {
+    locals: Locals,
+    // MIR temporaries are defined and used within the same basic block.
+    temps: BTreeMap<Temp, Fact>,
+}
+
+impl State {
+    fn number(&self, x: Operand) -> Option<i64> {
+        match x {
+            Operand::Literal(n) => Some(n),
+            Operand::Temp(t) => match self.temps.get(&t) {
+                Some(Fact::Integer(n)) => Some(*n),
+                _ => None,
+            },
+        }
+    }
+
+    fn buffer(&self, s: Slot) -> (Option<i64>, Option<i64>) {
+        match self.locals.get(&s) {
+            Some(Fact::Buffer { len, cap }) => (*len, *cap),
+            _ => (None, None),
+        }
+    }
+
+    fn apply(&mut self, f: &Function, op: &Action, loans: &[Option<Loan>]) {
+        use Fact::{Buffer, Integer};
+        let (t, fact) = match *op {
+            Action::Zero(s) => {
+                let fact = match f.locals[s].ty {
+                    Ty::Int | Ty::Uint32 | Ty::Bool => Integer(0),
+                    Ty::Buffer(_) | Ty::ByteBuffer => Buffer {
+                        len: Some(0),
+                        cap: Some(0),
+                    },
+                    _ => return,
+                };
+                self.locals.insert(s, fact);
+                return;
+            }
+            Action::Load(t, p) => {
+                let p = root(p, loans);
+                if p.index.is_some() {
+                    return;
+                }
+                (t, self.locals.get(&p.slot).copied())
+            }
+            Action::Store(p, x) => {
+                let p = root(p, loans);
+                if p.index.is_none() {
+                    let fact = match x {
+                        Operand::Literal(n) => Some(Integer(n)),
+                        Operand::Temp(t) => self.temps.get(&t).copied(),
+                    };
+                    if let Some(fact) = fact {
+                        self.locals.insert(p.slot, fact);
+                    } else {
+                        self.locals.remove(&p.slot);
+                    }
+                }
+                return;
+            }
+            Action::Move(t, s) => (t, self.locals.remove(&s)),
+            Action::Make(t, _, n, c) => (
+                t,
+                Some(Buffer {
+                    len: self.number(n),
+                    cap: self.number(c),
+                }),
+            ),
+            Action::Append(t, _, Operand::Temp(src), _) => {
+                let Some(&Buffer {len, cap}) = self.temps.get(&src) else { return };
+                let cap = match (len, cap) {
+                    (Some(n), Some(c)) if n == c => c.checked_mul(2).and_then(|x| x.checked_add(1)),
+                    (Some(_), c) => c,
+                    _ => None,
+                };
+                (
+                    t,
+                    Some(Buffer {
+                        len: len.and_then(|n| n.checked_add(1)),
+                        cap,
+                    }),
+                )
+            }
+            Action::Length(t, s, capacity) => {
+                let (len, cap) = self.buffer(root(Place::local(s), loans).slot);
+                (t, if capacity { cap } else { len }.map(Integer))
+            }
+            Action::ZeroExtend(t, x) => (t, self.number(x).map(Integer)),
+            Action::Compute(t, op, x, y, ty) => {
+                let (Some(x),Some(y)) = (self.number(x),self.number(y)) else { return };
+                let n = match op {
+                    Op::Add => x.wrapping_add(y),
+                    Op::Sub => x.wrapping_sub(y),
+                    Op::Mul => x.wrapping_mul(y),
+                    Op::Eq => i64::from(x == y),
+                    Op::Ne => i64::from(x != y),
+                    Op::Lt => i64::from(x < y),
+                    Op::Le => i64::from(x <= y),
+                    Op::Gt => i64::from(x > y),
+                    Op::Ge => i64::from(x >= y),
+                };
+                (
+                    t,
+                    Some(Integer(if ty == Ty::Uint32 {
+                        i64::from(n as u32)
+                    } else {
+                        n
+                    })),
+                )
+            }
+            Action::Call(_, ref name, ref args) => {
+                for arg in args {
+                    let Argument::Borrow(p,true,_) = arg else { continue };
+                    let p = root(*p, loans);
+                    if p.index.is_some() {
+                        continue;
+                    }
+                    let s = p.slot;
+                    let (len, cap) = self.buffer(s);
+                    // A mutable call can invalidate every fact about the argument.
+                    self.locals.remove(&s);
+                    match (name.as_str(), args.last()) {
+                        ("bytes.Buffer.Reset", _) => {
+                            self.locals.insert(s, Buffer { len: Some(0), cap });
+                        }
+                        ("bytes.Buffer.WriteString", Some(Argument::Text(text))) => {
+                            let len = len.and_then(|n| n.checked_add(text.len() as i64));
+                            self.locals.insert(s, Buffer { len, cap: None });
+                        }
+                        _ => {}
+                    }
+                }
+                return;
+            }
+            _ => return,
+        };
+        if let Some(fact) = fact {
+            self.temps.insert(t, fact);
+        }
+    }
+
+    fn validate(
+        &self,
+        f: &Function,
+        i: usize,
+        access: &[(Place, bool)],
+        loans: &[Option<Loan>],
+    ) -> Result<()> {
+        let inst = &f.code[i];
+        let at = inst.at;
+        let check_byte = |x| {
+            if let Some(n) = self.number(x) {
+                if !(0..=255).contains(&n) {
+                    return Err(at
+                        .error("E105", format!("byte value {n} is outside 0..=255"))
+                        .help("use an integer buffer if the value needs more than one byte"));
+                }
+            }
+            Ok(())
+        };
+        for &(p, _) in access {
+            if let (Ty::Buffer(_), Some(index)) = (f.locals[p.slot].ty, p.index) {
+                let s = root(p, loans).slot;
+                let (len, _) = self.buffer(s);
+                check_index(at, self.number(index), len)?;
+                // A direct a[len(a)] is invalid for every possible length.
+                if let (Operand::Temp(t), Some(prev)) = (index, i.checked_sub(1)) {
+                    if let Action::Length(tmp, src, false) = f.code[prev].op {
+                        if tmp == t && root(Place::local(src), loans).slot == s {
+                            return Err(at
+                                .error("E104", "index equals the buffer length")
+                                .help("use an index strictly less than the length"));
+                        }
+                    }
+                }
+            }
+        }
+        match inst.op {
+            Action::Bounds(x, n) => check_index(at, self.number(x), Some(n as i64))?,
+            Action::Make(_, _, x, y) => {
+                let (len, cap) = (self.number(x), self.number(y));
+                for (name, value) in [("length", len), ("capacity", cap)] {
+                    if let Some(n) = value {
+                        if !(0..=MAX_CAP).contains(&n) {
+                            return Err(at.error(
+                                "E105",
+                                format!("buffer {name} {n} is outside 0..={MAX_CAP}"),
+                            ));
+                        }
+                    }
+                }
+                if let (Some(n), Some(c)) = (len, cap) {
+                    if n > c {
+                        return Err(at
+                            .error("E105", format!("buffer length {n} exceeds capacity {c}"))
+                            .help("reduce the length or reserve at least that many elements"));
+                    }
+                }
+            }
+            Action::Store(p, x)
+                if p.index.is_some() && f.locals[p.slot].ty == Ty::Buffer(Element::Byte) =>
+            {
+                check_byte(x)?
+            }
+            Action::Append(_, kind, Operand::Temp(src), x) => {
+                if kind == Element::Byte {
+                    check_byte(x)?;
+                }
+                if let Some(&Fact::Buffer {
+                    len: Some(n),
+                    cap: Some(c),
+                }) = self.temps.get(&src)
+                {
+                    if n == c && c > MAX_CAP / 2 {
+                        return Err(at.error(
+                            "E105",
+                            format!("growing capacity {c} would exceed {MAX_CAP} elements"),
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+fn check_index(at: Span, index: Option<i64>, len: Option<i64>) -> Result<()> {
+    if len == Some(0) && index.is_none() {
+        return Err(at
+            .error("E104", "cannot index an empty array or buffer")
+            .help("initialize at least one element before indexing"));
+    }
+    if let Some(i) = index {
+        if i < 0 || matches!(len, Some(n) if i >= n) {
+            let reason = match len {
+                Some(n) => format!("index {i} is out of bounds for length {n}"),
+                None => format!("index {i} is negative"),
+            };
+            return Err(at
+                .error("E104", reason)
+                .help("use an index at least zero and less than the length"));
+        }
+    }
+    Ok(())
+}
+
+fn intersect(known: &mut Locals, incoming: &Locals) -> bool {
+    let mut changed = false;
+    known.retain(|s, fact| {
+        let other = incoming.get(s);
+        if other == Some(fact) {
+            return true;
+        }
+        if let (
+            Fact::Buffer { len, cap },
+            Some(Fact::Buffer {
+                len: other_len,
+                cap: other_cap,
+            }),
+        ) = (fact, other)
+        {
+            // Length and capacity can agree independently.
+            if len.is_some() && len != other_len {
+                *len = None;
+                changed = true;
+            }
+            if cap.is_some() && cap != other_cap {
+                *cap = None;
+                changed = true;
+            }
+            return true;
+        }
+        changed = true;
+        false
+    });
+    changed
+}
+
+pub(super) fn check(
+    f: &Function,
+    access: &[Vec<(Place, bool)>],
+    loans: &[Option<Loan>],
+) -> Result<()> {
+    if f.code.is_empty() {
+        return Ok(());
+    }
+    let next = f.successors();
+    let falls_through = |i: usize| {
+        !matches!(
+            f.code[i].op,
+            Action::Jump(_) | Action::Branch(..) | Action::Return(_) | Action::ReturnView(_)
+        )
+    };
+    let mut entries = BTreeMap::from([(0, Locals::new())]);
+    let mut pending = VecDeque::from([0]);
+    // At a join keep only facts that all paths agree on. A loop can invalidate
+    // the first trip's constants, so report errors only after convergence.
+    while let Some(start) = pending.pop_front() {
+        let mut state = State {
+            locals: entries[&start].clone(),
+            ..State::default()
+        };
+        let mut end = start;
+        while falls_through(end) {
+            state.apply(f, &f.code[end].op, loans);
+            end += 1;
+        }
+        for &succ in &next[end] {
+            if let Some(known) = entries.get_mut(&succ) {
+                if !intersect(known, &state.locals) {
+                    continue;
+                }
+            } else {
+                entries.insert(succ, state.locals.clone());
+            }
+            pending.push_back(succ);
+        }
+    }
+
+    let mut state = State::default();
+    for (i, inst) in f.code.iter().enumerate() {
+        if matches!(inst.op, Action::Label(_)) {
+            state = State {
+                locals: entries.remove(&i).unwrap_or_default(),
+                ..State::default()
+            };
+        }
+        state.validate(f, i, &access[i], loans)?;
+        state.apply(f, &inst.op, loans);
+    }
+    Ok(())
+}

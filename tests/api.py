@@ -10,32 +10,61 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 PASS = {
+    "Snapshot": ("v := Snapshot(); println(len(v)); println(v[0]); println(v[1])", "2\n111\n107\n"),
+    "ViewLastUse": ("println(ViewLastUse())", "2\n"),
     "TwoFields": ("println(Distinct())", "2\n"),
     "DeclaringStruct": ("println(Check())", "1\n"),
     "SortedIDs": ("ids := SortedIDs(); println(len(ids)); println(ids[0]); "
                   "println(ids[1]); println(ids[2])", "3\n2\n5\n7\n"),
 }
 FAIL = {
+    "ViewAfterReset": "E201", "LocalEscape": "E205",
     "MoveReuse": "E204", "ConditionalMove": "E204", "AppendWhileBorrowed": "E201",
     "TwoMutable": "E201", "HeapInCore": "E302",
 }
 
 
+def run_core(case, source, program, exe):
+    # Keep the original function and core profile. Only the host harness uses C.
+    assert case["profile"] == "core"
+    source.write_text(case["source"] +
+                      '\nexport "C" func add_one(n uint32) uint32 { return AddOne(n) }\n')
+    ir = subprocess.check_output([CLI, "emit-llvm", source, "--lib", "--profile", "core"],
+                                 text=True, timeout=15)
+    assert "define i32 @add_one(i32 " in ir and "[2 x i32]" in ir
+    for declaration in ir.splitlines():
+        if declaration.startswith("declare "):
+            assert "@llvm." in declaration, declaration
+    program.write_text(ir)
+    harness = source.with_suffix(".c")
+    harness.write_text("""#include <stdint.h>
+extern uint32_t add_one(uint32_t);
+int main(void) {
+    return add_one(41) != 42 || add_one(UINT32_MAX) != 0 || add_one(0) != 1;
+}
+""")
+    for opt in ("-O0", "-O2"):
+        subprocess.run([CLANG, opt, "-Wno-override-module", harness, program, "-o", exe],
+                       check=True, timeout=30)
+        subprocess.run([exe], check=True, timeout=10)
+
+
 def run():
     cases = json.loads((ROOT / "tests/contracts/go-api.json").read_text())["cases"]
+    accepted = PASS.keys() | {"NoAlloc"}
     seen = set()
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="contracts-") as tmp:
         source, program, exe = (Path(tmp) / name for name in ("sample.gown", "case.ll", "case"))
         for case in cases:
             name = case["id"]
-            if name not in PASS and name not in FAIL:
+            if name not in accepted and name not in FAIL:
                 continue
             seen.add(name)
             source.write_text(case["source"])
             for cmd in ("check", "emit-llvm"):
                 result = subprocess.run([CLI, cmd, source, "--lib", "--profile", case["profile"]],
                                         capture_output=True, text=True, timeout=15)
-                if name in PASS:
+                if name in accepted:
                     assert case["expect"] == "accept" and result.returncode == 0, result
                 else:
                     diag = case["diagnostic"]
@@ -47,7 +76,9 @@ def run():
                     line = case["source"].splitlines()[diag["primary_line"] - 1]
                     start = line.index(diag["anchor"])
                     assert start <= col < start + len(diag["anchor"]), (name, line, result.stderr)
-            if name in PASS:
+            if name == "NoAlloc":
+                run_core(case, source, program, exe)
+            elif name in PASS:
                 # The original package has already passed unchanged. Supply only
                 # an entry point and package name for the executable version.
                 body, expected = PASS[name]
@@ -58,8 +89,8 @@ def run():
                     subprocess.run([CLANG, opt, "-Wno-override-module", program, "-o", exe],
                                    check=True, timeout=30)
                     assert subprocess.check_output([exe], text=True, timeout=10) == expected, name
-    assert seen == PASS.keys() | FAIL.keys()
-    print(f"API subset: {len(PASS)} executed O0/O2, {len(FAIL)} rejected at expected anchors, "
+    assert seen == accepted | FAIL.keys()
+    print(f"API subset: {len(accepted)} executed O0/O2, {len(FAIL)} rejected at expected anchors, "
           f"{len(cases) - len(seen)} pending")
 
 

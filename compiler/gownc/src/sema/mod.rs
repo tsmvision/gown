@@ -1,8 +1,10 @@
 mod packages;
+mod views;
 use crate::frontend::{self, Expr, Part, Path, Statement, Stmt, Type, Value};
 use crate::mir::*;
-use crate::{Element, Linkage, Mode, Op, Options, Profile, Result, Span, Ty};
+use crate::{Element, Integer, Linkage, Mode, Op, Options, Profile, Result, Span, Ty};
 use std::collections::{HashMap, HashSet};
+use views::CallResult;
 
 #[derive(Clone)]
 struct Signature {
@@ -28,13 +30,14 @@ impl Table {
     fn resolve(&self, spec: &Type, at: Span) -> Result<Ty> {
         match spec {
             Type::Named(n) if n == "int" => Ok(Ty::Int),
+            Type::Named(n) if n == "uint32" => Ok(Ty::Uint32),
             Type::Named(n) if n == "bool" => Ok(Ty::Bool),
             Type::Named(n) => self
                 .types
                 .get(n)
                 .copied()
                 .ok_or_else(|| at.error("E101", format!("unknown type '{n}'"))),
-            Type::Array(len) => Ok(Ty::Array(*len)),
+            Type::Array(len, kind) => Ok(Ty::Array(*len, *kind)),
             Type::Buffer(kind) => {
                 self.require_alloc(at)?;
                 Ok(Ty::Buffer(*kind))
@@ -49,6 +52,9 @@ impl Table {
             .ok_or_else(|| at.error("E101", format!("unknown field '{name}'")))
     }
     fn method(&self, ty: Ty, name: &str, at: Span) -> Result<String> {
+        if ty == Ty::ByteBuffer {
+            return Ok(format!("bytes.Buffer.{name}"));
+        }
         let Ty::Record(id,_)=ty else{return Err(at.error("E102","method receiver must be a struct"))};
         Ok(format!("method.{id}.{name}"))
     }
@@ -114,6 +120,11 @@ pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Fu
         }
         if let Some(recv) = f.receiver.take() {
             let ty = table.resolve(&recv.ty, recv.at)?;
+            if ty == Ty::ByteBuffer {
+                return Err(recv
+                    .at
+                    .error("E102", "cannot declare a method on an imported type"));
+            }
             if table.field(ty, &f.name, f.at).is_ok() {
                 return Err(f.at.error("E101", "method conflicts with a field"));
             }
@@ -139,6 +150,12 @@ pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Fu
             })
             .transpose()?
             .unwrap_or(Ty::Unit);
+        let ret = if f.borrowed {
+            let Ty::Buffer(kind)=ret else{return Err(f.at.error("E205","only shared buffer views may be returned"))};
+            Ty::View(kind)
+        } else {
+            ret
+        };
         if f.name == "main" && (!f.args.is_empty() || ret != Ty::Unit) {
             return Err(f.at.error("E101", "expected func main() with no result"));
         }
@@ -148,12 +165,14 @@ pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Fu
             .map(|p| Ok((p.mode, table.resolve(&p.ty, p.at)?)))
             .collect::<Result<Vec<_>>>()?;
         if f.linkage != Linkage::Internal
-            && (!matches!(ret, Ty::Unit | Ty::Int)
-                || args.iter().any(|&arg| arg != (Mode::Value, Ty::Int)))
+            && (ret != Ty::Unit && !ret.is_integer()
+                || args
+                    .iter()
+                    .any(|&(mode, ty)| mode != Mode::Value || !ty.is_integer()))
         {
             return Err(f.at.error(
                 "E301",
-                "C parameters must be int values and the result must be int or absent",
+                "C functions accept int or uint32 values and return one integer or nothing",
             ));
         }
         table
@@ -206,12 +225,19 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
     }
     if !b.block(f.body)? {
         if sig.ret != Ty::Unit {
-            return Err(f.at.error("E103", "missing return"));
+            return Err(f.at.error(
+                "E103",
+                format!(
+                    "missing return of '{}' on a path through '{}'",
+                    b.type_name(sig.ret),
+                    b.out.name
+                ),
+            ));
         }
         b.release_from(0, f.at);
         b.emit(f.at, Action::Return(None));
     }
-    if matches!(sig.ret, Ty::Buffer(_)) {
+    if sig.ret.owns_storage() || matches!(sig.ret, Ty::View(_)) {
         table.require_alloc(f.at)?;
     }
     Ok(b.out)
@@ -243,7 +269,7 @@ impl Builder<'_> {
         }
         let s = self.out.locals.len();
         self.vars.insert(name.clone(), s);
-        self.out.locals.push(Local { name, ty, mode });
+        self.out.locals.push(Local { at, name, ty, mode });
         Ok(s)
     }
     fn slot(&self, name: &str, at: Span) -> Result<Slot> {
@@ -255,8 +281,11 @@ impl Builder<'_> {
     fn shared_write_message(&self, slot: Slot) -> String {
         let name = &self.out.locals[slot].name;
         for inst in &self.out.code {
-            if let Action::Bind(dst, src) = inst.op {
+            if let Action::Bind(dst, src, pointer) = inst.op {
                 if dst == slot {
+                    if pointer.is_some() || self.out.locals[src.slot].mode != Mode::Value {
+                        return format!("'{name}' is a shared view from line {}. Make an owned copy before writing to it", inst.at.line);
+                    }
                     let owner = &self.out.locals[src.slot].name;
                     if src.index.is_none() {
                         return format!("'{name}' is read-only. For exclusive access, use '{name} := &mut {owner}' at line {}",inst.at.line);
@@ -268,31 +297,37 @@ impl Builder<'_> {
                 }
             }
         }
-        let ty = match self.out.locals[slot].ty {
+        let ty = self.type_name(self.out.locals[slot].ty);
+        format!("parameter '{name}' is read-only. For exclusive access, declare '{name} &mut {ty}'")
+    }
+    fn type_name(&self, ty: Ty) -> String {
+        match ty {
             Ty::Int => "int".into(),
             Ty::Bool => "bool".into(),
-            Ty::Array(n) => format!("[{n}]int"),
+            Ty::Uint32 => "uint32".into(),
+            Ty::Array(n, Integer::Int) => format!("[{n}]int"),
+            Ty::Array(n, Integer::Uint32) => format!("[{n}]uint32"),
             Ty::Buffer(Element::Byte) => "[]byte".into(),
             Ty::Buffer(Element::Int) => "[]int".into(),
+            Ty::View(Element::Int) => "&[]int".into(),
+            Ty::View(Element::Byte) => "&[]byte".into(),
+            Ty::TextLiteral => "text literal".into(),
+            Ty::Unit => "no result".into(),
             ty => self
                 .table
                 .types
                 .iter()
                 .find(|(_, t)| **t == ty)
                 .map(|(n, _)| n.clone())
-                .unwrap_or_default(),
-        };
-        format!("parameter '{name}' is read-only. For exclusive access, declare '{name} &mut {ty}'")
+                .unwrap_or_else(|| "unknown type".into()),
+        }
     }
     // Active owners are released in reverse declaration order. A moved slot
     // is zeroed by Move, so cleanup of a conditional move can be shared.
     fn release_from(&mut self, start: Slot, at: Span) {
         for s in (start..self.out.locals.len()).rev() {
             let l = &self.out.locals[s];
-            if matches!(l.ty, Ty::Buffer(_))
-                && l.mode == Mode::Value
-                && self.vars.get(&l.name) == Some(&s)
-            {
+            if l.ty.owns_storage() && l.mode == Mode::Value && self.vars.get(&l.name) == Some(&s) {
                 self.emit(at, Action::Release(s))
             }
         }
@@ -332,11 +367,11 @@ impl Builder<'_> {
             ) => {
                 let src = self.slot(&owner, at)?;
                 let local = &self.out.locals[src];
-                if !matches!(local.ty, Ty::Buffer(_)) || local.mode != Mode::Value {
-                    return Err(at.error("E102", "a full view needs an owned buffer"));
+                if !matches!(local.ty, Ty::Buffer(_)) {
+                    return Err(at.error("E102", "a full view needs a buffer"));
                 }
                 let dst = self.declare(name, local.ty, Mode::Shared, at)?;
-                self.emit(at, Action::Bind(dst, Place::local(src)));
+                self.emit(at, Action::Bind(dst, Place::local(src), None));
             }
             Statement::Let(
                 name,
@@ -347,8 +382,8 @@ impl Builder<'_> {
             ) => {
                 let src = self.place(path, at, true)?;
                 self.check_borrow(src, at)?;
-                // Local references never outlive a parent reborrow. Until
-                // nested loans are modeled, only bind directly to owned storage.
+                // An explicit address binds to owned storage. Existing buffer
+                // references support shared reborrows with a full slice.
                 if self.out.locals[src.slot].mode != Mode::Value {
                     return Err(at.error("E102", "borrow an owned location directly"));
                 }
@@ -358,7 +393,31 @@ impl Builder<'_> {
                     if unique { Mode::Unique } else { Mode::Shared },
                     at,
                 )?;
-                self.emit(at, Action::Bind(dst, src));
+                self.emit(at, Action::Bind(dst, src, None));
+            }
+            Statement::Let(
+                name,
+                Expr {
+                    kind: Value::Call(recv, func, args),
+                    at: pos,
+                },
+            ) if recv.is_some() || !builtin(&func) => {
+                let result = self.call(recv, func, args, pos)?;
+                match result {
+                    CallResult::View {
+                        source,
+                        kind,
+                        pointer,
+                    } => {
+                        let dst = self.declare(name, Ty::Buffer(kind), Mode::Shared, at)?;
+                        self.emit(at, Action::Bind(dst, source, Some(pointer)));
+                    }
+                    other => {
+                        let (val, ty) = other.value(pos)?;
+                        let dst = self.declare(name, ty, Mode::Value, at)?;
+                        self.emit(at, Action::Store(Place::local(dst), val))
+                    }
+                }
             }
             Statement::Let(name, e) => {
                 let (val, ty) = self.value(e)?;
@@ -384,16 +443,17 @@ impl Builder<'_> {
                 let mut destinations = vec![];
                 for path in paths {
                     let p = self.writable(path, at)?;
-                    if self.out.ty(p) != Ty::Int {
+                    if !self.out.ty(p).is_integer() {
                         return Err(
-                            at.error("E102", "multiple assignment requires int destinations")
+                            at.error("E102", "multiple assignment requires integer destinations")
                         );
                     }
                     destinations.push(p);
                 }
                 let values = exprs
                     .into_iter()
-                    .map(|e| self.expected(e, Ty::Int))
+                    .zip(&destinations)
+                    .map(|(e, &p)| self.expected(e, self.out.ty(p)))
                     .collect::<Result<Vec<_>>>()?;
                 for (p, x) in destinations.into_iter().zip(values) {
                     self.emit(at, Action::Store(p, x))
@@ -402,7 +462,7 @@ impl Builder<'_> {
             Statement::Assign(path, e) => {
                 let dest = self.writable(path, at)?;
                 let val = self.expected(e, self.out.ty(dest))?;
-                if matches!(self.out.ty(dest), Ty::Buffer(_)) {
+                if self.out.ty(dest).owns_storage() {
                     if self.out.locals[dest.slot].mode != Mode::Value {
                         return Err(at.error("E102", "only an owner can replace the buffer"));
                     }
@@ -412,21 +472,40 @@ impl Builder<'_> {
             }
             Statement::Step(path, op) => {
                 let dest = self.writable(path, at)?;
-                if self.out.ty(dest) != Ty::Int {
-                    return Err(at.error("E102", "increment and decrement require int"));
+                if !self.out.ty(dest).is_integer() {
+                    return Err(at.error("E102", "increment and decrement require integers"));
                 }
                 let src = self.load(dest, at);
-                let res = self.compute(at, op, src, Operand::Literal(1));
+                let res = self.compute(at, op, src, Operand::Literal(1), self.out.ty(dest));
                 self.emit(at, Action::Store(dest, res));
             }
             Statement::Return(expr) => {
+                if let Ty::View(kind) = self.out.ret {
+                    self.return_view(expr, kind, at)?;
+                    return Ok(true);
+                }
                 if expr.is_some() != (self.out.ret != Ty::Unit) {
-                    return Err(at.error("E103", "return type mismatch"));
+                    let message = if expr.is_some() {
+                        "this function has no result, use a bare return".into()
+                    } else {
+                        format!(
+                            "return requires a value of type '{}'",
+                            self.type_name(self.out.ret)
+                        )
+                    };
+                    return Err(at.error("E103", message));
                 }
                 let value = if let Some(e) = expr {
-                    let (val, ty) = self.value(e)?;
+                    let (val, ty) = self.contextual(e, self.out.ret)?;
                     if ty != self.out.ret {
-                        return Err(at.error("E103", "return type mismatch"));
+                        return Err(at.error(
+                            "E103",
+                            format!(
+                                "expected return type '{}', got '{}'",
+                                self.type_name(self.out.ret),
+                                self.type_name(ty)
+                            ),
+                        ));
                     }
                     Some(val)
                 } else {
@@ -449,13 +528,15 @@ impl Builder<'_> {
                     if let Value::Text(t) = arg.kind {
                         self.emit(at, Action::Text(t))
                     } else {
-                        let x = self.expected(arg, Ty::Int)?;
+                        let x = self.wide_integer(arg)?;
                         self.emit(at, Action::Print(x))
                     }
-                } else if let Some((Operand::Temp(t), Ty::Buffer(_))) =
+                } else if let CallResult::Value(Operand::Temp(t), ty) =
                     self.call(recv, name, args, at)?
                 {
-                    self.emit(at, Action::Discard(t));
+                    if ty.owns_storage() {
+                        self.emit(at, Action::Discard(t));
+                    }
                 }
             }
             Statement::If(cond, yes, no) => {
@@ -532,7 +613,10 @@ impl Builder<'_> {
     fn writable(&mut self, path: Path, at: Span) -> Result<Place> {
         let dest = self.place(path, at, false)?;
         if self.out.locals[dest.slot].mode == Mode::Shared {
-            return Err(at.error("E202", self.shared_write_message(dest.slot)));
+            return Err(at.error("E202", self.shared_write_message(dest.slot)).note(
+                self.out.locals[dest.slot].at,
+                "read-only access starts here",
+            ));
         }
         Ok(dest)
     }
@@ -547,15 +631,17 @@ impl Builder<'_> {
             )),
             Part::Index(i) => {
                 let ty = local.ty;
-                if !matches!(ty, Ty::Array(_) | Ty::Buffer(_)) {
+                if !matches!(ty, Ty::Array(..) | Ty::Buffer(_)) {
                     return Err(at.error("E102", "expected an array or buffer"));
                 }
                 let pos = i.at;
-                let idx = self.expected(*i, Ty::Int)?;
-                if let Ty::Array(n) = ty {
+                let idx = self.wide_integer(*i)?;
+                if let Ty::Array(n, _) = ty {
                     if let Operand::Literal(v) = idx {
                         if v < 0 || v as usize >= n {
-                            return Err(pos.error("E104", "array index out of bounds"));
+                            return Err(pos
+                                .error("E104", format!("index {v} is out of bounds for length {n}"))
+                                .help("use an index at least zero and less than the length"));
                         }
                     } else {
                         self.emit(pos, Action::Bounds(idx, n))
@@ -572,16 +658,47 @@ impl Builder<'_> {
         self.emit(at, Action::Load(t, src));
         Operand::Temp(t)
     }
-    fn compute(&mut self, at: Span, op: Op, a: Operand, b: Operand) -> Operand {
+    fn compute(&mut self, at: Span, op: Op, a: Operand, b: Operand, ty: Ty) -> Operand {
         let t = self.temp();
-        self.emit(at, Action::Compute(t, op, a, b));
+        self.emit(at, Action::Compute(t, op, a, b, ty));
         Operand::Temp(t)
+    }
+    // Indexing and decimal output both use the full nonnegative range of uint32.
+    fn wide_integer(&mut self, e: Expr) -> Result<Operand> {
+        let at = e.at;
+        match self.value(e)? {
+            (v, Ty::Int) => Ok(v),
+            (v, Ty::Uint32) => {
+                let t = self.temp();
+                self.emit(at, Action::ZeroExtend(t, v));
+                Ok(Operand::Temp(t))
+            }
+            _ => Err(at.error("E102", "expected an integer")),
+        }
+    }
+    fn contextual(&mut self, e: Expr, ty: Ty) -> Result<(Operand, Ty)> {
+        let at = e.at;
+        let result = self.value(e)?;
+        if let ((Operand::Literal(n), Ty::Int), Ty::Uint32) = (result, ty) {
+            if u32::try_from(n).is_err() {
+                return Err(at.error("E102", format!("constant {n} does not fit uint32")));
+            }
+            return Ok((Operand::Literal(n), ty));
+        }
+        Ok(result)
     }
     fn expected(&mut self, e: Expr, ty: Ty) -> Result<Operand> {
         let at = e.at;
-        let (v, actual) = self.value(e)?;
+        let (v, actual) = self.contextual(e, ty)?;
         if actual != ty {
-            return Err(at.error("E102", format!("expected {ty:?}, got {actual:?}")));
+            return Err(at.error(
+                "E102",
+                format!(
+                    "expected '{}', got '{}'",
+                    self.type_name(ty),
+                    self.type_name(actual)
+                ),
+            ));
         }
         Ok(v)
     }
@@ -592,12 +709,15 @@ impl Builder<'_> {
             Value::Bool(v) => (Operand::Literal(i64::from(v)), Ty::Bool),
             Value::Not(e) => {
                 let v = self.expected(*e, Ty::Bool)?;
-                (self.compute(at, Op::Eq, v, Operand::Literal(0)), Ty::Bool)
+                (
+                    self.compute(at, Op::Eq, v, Operand::Literal(0), Ty::Bool),
+                    Ty::Bool,
+                )
             }
             Value::Read(path) => {
                 let p = self.place(path, at, false)?;
                 let ty = self.out.ty(p);
-                if matches!(ty, Ty::Buffer(_)) {
+                if ty.owns_storage() {
                     if self.out.locals[p.slot].mode != Mode::Value {
                         return Err(at.error("E205", "cannot move a buffer out of a borrow"));
                     }
@@ -609,17 +729,34 @@ impl Builder<'_> {
                 }
             }
             Value::Binary(op, a, b) => {
-                let (x, ty) = self.value(*a)?;
-                let y = self.expected(*b, ty)?;
-                if !(ty == Ty::Int || ty == Ty::Bool && matches!(op, Op::Eq | Op::Ne)) {
+                // A literal has no side effects, so either side can supply its type.
+                let (x, y, ty) = if matches!(a.kind, Value::Int(_)) {
+                    let (y, ty) = self.value(*b)?;
+                    (self.expected(*a, ty)?, y, ty)
+                } else {
+                    let (x, ty) = self.value(*a)?;
+                    (x, self.expected(*b, ty)?, ty)
+                };
+                if !(ty.is_integer() || ty == Ty::Bool && matches!(op, Op::Eq | Op::Ne)) {
                     return Err(at.error("E102", "unsupported operands for binary operator"));
                 }
                 let result = if matches!(op, Op::Add | Op::Sub | Op::Mul) {
-                    Ty::Int
+                    ty
                 } else {
                     Ty::Bool
                 };
-                (self.compute(at, op, x, y), result)
+                if let (Ty::Int, Operand::Literal(l), Operand::Literal(r)) = (result, x, y) {
+                    let (value, symbol) = match op {
+                        Op::Add => (l.checked_add(r), "+"),
+                        Op::Sub => (l.checked_sub(r), "-"),
+                        Op::Mul => (l.checked_mul(r), "*"),
+                        _ => unreachable!(),
+                    };
+                    let n = value.ok_or_else(|| at.error("E106",
+                        format!("constant expression {l} {symbol} {r} overflows a signed 64-bit int")))?;
+                    return Ok((Operand::Literal(n), Ty::Int));
+                }
+                (self.compute(at, op, x, y, ty), result)
             }
             Value::Record(name, items) => {
                 let ty = self.table.resolve(&Type::Named(name), at)?;
@@ -634,11 +771,21 @@ impl Builder<'_> {
                 }
                 self.literal(ty, fields, at)?
             }
-            Value::Array(n, items) => {
+            Value::Array(n, kind, items) => {
                 if items.len() > n {
-                    return Err(at.error("E104", "too many array elements"));
+                    return Err(items[n].at.error(
+                        "E104",
+                        format!(
+                            "{} elements supplied for an array of length {n}",
+                            items.len()
+                        ),
+                    ));
                 }
-                self.literal(Ty::Array(n), items.into_iter().enumerate().collect(), at)?
+                self.literal(
+                    Ty::Array(n, kind),
+                    items.into_iter().enumerate().collect(),
+                    at,
+                )?
             }
             Value::Buffer(kind, items) => {
                 self.table.require_alloc(at)?;
@@ -648,15 +795,17 @@ impl Builder<'_> {
                 let s = self.out.locals.len();
                 let ty = Ty::Buffer(kind);
                 self.out.locals.push(Local {
+                    at,
                     name: String::new(),
                     ty,
                     mode: Mode::Value,
                 });
                 self.emit(at, Action::Store(Place::local(s), Operand::Temp(t)));
                 for (i, item) in items.into_iter().enumerate() {
+                    let pos = item.at;
                     let v = self.expected(item, Ty::Int)?;
                     self.emit(
-                        at,
+                        pos,
                         Action::Store(Place::element(s, Operand::Literal(i as i64)), v),
                     );
                 }
@@ -700,20 +849,20 @@ impl Builder<'_> {
                     })
                 ) {
                     for item in args {
-                        items.push(self.expected(item, Ty::Int)?)
+                        items.push((item.at, self.expected(item, Ty::Int)?))
                     }
                     self.value(owner)?
                 } else {
                     let value = self.value(owner)?;
                     for item in args {
-                        items.push(self.expected(item, Ty::Int)?)
+                        items.push((item.at, self.expected(item, Ty::Int)?))
                     }
                     value
                 };
                 let Ty::Buffer(kind)=ty else{return Err(at.error("E102","append requires an owned buffer"))};
-                for x in items {
+                for (pos, x) in items {
                     let t = self.temp();
-                    self.emit(at, Action::Append(t, kind, buf, x));
+                    self.emit(pos, Action::Append(t, kind, buf, x));
                     buf = Operand::Temp(t)
                 }
                 (buf, ty)
@@ -721,10 +870,18 @@ impl Builder<'_> {
 
             Value::Call(None, op, args) if op == "len" || op == "cap" => {
                 let [expr]=args.as_slice() else{return Err(at.error("E102","expected one array or buffer name"))};
-                let Value::Read(Path{name,part:Part::Whole})=&expr.kind else{return Err(at.error("E102","expected an array or buffer name"))};
-                let s = self.slot(name, at)?;
+                let s = match &expr.kind {
+                    Value::Read(Path {
+                        name,
+                        part: Part::Whole,
+                    }) => self.slot(name, at)?,
+                    Value::Call(..) | Value::View(_) => {
+                        self.view_slot(args.into_iter().next().unwrap(), at)?
+                    }
+                    _ => return Err(at.error("E102", "expected an array, buffer or view")),
+                };
                 match self.out.locals[s].ty {
-                    Ty::Array(n) => (Operand::Literal(n as i64), Ty::Int),
+                    Ty::Array(n, _) => (Operand::Literal(n as i64), Ty::Int),
                     Ty::Buffer(_) => {
                         let t = self.temp();
                         self.emit(at, Action::Length(t, s, op == "cap"));
@@ -734,9 +891,7 @@ impl Builder<'_> {
                 }
             }
 
-            Value::Call(recv, name, args) => self
-                .call(recv, name, args, at)?
-                .ok_or_else(|| at.error("E102", "expected function result"))?,
+            Value::Call(recv, name, args) => self.call(recv, name, args, at)?.value(at)?,
             _ => return Err(at.error("E102", "expected a value expression")),
         })
     }
@@ -744,17 +899,16 @@ impl Builder<'_> {
         // The temporary has no source name. Each execution initializes it afresh.
         let s = self.out.locals.len();
         self.out.locals.push(Local {
+            at,
             name: String::new(),
             ty,
             mode: Mode::Value,
         });
         self.emit(at, Action::Zero(s));
         for (index, e) in fields {
-            let v = self.expected(e, Ty::Int)?;
-            self.emit(
-                at,
-                Action::Store(Place::element(s, Operand::Literal(index as i64)), v),
-            );
+            let p = Place::element(s, Operand::Literal(index as i64));
+            let v = self.expected(e, self.out.ty(p))?;
+            self.emit(at, Action::Store(p, v));
         }
         Ok((self.load(Place::local(s), at), ty))
     }
@@ -764,7 +918,7 @@ impl Builder<'_> {
         mut name: String,
         mut args: Vec<Expr>,
         at: Span,
-    ) -> Result<Option<(Operand, Ty)>> {
+    ) -> Result<CallResult> {
         let mut method = false;
         let mut operands = vec![];
         if let Some(n) = recv.as_ref().filter(|s| self.table.packages.contains(*s)) {
@@ -791,6 +945,7 @@ impl Builder<'_> {
             let (v, ty) = self.value(args.remove(0))?;
             let kind = match ty {
                 Ty::Int => "int",
+                Ty::Uint32 => "uint32",
                 Ty::Bool => "bool",
                 _ => return Err(at.error("E102", "generic instances require scalar arguments")),
             };
@@ -820,12 +975,26 @@ impl Builder<'_> {
         }
         let rest = sig.args.into_iter().skip(operands.len());
         for (i, (arg, (mode, ty))) in args.into_iter().zip(rest).enumerate() {
+            if ty == Ty::TextLiteral {
+                let Value::Text(text)=arg.kind else{return Err(arg.at.error("E102","expected a text literal"))};
+                operands.push(Argument::Text(text));
+                continue;
+            }
             if mode == Mode::Value {
                 operands.push(Argument::Value(self.expected(arg, ty)?, ty));
                 continue;
             }
             let write = mode == Mode::Unique;
             let auto_receiver = method && i == 0;
+            if mode == Mode::Shared && matches!(arg.kind, Value::Call(..) | Value::View(_)) {
+                let pos = arg.at;
+                let s = self.view_slot(arg, pos)?;
+                if self.out.locals[s].ty != ty {
+                    return Err(pos.error("E102", "borrowed type does not match parameter"));
+                }
+                operands.push(Argument::Borrow(Place::local(s), false, pos));
+                continue;
+            }
             let (path, explicit) = match arg.kind {
                 Value::Address(p, w) => (p, Some(w)),
                 Value::Read(p) if !matches!(p.part, Part::Deref) => (p, None),
@@ -859,7 +1028,10 @@ impl Builder<'_> {
             }
             if write {
                 if local.mode == Mode::Shared {
-                    return Err(arg.at.error("E203", self.shared_write_message(p.slot)));
+                    return Err(arg
+                        .at
+                        .error("E203", self.shared_write_message(p.slot))
+                        .note(local.at, "this binding grants read-only access"));
                 }
                 let reborrow = local.mode == Mode::Unique && p.index.is_none();
                 if !auto_receiver && explicit.is_none() && !reborrow {
@@ -871,10 +1043,31 @@ impl Builder<'_> {
                     return Err(arg.at.error("E203", msg));
                 }
             }
-            operands.push(Argument::Borrow(p, write))
+            operands.push(Argument::Borrow(p, write, arg.at))
         }
         let dest = (sig.ret != Ty::Unit).then(|| (self.temp(), sig.ret));
+        let result = match dest {
+            Some((pointer, Ty::View(kind))) => {
+                let mut inputs = operands.iter().filter_map(|a| match a {
+                    Argument::Borrow(p, ..) => Some(*p),
+                    _ => None,
+                });
+                let source = inputs
+                    .next()
+                    .ok_or_else(|| at.error("E205", "a returned view needs one borrowed input"))?;
+                if inputs.next().is_some() {
+                    return Err(at.error("E205", "ambiguous borrowed result origin"));
+                }
+                CallResult::View {
+                    source,
+                    kind,
+                    pointer,
+                }
+            }
+            Some((t, ty)) => CallResult::Value(Operand::Temp(t), ty),
+            None => CallResult::Void,
+        };
         self.emit(at, Action::Call(dest, name, operands));
-        Ok(dest.map(|(t, ty)| (Operand::Temp(t), ty)))
+        Ok(result)
     }
 }

@@ -14,11 +14,24 @@ pub struct Span {
     pub column: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     pub span: Span,
     pub code: &'static str,
     pub message: String,
+    pub related: Vec<(Span, String)>,
+    pub help: Option<String>,
+}
+impl Diagnostic {
+    fn note(mut self, at: Span, message: impl Into<String>) -> Self {
+        self.related.push((at, message.into()));
+        self
+    }
+
+    fn help(mut self, message: impl Into<String>) -> Self {
+        self.help = Some(message.into());
+        self
+    }
 }
 impl fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -36,6 +49,8 @@ impl Span {
             span: self,
             code,
             message: msg.into(),
+            related: Vec::new(),
+            help: None,
         }
     }
 }
@@ -44,11 +59,31 @@ type Result<T> = std::result::Result<T, Diagnostic>;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ty {
     Int,
+    Uint32,
     Bool,
     Record(usize, usize), // nominal type ID and integer field count
-    Array(usize),
+    Array(usize, Integer),
     Buffer(Element),
+    ByteBuffer,
+    View(Element), // A shared buffer result. References in locals use Mode.
+    TextLiteral,
     Unit,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Integer {
+    Int,
+    Uint32,
+}
+
+impl Ty {
+    pub(crate) fn is_integer(self) -> bool {
+        matches!(self, Self::Int | Self::Uint32)
+    }
+
+    pub(crate) fn owns_storage(self) -> bool {
+        matches!(self, Self::Buffer(_) | Self::ByteBuffer)
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

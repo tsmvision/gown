@@ -1,0 +1,11 @@
+package main
+
+import "bytes"
+
+func bad() &[]byte {
+	var b bytes.Buffer
+	b.WriteString("ok")
+	return b.Bytes()
+}
+
+func main() {}

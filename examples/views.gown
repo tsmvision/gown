@@ -1,0 +1,19 @@
+package main
+
+import "bytes"
+
+func peek(b &bytes.Buffer) &[]byte {
+	return b.Bytes()
+}
+
+func main() {
+	var b bytes.Buffer
+	b.WriteString("ok")
+	v := peek(b)
+	saved := bytes.Clone(v)
+	b.Reset()
+	b.WriteString("x")
+	println(len(saved))
+	println(saved[0])
+	println(len(b.Bytes()))
+}

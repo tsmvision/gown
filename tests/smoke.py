@@ -8,6 +8,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "tests/pass/uint32.gown": "4294967295\n0\n42\n4294967295\n",
+    "examples/views.gown": "2\n111\n1\n",
     "examples/packages.gown": "2\n5\n7\n",
     "examples/buffers.gown": "1\n42\n",
     "tests/pass/cleanup.gown": "42\n42\n3\n255\n",
@@ -21,12 +23,14 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"moved": (5,"E204"), "view": (5,"E201"),
+FAIL = {"syntax": (4,"E002"), "unknown": (4,"E101"), "type": (4,"E102"),
+        "overflow": (4,"E106"), "view-bounds": (10,"E104"), "capacity": (5,"E105"),
+        "byte": (5,"E105"), "escape": (8,"E205"), "moved": (5,"E204"), "view": (5,"E201"),
         "same-field": (7,"E201"), "loop-loan": (7,"E201"), "bounds": (4,"E104"),
         "alias": (6,"E201"), "argument":(9,"E201"), "readonly":(6,"E202"), "missing-mut":(9,"E203")}
 
-def invoke(*argv, fail=False):
-    result = subprocess.run(argv, cwd=ROOT, text=True, capture_output=True, timeout=45)
+def invoke(*argv, fail=False, env=None):
+    result = subprocess.run(argv, cwd=ROOT, text=True, capture_output=True, timeout=45, env=env)
     if result.returncode != int(fail):
         raise SystemExit(f"{argv} -> {result.returncode}\n{result.stdout}\n{result.stderr}")
     return result
@@ -48,18 +52,30 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("examples/packages.gown", "examples/buffers.gown", "tests/pass/cleanup.gown"):
+            if path not in ("examples/packages.gown", "examples/buffers.gown",
+                            "examples/views.gown", "tests/pass/cleanup.gown"):
                 assert "@calloc" not in ir and "@malloc" not in ir
             assert invoke(cli,"run",path).stdout == stdout, path
             ll,exe = root/f"{i}.ll",root/f"{i}-native"
             ll.write_text(ir,encoding="utf8")
             invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
             assert invoke(exe).stdout == stdout,path
+        # A missing backend makes any attempt to invoke Clang observable.
+        no_backend = dict(os.environ, GOWN_CLANG=str(root/"missing-clang"))
         for name,(line,code) in FAIL.items():
             path = f"tests/fail/{name}.gown"
-            for action in ["check","emit-llvm"]:
-                r = invoke(cli,action,path,fail=True)
-                assert f"{path}:{line}:" in r.stderr and code in r.stderr and not r.stdout,r
+            output = root / f"invalid-{name}"
+            reports = []
+            for action in ["check", "emit-llvm", "build", "run"]:
+                flags = ["-o", output] if action == "build" else []
+                r = invoke(cli, action, path, *flags, fail=True, env=no_backend)
+                assert r.stderr.startswith(f"{path}:{line}:") and code in r.stderr, r
+                assert not r.stdout and not output.exists() and "^" in r.stderr, r
+                assert Path(path).read_text().splitlines()[line-1] in r.stderr, r
+                reports.append(r.stderr)
+            assert len(set(reports)) == 1, reports
+            if name in ("moved", "escape", "alias", "argument", "view"):
+                assert "note: " in reports[0] and "help: " in reports[0], reports[0]
         out = root/"output with spaces"
         invoke(cli, "build","examples/hello.gown","-o",out)
         assert invoke(out).stdout == PASS["examples/hello.gown"]

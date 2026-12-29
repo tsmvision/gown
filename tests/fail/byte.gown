@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	a := []byte{0}
+	a = append(a, 255 + 1)
+}

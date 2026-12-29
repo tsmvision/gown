@@ -22,7 +22,7 @@ A reference is live on paths to its next use. After the last reachable use, the 
 | 4 | A later `println(*r)` still needs the borrow | `n = 42` is allowed |
 | 5 | No executable | `println(n)` prints `42` |
 
-Two shared reads can overlap. A new exclusive borrow must be legal at creation even when it is never used. A reference cannot be copied, rebound, returned or stored inside another reference.
+Two shared reads can overlap. A new exclusive borrow must be legal at creation even when it is never used. A reference cannot be copied, rebound or stored inside another reference. Only shared buffer views can cross a return.
 
 ## How the checker decides
 
@@ -41,8 +41,14 @@ The [move analysis](../compiler/gownc/src/borrowck/moves.rs) tracks possibly mov
 
 - `b := a` transfers an owned `[]int` or `[]byte` to `b`. Reading `a` before reinitialization gives `E204`. No clone is inserted.
 - `v := a[:]` borrows a full read-only view. `a = append(a, x)` takes ownership even if there is spare capacity. A later use of `v` or an element reference blocks the append. See [view.gown](../tests/fail/view.gown).
-- An attempted move through a borrowed buffer, a view escaping as an owned result or a borrowed result signature gives `E205`. The compiler currently accepts owned buffer results.
-- The checker supports one field or index projection. Partial moves, nested aggregates, returned views and arbitrary resource types remain open. The [ownership contracts](ownership-contracts.md) and [API cases](../tests/contracts/go-api.json) specify future tests.
+- A result of type `&[]int` or `&[]byte` must trace to exactly one borrowed parameter, including a receiver. Each returned view keeps that original borrow live through its last use. Returning a local view, moving through a borrow or claiming a borrowed result as owned gives `E205`. [Regression tests](../compiler/gownc/tests/views.rs) cover named and inline views.
+- The checker supports one field or index projection. Partial moves, nested aggregates, multiple borrowed result origins and arbitrary resource types remain open. The [ownership contracts](ownership-contracts.md) and [API cases](../tests/contracts/go-api.json) specify future tests.
+
+## Static bounds and dimensions
+
+The compiler rejects provably invalid indices, byte values and buffer dimensions. For example, `make([]int, 3, 2)` fails because the requested length exceeds capacity. The compiler preserves a known value at a branch or loop join only when the incoming paths agree. Dynamic access and allocation checks remain in the generated program. A failed runtime check traps.
+
+The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar values, lengths and capacities through moves and aliases. Mutable calls invalidate affected facts. The analysis runs to a fixed point before diagnosing a loop. See [diagnostic tests](../compiler/gownc/tests/diagnostics.rs).
 
 ## Cleanup paths
 
@@ -58,4 +64,4 @@ The compiler emits release operations for remaining owners in reverse declaratio
 | An explicit close consumes the handle | Mark it inactive to prevent a second close. |
 | `defer f.Close()` is registered | Allow temporary borrowing. Reject replacement, movement and duplicate registration. End dependent borrows before cleanup. |
 
-Follow the [runtime design](runtime.md) for reservations and destruction order. `DropBranch` requires one close attempt on each successful acquisition path and zero on failure. `DeferredMove` rejects transfers after reservation. A borrowed result will need one surviving source. Detached tasks must never keep a reference beyond its owner's lifetime.
+Follow the [runtime design](runtime.md) for reservations and destruction order. `DropBranch` requires one close attempt on each successful acquisition path and zero on failure. `DeferredMove` rejects transfers after reservation. Detached tasks must never keep a reference beyond its owner's lifetime.

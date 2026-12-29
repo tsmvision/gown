@@ -15,7 +15,7 @@ The implemented subset and longer-term contracts support the [Go-style API desig
 | `std` | Files, networking, clocks and host services | Platform APIs and `alloc` as needed | Error paths, partial success, close counts and offline tests |
 | Optional concurrency | Threads, channels and asynchronous execution | Explicitly selected runtime resources | Task completion, cancellation, ownership transfer and escaping borrows |
 
-The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits buffers and the bundled `slices` package. `std` adds host C imports and output. These settings check compiler-generated dependencies. Audit the final link separately.
+The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits buffers and the bundled `bytes` and `slices` packages. `std` adds host C imports and output. These settings check compiler-generated dependencies. Audit the final link separately.
 
 ### External allocation hooks
 
@@ -32,9 +32,9 @@ Return suitably aligned zeroed storage or null. Resizing a null pointer allocate
 
 ## Owned buffers and allocators
 
-- An owned buffer records an initialized length, capacity and data pointer. The host uses `calloc`, `realloc` and `free`. Integers occupy eight bytes and bytes occupy one. Sizes are checked before multiplication. The current strategy traps on invalid sizes or allocation failure. A future fallible allocator must define who owns the old storage after failed growth.
+- An owned buffer records an initialized length, capacity and data pointer. The host uses `calloc`, `realloc` and `free`. Integers occupy eight bytes and bytes occupy one. Sizes are checked before multiplication. Invalid sizes known at compile time fail with `E105`. The current runtime traps on invalid dynamic sizes or allocation failure. A future fallible allocator must define who owns the old storage after failed growth.
 - `a = append(a, x)` transfers the old owner and returns a new owner. A view used afterward blocks the transfer regardless of spare capacity. `AppendWhileBorrowed` captures this condition.
-- The proposed `b.Bytes()` produces a read view. Use `bytes.Clone(b.Bytes())` to keep data across `b.Reset()`. `Snapshot` checks that a clone retains the bytes `ok`.
+- [`bytes.Buffer`](../compiler/gownc/src/llvm/bytes.ll) uses a byte descriptor. `b.WriteString("ok")` appends two bytes and `b.Bytes()` produces a shared view. Reset keeps the existing allocation. Use `bytes.Clone(b.Bytes())` to keep data across `b.Reset()`. `Snapshot` checks that a clone retains the bytes `ok`.
 - Pair every allocation with its allocator. Define the release unit and lifetime of arenas and pools. Never keep an arena borrow after release or silently promote it to the heap. Consider reference counting only for explicitly shared handles.
 
 ## Resources and errors
