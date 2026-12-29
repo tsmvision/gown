@@ -65,6 +65,8 @@ Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result t
 
 A function with two or more results uses an LLVM aggregate in declared order. The backend inserts each returned value and extracts each component at the call site. Owned components follow the same move and release rules as single results. A discard releases them in reverse order. C imports and exports cannot expose this aggregate representation.
 
+For a record destination, the [JSON adapter](../compiler/gownc/src/sema/json.rs) selects a signature using the nominal type. It generates a private Gown function for each used record type, checks it against the bundled scanner helpers and passes its MIR through the same validation as user functions. Generated locals live in a separate scope. A successful parse transfers the temporary record to the exclusive destination.
+
 `OwnedText` creates a string owner. A shared string literal argument uses a read-only static descriptor. The host-only `os.ReadFile` helper returns an owned buffer and an error status. See [runtime contracts](runtime.md).
 
 ## Tracing counter.gown

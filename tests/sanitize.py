@@ -11,6 +11,7 @@ CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 CASES = {
     "tests/pass/owned-record.gown": "alphabet\n7\nbeta\n4\n10\nparse: input\ninput\n",
+    "examples/load-user.gown": "7\nJo\n",
     "examples/read-file.gown": "42\ntests/data/answer.json\n",
     "tests/pass/strings.gown": "café\n5\n195\ncafé\n5\nok\n2\nend\n3\n0\n",
     "tests/pass/results.gown": "42\n7\n0\n",

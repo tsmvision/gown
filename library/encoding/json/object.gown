@@ -1,0 +1,139 @@
+// Private helpers compiled with json.gown for modules that declare records.
+func malformed() error {
+	return errors.New("invalid JSON object")
+}
+
+func at(data &[]byte, i int) int {
+	if i >= len(data) { return -1 }
+	return data[i]
+}
+
+func continuation(b int) bool {
+	if b < 128 { return false }
+	return b < 192
+}
+
+// Reject overlong encodings, surrogate code points, NUL and values above U+10FFFF.
+func valid(data &[]byte) bool {
+	for i := 0; i < len(data); {
+		b := data[i]
+		i++
+		if b == 0 { return false }
+		if b < 128 { continue }
+		if b < 194 { return false }
+		if b > 244 { return false }
+		c := at(data, i)
+		if !continuation(c) { return false }
+		i++
+		if b < 224 { continue }
+		if b == 224 { if c < 160 { return false } }
+		if b == 237 { if c >= 160 { return false } }
+		if !continuation(at(data, i)) { return false }
+		i++
+		if b < 240 { continue }
+		if b == 240 { if c < 144 { return false } }
+		if b == 244 { if c >= 144 { return false } }
+		if !continuation(at(data, i)) { return false }
+		i++
+	}
+	return true
+}
+
+func hex(b int) int {
+	if b < 48 { return -1 }
+	if b <= 57 { return b - 48 }
+	if b < 65 { return -1 }
+	if b <= 70 { return b - 55 }
+	if b < 97 { return -1 }
+	if b <= 102 { return b - 87 }
+	return -1
+}
+
+func unit(data &[]byte, i int) int {
+	n := 0
+	for j := 0; j < 4; j++ {
+		v := hex(at(data, i + j))
+		if v < 0 { return -1 }
+		n = n * 16 + v
+	}
+	return n
+}
+
+func escape(data &[]byte, i int) (int, int) {
+	b := at(data, i)
+	i++
+	if b == 34 { return b, i }
+	if b == 47 { return b, i }
+	if b == 92 { return b, i }
+	if b == 98 { return 8, i }
+	if b == 102 { return 12, i }
+	if b == 110 { return 10, i }
+	if b == 114 { return 13, i }
+	if b == 116 { return 9, i }
+	if b != 117 { return -1, i }
+	n := unit(data, i)
+	i = i + 4
+	if n < 55296 { return n, i }
+	if n > 57343 { return n, i }
+	if n >= 56320 { return -1, i }
+	if at(data, i) != 92 { return -1, i }
+	if at(data, i + 1) != 117 { return -1, i }
+	low := unit(data, i + 2)
+	if low < 56320 { return -1, i }
+	if low > 57343 { return -1, i }
+	return 65536 + (n - 55296) * 1024 + low - 56320, i + 6
+}
+
+// Each quotient is at most 63. Gown has no integer division operator yet.
+func quotient(n int, scale int) int {
+	v := 0
+	for n >= scale {
+		n = n - scale
+		v++
+	}
+	return v
+}
+
+func encode(buf []byte, n int) []byte {
+	if n < 128 { return append(buf, n) }
+	if n < 2048 {
+		x := quotient(n, 64)
+		return append(buf, 192 + x, 128 + n - 64 * x)
+	}
+	if n < 65536 {
+		x := quotient(n, 4096)
+		y := quotient(n - 4096 * x, 64)
+		return append(buf, 224 + x, 128 + y, 128 + n - 4096 * x - 64 * y)
+	}
+	a := quotient(n, 262144)
+	n = n - a * 262144
+	b := quotient(n, 4096)
+	n = n - b * 4096
+	c := quotient(n, 64)
+	return append(buf, 240 + a, 128 + b, 128 + c, 128 + n - 64 * c)
+}
+
+func text(data &[]byte, i int) (string, int, error) {
+	var empty string
+	var out []byte
+	if at(data, i) != 34 { return empty, i, malformed() }
+	i++
+	for i < len(data) {
+		b := data[i]
+		i++
+		if b == 34 {
+			if !valid(out) { return empty, i, malformed() }
+			return decodedText(out), i, nil
+		}
+		if b < 32 { return empty, i, malformed() }
+		if b == 92 {
+			cp, next := escape(data, i)
+			if cp <= 0 { return empty, i, malformed() }
+			out = encode(out, cp)
+			i = next
+		} else {
+			out = append(out, b)
+		}
+	}
+	return empty, i, malformed()
+}

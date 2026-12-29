@@ -9,8 +9,8 @@ Follow the [environment setup](../CONTRIBUTING.md) and run commands at the proje
 | `make test` | [Rust integration tests](../compiler/gownc/tests/) | Calls, control flow, moves, borrow conflicts, names, syntax, returns, source locations and IR properties |
 | `make smoke` | [CLI tests](../tests/smoke.py) with host Clang | Matching `-O0` and `-O2` outputs, rejection diagnostics and output protection |
 | `make memory` | [Allocator probes](../tests/memory.py) | Matching allocation and release counts on each tested path |
-| `make api` | [Selected API cases](../tests/api.py) | Eight native successes and eight rejections at the expected anchors |
-| `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on nine native programs |
+| `make api` | [Selected API cases](../tests/api.py) | Nine native successes and eight rejections at the expected anchors |
+| `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on eleven native programs |
 | `make bench` | [Arithmetic benchmark](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
 | `make embedded` | [Freestanding link and emulation](platform-abi.md) | Linked image and three input/output pairs |
 | `make contracts` | [Project checker](../scripts/check-project.py) | Eight TOML definitions, links, 25 design cases, six Go comparisons and manual consistency |
@@ -41,9 +41,11 @@ make build
 
 ## Design cases and implementation tests
 
-`make api` checks 16 original package sources with `--lib`. It supplies an entry point to `TwoFields`, `DeclaringStruct`, `SortedIDs`, `ViewLastUse`, `MapValue`, `ReadOnlyStillOwned` and `Snapshot`. A C harness calls the `NoAlloc` implementation through an export in the `core` profile. All eight positive cases run at O0 and O2. `MoveReuse`, `ConditionalMove`, `AppendWhileBorrowed`, `TwoMutable`, `HeapInCore`, `ViewAfterReset`, `ImmutableOutput` and `LocalEscape` fail in both compiler entry points at the required source anchors. Nine cases remain pending.
+`make api` checks 17 original package sources with `--lib`. It supplies an entry point to `LoadUser`, `TwoFields`, `DeclaringStruct`, `SortedIDs`, `ViewLastUse`, `MapValue`, `ReadOnlyStillOwned` and `Snapshot`. A C harness calls the `NoAlloc` implementation through an export in the `core` profile. All nine positive cases run at O0 and O2. `MoveReuse`, `ConditionalMove`, `AppendWhileBorrowed`, `TwoMutable`, `HeapInCore`, `ViewAfterReset`, `ImmutableOutput` and `LocalEscape` fail in both compiler entry points at the required source anchors. Eight cases remain pending.
 
 [File checks](../tests/files.py) use project-local empty, binary and missing files under both optimization levels. A [test adapter](../tests/file_probe.c) injects a partial read failure or a close error. It verifies one close per successful open and release of partial buffers. A separate [file example](../examples/read-file.gown) reads [answer.json](../tests/data/answer.json), decodes `42` and prints the original path.
+
+The `LoadUser` harness reads a valid file, malformed JSON and a missing file. It verifies the name after the source buffer is released, the reported context and the preserved `os.ErrNotExist` cause. [JSON object checks](../tests/json_objects.py) run ten valid and forty invalid inputs with the external allocator at each optimization level. Invalid data must leave all three original fields intact. Every process must return with balanced allocations.
 
 [JSON integer checks](../tests/json_integers.py) also run under `make api`. At each optimization level they verify seven valid inputs and 24 invalid inputs. The expected result includes the original length and, for invalid input, the unchanged destination.
 
@@ -60,7 +62,7 @@ make build
 
 The [mutation test](../compiler/gownc/tests/mutations.rs) compares both compiler entry points on 2,048 deterministic edits and four long expressions. This provides reproducible coverage before introducing a coverage-guided fuzzer.
 
-Use `make sanitize` with an AddressSanitizer-capable Clang. The runner adds the LLVM `sanitize_address` function attribute, verifies emitted access checks and compares nine native outputs at O0. Use `make memory` for release counts independently of the sanitizer.
+Use `make sanitize` with an AddressSanitizer-capable Clang. The runner adds the LLVM `sanitize_address` function attribute, verifies emitted access checks and compares eleven native outputs at O0. Use `make memory` for release counts independently of the sanitizer.
 
 The [test allocator](../tests/memory.c) counts acquisitions, releases and resizes using the same generated IR at both optimization levels. The [cleanup fixture](../tests/pass/cleanup.gown) expects eight acquisitions and eight releases across normal and early returns, transfers, replacement, discarded results and loop exits. The [growth fixture](../examples/buffers.gown) expects one acquisition, one resize and one release. The [byte snapshot](../examples/views.gown) expects two acquisitions, one resize and two releases. The [map fixture](../tests/pass/map-keys.gown) expects two acquisitions, four resizes and two releases. The [JSON example](../examples/json.gown) needs one allocation for its input. The [multiple-result fixture](../tests/pass/results.gown) expects six allocations and six releases across success, error and discard paths. The file example expects two allocations and two releases. The [owned record fixture](../tests/pass/owned-record.gown) expects seven of each across field replacement, record replacement, movement and discarded results. Inject a failed first allocation and verify zero acquisitions and releases. A test trap hook exits with code 77 to make that failure observable.
 

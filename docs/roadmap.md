@@ -24,11 +24,13 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 
 [MapValue](../examples/maps.gown) completes P0 for the original cases. Keys are currently text literals. Lookup copies an integer and an optional Boolean. [Native checks](../tests/pass/map-keys.gown) cover deletion, overwrites, moves and cleanup.
 
-P1 has started with [integer decoding](../library/encoding/json/json.gown), multiple return values and error propagation. `ImmutableOutput` rejects a shared output and `ReadOnlyStillOwned` preserves the input. [Owned string paths and `os.ReadFile`](../examples/read-file.gown) support host file input, including missing-file matching. The [file probe](../tests/files.py) verifies read and close failures. Next, implement tagged records with owned string fields, structured JSON decoding and contextual errors. Keep `LoadUser` pending until both the success and failure paths run unchanged.
+P1 has started with [integer decoding](../library/encoding/json/json.gown), multiple return values and error propagation. `ImmutableOutput` rejects a shared output and `ReadOnlyStillOwned` preserves the input. [Owned string paths and `os.ReadFile`](../examples/read-file.gown) support host file input, including missing-file matching. The [file probe](../tests/files.py) verifies read and close failures.
+
+[LoadUser](../examples/load-user.gown) now reads tagged integer and owned string fields. Its unmodified function handles valid, malformed and missing files. The [object tests](../tests/json_objects.py) check Unicode, rollback and cleanup on every input. Next, implement `FirstLine` with `os.Open`, a scanner that borrows the file, and a deferred close after its last use. Verify failed opens and both branches of `DropBranch`. Reject `DeferredMove` and `NextScan` at the original source locations.
 
 ## API case priorities
 
-The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 16 original sources. Eight execute and eight fail at their expected locations. The other nine remain pending.
+The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 17 original sources. Nine execute and eight fail at their expected locations. The other eight remain pending.
 
 | Stage | Expected acceptance | Expected rejection |
 |---|---|---|

@@ -158,9 +158,11 @@ An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil`
 
 A struct with any string field moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving just one string field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
 
-Import `"encoding/json"` to use `json.Unmarshal(data, &mut n)`. The current decoder accepts a single JSON integer in signed 64-bit range with optional surrounding JSON whitespace. It borrows the byte buffer and writes the integer only on success. A shared output such as `&n` fails compilation. Invalid input returns an error and leaves `n` unchanged. Objects, arrays, floating-point input and tagged records are outside this decoder's scope.
+Import `"encoding/json"` to use `json.Unmarshal(data, &mut dst)`. The destination selects either a signed 64-bit JSON integer or a flat JSON object. The decoder borrows the input. A read-only destination fails compilation. The call replaces the destination only after validating the entire input, including trailing whitespace. A decoding error leaves its old value intact.
 
-See the [JSON example](../examples/json.gown).
+Object keys must match the field names or their JSON tags. Missing fields take their zero values. For repeated keys the last value wins. Strings support JSON escapes and Unicode surrogate pairs and must contain valid UTF-8 without NUL. Unknown keys, nested values, arrays, floats, Booleans and `null` return an error. Decoded strings own their storage and survive the input buffer.
+
+See the [integer example](../examples/json.gown) and [tagged record example](../examples/load-user.gown).
 
 ## Strings and host files
 
@@ -212,7 +214,7 @@ See the [map example](../examples/maps.gown).
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves seven bundled packages. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves seven bundled packages. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
 
 See the [complete program](../examples/packages.gown). A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` covers `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
 

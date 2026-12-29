@@ -129,7 +129,9 @@ An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil`
 
 A struct with any string field moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving just one string field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
 
-Import `"encoding/json"` to use `json.Unmarshal(data, &mut n)`. The current decoder accepts a single JSON integer in signed 64-bit range with optional surrounding JSON whitespace. It borrows the byte buffer and writes the integer only on success. A shared output such as `&n` fails compilation. Invalid input returns an error and leaves `n` unchanged. Objects, arrays, floating-point input and tagged records are outside this decoder's scope.
+Import `"encoding/json"` to use `json.Unmarshal(data, &mut dst)`. The destination selects either a signed 64-bit JSON integer or a flat JSON object. The decoder borrows the input. A read-only destination fails compilation. The call replaces the destination only after validating the entire input, including trailing whitespace. A decoding error leaves its old value intact.
+
+Object keys must match the field names or their JSON tags. Missing fields take their zero values. For repeated keys the last value wins. Strings support JSON escapes and Unicode surrogate pairs and must contain valid UTF-8 without NUL. Unknown keys, nested values, arrays, floats, Booleans and `null` return an error. Decoded strings own their storage and survive the input buffer.
 
 ```gown
 package main
@@ -154,6 +156,47 @@ func main() {
 ```
 
 This prints `42` and `2`. The original byte buffer is still available after decoding.
+
+### Decoding a tagged record
+
+The following [program](../examples/load-user.gown) reads the [fixture](../tests/data/user.json) and prints `7` and `Jo`. The returned name remains valid after `data` goes out of scope.
+
+```gown
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+)
+
+type User struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+func LoadUser(path &string) (User, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return User{}, fmt.Errorf("read user: %w", err)
+	}
+	var u User
+	if err := json.Unmarshal(data, &mut u); err != nil {
+		return User{}, fmt.Errorf("decode user: %w", err)
+	}
+	return u, nil
+}
+
+func main() {
+	user, err := LoadUser("tests/data/user.json")
+	if err != nil {
+		println(err)
+		return
+	}
+	println(user.ID)
+	println(user.Name)
+}
+```
 
 ### Strings and host files
 
@@ -472,7 +515,7 @@ A call borrows its reference arguments together. Passing overlapping locations i
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves seven bundled packages. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves seven bundled packages. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
 
 ```gown
 package main
@@ -711,25 +754,9 @@ default:
 
 Examples use equality `==`, inequality `!=`, ordering `<` and `>`, and Boolean negation `!`. Other Go-style operator families under consideration include division and remainder (`/`, `%`), short-circuit logic (`&&`, `||`), bit operations (`&`, `|`, `^`, `&^`, `<<`, `>>`) and compound assignment such as `+=`. Their exact precedence, error rules and supported types remain open. `goto` and `fallthrough` are reserved, with no committed control-flow semantics.
 
-### Functions and errors
+### Error inspection and callbacks
 
-Multiple results appear in parentheses. Receivers and parameter groups follow the same name-before-type order. Return recoverable errors alongside values. Use `nil` only where a type has an explicit empty state. A safe reference must always be valid.
-
-```go
-func LoadUser(path &string) (User, error) {
-    data, err := os.ReadFile(path)
-    if err != nil {
-        return User{}, fmt.Errorf("read user: %w", err)
-    }
-    var u User
-    if err := json.Unmarshal(data, &mut u); err != nil {
-        return User{}, err
-    }
-    return u, nil
-}
-```
-
-`path` and `data` are read during their calls. `&mut u` identifies the output that the decoder can change. A successful result owns its decoded text independently of the input bytes. Use `errors.Is(err, target)` to inspect a wrapped error or `errors.As(err, &mut dst)` to populate an output.
+`errors.Is(err, target)` compares causes today. The proposed `errors.As(err, &mut dst)` would populate an output with a matching typed error.
 
 A function literal can act as a callback. A handler must not retain request-scoped references after the request ends. Capture modes for closures that escape their defining scope are still open.
 

@@ -13,18 +13,21 @@ func invalid() error {
 	return errors.New("expected one signed JSON integer")
 }
 
-// Unmarshal reads the entire input and commits to the destination only on success.
-func Unmarshal(data &[]byte, dst &mut int) error {
-	i := 0
-	end := len(data)
-	for i < end {
+func skip(data &[]byte, i int) int {
+	for i < len(data) {
 		if !space(data[i]) { break }
 		i++
 	}
-	if i == end { return invalid() }
+	return i
+}
+
+// Stop at the first non-digit. The caller checks the delimiter.
+func number(data &[]byte, i int) (int, int, error) {
+	end := len(data)
+	if i == end { return 0, i, invalid() }
 	negative := data[i] == 45
 	if negative { i++ }
-	if i == end { return invalid() }
+	if i == end { return 0, i, invalid() }
 	first := i
 	leadingZero := data[i] == 48
 
@@ -35,24 +38,28 @@ func Unmarshal(data &[]byte, dst &mut int) error {
 		if digit < 0 { break }
 		if digit > 9 { break }
 		if leadingZero {
-			if i != first { return invalid() }
+			if i != first { return 0, i, invalid() }
 		}
-		if n < -922337203685477580 { return invalid() }
+		if n < -922337203685477580 { return 0, i, invalid() }
 		if n == -922337203685477580 {
-			if digit > 8 { return invalid() }
+			if digit > 8 { return 0, i, invalid() }
 		}
 		n = 10 * n - digit
 		i++
 	}
-	if first == i { return invalid() }
-	for i < end {
-		if !space(data[i]) { return invalid() }
-		i++
-	}
+	if first == i { return 0, i, invalid() }
 	if !negative {
-		if n == -9223372036854775807 - 1 { return invalid() }
+		if n == -9223372036854775807 - 1 { return 0, i, invalid() }
 		n = -n
 	}
-	*dst = n
+	return n, i, nil
+}
+
+// Unmarshal reads the entire input and commits to the destination only on success.
+func Unmarshal(data &[]byte, dst &mut int) error {
+	value, end, err := number(data, skip(data, 0))
+	if err != nil { return err }
+	if skip(data, end) != len(data) { return invalid() }
+	*dst = value
 	return nil
 }

@@ -1,0 +1,10 @@
+package main
+import "encoding/json"
+type User struct { Name string }
+func main() {
+    var data []byte
+    u := User{Name: "old"}
+    view := &u.Name
+    json.Unmarshal(data, &mut u)
+    println(view)
+}

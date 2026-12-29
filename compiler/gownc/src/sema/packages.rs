@@ -3,13 +3,18 @@ use super::*;
 use crate::frontend::Function as Decl;
 
 impl Table {
-    pub(super) fn import(&mut self, imports: Vec<(String, Span)>) -> Result<Vec<Function>> {
+    pub(super) fn import(
+        &mut self,
+        imports: Vec<(String, Span)>,
+        records: bool,
+    ) -> Result<Vec<Function>> {
         let mut result = vec![];
         for (path, at) in imports {
             let package = path.rsplit('/').next().unwrap();
             if !self.packages.insert(package.to_owned()) {
                 return Err(at.error("E101", "duplicate package import"));
             }
+            let objects = records && path == "encoding/json";
             let source = match path.as_str() {
                 "cmp" => continue,
                 "os" => {
@@ -58,6 +63,11 @@ impl Table {
                     );
                     continue;
                 }
+                "encoding/json" if objects => concat!(
+                    include_str!("../../../../library/encoding/json/json.gown"),
+                    "\n",
+                    include_str!("../../../../library/encoding/json/object.gown")
+                ),
                 "encoding/json" => include_str!("../../../../library/encoding/json/json.gown"),
                 "bytes" => {
                     self.types.insert("bytes.Buffer".into(), Ty::ByteBuffer);
@@ -84,13 +94,24 @@ impl Table {
             // Package bodies have their own scope. Only their public signatures
             // participate in argument lowering in the importing file.
             let module = frontend::parse(source, true)?;
-            let mut functions = lower(
-                module,
-                Options {
+            let mut package_scope = Table {
+                options: Options {
                     library: true,
                     ..self.options
                 },
-            )?;
+                ..Table::default()
+            };
+            if objects {
+                // Only the bundled decoder can copy already validated UTF-8.
+                package_scope.functions.insert(
+                    "decodedText".into(),
+                    Signature {
+                        args: vec![(Mode::Shared, Ty::Buffer(Element::Byte))],
+                        ret: vec![Ty::String],
+                    },
+                );
+            }
+            let mut functions = lower_module(module, package_scope)?;
             for f in &mut functions {
                 let public = f.name.starts_with(|c: char| c.is_ascii_uppercase());
                 f.name = format!("{package}.{}", f.name);

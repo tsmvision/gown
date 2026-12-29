@@ -53,9 +53,40 @@ int main(void) {
         subprocess.run([exe], check=True, timeout=10)
 
 
+def run_load_user(case, source, program, exe):
+    work = source.parent
+    (work / "user.json").write_bytes(b'{"id":7,"name":"Jo"}')
+    (work / "broken.json").write_bytes(b'{"name":"partial","id":')
+    # The harness imports errors only to inspect the cause returned to callers.
+    harness = """
+func main() {
+    user, err := LoadUser("user.json")
+    if err != nil { println(err); return }
+    println(user.ID)
+    println(user.Name)
+    bad, decode := LoadUser("broken.json")
+    if decode != nil { println(decode) }
+    println(len(bad.Name))
+    missing, read := LoadUser("missing.json")
+    if errors.Is(read, os.ErrNotExist) { println(read) }
+    println(len(missing.Name))
+}
+"""
+    source.write_text(case["source"].replace("package sample", 'package main\nimport "errors"', 1)
+                      + harness)
+    program.write_bytes(subprocess.check_output([CLI, "emit-llvm", source], timeout=15))
+    expected = ("7\nJo\ndecode user: expected one signed JSON integer\n0\n"
+                "read user: file not found\n0\n")
+    for opt in ("-O0", "-O2"):
+        subprocess.run([CLANG, opt, "-Wno-override-module", program, "-o", exe],
+                       check=True, timeout=30)
+        actual = subprocess.check_output([exe], cwd=work, text=True, timeout=10)
+        assert actual == expected, (opt, actual)
+
+
 def run():
     cases = json.loads((ROOT / "tests/contracts/go-api.json").read_text())["cases"]
-    accepted = PASS.keys() | {"NoAlloc"}
+    accepted = PASS.keys() | {"NoAlloc", "LoadUser"}
     seen = set()
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="contracts-") as tmp:
         source, program, exe = (Path(tmp) / name for name in ("sample.gown", "case.ll", "case"))
@@ -84,6 +115,8 @@ def run():
                     assert start <= col < start + len(diag["anchor"]), (name, line, result.stderr)
             if name == "NoAlloc":
                 run_core(case, source, program, exe)
+            elif name == "LoadUser":
+                run_load_user(case, source, program, exe)
             elif name in PASS:
                 # The original package has already passed unchanged. Supply only
                 # an entry point and package name for the executable version.

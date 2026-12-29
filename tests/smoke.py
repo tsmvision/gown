@@ -9,6 +9,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
     "tests/pass/owned-record.gown": "alphabet\n7\nbeta\n4\n10\nparse: input\ninput\n",
+    "examples/load-user.gown": "7\nJo\n",
     "examples/read-file.gown": "42\ntests/data/answer.json\n",
     "tests/pass/strings.gown": "café\n5\n195\ncafé\n5\nok\n2\nend\n3\n0\n",
     "tests/pass/results.gown": "42\n7\n0\n",
@@ -30,7 +31,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"record-moved": (6,"E204"), "record-borrow": (6,"E201"),
+FAIL = {"json-record": (8,"E201"), "record-moved": (6,"E204"), "record-borrow": (6,"E201"),
         "string-write": (5,"E202"), "json-output": (8,"E102"), "map-borrow": (6,"E201"),
         "syntax": (4,"E002"), "unknown": (4,"E101"), "type": (4,"E102"),
         "overflow": (4,"E106"), "view-bounds": (10,"E104"), "capacity": (5,"E105"),
@@ -61,7 +62,7 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("tests/pass/owned-record.gown", "examples/read-file.gown", "tests/pass/strings.gown",
+            if path not in ("examples/load-user.gown", "tests/pass/owned-record.gown", "examples/read-file.gown", "tests/pass/strings.gown",
                             "tests/pass/results.gown", "examples/json.gown",
                             "examples/maps.gown", "tests/pass/map-keys.gown",
                             "examples/packages.gown", "examples/buffers.gown",

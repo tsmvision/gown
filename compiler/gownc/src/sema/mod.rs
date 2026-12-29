@@ -1,3 +1,4 @@
+mod json;
 mod maps;
 mod packages;
 mod views;
@@ -77,12 +78,20 @@ fn builtin(n: &str) -> bool {
 }
 
 pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Function>> {
-    let mut table = Table {
-        options,
-        ..Table::default()
-    };
-    let mut result = table.import(module.imports)?;
-    for r in module.records {
+    lower_module(
+        module,
+        Table {
+            options,
+            ..Table::default()
+        },
+    )
+}
+
+fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Function>> {
+    let options = table.options;
+    let mut result = table.import(module.imports, !module.records.is_empty())?;
+    let json = table.packages.contains("json") && !module.records.is_empty();
+    for r in &module.records {
         let id = table.fields.len();
         let strings = r.fields.iter().filter(|f| f.string).count();
         let integers = r.fields.len() - strings;
@@ -119,6 +128,9 @@ pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Fu
             }
         }
         table.fields.push(fields);
+        if json {
+            table.functions.insert(json::name(id), json::signature(ty));
+        }
     }
     let mut functions = table.specialize(module.functions)?;
     for f in &mut functions {
@@ -225,6 +237,9 @@ pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Fu
     }
     for f in functions {
         result.push(lower_body(f, &table)?);
+    }
+    if json {
+        json::decoders(table, &module.records, &mut result)?;
     }
     Ok(result)
 }
@@ -1196,6 +1211,11 @@ impl Builder<'_> {
                     }),
                 },
             )
+        }
+        if name == "json.Unmarshal" {
+            if let Some(id) = self.json_destination(&args) {
+                name = json::name(id);
+            }
         }
         if self.table.generics.contains(&name) {
             if args.is_empty() {

@@ -43,11 +43,13 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. Dynamic strings, general key and value types, iteration and hash-based indexing remain open. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
-## Error values and integer decoding
+## Error values and JSON decoding
 
 An `error` is a copyable status with `nil` for success. `errors.New` accepts a literal and returns a reference to static message storage. A call site can reuse the same message. Compare against `nil` to check the status. The [error helpers](../compiler/gownc/src/llvm/error.ll) store a static cause and an optional literal prefix. `fmt.Errorf` replaces the prefix and retains the cause. `errors.Is` compares the cause pointers. Dynamic messages and full chains remain open.
 
-The bundled [integer decoder](../library/encoding/json/json.gown) is written in Gown. `json.Unmarshal(data, &mut n)` borrows the input and updates `n` after validating the entire token. It accepts the signed 64-bit minimum by accumulating a negative value. A malformed or out-of-range integer leaves the old destination untouched. The decoder uses no additional heap allocation. General object decoding remains open.
+The bundled [integer decoder](../library/encoding/json/json.gown) is written in Gown. `json.Unmarshal(data, &mut n)` borrows the input and updates `n` after validating the entire token. It accepts the signed 64-bit minimum by accumulating a negative value. A malformed or out-of-range integer leaves the old destination untouched. The decoder uses no additional heap allocation.
+
+The [object scanner](../library/encoding/json/object.gown) accepts flat integer and string fields. It decodes JSON escapes, checks UTF-8 and rejects embedded NUL. Only this bundled module can use the private text conversion helper. Each string result receives its own storage. A failed decode releases temporary fields and preserves the caller’s record. On success the previous destination is released and replaced. See [LoadUser](../examples/load-user.gown).
 
 ## Owned strings and host file reads
 
