@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/generic-callbacks.gown": "42\n0\n",
     "examples/callback-events.gown": "4294967295\ndone\n",
     "examples/deferred-cleanup.gown": "first\n2\nsecond\n0\nfirst\n2\nupdated\n0\n",
     "examples/fallible-cleanup.gown": "first\n<nil>\nsecond\nclose failed\nautomatic\n",
@@ -61,7 +62,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"callback-void": (4,"E102"), "abi-array-alias": (10,"E201"), "close-reserved": (12,"E206"), "close-moved": (11,"E204"), "close-loan": (11,"E201"),
+FAIL = {"generic-callback": (7,"E102"), "callback-void": (4,"E102"), "abi-array-alias": (10,"E201"), "close-reserved": (12,"E206"), "close-moved": (11,"E204"), "close-loan": (11,"E201"),
         "array-index": (6,"E104"), "record-value": (8,"E105"),
         "narrow-known": (6,"E105"), "narrow-negative": (4,"E102"),
         "result-duplicate": (3,"E101"), "result-moved": (8,"E204"), "result-shadow": (5,"E103"),
@@ -143,7 +144,7 @@ def main():
                 assert Path(path).read_text().splitlines()[line-1] in r.stderr, r
                 reports.append(r.stderr)
             assert len(set(reports)) == 1, reports
-            if name in ("abi-array-alias", "close-reserved", "close-loan", "close-moved", "result-duplicate", "result-moved", "result-shadow", "const-repeat", "const-cycle", "const-write", "bytes-reset", "set-duplicate", "set-mismatch", "abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
+            if name in ("generic-callback", "abi-array-alias", "close-reserved", "close-loan", "close-moved", "result-duplicate", "result-moved", "result-shadow", "const-repeat", "const-cycle", "const-write", "bytes-reset", "set-duplicate", "set-mismatch", "abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
                 assert "note: " in reports[0] and "help: " in reports[0], reports[0]
         out = root/"output with spaces"
         invoke(cli, "build","examples/hello.gown","-o",out)

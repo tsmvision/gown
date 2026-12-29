@@ -1030,6 +1030,8 @@ func main() {
 
 This prints `42` and `81`. The second call squares its input twice.
 
+Pass a scalar generic function by name when one of its instances matches the entire callback signature. In the [generic callback example](../examples/generic-callbacks.gown), `run(Add, Show)` chooses `int` and `words(Add, Show)` chooses `uint32`. The same rule applies to an imported function such as `v.Max`. A borrowed parameter cannot satisfy a value parameter. If the constraint excludes the required type, `E102` identifies the callback argument and points to the constraint or import.
+
 The [event callback example](../examples/callback-events.gown) reads a value from `func() uint32`, sends it to `func(uint32)` and calls `func()` to signal completion. It prints `4294967295` and `done`. Use a call with no result as a statement. Assigning its result fails with `E102`. The program entry point `main` cannot serve as a callback.
 
 The [binary callback example](../examples/binary-callbacks.gown) prints `42` twice. Gown evaluates each argument once from left to right. A forwarded callback must match the expected parameter count, argument order, widths and result type.

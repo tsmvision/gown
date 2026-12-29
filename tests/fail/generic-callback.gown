@@ -1,0 +1,8 @@
+package main
+
+func signed[T int](n T) T { return n }
+func apply(f func(uint32) uint32) uint32 { return f(1) }
+
+func main() {
+	println(apply(signed))
+}

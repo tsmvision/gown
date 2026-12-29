@@ -213,3 +213,38 @@ fn empty_callback_positions_check_results_captures_and_escapes() {
         reject(&failure.replace("func()", sig), "E002");
     }
 }
+
+#[test]
+fn generic_callbacks_match_the_full_expected_signature() {
+    let src = include_str!("../../../examples/generic-callbacks.gown");
+    let ir = emit_llvm(src).unwrap();
+    for base in ["Add", "Show"] {
+        for ty in ["int", "uint32"] {
+            let name = format!("@gown.{base}.{ty}");
+            assert_eq!(ir.matches(&format!("ptr {name}")).count(), 1);
+            assert_eq!(ir.matches(&format!("{name}(")).count(), 1);
+        }
+        assert!(!ir.contains(&format!("@gown.{base}.bool")));
+    }
+    let bad = include_str!("../../../tests/fail/generic-callback.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!((d.span.line, d.related[0].0.line), (7, 3));
+    assert!(d.message.contains("func(uint32) uint32"));
+    assert!(d.related[0].1.contains("allowed types are int"));
+    reject(bad, "E102");
+    for signature in ["func(int, uint32) int", "func(int, int) uint32"] {
+        let bad = format!("package main\nfunc add[T int | uint32](x, y T) T {{ return x + y }}\nfunc use(f {signature}) {{}}\nfunc main() {{ use(add) }}");
+        let d = check(&bad).unwrap_err();
+        assert_eq!(d.span.line, 4);
+        assert!(d.message.contains(signature));
+        reject(&bad, "E102");
+    }
+    for (from, to) in [
+        ("run(Add, Show)", "run(Add, Add)"),
+        ("run(Add, Show)", "run(Show, Show)"),
+    ] {
+        reject(&src.replace(from, to), "E102");
+    }
+    let app = "package main\nfunc ignore[T any](n T) {}\nfunc call(done func()) { done() }\nfunc main() { call(ignore) }";
+    reject(app, "E102");
+}

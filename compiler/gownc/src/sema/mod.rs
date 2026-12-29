@@ -14,7 +14,7 @@ use crate::{Element, Integer, Linkage, Mode, Op, Options, Profile, Result, Span,
 use std::collections::{HashMap, HashSet};
 use views::CallResult;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct Signature {
     args: Vec<(Mode, Ty)>,
     ret: Vec<Ty>,

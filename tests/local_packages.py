@@ -109,6 +109,19 @@ func Decode(src &[]byte, dst &mut int) error { return json.Unmarshal(src, dst) }
         for level in ("-O0", "-O2"):
             run(CLANG, level, "-Wno-override-module", module, "-o", exe)
             assert run(exe).stdout == "42\n4294967295\n1\n"
+        choose = work / "choose.gown"
+        choose.write_text("""package main
+import v "demo/values"
+func pick(f func(uint32, uint32) uint32) uint32 { return f(0, 4294967295) }
+func main() { println(pick(v.Max)) }
+""")
+        module.write_text(run(CLI, "emit-llvm", choose, *mapping).stdout)
+        for level in ("-O0", "-O2"):
+            run(CLANG, level, "-Wno-override-module", module, "-o", exe)
+            assert run(exe).stdout == "4294967295\n"
+        choose.write_text(choose.read_text().replace("v.Max", "v.Raise"))
+        message = check_failure(work, choose, 4, "E102", entry=choose, flags=mapping)
+        assert "v.Raise" in message and f"note: {choose}:2:" in message
         invalid = work / "constraint.gown"
         invalid.write_text(generic.read_text().replace("v.Max[int64](42, 7)", "v.Max[bool](true, false)"))
         message = check_failure(work, invalid, 7, "E102", entry=invalid, flags=mapping)

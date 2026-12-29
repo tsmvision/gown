@@ -90,9 +90,11 @@ The phase 4 [callback example](../examples/callback-events.gown) supports no-arg
 
 Phase 5 [imported callbacks](../examples/local/callbacks.gown) resolve a public function once across two import aliases. [Package tests](../compiler/gownc/tests/local_packages.rs) check symbol identity, colliding short names, private functions and mismatched signatures. CLI failures point to the callback argument in the calling file.
 
+Phase 5 [generic callback selection](../examples/generic-callbacks.gown) checks the complete expected signature against the permitted instances. [Imported cases](../compiler/gownc/tests/local_packages.rs) preserve permissions and source locations through aliases and dependencies.
+
 ## Next implementation unit
 
-Select a scalar generic callback instance from its expected signature. Cover local and imported functions, permission mismatches, excluded types, mixed argument widths and result-free callbacks. Keep the generated instance set finite.
+Strengthen the compiler's bounds analysis when a program saves an unknown buffer length in a local and later uses it as an index. Reject the one-past-end access through aliases and preserve valid code after mutation or replacement. Verify with branch, loop and CLI regressions.
 
 ## API case priorities
 

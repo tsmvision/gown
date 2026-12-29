@@ -465,7 +465,11 @@ func main() { println(apply(ops.Add)) }"#;
         ("func Add(x, y int) {}", "Add", "E102"),
         ("func Add(x, y int) uint32 { return 1 }", "Add", "E102"),
         ("func Add(x, y &int) int { return *x + *y }", "Add", "E102"),
-        ("func Add[T int](x, y T) T { return x + y }", "Add", "E102"),
+        (
+            "func Add[T uint32](x, y T) T { return x + y }",
+            "Add",
+            "E102",
+        ),
         ("const Add = 2", "Add", "E101"),
     ] {
         let source = format!("package math\n{source}");
@@ -494,4 +498,31 @@ func main() { println(apply(ops.Add)) }"#;
     let src = "package main\nimport (a \"x/math\"; b \"y/math\")\nfunc call(done func()) { done() }\nfunc main() { call(a.Done); call(b.Done) }";
     let ir = emit_llvm_with_packages(src, Options::default(), &[a, b]).unwrap();
     assert!(ir.contains("ptr @gown.local.0.Done") && ir.contains("ptr @gown.local.1.Done"));
+}
+
+#[test]
+fn imported_generic_callbacks_preserve_aliases_permissions_and_constraint_notes() {
+    let entry = r#"package main
+import v "demo/values"
+func choose(f func(uint32, uint32) uint32) uint32 { return f(0, 4294967295) }
+func main() { println(choose(v.Max)) }"#;
+    let ir = emit_llvm_with_packages(entry, Options::default(), &[VALUES]).unwrap();
+    assert!(ir.contains("ptr @gown.local.0.Max.uint32"));
+    assert!(!ir.contains("ptr @gown.local.0.Max.int"));
+    for member in ["v.Raise", "v.Same"] {
+        let d = reject(&entry.replace("v.Max", member), &[VALUES], None, "E102");
+        assert!(d.diagnostic.message.contains(member));
+        assert!(!d.diagnostic.message.contains("local."));
+        assert_eq!(d.diagnostic.related[0].0.line, 2);
+    }
+    let other = Package {
+        path: "demo/pick",
+        source: r#"package pick
+import v "demo/values"
+func use(f func(int, int) int) int { return f(-1, 7) }
+func Pick() int { return use(v.Max) }"#,
+    };
+    let main = "package main\nimport \"demo/pick\"\nfunc main() { println(pick.Pick()) }";
+    let ir = emit_llvm_with_packages(main, Options::default(), &[other, VALUES]).unwrap();
+    assert!(ir.contains("ptr @gown.local.1.Max.int"));
 }

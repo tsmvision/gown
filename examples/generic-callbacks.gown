@@ -1,0 +1,17 @@
+package main
+
+func Add[T int | uint32](a, b T) T { return a + b }
+func Show[T int | uint32](value T) { println(value) }
+
+func run(add func(int, int) int, show func(int)) {
+	show(add(-8, 50))
+}
+
+func words(add func(uint32, uint32) uint32, show func(uint32)) {
+	show(add(4294967295, 1))
+}
+
+func main() {
+	run(Add, Show)
+	words(Add, Show)
+}

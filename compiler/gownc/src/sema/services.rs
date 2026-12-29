@@ -115,15 +115,10 @@ impl Table {
                         .help("use a function declared in this file or an imported package"));
                 };
                 let symbol = format!("{package}.{member}");
-                if self.generics.contains_key(&symbol) {
-                    return Err(at
-                        .error(
-                            "E102",
-                            format!("'{alias}.{member}' needs a concrete callback signature"),
-                        )
-                        .help("pass a noncapturing function that calls the generic function"));
-                }
-                if !package.starts_with("local.") || !self.functions.contains_key(&symbol) {
+                if !package.starts_with("local.")
+                    || !(self.functions.contains_key(&symbol)
+                        || self.generics.contains_key(&symbol))
+                {
                     return Err(at
                         .error("E101", format!("no exported callback '{alias}.{member}'"))
                         .help("pass the name of a public function from a mapped package"));
@@ -148,10 +143,6 @@ impl Table {
                 .error("E102", "the main entry point cannot serve as a callback")
                 .help("declare a separate function with the same parameter list"));
         }
-        let sig = self
-            .functions
-            .get(&name)
-            .ok_or_else(|| at.error("E101", format!("unknown callback '{name}'")))?;
         let callback_signature;
         let (expected, message) = match kind {
             Ty::Callback(callback) => {
@@ -187,12 +178,36 @@ impl Table {
             ),
             _ => unreachable!(),
         };
-        if sig.args != expected.args || sig.ret != expected.ret {
-            let name = source_name.as_deref().unwrap_or(&name);
-            return Err(at.error(
+        let display = source_name.as_deref().unwrap_or(&name);
+        let mismatch = || {
+            at.error(
                 "E102",
-                format!("callback '{name}' must have signature {message}"),
-            ));
+                format!("callback '{display}' must have signature {message}"),
+            )
+        };
+        if let Some(generic) = self.generics.get(&name) {
+            // Every scalar generic has at least one T argument. Distinct
+            // instances therefore cannot share a signature. Compare modes
+            // and results too, using only instances checked at declaration.
+            for kind in &generic.types {
+                let symbol = format!("{name}.{kind}");
+                if self.functions.get(&symbol) == Some(&expected) {
+                    return Ok(Argument::Function(symbol));
+                }
+            }
+            return Err(mismatch()
+                .note(
+                    generic.at,
+                    format!("allowed types are {}", generic.types.join(" | ")),
+                )
+                .help("check argument count, borrowing, integer widths and the result type"));
+        }
+        let sig = self
+            .functions
+            .get(&name)
+            .ok_or_else(|| at.error("E101", format!("unknown callback '{display}'")))?;
+        if sig != &expected {
+            return Err(mismatch());
         }
         Ok(Argument::Function(name))
     }
