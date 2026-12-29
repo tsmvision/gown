@@ -1,0 +1,26 @@
+package bench
+
+export "C" func gown_kernel(x, n int) int {
+	var a [32]int
+	var sum int
+	for batch := 0; batch < n; batch++ {
+		for i := 0; i < len(a); i++ {
+			x = x * 3 + i
+			a[i] = x
+		}
+		for i := 1; i < len(a); i++ {
+			key := a[i]
+			j := i
+			for j > 0 {
+				if a[j - 1] <= key { break }
+				a[j] = a[j - 1]
+				j--
+			}
+			a[j] = key
+		}
+		for i := 0; i < len(a); i++ {
+			sum = sum + a[i] * (i + 1)
+		}
+	}
+	return sum
+}

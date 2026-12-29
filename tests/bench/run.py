@@ -1,4 +1,4 @@
-"""A matched, allocation-free arithmetic microbenchmark with a common native timer."""
+"""Check two allocation-free kernels before measuring them with a common native timer."""
 import json
 import os
 from pathlib import Path
@@ -15,7 +15,7 @@ ROOT = HERE.parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 RUSTC = os.getenv("RUSTC", "rustc")
-N = 2_000_000
+WARMUPS, RUNS = 3, 15
 SEED = 42
 NAMES = ("Gown", "C", "C++", "Rust")
 
@@ -24,17 +24,39 @@ def output(*cmd):
     return subprocess.check_output(cmd, text=True, timeout=60)
 
 
-def run():
+def signed(x):
+    return (x + (1 << 63)) % (1 << 64) - (1 << 63)
+
+
+def recurrence(x, n):
+    for i in range(n):
+        x = (3*x + i) % (1 << 64)
+    return signed(x)
+
+
+def sort_checksum(x, n):
+    # Use an independent sort, with the same input stream and position weights.
+    total = 0
+    for _ in range(n):
+        values = []
+        for i in range(32):
+            x = signed(3*x + i)
+            values.append(x)
+        total += sum(i*v for i, v in enumerate(sorted(values), 1))
+    return signed(total)
+
+
+def run(stem, workload, iterations, expected, filename):
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="bench-") as tmp:
         work = Path(tmp)
         ir = work / "kernel.ll"
-        ir.write_text(output(CLI, "emit-llvm", HERE / "kernel.gown", "--lib", "--profile", "core"))
+        ir.write_text(output(CLI, "emit-llvm", HERE / f"{stem}.gown", "--lib", "--profile", "core"))
         objects = [work / f"k{i}.o" for i in range(4)]
-        for lang, src, obj in zip(("ir", "c", "c++"), [ir, HERE/"kernel.c", HERE/"kernel.c"], objects):
+        for lang, src, obj in zip(("ir", "c", "c++"), [ir, HERE/f"{stem}.c", HERE/f"{stem}.c"], objects):
             output(CLANG, "-x", lang, "-O2", "-fwrapv", "-Wno-override-module", "-c", src, "-o", obj)
         rust_ir = work / "rust.ll"
         output(RUSTC, "--edition=2021", "-Copt-level=2", "-Cpanic=abort", "--crate-type=lib",
-               f"--emit=obj={objects[3]},llvm-ir={rust_ir}", HERE/"kernel.rs")
+               f"--emit=obj={objects[3]},llvm-ir={rust_ir}", HERE/f"{stem}.rs")
         # Use the symbol emitted for the C-ABI function without overriding Rust mangling.
         symbols = re.findall(r"^define [^@]*@([A-Za-z_][A-Za-z0-9_]*rust_kernel[A-Za-z0-9_]*)[(]",
                              rust_ir.read_text(), re.M)
@@ -42,27 +64,29 @@ def run():
             raise SystemExit("expected one Rust kernel symbol")
         exe = work / "measure"
         output(CLANG, "-O2", "-Drust_kernel="+symbols[0], HERE/"measure.c", *objects, "-o", exe)
+        for seed, count in [(0, 0), (17, 1), (-42, 5), ((1 << 63) - 1, 17)]:
+            answers = [int(line.split(",")[1]) for line in
+                       output(exe, str(count), str(seed), "0123").splitlines()]
+            if answers != [expected(seed, count)] * len(NAMES):
+                raise SystemExit(f"{stem} preflight failed for {seed}, {count}: {answers}")
+        x = expected(SEED, iterations)
         rng = random.Random(20261229)
-        orders = ["".join(rng.sample("0123", 4)) for _ in range(18)]
-        lines = output(exe, str(N), str(SEED), "".join(orders)).splitlines()
-        x = SEED
-        for i in range(N):
-            x = (3*x+i) % (1 << 64)
-        if x >= 1 << 63:
-            x -= 1 << 64
+        orders = ["".join(rng.sample("0123", 4)) for _ in range(WARMUPS + RUNS)]
+        order = "".join(orders)
+        lines = output(exe, str(iterations), str(SEED), order).splitlines()
         samples = {name: [] for name in NAMES}
         if len(lines) != 4*len(orders):
             raise SystemExit("missing samples")
         for i, line in enumerate(lines):
             k, answer, ns = map(int, line.split(","))
-            if answer != x or ns <= 0:
+            if k != int(order[i]) or answer != x or ns <= 0:
                 raise SystemExit(f"invalid sample {line}")
-            if i >= 12:
+            if i >= WARMUPS * len(NAMES):
                 samples[NAMES[k]].append(ns)
         medians = {k: statistics.median(v) for k, v in samples.items()}
         quartiles = {k: statistics.quantiles(v) for k, v in samples.items()}
-        result = dict(workload="x = 3*x + i, signed 64-bit wrapping", iterations=N, seed=SEED,
-                      checksum=x, warmups=3, orders=orders, index_order=NAMES, nanoseconds=samples,
+        result = dict(workload=workload, iterations=iterations, seed=SEED,
+                      checksum=x, warmups=WARMUPS, orders=orders, index_order=NAMES, nanoseconds=samples,
                       median_ns=medians, iqr_ns={k:q[2]-q[0] for k,q in quartiles.items()},
                       gown_difference_pct={k:round(100*(medians["Gown"]/v-1),2)
                                            for k,v in medians.items() if k!="Gown"},
@@ -70,11 +94,13 @@ def run():
                       clang=output(CLANG, "--version").splitlines()[0],
                       rust=output(RUSTC, "--version").strip(), gown=output(CLI, "--version").strip(),
                       options="O2, C/C++ -fwrapv, Rust wrapping arithmetic, no LTO")
-        dest = ROOT / "target/benchmark.json"
+        dest = ROOT / "target" / filename
         dest.write_text(json.dumps(result, indent=2)+"\n")
-        print(f"verified {x}, median ns {medians}, difference % {result['gown_difference_pct']}")
-        print("raw observations: target/benchmark.json")
+        print(f"{stem}: verified {x}, median ns {medians}, difference % {result['gown_difference_pct']}")
+        print(f"raw observations: target/{filename}")
 
 
 if __name__ == "__main__":
-    run()
+    run("kernel", "x = 3*x + i, signed 64-bit wrapping", 2_000_000, recurrence, "benchmark.json")
+    run("sort", "32-element insertion sort with signed 64-bit inputs and weighted sum",
+        10_000, sort_checksum, "benchmark-sort.json")

@@ -11,7 +11,8 @@ Follow the [environment setup](../CONTRIBUTING.md) and run commands at the proje
 | `make memory` | [Allocator probes](../tests/memory.py) | Matching allocation and release counts on each tested path |
 | `make api` | [Original API cases](../tests/api.py) | Fourteen native successes and eleven rejections at the expected anchors |
 | `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on nineteen native programs |
-| `make bench` | [Arithmetic benchmark](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
+| `make bench` | [Arithmetic and array benchmarks](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
+| `make fuzz` | [Coverage-guided compiler checks](../tests/fuzz/run.py) | Agreement on acceptance or the full diagnostic for every generated input |
 | `make embedded` | [Freestanding link and emulation](platform-abi.md) | Linked image, three integer inputs, pointer writes, guard words and an indirect call |
 | `make contracts` | [Project checker](../scripts/check-project.py) | Eight TOML definitions, links, 25 design cases, six Go comparisons and manual consistency |
 | `make lint` | rustfmt and Clippy | Consistent formatting and no warnings in any workspace target |
@@ -68,7 +69,11 @@ The `LoadUser` harness reads a valid file, malformed JSON and a missing file. It
 
 ## Memory checks and fuzzing
 
-The [mutation test](../compiler/gownc/tests/mutations.rs) compares both compiler entry points on 3,584 deterministic edits and four long expressions. This provides reproducible coverage before introducing a coverage-guided fuzzer.
+The [mutation test](../compiler/gownc/tests/mutations.rs) compares both compiler entry points on 3,584 deterministic edits and four long expressions. This fixed set runs under `make test`.
+
+`make fuzz` builds the compiler library with LLVM SanitizerCoverage and links a [guard recorder](../tests/fuzz/guards.c) into a separate [driver](../tests/fuzz/driver.rs). It requires a rustc LLVM backend supporting the `sancov-module` pass and trace-pc-guard options. The default run starts with 17 checked fixtures and generates 512 mutations. A candidate enters the working corpus when it reaches a previously unobserved guard. Every fourth mutation targets a value or operator in accepted source to exercise later compiler passes. Guard IDs are specific to a build. Hash table iteration and compiler versions can affect which candidates enter the corpus. Counts describe observed execution paths and do not measure the percentage of supported syntax.
+
+The driver checks the same source in both entry points without executing generated programs. Rejections must match in full, including related locations and help. A timeout, abnormal exit, inconsistent result or missing instrumentation stops the run and saves the source and stderr in a fresh directory under `target/fuzz/`. To extend a run, use `python3 tests/fuzz/run.py --seed 2741 --cases 4096`. Add a minimized regression to the fixed suite for each confirmed defect.
 
 Use `make sanitize` with an AddressSanitizer-capable Clang. The runner adds the LLVM `sanitize_address` function attribute, verifies emitted access checks and compares nineteen native outputs at O0. Use `make memory` for release counts independently of the sanitizer.
 
@@ -78,17 +83,19 @@ The [test allocator](../tests/memory.c) counts acquisitions, releases and resize
 - Cross identical and distinct owners with uses before and after mutation, simultaneous and successive calls, branch joins and loops.
 - Extend failure injection to file doubles. Count opens and closes by path. Retain independent results from memory error detectors on supported hosts.
 
-## Arithmetic benchmark
+## Arithmetic and array benchmarks
 
 `make bench` compares the same two-million-step signed 64-bit recurrence `x = 3*x + i` with wrapping arithmetic. A common native timer calls separately compiled Gown, C, C++ and Rust functions in randomized order at O2. The runner checks every result against Python integer arithmetic modulo 2⁶⁴. Three warmups per implementation precede 15 recorded runs. Each run starts at 42 and returns `2861036538996454506`. The timed loop has no allocation or I/O.
 
-[Reference observations](../tests/bench/reference.json) include all 60 samples and tool versions from a macOS arm64 run. Local reruns write `target/benchmark.json`. A small difference in this single arithmetic loop cannot establish overall language performance.
+[Reference observations](../tests/bench/reference.json) include all 60 samples and tool versions from a macOS arm64 run. Local reruns write `target/benchmark.json`. The second workload [sorts 10,000 arrays](../tests/bench/sort.gown) of 32 signed integers using insertion sort. All four kernels generate the same sequence in each batch, carry the previous input state into the next batch and accumulate a sum weighted by sorted position. Input generation and checksum computation are part of each timed kernel. No kernel allocates on the heap. Python independently uses `sorted` and checks signed wrapping. Before timing either workload the runner compares all four implementations on zero iterations, one iteration, a negative seed and a large positive seed.
+
+The [sorting observations](../tests/bench/sort-reference.json) record all 60 timed samples, order and versions. The checksum is `684431162646172940`. Local reruns write `target/benchmark-sort.json`. On this macOS arm64 run the median times were 3.108 ms for Gown, 3.106 ms for C, 3.110 ms for C++ and 2.896 ms for Rust. The respective Gown differences were +0.06%, −0.06% and +7.32%. These figures describe this workload and host only.
 
 ## Benchmark plan
 
 The small examples check correctness. Avoid timing constant expressions or console output as a language comparison.
 
-1. Add array sums, matrix operations, sorting, text processing, allocation and release, and struct passing as features become available. Match algorithms, widths, sizes, initial data and errors with C, C++ and Rust. Keep Go as a separate reference.
+1. Add array sums, matrix operations, text processing, allocation and release, and struct passing as features become available. Match algorithms, widths, sizes, initial data and errors with C, C++ and Rust. Keep Go as a separate reference.
 2. Compare results or checksums first. Exclude setup, output and compilation from the timed work. Check generated code for constant folding that removes the workload.
 3. Record the host, OS, compiler versions, optimization levels, CPU options, linking and repetition count. Warm up, vary run order and repeat. Record medians, dispersion, peak memory and allocations separately.
 4. Report `100 × (Gown median / baseline median − 1)` for each baseline. A positive value means Gown took longer. Judge the proposed 10% goal by absolute differences per workload and baseline. Preserve signed values and raw data even for faster runs.
