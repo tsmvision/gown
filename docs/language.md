@@ -54,7 +54,9 @@ Package    = [ Name ] Text .
 External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
 Prototype  = "func" Name Signature .
 Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer | Results ] .
-Results    = "(" Type "," Type { "," Type } ")" .
+Results    = "(" Type "," Type { "," Type } ")"
+           | "(" ResultDecl { "," ResultDecl } ")" .
+ResultDecl = Names Type .
 Record     = [ Annotation [ ";" ] ] "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
 Annotation = "@" ( "repr" "(" "C" ")" | "drop" "(" Name ")" ) .
 Fields     = Names ( ( Integer | "string" ) [ Tag ] | Name "." "File" ) .
@@ -226,7 +228,26 @@ Passing a reference reborrows it within its permissions for the call. A borrowed
 
 ## Multiple results and error values
 
-Write multiple result types in parentheses after the parameters. Return the same number of expressions in order. `n, err := decode(data)` binds both results to fresh names. A single expression cannot consume a list of results. To forward results, bind them first and write `return n, err`. A call statement discards all its results. Each owned result moves to its new binding or is released if discarded. Borrowed views require a single result. C and generic functions retain their single-result restrictions.
+Write multiple result types in parentheses after the parameters. An explicit return supplies the same number of expressions in order. `n, err := decode(data)` binds both results to fresh names. A single expression cannot consume a list of results. To forward results, bind them first and write `return n, err`. A call statement discards all its results. Each owned result moves to its new binding or is released if discarded. Borrowed views require a single result. C and generic functions retain their single-result restrictions.
+
+Named results are zero-initialized local variables. Put all names and types in parentheses, even for one result. `func bounds() (low, high int)` declares two integer results. `func packet(code int) (data []byte, err error)` starts with an empty buffer and `nil`. A bare `return` reads those variables in declaration order. An explicit `return data, nil` supplies the returned values directly. Every path must still return.
+
+```gown
+package main
+
+func bounds() (low, high int) {
+    high = 42
+    return
+}
+
+func main() {
+    first, last := bounds()
+    println(first)
+    println(last)
+}
+```
+
+In the [buffer example](../examples/named-results.gown), a bare return transfers the named buffer to the caller. On an explicit return of another buffer, the previous owner is released. A moved result must be reinitialized on every path to a bare return. A bare return also fails when an inner binding hides a result name. Use distinct names for parameters and results. Keep borrowed results and imported C prototype results unnamed.
 
 An `if` initializer such as `if err := read(); err != nil { return err }` evaluates the right side in the surrounding scope. Its new name lasts through both branches. It can hide a scalar or error binding. Names bound to types with owned storage cannot be hidden.
 
@@ -625,4 +646,4 @@ export "C" func twice(n int) int {
 
 ## Further work
 
-The [roadmap](roadmap.md) tracks versioned modules, named results, general `defer`, generic methods and fallible cleanup protocols. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).
+The [roadmap](roadmap.md) tracks versioned modules, general `defer`, generic methods and fallible cleanup protocols. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).

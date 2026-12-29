@@ -373,6 +373,7 @@ struct Builder<'a> {
     labels: usize,
     loops: Vec<(Label, Label, Slot)>,
     deferred: Vec<(Slot, Span)>,
+    named_results: Vec<Slot>,
 }
 fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
     let sig = &table.functions[&f.name];
@@ -383,6 +384,7 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
         labels: 0,
         loops: vec![],
         deferred: vec![],
+        named_results: vec![],
         out: Function {
             record_fields: table.record_fields.clone(),
             is_cleanup: table.cleanup_methods.contains_key(&f.name),
@@ -399,6 +401,17 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
     }
     if f.linkage == Linkage::Import {
         return Ok(b.out);
+    }
+    for ((at, name), &ty) in f.result_names.into_iter().zip(&sig.ret) {
+        if let Some(&previous) = b.vars.get(&name) {
+            return Err(at
+                .error("E101", format!("duplicate result name '{name}'"))
+                .note(b.out.locals[previous].at, "first declared here")
+                .help("choose a result name distinct from parameters and other results"));
+        }
+        let slot = b.declare(name, ty, Mode::Value, at)?;
+        b.named_results.push(slot);
+        b.emit(at, Action::Zero(slot));
     }
     if !b.block_in(f.body, true)? {
         if !sig.ret.is_empty() {
@@ -752,6 +765,32 @@ impl Builder<'_> {
                 self.emit(at, Action::Store(dest, res));
             }
             Statement::Return(mut exprs) => {
+                // A bare return reads the original result slots in signature
+                // order. Use ordinary expression lowering so moves, active
+                // loans and deferred close reservations are checked here.
+                if exprs.is_empty() {
+                    for &slot in &self.named_results {
+                        let result = &self.out.locals[slot];
+                        let visible = self.vars[&result.name];
+                        if visible != slot {
+                            return Err(at
+                                .error(
+                                    "E103",
+                                    format!("result '{}' is hidden at this return", result.name),
+                                )
+                                .note(result.at, "named result declared here")
+                                .note(self.out.locals[visible].at, "this binding hides the result")
+                                .help("rename the inner binding or return explicit values"));
+                        }
+                        exprs.push(Expr {
+                            at,
+                            kind: Value::Read(Path {
+                                name: result.name.clone(),
+                                part: Part::Whole,
+                            }),
+                        });
+                    }
+                }
                 if exprs.len() != self.out.ret.len() {
                     return Err(at.error(
                         "E103",

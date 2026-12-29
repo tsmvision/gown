@@ -1,0 +1,10 @@
+package main
+
+func answer() (n int) {
+	if n := 42; n > 0 {
+		return
+	}
+	return
+}
+
+func main() {}

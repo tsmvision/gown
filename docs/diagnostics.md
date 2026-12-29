@@ -76,6 +76,9 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [loop-loan.gown](../tests/fail/loop-loan.gown) | Line 7, `E201` | Bind a fresh reference each iteration. |
 | [bounds.gown](../tests/fail/bounds.gown) | Line 4, `E104` | Access element 0 or 1. |
 | [moved.gown](../tests/fail/moved.gown) | Line 5, `E204` | Inspect the new owner `b`. |
+| [result-duplicate.gown](../tests/fail/result-duplicate.gown) | Line 3, `E101` | Give the result a name distinct from the input. |
+| [result-shadow.gown](../tests/fail/result-shadow.gown) | Line 5, `E103` | Rename the inner binding or explicitly return its value. |
+| [result-moved.gown](../tests/fail/result-moved.gown) | Line 8, `E204` | Reinitialize the result after passing ownership to `consume`. |
 | [const-first.gown](../tests/fail/const-first.gown) | Line 4, `E002` | Give the first entry its own initializer. |
 | [const-repeat.gown](../tests/fail/const-repeat.gown) | Line 5, `E106` | The repeated expression uses `iota = 1`. Choose an initial value low enough for every entry. |
 | [const-cycle.gown](../tests/fail/const-cycle.gown) | Line 4, `E101` | Break the cycle by assigning one name an independent value. |

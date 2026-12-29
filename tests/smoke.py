@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/named-results.gown": "0\n42\n42\n7\nnegative code\n0\n",
     "examples/constant-groups.gown": "10\n20\n40\n40\n42\n44\n0\n",
     "examples/constants.gown": "42\n12\n4294967295\n",
     "examples/bytes.gown": "1\n2\n0\n-1\n6\n0\n",
@@ -54,7 +55,8 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"const-first": (4, "E002"), "const-repeat": (5, "E106"),
+FAIL = {"result-duplicate": (3,"E101"), "result-moved": (8,"E204"), "result-shadow": (5,"E103"),
+        "const-first": (4, "E002"), "const-repeat": (5, "E106"),
         "const-cycle": (4, "E101"), "const-index": (7, "E104"), "const-write": (6, "E202"),
         "bytes-reset": (9, "E201"), "set-duplicate": (3,"E102"), "set-mismatch": (8,"E102"),
         "callback-width": (10,"E102"), "callback-forward": (6,"E102"),
@@ -94,7 +96,7 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("examples/bytes.gown", "tests/pass/drop-fields.gown", "examples/file-record.gown", "examples/imports.gown", "tests/pass/slices.gown",
+            if path not in ("examples/named-results.gown", "examples/bytes.gown", "tests/pass/drop-fields.gown", "examples/file-record.gown", "examples/imports.gown", "tests/pass/slices.gown",
                             "examples/sql.gown", "tests/pass/sql-rows.gown",
                             "examples/http.gown", "tests/pass/http-routes.gown",
                             "examples/first-line.gown", "tests/pass/scanner.gown",
@@ -131,7 +133,7 @@ def main():
                 assert Path(path).read_text().splitlines()[line-1] in r.stderr, r
                 reports.append(r.stderr)
             assert len(set(reports)) == 1, reports
-            if name in ("const-repeat", "const-cycle", "const-write", "bytes-reset", "set-duplicate", "set-mismatch", "abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
+            if name in ("result-duplicate", "result-moved", "result-shadow", "const-repeat", "const-cycle", "const-write", "bytes-reset", "set-duplicate", "set-mismatch", "abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
                 assert "note: " in reports[0] and "help: " in reports[0], reports[0]
         out = root/"output with spaces"
         invoke(cli, "build","examples/hello.gown","-o",out)

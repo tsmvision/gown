@@ -72,9 +72,11 @@ The compiler accepts [file constants](../examples/constants.gown) in functions, 
 
 [Constant groups](../examples/constant-groups.gown) support `iota`, omitted initializers and discarded entries. Overflow in a [repeated expression](../tests/fail/const-repeat.gown) marks the failing entry and the original initializer.
 
+[Named results](../examples/named-results.gown) support zero values, grouped names, explicit returns and bare returns. [Result tests](../compiler/gownc/tests/results.rs) verify owner transfers, hidden names, reinitialization and deferred close reservations.
+
 ## Next implementation unit
 
-Implement Go-style named function results and bare returns using the existing result and ownership rules. Cover zero values, explicit returns, transfer of owned results, early exits and diagnostics for ambiguous or invalid bindings.
+Add explicit `int`, `int64` and `uint32` conversions. Reject a provably out-of-range narrowing conversion at its source and guard dynamic values before truncation. Verify the behavior in the core profile and use it to support unsigned JSON destinations.
 
 ## API case priorities
 

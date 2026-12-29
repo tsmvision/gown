@@ -46,6 +46,8 @@ The selected target restricts runtime profiles before lowering. The backend emit
 
 The [constant evaluator](../compiler/gownc/src/sema/constants.rs) runs before function signatures are checked. An explicit worklist evaluates dependencies and caches completed values. Revisiting a declaration still in progress reports the reference closing the cycle. Signed arithmetic shares overflow checking with expression folding. Array types and literals use the same evaluator for dimensions. Constants become scalar operands without an allocated slot. Group entries share the initializer expression. The evaluator saves the caller's `iota` value while resolving a forward reference and restores it before evaluating the next operand. Each discarded entry is evaluated and checked.
 
+Named result bindings become zero-initialized locals after the input slots. Their names remain private to the body. A bare return verifies the identity of every visible result binding and lowers reads in signature order. Ordinary return checking handles type checks, transfers, close reservations and cleanup. Callers see the same result types and calling convention as for unnamed results.
+
 All commands validate the same typed MIR. [Returned views](../compiler/gownc/src/sema/views.rs) require one surviving borrowed input. [Bounds analysis](../compiler/gownc/src/borrowck/limits.rs) runs after ownership checks. For any source error the compiler returns a diagnostic before generating IR. The CLI displays the primary span, relevant earlier or later uses and available repair advice.
 
 ## MIR representation

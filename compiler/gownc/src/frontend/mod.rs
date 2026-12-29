@@ -71,6 +71,7 @@ pub(crate) struct Function {
     pub(crate) receiver: Option<Param>,
     pub(crate) args: Vec<Param>,
     pub(crate) ret: Vec<Type>,
+    pub(crate) result_names: Vec<(Span, String)>,
     pub(crate) borrowed: bool,
     pub(crate) body: Vec<Stmt>,
 }
@@ -142,6 +143,13 @@ pub(crate) enum Value {
     Make(Element, Vec<Expr>),
     MakeMap,
 }
+struct Signature {
+    args: Vec<Param>,
+    borrowed: bool,
+    ret: Vec<Type>,
+    result_names: Vec<(Span, String)>,
+}
+
 struct Parser {
     tokens: Vec<Token>,
     idx: usize,
@@ -591,7 +599,12 @@ impl Parser {
         } else {
             None
         };
-        let (args, borrowed, ret) = self.signature(linkage)?;
+        let Signature {
+            args,
+            borrowed,
+            ret,
+            result_names,
+        } = self.signature(linkage)?;
         let body = if linkage == Linkage::Import {
             Vec::new()
         } else {
@@ -606,10 +619,28 @@ impl Parser {
             receiver,
             args,
             ret,
+            result_names,
             body,
         })
     }
-    fn signature(&mut self, linkage: Linkage) -> Result<(Vec<Param>, bool, Vec<Type>)> {
+    // Distinguish (A, B) from (x, y T) without interpreting type names.
+    // A qualified or array type starts an unnamed result list.
+    fn named_results(&self) -> bool {
+        let mut i = self.idx;
+        while let Some(Token {
+            kind: Kind::Id(_), ..
+        }) = self.tokens.get(i)
+        {
+            match self.tokens.get(i + 1).map(|t| &t.kind) {
+                Some(Kind::Sym(",")) => i += 2,
+                Some(Kind::Id(_) | Kind::Sym("[" | "&")) => return true,
+                _ => break,
+            }
+        }
+        false
+    }
+
+    fn signature(&mut self, linkage: Linkage) -> Result<Signature> {
         self.expect("(")?;
         let mut args = vec![];
         if !self.eat(")") {
@@ -657,25 +688,65 @@ impl Parser {
                 .at
                 .error("E205", "only shared buffer results can be borrowed"));
         }
+        let mut result_names = Vec::new();
         let ret = if !borrowed
             && (self.is("{") || linkage == Linkage::Import && (self.is(";") || self.is("}")))
         {
             vec![]
         } else if !borrowed && self.eat("(") {
-            let mut types = vec![self.type_name()?];
-            self.expect(",")?;
-            loop {
-                types.push(self.type_name()?);
-                if self.eat(")") {
-                    break;
+            let mut types = Vec::new();
+            if self.named_results() {
+                if linkage == Linkage::Import {
+                    return Err(self
+                        .peek()
+                        .at
+                        .error("E301", "C prototypes require an unnamed result"));
                 }
+                loop {
+                    let start = result_names.len();
+                    loop {
+                        result_names.push((self.peek().at, self.name()?));
+                        if !self.eat(",") {
+                            break;
+                        }
+                    }
+                    if self.is("&") {
+                        return Err(self
+                            .peek()
+                            .at
+                            .error("E205", "named results require value types")
+                            .help("use a single unnamed borrowed buffer result"));
+                    }
+                    let ty = self.type_name()?;
+                    for _ in start..result_names.len() {
+                        types.push(ty.clone());
+                    }
+                    if self.eat(")") {
+                        break;
+                    }
+                    self.expect(",")?;
+                }
+            } else {
+                types.push(self.type_name()?);
                 self.expect(",")?;
+                loop {
+                    types.push(self.type_name()?);
+                    if self.eat(")") {
+                        break;
+                    }
+                    self.expect(",")?;
+                }
             }
             types
         } else {
             vec![self.type_name()?]
         };
-        Ok((args, borrowed, ret))
+        Ok(Signature {
+            args,
+            borrowed,
+            ret,
+            result_names,
+        })
     }
     // A literal has a private symbol and an independent function scope. It
     // cannot retain a reference to the stack frame that registers it.
@@ -685,7 +756,12 @@ impl Parser {
         }
         self.in_literal = true;
         let header = std::mem::take(&mut self.in_header);
-        let (args, borrowed, ret) = self.signature(Linkage::Internal)?;
+        let Signature {
+            args,
+            borrowed,
+            ret,
+            result_names,
+        } = self.signature(Linkage::Internal)?;
         let body = self.block(0)?;
         self.in_header = header;
         self.in_literal = false;
@@ -696,6 +772,7 @@ impl Parser {
             args,
             borrowed,
             ret,
+            result_names,
             body,
             generic: None,
             linkage: Linkage::Internal,

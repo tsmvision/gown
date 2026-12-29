@@ -1,0 +1,11 @@
+package main
+
+func consume(b []byte) {}
+
+func packet() (data []byte) {
+	data = []byte{42}
+	consume(data)
+	return
+}
+
+func main() {}

@@ -13,6 +13,7 @@ PACKAGE_FLAGS = {
     "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
 }
 CASES = {
+    "examples/named-results.gown": "0\n42\n42\n7\nnegative code\n0\n",
     "examples/bytes.gown": "1\n2\n0\n-1\n6\n0\n",
     "examples/local/records.gown": "1\nfirst\n4294967295\n-1\n1\nlast\n7\n",
     "tests/pass/owned-record.gown": "alphabet\n7\nbeta\n4\n10\nparse: input\ninput\n",

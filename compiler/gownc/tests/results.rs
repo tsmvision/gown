@@ -71,3 +71,83 @@ fn json_uses_the_normal_borrow_checker() {
     assert!(ir.contains("call %error @gown.json.Unmarshal("));
     assert!(!ir.contains("json.errors.New"));
 }
+
+fn bad_result(src: &str, code: &str) -> gownc::Diagnostic {
+    let d = check(src).expect_err(src);
+    assert_eq!(d, emit_llvm(src).unwrap_err());
+    assert_eq!(d.code, code, "{src}: {d}");
+    d
+}
+
+#[test]
+fn named_result_slots_preserve_signature_and_transfer_owners() {
+    let src = include_str!("../../../examples/named-results.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert!(ir.contains("define internal { %buf, %error } @gown.packet"));
+    assert!(ir.contains("define internal { i64, i64 } @gown.bounds()"));
+    for definition in [
+        "func f() (result [2]int) { result[1] = 42; return }",
+        "func f() (x int, y, z uint32, ok bool) { x = -1; y = 4294967295; ok = true; return }",
+        "func f() (x string, y []byte) { x = \"ok\"; y = []byte{42}; return }",
+        "func f[T any](x T) (result T) { result = x; return }",
+        "func f() (n int) { if n := 42; n > 0 { return n }; return }",
+        "func f() (n int) { if n := 42; n > 0 { println(n) }; return }",
+        "func f() (n int) { bump := &mut n; *bump++; return }",
+        "func f() (x, y int) { x, y = 1, 2; return }",
+        "type Pair struct { A int }\nfunc (p &Pair) f() (value int) { value = p.A; return }",
+        "type A struct { N int }\ntype B struct { N int }\nfunc f() (A, B) {return A{}, B{}}",
+        "func use(cb func(int) int) {}\nfunc f() { use(func(x int) (n int) { n = x; return }) }",
+        "export \"C\" func f(x int) (n int) { n = x; return }",
+    ] {
+        let source = format!("package main\n{definition}\nfunc main() {{}}");
+        emit_llvm(&source).unwrap_or_else(|e| panic!("{definition}: {e}"));
+    }
+}
+
+#[test]
+fn named_results_reject_ambiguous_bindings_and_missing_returns() {
+    let d = bad_result(
+        include_str!("../../../tests/fail/result-shadow.gown"),
+        "E103",
+    );
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (5, 3, 4)
+    );
+    let d = bad_result(
+        include_str!("../../../tests/fail/result-duplicate.gown"),
+        "E101",
+    );
+    assert_eq!((d.span.column, d.related[0].0.column), (21, 13));
+    for (definition, code) in [
+        ("func f() (a, a int) { return }", "E101"),
+        ("func f() (x int, x string) { return }", "E101"),
+        ("func f() (a int) { a := 42; return }", "E101"),
+        ("func f() (a int) { a = 42 }", "E103"),
+        ("func f() (a int, ok bool) { return 42 }", "E103"),
+        ("func f() (a int, ok bool) { return false, 42 }", "E103"),
+        ("func f() (a int, bool) { return }", "E002"),
+        ("func f() (int, b bool) { return }", "E002"),
+        ("func f() (view &[]int) { return }", "E205"),
+        ("func f() (int, bool) { return }", "E103"),
+        ("extern \"C\" { func f() (a int) }", "E301"),
+    ] {
+        let source = format!("package main\n{definition}\nfunc main() {{}}");
+        bad_result(&source, code);
+    }
+}
+
+#[test]
+fn bare_returns_check_moves_on_each_path() {
+    let src = include_str!("../../../tests/fail/result-moved.gown");
+    let d = bad_result(src, "E204");
+    assert_eq!((d.span.line, d.related[0].0.line), (8, 7));
+    let src = src
+        .replace("packet()", "packet(flag bool)")
+        .replace("consume(data)", "if flag { consume(data) }");
+    bad_result(&src, "E204");
+    check(&src.replace("consume(data)", "consume(data); data = []byte{7}")).unwrap();
+    check(&src.replace("consume(data)", "consume(data); return []byte{7}")).unwrap();
+    let reserved = "package main\nimport \"os\"\nfunc f() (file os.File) { defer file.Close(); return }\nfunc main() {}";
+    bad_result(reserved, "E206");
+}

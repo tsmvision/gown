@@ -1,0 +1,38 @@
+package main
+
+import "errors"
+
+func packet(code int) (data []byte, err error) {
+	if code < 0 {
+		err = errors.New("negative code")
+		return
+	}
+	data = []byte{41}
+	if code == 0 {
+		return []byte{7}, nil
+	}
+	data[0]++
+	return
+}
+
+func bounds() (low, high int) {
+	high = 42
+	return
+}
+
+func main() {
+	min, max := bounds()
+	println(min)
+	println(max)
+
+	a, e := packet(1)
+	if e == nil { println(a[0]) }
+	b, f := packet(0)
+	if f == nil { println(b[0]) }
+	c, g := packet(-1)
+	if g != nil {
+		println(g)
+		println(len(c))
+	}
+	packet(1)
+}
