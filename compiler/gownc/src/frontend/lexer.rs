@@ -5,6 +5,7 @@ pub(crate) enum Kind {
     Id(String),
     Int(i64),
     Str(String),
+    Tag(String),
     Sym(&'static str),
     End,
 }
@@ -17,7 +18,13 @@ pub(crate) struct Token {
 fn terminates(tokens: &[Token]) -> bool {
     matches!(
         tokens.last().map(|t| &t.kind),
-        Some(Kind::Id(_) | Kind::Int(_) | Kind::Str(_) | Kind::Sym(")" | "]" | "}" | "++" | "--"))
+        Some(
+            Kind::Id(_)
+                | Kind::Int(_)
+                | Kind::Str(_)
+                | Kind::Tag(_)
+                | Kind::Sym(")" | "]" | "}" | "++" | "--")
+        )
     )
 }
 pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
@@ -56,6 +63,14 @@ pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
                         i += 1
                     }
                     Kind::Id(line[start..i].into())
+                }
+                b'`' => {
+                    i += 1;
+                    let n = line[i..]
+                        .find('`')
+                        .ok_or_else(|| at.error("E001", "unterminated field tag"))?;
+                    i += n + 1;
+                    Kind::Tag(line[start + 1..i - 1].into())
                 }
                 b'"' => {
                     i += 1;

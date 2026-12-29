@@ -14,8 +14,8 @@ func main() {
     if err == nil { println(width) }
 }"#;
     let ir = emit_llvm(src).unwrap();
-    assert!(ir.contains("define internal { i64, i32, i64, ptr } @gown.read"));
-    assert!(ir.contains("extractvalue { i64, i32, i64, ptr }"));
+    assert!(ir.contains("define internal { i64, i32, i64, %error } @gown.read"));
+    assert!(ir.contains("extractvalue { i64, i32, i64, %error }"));
     assert!(ir.contains("icmp eq ptr"));
     for (old, new, code) in [
         ("return n, 0, false,", "return n, 0,", "E103"),
@@ -43,7 +43,7 @@ func main() {
 fn returned_owners_move_once_and_discarded_results_are_freed() {
     let src = include_str!("../../../tests/pass/results.gown");
     let ir = emit_llvm(src).unwrap();
-    assert!(ir.contains("define internal { %buf, %buf, ptr } @gown.pair"));
+    assert!(ir.contains("define internal { %buf, %buf, %error } @gown.pair"));
     let bad = src
         .replace("[]int", "[]byte")
         .replace("return a, b, nil", "return a, a, nil");
@@ -68,6 +68,6 @@ fn json_uses_the_normal_borrow_checker() {
     .unwrap_err();
     assert_eq!(err.code, "E201");
     let ir = emit_llvm(include_str!("../../../examples/json.gown")).unwrap();
-    assert!(ir.contains("call ptr @gown.json.Unmarshal("));
+    assert!(ir.contains("call %error @gown.json.Unmarshal("));
     assert!(!ir.contains("json.errors.New"));
 }

@@ -17,7 +17,8 @@ fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
         Action::ReturnView(s) => vec![(Place::local(*s), false)],
         Action::Bind(dst, src, _) => vec![(*src, f.locals[*dst].mode == Mode::Unique)],
         Action::Move(_, s) => vec![(Place::local(*s), true)],
-        Action::Length(_, s, _) | Action::PrintString(s) | Action::MapLookup(_, _, s, _) => {
+        Action::PrintString(p) => vec![(*p, false)],
+        Action::Length(_, s, _) | Action::MapLookup(_, _, s, _) => {
             vec![(Place::local(*s), false)]
         }
         Action::MapSet(s, ..) => vec![(Place::local(*s), true)],
@@ -85,7 +86,7 @@ fn root(mut p: Place, loans: &[Option<Loan>]) -> Place {
     while let Some(loan) = loans[p.slot] {
         p = Place {
             slot: loan.owner.slot,
-            index: p.index.or(loan.owner.index),
+            index: loan.owner.index.or(p.index),
         };
     }
     p

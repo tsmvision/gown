@@ -45,7 +45,7 @@ This section covers the complete single-file language accepted by Gown 0.1.0. Ea
 
 An executable program is one UTF-8 file. Start with `package main`. Declare exactly one `func main()` with no parameters or result. Other functions can appear before or after it. File scope accepts functions, struct declarations and methods. Bundled imports precede these declarations. Library mode accepts a package name without an entry point.
 
-Identifiers match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. Names such as `size2` and `_count` work. A lone underscore is reserved. Each block has a local scope. Parameters and locals cannot shadow a visible name, type, function or built-in. Declare a local before reading it. The initializer is evaluated before its new name becomes available.
+Identifiers match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. Names such as `size2` and `_count` work. A lone underscore is reserved. Each block has a local scope. Only an `if` initializer may shadow a local or parameter. Types, functions and built-ins cannot be shadowed. Declare a local before reading it. The initializer is evaluated before its new name becomes available.
 
 The parser reserves every word below. Reservation alone does not enable a feature.
 
@@ -56,7 +56,7 @@ go      goto      if         import     int        interface
 map     mut       package    range      return     select
 struct  switch    type       unsafe     var
 bool    true      false      byte       extern     export
-uint32  error     nil        string
+uint32  error     nil        string     int64
 ```
 
 `main` has a special entry signature and cannot be called by user code. `println`, `len`, `cap`, `make`, `delete` and `append` are built-ins. `true` and `false` are Boolean literals.
@@ -70,7 +70,7 @@ Use spaces or tabs between tokens. The lexer accepts LF and CRLF. Outside a stri
 (   )   [   ]   {   }   ;   ,   .  :
 ```
 
-A line ending in a word (including a keyword), integer, string, `)`, `]`, `}`, `++` or `--` gets an implicit semicolon. This also applies to the last line without a trailing newline. A blank or comment-only line adds no statement. Explicit semicolons separate statements on the same line. The last one before `}` is optional. Empty statements are rejected.
+A line ending in a word (including a keyword), integer, string, field tag, `)`, `]`, `}`, `++` or `--` gets an implicit semicolon. This also applies to the last line without a trailing newline. A blank or comment-only line adds no statement. Explicit semicolons separate statements on the same line. The last one before `}` is optional. Empty statements are rejected.
 
 Keep the opening brace on the same line as the function signature. A line can continue after an operator or a comma. A trailing comma before `)` is invalid. Write `&mut n` with a boundary after `mut`. The lexer reads `&mutn` as a shared borrow of a name called `mutn`. Use `x - -y` for subtraction of a negative value because `x--` means decrement.
 
@@ -121,7 +121,13 @@ The compiler collects signatures before checking bodies. This permits forward ca
 
 Write multiple result types in parentheses after the parameters. Return the same number of expressions in order. `n, err := decode(data)` binds both results to fresh names. A single expression cannot consume a list of results. To forward results, bind them first and write `return n, err`. A call statement discards all its results. Each owned result moves to its new binding or is released if discarded. Borrowed views require a single result. C and generic functions retain their single-result restrictions.
 
-An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. An error returned by a running program is distinct from a source diagnostic that stops compilation.
+An `if` initializer such as `if err := read(); err != nil { return err }` evaluates the right side in the surrounding scope. Its new name lasts through both branches. It can hide a scalar or error binding. Names bound to types with owned storage cannot be hidden.
+
+An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause and the latest prefix. `errors.Is` compares causes. `println(err)` prints the prefix and cause, or `<nil>` for success. Wrapping `nil` preserves `nil`.
+
+`int64` and `int` name the same signed type. A struct field can hold either this integer type or a `string`. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
+
+A struct with any string field moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving just one string field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
 
 Import `"encoding/json"` to use `json.Unmarshal(data, &mut n)`. The current decoder accepts a single JSON integer in signed 64-bit range with optional surrounding JSON whitespace. It borrows the byte buffer and writes the integer only on success. A shared output such as `&n` fails compilation. Invalid input returns an error and leaves `n` unchanged. Objects, arrays, floating-point input and tagged records are outside this decoder's scope.
 
@@ -218,13 +224,13 @@ The program prints **15**. The copy in `y` changes independently. The two writes
 
 - `name := expr` infers a type. `var name T = expr` checks the declared type. `var name T` initializes an integer to zero, a Boolean to `false` and every struct field or array element to zero.
 - `r := &x` and `p := &mut x` bind a new reference to owned storage, including a field or array element.
-- `x = expr` and `*p = expr` store a value of the destination type. Integers, Booleans, fixed arrays and structs copy by value. Owned strings, buffers and maps move. A reference cannot be reassigned or copied into another local.
+- `x = expr` and `*p = expr` store a value of the destination type. Integers, Booleans, fixed arrays and integer-only structs copy by value. Owned strings, buffers and maps move. A reference cannot be reassigned or copied into another local.
 - `x++`, `x--`, `*p++` and `*p--` are statements. They read, add or subtract one, then store. They produce no expression value.
 - Parentheses preserve the inner expression kind. For example, `(x) = 2` still targets `x`. A declaration cannot target `*p`.
 
 ### Structs and methods
 
-A named struct has its own type even when another struct has identical fields. Fields currently have type `int`. Use `X, Y int` or separate declarations. A keyed literal like `Pair{Y: 40}` sets each named field once. Missing fields start at zero. Use a trailing comma when the closing brace is on the next line. Declare the value before using it in an `if` or `for` header, where keyed literals are unavailable.
+A named struct has its own type even when another struct has identical fields. Use `X, Y int` for grouped fields or declare each field separately. A keyed literal like `Pair{Y: 40}` sets each named field once. Missing fields start at zero. Use a trailing comma when the closing brace is on the next line. Declare the value before using it in an `if` or `for` header, where keyed literals are unavailable.
 
 ```gown
 package main
@@ -466,7 +472,7 @@ A call borrows its reference arguments together. Passing overlapping locations i
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves six bundled packages. `os` reads files, `encoding/json` decodes integers and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves seven bundled packages. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
 
 ```gown
 package main
@@ -536,21 +542,23 @@ Prototype  = "func" Name Signature .
 Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer | Results ] .
 Results    = "(" Type "," Type { "," Type } ")" .
 Record     = "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
-Fields     = Names "int" .
+Fields     = Names ( Signed | "string" ) [ Tag ] .
+Tag        = "`" "json" ":" Text "`" .
 Names      = Name { "," Name } .
 Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Name [ "." Name ] "]" ] Signature Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
 Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map .
-Map        = "map" "[" "string" "]" "int" .
-Integer    = "int" | "uint32" .
-Buffer     = "[" "]" ( "int" | "byte" ) .
+Map        = "map" "[" "string" "]" Signed .
+Signed     = "int" | "int64" .
+Integer    = Signed | "uint32" .
+Buffer     = "[" "]" ( Signed | "byte" ) .
 Array      = "[" Decimal "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
            | If | For | "break" | "continue" .
-If         = "if" Expr Block [ "else" ( If | Block ) ] .
+If         = "if" [ Name ":=" Expr ";" ] Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
            | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
@@ -588,8 +596,8 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E201` — Conflicting accesses to one root, including arguments in a single call.
 - `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
 - `E203` — A mutable parameter received a plain value or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
-- `E204` — A string, buffer or map was moved on a path reaching this use.
-- `E205` — A borrowed value would escape or become an owner.
+- `E204` — A string, owning struct, buffer or map was moved on a path reaching this use.
+- `E205` — A borrowed value would escape or become an owner, or a string field would move separately.
 - `E301` — Unsupported C calling convention, signature or symbol.
 - `E302` — A runtime feature or profile is unavailable on this target.
 

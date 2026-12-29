@@ -10,7 +10,13 @@ pub(crate) struct Module {
 pub(crate) struct Record {
     pub(crate) at: Span,
     pub(crate) name: String,
-    pub(crate) fields: Vec<(String, Span)>,
+    pub(crate) fields: Vec<Field>,
+}
+pub(crate) struct Field {
+    pub(crate) name: String,
+    pub(crate) at: Span,
+    pub(crate) string: bool,
+    pub(crate) key: String,
 }
 #[derive(Clone)]
 pub(crate) enum Type {
@@ -53,7 +59,7 @@ pub(crate) enum Statement {
     Step(Path, Op),
     Eval(Expr),
     Return(Vec<Expr>),
-    If(Expr, Vec<Stmt>, Vec<Stmt>),
+    If(Option<Box<Stmt>>, Expr, Vec<Stmt>, Vec<Stmt>),
     For(
         Option<Box<Stmt>>,
         Option<Expr>,
@@ -204,6 +210,7 @@ impl Parser {
                     | "mut"
                     | "package"
                     | "int"
+                    | "int64"
                     | "uint32"
                     | "string"
                     | "error"
@@ -252,19 +259,65 @@ impl Parser {
         self.expect("{")?;
         let mut fields = vec![];
         while !self.eat("}") {
+            let mut names = vec![];
             loop {
                 let pos = self.peek().at;
-                fields.push((self.name()?, pos));
+                names.push((self.name()?, pos));
                 if !self.eat(",") {
                     break;
                 }
             }
-            self.expect("int")?;
+            let string = self.eat("string");
+            if !string {
+                self.signed_type()?;
+            }
+            let tag = if let Kind::Tag(tag) = &self.peek().kind {
+                let key = tag
+                    .strip_prefix("json:\"")
+                    .and_then(|t| t.strip_suffix('"'))
+                    .filter(|k| {
+                        !k.is_empty()
+                            && k.bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+                    })
+                    .ok_or_else(|| {
+                        self.peek()
+                            .at
+                            .error("E002", "expected a JSON field tag such as `json:\"id\"`")
+                    })?;
+                if names.len() != 1 {
+                    return Err(self
+                        .peek()
+                        .at
+                        .error("E002", "a JSON tag requires one field"));
+                }
+                let key = key.to_owned();
+                self.take();
+                Some(key)
+            } else {
+                None
+            };
+            for (name, at) in names {
+                let key = tag.clone().unwrap_or_else(|| name.clone());
+                fields.push(Field {
+                    name,
+                    at,
+                    string,
+                    key,
+                });
+            }
+
             if !self.is("}") {
                 self.expect(";")?;
             }
         }
         Ok(Record { at, name, fields })
+    }
+    fn signed_type(&mut self) -> Result<()> {
+        if !self.eat("int64") {
+            self.expect("int")?;
+        }
+        Ok(())
     }
     fn array_type(&mut self) -> Result<Type> {
         self.expect("[")?;
@@ -272,7 +325,7 @@ impl Parser {
             if self.eat("byte") {
                 return Ok(Type::Buffer(Element::Byte));
             }
-            self.expect("int")?;
+            self.signed_type()?;
             return Ok(Type::Buffer(Element::Int));
         }
         let tok = self.take();
@@ -284,7 +337,7 @@ impl Parser {
         let kind = if self.eat("uint32") {
             Integer::Uint32
         } else {
-            self.expect("int")?;
+            self.signed_type()?;
             Integer::Int
         };
         Ok(Type::Array(len as usize, kind))
@@ -294,13 +347,13 @@ impl Parser {
             self.expect("[")?;
             self.expect("string")?;
             self.expect("]")?;
-            self.expect("int")?;
+            self.signed_type()?;
             return Ok(Type::StringIntMap);
         }
         if self.is("[") {
             return self.array_type();
         }
-        if self.eat("int") {
+        if self.eat("int") || self.eat("int64") {
             return Ok(Type::Named("int".into()));
         }
         if self.eat("string") {
@@ -453,7 +506,15 @@ impl Parser {
         let at = self.peek().at;
         let kind = if self.eat("if") {
             self.in_header = true;
-            let cond = self.expr(0, 0)?;
+            let first = self.simple()?;
+            let (init, cond) = if self.eat(";") {
+                (Some(Box::new(first)), self.expr(0, 0)?)
+            } else {
+                let Statement::Eval(e) = first.kind else {
+                    return Err(at.error("E002", "expected an if condition or ';' after initializer"));
+                };
+                (None, e)
+            };
             self.in_header = false;
             let yes = self.block(depth + 1)?;
             let no = if self.eat("else") {
@@ -465,7 +526,7 @@ impl Parser {
             } else {
                 vec![]
             };
-            Statement::If(cond, yes, no)
+            Statement::If(init, cond, yes, no)
         } else if self.eat("for") {
             self.in_header = true;
             let first = if self.is("{") || self.is(";") {
@@ -695,10 +756,11 @@ impl Parser {
                         self.expect("]")?;
                         Value::View(name)
                     } else if self.is("[")
-                        && matches!(&self.tokens[self.idx+1].kind,Kind::Id(s) if matches!(s.as_str(), "int" | "uint32" | "bool"))
+                        && matches!(&self.tokens[self.idx+1].kind,Kind::Id(s) if matches!(s.as_str(), "int" | "int64" | "uint32" | "bool"))
                     {
                         self.expect("[")?;
                         let Kind::Id(t)=self.take().kind else{unreachable!()};
+                        let t = if t == "int64" { "int" } else { &t };
                         self.expect("]")?;
                         self.expect("(")?;
                         Value::Call(None, format!("{name}.{t}"), self.list(")", depth)?)

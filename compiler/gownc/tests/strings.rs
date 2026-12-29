@@ -28,7 +28,7 @@ fn strings_move_but_shared_input_survives() {
 fn only_std_can_open_host_files() {
     let src = include_str!("../../../examples/read-file.gown");
     let ir = emit_llvm(src).unwrap();
-    assert!(ir.contains("call { %buf, ptr } @gown.os.ReadFile("));
+    assert!(ir.contains("call { %buf, %error } @gown.os.ReadFile("));
     assert!(ir.contains("call i32 @fclose"));
     for profile in [Profile::Core, Profile::Alloc] {
         let opts = Options {

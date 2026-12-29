@@ -45,7 +45,7 @@ Lookups and updates scan the pairs in linear time. This implementation targets s
 
 ## Error values and integer decoding
 
-An `error` is a copyable status with `nil` for success. `errors.New` accepts a literal and returns a reference to static message storage. A call site can reuse the same message. Compare against `nil` to check the status. Error wrapping, dynamic messages and matching by cause are future work.
+An `error` is a copyable status with `nil` for success. `errors.New` accepts a literal and returns a reference to static message storage. A call site can reuse the same message. Compare against `nil` to check the status. The [error helpers](../compiler/gownc/src/llvm/error.ll) store a static cause and an optional literal prefix. `fmt.Errorf` replaces the prefix and retains the cause. `errors.Is` compares the cause pointers. Dynamic messages and full chains remain open.
 
 The bundled [integer decoder](../library/encoding/json/json.gown) is written in Gown. `json.Unmarshal(data, &mut n)` borrows the input and updates `n` after validating the entire token. It accepts the signed 64-bit minimum by accumulating a negative value. A malformed or out-of-range integer leaves the old destination untouched. The decoder uses no additional heap allocation. General object decoding remains open.
 
@@ -53,7 +53,7 @@ The bundled [integer decoder](../library/encoding/json/json.gown) is written in 
 
 [Owned strings](../compiler/gownc/src/llvm/string.ll) store UTF-8 bytes followed by a zero outside their logical length. A direct literal argument to `&string` uses static storage. A named owner moves like a buffer. Embedded NUL is rejected. Printing, equality, length and indexing only read the string.
 
-[`os.ReadFile`](../compiler/gownc/src/llvm/read-file.ll) reads binary bytes from a borrowed path with `fopen` and `fgetc`. A failed open requires no close. Each successful open has one `fclose` after reading. A read or close error releases partial storage and returns an empty buffer. The caller owns a successful result. Missing files produce `os.ErrNotExist`. `errors.Is` currently compares the two statuses directly. Host file support targets macOS and Linux. Allocation failure still traps.
+[`os.ReadFile`](../compiler/gownc/src/llvm/read-file.ll) reads binary bytes from a borrowed path with `fopen` and `fgetc`. A failed open requires no close. Each successful open has one `fclose` after reading. A read or close error releases partial storage and returns an empty buffer. The caller owns a successful result. Missing files produce `os.ErrNotExist`. A wrapped missing-file error still matches this sentinel. Host file support targets macOS and Linux. Allocation failure still traps.
 
 ## Resources and errors
 

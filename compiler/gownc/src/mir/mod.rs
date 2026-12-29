@@ -1,4 +1,4 @@
-//! Typed instructions. A Place identifies a whole local or one integer element.
+//! Typed instructions. A Place identifies a whole local or one field or element.
 use crate::{Element, Integer, Linkage, Mode, Op, Span, Ty};
 
 pub(crate) type Slot = usize;
@@ -40,6 +40,7 @@ impl Function {
     pub(crate) fn ty(&self, place: Place) -> Ty {
         match (self.locals[place.slot].ty, place.index) {
             (ty, None) => ty,
+            (Ty::OwnedRecord(_, n, _), Some(Operand::Literal(i))) if i >= n as i64 => Ty::String,
             (Ty::Array(_, Integer::Uint32), _) => Ty::Uint32,
             _ => Ty::Int,
         }
@@ -60,8 +61,8 @@ pub(crate) enum Action {
     MapSet(Slot, String, Option<Operand>), // None deletes a key.
     Make(Temp, Element, Operand, Operand),
     Append(Temp, Element, Operand, Operand),
-    Release(Slot),
-    Discard(Temp),
+    Release(Place),
+    Discard(Temp, Ty),
     // The originating place drives lifetime checks. A returned view also
     // carries the actual pointer produced by the call.
     Bind(Slot, Place, Option<Temp>),
@@ -70,7 +71,8 @@ pub(crate) enum Action {
     ZeroExtend(Temp, Operand),
     Call(Vec<(Temp, Ty)>, String, Vec<Argument>),
     Print(Operand),
-    PrintString(Slot),
+    PrintError(Operand),
+    PrintString(Place),
     OwnedText(Temp, String),
     FileNotFound(Temp),
     Text(String),

@@ -60,6 +60,8 @@ The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar va
 
 ## Cleanup paths
 
+A struct containing one or more strings owns its fields. A whole-value transfer clears all fields in the source. Replacing a field requires exclusive access to that field. An outstanding loan of a different field can survive the write. Replacing the entire struct requires exclusive access to it. Partial moves fail with `E205`.
+
 The compiler emits release operations for remaining owners in reverse declaration order. It computes a return value first. Moving clears the source descriptor. A release skips a null data pointer, including on a branch that already transferred ownership. Assignment releases old storage before storing the new descriptor. Loop exits and updates account for locals in the scope being left. A discarded owned call result is released immediately. A trap terminates without stack unwinding.
 
 [Allocation probes](../tests/memory.py) check successful transfers, replacement, discarded results, early return, loop control, growth and failed acquisition. These tests cover buffers only.

@@ -31,6 +31,16 @@ impl Table {
                     );
                     continue;
                 }
+                "fmt" => {
+                    self.functions.insert(
+                        "fmt.Errorf".into(),
+                        Signature {
+                            args: vec![(Mode::Value, Ty::TextLiteral), (Mode::Value, Ty::Error)],
+                            ret: vec![Ty::Error],
+                        },
+                    );
+                    continue;
+                }
                 "errors" => {
                     self.functions.insert(
                         "errors.Is".into(),

@@ -1,0 +1,39 @@
+package main
+
+import (
+    "errors"
+    "fmt"
+)
+
+type Pair struct {
+    First string `json:"first"`
+    ID int64
+    Last string `json:"last"`
+}
+
+func build(id int64) Pair {
+    return Pair{First: "alphabet", ID: id, Last: "end"}
+}
+
+func replace(dst &mut Pair) {
+    *dst = build(10)
+}
+
+func main() {
+    p := build(7)
+    view := &p.First
+    p.Last = "beta"
+    println(view)
+    q := p
+    println(q.ID)
+    println(q.Last)
+    println(len(q.Last))
+    replace(&mut q)
+    println(q.ID)
+    build(0)
+    err := errors.New("input")
+    if err := fmt.Errorf("parse: %w", err); err != nil {
+        println(err)
+    }
+    println(err)
+}

@@ -58,7 +58,7 @@ impl Table {
         }
     }
     fn field(&self, ty: Ty, name: &str, at: Span) -> Result<usize> {
-        let Ty::Record(id,_)=ty else{return Err(at.error("E102","expected a struct"))};
+        let Some(id)=ty.record_id() else{return Err(at.error("E102","expected a struct"))};
         self.fields[id]
             .get(name)
             .copied()
@@ -68,7 +68,7 @@ impl Table {
         if ty == Ty::ByteBuffer {
             return Ok(format!("bytes.Buffer.{name}"));
         }
-        let Ty::Record(id,_)=ty else{return Err(at.error("E102","method receiver must be a struct"))};
+        let Some(id)=ty.record_id() else{return Err(at.error("E102","method receiver must be a struct"))};
         Ok(format!("method.{id}.{name}"))
     }
 }
@@ -84,20 +84,38 @@ pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Fu
     let mut result = table.import(module.imports)?;
     for r in module.records {
         let id = table.fields.len();
+        let strings = r.fields.iter().filter(|f| f.string).count();
+        let integers = r.fields.len() - strings;
+        let ty = if strings == 0 {
+            Ty::Record(id, integers)
+        } else {
+            table.require_alloc(r.at)?;
+            Ty::OwnedRecord(id, integers, strings)
+        };
         if table.packages.contains(&r.name)
             || builtin(&r.name)
             || r.name == "main"
-            || table
-                .types
-                .insert(r.name, Ty::Record(id, r.fields.len()))
-                .is_some()
+            || table.types.insert(r.name.clone(), ty).is_some()
         {
             return Err(r.at.error("E101", "duplicate or reserved type name"));
         }
         let mut fields = HashMap::new();
-        for (idx, (name, at)) in r.fields.into_iter().enumerate() {
-            if fields.insert(name, idx).is_some() {
-                return Err(at.error("E101", "duplicate field name"));
+        // Keep integer offsets contiguous, followed by owning string descriptors.
+        let mut keys = HashSet::new();
+        for (idx, field) in r
+            .fields
+            .iter()
+            .filter(|f| !f.string)
+            .chain(r.fields.iter().filter(|f| f.string))
+            .enumerate()
+        {
+            if fields.insert(field.name.clone(), idx).is_some() {
+                return Err(field.at.error("E101", "duplicate field name"));
+            }
+            if !keys.insert(&field.key) {
+                return Err(field
+                    .at
+                    .error("E101", format!("duplicate JSON key '{}'", field.key)));
             }
         }
         table.fields.push(fields);
@@ -357,7 +375,7 @@ impl Builder<'_> {
         for s in (start..self.out.locals.len()).rev() {
             let l = &self.out.locals[s];
             if l.ty.owns_storage() && l.mode == Mode::Value && self.vars.get(&l.name) == Some(&s) {
-                self.emit(at, Action::Release(s))
+                self.emit(at, Action::Release(Place::local(s)))
             }
         }
     }
@@ -503,10 +521,12 @@ impl Builder<'_> {
                 let dest = self.writable(path, at)?;
                 let val = self.expected(e, self.out.ty(dest))?;
                 if self.out.ty(dest).owns_storage() {
-                    if self.out.locals[dest.slot].mode != Mode::Value {
+                    if self.out.locals[dest.slot].mode != Mode::Value
+                        && !matches!(self.out.locals[dest.slot].ty, Ty::OwnedRecord(..))
+                    {
                         return Err(at.error("E102", "only an owner can replace the collection"));
                     }
-                    self.emit(at, Action::Release(dest.slot));
+                    self.emit(at, Action::Release(dest));
                 }
                 self.emit(at, Action::Store(dest, val));
             }
@@ -577,11 +597,17 @@ impl Builder<'_> {
                     let arg = args.pop().unwrap();
                     if let Value::Text(t) = arg.kind {
                         self.emit(at, Action::Text(t))
-                    } else if let Some(slot) = self.string_slot(&arg) {
+                    } else if let Some(slot) = self.string_place(&arg) {
                         self.emit(at, Action::PrintString(slot))
                     } else {
-                        let x = self.wide_integer(arg)?;
-                        self.emit(at, Action::Print(x))
+                        let pos = arg.at;
+                        let (x, ty) = self.value(arg)?;
+                        if ty == Ty::Error {
+                            self.emit(at, Action::PrintError(x));
+                        } else {
+                            let x = self.widen(x, ty, pos)?;
+                            self.emit(at, Action::Print(x));
+                        }
                     }
                 } else {
                     let results = match self.call(recv, name, args, at)? {
@@ -591,12 +617,32 @@ impl Builder<'_> {
                     };
                     for (t, ty) in results.into_iter().rev() {
                         if ty.owns_storage() {
-                            self.emit(at, Action::Discard(t));
+                            self.emit(at, Action::Discard(t, ty));
                         }
                     }
                 }
             }
-            Statement::If(cond, yes, no) => {
+            Statement::If(init, cond, yes, no) => {
+                let start = self.out.locals.len();
+                let mut outer = None;
+                if let Some(init) = init {
+                    let Statement::Let(name, expr) = init.kind else {
+                        return Err(init.at.error("E102", "an if initializer requires one short declaration"));
+                    };
+                    // Resolve the RHS in the enclosing scope before shadowing.
+                    let (val, ty) = self.value(expr)?;
+                    if let Some(prev) = self.vars.remove(&name) {
+                        if self.out.locals[prev].ty.owns_storage() {
+                            return Err(init.at.error(
+                                "E101",
+                                "cannot shadow an owner or a view in an if initializer",
+                            ));
+                        }
+                        outer = Some((name.clone(), prev));
+                    }
+                    let slot = self.declare(name, ty, Mode::Value, init.at)?;
+                    self.emit(init.at, Action::Store(Place::local(slot), val));
+                }
                 let test = self.expected(cond, Ty::Bool)?;
                 let (then_label, else_label, join) = (self.label(), self.label(), self.label());
                 self.emit(at, Action::Branch(test, then_label, else_label));
@@ -610,10 +656,15 @@ impl Builder<'_> {
                 if !b {
                     self.emit(at, Action::Jump(join))
                 }
-                if a && b {
-                    return Ok(true);
+                if !a || !b {
+                    self.emit(at, Action::Label(join));
+                    self.release_from(start, at);
                 }
-                self.emit(at, Action::Label(join));
+                self.vars.retain(|_, s| *s < start);
+                if let Some((name, prev)) = outer {
+                    self.vars.insert(name, prev);
+                }
+                return Ok(a && b);
             }
             Statement::For(init, cond, step, body) => {
                 let start = self.out.locals.len();
@@ -695,17 +746,25 @@ impl Builder<'_> {
         }
         Ok(())
     }
-    fn string_slot(&self, e: &Expr) -> Option<Slot> {
-        let Value::Read(Path { name, part: Part::Whole }) = &e.kind else { return None };
+    fn string_place(&self, e: &Expr) -> Option<Place> {
+        let Value::Read(Path { name, part }) = &e.kind else { return None };
         let &s = self.vars.get(name)?;
-        (self.out.locals[s].ty == Ty::String).then_some(s)
+        let place = match part {
+            Part::Whole => Place::local(s),
+            Part::Field(field) => {
+                let idx = self.table.field(self.out.locals[s].ty, field, e.at).ok()?;
+                Place::element(s, Operand::Literal(idx as i64))
+            }
+            _ => return None,
+        };
+        (self.out.ty(place) == Ty::String).then_some(place)
     }
     fn string_arg(&self, e: &Expr) -> Option<Argument> {
         if let Value::Text(text) = &e.kind {
             return Some(Argument::StaticString(text.clone()));
         }
-        self.string_slot(e)
-            .map(|s| Argument::Borrow(Place::local(s), false, e.at))
+        self.string_place(e)
+            .map(|p| Argument::Borrow(p, false, e.at))
     }
     fn writable(&mut self, path: Path, at: Span) -> Result<Place> {
         let dest = self.place(path, at, false)?;
@@ -772,9 +831,13 @@ impl Builder<'_> {
     // Indexing and decimal output both use the full nonnegative range of uint32.
     fn wide_integer(&mut self, e: Expr) -> Result<Operand> {
         let at = e.at;
-        match self.value(e)? {
-            (v, Ty::Int) => Ok(v),
-            (v, Ty::Uint32) => {
+        let (v, ty) = self.value(e)?;
+        self.widen(v, ty, at)
+    }
+    fn widen(&mut self, v: Operand, ty: Ty, at: Span) -> Result<Operand> {
+        match ty {
+            Ty::Int => Ok(v),
+            Ty::Uint32 => {
                 let t = self.temp();
                 self.emit(at, Action::ZeroExtend(t, v));
                 Ok(Operand::Temp(t))
@@ -842,6 +905,11 @@ impl Builder<'_> {
                 let p = self.place(path, at, false)?;
                 let ty = self.out.ty(p);
                 if ty.owns_storage() {
+                    if p.index.is_some() {
+                        return Err(at
+                            .error("E205", "cannot move a string field out of a struct")
+                            .help("borrow the field for reading or move the whole struct"));
+                    }
                     if self.out.locals[p.slot].mode != Mode::Value {
                         return Err(at.error(
                             "E205",
@@ -1038,6 +1106,23 @@ impl Builder<'_> {
                         name,
                         part: Part::Whole,
                     }) => self.slot(name, at)?,
+                    Value::Read(Path {
+                        part: Part::Field(_),
+                        ..
+                    }) if op == "len" => {
+                        let p = self
+                            .string_place(expr)
+                            .ok_or_else(|| at.error("E102", "expected a string field"))?;
+                        let slot = self.out.locals.len();
+                        self.out.locals.push(Local {
+                            at,
+                            name: String::new(),
+                            ty: Ty::String,
+                            mode: Mode::Shared,
+                        });
+                        self.emit(at, Action::Bind(slot, p, None));
+                        slot
+                    }
                     Value::Call(..) | Value::View(_) => {
                         self.view_slot(args.into_iter().next().unwrap(), at)?
                     }
@@ -1078,7 +1163,13 @@ impl Builder<'_> {
             let v = self.expected(e, self.out.ty(p))?;
             self.emit(at, Action::Store(p, v));
         }
-        Ok((self.load(Place::local(s), at), ty))
+        if ty.owns_storage() {
+            let t = self.temp();
+            self.emit(at, Action::Move(t, s));
+            Ok((Operand::Temp(t), ty))
+        } else {
+            Ok((self.load(Place::local(s), at), ty))
+        }
     }
     fn call(
         &mut self,
@@ -1151,6 +1242,19 @@ impl Builder<'_> {
             }
             if ty == Ty::TextLiteral {
                 let Value::Text(text)=arg.kind else{return Err(arg.at.error("E102","expected a text literal"))};
+                let text = if name == "fmt.Errorf" {
+                    text.strip_suffix("%w")
+                        .filter(|prefix| !prefix.contains('%'))
+                        .ok_or_else(|| {
+                            arg.at.error(
+                                "E102",
+                                "fmt.Errorf requires a literal prefix followed by one %w",
+                            )
+                        })?
+                        .to_owned()
+                } else {
+                    text
+                };
                 operands.push(Argument::Text(text));
                 continue;
             }

@@ -61,7 +61,8 @@ pub(crate) enum Ty {
     Int,
     Uint32,
     Bool,
-    Record(usize, usize), // nominal type ID and integer field count
+    Record(usize, usize),             // nominal type ID and integer field count
+    OwnedRecord(usize, usize, usize), // nominal ID, integers, owned strings
     Array(usize, Integer),
     Buffer(Element),
     ByteBuffer,
@@ -83,10 +84,21 @@ impl Ty {
         matches!(self, Self::Int | Self::Uint32)
     }
 
+    pub(crate) fn record_id(self) -> Option<usize> {
+        match self {
+            Self::Record(id, _) | Self::OwnedRecord(id, ..) => Some(id),
+            _ => None,
+        }
+    }
+
     pub(crate) fn owns_storage(self) -> bool {
         matches!(
             self,
-            Self::Buffer(_) | Self::ByteBuffer | Self::StringIntMap | Self::String
+            Self::Buffer(_)
+                | Self::ByteBuffer
+                | Self::StringIntMap
+                | Self::String
+                | Self::OwnedRecord(..)
         )
     }
 }

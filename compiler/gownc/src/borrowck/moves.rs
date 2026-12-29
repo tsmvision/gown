@@ -54,6 +54,7 @@ pub(super) fn check(f: &Function, access: &[Vec<(Place, bool)>]) -> Result<()> {
                 };
                 let kind = match f.locals[p.slot].ty {
                     crate::Ty::StringIntMap => "map",
+                    crate::Ty::OwnedRecord(..) => "struct",
                     crate::Ty::String => "string",
                     _ => "buffer",
                 };

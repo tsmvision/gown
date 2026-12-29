@@ -24,7 +24,7 @@ Functions can refer to declarations anywhere in the file. Every path through a f
 ## Lexical rules
 
 - Names match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. A lone `_` is reserved. `//` starts a line comment.
-- Spaces and tabs separate tokens. Both LF and CRLF work. Insert a semicolon after a line ending in a word, including a keyword, an integer, a text literal, `)`, `]`, `}`, `++` or `--`. Apply this rule to a final line without a newline too.
+- Spaces and tabs separate tokens. Both LF and CRLF work. Insert a semicolon after a line ending in a word, including a keyword, an integer, a text literal, a field tag, `)`, `]`, `}`, `++` or `--`. Apply this rule to a final line without a newline too.
 - Keep the opening brace on the same line as the signature or condition. A semicolon is optional before the closing brace. Separate statements on one line with `;`. Empty statements and trailing argument commas are invalid. Composite literals allow a trailing comma.
 - The [parser](../compiler/gownc/src/frontend/mod.rs) reserves these names, including some for future syntax.
 
@@ -35,10 +35,10 @@ go      goto      if         import     int        interface
 map     mut       package    range      return     select
 struct  switch    type       unsafe     var
 bool    true      false      byte       extern     export
-uint32  error     nil        string
+uint32  error     nil        string     int64
 ```
 
-The built-ins `println`, `len`, `cap`, `append`, `delete` and `make` cannot be redeclared as ordinary functions, types, parameters or locals. Function names are unique. Locals and parameters cannot hide a visible name. A block and a loop initializer each introduce a scope. The initializer runs before its new name is visible.
+The built-ins `println`, `len`, `cap`, `append`, `delete` and `make` cannot be redeclared as ordinary functions, types, parameters or locals. Function names are unique. Only a short declaration in an `if` initializer may hide a visible local or parameter. A block and a loop initializer each introduce a scope. The initializer runs before its new name is visible.
 
 ## Grammar
 
@@ -53,21 +53,23 @@ Prototype  = "func" Name Signature .
 Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer | Results ] .
 Results    = "(" Type "," Type { "," Type } ")" .
 Record     = "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
-Fields     = Names "int" .
+Fields     = Names ( Signed | "string" ) [ Tag ] .
+Tag        = "`" "json" ":" Text "`" .
 Names      = Name { "," Name } .
 Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Name [ "." Name ] "]" ] Signature Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
 Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map .
-Map        = "map" "[" "string" "]" "int" .
-Integer    = "int" | "uint32" .
-Buffer     = "[" "]" ( "int" | "byte" ) .
+Map        = "map" "[" "string" "]" Signed .
+Signed     = "int" | "int64" .
+Integer    = Signed | "uint32" .
+Buffer     = "[" "]" ( Signed | "byte" ) .
 Array      = "[" Decimal "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
            | If | For | "break" | "continue" .
-If         = "if" Expr Block [ "else" ( If | Block ) ] .
+If         = "if" [ Name ":=" Expr ";" ] Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
            | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
@@ -148,7 +150,13 @@ Passing a reference reborrows it within its permissions for the call. A borrowed
 
 Write multiple result types in parentheses after the parameters. Return the same number of expressions in order. `n, err := decode(data)` binds both results to fresh names. A single expression cannot consume a list of results. To forward results, bind them first and write `return n, err`. A call statement discards all its results. Each owned result moves to its new binding or is released if discarded. Borrowed views require a single result. C and generic functions retain their single-result restrictions.
 
-An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. An error returned by a running program is distinct from a source diagnostic that stops compilation.
+An `if` initializer such as `if err := read(); err != nil { return err }` evaluates the right side in the surrounding scope. Its new name lasts through both branches. It can hide a scalar or error binding. Names bound to types with owned storage cannot be hidden.
+
+An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause and the latest prefix. `errors.Is` compares causes. `println(err)` prints the prefix and cause, or `<nil>` for success. Wrapping `nil` preserves `nil`.
+
+`int64` and `int` name the same signed type. A struct field can hold either this integer type or a `string`. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
+
+A struct with any string field moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving just one string field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
 
 Import `"encoding/json"` to use `json.Unmarshal(data, &mut n)`. The current decoder accepts a single JSON integer in signed 64-bit range with optional surrounding JSON whitespace. It borrows the byte buffer and writes the integer only on success. A shared output such as `&n` fails compilation. Invalid input returns an error and leaves `n` unchanged. Objects, arrays, floating-point input and tagged records are outside this decoder's scope.
 
@@ -166,8 +174,8 @@ See the [file example](../examples/read-file.gown).
 
 ## Aggregates and control flow
 
-- Zero values are 0, `false`, zero-filled structs and arrays, and empty buffers. Distinct named structs and arrays of different lengths have distinct types. Fixed aggregates copy by value.
-- The [struct example](../examples/fields.gown) uses integer fields in declaration order. Keyed literals zero omitted fields. Keep keyed literals outside `if` and `for` headers. A method receiver is copied or borrowed with the declared permission.
+- Zero values are 0, `false`, zero-filled structs and arrays, and empty buffers. Distinct named structs and arrays of different lengths have distinct types. Integer-only structs and fixed arrays copy by value.
+- The [struct example](../examples/fields.gown) uses integer fields in declaration order. Keyed literals zero omitted fields. Keep keyed literals outside `if` and `for` headers. A method receiver is copied, moved or borrowed according to its type and declared permission.
 - The [array example](../examples/arrays.gown) uses `[N]int` and `len(a)`. Fixed lengths range from 0 through 65536. An out-of-range literal index gives `E104`. Check computed indices before calculating their addresses and trap on failure.
 - Conditions require `bool`. Place `else` on the line of the preceding closing brace. A missing loop condition means repeat indefinitely. `continue` runs the update before testing again. `break` ends the nearest loop. Updates cannot introduce names.
 
@@ -204,7 +212,7 @@ See the [map example](../examples/maps.gown).
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves six bundled packages. `os` reads files, `encoding/json` decodes integers and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves seven bundled packages. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
 
 See the [complete program](../examples/packages.gown). A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` covers `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
 

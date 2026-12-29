@@ -1,0 +1,8 @@
+package main
+type Item struct { Name string }
+func main() {
+    item := Item{Name: "first"}
+    name := &item.Name
+    item.Name = "second"
+    println(name)
+}

@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 fn value(v: &Operand) -> String {
     match v {
-        Operand::Nil => "null".into(),
+        Operand::Nil => "zeroinitializer".into(),
         Operand::Temp(t) => format!("%t{t}"),
         Operand::Literal(n) => n.to_string(),
     }
@@ -22,7 +22,8 @@ fn ty(t: Ty) -> String {
         Ty::Uint32 => "i32".into(),
         Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => "%buf".into(),
         Ty::View(_) | Ty::TextLiteral => "ptr".into(),
-        Ty::Error => "ptr".into(),
+        Ty::Error => "%error".into(),
+        Ty::OwnedRecord(_, n, m) => format!("{{ [{n} x i64], [{m} x %buf] }}"),
         Ty::Array(n, Integer::Int) | Ty::Record(_, n) => format!("[{n} x i64]"),
         Ty::Array(n, Integer::Uint32) => format!("[{n} x i32]"),
     }
@@ -96,6 +97,20 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
     if let Some(pos) = p.index {
         let name = format!("%p{seq}");
         *seq += 1;
+        if let (Ty::OwnedRecord(_, n, _), Operand::Literal(i)) = (f.locals[p.slot].ty, pos) {
+            let (group, offset) = if i < n as i64 {
+                (0, i)
+            } else {
+                (1, i - n as i64)
+            };
+            writeln!(
+                out,
+                "  {name} = getelementptr {}, ptr {root}, i32 0, i32 {group}, i64 {offset}",
+                ty(f.locals[p.slot].ty)
+            )
+            .unwrap();
+            return name;
+        }
         let element = match f.locals[p.slot].ty {
             Ty::Buffer(e) => Some(e),
             Ty::String => Some(Element::Byte),
@@ -123,6 +138,18 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
         root.clone()
     }
 }
+fn drop_value(kind: Ty, value: &str, id: usize) -> String {
+    if let Ty::OwnedRecord(_, _, count) = kind {
+        let mut code = String::new();
+        for i in (0..count).rev() {
+            write!(code, "%field{id}.{i} = extractvalue {} {value}, 1, {i}\n  call void @buf.drop(%buf %field{id}.{i})\n  ", ty(kind)).unwrap();
+        }
+        code.trim_end().to_owned()
+    } else {
+        format!("call void @buf.drop(%buf {value})")
+    }
+}
+
 fn alignment(t: Ty) -> usize {
     // A borrow may point at an odd element of a packed uint32 array.
     if t == Ty::Uint32 {
@@ -148,6 +175,16 @@ fn compute(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
         Op::Gt => "sgt",
         Op::Ge => "sge",
     };
+    if kind == Ty::Error {
+        let join = if matches!(op, Op::Eq) { "and" } else { "or" };
+        let mut code = String::new();
+        for i in 0..2 {
+            write!(code, "%x{t}.{i} = extractvalue %error {}, {i}\n  %y{t}.{i} = extractvalue %error {}, {i}\n  %eq{t}.{i} = icmp {cmp} ptr %x{t}.{i}, %y{t}.{i}\n  ", value(x),value(y)).unwrap();
+        }
+        return format!(
+            "{code}%cmp{t} = {join} i1 %eq{t}.0, %eq{t}.1\n  %t{t} = zext i1 %cmp{t} to i64"
+        );
+    }
     format!("%cmp{t} = icmp {cmp} {args}\n  %t{t} = zext i1 %cmp{t} to i64")
 }
 
@@ -177,11 +214,11 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         Target::Host=>"; Gown host module\n",
         Target::CortexM4=>"target datalayout = \"e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64\"\ntarget triple = \"thumbv7em-unknown-none-eabi\"\n",
     });
-    header.push_str("declare void @llvm.trap()\n");
+    header.push_str("%error = type { ptr, ptr }\ndeclare void @llvm.trap()\n");
     if fs.iter().flat_map(|f| &f.code).any(|i| {
         matches!(
             i.op,
-            Action::Print(_) | Action::PrintString(_) | Action::Text(_)
+            Action::Print(_) | Action::PrintError(_) | Action::PrintString(_) | Action::Text(_)
         )
     }) {
         header.push_str("declare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\n@.decimal = private constant [6 x i8] c\"%lld\\0A\\00\"\n");
@@ -193,7 +230,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             .any(|i| matches!(&i.op,Action::Call(_,name,_) if name == target))
     };
     let strings = fs.iter().any(|f| f.ret.contains(&Ty::String)
-        || f.locals.iter().any(|l| l.ty == Ty::String)
+        || f.locals.iter().any(|l| matches!(l.ty, Ty::String | Ty::OwnedRecord(..)))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
     if strings
@@ -241,7 +278,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             .flat_map(|f| &f.code)
             .any(|i| matches!(i.op, Action::FileNotFound(_)))
     {
-        header.push_str("@.not_found = private constant i8 2\n");
+        header.push_str("@.not_found = private constant [15 x i8] c\"file not found\\00\"\n");
     }
     if calls("os.ReadFile") {
         let accessor = if cfg!(target_os = "macos") {
@@ -251,15 +288,21 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         };
         header.push_str(&include_str!("read-file.ll").replace("HOST_ERRNO", accessor));
     }
-    if calls("errors.Is") {
-        header.push_str("define internal i64 @gown.errors.Is(ptr %a, ptr %b) {\n  %same = icmp eq ptr %a, %b\n  %v = zext i1 %same to i64\n  ret i64 %v\n}\n");
+    if calls("errors.Is") || calls("errors.New") || calls("fmt.Errorf") {
+        header.push_str(include_str!("error.ll"));
     }
+    if fs
+        .iter()
+        .flat_map(|f| &f.code)
+        .any(|i| matches!(i.op, Action::PrintError(_)))
+    {
+        header.push_str(include_str!("print-error.ll"));
+    }
+
     // Literal-only maps cannot cross a C boundary. Intern equal UTF-8 keys
     // once across the entire module, including all its internal functions.
     let mut keys = std::collections::HashMap::new();
-    if calls("errors.New") {
-        header.push_str("define internal ptr @gown.errors.New(ptr %message, i64 %length) {\n  ret ptr %message\n}\n");
-    }
+
     let mut text_seq = 0;
     let mut out = String::new();
     let mut seq = 0;
@@ -289,7 +332,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     && matches!(f.locals[p.slot].ty, Ty::Buffer(Element::Byte) | Ty::String)
             };
             let line = match &inst.op {
-                Action::Move(t,s)=>format!("%t{t} = load %buf, ptr %s{s}, align 8\n  store %buf zeroinitializer, ptr %s{s}, align 8"),
+                Action::Move(t,s) => {
+                    let kind = ty(f.locals[*s].ty);
+                    format!("%t{t} = load {kind}, ptr %s{s}, align 8\n  store {kind} zeroinitializer, ptr %s{s}, align 8")
+                }
                 Action::Make(t,e,n,c)=>format!("%t{t} = call %buf @buf.make(i64 {}, i64 {}, i64 {})",value(n),value(c),width(*e)),
                 Action::Append(t,e,buf,x)=>format!("%t{t} = call %buf @buf.append(%buf {}, i64 {}, i64 {})",value(buf),value(x),width(*e)),
                 Action::Length(t,s,_) if f.locals[*s].ty == Ty::StringIntMap => format!(
@@ -312,8 +358,13 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                         None => format!("call void @map.delete(ptr {}, i64 {k})",addr[*s]),
                     }
                 }
-                Action::Release(s)=>format!("%old{id} = load %buf, ptr %s{s}, align 8\n  store %buf zeroinitializer, ptr %s{s}, align 8\n  call void @buf.drop(%buf %old{id})"),
-                Action::Discard(t)=>format!("call void @buf.drop(%buf %t{t})"),
+                Action::Release(p) => {
+                    let dest = ptr(*p);
+                    let kind = ty(f.ty(*p));
+                    let cleanup = drop_value(f.ty(*p), &format!("%old{id}"), id);
+                    format!("%old{id} = load {kind}, ptr {dest}, align 8\n  store {kind} zeroinitializer, ptr {dest}, align 8\n  {cleanup}")
+                }
+                Action::Discard(t,kind)=>drop_value(*kind,&format!("%t{t}"),id),
                 Action::Load(t,p) if byte(p)=>format!("%byte{id} = load i8, ptr {}, align 1\n  %t{t} = zext i8 %byte{id} to i64",ptr(*p)),
                 Action::Store(p,x) if byte(p)=>format!("call void @buf.byte(ptr {}, i64 {})",ptr(*p),value(x)),
                 Action::Bind(dst,src,pointer)=>{
@@ -361,6 +412,7 @@ Argument::Text(text) => {
                         }
                     }
                 }
+                Action::PrintError(x) => format!("call void @error.print(%error {})", value(x)),
                 Action::Print(x) => format!(
                     "call i32 (ptr, ...) @printf(ptr @.decimal, i64 {})",
                     value(x)
@@ -373,8 +425,8 @@ Action::Text(text) => {
                     let name = text_constant(&mut header,text,&mut text_seq);
                     format!("%t{t} = call %buf @string.own(ptr {name}, i64 {})",text.len())
                 }
-                Action::FileNotFound(t) => format!("%t{t} = getelementptr i8, ptr @.not_found, i64 0"),
-                Action::PrintString(s) => format!("%str{id} = call ptr @string.data(ptr {})\n  call i32 @puts(ptr %str{id})", addr[*s]),
+                Action::FileNotFound(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.not_found, 0"),
+                Action::PrintString(s) => format!("%str{id} = call ptr @string.data(ptr {})\n  call i32 @puts(ptr %str{id})", ptr(*s)),
 
                 Action::Label(label)=>format!("bb{label}:"),
                 Action::Jump(label)=> format!("br label %bb{label}"),

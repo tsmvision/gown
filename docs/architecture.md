@@ -45,8 +45,8 @@ All commands validate the same typed MIR. [Returned views](../compiler/gownc/src
 Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result type, parameter count, `locals` and `code`. The first `params` locals are parameters. Every instruction has a source location `at` and an action `op`. `Function::successors` identifies the next instructions across branches, loops and returns.
 
 - A `Slot` indexes the local table. `Ty` records the value type, nominal struct identity, array length or buffer element type. `Mode` selects value, shared or exclusive access. An empty result list denotes a void function.
-- A `Place` identifies a slot with an optional field number or index. Each field or fixed array element is an integer.
-- A `Temp` names one computed result. An `Operand` is an integer literal or a previously defined temporary. Signed integers and Booleans use `i64`. Unsigned 32-bit integers use `i32`. Fixed arrays preserve their element width. Buffers contain a pointer, length and capacity.
+- A `Place` identifies a slot with an optional field number or index. A field holds an integer or a string descriptor. The backend groups integer fields before string fields, preserving order within each group. This private layout has no C ABI guarantee.
+- A `Temp` names one computed result. An `Operand` is `nil`, an integer literal or a previously defined temporary. Signed integers and Booleans use `i64`. Unsigned 32-bit integers use `i32`. Fixed arrays preserve their element width. Buffers contain a pointer, length and capacity.
 - Both `Slot` and `Temp` are Rust `usize` aliases. Check their definitions and uses carefully because Rust cannot distinguish the two index spaces.
 
 | Action | Meaning | Consumer responsibility |
