@@ -1,0 +1,8 @@
+package main
+import ("net/http"; "io")
+func handle(w &mut http.ResponseWriter, r &mut http.Request) {
+    h := w.Header()
+    io.WriteString(w, "already sent")
+    h.Set("Content-Type", "too late")
+}
+func main() {}

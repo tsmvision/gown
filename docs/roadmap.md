@@ -30,11 +30,13 @@ P1 includes [integer decoding](../library/encoding/json/json.gown), multiple ret
 
 [FirstLine](../examples/first-line.gown), `DropBranch` and `ReadPartial` complete the P1 execution cases. The [handle probe](../tests/handle_probe.c) checks close counts and order. `DeferredMove` and `NextScan` fail at the original anchors before IR emission.
 
-Next, implement P2 in order. For `Register`, verify offline HTTP route matching, a request-scoped callback, response headers and body. Exercise `UserName` against a test SQL driver with one row and no rows. Reject `WriterEscape` on the detached call with a lifetime diagnostic. Keep unsupported cases pending until their original sources reach the intended check.
+[Register](../examples/http.gown) starts P2 with offline route matching and request-scoped callbacks. [Multiple routes](../tests/pass/http-routes.gown) cover method and path mismatches, header replacement, status codes and owned response bodies.
+
+Next, exercise `UserName` against a test SQL driver with one row and no rows. Reject `WriterEscape` on the detached call with a lifetime diagnostic. Keep unsupported cases pending until their original sources reach the intended check.
 
 ## API case priorities
 
-The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 22 original sources across P0 and P1. Twelve execute and ten fail at their expected locations. The three P2 cases remain pending.
+The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 23 original sources. Thirteen execute and ten fail at their expected locations. Two P2 cases remain pending.
 
 | Stage | Expected acceptance | Expected rejection |
 |---|---|---|

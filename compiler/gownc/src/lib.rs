@@ -69,6 +69,13 @@ pub(crate) enum Ty {
     File,
     Reader,
     Scanner,
+    Mux,
+    Writer,
+    Request,
+    Header,
+    Handler,
+    RoutePattern,
+    HeaderName,
     StringIntMap,
     String,
     View(Element), // A shared buffer result. References in locals use Mode.
@@ -101,6 +108,7 @@ impl Ty {
                 | Self::ByteBuffer
                 | Self::File
                 | Self::Scanner
+                | Self::Mux
                 | Self::StringIntMap
                 | Self::String
                 | Self::OwnedRecord(..)

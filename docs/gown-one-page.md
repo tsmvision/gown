@@ -291,6 +291,42 @@ func main() {
 }
 ```
 
+### Offline HTTP handlers
+
+Use `http.NewServeMux()` or `var mux http.ServeMux` for an empty router in the `std` profile. `mux.HandleFunc(pattern, handler)` stores a literal pattern and a checked function pointer. Use a named function or a function literal with the exact parameters `w &mut http.ResponseWriter, r &mut http.Request` and no result. Function literals have their own scope. Captures and nested literals are unsupported.
+
+`httptest.Serve(mux, method, path)` runs a handler in memory. It returns a status integer, an owned Content-Type string and an owned body string. The first matching route wins. A miss returns 404 and two empty strings. Supply a path without a query. The method is uppercase. A route may have one `{name}` segment that matches one nonempty segment. `r.PathValue("name")` returns an owned copy, or an empty string for a missing key.
+
+`w.Header()` gives exclusive access to the response header. Use the chained form `w.Header().Set("Content-Type", value)` or bind the header to a local. The recorder supports only this field. `w.WriteHeader(code)` accepts statuses 100 through 599. The first write commits the header and status, defaulting to 200. `io.WriteString(w, text)` appends UTF-8 bytes and returns the byte count and a nil error. The writer and request are borrowed only for the call.
+
+This [runnable example](../examples/http.gown) prints `200`, `text/plain` and `42`. It opens no sockets.
+
+```gown
+package main
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+)
+
+func Register(mux &mut http.ServeMux) {
+	mux.HandleFunc("GET /users/{id}", func(w &mut http.ResponseWriter, r &mut http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		io.WriteString(w, r.PathValue("id"))
+	})
+}
+
+func main() {
+	mux := http.NewServeMux()
+	Register(&mut mux)
+	status, content, body := httptest.Serve(mux, "GET", "/users/42")
+	println(status)
+	println(content)
+	println(body)
+}
+```
+
 ### Declarations and updates
 
 A short declaration introduces a fresh name for each result or two for a comma-ok lookup. Its initializer determines the type. There is no separate mutability marker on an integer binding. In `&mut`, the word `mut` describes the borrow.
@@ -563,7 +599,7 @@ A call borrows its reference arguments together. Passing overlapping locations i
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves nine bundled packages. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves eleven bundled packages. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
 
 ```gown
 package main
@@ -659,13 +695,15 @@ Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { "*" Prefix } .
 Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
-           | Name [ "." Name | "[" ( Integer | "bool" ) "]" ]
-             "(" [ Expr { "," Expr } ] ")"
+           | "func" Signature Block
+           | Call [ "." Name Arguments ]
            | Name "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
            | "make" "(" Map ")"
            | Name "[" ":" "]" .
+Call       = Name [ "." Name | "[" ( Integer | "bool" ) "]" ] Arguments .
+Arguments  = "(" [ Expr { "," Expr } ] ")" .
 Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
 ```
@@ -682,7 +720,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E102` — Invalid expression, target type, argument count, borrow form or direct call to `main`.
 - `E103` — Missing or mismatched return, unreachable statement or loop control outside a loop.
 - `E104` — Provably invalid index or excess array initializers.
-- `E105` — Invalid buffer length, capacity, growth or byte value.
+- `E105` — Invalid buffer length, capacity, growth, byte value or HTTP status.
 - `E106` — Arithmetic overflow in a signed integer constant expression.
 - `E201` — Conflicting accesses to one root, including arguments in a single call.
 - `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
@@ -807,13 +845,7 @@ Examples use equality `==`, inequality `!=`, ordering `<` and `>`, and Boolean n
 
 `errors.Is(err, target)` compares causes today. The proposed `errors.As(err, &mut dst)` would populate an output with a matching typed error.
 
-A function literal can act as a callback. A handler must not retain request-scoped references after the request ends. Capture modes for closures that escape their defining scope are still open.
-
-```go
-mux.HandleFunc("GET /users/{id}", func(w &mut http.ResponseWriter, r &mut http.Request) {
-    io.WriteString(w, r.PathValue("id"))
-})
-```
+[Offline handlers](#offline-http-handlers) support noncapturing callbacks. Capture modes and lifetimes for general closures remain open.
 
 ### Arrays, slices and maps
 

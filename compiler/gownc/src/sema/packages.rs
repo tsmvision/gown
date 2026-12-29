@@ -17,6 +17,16 @@ impl Table {
             let objects = records && path == "encoding/json";
             let source = match path.as_str() {
                 "cmp" => continue,
+                "net/http" | "net/http/httptest" => {
+                    if self.options.profile != Profile::Std {
+                        return Err(at.error("E302", format!("{path} requires the std profile")));
+                    }
+                    if path == "net/http/httptest" {
+                        continue;
+                    }
+                    self.http_signatures();
+                    include_str!("../../../../library/net/http/http.gown")
+                }
                 "bufio" => {
                     self.scanner_signatures();
                     concat!(

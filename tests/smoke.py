@@ -9,6 +9,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
     "tests/pass/owned-record.gown": "alphabet\n7\nbeta\n4\n10\nparse: input\ninput\n",
+    "examples/http.gown": "200\ntext/plain\n42\n",
+    "tests/pass/http-routes.gown": ("404\n200\ntext/plain\nready\n201\ntext/custom\nkey=café\n"
+                                    "201\ntext/custom\nkey=77\n404\n404\n404\n404\n"),
     "examples/first-line.gown": "first\n",
     "tests/pass/scanner.gown": "5\n6\nfirst\n<nil>\nAB\n<nil>\n2\n",
     "examples/load-user.gown": "7\nJo\n",
@@ -33,7 +36,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"next-scan": (9,"E201"), "deferred-move": (8,"E206"),
+FAIL = {"http-header": (5,"E201"), "next-scan": (9,"E201"), "deferred-move": (8,"E206"),
         "json-record": (8,"E201"), "record-moved": (6,"E204"), "record-borrow": (6,"E201"),
         "string-write": (5,"E202"), "json-output": (8,"E102"), "map-borrow": (6,"E201"),
         "syntax": (4,"E002"), "unknown": (4,"E101"), "type": (4,"E102"),
@@ -65,7 +68,8 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("examples/first-line.gown", "tests/pass/scanner.gown",
+            if path not in ("examples/http.gown", "tests/pass/http-routes.gown",
+                            "examples/first-line.gown", "tests/pass/scanner.gown",
                             "examples/load-user.gown", "tests/pass/owned-record.gown", "examples/read-file.gown", "tests/pass/strings.gown",
                             "tests/pass/results.gown", "examples/json.gown",
                             "examples/maps.gown", "tests/pass/map-keys.gown",

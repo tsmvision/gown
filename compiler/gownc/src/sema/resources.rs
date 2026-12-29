@@ -80,7 +80,7 @@ impl Builder<'_> {
                 "defer requires an owned os.File and a direct Close() call",
             )
         };
-        let Value::Call(Some(owner), name, args) = expr.kind else {return Err(unsupported())};
+        let Value::Call(Some(Receiver::Name(owner)), name, args) = expr.kind else {return Err(unsupported())};
         let slot = self.slot(&owner, at)?;
         let local = &self.out.locals[slot];
         if name != "Close" || !args.is_empty() || local.ty != Ty::File || local.mode != Mode::Value

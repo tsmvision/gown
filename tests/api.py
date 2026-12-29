@@ -48,6 +48,13 @@ func main() {
      "close fail-close 0\nfile close failed\nclose fail-close 0\n<nil>\nclose lines 0\nclose empty 0\n"),
 }
 PASS = {
+    "Register": ('mux := http.NewServeMux(); Register(&mut mux); '
+                 'code, kind, body := httptest.Serve(mux, "GET", "/users/42"); '
+                 'println(code); println(kind); println(body); '
+                 'next, ct, text := httptest.Serve(mux, "GET", "/users/135"); '
+                 'println(next); println(ct); println(text); '
+                 'miss, h, msg := httptest.Serve(mux, "POST", "/users/42"); println(miss)',
+                 "200\ntext/plain\n42\n200\ntext/plain\n135\n404\n"),
     "ReadPartial": ("var r Sample; n, err := ReadPartial(&mut r); println(n); "
                     "if err == io.EOF { println(err) }; println(r.Calls)", "3\nEOF\n1\n"),
     "ReadOnlyStillOwned": ("n, size, err := Parse([]byte{52, 50}); "
@@ -179,10 +186,12 @@ def run():
             elif name == "LoadUser":
                 run_load_user(case, source, program, exe)
             elif name in PASS:
-                # The original package has already passed unchanged. Supply only
-                # an entry point and package name for the executable version.
+                # Keep the accepted function intact. Add an executable harness.
                 body, expected = PASS[name]
                 harness = ""
+                package = "package main"
+                if name == "Register":
+                    package += '\nimport "net/http/httptest"'
                 if name == "ReadPartial":
                     harness = """
 type Sample struct { Calls int }
@@ -192,7 +201,7 @@ func (r &mut Sample) Read(p &mut []byte) (int, error) {
     return 3, io.EOF
 }
 """
-                source.write_text(case["source"].replace("package sample", "package main", 1)
+                source.write_text(case["source"].replace("package sample", package, 1)
                                   + harness + "\nfunc main() { " + body + " }\n")
                 program.write_bytes(subprocess.check_output([CLI, "emit-llvm", source], timeout=15))
                 for opt in ("-O0", "-O2"):

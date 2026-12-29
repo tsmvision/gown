@@ -88,6 +88,11 @@ pub(crate) struct Expr {
     pub(crate) kind: Value,
 }
 #[derive(Clone)]
+pub(crate) enum Receiver {
+    Name(String),
+    Result(Box<Expr>),
+}
+#[derive(Clone)]
 pub(crate) enum Value {
     Nil,
     Int(i64),
@@ -98,7 +103,8 @@ pub(crate) enum Value {
     View(String),
     Binary(Op, Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
-    Call(Option<String>, String, Vec<Expr>),
+    Call(Option<Receiver>, String, Vec<Expr>),
+    Function(String),
     Record(String, Vec<(String, Span, Expr)>),
     Array(usize, Integer, Vec<Expr>),
     Buffer(Element, Vec<Expr>),
@@ -109,6 +115,8 @@ struct Parser {
     tokens: Vec<Token>,
     idx: usize,
     in_header: bool,
+    literals: Vec<Function>,
+    in_literal: bool,
 }
 
 pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
@@ -116,6 +124,8 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
         tokens: lexer::lex(s)?,
         idx: 0,
         in_header: false,
+        literals: Vec::new(),
+        in_literal: false,
     };
     p.expect("package")?;
     if library {
@@ -166,6 +176,7 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
         }
         p.expect(";")?;
     }
+    module.functions.extend(p.literals);
     Ok(module)
 }
 impl Parser {
@@ -423,6 +434,25 @@ impl Parser {
         } else {
             None
         };
+        let (args, borrowed, ret) = self.signature(linkage)?;
+        let body = if linkage == Linkage::Import {
+            Vec::new()
+        } else {
+            self.block(0)?
+        };
+        Ok(Function {
+            generic,
+            borrowed,
+            linkage,
+            name,
+            at,
+            receiver,
+            args,
+            ret,
+            body,
+        })
+    }
+    fn signature(&mut self, linkage: Linkage) -> Result<(Vec<Param>, bool, Vec<Type>)> {
         self.expect("(")?;
         let mut args = vec![];
         if !self.eat(")") {
@@ -472,22 +502,33 @@ impl Parser {
         } else {
             vec![self.type_name()?]
         };
-        let body = if linkage == Linkage::Import {
-            Vec::new()
-        } else {
-            self.block(0)?
-        };
-        Ok(Function {
-            generic,
-            borrowed,
-            linkage,
-            name,
+        Ok((args, borrowed, ret))
+    }
+    // A literal has a private symbol and an independent function scope. It
+    // cannot retain a reference to the stack frame that registers it.
+    fn literal(&mut self, at: Span) -> Result<Value> {
+        if self.in_literal {
+            return Err(at.error("E002", "nested function literals are unsupported"));
+        }
+        self.in_literal = true;
+        let header = std::mem::take(&mut self.in_header);
+        let (args, borrowed, ret) = self.signature(Linkage::Internal)?;
+        let body = self.block(0)?;
+        self.in_header = header;
+        self.in_literal = false;
+        let name = format!("literal.{}", self.literals.len());
+        self.literals.push(Function {
+            name: name.clone(),
             at,
-            receiver,
             args,
+            borrowed,
             ret,
             body,
-        })
+            generic: None,
+            linkage: Linkage::Internal,
+            receiver: None,
+        });
+        Ok(Value::Function(name))
     }
     fn block(&mut self, depth: usize) -> Result<Vec<Stmt>> {
         if depth > 40 {
@@ -706,6 +747,8 @@ impl Parser {
             )
         } else if self.eat("!") {
             Value::Not(Box::new(self.expr(4, depth + 1)?))
+        } else if self.eat("func") {
+            self.literal(at)?
         } else if self.eat("nil") {
             Value::Nil
         } else if self.eat("true") {
@@ -780,7 +823,7 @@ impl Parser {
                         if self.eat("(") {
                             let (recv, name) = match path.part {
                                 Part::Whole => (None, path.name),
-                                Part::Field(field) => (Some(path.name), field),
+                                Part::Field(field) => (Some(Receiver::Name(path.name)), field),
                                 _ => return Err(at.error("E002", "invalid call target")),
                             };
                             Value::Call(recv, name, self.list(")", depth)?)
@@ -793,6 +836,19 @@ impl Parser {
             }
         };
         let mut left = Expr { at, kind };
+        if matches!(left.kind, Value::Call(..)) && self.eat(".") {
+            let at = self.peek().at;
+            let name = self.name()?;
+            self.expect("(")?;
+            left = Expr {
+                at,
+                kind: Value::Call(
+                    Some(Receiver::Result(Box::new(left))),
+                    name,
+                    self.list(")", depth)?,
+                ),
+            };
+        }
         let mut chain = 0;
         loop {
             let (op, prec) = match self.peek().kind {

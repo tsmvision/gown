@@ -73,6 +73,10 @@ The [line scanner](../library/bufio/scan.gown) calls `Read` with a single-byte b
 
 `ReadPartial` preserves both three bytes and `io.EOF`. `LoadUser` distinguishes malformed JSON from a missing file and returns strings that outlive the input. `UserName` reports single-row query errors at `Scan`.
 
+## Offline HTTP dispatch
+
+The [path matcher](../library/net/http/http.gown) compares method and path bytes in registration order. A [recorder](../compiler/gownc/src/llvm/http.ll) stores a status, one Content-Type and a growing body. The mux owns its table. Each entry contains a static pattern pointer and a function pointer. `PathValue` copies a bounded range of the path. Header replacement releases the previous value. After the callback, the recorder transfers the header, copies the body into a terminated string and releases its byte buffer. The [language guide](language.md) lists the supported signatures. Networking, query parsing, URL decoding and general header maps remain open.
+
 ## Reviewing public APIs
 
 | Question | Example |

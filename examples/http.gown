@@ -1,0 +1,23 @@
+package main
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+)
+
+func Register(mux &mut http.ServeMux) {
+	mux.HandleFunc("GET /users/{id}", func(w &mut http.ResponseWriter, r &mut http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		io.WriteString(w, r.PathValue("id"))
+	})
+}
+
+func main() {
+	mux := http.NewServeMux()
+	Register(&mut mux)
+	status, content, body := httptest.Serve(mux, "GET", "/users/42")
+	println(status)
+	println(content)
+	println(body)
+}

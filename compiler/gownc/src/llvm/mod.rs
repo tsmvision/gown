@@ -20,8 +20,17 @@ fn ty(t: Ty) -> String {
     match t {
         Ty::Int | Ty::Bool => "i64".into(),
         Ty::Uint32 => "i32".into(),
-        Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => "%buf".into(),
-        Ty::File | Ty::Reader | Ty::View(_) | Ty::TextLiteral => "ptr".into(),
+        Ty::Mux | Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => "%buf".into(),
+        Ty::Request
+        | Ty::Writer
+        | Ty::Header
+        | Ty::Handler
+        | Ty::RoutePattern
+        | Ty::HeaderName
+        | Ty::File
+        | Ty::Reader
+        | Ty::View(_)
+        | Ty::TextLiteral => "ptr".into(),
         Ty::Scanner => "%scanner".into(),
         Ty::Error => "%error".into(),
         Ty::OwnedRecord(_, n, m) => format!("{{ [{n} x i64], [{m} x %buf] }}"),
@@ -305,6 +314,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     {
         header.push_str("@.eof = private constant [4 x i8] c\"EOF\\00\"\n");
     }
+    if fs.iter().any(|f| f.name == "http.matchRoute") {
+        header.push_str(include_str!("http.ll"));
+    }
     if scanners {
         header.push_str(include_str!("scanner.ll"));
     }
@@ -425,6 +437,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     let params = args
                         .iter()
                         .map(|a| match a {
+                            Argument::Function(name) => format!("ptr @gown.{name}"),
                             Argument::Value(x,t) => format!("{} {}",ty(*t), value(x)),
                             Argument::Borrow(s, ..) => format!("ptr {}", ptr(*s)),
 Argument::Text(text) => {

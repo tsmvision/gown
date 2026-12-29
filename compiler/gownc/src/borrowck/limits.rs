@@ -207,6 +207,17 @@ impl State {
             }
         }
         match inst.op {
+            Action::Call(_, ref name, ref args) if name == "http.ResponseWriter.WriteHeader" => {
+                if let Some(Argument::Value(code, Ty::Int)) = args.last() {
+                    if let Some(n) = self.number(*code) {
+                        if !(100..=599).contains(&n) {
+                            return Err(
+                                at.error("E105", format!("HTTP status {n} is outside 100..=599"))
+                            );
+                        }
+                    }
+                }
+            }
             Action::Bounds(x, n) => check_index(at, self.number(x), Some(n as i64))?,
             Action::Make(_, _, x, y) => {
                 let (len, cap) = (self.number(x), self.number(y));

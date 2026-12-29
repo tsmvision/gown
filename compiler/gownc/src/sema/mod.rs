@@ -2,8 +2,9 @@ mod json;
 mod maps;
 mod packages;
 mod resources;
+mod services;
 mod views;
-use crate::frontend::{self, Expr, Part, Path, Statement, Stmt, Type, Value};
+use crate::frontend::{self, Expr, Part, Path, Receiver, Statement, Stmt, Type, Value};
 use crate::mir::*;
 use crate::{Element, Integer, Linkage, Mode, Op, Options, Profile, Result, Span, Ty};
 use std::collections::{HashMap, HashSet};
@@ -67,6 +68,15 @@ impl Table {
             .ok_or_else(|| at.error("E101", format!("unknown field '{name}'")))
     }
     fn method(&self, ty: Ty, name: &str, at: Span) -> Result<String> {
+        if let Some(receiver) = match ty {
+            Ty::Mux => Some("http.ServeMux"),
+            Ty::Writer => Some("http.ResponseWriter"),
+            Ty::Request => Some("http.Request"),
+            Ty::Header => Some("http.Header"),
+            _ => None,
+        } {
+            return Ok(format!("{receiver}.{name}"));
+        }
         if ty == Ty::Scanner {
             return Ok(format!("bufio.Scanner.{name}"));
         }
@@ -179,7 +189,7 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
         }
         if let Some(recv) = f.receiver.take() {
             let ty = table.resolve(&recv.ty, recv.at)?;
-            if matches!(ty, Ty::ByteBuffer | Ty::File) {
+            if matches!(ty, Ty::ByteBuffer | Ty::File | Ty::Mux) {
                 return Err(recv
                     .at
                     .error("E102", "cannot declare a method on an imported type"));
@@ -220,17 +230,7 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
         let args = f
             .args
             .iter()
-            .map(|p| {
-                if matches!(&p.ty, Type::Named(n) if n == "io.Reader")
-                    && table.packages.contains("io")
-                {
-                    if p.mode != Mode::Unique {
-                        return Err(p.at.error("E102", "io.Reader parameters require &mut"));
-                    }
-                    return Ok((Mode::Unique, Ty::Reader));
-                }
-                Ok((p.mode, table.resolve(&p.ty, p.at)?))
-            })
+            .map(|p| table.parameter(p))
             .collect::<Result<Vec<_>>>()?;
         if f.linkage != Linkage::Internal
             && (ret.len() > 1
@@ -355,10 +355,14 @@ impl Builder<'_> {
         Ok(s)
     }
     fn slot(&self, name: &str, at: Span) -> Result<Slot> {
-        self.vars
-            .get(name)
-            .copied()
-            .ok_or_else(|| at.error("E101", format!("unknown variable '{name}'")))
+        self.vars.get(name).copied().ok_or_else(|| {
+            let err = at.error("E101", format!("unknown variable '{name}'"));
+            if self.out.name.starts_with("literal.") {
+                err.help("function literals cannot capture local variables from another function")
+            } else {
+                err
+            }
+        })
     }
     fn shared_write_message(&self, slot: Slot) -> String {
         let name = &self.out.locals[slot].name;
@@ -390,6 +394,9 @@ impl Builder<'_> {
             Ty::File => "os.File".into(),
             Ty::Scanner => "bufio.Scanner".into(),
             Ty::Reader => "io.Reader".into(),
+            Ty::Writer => "http.ResponseWriter".into(),
+            Ty::Request => "http.Request".into(),
+            Ty::Header => "http.Header".into(),
             Ty::StringIntMap => "map[string]int".into(),
             Ty::String => "string".into(),
             Ty::Array(n, Integer::Int) => format!("[{n}]int"),
@@ -525,6 +532,9 @@ impl Builder<'_> {
             ) if recv.is_some() || !builtin(&func) => {
                 let result = self.call(recv, func, args, pos)?;
                 match result {
+                    CallResult::Header(source, pointer) => {
+                        self.bind_header(name, source, pointer, at)?
+                    }
                     CallResult::Scanner(source, temp) => {
                         let dst = self.declare(name, Ty::Scanner, Mode::Value, at)?;
                         self.emit(at, Action::Scanner(dst, source, temp));
@@ -676,7 +686,11 @@ impl Builder<'_> {
                     } else {
                         let pos = arg.at;
                         let (x, ty) = self.value(arg)?;
-                        if ty == Ty::Error {
+                        if ty == Ty::String {
+                            let p = self.temporary_string(x, pos);
+                            self.emit(pos, Action::PrintString(p));
+                            self.emit(pos, Action::Release(p));
+                        } else if ty == Ty::Error {
                             self.emit(at, Action::PrintError(x));
                         } else {
                             let x = self.widen(x, ty, pos)?;
@@ -948,6 +962,9 @@ impl Builder<'_> {
     fn value(&mut self, e: Expr) -> Result<(Operand, Ty)> {
         let at = e.at;
         Ok(match e.kind {
+            Value::Function(_) => {
+                return Err(at.error("E102", "a function literal requires a callback parameter"))
+            }
             Value::Nil => (Operand::Nil, Ty::Error),
             Value::Read(Path {
                 name,
@@ -994,8 +1011,11 @@ impl Builder<'_> {
                         )
                         .help("use Text() for an owned copy of the current line"));
                 }
-                if ty == Ty::Reader {
-                    return Err(at.error("E205", "an io.Reader borrow cannot become a value"));
+                if matches!(ty, Ty::Reader | Ty::Writer | Ty::Request | Ty::Header) {
+                    return Err(at.error(
+                        "E205",
+                        format!("a {} borrow cannot become a value", self.type_name(ty)),
+                    ));
                 }
                 if ty.owns_storage() {
                     self.available(p.slot, at)?;
@@ -1267,12 +1287,18 @@ impl Builder<'_> {
     }
     fn call(
         &mut self,
-        recv: Option<String>,
+        recv: Option<Receiver>,
         mut name: String,
         mut args: Vec<Expr>,
         at: Span,
     ) -> Result<CallResult> {
+        let recv = match recv {
+            Some(Receiver::Name(n)) => Some(n),
+            Some(Receiver::Result(inner)) => Some(self.chained(*inner)?),
+            None => None,
+        };
         let mut method = false;
+        let mut temporary_strings = Vec::new();
         let mut operands = vec![];
         if let Some(n) = recv.as_ref().filter(|s| self.table.packages.contains(*s)) {
             name = format!("{n}.{name}");
@@ -1333,9 +1359,25 @@ impl Builder<'_> {
         }
         let rest = sig.args.into_iter().skip(operands.len());
         for (i, (arg, (mode, ty))) in args.into_iter().zip(rest).enumerate() {
+            if ty == Ty::Handler {
+                operands.push(self.table.callback(arg, ty)?);
+                continue;
+            }
+            if matches!(ty, Ty::RoutePattern | Ty::HeaderName) {
+                operands.push(services::literal(arg, ty)?);
+                continue;
+            }
             if (mode, ty) == (Mode::Shared, Ty::String) {
                 if let Value::Text(text) = arg.kind {
                     operands.push(Argument::StaticString(text));
+                    continue;
+                }
+                if matches!(arg.kind, Value::Call(..)) {
+                    let pos = arg.at;
+                    let val = self.expected(arg, Ty::String)?;
+                    let p = self.temporary_string(val, pos);
+                    temporary_strings.push(p);
+                    operands.push(Argument::Borrow(p, false, pos));
                     continue;
                 }
             }
@@ -1433,6 +1475,12 @@ impl Builder<'_> {
             .map(|&ty| (self.temp(), ty))
             .collect::<Vec<_>>();
         let result = match dest.as_slice() {
+            &[(t, Ty::Header)] => {
+                let [Argument::Borrow(p,true,_)] = operands.as_slice() else {
+                    return Err(at.error("E205", "a header requires a single exclusive writer"));
+                };
+                CallResult::Header(*p, t)
+            }
             &[(t, Ty::Scanner)] => {
                 let [Argument::Borrow(p, true, _)] = operands.as_slice() else {
                     return Err(at.error("E205", "a scanner requires one exclusive reader"));
@@ -1461,6 +1509,9 @@ impl Builder<'_> {
             many => CallResult::Many(many.to_vec()),
         };
         self.emit(at, Action::Call(dest, name, operands));
+        for p in temporary_strings.into_iter().rev() {
+            self.emit(at, Action::Release(p));
+        }
         Ok(result)
     }
 }

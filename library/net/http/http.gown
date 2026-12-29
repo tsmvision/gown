@@ -1,0 +1,43 @@
+package http
+
+// Patterns have already passed validation at registration. Match the method
+// and the entire path, returning byte ranges for the optional name and value.
+// A negative name offset denotes a miss. Zero denotes an exact static match.
+func matchRoute(pattern, method, path &string) (int, int, int, int) {
+	i := 0
+	for i < len(method) {
+		if i >= len(pattern) { return -1, 0, 0, 0 }
+		if pattern[i] != method[i] { return -1, 0, 0, 0 }
+		i++
+	}
+	if i >= len(pattern) { return -1, 0, 0, 0 }
+	if pattern[i] != 32 { return -1, 0, 0, 0 }
+	i++
+	j := 0
+	var key int
+	var size int
+	var start int
+	var count int
+	for i < len(pattern) {
+		if pattern[i] == 123 {
+			i++
+			key = i
+			for pattern[i] != 125 { i++ }
+			size = i - key
+			start = j
+			for j < len(path) {
+				if path[j] == 47 { break }
+				j++
+			}
+			count = j - start
+			if count == 0 { return -1, 0, 0, 0 }
+		} else {
+			if j >= len(path) { return -1, 0, 0, 0 }
+			if pattern[i] != path[j] { return -1, 0, 0, 0 }
+			j++
+		}
+		i++
+	}
+	if j != len(path) { return -1, 0, 0, 0 }
+	return key, size, start, count
+}

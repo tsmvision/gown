@@ -1,0 +1,45 @@
+package main
+
+import (
+    "io"
+    "net/http"
+    "net/http/httptest"
+)
+
+func show(mux &http.ServeMux, method, path &string) {
+    code, kind, text := httptest.Serve(mux, method, path)
+    println(code)
+    if code != 404 {
+        println(kind)
+        println(text)
+    }
+}
+
+func created(w &mut http.ResponseWriter, r &mut http.Request) {
+    h := w.Header()
+    h.Set("content-type", "old")
+    h.Set("Content-Type", "text/custom")
+    w.WriteHeader(201)
+    w.Header().Set("Content-Type", "ignored")
+    io.WriteString(w, "key=")
+    io.WriteString(w, r.PathValue("slug"))
+    io.WriteString(w, r.PathValue("other"))
+}
+
+func main() {
+    var mux http.ServeMux
+    show(mux, "GET", "/")
+    mux.HandleFunc("GET /health", func(w &mut http.ResponseWriter, r &mut http.Request) {
+        w.Header().Set("Content-Type", "text/plain")
+        io.WriteString(w, "ready")
+    })
+    mux.HandleFunc("POST /items/{slug}/notes", created)
+    routes := mux
+    show(routes, "GET", "/health")
+    show(routes, "POST", "/items/café/notes")
+    show(routes, "POST", "/items/77/notes")
+    show(routes, "GET", "/items/77/notes")
+    show(routes, "POST", "/items//notes")
+    show(routes, "POST", "/items/a/b/notes")
+    show(routes, "POST", "/items/a/notes/more")
+}

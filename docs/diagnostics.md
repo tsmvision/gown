@@ -41,7 +41,7 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E102` | Types and calls | Wrong arity, `println(p)` for a reference, nested reference or incompatible argument | Read an integer through `*p` and match the signature. |
 | `E103` | Control flow | Missing or mismatched return, unreachable code or `break` outside a loop | Check the result type and all exits. |
 | `E104` | Bounds | Provably invalid array or buffer index, or too many initializers | Use an index from zero through length minus one. |
-| `E105` | Buffer values | Invalid length, capacity, growth or byte value | Ensure `0 <= length <= capacity <= 1152921504606846975` and bytes fit in `0..=255`. |
+| `E105` | Value limits | Invalid length, capacity, growth, byte value or HTTP status | Use HTTP status 100 through 599. Ensure `0 <= length <= capacity <= 1152921504606846975` and bytes fit in `0..=255`. |
 | `E106` | Arithmetic | A constant expression overflows signed 64-bit arithmetic | Reduce the operands or restructure the calculation to keep intermediate results in range. |
 | `E201` | Borrow checking | Access during an exclusive borrow or overlapping mutable arguments | End the borrow earlier or use disjoint storage. |
 | `E202` | Permissions | `p := &x` followed by `*p = 2` | Borrow with `&mut x` at the original binding if writing is necessary. |
@@ -74,6 +74,7 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [moved.gown](../tests/fail/moved.gown) | Line 5, `E204` | Inspect the new owner `b`. |
 | [view.gown](../tests/fail/view.gown) | Line 5, `E201` | Finish reading `first` before appending. |
 | [string-write.gown](../tests/fail/string-write.gown) | Line 5, `E202` | Use `[]byte` for mutable contents. |
+| [http-header.gown](../tests/fail/http-header.gown) | Line 5, `E201` | Finish setting the header before writing the response. |
 | [next-scan.gown](../tests/fail/next-scan.gown) | Line 9, `E201` | Use the bytes before the next scan or keep an owned string with `Text()`. |
 | [deferred-move.gown](../tests/fail/deferred-move.gown) | Line 8, `E206` | Transfer the file before reserving cleanup or let the receiver own cleanup. |
 | [json-record.gown](../tests/fail/json-record.gown) | Line 8, `E201` | Finish reading the borrowed field before replacing the record. |

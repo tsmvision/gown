@@ -4,6 +4,7 @@ use super::*;
 pub(super) enum CallResult {
     Void,
     Scanner(Place, Temp),
+    Header(Place, Temp),
     Value(Operand, Ty),
     Many(Vec<(Temp, Ty)>),
     View {
@@ -26,6 +27,9 @@ impl CallResult {
                     format!("expected one value, got {} results", results.len()),
                 )
                 .help("bind all results in a short declaration")),
+            Self::Header(..) => {
+                Err(at.error("E205", "a header borrow cannot become an owned value"))
+            }
             Self::Scanner(..) => Err(at.error("E205", "bind a scanner to a local with :=")),
             Self::Void => Err(at.error("E102", "expected function result")),
         }

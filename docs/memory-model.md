@@ -1,5 +1,9 @@
 # Borrow checking and ownership
 
+## HTTP request scope
+
+The router owns its registration table and stores static patterns and function pointers. A registered handler cannot capture locals. The recorder creates a fresh writer and request for each call. Both are borrow-only parameters. The [header conflict](../tests/fail/http-header.gown) shows that the writer cannot be reused while the header is still needed. Path values and the two output strings have independent ownership.
+
 ## Current guarantees
 
 Integers, Booleans, integer-field structs and fixed arrays copy by value. A copied integer changes independently. `r := &a` and `p := &mut a` borrow the same storage with different permissions. The following table applies to overlapping locations.

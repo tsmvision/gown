@@ -91,6 +91,7 @@ pub(crate) enum Argument {
     Borrow(Place, bool, Span),
     Text(String),
     StaticString(String),
+    Function(String),
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Operand {
