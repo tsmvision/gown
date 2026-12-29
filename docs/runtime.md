@@ -15,7 +15,7 @@ The implemented subset and longer-term contracts support the [Go-style API desig
 | `std` | Files, networking, clocks and host services | Platform APIs and `alloc` as needed | Error paths, partial success, close counts and offline tests |
 | Optional concurrency | Threads, channels and asynchronous execution | Explicitly selected runtime resources | Task completion, cancellation, ownership transfer and escaping borrows |
 
-The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits maps, buffers and the bundled `bytes`, `encoding/json` and `slices` packages. `std` adds host C imports and output. These settings check compiler-generated dependencies. Audit the final link separately.
+The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits strings, maps, buffers and the bundled `bytes`, `encoding/json` and `slices` packages. `std` adds host C imports, file reads and output. These settings check compiler-generated dependencies. Audit the final link separately.
 
 ### External allocation hooks
 
@@ -48,6 +48,12 @@ Lookups and updates scan the pairs in linear time. This implementation targets s
 An `error` is a copyable status with `nil` for success. `errors.New` accepts a literal and returns a reference to static message storage. A call site can reuse the same message. Compare against `nil` to check the status. Error wrapping, dynamic messages and matching by cause are future work.
 
 The bundled [integer decoder](../library/encoding/json/json.gown) is written in Gown. `json.Unmarshal(data, &mut n)` borrows the input and updates `n` after validating the entire token. It accepts the signed 64-bit minimum by accumulating a negative value. A malformed or out-of-range integer leaves the old destination untouched. The decoder uses no additional heap allocation. General object decoding remains open.
+
+## Owned strings and host file reads
+
+[Owned strings](../compiler/gownc/src/llvm/string.ll) store UTF-8 bytes followed by a zero outside their logical length. A direct literal argument to `&string` uses static storage. A named owner moves like a buffer. Embedded NUL is rejected. Printing, equality, length and indexing only read the string.
+
+[`os.ReadFile`](../compiler/gownc/src/llvm/read-file.ll) reads binary bytes from a borrowed path with `fopen` and `fgetc`. A failed open requires no close. Each successful open has one `fclose` after reading. A read or close error releases partial storage and returns an empty buffer. The caller owns a successful result. Missing files produce `os.ErrNotExist`. `errors.Is` currently compares the two statuses directly. Host file support targets macOS and Linux. Allocation failure still traps.
 
 ## Resources and errors
 

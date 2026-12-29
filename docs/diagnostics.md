@@ -35,7 +35,7 @@ The caret marks the primary location. A `note` points to a related operation, su
 
 | Code | Stage | Example | Remedy |
 |---|---|---|---|
-| `E001` | Lexer | `1 / 2`, unterminated text or oversized integer | Check supported operators, escapes and literal range. |
+| `E001` | Lexer | Invalid UTF-8, `1 / 2`, unterminated text or oversized integer | Check supported operators, escapes and literal range. |
 | `E002` | Parser | Wrong executable package, reserved name, missing bracket or excessive nesting | Check the [grammar](language.md). Split complex expressions into locals. |
 | `E101` | Names and signatures | Missing entry point, duplicate declaration, unknown local or call | Declare names first. Use `=` to update an existing value. |
 | `E102` | Types and calls | Wrong arity, `println(p)` for a reference, nested reference or incompatible argument | Read an integer through `*p` and match the signature. |
@@ -46,7 +46,7 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E201` | Borrow checking | Access during an exclusive borrow or overlapping mutable arguments | End the borrow earlier or use disjoint storage. |
 | `E202` | Permissions | `p := &x` followed by `*p = 2` | Borrow with `&mut x` at the original binding if writing is necessary. |
 | `E203` | Permissions | Plain value or shared reference passed to a mutable parameter | Pass `&mut x` or an existing exclusive reference. |
-| `E204` | Moves | A previous assignment or call consumed the buffer or map | Borrow for reading, or initialize the owner on all incoming paths. |
+| `E204` | Moves | A previous assignment or call consumed the string, buffer or map | Borrow for reading, or initialize the owner on all incoming paths. |
 | `E205` | Lifetimes | Returning a local view or moving out of a borrow | Return an owned buffer or a shared view tied to one borrowed input. |
 | `E301` | C ABI | Invalid convention, reserved symbol or a borrowed C parameter | Use `"C"`, free functions and by-value `int` or `uint32` arguments. |
 | `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
@@ -72,6 +72,7 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [bounds.gown](../tests/fail/bounds.gown) | Line 4, `E104` | Access element 0 or 1. |
 | [moved.gown](../tests/fail/moved.gown) | Line 5, `E204` | Inspect the new owner `b`. |
 | [view.gown](../tests/fail/view.gown) | Line 5, `E201` | Finish reading `first` before appending. |
+| [string-write.gown](../tests/fail/string-write.gown) | Line 5, `E202` | Use `[]byte` for mutable contents. |
 | [json-output.gown](../tests/fail/json-output.gown) | Line 8, `E102` | Pass `&mut n` for the output integer. |
 | [map-borrow.gown](../tests/fail/map-borrow.gown) | Line 6, `E201` | Finish reading the map before deleting a key. |
 | [escape.gown](../tests/fail/escape.gown) | Line 8, `E205` | Return `bytes.Clone(b.Bytes())` as an owned `[]byte`. |

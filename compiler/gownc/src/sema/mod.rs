@@ -26,7 +26,7 @@ impl Table {
         if self.options.profile == Profile::Core {
             return Err(at.error(
                 "E302",
-                "owned buffers and maps require the alloc or std profile",
+                "owned buffers, strings and maps require the alloc or std profile",
             ));
         }
         Ok(())
@@ -35,6 +35,10 @@ impl Table {
         match spec {
             Type::Named(n) if n == "int" => Ok(Ty::Int),
             Type::Named(n) if n == "uint32" => Ok(Ty::Uint32),
+            Type::Named(n) if n == "string" => {
+                self.require_alloc(at)?;
+                Ok(Ty::String)
+            }
             Type::Named(n) if n == "error" => Ok(Ty::Error),
             Type::Named(n) if n == "bool" => Ok(Ty::Bool),
             Type::Named(n) => self
@@ -107,6 +111,12 @@ pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Fu
                     "main"
                         | "printf"
                         | "puts"
+                        | "fopen"
+                        | "fclose"
+                        | "ferror"
+                        | "fgetc"
+                        | "__error"
+                        | "__errno_location"
                         | "calloc"
                         | "free"
                         | "realloc"
@@ -323,6 +333,7 @@ impl Builder<'_> {
             Ty::Bool => "bool".into(),
             Ty::Uint32 => "uint32".into(),
             Ty::StringIntMap => "map[string]int".into(),
+            Ty::String => "string".into(),
             Ty::Array(n, Integer::Int) => format!("[{n}]int"),
             Ty::Array(n, Integer::Uint32) => format!("[{n}]uint32"),
             Ty::Buffer(Element::Byte) => "[]byte".into(),
@@ -351,7 +362,12 @@ impl Builder<'_> {
         }
     }
     fn check_borrow(&self, p: Place, at: Span) -> Result<()> {
-        if p.index.is_some() && self.out.locals[p.slot].ty == Ty::Buffer(Element::Byte) {
+        if p.index.is_some()
+            && matches!(
+                self.out.locals[p.slot].ty,
+                Ty::String | Ty::Buffer(Element::Byte)
+            )
+        {
             return Err(at.error("E102", "a byte element cannot be borrowed as an int"));
         }
         Ok(())
@@ -561,6 +577,8 @@ impl Builder<'_> {
                     let arg = args.pop().unwrap();
                     if let Value::Text(t) = arg.kind {
                         self.emit(at, Action::Text(t))
+                    } else if let Some(slot) = self.string_slot(&arg) {
+                        self.emit(at, Action::PrintString(slot))
                     } else {
                         let x = self.wide_integer(arg)?;
                         self.emit(at, Action::Print(x))
@@ -677,8 +695,25 @@ impl Builder<'_> {
         }
         Ok(())
     }
+    fn string_slot(&self, e: &Expr) -> Option<Slot> {
+        let Value::Read(Path { name, part: Part::Whole }) = &e.kind else { return None };
+        let &s = self.vars.get(name)?;
+        (self.out.locals[s].ty == Ty::String).then_some(s)
+    }
+    fn string_arg(&self, e: &Expr) -> Option<Argument> {
+        if let Value::Text(text) = &e.kind {
+            return Some(Argument::StaticString(text.clone()));
+        }
+        self.string_slot(e)
+            .map(|s| Argument::Borrow(Place::local(s), false, e.at))
+    }
     fn writable(&mut self, path: Path, at: Span) -> Result<Place> {
         let dest = self.place(path, at, false)?;
+        if dest.index.is_some() && self.out.locals[dest.slot].ty == Ty::String {
+            return Err(at
+                .error("E202", "string bytes are immutable")
+                .help("use []byte for writable storage"));
+        }
         if self.out.locals[dest.slot].mode == Mode::Shared {
             return Err(at.error("E202", self.shared_write_message(dest.slot)).note(
                 self.out.locals[dest.slot].at,
@@ -702,7 +737,7 @@ impl Builder<'_> {
                     return Err(at.error("E102", "map entries cannot be borrowed or used as simultaneous assignment targets")
                         .help("copy the value into a local and store the updated value back by key"));
                 }
-                if !matches!(ty, Ty::Array(..) | Ty::Buffer(_)) {
+                if !matches!(ty, Ty::Array(..) | Ty::Buffer(_) | Ty::String) {
                     return Err(at.error("E102", "expected an array or buffer"));
                 }
                 let pos = i.at;
@@ -777,6 +812,20 @@ impl Builder<'_> {
         let at = e.at;
         Ok(match e.kind {
             Value::Nil => (Operand::Nil, Ty::Error),
+            Value::Text(text) => {
+                self.table.require_alloc(at)?;
+                let t = self.temp();
+                self.emit(at, Action::OwnedText(t, text));
+                (Operand::Temp(t), Ty::String)
+            }
+            Value::Read(Path {
+                name,
+                part: Part::Field(field),
+            }) if name == "os" && field == "ErrNotExist" && self.table.packages.contains("os") => {
+                let t = self.temp();
+                self.emit(at, Action::FileNotFound(t));
+                (Operand::Temp(t), Ty::Error)
+            }
             Value::Int(v) => (Operand::Literal(v), Ty::Int),
             Value::Bool(v) => (Operand::Literal(i64::from(v)), Ty::Bool),
             Value::Not(e) => {
@@ -807,6 +856,28 @@ impl Builder<'_> {
                 }
             }
             Value::Binary(op, a, b) => {
+                if matches!(op, Op::Eq | Op::Ne) {
+                    if let (Some(x), Some(y)) = (self.string_arg(&a), self.string_arg(&b)) {
+                        self.table.require_alloc(at)?;
+                        let t = self.temp();
+                        self.emit(
+                            at,
+                            Action::Call(vec![(t, Ty::Bool)], "string.equal".into(), vec![x, y]),
+                        );
+                        let result = if matches!(op, Op::Ne) {
+                            self.compute(
+                                at,
+                                Op::Eq,
+                                Operand::Temp(t),
+                                Operand::Literal(0),
+                                Ty::Bool,
+                            )
+                        } else {
+                            Operand::Temp(t)
+                        };
+                        return Ok((result, Ty::Bool));
+                    }
+                }
                 // A literal has no side effects, so either side can supply its type.
                 let (x, y, ty) = if matches!(a.kind, Value::Int(_)) {
                     let (y, ty) = self.value(*b)?;
@@ -960,6 +1031,9 @@ impl Builder<'_> {
             Value::Call(None, op, args) if op == "len" || op == "cap" => {
                 let [expr]=args.as_slice() else{return Err(at.error("E102","expected one array or buffer name"))};
                 let s = match &expr.kind {
+                    Value::Text(text) if op == "len" => {
+                        return Ok((Operand::Literal(text.len() as i64), Ty::Int))
+                    }
                     Value::Read(Path {
                         name,
                         part: Part::Whole,
@@ -974,7 +1048,10 @@ impl Builder<'_> {
                     Ty::StringIntMap if op == "cap" => {
                         return Err(at.error("E102", "cap is undefined for maps"))
                     }
-                    Ty::Buffer(_) | Ty::StringIntMap => {
+                    Ty::String if op == "cap" => {
+                        return Err(at.error("E102", "cap is undefined for strings"))
+                    }
+                    Ty::Buffer(_) | Ty::StringIntMap | Ty::String => {
                         let t = self.temp();
                         self.emit(at, Action::Length(t, s, op == "cap"));
                         (Operand::Temp(t), Ty::Int)
@@ -984,7 +1061,6 @@ impl Builder<'_> {
             }
 
             Value::Call(recv, name, args) => self.call(recv, name, args, at)?.value(at)?,
-            _ => return Err(at.error("E102", "expected a value expression")),
         })
     }
     fn literal(&mut self, ty: Ty, fields: Vec<(usize, Expr)>, at: Span) -> Result<(Operand, Ty)> {
@@ -1067,6 +1143,12 @@ impl Builder<'_> {
         }
         let rest = sig.args.into_iter().skip(operands.len());
         for (i, (arg, (mode, ty))) in args.into_iter().zip(rest).enumerate() {
+            if (mode, ty) == (Mode::Shared, Ty::String) {
+                if let Value::Text(text) = arg.kind {
+                    operands.push(Argument::StaticString(text));
+                    continue;
+                }
+            }
             if ty == Ty::TextLiteral {
                 let Value::Text(text)=arg.kind else{return Err(arg.at.error("E102","expected a text literal"))};
                 operands.push(Argument::Text(text));

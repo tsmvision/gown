@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	text := "hello"
+	text[0] = 72
+}

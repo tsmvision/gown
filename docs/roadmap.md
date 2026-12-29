@@ -24,7 +24,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 
 [MapValue](../examples/maps.gown) completes P0 for the original cases. Keys are currently text literals. Lookup copies an integer and an optional Boolean. [Native checks](../tests/pass/map-keys.gown) cover deletion, overwrites, moves and cleanup.
 
-P1 has started with [integer decoding](../library/encoding/json/json.gown), multiple return values and error propagation. `ImmutableOutput` rejects a shared output and `ReadOnlyStillOwned` preserves the input. Next, implement owned strings and `os.ReadFile`, then tagged record decoding and contextual errors. Keep `LoadUser` pending until both the success and failure paths run unchanged.
+P1 has started with [integer decoding](../library/encoding/json/json.gown), multiple return values and error propagation. `ImmutableOutput` rejects a shared output and `ReadOnlyStillOwned` preserves the input. [Owned string paths and `os.ReadFile`](../examples/read-file.gown) support host file input, including missing-file matching. The [file probe](../tests/files.py) verifies read and close failures. Next, implement tagged records with owned string fields, structured JSON decoding and contextual errors. Keep `LoadUser` pending until both the success and failure paths run unchanged.
 
 ## API case priorities
 

@@ -56,7 +56,7 @@ go      goto      if         import     int        interface
 map     mut       package    range      return     select
 struct  switch    type       unsafe     var
 bool    true      false      byte       extern     export
-uint32  error     nil
+uint32  error     nil        string
 ```
 
 `main` has a special entry signature and cannot be called by user code. `println`, `len`, `cap`, `make`, `delete` and `append` are built-ins. `true` and `false` are Boolean literals.
@@ -91,7 +91,7 @@ func main() {
 }
 ```
 
-Each call prints exactly one integer or text literal followed by a newline. Text variables, format strings with substitutions, runes, floats, numeric separators and hexadecimal literals are outside this version.
+Each `println` call prints one integer, text literal or named string followed by a newline. Format strings with substitutions, runes, floats, numeric separators and hexadecimal literals are outside this version.
 
 ### Functions and returns
 
@@ -149,6 +149,51 @@ func main() {
 
 This prints `42` and `2`. The original byte buffer is still available after decoding.
 
+### Strings and host files
+
+An owned `string` holds immutable UTF-8 bytes. `var s string` starts empty. Assigning a string to another name, returning it or passing it by value transfers ownership. Pass a named string or a literal to a parameter such as `path &string` for shared access. A literal used directly as a shared argument has static storage.
+
+For a named string or string reference `s`, `len(s)` counts bytes and `s[i]` reads one byte as an `int`. `println(s)` borrows the string. Compare names and literals with `==` or `!=`. Strings have no `cap` and their individual bytes cannot be changed or borrowed. Use `[]byte` for mutable contents. Map keys, `WriteString` and `errors.New` still require literals.
+
+On macOS and Linux, `import "os"` provides `os.ReadFile(path)` in the `std` profile. It borrows the path and returns an owned `[]byte` and an `error`. An empty file succeeds with length zero. A failed read or close returns an empty buffer and a non-nil error. Import `"errors"` and use `errors.Is(err, os.ErrNotExist)` to distinguish a missing file.
+
+```gown
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+)
+
+func readNumber(path &string) (int, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	err = json.Unmarshal(data, &mut n)
+	return n, err
+}
+
+func main() {
+	path := "tests/data/answer.json"
+	n, err := readNumber(path)
+	if errors.Is(err, os.ErrNotExist) {
+		println("missing file")
+		return
+	}
+	if err != nil {
+		println("read or decode failed")
+		return
+	}
+	println(n)
+	println(path)
+}
+```
+
+Run from the project root with the [sample file](../tests/data/answer.json). The program prints `42` and `tests/data/answer.json`. The caller still owns `path` after the call.
+
 ### Declarations and updates
 
 A short declaration introduces a fresh name for each result or two for a comma-ok lookup. Its initializer determines the type. There is no separate mutability marker on an integer binding. In `&mut`, the word `mut` describes the borrow.
@@ -173,7 +218,7 @@ The program prints **15**. The copy in `y` changes independently. The two writes
 
 - `name := expr` infers a type. `var name T = expr` checks the declared type. `var name T` initializes an integer to zero, a Boolean to `false` and every struct field or array element to zero.
 - `r := &x` and `p := &mut x` bind a new reference to owned storage, including a field or array element.
-- `x = expr` and `*p = expr` store a value of the destination type. Integers, Booleans, fixed arrays and structs copy by value. Owned buffers and maps move. A reference cannot be reassigned or copied into another local.
+- `x = expr` and `*p = expr` store a value of the destination type. Integers, Booleans, fixed arrays and structs copy by value. Owned strings, buffers and maps move. A reference cannot be reassigned or copied into another local.
 - `x++`, `x--`, `*p++` and `*p--` are statements. They read, add or subtract one, then store. They produce no expression value.
 - Parentheses preserve the inner expression kind. For example, `(x) = 2` still targets `x`. A declaration cannot target `*p`.
 
@@ -421,7 +466,7 @@ A call borrows its reference arguments together. Passing overlapping locations i
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves five bundled packages. `encoding/json` provides integer decoding and `errors` constructs status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves six bundled packages. `os` reads files, `encoding/json` decodes integers and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
 
 ```gown
 package main
@@ -474,7 +519,7 @@ export "C" func twice(n int) int {
 
 `check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
-- `--profile core` excludes maps, owned buffers, arbitrary C imports and console output. `--profile alloc` enables maps, buffer operations and the bundled `bytes`, `encoding/json` and `slices` packages. `--profile std` adds console output and C imports.
+- `--profile core` excludes owned strings, maps, buffers, arbitrary C imports and console output. `--profile alloc` enables owned strings, maps, buffer operations and the bundled `bytes`, `encoding/json` and `slices` packages. `--profile std` adds console output, host file reads and C imports.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
 - `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
 
@@ -497,7 +542,7 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Name [ "." Name ] "]" ] Signature Block .
 Group      = Names Mode Type .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = Integer | "bool" | "error" | Name [ "." Name ] | Array | Buffer | Map .
+Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map .
 Map        = "map" "[" "string" "]" "int" .
 Integer    = "int" | "uint32" .
 Buffer     = "[" "]" ( "int" | "byte" ) .
@@ -532,7 +577,7 @@ A short declaration requires one fresh name per result. An assignment with `=` r
 
 The compiler reports the first error from the first failing stage as `file:line:column: code: message`. Lines and UTF-8 byte columns start at one. A tab counts as one byte. Each error shows the source line and a caret. Related locations identify the earlier move or borrow when applicable. All four commands fail before code generation on a source error. No IR or executable is produced.
 
-- `E001` — Unknown token, invalid string or out-of-range decimal literal.
+- `E001` — Invalid UTF-8 source, unknown token, invalid string or out-of-range decimal literal.
 - `E002` — Invalid syntax, reserved identifier or excessive expression nesting.
 - `E101` — Missing or invalid entry point, unknown name or duplicate declaration.
 - `E102` — Invalid expression, target type, argument count, borrow form or direct call to `main`.
@@ -543,7 +588,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E201` — Conflicting accesses to one root, including arguments in a single call.
 - `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
 - `E203` — A mutable parameter received a plain value or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
-- `E204` — A buffer or map was moved on a path reaching this use.
+- `E204` — A string, buffer or map was moved on a path reaching this use.
 - `E205` — A borrowed value would escape or become an owner.
 - `E301` — Unsupported C calling convention, signature or symbol.
 - `E302` — A runtime feature or profile is unavailable on this target.
@@ -598,7 +643,7 @@ The blank identifier `_` discards a result. Qualified names such as `json.Unmars
 
 ### Types and methods
 
-The draft extends the current types with a standalone `byte`, `string`, additional integer widths such as `int64`, and floating-point types such as `float64`. Type names in calls such as `uint32(n)` indicate a proposed conversion. The complete numeric type list, literal formats and overflow policy for conversions are open.
+The draft extends the current types with a standalone `byte`, additional integer widths such as `int64`, and floating-point types such as `float64`. Type names in calls such as `uint32(n)` indicate a proposed conversion. The complete numeric type list, literal formats and overflow policy for conversions are open.
 
 ```go
 type User struct {

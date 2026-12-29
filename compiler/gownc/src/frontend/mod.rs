@@ -205,6 +205,7 @@ impl Parser {
                     | "package"
                     | "int"
                     | "uint32"
+                    | "string"
                     | "error"
                     | "nil"
                     | "bool"
@@ -301,6 +302,9 @@ impl Parser {
         }
         if self.eat("int") {
             return Ok(Type::Named("int".into()));
+        }
+        if self.eat("string") {
+            return Ok(Type::Named("string".into()));
         }
         if self.eat("error") {
             return Ok(Type::Named("error".into()));

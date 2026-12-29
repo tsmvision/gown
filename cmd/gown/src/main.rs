@@ -93,7 +93,8 @@ fn render(filename: &str, source: &str, error: gownc::Diagnostic) -> String {
     use std::fmt::Write;
     let mut out = format!("{filename}:{error}");
     let excerpt = |out: &mut String, at: gownc::Span| {
-        let Some(line) = source.lines().nth(at.line.saturating_sub(1)) else { return };
+        let Some(line) = source.split('\n').nth(at.line.saturating_sub(1)) else { return };
+        let line = line.strip_suffix('\r').unwrap_or(line);
         // Locations are UTF-8 byte columns. Preserve tabs in the pointer line.
         let Some(before) = line.get(..at.column.saturating_sub(1)) else { return };
         let padding: String = before
@@ -184,7 +185,27 @@ fn execute() -> Result<u8, String> {
         _ => return Err(USAGE.into()),
     };
     let path = Path::new(filename);
-    let source = fs::read_to_string(path).map_err(|e| format!("{filename}: {e}"))?;
+    let bytes = fs::read(path).map_err(|e| format!("{filename}: {e}"))?;
+    let source = String::from_utf8(bytes).map_err(|bad| {
+        let offset = bad.utf8_error().valid_up_to();
+        let prefix = &bad.as_bytes()[..offset];
+        let line = prefix.iter().filter(|&&b| b == b'\n').count() + 1;
+        let column = prefix
+            .iter()
+            .rposition(|&b| b == b'\n')
+            .map_or(offset + 1, |i| offset - i);
+        let error = gownc::Diagnostic {
+            span: gownc::Span { line, column },
+            code: "E001",
+            message: format!(
+                "invalid UTF-8 sequence starting with byte 0x{:02X}",
+                bad.as_bytes()[offset]
+            ),
+            related: vec![],
+            help: Some("save the source file as UTF-8".into()),
+        };
+        render(filename, &String::from_utf8_lossy(bad.as_bytes()), error)
+    })?;
     let report = |d: gownc::Diagnostic| render(filename, &source, d);
     if cmd == "check" {
         gownc::check_with(&source, options).map_err(report)?;

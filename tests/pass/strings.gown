@@ -1,0 +1,30 @@
+package main
+
+func echo(s string) string {
+	return s
+}
+
+func show(s &string) {
+	println(s)
+	println(len(s))
+}
+
+func main() {
+	s := "café"
+	if s != "cafe" {
+		show(s)
+	}
+	println(s[3])
+	t := echo(s)
+	r := &t
+	if r == "café" {
+		show(r)
+	}
+	t = "ok"
+	show(t)
+	show("end")
+	var empty string
+	if empty == "" {
+		println(len(empty))
+	}
+}

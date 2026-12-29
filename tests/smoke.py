@@ -8,6 +8,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/read-file.gown": "42\ntests/data/answer.json\n",
+    "tests/pass/strings.gown": "café\n5\n195\ncafé\n5\nok\n2\nend\n3\n0\n",
     "tests/pass/results.gown": "42\n7\n0\n",
     "examples/json.gown": "42\n2\n",
     "examples/maps.gown": "3\n1\n0\n42\n",
@@ -27,7 +29,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"json-output": (8,"E102"), "map-borrow": (6,"E201"),
+FAIL = {"string-write": (5,"E202"), "json-output": (8,"E102"), "map-borrow": (6,"E201"),
         "syntax": (4,"E002"), "unknown": (4,"E101"), "type": (4,"E102"),
         "overflow": (4,"E106"), "view-bounds": (10,"E104"), "capacity": (5,"E105"),
         "byte": (5,"E105"), "escape": (8,"E205"), "moved": (5,"E204"), "view": (5,"E201"),
@@ -57,7 +59,8 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("tests/pass/results.gown", "examples/json.gown",
+            if path not in ("examples/read-file.gown", "tests/pass/strings.gown",
+                            "tests/pass/results.gown", "examples/json.gown",
                             "examples/maps.gown", "tests/pass/map-keys.gown",
                             "examples/packages.gown", "examples/buffers.gown",
                             "examples/views.gown", "tests/pass/cleanup.gown"):
@@ -69,6 +72,14 @@ def main():
             assert invoke(exe).stdout == stdout,path
         # A missing backend makes any attempt to invoke Clang observable.
         no_backend = dict(os.environ, GOWN_CLANG=str(root/"missing-clang"))
+        malformed = root / "invalid-utf8.gown"
+        malformed.write_bytes("package main\r\n// λ ".encode("utf-8") + b"\xff\r\nfunc main() {}\n")
+        for action in ["check", "emit-llvm", "build", "run"]:
+            bad_exe = root / "invalid-utf8"
+            flags = ["-o", bad_exe] if action == "build" else []
+            r = invoke(cli, action, malformed, *flags, fail=True, env=no_backend)
+            assert f"{malformed}:2:7: E001: invalid UTF-8" in r.stderr and "0xFF" in r.stderr, r
+            assert not bad_exe.exists() and not r.stdout, r
         for name,(line,code) in FAIL.items():
             path = f"tests/fail/{name}.gown"
             output = root / f"invalid-{name}"
@@ -91,7 +102,7 @@ def main():
         bad=root/"bad"
         invoke(cli, "build","tests/fail/alias.gown","-o",bad,fail=True)
         assert not bad.exists()
-    print(f"native O0/O2: {len(PASS)} passed | diagnostics: {len(FAIL)} passed | output checks passed")
+    print(f"native O0/O2: {len(PASS)} passed | diagnostics: {len(FAIL)+1} passed | output checks passed")
 
 if __name__ == "__main__":
     main()

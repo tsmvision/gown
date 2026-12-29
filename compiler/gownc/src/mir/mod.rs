@@ -70,6 +70,9 @@ pub(crate) enum Action {
     ZeroExtend(Temp, Operand),
     Call(Vec<(Temp, Ty)>, String, Vec<Argument>),
     Print(Operand),
+    PrintString(Slot),
+    OwnedText(Temp, String),
+    FileNotFound(Temp),
     Text(String),
     Label(Label),
     Jump(Label),
@@ -81,6 +84,7 @@ pub(crate) enum Argument {
     Value(Operand, Ty),
     Borrow(Place, bool, Span),
     Text(String),
+    StaticString(String),
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Operand {

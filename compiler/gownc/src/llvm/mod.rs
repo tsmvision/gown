@@ -20,7 +20,7 @@ fn ty(t: Ty) -> String {
     match t {
         Ty::Int | Ty::Bool => "i64".into(),
         Ty::Uint32 => "i32".into(),
-        Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap => "%buf".into(),
+        Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => "%buf".into(),
         Ty::View(_) | Ty::TextLiteral => "ptr".into(),
         Ty::Error => "ptr".into(),
         Ty::Array(n, Integer::Int) | Ty::Record(_, n) => format!("[{n} x i64]"),
@@ -96,7 +96,12 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
     if let Some(pos) = p.index {
         let name = format!("%p{seq}");
         *seq += 1;
-        if let Ty::Buffer(e) = f.locals[p.slot].ty {
+        let element = match f.locals[p.slot].ty {
+            Ty::Buffer(e) => Some(e),
+            Ty::String => Some(Element::Byte),
+            _ => None,
+        };
+        if let Some(e) = element {
             writeln!(
                 out,
                 "  {name} = call ptr @buf.at(ptr {root}, i64 {}, i64 {})",
@@ -146,6 +151,22 @@ fn compute(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
     format!("%cmp{t} = icmp {cmp} {args}\n  %t{t} = zext i1 %cmp{t} to i64")
 }
 
+fn text_constant(header: &mut String, text: &str, seq: &mut usize) -> String {
+    let name = format!("@.literal{}", *seq);
+    *seq += 1;
+    let mut bytes = String::new();
+    for b in text.bytes() {
+        write!(bytes, "\\{b:02X}").unwrap();
+    }
+    writeln!(
+        header,
+        "{name} = private constant [{} x i8] c\"{bytes}\\00\"",
+        text.len() + 1
+    )
+    .unwrap();
+    name
+}
+
 pub(crate) fn module(fs: &[Function], options: Options) -> String {
     let c_names = fs
         .iter()
@@ -157,24 +178,36 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         Target::CortexM4=>"target datalayout = \"e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64\"\ntarget triple = \"thumbv7em-unknown-none-eabi\"\n",
     });
     header.push_str("declare void @llvm.trap()\n");
-    if fs
-        .iter()
-        .flat_map(|f| &f.code)
-        .any(|i| matches!(i.op, Action::Print(_) | Action::Text(_)))
-    {
+    if fs.iter().flat_map(|f| &f.code).any(|i| {
+        matches!(
+            i.op,
+            Action::Print(_) | Action::PrintString(_) | Action::Text(_)
+        )
+    }) {
         header.push_str("declare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\n@.decimal = private constant [6 x i8] c\"%lld\\0A\\00\"\n");
     }
 
-    if fs.iter().any(|f| {
-        f.ret.iter().any(|t| t.owns_storage())
-            || f.locals.iter().any(|l| l.ty.owns_storage())
-            || f.code.iter().any(|i| {
-                matches!(
-                    i.op,
-                    Action::Make(..) | Action::Append(..) | Action::Discard(..)
-                )
-            })
-    }) {
+    let calls = |target: &str| {
+        fs.iter()
+            .flat_map(|f| &f.code)
+            .any(|i| matches!(&i.op,Action::Call(_,name,_) if name == target))
+    };
+    let strings = fs.iter().any(|f| f.ret.contains(&Ty::String)
+        || f.locals.iter().any(|l| l.ty == Ty::String)
+        || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
+            || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
+    if strings
+        || fs.iter().any(|f| {
+            f.ret.iter().any(|t| t.owns_storage())
+                || f.locals.iter().any(|l| l.ty.owns_storage())
+                || f.code.iter().any(|i| {
+                    matches!(
+                        i.op,
+                        Action::Make(..) | Action::Append(..) | Action::Discard(..)
+                    )
+                })
+        })
+    {
         let runtime = include_str!("buffer.ll");
         if options.external_allocator {
             header.push_str(
@@ -199,14 +232,32 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     {
         header.push_str(include_str!("map.ll"));
     }
+    if strings {
+        header.push_str(include_str!("string.ll"));
+    }
+    if calls("os.ReadFile")
+        || fs
+            .iter()
+            .flat_map(|f| &f.code)
+            .any(|i| matches!(i.op, Action::FileNotFound(_)))
+    {
+        header.push_str("@.not_found = private constant i8 2\n");
+    }
+    if calls("os.ReadFile") {
+        let accessor = if cfg!(target_os = "macos") {
+            "__error"
+        } else {
+            "__errno_location"
+        };
+        header.push_str(&include_str!("read-file.ll").replace("HOST_ERRNO", accessor));
+    }
+    if calls("errors.Is") {
+        header.push_str("define internal i64 @gown.errors.Is(ptr %a, ptr %b) {\n  %same = icmp eq ptr %a, %b\n  %v = zext i1 %same to i64\n  ret i64 %v\n}\n");
+    }
     // Literal-only maps cannot cross a C boundary. Intern equal UTF-8 keys
     // once across the entire module, including all its internal functions.
     let mut keys = std::collections::HashMap::new();
-    if fs
-        .iter()
-        .flat_map(|f| &f.code)
-        .any(|i| matches!(&i.op, Action::Call(_, name, _) if name == "errors.New"))
-    {
+    if calls("errors.New") {
         header.push_str("define internal ptr @gown.errors.New(ptr %message, i64 %length) {\n  ret ptr %message\n}\n");
     }
     let mut text_seq = 0;
@@ -233,8 +284,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         }
         for (id, inst) in f.code.iter().enumerate() {
             let mut ptr = |p| address(f, &addr, p, &mut seq, &mut out);
-            let byte =
-                |p: &Place| p.index.is_some() && f.locals[p.slot].ty == Ty::Buffer(Element::Byte);
+            let byte = |p: &Place| {
+                p.index.is_some()
+                    && matches!(f.locals[p.slot].ty, Ty::Buffer(Element::Byte) | Ty::String)
+            };
             let line = match &inst.op {
                 Action::Move(t,s)=>format!("%t{t} = load %buf, ptr %s{s}, align 8\n  store %buf zeroinitializer, ptr %s{s}, align 8"),
                 Action::Make(t,e,n,c)=>format!("%t{t} = call %buf @buf.make(i64 {}, i64 {}, i64 {})",value(n),value(c),width(*e)),
@@ -279,14 +332,16 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                         .map(|a| match a {
                             Argument::Value(x,t) => format!("{} {}",ty(*t), value(x)),
                             Argument::Borrow(s, ..) => format!("ptr {}", ptr(*s)),
-                            Argument::Text(text)=>{
-                                let id=text_seq;
-                                text_seq+=1;
-                                let mut bytes=String::new();
-                                for b in text.bytes(){write!(bytes,"\\{b:02X}").unwrap();}
-                                writeln!(header,"@.literal{id} = private constant [{} x i8] c\"{bytes}\\00\"",text.len()+1).unwrap();
-                                format!("ptr @.literal{id}, i64 {}",text.len())
+Argument::Text(text) => {
+                                let name = text_constant(&mut header,text,&mut text_seq);
+                                format!("ptr {name}, i64 {}",text.len())
                             }
+                            Argument::StaticString(text) => {
+                                let name = text_constant(&mut header,text,&mut text_seq);
+                                writeln!(header,"{name}.buf = private constant %buf {{ptr {name}, i64 {}, i64 {}}}, align 8", text.len(), text.len()+1).unwrap();
+                                format!("ptr {name}.buf")
+                            }
+
                         })
                         .collect::<Vec<_>>()
                         .join(", ");
@@ -310,21 +365,17 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     "call i32 (ptr, ...) @printf(ptr @.decimal, i64 {})",
                     value(x)
                 ),
-                Action::Text(text) => {
-                    let mut escaped = String::new();
-                    for b in text.bytes() {
-                        write!(escaped, "\\{b:02X}").unwrap();
-                    }
-                    writeln!(
-                        header,
-                        "@.text{seq} = private constant [{} x i8] c\"{escaped}\\00\"",
-                        text.len() + 1
-                    )
-                    .unwrap();
-                    let instr = format!("call i32 @puts(ptr @.text{seq})");
-                    seq += 1;
-                    instr
+Action::Text(text) => {
+                    let name = text_constant(&mut header,text,&mut text_seq);
+                    format!("call i32 @puts(ptr {name})")
                 }
+                Action::OwnedText(t,text) => {
+                    let name = text_constant(&mut header,text,&mut text_seq);
+                    format!("%t{t} = call %buf @string.own(ptr {name}, i64 {})",text.len())
+                }
+                Action::FileNotFound(t) => format!("%t{t} = getelementptr i8, ptr @.not_found, i64 0"),
+                Action::PrintString(s) => format!("%str{id} = call ptr @string.data(ptr {})\n  call i32 @puts(ptr %str{id})", addr[*s]),
+
                 Action::Label(label)=>format!("bb{label}:"),
                 Action::Jump(label)=> format!("br label %bb{label}"),
                 Action::Branch(v,a,b)=> format!("%cond{id} = icmp ne i64 {}, 0\n  br i1 %cond{id}, label %bb{a}, label %bb{b}",value(v)),

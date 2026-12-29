@@ -1,0 +1,32 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+)
+
+func readNumber(path &string) (int, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	err = json.Unmarshal(data, &mut n)
+	return n, err
+}
+
+func main() {
+	path := "tests/data/answer.json"
+	n, err := readNumber(path)
+	if errors.Is(err, os.ErrNotExist) {
+		println("missing file")
+		return
+	}
+	if err != nil {
+		println("read or decode failed")
+		return
+	}
+	println(n)
+	println(path)
+}

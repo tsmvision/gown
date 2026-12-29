@@ -12,7 +12,33 @@ impl Table {
             }
             let source = match path.as_str() {
                 "cmp" => continue,
+                "os" => {
+                    if self.options.profile != Profile::Std {
+                        return Err(at.error("E302", "os requires the std profile"));
+                    }
+                    if !cfg!(any(target_os = "macos", target_os = "linux")) {
+                        return Err(at.error(
+                            "E302",
+                            "os.ReadFile currently supports macOS and Linux hosts",
+                        ));
+                    }
+                    self.functions.insert(
+                        "os.ReadFile".into(),
+                        Signature {
+                            args: vec![(Mode::Shared, Ty::String)],
+                            ret: vec![Ty::Buffer(Element::Byte), Ty::Error],
+                        },
+                    );
+                    continue;
+                }
                 "errors" => {
+                    self.functions.insert(
+                        "errors.Is".into(),
+                        Signature {
+                            args: vec![(Mode::Value, Ty::Error); 2],
+                            ret: vec![Ty::Bool],
+                        },
+                    );
                     self.functions.insert(
                         "errors.New".into(),
                         Signature {

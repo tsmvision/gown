@@ -52,10 +52,10 @@ pub(super) fn check(f: &Function, access: &[Vec<(Place, bool)>]) -> Result<()> {
                 } else {
                     ""
                 };
-                let kind = if f.locals[p.slot].ty == crate::Ty::StringIntMap {
-                    "map"
-                } else {
-                    "buffer"
+                let kind = match f.locals[p.slot].ty {
+                    crate::Ty::StringIntMap => "map",
+                    crate::Ty::String => "string",
+                    _ => "buffer",
                 };
                 return Err(inst
                     .at

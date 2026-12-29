@@ -46,7 +46,7 @@ impl State {
             Action::Zero(s) => {
                 let fact = match f.locals[s].ty {
                     Ty::Int | Ty::Uint32 | Ty::Bool => Integer(0),
-                    Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap => Buffer {
+                    Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => Buffer {
                         len: Some(0),
                         cap: Some(0),
                     },
@@ -78,6 +78,13 @@ impl State {
                 }
                 return;
             }
+            Action::OwnedText(t, ref text) => (
+                t,
+                Some(Buffer {
+                    len: Some(text.len() as i64),
+                    cap: None,
+                }),
+            ),
             Action::Move(t, s) => (t, self.locals.remove(&s)),
             Action::MapSet(s, ..) => {
                 self.locals.remove(&root(Place::local(s), loans).slot);
@@ -183,7 +190,7 @@ impl State {
             Ok(())
         };
         for &(p, _) in access {
-            if let (Ty::Buffer(_), Some(index)) = (f.locals[p.slot].ty, p.index) {
+            if let (Ty::Buffer(_) | Ty::String, Some(index)) = (f.locals[p.slot].ty, p.index) {
                 let s = root(p, loans).slot;
                 let (len, _) = self.buffer(s);
                 check_index(at, self.number(index), len)?;

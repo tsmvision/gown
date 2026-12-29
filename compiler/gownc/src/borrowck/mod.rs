@@ -17,7 +17,9 @@ fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
         Action::ReturnView(s) => vec![(Place::local(*s), false)],
         Action::Bind(dst, src, _) => vec![(*src, f.locals[*dst].mode == Mode::Unique)],
         Action::Move(_, s) => vec![(Place::local(*s), true)],
-        Action::Length(_, s, _) | Action::MapLookup(_, _, s, _) => vec![(Place::local(*s), false)],
+        Action::Length(_, s, _) | Action::PrintString(s) | Action::MapLookup(_, _, s, _) => {
+            vec![(Place::local(*s), false)]
+        }
         Action::MapSet(s, ..) => vec![(Place::local(*s), true)],
         Action::Load(_, s) => vec![(*s, false)],
         Action::Store(s, _) => vec![(*s, true)],
