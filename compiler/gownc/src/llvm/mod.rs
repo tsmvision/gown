@@ -399,6 +399,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     && matches!(f.locals[p.slot].ty, Ty::Buffer(Element::Byte) | Ty::String)
             };
             let line = match &inst.op {
+                Action::Detached(..) => unreachable!("detached calls are rejected before emission"),
                 Action::ReserveClose(_) => continue,
                 Action::Scanner(dst, _, temp) => format!("store %scanner %t{temp}, ptr %s{dst}, align 8"),
                 Action::Reader(dst, source, method) => {

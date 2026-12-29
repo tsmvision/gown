@@ -92,6 +92,10 @@ The [SQL adapter](../compiler/gownc/src/llvm/sql.ll) stores a static function po
 | What runtime is required? | Prohibit implicit heap fallback in `core`. |
 | Can work outlive a request? | Reject lending a local response writer to detached work in `WriterEscape`. |
 
+## Detached calls
+
+The compiler checks `go` statements before code generation. Borrowed arguments fail the lifetime check (`E207`). Even when the arguments can travel independently, Gown has no scheduler or task ABI (`E303`). Neither case emits a synchronous fallback or launches a task.
+
 ## Future concurrency
 
 Distinguish types that can move between threads from types that can be shared. Specify ownership transfer for `go` and channels. A scoped borrow requires evidence that the task ends before the owner. Cancellation requests and actual task completion are separate events. Prevent reuse and release of asynchronous I/O or GPU buffers until completion is confirmed. Executor selection and memory ordering are open questions.

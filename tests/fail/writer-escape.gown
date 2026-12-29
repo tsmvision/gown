@@ -1,0 +1,12 @@
+package main
+
+import (
+	"io"
+	"net/http"
+)
+
+func Later(w &mut http.ResponseWriter, r &mut http.Request) {
+    go io.WriteString(w, "too late")
+}
+
+func main() {}

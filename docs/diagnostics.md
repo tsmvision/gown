@@ -49,8 +49,10 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E204` | Moves | A previous assignment or call consumed a string, struct, buffer, map or file | Borrow for reading, or initialize the owner on all incoming paths. |
 | `E205` | Lifetimes | Returning a local view or moving out of a borrow | Return an owned buffer or a shared view tied to one borrowed input. |
 | `E206` | Cleanup | Duplicate or nested registration, or transfer of a reserved file | Reserve the owned file once at function scope. Use an explicit close to inspect failure. |
+| `E207` | Lifetime | A detached call could outlive borrowed storage | Remove `go` and finish the call while the owner is alive. |
 | `E301` | C ABI | Invalid convention, reserved symbol or a borrowed C parameter | Use `"C"`, free functions and by-value `int` or `uint32` arguments. |
 | `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
+| `E303` | Runtime | A detached call needs an unavailable task runtime | Call the function synchronously. |
 
 [Semantic analysis](../compiler/gownc/src/sema/mod.rs) diagnoses `E202` and `E203`. Explicitly passing `&n` to `&mut int` gives `E102`. The [borrow checker](../compiler/gownc/src/borrowck/mod.rs) determines `E201` from MIR access order and overlapping places.
 
@@ -76,6 +78,7 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [string-write.gown](../tests/fail/string-write.gown) | Line 5, `E202` | Use `[]byte` for mutable contents. |
 | [sql-moved.gown](../tests/fail/sql-moved.gown) | Line 7, `E204` | Read the first result or issue another query before calling `Scan` again. |
 | [sql-out.gown](../tests/fail/sql-out.gown) | Line 6, `E201` | Finish reading the old value before scanning into it. |
+| [writer-escape.gown](../tests/fail/writer-escape.gown) | `9:5 E207` | Write the response before returning from the handler. |
 | [http-header.gown](../tests/fail/http-header.gown) | Line 5, `E201` | Finish setting the header before writing the response. |
 | [next-scan.gown](../tests/fail/next-scan.gown) | Line 9, `E201` | Use the bytes before the next scan or keep an owned string with `Text()`. |
 | [deferred-move.gown](../tests/fail/deferred-move.gown) | Line 8, `E206` | Transfer the file before reserving cleanup or let the receiver own cleanup. |

@@ -68,7 +68,8 @@ Buffer     = "[" "]" ( Signed | "byte" ) .
 Array      = "[" Decimal "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
-           | If | For | "break" | "continue" | "defer" Name "." "Close" "(" ")" .
+           | If | For | "break" | "continue" | "defer" Name "." "Close" "(" ")"
+           | "go" Call [ "." Name Arguments ] .
 If         = "if" [ Name ":=" Expr ";" ] Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
@@ -179,6 +180,8 @@ See the [file example](../examples/read-file.gown).
 ## Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
+
+Gown checks `go f(args)` for errors but cannot run detached calls yet. Argument types and borrow modes come from the ordinary signature. For example, `go io.WriteString(w, "too late")` could use the writer after the handler returns. The compiler reports `E207` at `go`, marks the writer and the argument, and suggests calling `io.WriteString(w, "too late")` synchronously. A well-typed detached call with only independent values or static literals fails with `E303` because there is no task runtime.
 
 Use `defer f.Close()` in the outer function block to reserve an owned file. Temporary borrows remain legal. Moving, replacing, explicitly closing or reserving it again fails with `E206`. On a normal return the function prepares its results, releases dependent scanners, runs the registered closes in reverse order and releases remaining owners. Deferred and automatic closes discard errors. Call `Close` explicitly when its result matters.
 

@@ -4,6 +4,8 @@
 
 The router owns its registration table and stores static patterns and function pointers. A registered handler cannot capture locals. The recorder creates a fresh writer and request for each call. Both are borrow-only parameters. The [header conflict](../tests/fail/http-header.gown) shows that the writer cannot be reused while the header is still needed. Path values and the two output strings have independent ownership.
 
+A detached call has no join that limits the lifetime of a borrow. In [this handler](../tests/fail/writer-escape.gown), a write could race with the end of the request. The checker follows aliases and views to their original storage and rejects borrowed arguments at `go`. A synchronous call used to compute a value argument finishes within the caller. Only the arguments to the outer call cross the task boundary.
+
 ## Current guarantees
 
 Integers, Booleans, integer-field structs and fixed arrays copy by value. A copied integer changes independently. `r := &a` and `p := &mut a` borrow the same storage with different permissions. The following table applies to overlapping locations.

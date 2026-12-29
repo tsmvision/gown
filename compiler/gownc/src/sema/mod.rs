@@ -492,6 +492,12 @@ impl Builder<'_> {
         let at = s.at;
         match s.kind {
             Statement::Defer(expr) => self.reserve(expr, at)?,
+            Statement::Go(expr) => {
+                let Value::Call(recv, name, args) = expr.kind else {
+                    return Err(expr.at.error("E002", "expected a call after go"));
+                };
+                self.lower_call(recv, name, args, expr.at, Some(at))?;
+            }
             Statement::Let(
                 name,
                 Expr {
@@ -1302,9 +1308,20 @@ impl Builder<'_> {
     fn call(
         &mut self,
         recv: Option<Receiver>,
+        name: String,
+        args: Vec<Expr>,
+        at: Span,
+    ) -> Result<CallResult> {
+        self.lower_call(recv, name, args, at, None)
+    }
+
+    fn lower_call(
+        &mut self,
+        recv: Option<Receiver>,
         mut name: String,
         mut args: Vec<Expr>,
         at: Span,
+        detached: Option<Span>,
     ) -> Result<CallResult> {
         let mut chain = None;
         let recv = match recv {
@@ -1487,6 +1504,10 @@ impl Builder<'_> {
                 p
             };
             operands.push(Argument::Borrow(p, write, arg.at))
+        }
+        if let Some(start) = detached {
+            self.emit(start, Action::Detached(name, operands));
+            return Ok(CallResult::Void);
         }
         let dest = sig
             .ret

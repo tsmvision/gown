@@ -28,7 +28,7 @@ fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
         Action::MapSet(s, ..) => vec![(Place::local(*s), true)],
         Action::Load(_, s) => vec![(*s, false)],
         Action::Store(s, _) => vec![(*s, true)],
-        Action::Call(_, _, args) => args
+        Action::Call(_, _, args) | Action::Detached(_, args) => args
             .iter()
             .filter_map(|a| match a {
                 Argument::Borrow(place, write, _) => Some((*place, *write)),
@@ -104,6 +104,51 @@ fn through(mut s: Slot, ancestor: Slot, loans: &[Option<Loan>]) -> bool {
     }
     true
 }
+// A detached task has no join proving that a local borrow remains valid.
+// Look through aliases, call results and interface adapters to find the
+// original owner. Static literals and values are independent of this frame.
+fn detached(
+    f: &Function,
+    loans: &[Option<Loan>],
+    at: Span,
+    name: &str,
+    args: &[Argument],
+) -> crate::Diagnostic {
+    for arg in args {
+        let Argument::Borrow(place, _, use_at) = arg else {continue};
+        let origin = root(*place, loans);
+        let local = &f.locals[origin.slot];
+        let subject = match local.ty {
+            crate::Ty::Writer => format!("request-scoped response writer '{}'", local.name),
+            crate::Ty::Request => format!("HTTP request '{}'", local.name),
+            _ if local.name.is_empty() => "a temporary value".into(),
+            _ => format!("borrowed value '{}'", local.name),
+        };
+        let source = if origin.slot < f.params && local.mode != Mode::Value {
+            "this parameter is borrowed only for the current call"
+        } else {
+            "this storage belongs to the current function"
+        };
+        let mut diag = at
+            .error(
+                "E207",
+                format!("detached call to '{name}' could outlive {subject}"),
+            )
+            .note(local.at, source);
+        if let Some(loan) = loans[place.slot] {
+            diag = diag.note(loan.start, "the argument borrows from that storage here");
+        }
+        return diag
+            .note(*use_at, "this borrow would cross the task boundary")
+            .help("remove 'go' and finish the call before returning");
+    }
+    at.error(
+        "E303",
+        "detached execution requires a task runtime, which is unavailable in this compiler",
+    )
+    .help("use a synchronous call")
+}
+
 pub(crate) fn check(f: &Function) -> Result<()> {
     let mut loans = vec![None; f.locals.len()];
     let mut access = Vec::new();
@@ -124,6 +169,9 @@ pub(crate) fn check(f: &Function) -> Result<()> {
     moves::check(f, &access)?;
     let live = liveness(f, &access, &loans);
     for (i, inst) in f.code.iter().enumerate() {
+        if let Action::Detached(name, args) = &inst.op {
+            return Err(detached(f, &loans, inst.at, name, args));
+        }
         // A reservation requires a live owner, checked above by moves::check.
         // It does not read or exclusively borrow the underlying stream yet.
         if matches!(inst.op, Action::ReserveClose(_)) {

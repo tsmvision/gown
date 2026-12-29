@@ -1,4 +1,4 @@
-"""Execute the supported subset of the independent API design suite."""
+"""Check every original API contract and execute all accepted cases."""
 import json
 import os
 from pathlib import Path
@@ -73,6 +73,7 @@ PASS = {
                   "println(ids[1]); println(ids[2])", "3\n2\n5\n7\n"),
 }
 FAIL = {
+    "WriterEscape": "E207",
     "NextScan": "E201", "DeferredMove": "E206",
     "ImmutableOutput": "E102",
     "ViewAfterReset": "E201", "LocalEscape": "E205",
@@ -163,8 +164,7 @@ def run():
         source, program, exe = (Path(tmp) / name for name in ("sample.gown", "case.ll", "case"))
         for case in cases:
             name = case["id"]
-            if name not in accepted and name not in FAIL:
-                continue
+            assert name not in seen and (name in accepted or name in FAIL), name
             seen.add(name)
             source.write_text(case["source"])
             for cmd in ("check", "emit-llvm"):
@@ -176,6 +176,8 @@ def run():
                     diag = case["diagnostic"]
                     assert case["expect"] == "reject" and result.returncode == 1, result
                     assert not result.stdout and FAIL[name] in result.stderr, result
+                    if name == "WriterEscape":
+                        assert "response writer 'w'" in result.stderr and "remove 'go'" in result.stderr, result
                     if name == "ImmutableOutput":
                         assert "&mut n" in result.stderr, result
                     prefix = f"{source}:{diag['primary_line']}:"
@@ -222,8 +224,8 @@ func (r &mut Sample) Read(p &mut []byte) (int, error) {
                     subprocess.run([CLANG, opt, "-Wno-override-module", program, "-o", exe],
                                    check=True, timeout=30)
                     assert subprocess.check_output([exe], text=True, timeout=10) == expected, name
-    assert seen == accepted | FAIL.keys()
-    print(f"API subset: {len(accepted)} executed O0/O2, {len(FAIL)} rejected at expected anchors, "
+    assert seen == accepted | FAIL.keys() and accepted.isdisjoint(FAIL)
+    print(f"API suite: {len(accepted)} executed O0/O2, {len(FAIL)} rejected at expected anchors, "
           f"{len(cases) - len(seen)} pending")
 
 

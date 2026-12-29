@@ -34,11 +34,13 @@ P1 includes [integer decoding](../library/encoding/json/json.gown), multiple ret
 
 [UserName](../examples/sql.gown) runs against a test driver with a single row and a missing ID. [Row tests](../tests/pass/sql-rows.gown) check transfers, failed scans, discarded results and cleanup.
 
-Next, reject `WriterEscape` on the detached call with a lifetime diagnostic. Keep unsupported cases pending until their original sources reach the intended check.
+[WriterEscape](../tests/fail/writer-escape.gown) completes P2. The lifetime check rejects the detached call at `go` and identifies the borrowed writer. [Task diagnostics](../compiler/gownc/tests/tasks.rs) distinguish escaping arguments from calls that need a future runtime.
+
+The next platform work extends the scalar C bridge with call-scoped pointer parameters and tests alias rejection before linking.
 
 ## API case priorities
 
-The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies 24 original sources. Fourteen execute and ten fail at their expected locations. `WriterEscape` remains pending.
+The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies all 25 original sources. Fourteen execute at O0 and O2 and eleven fail at their expected locations.
 
 | Stage | Expected acceptance | Expected rejection |
 |---|---|---|

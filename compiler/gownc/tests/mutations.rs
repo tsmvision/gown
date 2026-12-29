@@ -29,6 +29,9 @@ fn deterministic_mutations() {
         include_str!("../../../examples/packages.gown"),
         include_str!("../../../examples/maps.gown"),
         include_str!("../../../examples/views.gown"),
+        include_str!("../../../examples/http.gown"),
+        include_str!("../../../examples/sql.gown"),
+        include_str!("../../../tests/fail/writer-escape.gown"),
         include_str!("../../../tests/pass/uint32.gown"),
         include_str!("../../../tests/pass/utf8.gown"),
     ] {

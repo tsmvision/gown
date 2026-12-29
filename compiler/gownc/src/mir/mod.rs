@@ -75,6 +75,9 @@ pub(crate) enum Action {
     Compute(Temp, Op, Operand, Operand, Ty),
     ZeroExtend(Temp, Operand),
     Call(Vec<(Temp, Ty)>, String, Vec<Argument>),
+    // The detached boundary applies only to the outer call. Argument
+    // expressions finish synchronously before a task could be scheduled.
+    Detached(String, Vec<Argument>),
     Print(Operand),
     PrintError(Operand),
     PrintString(Place),

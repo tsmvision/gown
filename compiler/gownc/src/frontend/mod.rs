@@ -67,6 +67,7 @@ pub(crate) enum Statement {
         Vec<Stmt>,
     ),
     Defer(Expr),
+    Go(Expr),
     Break,
     Continue,
 }
@@ -611,6 +612,14 @@ impl Parser {
                 None
             };
             Statement::Var(n, ty, init)
+        } else if self.eat("go") {
+            let call = self.expr(0, 0)?;
+            if !matches!(call.kind, Value::Call(..)) {
+                return Err(call
+                    .at
+                    .error("E002", "go requires a function or method call"));
+            }
+            Statement::Go(call)
         } else if self.eat("defer") {
             if depth != 0 {
                 return Err(at
