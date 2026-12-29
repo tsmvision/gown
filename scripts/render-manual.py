@@ -10,9 +10,16 @@ LABELS = {"library": "Library · requires a C implementation", "ebnf": "EBNF", "
 
 
 def inline(s):
-    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", escape(s))
-    s = re.sub(r"\*\*(.*?)\*\*", r"<strong>\1</strong>", s)
-    return re.sub(r"\[(.*?)\]\((https://[^)]+)\)", r'<a href="\2">\1</a>', s)
+    # Match code spans first so type arguments such as Min[int](a, b)
+    # cannot turn into links. Project links are checked by check-project.py.
+    def token(m):
+        if m[1] is not None:
+            return f"<code>{m[1]}</code>"
+        return f'<a href="{m[3]}">{m[2]}</a>'
+
+    pattern = r"`([^`]+)`|\[([^\]\n]+)\]\(((?:https://|#|\.\.?/)[^\s)]+)\)"
+    marked = re.sub(pattern, token, escape(s))
+    return re.sub(r"\*\*(.*?)\*\*", r"<strong>\1</strong>", marked)
 
 
 def prose(s):

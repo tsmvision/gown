@@ -327,7 +327,7 @@ func show() {
 <p>An <code>if</code> initializer such as <code>if err := read(); err != nil { return err }</code> evaluates the right side in the surrounding scope. Its new name lasts through both branches. It can hide a scalar or error binding. Names bound to types with owned storage cannot be hidden.</p>
 <p>An <code>error</code> value is a copyable status. Its zero value is <code>nil</code>. Use <code>err != nil</code> to test for failure. Import <code>&quot;errors&quot;</code> for <code>errors.New(&quot;message&quot;)</code>, which gives a non-nil error backed by a text literal. Import <code>&quot;fmt&quot;</code> for <code>fmt.Errorf(&quot;read: %w&quot;, err)</code>. The literal must end in a single <code>%w</code> without other percent signs. A non-nil result keeps the original cause and the latest prefix. <code>errors.Is</code> compares causes. <code>println(err)</code> prints the prefix and cause, or <code>&lt;nil&gt;</code> for success. Wrapping <code>nil</code> preserves <code>nil</code>.</p>
 <p><code>int64</code> and <code>int</code> name the same signed type. A struct field can hold either this integer type or a <code>string</code>. Put a tag such as <code>json:&quot;id&quot;</code> between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.</p>
-<p>A struct with any string field moves as a unit. Use <code>println(p.Name)</code>, <code>len(p.Name)</code>, <code>p.Name == &quot;Jo&quot;</code> or <code>r := &amp;p.Name</code> to read a field. Replacing a field releases its previous value. Moving just one string field fails with <code>E205</code>. See the [owned record example](../tests/pass/owned-record.gown).</p>
+<p>A struct with any string field moves as a unit. Use <code>println(p.Name)</code>, <code>len(p.Name)</code>, <code>p.Name == &quot;Jo&quot;</code> or <code>r := &amp;p.Name</code> to read a field. Replacing a field releases its previous value. Moving just one string field fails with <code>E205</code>. See the <a href="../tests/pass/owned-record.gown">owned record example</a>.</p>
 <p>Import <code>&quot;encoding/json&quot;</code> to use <code>json.Unmarshal(data, &amp;mut dst)</code>. The destination selects either a signed 64-bit JSON integer or a flat JSON object. The decoder borrows the input. A read-only destination fails compilation. The call replaces the destination only after validating the entire input, including trailing whitespace. A decoding error leaves its old value intact.</p>
 <p>Object keys must match the field names or their JSON tags. Missing fields take their zero values. For repeated keys the last value wins. Strings support JSON escapes and Unicode surrogate pairs and must contain valid UTF-8 without NUL. Unknown keys, nested values, arrays, floats, Booleans and <code>null</code> return an error. Decoded strings own their storage and survive the input buffer.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex5">Copy</button></figcaption><pre><code id="ex5">package main
@@ -352,7 +352,7 @@ func main() {
 <p>This prints <code>42</code> and <code>2</code>. The original byte buffer is still available after decoding.</p>
 </div>
 <div class="topic" id="decoding-a-tagged-record"><h3><span class="num">06</span>Decoding a tagged record</h3>
-<p>The following [program](../examples/load-user.gown) reads the [fixture](../tests/data/user.json) and prints <code>7</code> and <code>Jo</code>. The returned name remains valid after <code>data</code> goes out of scope.</p>
+<p>The following <a href="../examples/load-user.gown">program</a> reads the <a href="../tests/data/user.json">fixture</a> and prints <code>7</code> and <code>Jo</code>. The returned name remains valid after <code>data</code> goes out of scope.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex6">Copy</button></figcaption><pre><code id="ex6">package main
 
 import (
@@ -424,7 +424,7 @@ func main() {
 	println(n)
 	println(path)
 }</code></pre></figure>
-<p>Run from the project root with the [sample file](../tests/data/answer.json). The program prints <code>42</code> and <code>tests/data/answer.json</code>. The caller still owns <code>path</code> after the call.</p>
+<p>Run from the project root with the <a href="../tests/data/answer.json">sample file</a>. The program prints <code>42</code> and <code>tests/data/answer.json</code>. The caller still owns <code>path</code> after the call.</p>
 </div>
 <div class="topic" id="files-readers-and-deferred-cleanup"><h3><span class="num">08</span>Files, readers and deferred cleanup</h3>
 <p>Use <code>f, err := os.Open(path)</code> to open a binary file for reading. A failed open returns an inactive <code>os.File</code> and an error. The caller owns a successful file. Passing it by value transfers ownership. <code>f.Close()</code> consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.</p>
@@ -432,7 +432,7 @@ func main() {
 <p>An <code>&amp;mut io.Reader</code> parameter accepts a file or a struct with <code>func (r &amp;mut T) Read(p &amp;mut []byte) (int, error)</code>. Pass <code>&amp;mut src</code> or an existing exclusive reference. <code>n, err := r.Read(&amp;mut p)</code> can report data and an error together. Process the first <code>n</code> bytes even when <code>err == io.EOF</code>.</p>
 <p>Bind a line scanner with <code>s := bufio.NewScanner(&amp;mut f)</code>. It borrows the reader exclusively through its last use. <code>s.Scan()</code> advances one line, removing LF and an optional final CR. Read the last unterminated line before checking <code>s.Err()</code>. EOF is a normal stop. A line with invalid UTF-8 or NUL stops scanning with an error. A scanner stays in its original local.</p>
 <ul><li><code>s.Bytes()</code> lends a shared byte view until its last use. Scanning again while the view is still needed fails with <code>E201</code>.</li><li><code>s.Text()</code> returns an owned string that survives the next scan and the file close.</li><li><code>s.Err()</code> returns a read or validation error, or <code>nil</code> at EOF.</li></ul>
-<p>This [example](../examples/first-line.gown) prints <code>first</code> from [lines.txt](../tests/data/lines.txt). The returned string is independent of the file and scanner. See the [scanner tests](../tests/pass/scanner.gown) for a user-defined reader.</p>
+<p>This <a href="../examples/first-line.gown">example</a> prints <code>first</code> from <a href="../tests/data/lines.txt">lines.txt</a>. The returned string is independent of the file and scanner. See the <a href="../tests/pass/scanner.gown">scanner tests</a> for a user-defined reader.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex8">Copy</button></figcaption><pre><code id="ex8">package main
 
 import (
@@ -878,7 +878,7 @@ c := slices.Clone(b)
 println(len(c))
 // len(a) would use a moved value.</code></pre></figure>
 <p>A move on just one incoming branch makes the original unavailable after the branches join unless it is reinitialized on every relevant path. A borrowed result such as <code>func (b &amp;Buffer) Bytes() &amp;[]byte</code> keeps the receiver borrowed until the view&#x27;s last use. A result may also borrow from a unique input source. Ambiguous or local sources are rejected. Explicit lifetime notation is undecided.</p>
-<p>The compiler currently supports the [file cleanup form](#files-readers-and-deferred-cleanup). General deferred calls would evaluate arguments at registration and run calls in reverse order on return. Other resource types would need to designate their own cleanup methods.</p>
+<p>The compiler currently supports the <a href="#files-readers-and-deferred-cleanup">file cleanup form</a>. General deferred calls would evaluate arguments at registration and run calls in reverse order on return. Other resource types would need to designate their own cleanup methods.</p>
 </div>
 <div class="topic" id="interfaces-and-generics"><h3><span class="num">28</span>Interfaces and generics</h3>
 <p>A type satisfies a small interface through its method set, including receiver permissions, parameter modes and lifetime constraints. Named results can describe the values a method returns.</p>
