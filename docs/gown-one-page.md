@@ -643,7 +643,30 @@ A call borrows its reference arguments together. Passing overlapping locations i
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves thirteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. A qualified call uses the last component of the import path. Aliases and external modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves thirteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. External modules remain proposed.
+
+The [import example](../examples/imports.gown) uses aliases for `slices` and `cmp`. These operations on integer buffers also accept compatible views for shared parameters.
+
+| Call | Result | Permission |
+|---|---|---|
+| `list.Index(a, x)` | First index of `x` or `-1` | Shared |
+| `list.Contains(a, x)` | Whether `x` occurs in `a` | Shared |
+| `list.Compare(a, b)` | Lexicographic comparison yielding `-1`, `0` or `1` | Both shared |
+| `list.Equal(a, b)` | Equal lengths and elements | Both shared |
+| `list.IsSorted(a)` | Whether elements are in nondecreasing order | Shared |
+| `list.Reverse(&mut a)` | Reverse in place, with no result | Exclusive |
+
+```gown
+package main
+
+import list "slices"
+
+func main() {
+	values := []int{3, 2, 1}
+	list.Reverse(&mut values)
+	println(list.Index(values, 3))
+}
+```
 
 ```gown
 package main
@@ -767,7 +790,8 @@ This EBNF describes the token stream after semicolon insertion. Quotation marks 
 ```ebnf
 File       = "package" Name ";" { Import ";" }
              { ( Record | Function | External ) ";" } .
-Import     = "import" ( Text | "(" [ Text { ";" Text } [ ";" ] ] ")" ) .
+Import     = "import" ( Package | "(" [ Package { ";" Package } [ ";" ] ] ")" ) .
+Package    = [ Name ] Text .
 External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
 Prototype  = "func" Name Signature .
 Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer | Results ] .

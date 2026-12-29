@@ -1,0 +1,25 @@
+package main
+
+import json "slices"
+
+func main() {
+	var empty []int
+	json.Reverse(&mut empty)
+	if json.IsSorted(empty) { println(json.Index(empty, 7)) }
+
+	prefix := []int{1}
+	json.Reverse(&mut prefix)
+	longer := []int{1, 1, 2}
+	println(json.Compare(empty, prefix))
+	println(json.Compare(longer, prefix))
+	println(json.Compare(prefix, longer))
+	if !json.Equal(prefix, longer) { println(longer[2]) }
+	if json.IsSorted(longer) { println(longer[0]) }
+
+	json.Reverse(&mut longer)
+	if !json.IsSorted(longer) { println(json.Index(longer, 1)) }
+	println(json.Compare(prefix, longer))
+	println(json.Compare(longer, prefix))
+	println(longer[2])
+	if !json.Contains(longer, 10) { println(42) }
+}

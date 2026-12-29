@@ -77,27 +77,26 @@ impl Table {
             ));
         }
         if let Type::Named(n) = &p.ty {
-            if n == "io.Reader" && self.packages.contains("io") {
+            let qualified = self.qualified(n, p.at)?;
+            if qualified == "io.Reader" {
                 if p.mode != Mode::Unique {
-                    return Err(p.at.error("E102", "io.Reader parameters require &mut"));
+                    return Err(p.at.error("E102", format!("{n} parameters require &mut")));
                 }
                 return Ok((Mode::Unique, Ty::Reader));
             }
-            if self.packages.contains("http") {
-                let ty = match n.as_str() {
-                    "http.ResponseWriter" => Some(Ty::Writer),
-                    "http.Request" => Some(Ty::Request),
-                    _ => None,
-                };
-                if let Some(ty) = ty {
-                    if p.mode == Mode::Value {
-                        return Err(p.at.error(
-                            "E205",
-                            format!("{n} must be borrowed for the duration of a request"),
-                        ));
-                    }
-                    return Ok((p.mode, ty));
+            let ty = match qualified.as_ref() {
+                "http.ResponseWriter" => Some(Ty::Writer),
+                "http.Request" => Some(Ty::Request),
+                _ => None,
+            };
+            if let Some(ty) = ty {
+                if p.mode == Mode::Value {
+                    return Err(p.at.error(
+                        "E205",
+                        format!("{n} must be borrowed for the duration of a request"),
+                    ));
                 }
+                return Ok((p.mode, ty));
             }
         }
         Ok((p.mode, self.resolve(&p.ty, p.at)?))

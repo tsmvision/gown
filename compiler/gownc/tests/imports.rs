@@ -1,0 +1,116 @@
+use gownc::{check, check_with, emit_llvm, emit_llvm_with, Options, Profile};
+
+fn rejects(src: &str, code: &str) {
+    let d = check(src).expect_err(src);
+    assert_eq!(d.code, code, "{src}: {d}");
+    assert_eq!(emit_llvm(src).unwrap_err(), d);
+}
+
+fn rename(source: &str, path: &str, alias: &str) -> String {
+    let default = path.rsplit('/').next().unwrap();
+    source
+        .replace(&format!("\"{path}\""), &format!("{alias} \"{path}\""))
+        .replace(&format!("{default}."), &format!("{alias}."))
+}
+
+#[test]
+fn all_bundled_packages_keep_their_symbols_under_aliases() {
+    let cases: &[(&str, &[&str])] = &[
+        (
+            include_str!("../../../examples/packages.gown"),
+            &["cmp", "slices"],
+        ),
+        (
+            include_str!("../../../examples/sql.gown"),
+            &["database/sql", "context"],
+        ),
+        (
+            include_str!("../../../examples/http.gown"),
+            &["net/http", "net/http/httptest", "io"],
+        ),
+        (include_str!("../../../examples/views.gown"), &["bytes"]),
+        (
+            include_str!("../../../examples/load-user.gown"),
+            &["encoding/json", "fmt", "os"],
+        ),
+        (
+            include_str!("../../../examples/read-file.gown"),
+            &["errors", "os"],
+        ),
+        (
+            include_str!("../../../tests/pass/scanner.gown"),
+            &["bufio", "io", "os"],
+        ),
+    ];
+    for &(src, packages) in cases {
+        let mut renamed = src.to_string();
+        for (i, path) in packages.iter().enumerate() {
+            let next = rename(&renamed, path, &format!("pkg{i}"));
+            assert_ne!(renamed, next, "{path}");
+            renamed = next;
+        }
+        assert_eq!(
+            emit_llvm(src).unwrap(),
+            emit_llvm(&renamed).unwrap(),
+            "{renamed}"
+        );
+    }
+}
+
+#[test]
+fn aliases_cannot_bypass_ownership_or_profiles() {
+    rejects(include_str!("../../../tests/fail/slice-alias.gown"), "E201");
+    let src = include_str!("../../../examples/imports.gown");
+    rejects(
+        &src.replace("Reverse(&mut values)", "Reverse(values)"),
+        "E203",
+    );
+    rejects(&src.replace("list.Index", "slices.Index"), "E101");
+    rejects(&src.replace("order.Ordered", "cmp.Ordered"), "E101");
+    rejects(&src.replace("order.Ordered", "list.Ordered"), "E102");
+    rejects(&src.replace("values :=", "order :="), "E101");
+    let writer = include_str!("../../../tests/fail/writer-escape.gown");
+    rejects(
+        &rename(&rename(writer, "net/http", "server"), "io", "stream"),
+        "E207",
+    );
+    let test = rename(
+        include_str!("../../../examples/sql.gown"),
+        "database/sql",
+        "dbpkg",
+    );
+    rejects(&test.replace("&dbpkg.DB", "&sql.DB"), "E101");
+    let core = Options {
+        profile: Profile::Core,
+        ..Options::default()
+    };
+    let err = check_with(src, core).unwrap_err();
+    assert_eq!(err.code, "E302");
+    assert_eq!(err, emit_llvm_with(src, core).unwrap_err());
+}
+
+#[test]
+fn names_and_paths_must_be_unique() {
+    let source = include_str!("../../../tests/fail/alias-import.gown");
+    for src in [
+        source.to_owned(),
+        source.replace("data \"encoding/json\"", "ops \"slices\""),
+    ] {
+        let d = check(&src).unwrap_err();
+        assert_eq!(d.span.line, 5);
+        assert_eq!(d.related[0].0.line, 4);
+        rejects(&src, "E101");
+    }
+    for alias in ["len", "main", "println"] {
+        rejects(
+            &format!("package main\nimport {alias} \"slices\"\nfunc main() {{}}"),
+            "E101",
+        );
+    }
+    check("package main\nimport b \"bytes\"\nfunc main() { var bytes b.Buffer; bytes.Reset() }")
+        .unwrap();
+    rejects(
+        "package main\nimport b \"bytes\"\nfunc main() { var x bytes.Buffer }",
+        "E101",
+    );
+}

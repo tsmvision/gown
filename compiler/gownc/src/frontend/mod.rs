@@ -3,9 +3,14 @@ use crate::{Element, Integer, Linkage, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
 
 pub(crate) struct Module {
-    pub(crate) imports: Vec<(String, Span)>,
+    pub(crate) imports: Vec<Import>,
     pub(crate) records: Vec<Record>,
     pub(crate) functions: Vec<Function>,
+}
+pub(crate) struct Import {
+    pub(crate) path: String,
+    pub(crate) alias: Option<String>,
+    pub(crate) at: Span,
 }
 pub(crate) struct Record {
     pub(crate) repr_c: bool,
@@ -418,10 +423,16 @@ impl Parser {
             Mode::Shared
         }
     }
-    fn import(&mut self) -> Result<(String, Span)> {
+    fn import(&mut self) -> Result<Import> {
+        let at = self.peek().at;
+        let alias = if matches!(self.peek().kind, Kind::Id(_)) {
+            Some(self.name()?)
+        } else {
+            None
+        };
         let token = self.take();
         let Kind::Str(path)=token.kind else{return Err(token.at.error("E002","expected an import path"))};
-        Ok((path, token.at))
+        Ok(Import { path, alias, at })
     }
     fn abi(&mut self) -> Result<()> {
         let token = self.take();

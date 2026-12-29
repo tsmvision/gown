@@ -9,6 +9,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
     "tests/pass/owned-record.gown": "alphabet\n7\nbeta\n4\n10\nparse: input\ninput\n",
+    "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
+    "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
     "tests/pass/sql-rows.gown": "<nil>\ncafé\ncafé\nunexpected query\ncafé\nsql: no driver\ncafé\n",
     "examples/http.gown": "200\ntext/plain\n42\n",
@@ -41,7 +43,8 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"generic-alias": (9,"E201"), "callback-escape": (4,"E207"), "abi-private": (8,"E301"), "abi-alias": (9,"E201"), "writer-escape": (9,"E207"), "sql-moved": (7,"E204"), "sql-out": (6,"E201"),
+FAIL = {"alias-import": (5,"E101"), "slice-alias": (8,"E201"),
+        "generic-alias": (9,"E201"), "callback-escape": (4,"E207"), "abi-private": (8,"E301"), "abi-alias": (9,"E201"), "writer-escape": (9,"E207"), "sql-moved": (7,"E204"), "sql-out": (6,"E201"),
         "http-header": (5,"E201"), "next-scan": (9,"E201"), "deferred-move": (8,"E206"),
         "json-record": (8,"E201"), "record-moved": (6,"E204"), "record-borrow": (6,"E201"),
         "string-write": (5,"E202"), "json-output": (8,"E102"), "map-borrow": (6,"E201"),
@@ -74,7 +77,8 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("examples/sql.gown", "tests/pass/sql-rows.gown",
+            if path not in ("examples/imports.gown", "tests/pass/slices.gown",
+                            "examples/sql.gown", "tests/pass/sql-rows.gown",
                             "examples/http.gown", "tests/pass/http-routes.gown",
                             "examples/first-line.gown", "tests/pass/scanner.gown",
                             "examples/load-user.gown", "tests/pass/owned-record.gown", "examples/read-file.gown", "tests/pass/strings.gown",
@@ -110,7 +114,7 @@ def main():
                 assert Path(path).read_text().splitlines()[line-1] in r.stderr, r
                 reports.append(r.stderr)
             assert len(set(reports)) == 1, reports
-            if name in ("generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
+            if name in ("alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
                 assert "note: " in reports[0] and "help: " in reports[0], reports[0]
         out = root/"output with spaces"
         invoke(cli, "build","examples/hello.gown","-o",out)

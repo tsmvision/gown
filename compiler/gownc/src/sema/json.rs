@@ -52,7 +52,7 @@ pub(super) fn decoders(
         fields: table.fields,
         ..Table::default()
     };
-    private.packages.insert("json".into());
+    private.packages.insert("json".into(), "json".into());
     for f in result.iter().filter(|f| f.name.starts_with("json.")) {
         private.functions.insert(
             f.name.clone(),

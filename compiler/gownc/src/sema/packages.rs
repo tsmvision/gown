@@ -3,17 +3,53 @@ use super::*;
 use crate::frontend::Function as Decl;
 
 impl Table {
+    pub(super) fn package(&self, name: &str) -> Option<&str> {
+        self.packages.get(name).map(String::as_str)
+    }
+
+    // Normalize qualified types and constraints only at lookup. Aliases never
+    // change the ABI, generated symbols or permission checks.
+    pub(super) fn qualified<'a>(
+        &self,
+        name: &'a str,
+        at: Span,
+    ) -> Result<std::borrow::Cow<'a, str>> {
+        let Some((local, member)) = name.split_once('.') else { return Ok(name.into()) };
+        let package = self
+            .package(local)
+            .ok_or_else(|| at.error("E101", format!("unknown package qualifier '{local}'")))?;
+        if package == local {
+            return Ok(name.into());
+        }
+        Ok(format!("{package}.{member}").into())
+    }
+
     pub(super) fn import(
         &mut self,
-        imports: Vec<(String, Span)>,
+        imports: Vec<frontend::Import>,
         records: bool,
     ) -> Result<Vec<Function>> {
         let mut result = vec![];
-        for (path, at) in imports {
+        let mut paths = HashMap::new();
+        let mut bindings = HashMap::new();
+        for frontend::Import { path, alias, at } in imports {
             let package = path.rsplit('/').next().unwrap();
-            if !self.packages.insert(package.to_owned()) {
-                return Err(at.error("E101", "duplicate package import"));
+            let local = alias.unwrap_or_else(|| package.to_owned());
+            if builtin(&local) || local == "main" {
+                return Err(at.error("E101", format!("reserved package name '{local}'")));
             }
+            if let Some(first) = paths.insert(path.clone(), at) {
+                return Err(at
+                    .error("E101", format!("duplicate import of '{path}'"))
+                    .note(first, "first imported here"));
+            }
+            if let Some(first) = bindings.insert(local.clone(), at) {
+                return Err(at
+                    .error("E101", format!("duplicate package name '{local}'"))
+                    .note(first, "first declared here")
+                    .help("use a distinct import alias"));
+            }
+            self.packages.insert(local, package.to_owned());
             let objects = records && path == "encoding/json";
             let source = match path.as_str() {
                 "cmp" => continue,
@@ -214,7 +250,7 @@ impl Table {
             if f.name == "main"
                 || builtin(&f.name)
                 || self.types.contains_key(&f.name)
-                || self.packages.contains(&f.name)
+                || self.packages.contains_key(&f.name)
                 || self
                     .generics
                     .insert(f.name.clone(), f.args[0].mode)
@@ -224,12 +260,9 @@ impl Table {
                     .at
                     .error("E101", "duplicate or reserved generic function name"));
             }
-            let types: &[&str] = match constraint.as_str() {
+            let types: &[&str] = match self.qualified(&constraint, f.at)?.as_ref() {
                 "any" | "comparable" => &["int", "uint32", "bool"],
-                "cmp.Ordered" if self.packages.contains("cmp") => &["int", "uint32"],
-                "cmp.Ordered" => {
-                    return Err(f.at.error("E101", "import cmp before using cmp.Ordered"))
-                }
+                "cmp.Ordered" => &["int", "uint32"],
                 _ => return Err(f.at.error("E102", "unsupported generic constraint")),
             };
             for &name in types {

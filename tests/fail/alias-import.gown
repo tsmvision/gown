@@ -1,0 +1,8 @@
+package main
+
+import (
+	data "slices"
+	data "encoding/json"
+)
+
+func main() {}

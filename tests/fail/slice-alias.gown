@@ -1,0 +1,10 @@
+package main
+
+import ops "slices"
+
+func main() {
+	values := []int{1, 2}
+	view := values[:]
+	ops.Reverse(&mut values)
+	println(ops.Index(view, 1))
+}

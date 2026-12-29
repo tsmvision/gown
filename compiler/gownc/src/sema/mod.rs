@@ -21,7 +21,7 @@ struct Table {
     options: Options,
     // The first formal mode determines how an inferred argument is evaluated.
     generics: HashMap<String, Mode>,
-    packages: HashSet<String>,
+    packages: HashMap<String, String>, // local qualifier to bundled package
     types: HashMap<String, Ty>,
     fields: Vec<HashMap<String, usize>>,
     c_records: HashSet<usize>,
@@ -50,7 +50,7 @@ impl Table {
             Type::Named(n) if n == "bool" => Ok(Ty::Bool),
             Type::Named(n) => self
                 .types
-                .get(n)
+                .get(self.qualified(n, at)?.as_ref())
                 .copied()
                 .ok_or_else(|| at.error("E101", format!("unknown type '{n}'"))),
             Type::Array(len, kind) => Ok(Ty::Array(*len, *kind)),
@@ -116,7 +116,7 @@ pub(crate) fn lower(module: frontend::Module, options: Options) -> Result<Vec<Fu
 fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Function>> {
     let options = table.options;
     let mut result = table.import(module.imports, !module.records.is_empty())?;
-    let json = table.packages.contains("json") && !module.records.is_empty();
+    let json = table.packages.values().any(|p| p == "json") && !module.records.is_empty();
     for r in &module.records {
         let id = table.fields.len();
         if r.repr_c {
@@ -130,7 +130,7 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
             table.require_alloc(r.at)?;
             Ty::OwnedRecord(id, integers, strings)
         };
-        if table.packages.contains(&r.name)
+        if table.packages.contains_key(&r.name)
             || builtin(&r.name)
             || r.name == "main"
             || table.types.insert(r.name.clone(), ty).is_some()
@@ -213,7 +213,7 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
             f.args.insert(0, recv);
         }
         if table.generics.contains_key(&f.name)
-            || table.packages.contains(&f.name)
+            || table.packages.contains_key(&f.name)
             || builtin(&f.name)
             || table.functions.contains_key(&f.name)
             || table.types.contains_key(&f.name)
@@ -343,7 +343,7 @@ impl Builder<'_> {
         id
     }
     fn declare(&mut self, name: String, ty: Ty, mode: Mode, at: Span) -> Result<Slot> {
-        if self.table.packages.contains(&name)
+        if self.table.packages.contains_key(&name)
             || self.table.generics.contains_key(&name)
             || self.vars.contains_key(&name)
             || self.table.functions.contains_key(&name)
@@ -986,7 +986,7 @@ impl Builder<'_> {
             Value::Read(Path {
                 name,
                 part: Part::Field(field),
-            }) if name == "sql" && field == "ErrNoRows" && self.table.packages.contains("sql") => {
+            }) if field == "ErrNoRows" && self.table.package(&name) == Some("sql") => {
                 let t = self.temp();
                 self.emit(at, Action::NoRows(t));
                 (Operand::Temp(t), Ty::Error)
@@ -994,7 +994,7 @@ impl Builder<'_> {
             Value::Read(Path {
                 name,
                 part: Part::Field(field),
-            }) if name == "io" && field == "EOF" && self.table.packages.contains("io") => {
+            }) if field == "EOF" && self.table.package(&name) == Some("io") => {
                 let t = self.temp();
                 self.emit(at, Action::EndOfFile(t));
                 (Operand::Temp(t), Ty::Error)
@@ -1008,7 +1008,7 @@ impl Builder<'_> {
             Value::Read(Path {
                 name,
                 part: Part::Field(field),
-            }) if name == "os" && field == "ErrNotExist" && self.table.packages.contains("os") => {
+            }) if field == "ErrNotExist" && self.table.package(&name) == Some("os") => {
                 let t = self.temp();
                 self.emit(at, Action::FileNotFound(t));
                 (Operand::Temp(t), Ty::Error)
@@ -1413,7 +1413,7 @@ impl Builder<'_> {
         let mut method = false;
         let mut temporary_strings = Vec::new();
         let mut operands = vec![];
-        if let Some(n) = recv.as_ref().filter(|s| self.table.packages.contains(*s)) {
+        if let Some(n) = recv.as_ref().and_then(|s| self.table.packages.get(s)) {
             name = format!("{n}.{name}");
         } else if let Some(n) = recv {
             method = true;

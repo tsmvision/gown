@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CLANG = os.getenv("GOWN_CLANG", "clang")
 CLI = Path(sys.argv[1]).resolve()
 CASES = [
+    ("examples/imports.gown", "acquired=1 released=1 resized=0", False),
+    ("tests/pass/slices.gown", "acquired=2 released=2 resized=0", False),
     ("examples/sql.gown", "acquired=3 released=3 resized=0", False),
     ("tests/pass/sql-rows.gown", "acquired=7 released=7 resized=0", False),
     ("examples/http.gown", "acquired=5 released=5 resized=2", False),
@@ -52,7 +54,7 @@ def run():
                 if p.returncode != (77 if fail else 0) or p.stdout.splitlines()[-1:] != [counts]:
                     raise SystemExit(f"{file} {opt}: expected {counts}, got {p}")
         print("memory O0/O2: 8/8 releases, growth 1/1, snapshot 2/2, maps 2/2, "
-              "JSON 1/1, results 6/6, files 2/2, records 7/7, lines 3/3 and 9/9, HTTP 5/5 and 14/14, SQL 3/3 and 7/7, failed allocation 0/0")
+              "JSON 1/1, results 6/6, files 2/2, records 7/7, lines 3/3 and 9/9, HTTP 5/5 and 14/14, SQL 3/3 and 7/7, slices 1/1 and 2/2, failed allocation 0/0")
 
 
 if __name__ == "__main__":

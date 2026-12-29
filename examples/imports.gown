@@ -1,0 +1,22 @@
+package main
+
+import (
+	order "cmp"
+	list "slices"
+)
+
+func Min[T order.Ordered](a, b T) T {
+	if a < b { return a }
+	return b
+}
+
+func main() {
+	values := []int{7, 2, 2, -3}
+	view := values[:]
+	println(list.Index(view, 2))
+	println(list.Index(view, 99))
+	if list.Contains(view, -3) { println(Min(view[0], view[3])) }
+	list.Reverse(&mut values)
+	if list.IsSorted(values) { println(values[3]) }
+	if list.Equal(values, values) { println(list.Compare(values, values)) }
+}

@@ -10,7 +10,7 @@ Follow the [environment setup](../CONTRIBUTING.md) and run commands at the proje
 | `make smoke` | [CLI tests](../tests/smoke.py) with host Clang | Matching `-O0` and `-O2` outputs, rejection diagnostics and output protection |
 | `make memory` | [Allocator probes](../tests/memory.py) | Matching allocation and release counts on each tested path |
 | `make api` | [Original API cases](../tests/api.py) | Fourteen native successes and eleven rejections at the expected anchors |
-| `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on seventeen native programs |
+| `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on nineteen native programs |
 | `make bench` | [Arithmetic benchmark](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
 | `make embedded` | [Freestanding link and emulation](platform-abi.md) | Linked image, three integer inputs, pointer writes, guard words and an indirect call |
 | `make contracts` | [Project checker](../scripts/check-project.py) | Eight TOML definitions, links, 25 design cases, six Go comparisons and manual consistency |
@@ -43,6 +43,8 @@ make build
 
 `make api` checks all 25 original package sources with `--lib`. It supplies an entry point to `UserName`, `Register`, `FirstLine`, `DropBranch`, `ReadPartial`, `LoadUser`, `TwoFields`, `DeclaringStruct`, `SortedIDs`, `ViewLastUse`, `MapValue`, `ReadOnlyStillOwned` and `Snapshot`. A C harness calls the `NoAlloc` implementation through an export in the `core` profile. All fourteen positive cases run at O0 and O2. `MoveReuse`, `ConditionalMove`, `AppendWhileBorrowed`, `TwoMutable`, `HeapInCore`, `ViewAfterReset`, `ImmutableOutput`, `DeferredMove`, `NextScan`, `LocalEscape` and `WriterEscape` fail in both compiler entry points at the required source anchors. The [detached call tests](../compiler/gownc/tests/tasks.rs) also check related locations, aliases, temporaries and the synchronous fix.
 
+The [import example](../examples/imports.gown) allocates one buffer and the [slice tests](../tests/pass/slices.gown) allocate two. Indexing, searching, comparison, order checks and reversal add no allocations. The probes require one and two releases respectively at both optimization levels.
+
 `UserName` uses a Gown driver that checks the exact query and bound ID. The [example](../examples/sql.gown) allocates and releases three strings. [Row tests](../tests/pass/sql-rows.gown) check seven allocations and releases across replacement, transfer, unused results, failed queries and a missing driver.
 
 `Register` must serve `GET /users/42` with status 200, Content-Type `text/plain` and body `42`. A second ID and a different method check that the result depends on the request. The [routing fixture](../tests/pass/http-routes.gown) covers a second pattern, a UTF-8 path and failed matches. It allocates and releases fourteen blocks, compared with five for the single request.
@@ -66,9 +68,9 @@ The `LoadUser` harness reads a valid file, malformed JSON and a missing file. It
 
 ## Memory checks and fuzzing
 
-The [mutation test](../compiler/gownc/tests/mutations.rs) compares both compiler entry points on 3,328 deterministic edits and four long expressions. This provides reproducible coverage before introducing a coverage-guided fuzzer.
+The [mutation test](../compiler/gownc/tests/mutations.rs) compares both compiler entry points on 3,584 deterministic edits and four long expressions. This provides reproducible coverage before introducing a coverage-guided fuzzer.
 
-Use `make sanitize` with an AddressSanitizer-capable Clang. The runner adds the LLVM `sanitize_address` function attribute, verifies emitted access checks and compares seventeen native outputs at O0. Use `make memory` for release counts independently of the sanitizer.
+Use `make sanitize` with an AddressSanitizer-capable Clang. The runner adds the LLVM `sanitize_address` function attribute, verifies emitted access checks and compares nineteen native outputs at O0. Use `make memory` for release counts independently of the sanitizer.
 
 The [test allocator](../tests/memory.c) counts acquisitions, releases and resizes using the same generated IR at both optimization levels. The [cleanup fixture](../tests/pass/cleanup.gown) expects eight acquisitions and eight releases across normal and early returns, transfers, replacement, discarded results and loop exits. The [growth fixture](../examples/buffers.gown) expects one acquisition, one resize and one release. The [byte snapshot](../examples/views.gown) expects two acquisitions, one resize and two releases. The [map fixture](../tests/pass/map-keys.gown) expects two acquisitions, four resizes and two releases. The [JSON example](../examples/json.gown) needs one allocation for its input. The [multiple-result fixture](../tests/pass/results.gown) expects six allocations and six releases across success, error and discard paths. The file example expects two allocations and two releases. [FirstLine](../examples/first-line.gown) expects three of each. The [scanner fixture](../tests/pass/scanner.gown) expects nine of each. The [owned record fixture](../tests/pass/owned-record.gown) expects seven of each across field replacement, record replacement, movement and discarded results. Inject a failed first allocation and verify zero acquisitions and releases. A test trap hook exits with code 77 to make that failure observable.
 
