@@ -1,0 +1,8 @@
+package main
+
+const (
+	Last = 9223372036854775807 + iota
+	PastEnd
+)
+
+func main() {}

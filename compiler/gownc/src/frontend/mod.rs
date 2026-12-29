@@ -18,7 +18,9 @@ pub(crate) struct Import {
 pub(crate) struct Const {
     pub(crate) at: Span,
     pub(crate) name: String,
-    pub(crate) init: Expr,
+    pub(crate) init: std::rc::Rc<Expr>,
+    pub(crate) index: usize,
+    pub(crate) repeated: bool,
 }
 pub(crate) struct Record {
     pub(crate) repr_c: bool,
@@ -191,11 +193,7 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
     };
     while p.peek().kind != Kind::End {
         if p.eat("const") {
-            let at = p.peek().at;
-            let name = p.name()?;
-            p.expect("=")?;
-            let init = p.expr(0, 0)?;
-            module.constants.push(Const { at, name, init });
+            p.constants(&mut module.constants)?;
         } else if p.is("type") || p.is("@") {
             module.records.push(p.record()?);
         } else if p.eat("extern") {
@@ -414,6 +412,46 @@ impl Parser {
             fields,
         })
     }
+    fn constants(&mut self, out: &mut Vec<Const>) -> Result<()> {
+        let grouped = self.eat("(");
+        let start = out.len();
+        while !grouped || !self.eat(")") {
+            let at = self.peek().at;
+            let name = if grouped && self.eat("_") {
+                "_".to_owned()
+            } else {
+                self.name()?
+            };
+            let index = out.len() - start;
+            let repeated = grouped && (self.is(";") || self.is(")"));
+            let init = if repeated {
+                if index == 0 {
+                    return Err(at
+                        .error("E002", "the first constant in a group needs an initializer")
+                        .help("supply a value such as '= iota'"));
+                }
+                out.last().unwrap().init.clone()
+            } else {
+                self.expect("=")?;
+                std::rc::Rc::new(self.expr(0, 0)?)
+            };
+            out.push(Const {
+                at,
+                name,
+                init,
+                index,
+                repeated,
+            });
+            if !grouped {
+                break;
+            }
+            if !self.is(")") {
+                self.expect(";")?;
+            }
+        }
+        Ok(())
+    }
+
     fn signed_type(&mut self) -> Result<()> {
         if !self.eat("int64") {
             self.expect("int")?;

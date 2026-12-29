@@ -1,0 +1,28 @@
+package main
+
+const (
+	Idle = iota
+	Ready
+	_
+	Done
+)
+
+const (
+	First = Base + iota * 2
+	Second
+	Third
+)
+
+const Base = 40
+const Reset = iota
+
+func main() {
+	states := [Done + 1]int{10, 20, 30, 40}
+	println(states[Idle])
+	println(states[Ready])
+	println(states[Done])
+	println(First)
+	println(Second)
+	println(Third)
+	println(Reset)
+}

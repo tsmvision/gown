@@ -23,7 +23,7 @@ Functions can refer to declarations anywhere in the file. Every path through a f
 
 ## Lexical rules
 
-- Names match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. A lone `_` is reserved. `//` starts a line comment.
+- Names match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. A lone `_` discards an entry in a constant group and is reserved elsewhere. `//` starts a line comment.
 - Spaces and tabs separate tokens. Both LF and CRLF work. Insert a semicolon after a line ending in a word, including a keyword, an integer, a text literal, a field tag, `)`, `]`, `}`, `++` or `--`. Apply this rule to a final line without a newline too.
 - Keep the opening brace on the same line as the signature or condition. A semicolon is optional before the closing brace. Separate statements on one line with `;`. Empty statements and trailing argument commas are invalid. Composite literals allow a trailing comma.
 - The [parser](../compiler/gownc/src/frontend/mod.rs) reserves these names, including some for future syntax.
@@ -47,7 +47,8 @@ After semicolon insertion, quoted strings denote tokens, brackets mark optional 
 ```ebnf
 File       = "package" Name ";" { Import ";" }
              { ( Constant | Record | Function | External ) ";" } .
-Constant   = "const" Name "=" Expr .
+Constant   = "const" ( Name "=" Expr | "(" [ ConstSpec { ";" ConstSpec } [ ";" ] ] ")" ) .
+ConstSpec  = ( Name | "_" ) [ "=" Expr ] .
 Import     = "import" ( Package | "(" [ Package { ";" Package } [ ";" ] ] ")" ) .
 Package    = [ Name ] Text .
 External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
@@ -103,7 +104,7 @@ Item       = Name ":" Expr .
 
 Declare a file constant with `const Name = expression`. Its initializer may refer to a later constant. Uppercase constants are visible through local imports, as in `config.Size`. The compiler evaluates all declarations, including unused ones. Each name has one value and no address. Initialize a variable with `n := Size` before taking a borrow or changing it.
 
-Use decimal integers, Booleans, constant names, parentheses, arithmetic, comparisons and Boolean negation. Integers use checked signed 64-bit arithmetic. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, grouped declarations, `iota` and local constants are outside this subset.
+Use decimal integers, Booleans, constant names, parentheses, arithmetic, comparisons and Boolean negation. Integers use checked signed 64-bit arithmetic. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, explicit constant types and local constants are outside this subset.
 
 ```gown
 package main
@@ -131,6 +132,41 @@ func main() {
 ```
 
 This [example](../examples/constants.gown) prints `42`, `12` and `4294967295`. A fixed array length may be an integer constant expression from 0 through 65536. The compiler checks the length in signatures, declarations and literals. With `Size = 3`, the index `a[Size]` fails with `E104`. A cycle gives `E101` with a related declaration and overflow gives `E106`.
+
+A group starts `iota` at zero. Every declaration advances it once, including a discarded `_` entry. The first entry requires an initializer. A later entry without `=` repeats the preceding expression with its own `iota` value. Each new group starts over. A standalone constant also uses zero. A group entry declares one name.
+
+```gown
+package main
+
+const (
+	Idle = iota
+	Ready
+	_
+	Done
+)
+
+const (
+	First = Base + iota * 2
+	Second
+	Third
+)
+
+const Base = 40
+const Reset = iota
+
+func main() {
+	states := [Done + 1]int{10, 20, 30, 40}
+	println(states[Idle])
+	println(states[Ready])
+	println(states[Done])
+	println(First)
+	println(Second)
+	println(Third)
+	println(Reset)
+}
+```
+
+In this [group example](../examples/constant-groups.gown), `Idle`, `Ready` and `Done` are 0, 1 and 3. The second group produces 40, 42 and 44. If an omitted initializer overflows, the compiler points to the failing entry and shows the original expression with the current value of `iota`.
 
 ## Values and operators
 
@@ -589,4 +625,4 @@ export "C" func twice(n int) int {
 
 ## Further work
 
-The [roadmap](roadmap.md) tracks constant groups, versioned modules, named results, general `defer`, generic methods and fallible cleanup protocols. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).
+The [roadmap](roadmap.md) tracks versioned modules, named results, general `defer`, generic methods and fallible cleanup protocols. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).

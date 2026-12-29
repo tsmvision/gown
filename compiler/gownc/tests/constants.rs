@@ -143,3 +143,78 @@ fn long_shared_dependency_chains_use_a_worklist() {
     check(&src).unwrap();
     reject(&src.replace("N5000 = 0", "N5000 = N0"), "E101");
 }
+
+#[test]
+fn grouped_initializers_recompute_with_the_current_ordinal() {
+    let example = include_str!("../../../examples/constant-groups.gown");
+    let ir = emit_llvm(example).unwrap();
+    assert!(ir.contains("[4 x i64]") && !ir.contains("iota"));
+    let source = "package main
+const ( First = Base + iota; Second; Third; Fourth = iota * 2; _; Sixth )
+const ( Start = iota; _; Base = iota )
+const Reset = iota
+func main() {
+    var a [First]int
+    var b [Second]int
+    var c [Third]int
+    var d [Fourth]int
+    var e [Sixth]int
+    var f [Reset + Start]int
+}";
+    let ir = emit_llvm(source).unwrap();
+    for n in [2, 3, 4, 6, 10, 0] {
+        assert!(ir.contains(&format!("alloca [{n} x i64]")), "length {n}");
+    }
+    check(
+        "package main\nconst ()\nconst (_ = iota; _; _; X)\nfunc main() { var a [X]int; a[2]++ }",
+    )
+    .unwrap();
+    check("package main\nconst (A = iota == 0; B)\nfunc main() { if A != B { println(1) } }")
+        .unwrap();
+}
+
+#[test]
+fn invalid_groups_point_to_the_failing_entry() {
+    let first = reject(include_str!("../../../tests/fail/const-first.gown"), "E002");
+    assert_eq!(first.span.line, 4);
+    let repeated = reject(
+        include_str!("../../../tests/fail/const-repeat.gown"),
+        "E106",
+    );
+    assert_eq!((repeated.span.line, repeated.related[0].0.line), (5, 4));
+    assert!(repeated.related[0].1.contains("iota = 1"));
+    for (group, code) in [
+        ("const (X = iota; X)", "E101"),
+        ("const (iota = 1)", "E101"),
+        ("const (A = B; B)", "E101"),
+        ("const (A = iota; _ = 9223372036854775807 + iota)", "E106"),
+        ("const (_ = true + 1)", "E102"),
+        ("const (A = iota; B = !iota)", "E102"),
+        ("const (A = iota; B = )", "E002"),
+        ("const (A = iota B)", "E002"),
+        ("const End = iota\nconst (First)", "E002"),
+    ] {
+        reject(&format!("package main\n{group}\nfunc main() {{}}"), code);
+    }
+    reject("package main\nfunc main() { println(iota) }", "E101");
+    reject("package main\nfunc main() { var a [iota]int }", "E101");
+}
+
+#[test]
+fn imported_group_values_keep_definition_ordinals() {
+    let package = Package {
+        path: "demo/state",
+        source: "package state\nconst (Start = iota; _; Limit)",
+    };
+    let entry = "package main\nimport s \"demo/state\"\nconst (A = s.Limit + iota; B)\nfunc main() { var a [B]int; a[2]++ }";
+    let opts = Options::default();
+    let ir = emit_llvm_with_packages(entry, opts, &[package]).unwrap();
+    assert!(ir.contains("[3 x i64]"));
+    let bad = entry.replace("a[2]", "a[B]");
+    let d = check_with_packages(&bad, opts, &[package]).unwrap_err();
+    assert_eq!(
+        d,
+        emit_llvm_with_packages(&bad, opts, &[package]).unwrap_err()
+    );
+    assert_eq!(d.diagnostic.code, "E104");
+}

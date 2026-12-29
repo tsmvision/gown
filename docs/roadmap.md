@@ -70,9 +70,11 @@ Phase 7 [synthetic interrupt delivery](platform-abi.md#synthetic-interrupt-deliv
 
 The compiler accepts [file constants](../examples/constants.gown) in functions, array lengths and indices. The [constant tests](../compiler/gownc/tests/constants.rs) cover local imports, long dependency chains, invalid addresses, cycles, overflow and bounds errors.
 
+[Constant groups](../examples/constant-groups.gown) support `iota`, omitted initializers and discarded entries. Overflow in a [repeated expression](../tests/fail/const-repeat.gown) marks the failing entry and the original initializer.
+
 ## Next implementation unit
 
-Complete the [constant group syntax](gown-one-page.md) with parenthesized declarations, `iota` and repeated initializers. Check counter resets, explicit and implicit initializers, overflow, forward references and spans in failing declarations.
+Implement Go-style named function results and bare returns using the existing result and ownership rules. Cover zero values, explicit returns, transfer of owned results, early exits and diagnostics for ambiguous or invalid bindings.
 
 ## API case priorities
 

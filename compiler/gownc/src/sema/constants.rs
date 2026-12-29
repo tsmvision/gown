@@ -52,7 +52,7 @@ fn binary(op: Op, a: Constant, b: Constant, at: Span) -> Result<Constant> {
 
 enum Step<'a> {
     Visit(&'a Expr),
-    Finish(&'a frontend::Const),
+    Finish(&'a frontend::Const, Option<&'a frontend::Const>),
     Binary(Op, Span),
     Not(Span),
 }
@@ -74,14 +74,17 @@ impl<'a> Evaluator<'a> {
         }
     }
 
-    fn evaluate(&mut self, expr: &'a Expr, root: Option<&'a str>) -> Result<Constant> {
-        let mut active: HashSet<_> = root.into_iter().collect();
+    fn evaluate(&mut self, expr: &'a Expr, root: Option<&'a frontend::Const>) -> Result<Constant> {
+        let mut current = root;
+        let mut active: HashSet<_> = root.into_iter().map(|decl| decl.name.as_str()).collect();
         let mut work = vec![Step::Visit(expr)];
         let mut stack = Vec::new();
         while let Some(step) = work.pop() {
             match step {
                 Step::Visit(e) => {
-                    let at = e.at;
+                    let at = current
+                        .filter(|decl| decl.repeated)
+                        .map_or(e.at, |decl| decl.at);
                     match &e.kind {
                         Value::Int(value) => stack.push(Constant {
                             value: *value,
@@ -94,6 +97,17 @@ impl<'a> Evaluator<'a> {
                             at,
                         }),
                         Value::Read(path) => {
+                            if path.name == "iota" && matches!(path.part, Part::Whole) {
+                                let Some(decl) = current else {
+                                    return Err(at.error("E101", "iota requires a constant initializer"));
+                                };
+                                stack.push(Constant {
+                                    value: decl.index as i64,
+                                    ty: Ty::Int,
+                                    at,
+                                });
+                                continue;
+                            }
                             if let Some(value) = self.table.constant(path) {
                                 stack.push(value);
                                 continue;
@@ -116,7 +130,8 @@ impl<'a> Evaluator<'a> {
                                     .note(decl.at, "the referenced constant is declared here")
                                     .help("remove the circular dependency between initializers"));
                             }
-                            work.push(Step::Finish(decl));
+                            work.push(Step::Finish(decl, current));
+                            current = Some(decl);
                             work.push(Step::Visit(&decl.init));
                         }
                         Value::Binary(op, left, right) => {
@@ -135,7 +150,8 @@ impl<'a> Evaluator<'a> {
                             )),
                     }
                 }
-                Step::Finish(decl) => {
+                Step::Finish(decl, previous) => {
+                    current = previous;
                     let mut result = *stack.last().unwrap();
                     result.at = decl.at;
                     self.done.insert(decl.name.clone(), result);
@@ -144,7 +160,24 @@ impl<'a> Evaluator<'a> {
                 Step::Binary(op, at) => {
                     let right = stack.pop().unwrap();
                     let left = stack.pop().unwrap();
-                    stack.push(binary(op, left, right, at)?);
+                    let value = binary(op, left, right, at).map_err(|error| {
+                        if let Some(decl) = current.filter(|decl| decl.repeated) {
+                            error
+                                .note(
+                                    decl.init.at,
+                                    format!(
+                                        "original initializer evaluated with iota = {}",
+                                        decl.index
+                                    ),
+                                )
+                                .help(
+                                    "supply a new initializer or keep the computed value in range",
+                                )
+                        } else {
+                            error
+                        }
+                    })?;
+                    stack.push(value);
                 }
                 Step::Not(at) => {
                     let mut value = stack.pop().unwrap();
@@ -176,7 +209,10 @@ impl Table {
         let mut evaluator = Evaluator::new(self);
         for decl in declarations {
             let name = decl.name.as_str();
-            if name == "main"
+            if name == "_" {
+                continue;
+            }
+            if matches!(name, "main" | "iota")
                 || builtin(name)
                 || self.packages.contains_key(name)
                 || self.types.contains_key(name)
@@ -194,9 +230,11 @@ impl Table {
         }
         for decl in declarations {
             if !evaluator.done.contains_key(&decl.name) {
-                let mut value = evaluator.evaluate(&decl.init, Some(&decl.name))?;
-                value.at = decl.at;
-                evaluator.done.insert(decl.name.clone(), value);
+                let mut value = evaluator.evaluate(&decl.init, Some(decl))?;
+                if decl.name != "_" {
+                    value.at = decl.at;
+                    evaluator.done.insert(decl.name.clone(), value);
+                }
             }
         }
         self.constants.extend(evaluator.done);

@@ -1,0 +1,8 @@
+package main
+
+const (
+	First
+	Next = iota
+)
+
+func main() {}
