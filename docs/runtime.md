@@ -89,6 +89,8 @@ An `os.File` field owns its handle. The field and any scanner borrowing it use t
 
 ## Reviewing public APIs
 
+Record each API review with its acceptance and rejection tests. If a live service is unavailable, verify the independent contracts with local fixtures and identify what still requires a live service. Follow the [continuous workflow](../AGENTS.md#continuous-roadmap-work) for the remaining packages.
+
 | Question | Example |
 |---|---|
 | Do names and calls feel familiar to a Go developer? | `slices.Sort(&mut ids)` and `db.QueryRowContext(ctx, q, id).Scan(&mut name)` |

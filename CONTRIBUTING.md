@@ -69,7 +69,10 @@ Both inspection commands accept `--lib`, `--target host` or `--target thumbv7em-
 2. **Record expectations.** Add minimal syntax, type and borrowing examples to the [Rust integration tests](compiler/gownc/tests/). Register CLI changes in the [native test suite](tests/smoke.py).
 3. **Update the relevant layers.** Follow the [architecture](docs/architecture.md). Review every consumer of a shared type. Format Rust with `cargo fmt --all` and indent Gown with tabs.
 4. **Align the docs and tests.** Document current behavior in the [specification](docs/language.md) and future work in the [roadmap](docs/roadmap.md). Run `make verify` and any [additional checks](docs/testing.md) the change requires.
-5. **Report the result.** Include before and after examples, commands and outcomes, untested environments, compatibility changes and costs.
+5. **Record the result.** Include before and after examples, commands and outcomes, untested environments, compatibility changes and costs. Update the next implementation unit in the roadmap before committing.
+6. **Continue the roadmap.** For authorized publishing, review the staged paths and `git diff --cached --check`, commit the verified change, push and compare local and remote commit IDs. Follow the [continuous workflow](AGENTS.md#continuous-roadmap-work) immediately for the next unit, even when the working tree is clean.
+
+If verification fails, preserve the reproducer and fix the cause before publishing. When a required tool or target is unavailable, record which checks remain open and proceed with independent items that can be verified.
 
 ## Troubleshooting
 

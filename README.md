@@ -65,6 +65,8 @@ The [test guide](docs/testing.md) covers `make sanitize`, `make fuzz`, `make ben
 
 ## Developer guide
 
+For ongoing development, follow the [continuous workflow](AGENTS.md#continuous-roadmap-work). Each verified change advances the [roadmap](docs/roadmap.md#next-implementation-unit). Continue with the next open item in the same run.
+
 | Task | Resources |
 |---|---|
 | Write and debug Gown | [English manual](docs/gown-one-page.md) · [Language specification](docs/language.md) · [Diagnostics](docs/diagnostics.md) · [Examples](examples/) |

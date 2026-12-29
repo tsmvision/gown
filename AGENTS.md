@@ -2,6 +2,14 @@
 
 Start at the repository root. Read the relevant parts of the [language specification](docs/language.md), [compiler architecture](docs/architecture.md) and [testing guide](docs/testing.md). The [project context](CONTEXT.md) records the user's goals. The material in `docs/history/` preserves earlier proposals and comparisons. Treat it as historical evidence only.
 
+## Continuous roadmap work
+
+Follow the roadmap in order by default. A specific user request sets the immediate priority. Resume the roadmap after that request unless the user limits the scope or asks to pause. A successful check, commit, push or clean working tree is a checkpoint. Start the next actionable item immediately in the same run. Do not wait for a new message or a scheduled check between items. Continue across as many items as the run permits.
+
+For each unit, implement the behavior, test acceptance and rejection, update the relevant English documentation and record the next step in the [roadmap](docs/roadmap.md). Keep the Markdown and HTML manuals synchronized when syntax changes. Run `make verify` and relevant target checks. For authorized publishing, review the explicit file list, run `git diff --cached --check`, commit, push and confirm the remote SHA before continuing. Leave concurrent edits and user staging untouched.
+
+Investigate failures, fix the cause and rerun the affected checks. Keep unverified changes out of published commits. If an item requires unavailable hardware or another external prerequisite, record the evidence and continue independent work. If nothing can proceed safely, preserve the work and report the specific blocker. If the execution environment interrupts a run, resume from the last verified checkpoint and review any remaining changes. After all planned work is complete, keep the requested periodic Git checks without inventing new features.
+
 ## Choosing a role
 
 Each name matches a [project agent definition](.codex/agents/). A single contributor can use the same review criteria and division of responsibilities.
@@ -24,7 +32,7 @@ Use the [Codex project agent format](https://developers.openai.com/codex/subagen
 1. **Define the scope.** Write the smallest example and expected outcome. For a design case, include the ID from `tests/contracts/go-api.json`.
 2. **Agree on interfaces.** Coordinate changes to shared types, AST, MIR and diagnostics with both producers and consumers. Assign one editor per shared file. Preserve other contributors' work.
 3. **Choose relevant roles.** When the user requests parallel work, follow the [phase assignments](docs/roadmap.md). The main conversation usually takes role 1 with up to three specialists. In that arrangement, avoid launching a second architect. The architect definition can also support an independent design review.
-4. **Verify and hand off.** Report a minimal reproducer, changed files, commands, results and remaining limits. The architect integrates shared interfaces and runs `make verify`. Report `make platform` separately for target changes.
+4. **Verify and continue.** Report a minimal reproducer, changed files, commands, results and remaining limits. The architect integrates shared interfaces and runs `make verify`. Report `make platform` separately for target changes. A role report hands evidence back to the lead, who continues the [roadmap](docs/roadmap.md#next-implementation-unit) in the same run.
 
 An example request for a memory check review follows.
 

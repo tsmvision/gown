@@ -1,4 +1,4 @@
-# Gown project handoff
+# Gown project context
 
 [Go-style APIs](docs/go-api.md) · [25 API cases](tests/contracts/go-api.json) · [Runnable example](examples/counter.gown)
 
@@ -8,6 +8,10 @@
 - Keep the syntax, names, package layout, call order and error handling familiar to Go developers. Use Go's standard and popular libraries as design references. Implement Gown independently.
 - Adopt Rust-style ownership and borrowing to manage memory without a garbage collector. Use LLVM where possible to reduce the amount of custom code generation.
 - Target performance comparable to Rust, C and C++. Consider the systems programming workloads these languages serve.
+
+## Continuing development
+
+Use the [continuous workflow](AGENTS.md#continuous-roadmap-work) and the [next implementation unit](docs/roadmap.md#next-implementation-unit) whenever work resumes. After reviewing local changes and the remote branch, continue through successive units in the same run. A clean checkout, a completed phase or a progress report still leaves the next open item to do. Follow any new user direction immediately.
 
 ## Implementation
 

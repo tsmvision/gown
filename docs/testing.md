@@ -23,6 +23,10 @@ Leave Python assertions enabled for `make smoke` and `make api`. Avoid `python -
 
 Edit the [manual in Markdown](gown-one-page.md), then run `python3 scripts/render-manual.py` to update the [HTML page](gown-one-page.html). `make contracts` checks both navigation menus and the copy targets. `make smoke` lowers complete `gown` examples in the README, specification and manual to IR.
 
+## Continuing after checks
+
+For [ongoing roadmap work](../AGENTS.md#continuous-roadmap-work), record passing checks with the change and proceed to the next unit after publication. On an unexpected failure, isolate the cause, fix it and rerun verification. If the environment prevents a required check, preserve the failing input, identify the missing prerequisite and continue independent work. A rejection expected by a test counts as a pass only when its diagnostic and output checks match.
+
 ## Adding a regression test
 
 1. **Minimize the input.** Use `program` in the [language tests](../compiler/gownc/tests/language.rs) to wrap a function body. Use a full source file for multiple functions. Vary one rule between the accepted and rejected versions.
@@ -77,7 +81,7 @@ The [mutation test](../compiler/gownc/tests/mutations.rs) compares both compiler
 
 `make fuzz` builds the compiler library with LLVM SanitizerCoverage and links a [guard recorder](../tests/fuzz/guards.c) into a separate [driver](../tests/fuzz/driver.rs). It requires a rustc LLVM backend supporting the `sancov-module` pass and trace-pc-guard options. The default run starts with 21 checked fixtures and generates 512 mutations. A candidate enters the working corpus when it reaches a previously unobserved guard. Every fourth mutation targets a value or operator in accepted source to exercise later compiler passes. Guard IDs are specific to a build. Hash table iteration and compiler versions can affect which candidates enter the corpus. Counts describe observed execution paths and do not measure the percentage of supported syntax.
 
-The driver checks the same source in both entry points without executing generated programs. Rejections must match in full, including related locations and help. A timeout, abnormal exit, inconsistent result or missing instrumentation stops the run and saves the source and stderr in a fresh directory under `target/fuzz/`. To extend a run, use `python3 tests/fuzz/run.py --seed 2741 --cases 4096`. Add a minimized regression to the fixed suite for each confirmed defect.
+The driver checks the same source in both entry points without executing generated programs. Rejections must match in full, including related locations and help. A timeout, abnormal exit, inconsistent result or missing instrumentation ends that fuzzing invocation and saves the source and stderr in a fresh directory under `target/fuzz/`. To extend a run, use `python3 tests/fuzz/run.py --seed 2741 --cases 4096`. Add a minimized regression to the fixed suite for each confirmed defect.
 
 Use `make sanitize` with an AddressSanitizer-capable Clang. The runner adds the LLVM `sanitize_address` function attribute, verifies emitted access checks and compares twenty-one native outputs at O0. Use `make memory` for release counts independently of the sanitizer.
 

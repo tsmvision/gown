@@ -23,6 +23,8 @@ The CLI builds for the host. The development reference is macOS arm64. Linux x86
 
 ## Reproducing the platform experiments
 
+When a board or toolchain is unavailable, record the target and the unverified behavior. Run independent host, object and emulator checks where possible. Keep physical verification open and [continue with the next actionable item](../AGENTS.md#continuous-roadmap-work).
+
 After [environment setup](../CONTRIBUTING.md), run `make platform` at the root. The [runner](../tests/platform/check.py) selects `GOWN_CLANG` or `clang`, uses a new subdirectory of `target/tmp/` and cleans up afterward. The handwritten fixtures run independently of the Gown compiler.
 
 ### Gown and C in both directions

@@ -294,7 +294,7 @@ When four roles collaborate, role 1 manages public interfaces. Assign roles 1, 2
 
 **Design status.** The suite defines 25 expectations, with 14 accepts and 11 rejections. These counts describe design cases. Separately, [the Gown runner](../tests/api.py) now executes the 14 accepted cases at O0 and O2 and checks the other 11 at their required diagnostic locations. The external projects’ public documentation provided the call patterns. Compatibility with live servers or drivers, performance and memory safety still require testing.
 
-Treat each JSON entry as a separate package. Build for its `stage` and `profile` and compare `expect`. For `reject`, check `diagnostic.category` and `primary_line`. An earlier syntax failure cannot establish the intended rejection. For `accept`, verify execution or link dependencies against `contract`. Record missing features as unsupported.
+Treat each JSON entry as a separate package. Build for its `stage` and `profile` and compare `expect`. For `reject`, check `diagnostic.category` and `primary_line`. An earlier syntax failure cannot establish the intended rejection. For `accept`, verify execution or link dependencies against `contract`. Record missing features as unsupported with a reproducer. Continue the remaining independent cases. Once the suite passes, follow the [next implementation unit](roadmap.md#next-implementation-unit) in the same run. The P2 row covers the final stage of this suite, while the [roadmap](roadmap.md) also covers compiler and platform work.
 
 ## Official documentation and reference projects
 

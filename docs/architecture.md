@@ -111,4 +111,4 @@ The host backend emits one `alloca i64, align 8` for `n`. Both bindings update t
 | Generics | Parameters, constraints, concrete signatures and instance IDs | Reuse identical instances and preserve permissions |
 | External ABI | Target layouts, public symbols and calling conventions | Calls in both directions and alignment |
 
-The [architect](../AGENTS.md) coordinates changes with semantic analysis and both MIR consumers. Express permission, lifetime and cleanup decisions in MIR. Leave general inlining, register allocation, vectorization and CPU instruction selection to LLVM.
+The [architect](../AGENTS.md) coordinates changes with semantic analysis and both MIR consumers. Integrate each role’s results, verify all affected stages and [continue the roadmap](../AGENTS.md#continuous-roadmap-work) after each published unit. Express permission, lifetime and cleanup decisions in MIR. Leave general inlining, register allocation, vectorization and CPU instruction selection to LLVM.

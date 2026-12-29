@@ -2,6 +2,10 @@
 
 The [language specification](language.md) describes executable features. The plan below connects [project goals](../CONTEXT.md) with evidence and acceptance criteria. Release dates and version assignments remain open.
 
+## How to continue
+
+Follow the [continuous roadmap workflow](../AGENTS.md#continuous-roadmap-work). Begin with the next implementation unit below. Include evidence for the completed unit and the next actionable item in the same change. Once verification and publication succeed, begin that next item immediately in the same run. Repeat without a task count limit or a wait for the scheduler. A user instruction to pause or change scope takes precedence. Document unavailable prerequisites and keep working on independent items. When resuming an interrupted run, check the worktree and remote before editing.
+
 ## Seven phases
 
 The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture, frontend, types, memory safety, LLVM, QA, platforms and runtime. Each phase pairs the lead with three specialists when parallel work is requested. Keep independent verification separate from implementation where needed.
@@ -49,6 +53,8 @@ Phase 3 covers [file-owning records](../tests/file-records.gown) across moves, r
 Extend phase 4 [C record layouts](platform-abi.md) to cover `uint32` fields alongside `int64`. Check offsets, padding, alignment and array stride from both languages at O0 and O2. Preserve field borrow diagnostics and reject incompatible layouts before IR emission. Report physical-board results separately from emulation.
 
 ## API case priorities
+
+P0 through P2 cover the original API cases. Once those cases pass, continue with the remaining phase criteria and the [next implementation unit](#next-implementation-unit).
 
 The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independently of the seven phases. Each case is a separate package. The suite keeps its `design_only` metadata. `make api` separately verifies all 25 original sources. Fourteen execute at O0 and O2 and eleven fail at their expected locations.
 
