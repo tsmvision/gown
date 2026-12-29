@@ -680,9 +680,24 @@ Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destinat
 
 ### Libraries and C calls
 
-Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters can be integers passed by value or borrowed for one call. The result can be one integer or absent. Match `int` with `int64_t`, `uint32` with `uint32_t` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
+Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters accept integer values, integer borrows and borrows of explicitly laid out structs. The result can be one integer or absent. Match `int` with `int64_t`, `uint32` with `uint32_t` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
 
 For an integer type `T`, a shared `&T` corresponds to `const T *` in C and an exclusive `&mut T` to `T *`, using the matching C integer type. Pass a local as `host_copy(n, &mut copy)` or forward a compatible reference directly. The two arguments must refer to disjoint storage. C must provide initialized, aligned, non-null storage, respect the borrow mode and keep no pointer after the call. Gown checks Gown code. The C implementation must honor these obligations.
+
+Place `@repr(C)` before `type` on the same line or the preceding line to share a struct layout with C. Use at least one field. Every field must be `int` or `int64`. Fields occupy consecutive eight-byte slots in declaration order. Borrow the entire struct with `&Pair` or `&mut Pair`. A whole-struct write conflicts with a live borrow of any field. C cannot take a Gown struct by value or return one.
+
+```library
+package pairs
+
+@repr(C)
+type Pair struct {
+	first, second int64
+}
+
+export "C" func pair_sum(p &Pair) int {
+	return p.first + p.second
+}
+```
 
 ```library
 package bridge
@@ -719,7 +734,7 @@ External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
 Prototype  = "func" Name Signature .
 Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer | Results ] .
 Results    = "(" Type "," Type { "," Type } ")" .
-Record     = "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
+Record     = [ "@" "repr" "(" "C" ")" [ ";" ] ] "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
 Fields     = Names ( Signed | "string" ) [ Tag ] .
 Tag        = "`" "json" ":" Text "`" .
 Names      = Name { "," Name } .
@@ -1025,7 +1040,7 @@ func writeRegister(addr uintptr, value uint32) {
 }
 ```
 
-The example assumes a valid, aligned device address. Volatile access does not provide atomic synchronization. Another proposed surface uses `import "C"`, `C.size_t(n)` and `unsafe.Sizeof(p)`. The compiler already supports scalar C functions. Raw casts, renamed exports, layout annotations, callback types and their safety requirements remain open.
+The example assumes a valid, aligned device address. Volatile access does not provide atomic synchronization. Another proposed surface uses `import "C"`, `C.size_t(n)` and `unsafe.Sizeof(p)`. The compiler supports `@repr(C)` for signed integer fields. Floating-point fields, raw casts, renamed exports and general callback types remain open.
 
 The `core` profile excludes heap and OS services. `alloc` adds owned dynamic storage. `std` adds platform services. Candidate library calls include `arena.New()`, `defer a.Free()`, `arena.MakeSlice[byte](&mut a, n, n)` and `atomic.LoadUint32(p)`. Allocation strategy is a library and build decision. Gown has no syntax yet for inline assembly, unions, pinning, explicit SIMD, GPU kernels or per-expression allocator selection.
 

@@ -7,6 +7,7 @@
 | Gown source to LLVM IR to Clang to host | [CLI tests](../tests/smoke.py) | Single-file execution, integer and text output, output protection on failure |
 | C to Gown to C | [Bridge](../tests/platform/bridge.c) and [Gown module](../tests/platform/bridge.gown) | Integer values and pointers, integer and void results, imports and exports at O0 and O2 |
 | Gown to freestanding Thumb image | [Core program](../tests/platform/core.gown) and [image test](../tests/platform/embedded.py) | ELF linking, dependency checks and Thumb execution in an instruction emulator |
+| C and Gown sharing a struct | [Layout probe](../tests/platform/layout.c) and [typed module](../tests/platform/layout.gown) | Borrowed `@repr(C)` structs, field offsets, alignment and adjacent records at O0 and O2 |
 | C to handwritten LLVM IR to C callback | [Host experiment](../tests/platform/host.c) | Pointers, integers, struct updates and a callback on the host |
 | Handwritten LLVM IR to Cortex-M4 | [Thumb experiment](../tests/platform/thumb.ll) | ARM object and assembly generation, store and runtime helper inspection |
 
@@ -25,7 +26,7 @@ After [environment setup](../CONTRIBUTING.md), run `make platform` at the root. 
 
 ### Gown and C in both directions
 
-The [bridge](../tests/platform/bridge.gown) imports C functions and exports functions using `export "C"`. C calls `gown_roundtrip(19)`. Gown adds two, calls `host_double` and records the result through `host_record`. The [C harness](../tests/platform/bridge.c) checks 42, one callback, a negative operand and a value wider than 32 bits. Use `int64_t` for `int`, `uint32_t` for `uint32`, `void` for an absent result and the target's C calling convention. A mismatched C definition is outside the compiler's guarantees. Structs, buffers, pointer results and methods cannot cross this interface.
+The [bridge](../tests/platform/bridge.gown) imports C functions and exports functions using `export "C"`. C calls `gown_roundtrip(19)`. Gown adds two, calls `host_double` and records the result through `host_record`. The [C harness](../tests/platform/bridge.c) checks 42, one callback, a negative operand and a value wider than 32 bits. Use `int64_t` for `int`, `uint32_t` for `uint32`, `void` for an absent result and the target's C calling convention. A mismatched C definition is outside the compiler's guarantees. Structs by value, buffers, pointer results and methods cannot cross this interface.
 
 | Gown parameter | C declaration for `p` | Required access |
 |---|---|---|
@@ -44,6 +45,12 @@ make build
 clang -O2 -Wno-override-module tests/platform/bridge.c target/tmp/bridge.ll -o target/tmp/bridge
 target/tmp/bridge
 ```
+
+### Shared struct layout
+
+The [Gown module](../tests/platform/layout.gown) marks `Pair` with `@repr(C)`. It requires one or more `int` or `int64` fields, in source order. Each field occupies eight bytes and the struct has eight-byte alignment. A borrow covers the entire initialized struct for the call. A mutable borrow excludes every overlapping field access through other aliases. An ordinary struct remains private even if it currently has the same representation.
+
+The [C harness](../tests/platform/layout.c) checks size 16, alignment 8 and offsets 0 and 8 with C11 static assertions. It supplies the middle element of a three-element array. Gown reads both fields and calls C to update the second field. The harness checks the result and both neighbors. Gown also allocates a local pair for a separate call with a 64-bit input.
 
 ### Handwritten host calls
 

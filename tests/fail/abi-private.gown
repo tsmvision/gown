@@ -1,0 +1,11 @@
+package main
+
+type Pair struct {
+	first, second int
+}
+
+extern "C" {
+	func host_sum(pair &Pair) int
+}
+
+func main() {}

@@ -38,7 +38,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"abi-alias": (9,"E201"), "writer-escape": (9,"E207"), "sql-moved": (7,"E204"), "sql-out": (6,"E201"),
+FAIL = {"abi-private": (8,"E301"), "abi-alias": (9,"E201"), "writer-escape": (9,"E207"), "sql-moved": (7,"E204"), "sql-out": (6,"E201"),
         "http-header": (5,"E201"), "next-scan": (9,"E201"), "deferred-move": (8,"E206"),
         "json-record": (8,"E201"), "record-moved": (6,"E204"), "record-borrow": (6,"E201"),
         "string-write": (5,"E202"), "json-output": (8,"E102"), "map-borrow": (6,"E201"),

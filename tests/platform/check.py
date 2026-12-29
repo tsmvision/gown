@@ -39,6 +39,7 @@ def main():
 
         run(clang, "--version")
         bridge = emit("bridge")
+        layout = emit("layout")
         core = emit("core", "--target", "thumbv7em-none-eabi")
         if re.search(r"@(printf|puts|malloc|calloc|realloc|free)\b", core.read_text()):
             raise SystemExit("unexpected dependency in core module")
@@ -47,6 +48,10 @@ def main():
             run(clang, level, "-Wno-override-module", HERE / "bridge.c", bridge, "-o", exe)
             run(exe)
             print(f"host {level}: C -> Gown -> C, int64, void and borrowed integer pointers passed", flush=True)
+            exe = work / f"layout{level}"
+            run(clang, level, "-std=c11", "-Wno-override-module", HERE / "layout.c", layout, "-o", exe)
+            run(exe)
+            print(f"host {level}: Gown @repr(C) offsets, stride and pointer updates passed", flush=True)
             exe = work / f"host{level}"
             run(clang, level, "-Wno-override-module", HERE / "host.c", HERE / "host.ll", "-o", exe)
             run(exe)

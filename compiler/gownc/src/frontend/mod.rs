@@ -8,6 +8,7 @@ pub(crate) struct Module {
     pub(crate) functions: Vec<Function>,
 }
 pub(crate) struct Record {
+    pub(crate) repr_c: bool,
     pub(crate) at: Span,
     pub(crate) name: String,
     pub(crate) fields: Vec<Field>,
@@ -155,7 +156,7 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
         functions: vec![],
     };
     while p.peek().kind != Kind::End {
-        if p.eat("type") {
+        if p.is("type") || p.is("@") {
             module.records.push(p.record()?);
         } else if p.eat("extern") {
             p.abi()?;
@@ -266,6 +267,18 @@ impl Parser {
     }
 
     fn record(&mut self) -> Result<Record> {
+        let repr_c = self.eat("@");
+        if repr_c {
+            self.expect("repr")?;
+            self.expect("(")?;
+            if !self.eat("C") {
+                return Err(self.peek().at.error("E301", "only @repr(C) is supported"));
+            }
+            self.expect(")")?;
+            // A newline after the annotation inserts a semicolon.
+            self.eat(";");
+        }
+        self.expect("type")?;
         let at = self.peek().at;
         let name = self.name()?;
         self.expect("struct")?;
@@ -324,7 +337,12 @@ impl Parser {
                 self.expect(";")?;
             }
         }
-        Ok(Record { at, name, fields })
+        Ok(Record {
+            repr_c,
+            at,
+            name,
+            fields,
+        })
     }
     fn signed_type(&mut self) -> Result<()> {
         if !self.eat("int64") {

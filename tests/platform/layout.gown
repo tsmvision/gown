@@ -1,0 +1,27 @@
+package layout
+
+@repr(C)
+type Pair struct {
+	first, second int64
+}
+
+extern "C" {
+	func host_sum(pair &Pair) int
+	func host_store(pair &mut Pair, value int)
+}
+
+export "C" func gown_sum(pair &Pair) int {
+	return pair.first + pair.second
+}
+
+export "C" func gown_update(pair &mut Pair) int {
+	total := host_sum(pair)
+	host_store(pair, total)
+	pair.second = pair.second + 1
+	return pair.second
+}
+
+export "C" func gown_from_local(left, right int) int {
+	pair := Pair{first: left, second: right}
+	return gown_update(&mut pair)
+}

@@ -1,0 +1,61 @@
+//! Imported and exported signatures share the same restrictions. Only
+//! explicitly laid out records can be borrowed across a foreign call.
+use super::*;
+
+impl Table {
+    pub(super) fn register_c_layout(&mut self, id: usize, record: &frontend::Record) -> Result<()> {
+        if record.fields.is_empty() {
+            return Err(record
+                .at
+                .error("E301", "@repr(C) requires at least one field"));
+        }
+        if let Some(field) = record.fields.iter().find(|f| f.string) {
+            return Err(field
+                .at
+                .error("E301", "an owned string cannot cross the C layout boundary")
+                .help("use int or int64 fields in @repr(C) structs"));
+        }
+        // With only signed 64-bit fields, the ordinary record layout already
+        // has C field order, alignment and stride on the supported targets.
+        self.c_records.insert(id);
+        Ok(())
+    }
+
+    pub(super) fn check_c_signature(
+        &self,
+        f: &frontend::Function,
+        args: &[(Mode, Ty)],
+        ret: &[Ty],
+    ) -> Result<()> {
+        if ret.len() > 1 || ret.iter().any(|t| !t.is_integer()) {
+            return Err(f
+                .at
+                .error("E301", "C functions return one integer or nothing"));
+        }
+        for (param, &(mode, ty)) in f.args.iter().zip(args) {
+            if ty.is_integer() {
+                continue;
+            }
+            if let Ty::Record(id, _) = ty {
+                if mode == Mode::Value {
+                    return Err(param
+                        .at
+                        .error("E301", "C structs must be passed by reference")
+                        .help("borrow the struct with & or &mut"));
+                }
+                if self.c_records.contains(&id) {
+                    continue;
+                }
+                return Err(param
+                    .at
+                    .error("E301", "a private struct has no C layout guarantee")
+                    .help("declare the struct with @repr(C) and use int or int64 fields"));
+            }
+            return Err(param.at.error(
+                "E301",
+                "expected an integer value, an integer borrow or a borrowed @repr(C) struct",
+            ));
+        }
+        Ok(())
+    }
+}

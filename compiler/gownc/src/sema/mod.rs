@@ -1,3 +1,4 @@
+mod abi;
 mod json;
 mod maps;
 mod packages;
@@ -22,6 +23,7 @@ struct Table {
     packages: HashSet<String>,
     types: HashMap<String, Ty>,
     fields: Vec<HashMap<String, usize>>,
+    c_records: HashSet<usize>,
     functions: HashMap<String, Signature>,
 }
 impl Table {
@@ -115,6 +117,9 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
     let json = table.packages.contains("json") && !module.records.is_empty();
     for r in &module.records {
         let id = table.fields.len();
+        if r.repr_c {
+            table.register_c_layout(id, r)?;
+        }
         let strings = r.fields.iter().filter(|f| f.string).count();
         let integers = r.fields.len() - strings;
         let ty = if strings == 0 {
@@ -237,15 +242,8 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
             .iter()
             .map(|p| table.parameter(p))
             .collect::<Result<Vec<_>>>()?;
-        if f.linkage != Linkage::Internal
-            && (ret.len() > 1
-                || ret.iter().any(|t| !t.is_integer())
-                || args.iter().any(|&(_, ty)| !ty.is_integer()))
-        {
-            return Err(f.at.error(
-                "E301",
-                "C parameters must be int or uint32 values or borrows, with at most one integer result",
-            ));
+        if f.linkage != Linkage::Internal {
+            table.check_c_signature(f, &args, &ret)?;
         }
         table
             .functions

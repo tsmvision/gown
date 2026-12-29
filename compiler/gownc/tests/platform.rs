@@ -144,3 +144,51 @@ fn both_integer_widths_use_borrowed_addresses() {
         assert!(ir.contains(fragment), "{fragment}");
     }
 }
+
+#[test]
+fn only_explicit_integer_layouts_cross_by_reference() {
+    let src = include_str!("../../../tests/platform/layout.gown");
+    let ir = emit_llvm_with(src, library()).unwrap();
+    assert!(ir.contains("getelementptr [2 x i64], ptr %a0, i64 0, i64 1"));
+    check_with(&src.replace("@repr(C)\n", "@repr(C) "), library()).unwrap();
+    for (from, to) in [
+        ("@repr(C)", ""),
+        ("@repr(C)", "@repr(Rust)"),
+        ("first, second int64", ""),
+        ("first, second int64", "first, second string"),
+        ("pair &Pair", "pair Pair"),
+        ("pair &mut Pair", "pair Pair"),
+        (
+            "func gown_sum(pair &Pair) int",
+            "func gown_sum(pair &Pair) Pair",
+        ),
+    ] {
+        reject(&src.replace(from, to), library(), "E301");
+    }
+    let private = include_str!("../../../tests/fail/abi-private.gown");
+    let err = check_with(private, Options::default()).unwrap_err();
+    assert_eq!(err.span.line, 8);
+    assert!(err.help.unwrap().contains("@repr(C)"));
+    reject(private, Options::default(), "E301");
+}
+
+#[test]
+fn layout_annotations_preserve_nominal_types_and_field_borrows() {
+    let app = |body: &str| {
+        format!(
+            r#"package lib
+@repr(C) type Pair struct {{ x, y int }}
+@repr(C) type Other struct {{ x, y int }}
+extern "C" {{ func update(p &mut Pair, delta &int) }}
+func run() {{ var p Pair; {body} }}"#
+        )
+    };
+    check_with(&app("n := p.x; update(&mut p, n)"), library()).unwrap();
+    reject(&app("update(&mut p, p.y)"), library(), "E201");
+    reject(&app("var q Other; update(&mut q, p.x)"), library(), "E102");
+    reject(
+        &app("q := &p.y; n := 3; update(&mut p, n); n = *q"),
+        library(),
+        "E201",
+    );
+}
