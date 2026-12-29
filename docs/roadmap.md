@@ -60,9 +60,11 @@ The [local package example](../examples/local/main.gown) uses explicit sources a
 
 [Local struct types](../examples/local/records.gown) preserve identity, field visibility, methods and automatic cleanup across package boundaries. [The C harness](../tests/platform/layout.c) tests both a direct and an imported `@repr(C)` type. Allocation probes check both transferred labels and the CLI checks invalid reuse before code generation.
 
+The [bytes package](../library/bytes/bytes.gown) supports equality, unsigned comparison, prefix and suffix matching, search and containment. The [byte sequence tests](../tests/byte_sequences.py) compare 1,936 input pairs at both optimization levels. The [borrow regression](../tests/fail/bytes-reset.gown) rejects a reset before the final search.
+
 ## Next implementation unit
 
-Extend phase 5 library coverage with shared byte sequence operations in `bytes`. Check equality, lexicographic comparison, prefix and suffix matching, substring search and containment on owners and borrowed views. Verify empty inputs, high bytes, aliasing and release counts.
+Extend phase 6 coverage-guided testing to mapped packages. Mutate entry files and dependencies independently. Compare acceptance, complete diagnostics and source indices between validation and IR emission, and save every input needed to reproduce a failure.
 
 ## API case priorities
 

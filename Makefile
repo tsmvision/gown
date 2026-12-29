@@ -13,6 +13,7 @@ test:
 smoke: build
 	$(PYTHON) tests/smoke.py "$(GOWN)"
 	$(PYTHON) tests/local_packages.py "$(GOWN)"
+	$(PYTHON) tests/byte_sequences.py "$(GOWN)"
 demo: build
 	"$(GOWN)" run examples/counter.gown
 contracts:

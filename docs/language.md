@@ -313,6 +313,15 @@ A function may return `&[]byte` or `&[]int` from exactly one borrowed input. For
 
 Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `WriteString` appends the UTF-8 bytes of a text literal. `Bytes` borrows the contents and `Reset` clears the length while retaining capacity. Both mutating methods require exclusive access. Use `bytes.Clone` for an independent `[]byte`.
 
+The [byte operations](../examples/bytes.gown) below take two shared `&[]byte` parameters. Either input may be an owner or a view. Both arguments can refer to the same storage. They read bytes without allocating or changing the inputs.
+
+- `bytes.Equal(a, b)` returns whether the lengths and contents match.
+- `bytes.Compare(a, b)` returns `-1`, `0` or `1` in unsigned lexicographic order. A shorter sequence sorts first when it matches the start of a longer one.
+- `bytes.HasPrefix(data, part)` and `bytes.HasSuffix(data, part)` test the beginning and end. An empty `part` matches both.
+- `bytes.Index(data, part)` returns the first byte offset or `-1` on a miss. An empty `part` returns `0`. `bytes.Contains(data, part)` returns whether that offset is nonnegative.
+
+Call `buf.Reset()` after the last use of `data := buf.Bytes()`. Resetting before a later search through `data` fails with `E201`.
+
 See the [complete program](../examples/views.gown).
 
 ## Owned maps

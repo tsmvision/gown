@@ -1,0 +1,17 @@
+package main
+
+import "bytes"
+
+func main() {
+	var buf bytes.Buffer
+	buf.WriteString("abcabc")
+	key := []byte{97, 98, 99}
+	data := buf.Bytes()
+	if bytes.HasPrefix(data, key) { println(1) }
+	if bytes.HasSuffix(data, key) { println(2) }
+	if bytes.Contains(data, key) { println(bytes.Index(data, key)) }
+	println(bytes.Compare(key, data))
+	if bytes.Equal(data, buf.Bytes()) { println(len(data)) }
+	buf.Reset()
+	println(len(buf.Bytes()))
+}

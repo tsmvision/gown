@@ -8,3 +8,51 @@ func Clone(src &[]byte) []byte {
 	}
 	return dst
 }
+
+// Compare returns the ordering of a and b as unsigned byte sequences.
+func Compare(a, b &[]byte) int {
+	for i := 0; i < len(a); i++ {
+		if i == len(b) { return 1 }
+		if a[i] < b[i] { return -1 }
+		if a[i] > b[i] { return 1 }
+	}
+	if len(a) < len(b) { return -1 }
+	return 0
+}
+
+// Callers establish that start through start + len(part) fits in data.
+func matchesAt(data, part &[]byte, start int) bool {
+	for i := 0; i < len(part); i++ {
+		if data[start + i] != part[i] { return false }
+	}
+	return true
+}
+
+func Equal(a, b &[]byte) bool {
+	if len(a) != len(b) { return false }
+	return matchesAt(a, b, 0)
+}
+
+func HasPrefix(data, prefix &[]byte) bool {
+	if len(prefix) > len(data) { return false }
+	return matchesAt(data, prefix, 0)
+}
+
+func HasSuffix(data, suffix &[]byte) bool {
+	if len(suffix) > len(data) { return false }
+	return matchesAt(data, suffix, len(data) - len(suffix))
+}
+
+// Index returns the first offset, zero for an empty part and -1 on a miss.
+func Index(data, part &[]byte) int {
+	if len(part) == 0 { return 0 }
+	last := len(data) - len(part)
+	for i := 0; i <= last; i++ {
+		if matchesAt(data, part, i) { return i }
+	}
+	return -1
+}
+
+func Contains(data, part &[]byte) bool {
+	return Index(data, part) >= 0
+}

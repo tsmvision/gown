@@ -76,6 +76,7 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [loop-loan.gown](../tests/fail/loop-loan.gown) | Line 7, `E201` | Bind a fresh reference each iteration. |
 | [bounds.gown](../tests/fail/bounds.gown) | Line 4, `E104` | Access element 0 or 1. |
 | [moved.gown](../tests/fail/moved.gown) | Line 5, `E204` | Inspect the new owner `b`. |
+| [bytes-reset.gown](../tests/fail/bytes-reset.gown) | Line 9, `E201` | Search the view before resetting its buffer or keep an explicit clone. |
 | [view.gown](../tests/fail/view.gown) | Line 5, `E201` | Finish reading `first` before appending. |
 | [string-write.gown](../tests/fail/string-write.gown) | Line 5, `E202` | Use `[]byte` for mutable contents. |
 | [sql-moved.gown](../tests/fail/sql-moved.gown) | Line 7, `E204` | Read the first result or issue another query before calling `Scan` again. |

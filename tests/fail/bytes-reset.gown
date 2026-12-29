@@ -1,0 +1,11 @@
+package main
+
+import b "bytes"
+
+func main() {
+	var buf b.Buffer
+	buf.WriteString("abc")
+	view := buf.Bytes()
+	buf.Reset()
+	b.Index(view, view)
+}

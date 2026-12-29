@@ -114,3 +114,51 @@ fn names_and_paths_must_be_unique() {
         "E101",
     );
 }
+
+#[test]
+fn byte_search_is_shared_and_does_not_extend_borrows_after_the_call() {
+    let src = include_str!("../../../examples/bytes.gown");
+    assert_eq!(
+        emit_llvm(src).unwrap(),
+        emit_llvm(&rename(src, "bytes", "dataops")).unwrap()
+    );
+    let invalid = include_str!("../../../tests/fail/bytes-reset.gown");
+    rejects(invalid, "E201");
+    let d = check(invalid).unwrap_err();
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (9, 8, 10)
+    );
+    for operation in [
+        "Equal",
+        "Compare",
+        "HasPrefix",
+        "HasSuffix",
+        "Contains",
+        "Index",
+    ] {
+        let program = |body: &str| {
+            format!(
+                "package main\nimport b \"bytes\"\nfunc main() {{ a := []byte{{255}}; {body} }}"
+            )
+            .replace("OP", operation)
+        };
+        let valid = program("b.OP(a, a); b.OP(a[:], a); a[0] = 0");
+        check_with(
+            &valid,
+            Options {
+                profile: Profile::Alloc,
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        rejects(&program("b.OP(&mut a, a)"), "E102");
+        rejects(&program("other := []int{0}; b.OP(a, other)"), "E102");
+        rejects(&program("other := a; b.OP(other, a)"), "E204");
+        rejects(&program("v := a[:]; a[0] = 0; b.OP(a, v)"), "E201");
+    }
+    rejects(
+        &src.replace("bytes.Compare(key, data)", "bytes.matchesAt(key, data, 0)"),
+        "E101",
+    );
+}
