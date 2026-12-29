@@ -89,6 +89,8 @@ For a record destination, the [JSON adapter](../compiler/gownc/src/sema/json.rs)
 
 `OwnedText` creates a string owner. A shared string literal argument uses a read-only static descriptor. The host-only `os.ReadFile` helper returns an owned buffer and an error status. See [runtime contracts](runtime.md).
 
+The [value analysis](../compiler/gownc/src/borrowck/limits.rs) represents fixed arrays and records with an optional default integer and a sparse table of overrides. Zero initialization has constant storage cost. Snapshots share the table until a write. A store or mutable argument updates just the affected field or known element. A join retains a value only where both incoming states agree. The analysis follows references to storage and distinguishes them from the lifetime dependency of a scanner on its reader.
+
 For integer conversions, the builder checks literal ranges and emits `ZeroExtend` or `CheckedNarrow` only for a change in width. The value analysis propagates known integers through both actions and rejects invalid narrowing. LLVM uses an unsigned `i64` comparison with `4294967295` to catch negative and oversized inputs in one branch. Only its success path executes `trunc`.
 
 ## Tracing counter.gown

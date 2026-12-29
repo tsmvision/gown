@@ -3,13 +3,49 @@
 use super::*;
 use crate::{Element, Op, Ty};
 use std::collections::VecDeque;
+use std::rc::Rc;
 
 // Matches the element count limit used by @buf.make and @buf.append.
 const MAX_CAP: i64 = i64::MAX / 8;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+// A zeroed array needs one default regardless of its length. Explicit
+// overrides include unknown writes, which hide an earlier default zero.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct Members {
+    default: Option<i64>,
+    values: BTreeMap<i64, Option<i64>>,
+}
+
+impl Members {
+    fn get(&self, index: i64) -> Option<i64> {
+        self.values.get(&index).copied().unwrap_or(self.default)
+    }
+
+    fn write(&mut self, index: i64, value: Option<i64>) {
+        if value == self.default {
+            self.values.remove(&index);
+        } else {
+            self.values.insert(index, value);
+        }
+    }
+
+    fn intersection(&self, other: &Self) -> Self {
+        let agree = |a, b| if a == b { a } else { None };
+        let mut common = Self {
+            default: agree(self.default, other.default),
+            ..Self::default()
+        };
+        for &i in self.values.keys().chain(other.values.keys()) {
+            common.write(i, agree(self.get(i), other.get(i)));
+        }
+        common
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 enum Fact {
     Integer(i64),
+    Aggregate(Rc<Members>),
     Buffer { len: Option<i64>, cap: Option<i64> },
 }
 type Locals = BTreeMap<Slot, Fact>;
@@ -40,12 +76,61 @@ impl State {
         }
     }
 
+    fn load(&self, f: &Function, mut p: Place, loans: &[Option<Loan>]) -> Option<Fact> {
+        // A scanner depends on its reader, but the token bytes are separate
+        // storage. Follow only references to the same declared value.
+        while let Some(loan) = loans[p.slot] {
+            if f.ty(loan.owner) != f.locals[p.slot].ty {
+                return None;
+            }
+            p = Place {
+                slot: loan.owner.slot,
+                index: loan.owner.index.or(p.index),
+            };
+        }
+        let fact = self.locals.get(&p.slot)?;
+        let Some(index) = p.index else { return Some(fact.clone()) };
+        let Fact::Aggregate(members) = fact else { return None };
+        if !f.ty(p).is_integer() {
+            return None;
+        }
+        members.get(self.number(index)?).map(Fact::Integer)
+    }
+
+    fn write_member(&mut self, f: &Function, p: Place, index: Operand, value: Option<i64>) {
+        if !matches!(
+            f.locals[p.slot].ty,
+            Ty::Array(..) | Ty::Record(..) | Ty::OwnedRecord(..)
+        ) || !f.ty(p).is_integer()
+        {
+            return;
+        }
+        let Some(i) = self.number(index) else {
+            // A dynamic write may select any element of this array.
+            self.locals.remove(&p.slot);
+            return;
+        };
+        let fact = self
+            .locals
+            .entry(p.slot)
+            .or_insert_with(|| Fact::Aggregate(Rc::default()));
+        if let Fact::Aggregate(members) = fact {
+            Rc::make_mut(members).write(i, value);
+        }
+    }
+
     fn apply(&mut self, f: &Function, op: &Action, loans: &[Option<Loan>]) {
         use Fact::{Buffer, Integer};
         let (t, fact) = match *op {
             Action::Zero(s) => {
                 let fact = match f.locals[s].ty {
                     Ty::Int | Ty::Uint32 | Ty::Bool => Integer(0),
+                    Ty::Array(..) | Ty::Record(..) | Ty::OwnedRecord(..) => {
+                        Fact::Aggregate(Rc::new(Members {
+                            default: Some(0),
+                            ..Members::default()
+                        }))
+                    }
                     Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => Buffer {
                         len: Some(0),
                         cap: Some(0),
@@ -55,20 +140,16 @@ impl State {
                 self.locals.insert(s, fact);
                 return;
             }
-            Action::Load(t, p) => {
-                let p = root(p, loans);
-                if p.index.is_some() {
-                    return;
-                }
-                (t, self.locals.get(&p.slot).copied())
-            }
+            Action::Load(t, p) => (t, self.load(f, p, loans)),
             Action::Store(p, x) => {
                 let p = root(p, loans);
-                if p.index.is_none() {
+                if let Some(index) = p.index {
+                    self.write_member(f, p, index, self.number(x));
+                } else {
                     let fact = match x {
                         Operand::Nil => None,
                         Operand::Literal(n) => Some(Integer(n)),
-                        Operand::Temp(t) => self.temps.get(&t).copied(),
+                        Operand::Temp(t) => self.temps.get(&t).cloned(),
                     };
                     if let Some(fact) = fact {
                         self.locals.insert(p.slot, fact);
@@ -145,7 +226,8 @@ impl State {
                 for arg in args {
                     let Argument::Borrow(p,true,_) = arg else { continue };
                     let p = root(*p, loans);
-                    if p.index.is_some() {
+                    if let Some(index) = p.index {
+                        self.write_member(f, p, index, None);
                         continue;
                     }
                     let s = p.slot;
@@ -306,6 +388,14 @@ fn intersect(known: &mut Locals, incoming: &Locals) -> bool {
     known.retain(|s, fact| {
         let other = incoming.get(s);
         if other == Some(fact) {
+            return true;
+        }
+        if let (Fact::Aggregate(a), Some(Fact::Aggregate(b))) = (&mut *fact, other) {
+            let common = a.intersection(b);
+            if **a != common {
+                *a = Rc::new(common);
+                changed = true;
+            }
             return true;
         }
         if let (

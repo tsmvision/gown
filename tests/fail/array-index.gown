@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	offsets := [2]uint32{0, 2}
+	var data [2]int
+	println(data[offsets[1]])
+}

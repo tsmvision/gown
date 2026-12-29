@@ -62,7 +62,7 @@ For a read-only `r := &a`, an attempted write or mutable call points to the orig
 
 ## Limits of static checking
 
-The compiler tracks exact integer values, buffer lengths and capacities within a function. It discards a fact when control-flow paths disagree or a mutable call can change it. It checks every index and buffer dimension that it can prove invalid, including values reached through assignments and views. Unknown input, changes inside opaque calls and memory availability can still require runtime checks. Dynamic bounds violations and allocation failures trap. External C code must respect its declared signature.
+The compiler tracks exact integers in scalars, fixed arrays and struct fields, along with buffer lengths and capacities within a function. It discards a fact when control-flow paths disagree or a mutable call can change it. It checks every index and buffer dimension that it can prove invalid, including values reached through assignments and views. Unknown input, changes inside opaque calls and memory availability can still require runtime checks. Dynamic bounds violations and allocation failures trap. External C code must respect its declared signature.
 
 ## Reproducers
 
@@ -80,6 +80,8 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [result-shadow.gown](../tests/fail/result-shadow.gown) | Line 5, `E103` | Rename the inner binding or explicitly return its value. |
 | [result-moved.gown](../tests/fail/result-moved.gown) | Line 8, `E204` | Reinitialize the result after passing ownership to `consume`. |
 | [json-word-loan.gown](../tests/fail/json-word-loan.gown) | Line 9, `E201` | Finish reading the borrowed integer before passing it as an exclusive output. |
+| [array-index.gown](../tests/fail/array-index.gown) | Line 6, `E104` | The second offset is 2. Use an offset less than the length of the target array. |
+| [record-value.gown](../tests/fail/record-value.gown) | Line 8, `E105` | Moving the record preserves the value -1. Check the field before converting it to `uint32`. |
 | [narrow-known.gown](../tests/fail/narrow-known.gown) | Line 6, `E105` | After the increment the value is 4294967296. Keep the signed value or check it before converting. |
 | [narrow-negative.gown](../tests/fail/narrow-negative.gown) | Line 4, `E102` | Use a signed type for a negative number. |
 | [const-first.gown](../tests/fail/const-first.gown) | Line 4, `E002` | Give the first entry its own initializer. |

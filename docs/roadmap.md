@@ -78,9 +78,11 @@ The compiler accepts [file constants](../examples/constants.gown) in functions, 
 
 [Unsigned JSON decoding](../examples/json-uint32.gown) supports scalar destinations and mixed records. [Integer tests](../tests/json_integers.py) check the range, signs and syntax at both widths. [Object tests](../tests/json_objects.py) require balanced allocations and unchanged fields on every error.
 
+Phase 3 [static value checks](../compiler/gownc/tests/diagnostics.rs) reject invalid indices and conversions through fixed array elements and integer fields. [An array offset](../tests/fail/array-index.gown) and [a moved record](../tests/fail/record-value.gown) reproduce both diagnostics. Unknown writes and disagreeing branch results retain runtime guards.
+
 ## Next implementation unit
 
-Extend the compiler's value analysis to reject provably invalid indices and narrowing conversions derived from fixed array elements and integer fields. Check mutation through aliases, dynamic writes and joins. Keep runtime guards when a value becomes unknown.
+Extend phase 3 cleanup to support an explicit fallible close on an owned record. Return its error to the caller, consume the owner even on failure and test exactly one cleanup on moves, replacement, discard and early exits. Keep the existing result-free cleanup contract.
 
 ## API case priorities
 

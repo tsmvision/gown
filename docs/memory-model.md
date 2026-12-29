@@ -64,6 +64,8 @@ A `map[string]int` owns its storage. The [map tests](../compiler/gownc/tests/map
 
 ## Static bounds and dimensions
 
+The compiler tracks known integers in local variables, fixed arrays and struct fields. For example, when `offsets := [2]uint32{0, 2}` and `data` has length 2, [`data[offsets[1]]`](../tests/fail/array-index.gown) fails with `E104`. Copying an array preserves an independent snapshot of its known elements. A write at an unknown index clears those facts for the affected array.
+
 The compiler rejects provably invalid indices, byte values and buffer dimensions. For example, `make([]int, 3, 2)` fails because the requested length exceeds capacity. The compiler preserves a known value at a branch or loop join only when the incoming paths agree. Dynamic access and allocation checks remain in the generated program. A failed runtime check traps.
 
 The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar values, lengths and capacities through moves and aliases. Mutable calls invalidate affected facts. The analysis runs to a fixed point before diagnosing a loop. See [diagnostic tests](../compiler/gownc/tests/diagnostics.rs).

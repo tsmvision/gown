@@ -1,0 +1,9 @@
+package main
+
+type Config struct { Key string; Limit int }
+
+func main() {
+	cfg := Config{Key: "size", Limit: -1}
+	next := cfg
+	println(uint32(next.Limit))
+}

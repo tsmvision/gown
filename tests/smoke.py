@@ -57,7 +57,8 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"narrow-known": (6,"E105"), "narrow-negative": (4,"E102"),
+FAIL = {"array-index": (6,"E104"), "record-value": (8,"E105"),
+        "narrow-known": (6,"E105"), "narrow-negative": (4,"E102"),
         "result-duplicate": (3,"E101"), "result-moved": (8,"E204"), "result-shadow": (5,"E103"),
         "const-first": (4, "E002"), "const-repeat": (5, "E106"),
         "const-cycle": (4, "E101"), "const-index": (7, "E104"), "const-write": (6, "E202"),

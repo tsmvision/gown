@@ -137,3 +137,73 @@ func main() {}"#;
         assert!(ir.contains(pattern));
     }
 }
+
+fn with_aggregates(body: &str) -> String {
+    format!(
+        r#"package main
+type Pair struct {{ Start int; End uint32 }}
+func clear(n &mut int) {{ *n = 0 }}
+func reset(p &mut Pair) {{ p.Start = 0 }}
+func sample(i int, flag bool, input &mut [2]int) {{
+    var a [2]int
+    {body}
+}}
+func main() {{}}"#
+    )
+}
+
+#[test]
+fn member_values_reach_bounds_and_conversion_checks() {
+    let array = include_str!("../../../tests/fail/array-index.gown");
+    let d = rejection(array, "E104", "index 2 is out of bounds for length 2");
+    assert_eq!((d.span.line, d.span.column), (6, 15));
+    let record = include_str!("../../../tests/fail/record-value.gown");
+    let d = rejection(record, "E105", "cannot convert -1 to uint32");
+    assert_eq!((d.span.line, d.span.column), (8, 10));
+    for body in [
+        "b := [2]int{2,1}; c := b; b[0] = 1; a[c[0]]++",
+        "p := Pair{Start: 2}; q := p; p.Start = 1; a[q.Start]++",
+        "p := Pair{End: 4294967295}; p.End++; a[p.End + 2]++",
+        "p := Pair{Start: 1}; q := &mut p.Start; *q++; a[p.Start]++",
+        "p := Pair{Start: 2}; q := &p; a[q.Start]++",
+        "p := Pair{Start: 2}; if flag { p.End = 0 } else { p.End = 1 }; a[p.Start]++",
+        "b := [2]int{1,2}; clear(&mut b[0]); a[b[1]]++",
+        "b := [2]int{2,1}; if flag { b[1] = i }; a[b[0]]++",
+        "var b [65536]int; a[b[65535] - 1]++",
+        "input[1] = 2; a[input[1]]++",
+        "var b [2]int; if flag { b[i] = 1; b[0] = 0 }; a[b[0]-1]++",
+        "b := [2]int{0,2}; k := 1; r := &b[k]; a[*r]++",
+    ] {
+        rejection(&with_aggregates(body), "E104", "index");
+    }
+    for body in [
+        "p := Pair{Start: -1}; word := uint32(p.Start)",
+        "p := Pair{Start: 256}; b := []byte{p.Start}",
+        "p := Pair{Start: 2, End: 1}; b := make([]int, p.Start, int(p.End))",
+    ] {
+        rejection(&with_aggregates(body), "E105", "");
+    }
+}
+
+#[test]
+fn unknown_writes_and_differing_paths_keep_dynamic_checks() {
+    for body in [
+        "b := [2]int{2,0}; b[i] = 1; a[b[0]]++",
+        "b := [2]int{2,0}; clear(&mut b[i]); a[b[0]]++",
+        "b := [2]int{2,0}; clear(&mut b[0]); a[b[0]]++",
+        "b := [2]int{2,0}; q := &mut b[0]; clear(q); a[b[0]]++",
+        "b := [2]int{2,0}; c := b; c[0] = 0; a[c[0]]++",
+        "b := [2]int{2,0}; c := &mut b; c[0] = 1; a[b[0]]++",
+        "b := [2]int{2,0}; if flag { b[0] = 1 }; a[b[0]]++",
+        "var b [2]int; b[0] = i; a[b[0] - 1]++",
+        "b := [2]int{2,0}; for flag { b[0] = 0 }; a[b[0]]++",
+        "p := Pair{Start: 2}; reset(&mut p); a[p.Start]++",
+        "p := Pair{Start: 2}; p = Pair{}; a[p.Start]++",
+    ] {
+        let ir = emit_llvm(&with_aggregates(body)).unwrap_or_else(|d| panic!("{d}: {body}"));
+        assert!(ir.contains("icmp ult i64") && ir.contains("@llvm.trap()"));
+    }
+    let src =
+        with_aggregates("p := Pair{Start: -1}; if flag { p.Start = i }; word := uint32(p.Start)");
+    assert!(emit_llvm(&src).unwrap().contains("icmp ule i64"));
+}
