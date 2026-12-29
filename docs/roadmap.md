@@ -62,9 +62,11 @@ The [local package example](../examples/local/main.gown) uses explicit sources a
 
 The [bytes package](../library/bytes/bytes.gown) supports equality, unsigned comparison, prefix and suffix matching, search and containment. The [byte sequence tests](../tests/byte_sequences.py) compare 1,936 input pairs at both optimization levels. The [borrow regression](../tests/fail/bytes-reset.gown) rejects a reset before the final search.
 
+Phase 6 [coverage testing](../tests/fuzz/run.py) now mutates entry files and dependencies independently. The [driver](../tests/fuzz/driver.rs) compares complete diagnostics, validates primary and related locations against the selected source and checks both imported and single-file programs. Saved cases preserve the original source bytes and ordered path mappings for replay.
+
 ## Next implementation unit
 
-Extend phase 6 coverage-guided testing to mapped packages. Mutate entry files and dependencies independently. Compare acceptance, complete diagnostics and source indices between validation and IR emission, and save every input needed to reproduce a failure.
+Add an allocation-free integer matrix workload to the phase 6 benchmarks. Use the same input generator, signed wrapping arithmetic and checksum in Gown, C, C++ and Rust. Verify each result independently, measure randomized runs and record raw observations with the toolchain and host.
 
 ## API case priorities
 

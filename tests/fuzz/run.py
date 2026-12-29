@@ -1,5 +1,6 @@
 """Guide bounded, source-level compiler consistency tests with LLVM guard hits."""
 import argparse
+import json
 from array import array
 import os
 from pathlib import Path
@@ -85,62 +86,143 @@ def mutate(source, rng):
     return (source[:start] + replacement + source[end:])[:8192]
 
 
-def failed(source, reason, error):
+# The first source is the entry. The remaining pairs preserve mapping order,
+# which is observable through a PackageDiagnostic's package index.
+LOCAL = [
+    ("main", ("counter", "math")),
+    ("generic", ("values",)),
+    ("records", ("tickets",)),
+]
+
+
+def local_cases():
+    def example(stem):
+        return (ROOT / "examples/local" / (stem + ".gown")).read_text(encoding="utf-8")
+
+    for entry, libraries in LOCAL:
+        yield (("", example(entry)), *((f"demo/{lib}", example(lib)) for lib in libraries))
+
+
+def save_case(directory, case):
+    (directory / "input.gown").write_bytes(case[0][1].encode())
+    paths = []
+    for i, (path, source) in enumerate(case[1:]):
+        (directory / f"package-{i}.gown").write_bytes(source.encode())
+        paths.append(path)
+    (directory / "paths.json").write_text(json.dumps(paths) + "\n", encoding="utf-8")
+
+
+def load_case(directory):
+    paths = json.loads((directory / "paths.json").read_bytes())
+    case = [("", (directory / "input.gown").read_bytes().decode())]
+    for i, path in enumerate(paths):
+        case.append((path, (directory / f"package-{i}.gown").read_bytes().decode()))
+    return tuple(case)
+
+
+def failed(case, reason, error):
     directory = Path(tempfile.mkdtemp(prefix="failure-", dir=WORK))
-    (directory / "input.gown").write_bytes(source.encode())
+    save_case(directory, case)
     (directory / "stderr.txt").write_bytes(error or b"")
     raise SystemExit(f"{reason}. Saved reproducer in {directory.relative_to(ROOT)}")
 
 
-def evaluate(driver, source, expected=None):
+def evaluate(driver, case, expected=None, location=None):
+    args, data = [driver], bytearray()
+    for path, source in case[1:]:
+        raw = source.encode()
+        args.append(f"{path}={len(raw)}")
+        data.extend(raw)
+    data.extend(case[0][1].encode())
     try:
-        run = subprocess.run([driver], input=source.encode(), capture_output=True, timeout=5)
+        run = subprocess.run(args, input=bytes(data), capture_output=True, timeout=5)
     except subprocess.TimeoutExpired as exc:
-        failed(source, "compiler timeout", exc.stderr)
+        failed(case, "compiler timeout", exc.stderr)
     if run.returncode not in (0, 2) or expected is not None and run.returncode != expected:
-        failed(source, f"unexpected driver status {run.returncode}", run.stderr)
+        failed(case, f"unexpected driver status {run.returncode}", run.stderr)
+    if location is not None and run.stderr.strip() != location:
+        failed(case, f"expected diagnostic in {location.decode()}", run.stderr)
     if not run.stdout or len(run.stdout) % 4:
-        failed(source, "missing or incomplete coverage", run.stderr)
+        failed(case, "missing or incomplete coverage", run.stderr)
     hits = set(array("I", run.stdout))
     return run.returncode == 0, hits
 
-
 def test(driver, cases, seed):
     rng = random.Random(seed)
-    corpus, valid_sources, coverage = [], [], set()
+    corpus, valid_cases, coverage = [], [], set()
     for path in SEEDS:
-        source = (ROOT / path).read_text()
-        valid, hits = evaluate(driver, source, 2 if "/fail/" in path else 0)
+        case = (("", (ROOT / path).read_text(encoding="utf-8")),)
+        valid, hits = evaluate(driver, case, 2 if "/fail/" in path else 0)
         if valid:
-            valid_sources.append(source)
-        corpus.append(source)
+            valid_cases.append(case)
+        corpus.append(case)
         coverage.update(hits)
-    initial = len(coverage)
-    accepted = 0
+
+    mapped = list(local_cases())
+    for case in mapped:
+        _, hits = evaluate(driver, case, 0)
+        corpus.append(case)
+        valid_cases.append(case)
+        coverage.update(hits)
+    # Exercise errors in the entry and in the second source mapping.
+    main, counter, math = mapped[0]
+    for invalid, location in [
+        ((("", main[1].replace("&mut n", "n")), counter, math), b"entry"),
+        ((main, counter, (math[0], '// λ\r\npackage math\r\nimport "demo/counter"\r\n')), b"package 1"),
+    ]:
+        with tempfile.TemporaryDirectory(dir=WORK) as saved:
+            save_case(Path(saved), invalid)
+            restored = load_case(Path(saved))
+            if restored != invalid:
+                raise SystemExit("saved source or import ordering changed during replay")
+            _, hits = evaluate(driver, restored, 2, location)
+        corpus.append(invalid)
+        coverage.update(hits)
+
+    initial, seeds = len(coverage), len(corpus)
+    accepted = dep_edits = entry_edits = 0
     for i in range(cases):
-        if i % 4 == 0:
-            candidate = change_value(rng.choice(valid_sources), rng)
+        # Reserve one round in four for a local package, alternating the
+        # entry and dependencies. Mutate only one source in each candidate.
+        if i % 4 == 1:
+            case = rng.choice(mapped)
+            slot = rng.randrange(1, len(case)) if i % 8 == 1 else 0
         else:
-            candidate = mutate(rng.choice(corpus), rng)
+            case = rng.choice(valid_cases if i % 4 == 0 else corpus)
+            slot = rng.randrange(len(case))
+        if slot:
+            dep_edits += 1
+        elif len(case) > 1:
+            entry_edits += 1
+        edit = change_value if i % 4 == 0 else mutate
+        path, source = case[slot]
+        candidate = case[:slot] + ((path, edit(source, rng)),) + case[slot+1:]
         valid, hits = evaluate(driver, candidate)
         accepted += int(valid)
         if not hits.issubset(coverage):
             coverage.update(hits)
             corpus.append(candidate)
             if valid:
-                valid_sources.append(candidate)
-    print(f"coverage: {len(SEEDS)} seeds, {cases} mutations "
+                valid_cases.append(candidate)
+    print(f"coverage: {seeds} seeds, {cases} mutations "
           f"({accepted} accepted, {cases - accepted} rejected), "
-          f"{len(corpus) - len(SEEDS)} retained, {initial} -> {len(coverage)} guards, seed {seed}")
-
+          f"{entry_edits} mapped entry edits, {dep_edits} dependency edits, "
+          f"{len(corpus) - seeds} retained, {initial} -> {len(coverage)} guards, seed {seed}")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--cases", type=int, default=512)
     parser.add_argument("--seed", type=int, default=713)
+    parser.add_argument("--replay", type=Path, help="recheck a saved input and its package mappings")
     args = parser.parse_args()
     if args.cases < 1:
         parser.error("--cases must be positive")
     WORK.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=WORK) as tmp:
-        test(build(Path(tmp)), args.cases, args.seed)
+        driver = build(Path(tmp))
+        if args.replay:
+            valid, hits = evaluate(driver, load_case(args.replay))
+            status = "accepted" if valid else "rejected"
+            print(f"replay: both compiler entry points {status} the input, {len(hits)} guards")
+        else:
+            test(driver, args.cases, args.seed)
