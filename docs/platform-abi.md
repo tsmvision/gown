@@ -120,6 +120,14 @@ Each event is a single 32-bit transaction. The reader checks status at offset 0 
 
 The emulator checks the order, width, direction and value of each transaction. It checks adjacent memory, the final count and status, the stack pointer and the flash image. On the host the C harness independently checks results, writes and guard words.
 
+### Synthetic interrupt delivery
+
+[The event harness](../tests/platform/interrupt.py) runs all six transfers twice per optimization level. The first run is the baseline. The second injects a synthetic interrupt after each observed device transaction. The event counts are 0, 1, 1, 4, 9 and 8 for zero budget, idle, read failure, limit, wrap then idle and partial write. A write and its acknowledgement are separate transactions, so the handler can run between them.
+
+The harness saves the suspended instruction address, condition flags, link register and volatile registers in an eight-word test frame. It takes the adapter address from vector slot 16. The [linked assembly](../tests/platform/startup.s) calls Gown's [`record_irq`](../tests/platform/device.gown) with an event number and two disjoint exclusive outputs. The code increments the count and updates a wrapping digest. The harness checks the return marker, frame, live stack, other registers, counter guards and transfer state before resuming the interrupted instruction stream. The [host test](../tests/platform/device.c) separately exercises counter overflow. [Compile-time checks](../compiler/gownc/tests/platform.rs) reject overlapping outputs, missing permissions and unavailable host operations.
+
+The harness supplies exception entry and return. The linked adapter and handler execute as Thumb instructions. Physical interrupt delivery, priority, nesting, latency and a board-specific peripheral map remain unverified.
+
 Armulator 1.1.3 doubles the Thumb `CBZ` and `CBNZ` displacement. The [test runner](../tests/platform/embedded.py) corrects that specific decoding discrepancy in its CPU subclass. An independent [assembly probe](../tests/platform/branches.s) checks taken and untaken branches against the positions of assembler-generated breakpoint markers before either firmware run. The installed dependency stays unchanged.
 
 Inspect `target/cortex-m4/firmware.elf` and `firmware.map` for O2 or `firmware-O0.elf` and `firmware-O0.map` for O0. This synthetic model does not validate physical hardware, hardware interrupts, timing or a vendor register map.

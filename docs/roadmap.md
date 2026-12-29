@@ -18,7 +18,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 | 4. LLVM and platforms | 1, 5, 7, 8 | [Integer and pointer C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, [explicit record layouts](../tests/platform/layout.gown) and [typed callbacks](../tests/platform/callbacks.gown) | Integer values, mixed-width borrowed structs and unary and binary integer callbacks are covered. Additional layouts and callback signatures remain open. |
 | 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | [Explicit scalar type sets](../examples/type-sets.gown) are supported. Explicit local sources support offline resolution. Extend cross-package signatures and library coverage. |
 | 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [three measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
-| 7. Embedded and external integration | 1, 5, 6, 7 | [Gown-generated Cortex-M4 image](platform-abi.md) linked without system libraries, with [simulated device transfers](../tests/platform/device.gown) at O0 and O2 | Verify a board-specific adapter on physical hardware and test interrupt behavior. |
+| 7. Embedded and external integration | 1, 5, 6, 7 | [Gown-generated Cortex-M4 image](platform-abi.md) linked without system libraries, with [simulated device transfers](../tests/platform/device.gown) at O0 and O2 | Synthetic interruptions cover each transaction boundary. Verify a board-specific adapter and physical interrupt behavior on hardware. |
 
 [Field borrowing tests](../compiler/gownc/tests/aggregates.rs) distinguish separate fields, repeated access to one field and whole-struct access. The [API runner](../tests/api.py) also checks the original `TwoFields` and `TwoMutable` sources with simultaneous assignment.
 
@@ -66,9 +66,11 @@ Phase 6 [coverage testing](../tests/fuzz/run.py) now mutates entry files and dep
 
 The phase 6 [matrix benchmark](../tests/bench/matrix.gown) checks 5,000 products against an independent reference. [Raw observations](../tests/bench/matrix-reference.json) and [measurement notes](testing.md#arithmetic-sorting-and-matrix-benchmarks) cover one arm64 host. A second host still needs an independent run.
 
+Phase 7 [synthetic interrupt delivery](platform-abi.md#synthetic-interrupt-delivery) executes the linked Gown handler after 23 peripheral transactions per optimization level. The harness checks the interrupted transfer against its baseline and validates the suspended state. No physical board or vendor adapter is configured in this project. Board execution and timing remain open.
+
 ## Next implementation unit
 
-Exercise phase 7 interrupt handling in the synthetic Thumb fixture. Inject events during peripheral transfers, execute a Gown handler, and check state preservation, exact counts and interrupted transfer results at O0 and O2. No physical target is configured in this project. Keep board-specific execution and timing open.
+Return to the compiler features listed in the [language specification](language.md). Implement file-scope scalar `const` declarations with checked constant expressions, forward references, cycle diagnostics and compile-time bounds checks. Cover valid and invalid uses through the compiler library and CLI.
 
 ## API case priorities
 

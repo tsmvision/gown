@@ -62,7 +62,7 @@ define ptr @next_{name}(ptr %base) {{
             exe = work / f"device{level}"
             run(clang, level, "-Wno-override-module", HERE / "device.c", device, "-o", exe)
             run(exe)
-            print(f"host {level}: six core device transfer cases passed", flush=True)
+            print(f"host {level}: six device transfers and wrapping event counters passed", flush=True)
             exe = work / f"bridge{level}"
             run(clang, level, "-Wno-override-module", HERE / "bridge.c", bridge, "-o", exe)
             run(exe)

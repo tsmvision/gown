@@ -278,3 +278,29 @@ type Payload struct { number uint32 }
 func main() { var b []byte; var p Payload; json.Unmarshal(b, &mut p) }"#;
     reject(json, opts, "E102");
 }
+
+#[test]
+fn synthetic_event_state_needs_disjoint_exclusive_outputs() {
+    let options = Options {
+        target: Target::CortexM4,
+        profile: Profile::Core,
+        ..library()
+    };
+    let src = include_str!("../../../tests/platform/device.gown");
+    let ir = emit_llvm_with(src, options).unwrap();
+    assert!(ir.contains("define void @record_irq(i32 %a0, ptr %a1, ptr %a2) nounwind"));
+    let caller =
+        "\nfunc deliver() { var n uint32; var sum uint32; record_irq(1, &mut n, &mut sum) }";
+    let program = format!("{src}{caller}");
+    check_with(&program, options).unwrap();
+    for (from, to, code) in [
+        ("&mut n, &mut sum", "&mut n, &mut n", "E201"),
+        ("&mut n, &mut sum", "n, &mut sum", "E203"),
+        ("digest &mut uint32", "digest &uint32", "E202"),
+        ("*handled++", "println(event)", "E302"),
+        ("*handled++", "var buf []byte", "E302"),
+        ("record_irq(1,", "go record_irq(1,", "E207"),
+    ] {
+        reject(&program.replace(from, to), options, code);
+    }
+}

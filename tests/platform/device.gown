@@ -14,3 +14,9 @@ export "C" func transfer(limit uint32, read, write func(uint32) uint32, count &m
 	}
 	return 1
 }
+
+// The adapter owns both counters. The handler keeps no references on return.
+export "C" func record_irq(event uint32, handled, digest &mut uint32) {
+	*handled++
+	*digest = *digest * 33 + event
+}

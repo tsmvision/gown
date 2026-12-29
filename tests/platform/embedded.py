@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 import device
+import interrupt
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -54,7 +55,7 @@ def load_flash(elf):
             if index == 0:
                 raise SystemExit(f"unresolved external symbol {ident}")
             names.add(ident)
-    if names != {"Reset_Handler", "add_one", "increment_word", "update", "transfer"}:
+    if names != {"Reset_Handler", "add_one", "increment_word", "update", "transfer", "record_irq"}:
         raise SystemExit(f"unexpected public symbols: {names}")
     return bytes(flash), sp, reset
 
@@ -105,7 +106,7 @@ def check_branches(code):
     print("Thumb decoder: CBZ and CBNZ taken and fallthrough checks passed")
 
 
-def emulate(image, arg, case):
+def emulate(image, arg, case, deliver=False):
     from armulator.armv6.memory_controller_hub import MemoryController
     from armulator.armv6.memory_types import RAM as Bank
 
@@ -116,6 +117,8 @@ def emulate(image, arg, case):
     memory.write(16, 12, struct.pack("<III", 17, 23, 31))
     memory.write(32, 24, struct.pack("<qqq", arg, 1, 0))
     port = device.Device(case)
+    handler = interrupt.vector(code, FLASH)
+    interrupt.initialize(memory)
     memory.write(64, 16, struct.pack("<IIII", port.limit, 77, 88, 99))
     cpu.mem.memories.extend([
         MemoryController(port, device.BASE, device.BASE + 16),
@@ -129,7 +132,10 @@ def emulate(image, arg, case):
             raise SystemExit(f"execution left the test image at {offset:#x}")
         if code[offset:offset+2] == b"\x00\xbe":
             break
+        position = port.position
         cpu.emulate_cycle()
+        if deliver and port.position != position:
+            interrupt.inject(cpu, memory, RAM, handler, port.position)
     else:
         raise SystemExit("execution never reached the completion breakpoint")
     value = struct.unpack("<q", memory.read(8, 8))[0]
@@ -147,6 +153,7 @@ def emulate(image, arg, case):
     if limit != port.limit or guard != 99:
         raise SystemExit(f"{case}: transfer modified adjacent memory")
     port.verify(count, status)
+    interrupt.verify(memory, len(port.events) if deliver else 0)
     return value, word, result
 
 
@@ -178,8 +185,11 @@ def run():
         for i, case in enumerate(device.CASES):
             arg = (41, -2, 4294967295)[i % 3]
             wide, word, result = emulate(image, arg, case)
+            interrupted = emulate(image, arg, case, deliver=True)
+            if interrupted != (wide, word, result):
+                raise SystemExit(f"{case}: event delivery changed the result")
             print(f"Cortex-M4 {level}, Thumb emulation: {arg} -> {wide}, uint32 {word}, "
-                  f"callback {result}, device {case} passed")
+                  f"callback {result}, device {case} passed with {len(device.CASES[case][3])} synthetic events")
     print("Linked without system libraries. ELF and map: target/cortex-m4/")
 
 

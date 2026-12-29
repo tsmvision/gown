@@ -4,6 +4,19 @@
 typedef uint32_t (*io_fn)(uint32_t);
 uint32_t transfer(uint32_t, io_fn, io_fn, uint32_t *);
 
+void record_irq(uint32_t event, uint32_t *handled, uint32_t *digest);
+
+static void check_events(void) {
+    uint32_t state[] = {11, UINT32_MAX, UINT32_MAX - 1, 99};
+    uint32_t digest = state[2];
+    for (uint32_t event = 1; event <= 9; ++event) {
+        record_irq(event, &state[1], &state[2]);
+        digest = digest * 33u + event;
+        assert(state[0] == 11 && state[3] == 99);
+        assert(state[1] == event - 1 && state[2] == digest);
+    }
+}
+
 static const uint32_t samples[] = {41, UINT32_MAX};
 static unsigned reads, writes, available, fail_on;
 static uint32_t inactive;
@@ -33,6 +46,7 @@ static void check(uint32_t limit, unsigned size, uint32_t stop, unsigned fail,
 }
 
 int main(void) {
+    check_events();
     check(0, 2, 0, 0, 1, 0, 0);
     check(2, 0, 0, 0, 0, 0, 0);
     check(2, 0, 9, 0, 2, 0, 0);

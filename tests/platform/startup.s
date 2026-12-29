@@ -5,6 +5,8 @@
 .section .isr_vector,"a",%progbits
 .word 0x20002000
 .word Reset_Handler
+.space 14 * 4
+.word irq_adapter
 
 .section .text.Reset_Handler,"ax",%progbits
 .global Reset_Handler
@@ -79,3 +81,23 @@ write_word:
 .balign 4
 .Ldevice:
     .word 0x40000000
+
+@ The emulator returns here after the adapter restores its link register.
+.type irq_return,%function
+.thumb_func
+irq_return:
+    bkpt #3
+.type irq_adapter,%function
+.thumb_func
+irq_adapter:
+    push {r4, lr}
+    ldr r1, .Lirq
+    ldr r0, [r1, #12]
+    adds r2, r1, #4
+    bl record_irq
+    pop {r4, pc}
+.size irq_adapter, .-irq_adapter
+
+.balign 4
+.Lirq:
+    .word 0x20000054

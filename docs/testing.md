@@ -13,7 +13,7 @@ Follow the [environment setup](../CONTRIBUTING.md) and run commands at the proje
 | `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on twenty-three native programs |
 | `make bench` | [Arithmetic, sorting and matrix benchmarks](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
 | `make fuzz` | [Coverage-guided compiler checks](../tests/fuzz/run.py) | Agreement on acceptance or the full diagnostic for every generated input |
-| `make embedded` | [Freestanding link and emulation](platform-abi.md) | O0 and O2 images, branch decoder checks, integers, pointer writes, callbacks and six simulated device cases per image |
+| `make embedded` | [Freestanding link and emulation](platform-abi.md) | O0 and O2 images, branch decoder checks, integers, pointer writes, callbacks and six simulated transfers with and without synthetic interrupts per image |
 | `make contracts` | [Project checker](../scripts/check-project.py) | Eight TOML definitions, links, 25 design cases, six Go comparisons and manual consistency |
 | `make lint` | rustfmt and Clippy | Consistent formatting and no warnings in any workspace target |
 | `make platform` | [Platform experiments](platform-abi.md) | Integer pointers in both directions, generated and handwritten callbacks, mixed-width offsets and stride checks and ARM object generation |
