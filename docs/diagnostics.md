@@ -80,6 +80,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [result-shadow.gown](../tests/fail/result-shadow.gown) | Line 5, `E103` | Rename the inner binding or explicitly return its value. |
 | [result-moved.gown](../tests/fail/result-moved.gown) | Line 8, `E204` | Reinitialize the result after passing ownership to `consume`. |
 | [json-word-loan.gown](../tests/fail/json-word-loan.gown) | Line 9, `E201` | Finish reading the borrowed integer before passing it as an exclusive output. |
+| [saved-length.gown](../tests/fail/saved-length.gown) | Line 5, `E104` | The note points to the saved length on line 4. Check for nonempty input before reading `input[end - 1]`. |
 | [array-index.gown](../tests/fail/array-index.gown) | Line 6, `E104` | The second offset is 2. Use an offset less than the length of the target array. |
 | [record-value.gown](../tests/fail/record-value.gown) | Line 8, `E105` | Moving the record preserves the value -1. Check the field before converting it to `uint32`. |
 | [narrow-known.gown](../tests/fail/narrow-known.gown) | Line 6, `E105` | After the increment the value is 4294967296. Keep the signed value or check it before converting. |

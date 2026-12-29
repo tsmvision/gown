@@ -92,9 +92,11 @@ Phase 5 [imported callbacks](../examples/local/callbacks.gown) resolve a public 
 
 Phase 5 [generic callback selection](../examples/generic-callbacks.gown) checks the complete expected signature against the permitted instances. [Imported cases](../compiler/gownc/tests/local_packages.rs) preserve permissions and source locations through aliases and dependencies.
 
+The [saved length regression](../tests/fail/saved-length.gown) now fails at the index with a note at the original length read. [Boundary tests](../compiler/gownc/tests/diagnostics.rs) cover aliases, capacity, branches, loops and invalidation on growth. Different string fields retain independent bounds.
+
 ## Next implementation unit
 
-Strengthen the compiler's bounds analysis when a program saves an unknown buffer length in a local and later uses it as an index. Reject the one-past-end access through aliases and preserve valid code after mutation or replacement. Verify with branch, loop and CLI regressions.
+Extend phase 6 with generated bounds cases that have independent expected outcomes. Compare acceptance, rejection, source locations and native results at O0 and O2 for fixed arrays, buffers and views. Include both integer widths, mutations and branch joins.
 
 ## API case priorities
 

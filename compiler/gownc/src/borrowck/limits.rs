@@ -2,7 +2,7 @@
 //! every dynamic access, including cases where the compiler lacks a fact.
 use super::*;
 use crate::{Element, Op, Ty};
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::rc::Rc;
 
 // Matches the element count limit used by @buf.make and @buf.append.
@@ -46,18 +46,69 @@ impl Members {
 enum Fact {
     Integer(i64),
     Aggregate(Rc<Members>),
-    Buffer { len: Option<i64>, cap: Option<i64> },
+    // An unknown length or capacity is still at least the length of that
+    // same, unchanged buffer. Preserve the read site for diagnostics.
+    End {
+        owner: Slot,
+        capacity: bool,
+        at: Span,
+    },
+    Buffer {
+        len: Option<i64>,
+        cap: Option<i64>,
+    },
 }
 type Locals = BTreeMap<Slot, Fact>;
 
 #[derive(Default)]
 struct State {
     locals: Locals,
+    // Avoid scanning every fact on stores to unrelated slots.
+    end_sources: BTreeSet<Slot>,
     // MIR temporaries are defined and used within the same basic block.
     temps: BTreeMap<Temp, Fact>,
 }
 
+// Full views of a buffer share its bounds. Two strings in one record
+// and a scanner's token and its reader can have unrelated lengths.
+fn extent_owner(f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
+    let owner = root(Place::local(slot), loans);
+    if owner.index.is_none()
+        && matches!(
+            f.locals[owner.slot].ty,
+            Ty::Buffer(_) | Ty::String | Ty::ByteBuffer
+        )
+    {
+        owner.slot
+    } else {
+        slot
+    }
+}
+
 impl State {
+    fn entry(locals: Locals) -> Self {
+        let end_sources = locals
+            .values()
+            .filter_map(|fact| match fact {
+                Fact::End { owner, .. } => Some(*owner),
+                _ => None,
+            })
+            .collect();
+        Self {
+            locals,
+            end_sources,
+            ..Self::default()
+        }
+    }
+
+    fn forget_end(&mut self, slot: Slot) {
+        if self.end_sources.remove(&slot) {
+            let depends = |fact: &Fact| matches!(fact, Fact::End { owner, .. } if *owner == slot);
+            self.locals.retain(|_, fact| !depends(fact));
+            self.temps.retain(|_, fact| !depends(fact));
+        }
+    }
+
     fn number(&self, x: Operand) -> Option<i64> {
         match x {
             Operand::Nil => None,
@@ -119,10 +170,16 @@ impl State {
         }
     }
 
-    fn apply(&mut self, f: &Function, op: &Action, loans: &[Option<Loan>]) {
+    fn apply(&mut self, f: &Function, inst: &Instruction, loans: &[Option<Loan>]) {
         use Fact::{Buffer, Integer};
-        let (t, fact) = match *op {
+        let (t, fact) = match inst.op {
+            Action::Bind(s, ..) => {
+                // A loop can bind a fresh token or field to the same slot.
+                self.forget_end(s);
+                return;
+            }
             Action::Zero(s) => {
+                self.forget_end(s);
                 let fact = match f.locals[s].ty {
                     Ty::Int | Ty::Uint32 | Ty::Bool => Integer(0),
                     Ty::Array(..) | Ty::Record(..) | Ty::OwnedRecord(..) => {
@@ -146,6 +203,7 @@ impl State {
                 if let Some(index) = p.index {
                     self.write_member(f, p, index, self.number(x));
                 } else {
+                    self.forget_end(p.slot);
                     let fact = match x {
                         Operand::Nil => None,
                         Operand::Literal(n) => Some(Integer(n)),
@@ -166,7 +224,10 @@ impl State {
                     cap: None,
                 }),
             ),
-            Action::Move(t, s) => (t, self.locals.remove(&s)),
+            Action::Move(t, s) => {
+                self.forget_end(s);
+                (t, self.locals.remove(&s))
+            }
             Action::MapSet(s, ..) => {
                 self.locals.remove(&root(Place::local(s), loans).slot);
                 return;
@@ -194,8 +255,18 @@ impl State {
                 )
             }
             Action::Length(t, s, capacity) => {
-                let (len, cap) = self.buffer(root(Place::local(s), loans).slot);
-                (t, if capacity { cap } else { len }.map(Integer))
+                let owner = extent_owner(f, s, loans);
+                let (len, cap) = self.buffer(owner);
+                let fact = match if capacity { cap } else { len } {
+                    Some(n) => Some(Integer(n)),
+                    None if f.locals[s].ty == Ty::StringIntMap => None,
+                    None => Some(Fact::End {
+                        owner,
+                        capacity,
+                        at: inst.at,
+                    }),
+                };
+                (t, fact)
             }
             Action::ZeroExtend(t, x) | Action::CheckedNarrow(t, x) => {
                 (t, self.number(x).map(Integer))
@@ -233,6 +304,7 @@ impl State {
                     let s = p.slot;
                     let (len, cap) = self.buffer(s);
                     // A mutable call can invalidate every fact about the argument.
+                    self.forget_end(s);
                     self.locals.remove(&s);
                     match (name.as_str(), args.last()) {
                         ("bytes.Buffer.Reset", _) => {
@@ -250,6 +322,9 @@ impl State {
             _ => return,
         };
         if let Some(fact) = fact {
+            if let Fact::End { owner, .. } = fact {
+                self.end_sources.insert(owner);
+            }
             self.temps.insert(t, fact);
         }
     }
@@ -275,15 +350,26 @@ impl State {
         };
         for &(p, _) in access {
             if let (Ty::Buffer(_) | Ty::String, Some(index)) = (f.locals[p.slot].ty, p.index) {
-                let s = root(p, loans).slot;
+                let s = extent_owner(f, p.slot, loans);
                 let (len, _) = self.buffer(s);
                 check_index(at, self.number(index), len)?;
-                // A direct a[len(a)] is invalid for every possible length.
-                if let (Operand::Temp(t), Some(prev)) = (index, i.checked_sub(1)) {
-                    if let Action::Length(tmp, src, false) = f.code[prev].op {
-                        if tmp == t && root(Place::local(src), loans).slot == s {
+                if let Operand::Temp(t) = index {
+                    if let Some(&Fact::End {
+                        owner,
+                        capacity,
+                        at: read,
+                    }) = self.temps.get(&t)
+                    {
+                        if owner == s {
+                            let reason = if capacity {
+                                "index equals capacity, which is at least the length"
+                            } else {
+                                "index equals the length"
+                            };
+                            let source = if capacity { "capacity" } else { "length" };
                             return Err(at
-                                .error("E104", "index equals the buffer length")
+                                .error("E104", reason)
+                                .note(read, format!("{source} of this value read here"))
                                 .help("use an index strictly less than the length"));
                         }
                     }
@@ -390,6 +476,24 @@ fn intersect(known: &mut Locals, incoming: &Locals) -> bool {
         if other == Some(fact) {
             return true;
         }
+        if let (
+            Fact::End {
+                owner: a,
+                capacity: x,
+                ..
+            },
+            Some(Fact::End {
+                owner: b,
+                capacity: y,
+                ..
+            }),
+        ) = (&*fact, other)
+        {
+            // Either incoming read site is an example of the same bound.
+            if a == b && x == y {
+                return true;
+            }
+        }
         if let (Fact::Aggregate(a), Some(Fact::Aggregate(b))) = (&mut *fact, other) {
             let common = a.intersection(b);
             if **a != common {
@@ -443,13 +547,10 @@ pub(super) fn check(
     // At a join keep only facts that all paths agree on. A loop can invalidate
     // the first trip's constants, so report errors only after convergence.
     while let Some(start) = pending.pop_front() {
-        let mut state = State {
-            locals: entries[&start].clone(),
-            ..State::default()
-        };
+        let mut state = State::entry(entries[&start].clone());
         let mut end = start;
         while falls_through(end) {
-            state.apply(f, &f.code[end].op, loans);
+            state.apply(f, &f.code[end], loans);
             end += 1;
         }
         for &succ in &next[end] {
@@ -467,13 +568,10 @@ pub(super) fn check(
     let mut state = State::default();
     for (i, inst) in f.code.iter().enumerate() {
         if matches!(inst.op, Action::Label(_)) {
-            state = State {
-                locals: entries.remove(&i).unwrap_or_default(),
-                ..State::default()
-            };
+            state = State::entry(entries.remove(&i).unwrap_or_default());
         }
         state.validate(f, i, &access[i], loans)?;
-        state.apply(f, &inst.op, loans);
+        state.apply(f, inst, loans);
     }
     Ok(())
 }

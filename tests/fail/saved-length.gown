@@ -1,0 +1,8 @@
+package main
+
+func last(input &[]byte) int {
+	end := len(input)
+	return input[end]
+}
+
+func main() {}

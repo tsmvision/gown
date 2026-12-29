@@ -207,3 +207,59 @@ fn unknown_writes_and_differing_paths_keep_dynamic_checks() {
         with_aggregates("p := Pair{Start: -1}; if flag { p.Start = i }; word := uint32(p.Start)");
     assert!(emit_llvm(&src).unwrap().contains("icmp ule i64"));
 }
+
+fn saved_bound_program(body: &str) -> String {
+    format!(
+        r#"package main
+type Pair struct {{ One string; Two string }}
+func same(x &[]byte) &[]byte {{ return x }}
+func update(x &mut []byte) {{}}
+func probe(input []byte, other &[]byte, text &string, flag bool, i int) {{
+    {body}
+}}
+func main() {{}}"#
+    )
+}
+
+#[test]
+fn a_saved_bound_cannot_index_its_unchanged_source() {
+    let d = rejection(
+        include_str!("../../../tests/fail/saved-length.gown"),
+        "E104",
+        "index equals the length",
+    );
+    assert_eq!((d.span.line, d.related[0].0.line), (5, 4));
+    for body in [
+        "n := len(input); j := n; println(input[j])",
+        "n := len(input); r := &n; println(input[*r])",
+        "n := len(input); view := input[:]; println(view[n])",
+        "view := same(input); n := len(view); println(input[n])",
+        "n := len(text); println(text[n])",
+        "n := cap(input); println(input[n])",
+        "println(input[cap(input)])",
+        "n := len(input); input[0] = 42; println(input[n])",
+        "var n int; if flag { n = len(input) } else { n = len(input) }; println(input[n])",
+        "n := len(input); for flag { n = len(input) }; println(input[n])",
+        "n := len(input); if flag { println(i) }; println(input[n])",
+    ] {
+        rejection(&saved_bound_program(body), "E104", "index equals");
+    }
+}
+
+#[test]
+fn a_saved_bound_does_not_describe_unrelated_or_changed_storage() {
+    for body in [
+        "n := len(other); println(input[n])",
+        "n := len(input); n--; println(input[n])",
+        "n := len(input); input = append(input, 42); println(input[n])",
+        "n := len(input); input = make([]byte, i); println(input[n])",
+        "n := len(input); update(&mut input); println(input[n])",
+        "n := len(input); if flag { input = append(input, 42) }; println(input[n])",
+        "n := len(input); for flag { n-- }; println(input[n])",
+        "n := len(input); if flag { n = len(other) }; println(input[n])",
+        "p := Pair{One: \"x\", Two: \"abc\"}; a := &p.One; b := &p.Two; println(b[len(a)])",
+    ] {
+        let ir = emit_llvm(&saved_bound_program(body)).unwrap_or_else(|d| panic!("{d}: {body}"));
+        assert!(ir.contains("call ptr @buf.at"));
+    }
+}
