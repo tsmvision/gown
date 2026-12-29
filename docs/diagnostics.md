@@ -78,6 +78,7 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [string-write.gown](../tests/fail/string-write.gown) | Line 5, `E202` | Use `[]byte` for mutable contents. |
 | [sql-moved.gown](../tests/fail/sql-moved.gown) | Line 7, `E204` | Read the first result or issue another query before calling `Scan` again. |
 | [sql-out.gown](../tests/fail/sql-out.gown) | Line 6, `E201` | Finish reading the old value before scanning into it. |
+| [generic-alias.gown](../tests/fail/generic-alias.gown) | `9:2 E201` | Supply disjoint destinations for `Swap`. |
 | [callback-escape.gown](../tests/fail/callback-escape.gown) | `4:2 E207` | Invoke the parameter within its caller’s lifetime. |
 | [abi-private.gown](../tests/fail/abi-private.gown) | `8:16 E301` | Mark an eligible struct with `@repr(C)` before sharing its layout. |
 | [abi-alias.gown](../tests/fail/abi-alias.gown) | `9:2 E201` | Use a separate output location in `host_copy`. |

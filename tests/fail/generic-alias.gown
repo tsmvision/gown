@@ -1,0 +1,10 @@
+package main
+
+func Swap[T any](a, b &mut T) {
+	*a, *b = *b, *a
+}
+
+func main() {
+	x := 1
+	Swap(&mut x, &mut x)
+}

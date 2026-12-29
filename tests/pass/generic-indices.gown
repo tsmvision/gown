@@ -1,0 +1,27 @@
+package main
+
+func Index(count &mut int) int {
+	*count++
+	return 0
+}
+
+func Replace[T any](slot &mut T, value T) T {
+	previous := *slot
+	*slot = value
+	return previous
+}
+
+func Read[T any](slot &T) T {
+	return *slot
+}
+
+func main() {
+	var count int
+	words := [2]uint32{4294967295, 2}
+	println(Replace(&mut words[Index(&mut count)], 41))
+	println(Read(words[Index(&mut count)]))
+	println(count)
+	p := &mut words[1]
+	println(Replace(p, 1))
+	println(*p)
+}

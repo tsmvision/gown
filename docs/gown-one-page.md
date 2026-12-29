@@ -674,9 +674,26 @@ func main() {
 }
 ```
 
-The result is **2**, **5** and **7**. A generic function takes one type parameter. Every argument and the result must use it by value. Provide at least one argument. `any` covers `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
+The result is **2**, **5** and **7**. A generic function takes one type parameter. Use one or more parameters of type `T`, `&T` or `&mut T`. Return `T`, return `bool` or omit the result. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Generic methods, constraints on imported functions and explicit type parameters in local `var` declarations remain outside this subset.
 
-Write `a, b = b, a` to swap integers. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. A short declaration can bind the results of a call or the value and presence flag of a map lookup. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
+A borrowed first argument determines the type without reading or copying the owner. Index expressions run once. The [full example](../examples/generic-borrows.gown) uses shared borrows for equality and exclusive borrows for swapping. The ordinary alias rules reject `Swap(&mut a, &mut a)`.
+
+```gown
+package main
+
+func Swap[T any](a, b &mut T) {
+	*a, *b = *b, *a
+}
+
+func main() {
+	a := 19
+	b := 42
+	Swap(&mut a, &mut b)
+	println(a)
+}
+```
+
+Write `a, b = b, a` to swap integers or Booleans. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. A short declaration can bind the results of a call or the value and presence flag of a map lookup. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
 
 ### Libraries and C calls
 

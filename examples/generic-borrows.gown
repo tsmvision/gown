@@ -1,0 +1,33 @@
+package main
+
+import "cmp"
+
+func Swap[T any](a, b &mut T) {
+	*a, *b = *b, *a
+}
+
+func Equal[T comparable](a, b &T) bool {
+	return *a == *b
+}
+
+func Raise[T cmp.Ordered](dest &mut T, value T) {
+	if *dest < value { *dest = value }
+}
+
+func main() {
+	a := 19
+	b := 42
+	Swap(&mut a, &mut b)
+	println(a)
+	Raise(&mut b, 42)
+	if Equal(a, b) { println(b) }
+
+	words := [2]uint32{1, 4294967295}
+	Swap[uint32](&mut words[0], &mut words[1])
+	println(words[0])
+
+	yes := true
+	no := false
+	Swap(&mut yes, &mut no)
+	if no { println(1) }
+}

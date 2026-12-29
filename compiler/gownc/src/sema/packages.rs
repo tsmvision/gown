@@ -200,28 +200,32 @@ impl Table {
                 || f.linkage != Linkage::Internal
                 || f.receiver.is_some()
                 || f.args.is_empty()
-                || !matches!(f.ret.as_slice(),[Type::Named(name)] if name==&param)
-                || f.args.iter().any(|p| {
-                    p.mode != Mode::Value || !matches!(&p.ty,Type::Named(name) if name==&param)
-                })
+                || !(f.ret.is_empty()
+                    || matches!(f.ret.as_slice(),[Type::Named(name)] if name==&param || name=="bool"))
+                || f.args
+                    .iter()
+                    .any(|p| !matches!(&p.ty,Type::Named(name) if name==&param))
             {
                 return Err(f.at.error(
                     "E102",
-                    "generic functions require value arguments and a result of the type parameter",
+                    "generic parameters must use T, &T or &mut T and the result must be T, bool or absent",
                 ));
             }
             if f.name == "main"
                 || builtin(&f.name)
                 || self.types.contains_key(&f.name)
                 || self.packages.contains(&f.name)
-                || !self.generics.insert(f.name.clone())
+                || self
+                    .generics
+                    .insert(f.name.clone(), f.args[0].mode)
+                    .is_some()
             {
                 return Err(f
                     .at
                     .error("E101", "duplicate or reserved generic function name"));
             }
             let types: &[&str] = match constraint.as_str() {
-                "any" => &["int", "uint32", "bool"],
+                "any" | "comparable" => &["int", "uint32", "bool"],
                 "cmp.Ordered" if self.packages.contains("cmp") => &["int", "uint32"],
                 "cmp.Ordered" => {
                     return Err(f.at.error("E101", "import cmp before using cmp.Ordered"))
@@ -234,7 +238,9 @@ impl Table {
                 for arg in &mut instance.args {
                     arg.ty = Type::Named(name.into())
                 }
-                instance.ret = vec![Type::Named(name.into())];
+                if matches!(f.ret.as_slice(), [Type::Named(t)] if t == &param) {
+                    instance.ret = vec![Type::Named(name.into())];
+                }
                 expanded.push(instance)
             }
         }

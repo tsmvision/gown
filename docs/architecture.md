@@ -34,7 +34,7 @@ The parser represents `++` and `--` as updates. Semantic analysis lowers them to
 
 ## Packages and profiles
 
-[Package resolution](../compiler/gownc/src/sema/packages.rs) checks bundled sources in a separate scope. Public signatures supply permissions and result types for qualified calls. The package name resolves a symbol. It never selects how an argument is borrowed. The current finite scalar constraints produce one checked instance per supported type. Multiple integer assignment evaluates destinations and values before committing stores.
+[Package resolution](../compiler/gownc/src/sema/packages.rs) checks bundled sources in a separate scope. Public signatures supply permissions and result types for qualified calls. The package name resolves a symbol. It never selects how an argument is borrowed. The current finite scalar constraints produce one checked instance per supported type. Type inference evaluates the first operand once using its declared mode. The resulting value or borrow enters the specialized call unchanged. Multiple assignment of integers and Booleans evaluates destinations and values before committing stores.
 
 The selected target restricts runtime profiles before lowering. The backend emits the Thumb data layout for Cortex-M4, preserves C import and export names and gives internal functions a Gown prefix. Buffer IR is included only when needed. An external allocator uses the [runtime hook ABI](runtime.md).
 

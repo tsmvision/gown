@@ -66,7 +66,7 @@ The `LoadUser` harness reads a valid file, malformed JSON and a missing file. It
 
 ## Memory checks and fuzzing
 
-The [mutation test](../compiler/gownc/tests/mutations.rs) compares both compiler entry points on 3,072 deterministic edits and four long expressions. This provides reproducible coverage before introducing a coverage-guided fuzzer.
+The [mutation test](../compiler/gownc/tests/mutations.rs) compares both compiler entry points on 3,328 deterministic edits and four long expressions. This provides reproducible coverage before introducing a coverage-guided fuzzer.
 
 Use `make sanitize` with an AddressSanitizer-capable Clang. The runner adds the LLVM `sanitize_address` function attribute, verifies emitted access checks and compares seventeen native outputs at O0. Use `make memory` for release counts independently of the sanitizer.
 

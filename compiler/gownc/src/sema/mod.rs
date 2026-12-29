@@ -19,7 +19,8 @@ struct Signature {
 #[derive(Default)]
 struct Table {
     options: Options,
-    generics: HashSet<String>,
+    // The first formal mode determines how an inferred argument is evaluated.
+    generics: HashMap<String, Mode>,
     packages: HashSet<String>,
     types: HashMap<String, Ty>,
     fields: Vec<HashMap<String, usize>>,
@@ -211,7 +212,7 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
             f.name = table.method(ty, &f.name, f.at)?;
             f.args.insert(0, recv);
         }
-        if table.generics.contains(&f.name)
+        if table.generics.contains_key(&f.name)
             || table.packages.contains(&f.name)
             || builtin(&f.name)
             || table.functions.contains_key(&f.name)
@@ -343,7 +344,7 @@ impl Builder<'_> {
     }
     fn declare(&mut self, name: String, ty: Ty, mode: Mode, at: Span) -> Result<Slot> {
         if self.table.packages.contains(&name)
-            || self.table.generics.contains(&name)
+            || self.table.generics.contains_key(&name)
             || self.vars.contains_key(&name)
             || self.table.functions.contains_key(&name)
             || self.table.types.contains_key(&name)
@@ -588,10 +589,11 @@ impl Builder<'_> {
                 let mut destinations = vec![];
                 for path in paths {
                     let p = self.writable(path, at)?;
-                    if !self.out.ty(p).is_integer() {
-                        return Err(
-                            at.error("E102", "multiple assignment requires integer destinations")
-                        );
+                    if !self.out.ty(p).is_integer() && self.out.ty(p) != Ty::Bool {
+                        return Err(at.error(
+                            "E102",
+                            "multiple assignment requires integer or bool destinations",
+                        ));
                     }
                     destinations.push(p);
                 }
@@ -1318,6 +1320,71 @@ impl Builder<'_> {
         self.lower_call(recv, name, args, at, None)
     }
 
+    fn borrow_argument(
+        &mut self,
+        arg: Expr,
+        mode: Mode,
+        expected: Option<Ty>,
+        auto_receiver: bool,
+    ) -> Result<(Argument, Ty)> {
+        let write = mode == Mode::Unique;
+        let (path, explicit) = match arg.kind {
+            Value::Address(p, w) => (p, Some(w)),
+            Value::Read(p) if !matches!(p.part, Part::Deref) => (p, None),
+            _ => return Err(arg.at.error("E102", "expected an addressable argument")),
+        };
+        let p = self.place(path, arg.at, true)?;
+        self.check_borrow(p, arg.at)?;
+        let local = &self.out.locals[p.slot];
+        let ty = expected.unwrap_or_else(|| self.out.ty(p));
+        if ty != Ty::Reader && self.out.ty(p) != ty {
+            return Err(arg
+                .at
+                .error("E102", "borrowed type does not match parameter"));
+        }
+        if explicit.is_some() && p.index.is_none() && local.mode != Mode::Value {
+            return Err(arg.at.error("E102", "pass an existing reference directly"));
+        }
+        if explicit == Some(!write) {
+            let msg = if write {
+                if p.index.is_none() {
+                    format!(
+                        "'&{}' is read-only. Pass '&mut {}' for exclusive access",
+                        local.name, local.name
+                    )
+                } else {
+                    "use '&mut' to change this element".into()
+                }
+            } else {
+                "expected a shared borrow".into()
+            };
+            return Err(arg.at.error("E102", msg));
+        }
+        if write {
+            if local.mode == Mode::Shared {
+                return Err(arg
+                    .at
+                    .error("E203", self.shared_write_message(p.slot))
+                    .note(local.at, "this binding grants read-only access"));
+            }
+            let reborrow = local.mode == Mode::Unique && p.index.is_none();
+            if !auto_receiver && explicit.is_none() && !reborrow {
+                let msg = if p.index.is_some() {
+                    "pass the element with '&mut' to allow mutation".into()
+                } else {
+                    format!("pass '&mut {}' to allow mutation", local.name)
+                };
+                return Err(arg.at.error("E203", msg));
+            }
+        }
+        let p = if ty == Ty::Reader {
+            self.reader(p, arg.at)?
+        } else {
+            p
+        };
+        Ok((Argument::Borrow(p, write, arg.at), ty))
+    }
+
     fn lower_call(
         &mut self,
         recv: Option<Receiver>,
@@ -1368,11 +1435,19 @@ impl Builder<'_> {
                 name = json::name(id);
             }
         }
-        if self.table.generics.contains(&name) {
+        if let Some(&mode) = self.table.generics.get(&name) {
             if args.is_empty() {
                 return Err(at.error("E102", "type inference needs a first argument"));
             }
-            let (v, ty) = self.value(args.remove(0))?;
+            // Materialize the first operand once, including any index expression.
+            // Its permission is known before the scalar specialization is chosen.
+            let first = args.remove(0);
+            let (argument, ty) = if mode == Mode::Value {
+                let (value, ty) = self.value(first)?;
+                (Argument::Value(value, ty), ty)
+            } else {
+                self.borrow_argument(first, mode, None, false)?
+            };
             let kind = match ty {
                 Ty::Int => "int",
                 Ty::Uint32 => "uint32",
@@ -1380,10 +1455,12 @@ impl Builder<'_> {
                 _ => return Err(at.error("E102", "generic instances require scalar arguments")),
             };
             name = format!("{name}.{kind}");
-            if !self.table.functions.contains_key(&name) {
-                return Err(at.error("E102", "argument violates the type constraint"));
-            }
-            operands.push(Argument::Value(v, ty));
+            operands.push(argument);
+        }
+        if !self.table.functions.contains_key(&name)
+            && matches!(name.split_once('.'), Some((base, _)) if self.table.generics.contains_key(base))
+        {
+            return Err(at.error("E102", "argument violates the type constraint"));
         }
         if name == "main" {
             return Err(at.error("E102", "main is the entry point"));
@@ -1449,8 +1526,6 @@ impl Builder<'_> {
                 operands.push(Argument::Value(self.expected(arg, ty)?, ty));
                 continue;
             }
-            let write = mode == Mode::Unique;
-            let auto_receiver = method && i == 0;
             if mode == Mode::Shared && matches!(arg.kind, Value::Call(..) | Value::View(_)) {
                 let pos = arg.at;
                 let s = self.view_slot(arg, pos)?;
@@ -1460,60 +1535,8 @@ impl Builder<'_> {
                 operands.push(Argument::Borrow(Place::local(s), false, pos));
                 continue;
             }
-            let (path, explicit) = match arg.kind {
-                Value::Address(p, w) => (p, Some(w)),
-                Value::Read(p) if !matches!(p.part, Part::Deref) => (p, None),
-                _ => return Err(arg.at.error("E102", "expected an addressable argument")),
-            };
-            let p = self.place(path, arg.at, true)?;
-            self.check_borrow(p, arg.at)?;
-            let local = &self.out.locals[p.slot];
-            if ty != Ty::Reader && self.out.ty(p) != ty {
-                return Err(arg
-                    .at
-                    .error("E102", "borrowed type does not match parameter"));
-            }
-            if explicit.is_some() && p.index.is_none() && local.mode != Mode::Value {
-                return Err(arg.at.error("E102", "pass an existing reference directly"));
-            }
-            if explicit == Some(!write) {
-                let msg = if write {
-                    if p.index.is_none() {
-                        format!(
-                            "'&{}' is read-only. Pass '&mut {}' for exclusive access",
-                            local.name, local.name
-                        )
-                    } else {
-                        "use '&mut' to change this element".into()
-                    }
-                } else {
-                    "expected a shared borrow".into()
-                };
-                return Err(arg.at.error("E102", msg));
-            }
-            if write {
-                if local.mode == Mode::Shared {
-                    return Err(arg
-                        .at
-                        .error("E203", self.shared_write_message(p.slot))
-                        .note(local.at, "this binding grants read-only access"));
-                }
-                let reborrow = local.mode == Mode::Unique && p.index.is_none();
-                if !auto_receiver && explicit.is_none() && !reborrow {
-                    let msg = if p.index.is_some() {
-                        "pass the element with '&mut' to allow mutation".into()
-                    } else {
-                        format!("pass '&mut {}' to allow mutation", local.name)
-                    };
-                    return Err(arg.at.error("E203", msg));
-                }
-            }
-            let p = if ty == Ty::Reader {
-                self.reader(p, arg.at)?
-            } else {
-                p
-            };
-            operands.push(Argument::Borrow(p, write, arg.at))
+            let (operand, _) = self.borrow_argument(arg, mode, Some(ty), method && i == 0)?;
+            operands.push(operand);
         }
         if let Some(start) = detached {
             self.emit(start, Action::Detached(name, operands));
