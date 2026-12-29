@@ -1,0 +1,16 @@
+package main
+
+import (
+	"os"
+	"bufio"
+)
+
+type Input struct { File os.File }
+
+func replace(job &mut Input, next os.File) {
+	s := bufio.NewScanner(&mut job.File)
+	job.File = next
+	if s.Scan() { println(s.Text()) }
+}
+
+func main() {}

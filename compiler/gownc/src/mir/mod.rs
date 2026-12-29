@@ -40,7 +40,7 @@ impl Function {
     pub(crate) fn ty(&self, place: Place) -> Ty {
         match (self.locals[place.slot].ty, place.index) {
             (ty, None) => ty,
-            (Ty::OwnedRecord(_, n, _), Some(Operand::Literal(i))) if i >= n as i64 => Ty::String,
+            (Ty::OwnedRecord(_, layout), Some(Operand::Literal(i))) => layout.field(i as usize).2,
             (Ty::Array(_, Integer::Uint32), _) => Ty::Uint32,
             _ => Ty::Int,
         }

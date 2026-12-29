@@ -61,8 +61,8 @@ pub(crate) enum Ty {
     Int,
     Uint32,
     Bool,
-    Record(usize, usize),             // nominal type ID and integer field count
-    OwnedRecord(usize, usize, usize), // nominal ID, integers, owned strings
+    Record(usize, usize), // nominal type ID and integer field count
+    OwnedRecord(usize, RecordLayout),
     Array(usize, Integer),
     Buffer(Element),
     ByteBuffer,
@@ -86,6 +86,27 @@ pub(crate) enum Ty {
     View(Element), // A shared buffer result. References in locals use Mode.
     TextLiteral,
     Error,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RecordLayout {
+    pub(crate) integers: usize,
+    pub(crate) strings: usize,
+    pub(crate) files: usize,
+}
+
+impl RecordLayout {
+    // Keep field projections and the backend's grouped layout in sync.
+    pub(crate) fn field(self, index: usize) -> (usize, usize, Ty) {
+        if index < self.integers {
+            (0, index, Ty::Int)
+        } else if index < self.integers + self.strings {
+            (1, index - self.integers, Ty::String)
+        } else {
+            debug_assert!(index < self.integers + self.strings + self.files);
+            (2, index - self.integers - self.strings, Ty::File)
+        }
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

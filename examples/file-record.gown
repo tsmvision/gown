@@ -1,0 +1,32 @@
+package main
+
+import (
+	"bufio"
+	"os"
+)
+
+type Input struct {
+	File os.File
+	Label string
+	Count int
+}
+
+func openInput(path &string) (Input, error) {
+	file, err := os.Open(path)
+	if err != nil { return Input{}, err }
+	return Input{File: file, Label: "input"}, nil
+}
+
+func main() {
+	input, err := openInput("tests/data/lines.txt")
+	if err != nil { println(err); return }
+
+	job := input
+	lines := bufio.NewScanner(&mut job.File)
+	for lines.Scan() {
+		job.Count++
+		if job.Count == 1 { println(lines.Text()) }
+	}
+	println(job.Label)
+	println(job.Count)
+}

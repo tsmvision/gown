@@ -102,7 +102,11 @@ func decode(data &[]byte, dst &mut Target) error {
     // The frontend restricts names to identifiers and keys to ASCII letters,
     // digits, dots, underscores and hyphens. No source fragments are accepted.
     for field in &record.fields {
-        let parser = if field.string { "text" } else { "number" };
+        let parser = if field.kind == frontend::FieldKind::String {
+            "text"
+        } else {
+            "number"
+        };
         writeln!(
             code,
             r#"            if key == "{}" {{

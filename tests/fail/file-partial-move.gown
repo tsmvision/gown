@@ -1,0 +1,13 @@
+package main
+
+import "os"
+
+type Input struct {
+	File os.File
+}
+
+func take(job Input) {
+	file := job.File
+}
+
+func main() {}

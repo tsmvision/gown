@@ -40,6 +40,45 @@ REAL = "ok\n0\nok\n4097\n0\n255\nmissing\n0\n"
 FAULTS = "ok\n0\nfailed\n0\nmissing\n0\n"
 
 
+RECORD_CLOSES = """transfer
+ready
+close two 0
+close one 0
+early return
+close two 0
+close one 0
+second open fails
+close one 0
+file not found
+replacement
+close one 0
+close two 0
+close three 0
+discard
+close fail-close 0
+close one 0
+done
+"""
+
+
+def record_closes(work):
+    for name in ("one", "two", "three", "fail-close"):
+        (work / name).write_bytes(b"")
+    src = ROOT / "tests/file-records.gown"
+    ir = subprocess.check_output([CLI, "emit-llvm", src], text=True, timeout=15)
+    for symbol in ("fopen", "fclose", "fgetc"):
+        ir = ir.replace(f"@{symbol}(", f"@probe_{symbol}(")
+    module, exe = work / "records.ll", work / "records"
+    module.write_text(ir)
+    for opt in ("-O0", "-O2"):
+        subprocess.run([CLANG, opt, "-Wno-override-module", module, ROOT / "tests/handle_probe.c",
+                        "-o", exe], cwd=work, check=True, timeout=30)
+        output = subprocess.check_output([exe], cwd=work, text=True, timeout=15)
+        if output != RECORD_CLOSES:
+            raise SystemExit(f"file record cleanup {opt}: {output!r}")
+    print("file records O0/O2: 10 closes in order, including partial acquisition and close failure")
+
+
 def run():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="file-") as tmp:
         work = Path(tmp)
@@ -68,6 +107,7 @@ def run():
                     output = subprocess.check_output([exe], cwd=work, env=env, text=True, timeout=15)
                     if output != (FAULTS if inject else REAL):
                         raise SystemExit(f"{mode} {opt}: {output!r}")
+        record_closes(work)
         print("ReadFile O0/O2: empty, binary, missing, partial read and close failure passed")
 
 

@@ -49,3 +49,68 @@ func main() {
     )
     .unwrap();
 }
+
+#[test]
+fn file_fields_move_with_the_record_and_cannot_escape_cleanup() {
+    let app = |body: &str| {
+        format!(
+            r#"package main
+import fs "os"
+type Job struct {{ Stream fs.File; ID int }}
+func inspect(f &fs.File) {{}}
+func test(f fs.File) {{ {body} }}
+func main() {{}}"#
+        )
+    };
+    let ir = emit_llvm(&app(
+        "var j Job; j.Stream = f; other := j; inspect(other.Stream)",
+    ))
+    .unwrap();
+    assert!(ir.contains("call %error @gown.os.File.Close(ptr %file"));
+    let zero =
+        "package main\nimport \"os\"\ntype Job struct { File os.File }\nfunc main() { var j Job }";
+    assert!(emit_llvm(zero)
+        .unwrap()
+        .contains("define internal %error @gown.os.File.Close("));
+    for (body, code) in [
+        ("j := Job{Stream: f}; inspect(f)", "E204"),
+        ("j := Job{Stream: f}; k := j; inspect(j.Stream)", "E204"),
+        ("j := Job{Stream: f}; file := j.Stream", "E205"),
+        ("defer f.Close(); j := Job{Stream: f}", "E206"),
+        (
+            "var j Job; r := &j.Stream; j.Stream = f; inspect(r)",
+            "E201",
+        ),
+        ("var j Job; r := &j.Stream; k := j; inspect(r)", "E201"),
+        (
+            "var j Job; r := &j.Stream; j = Job{Stream: f}; inspect(r)",
+            "E201",
+        ),
+        ("var j Job; go inspect(j.Stream)", "E207"),
+    ] {
+        reject(&app(body), code);
+    }
+    check(&app(
+        "var j Job; r := &j.Stream; j.ID = 7; inspect(r); j.Stream = f",
+    ))
+    .unwrap();
+    check(include_str!("../../../tests/file-records.gown")).unwrap();
+    reject(include_str!("../../../tests/fail/file-field.gown"), "E201");
+}
+
+#[test]
+fn opaque_handles_are_excluded_from_json_and_abi_layouts() {
+    let src = r#"package main
+import ("os"; "encoding/json")
+type Job struct { File os.File }
+type Data struct { ID int }
+func main() { var d Data; var buf []byte; json.Unmarshal(buf, &mut d) }"#;
+    check(src).unwrap();
+    reject(&src.replace("var d Data", "var d Job"), "E102");
+    reject(&src.replace("type Job", "@repr(C) type Job"), "E301");
+    reject(
+        &src.replace("File os.File", "File os.File `json:\"file\"`"),
+        "E102",
+    );
+    reject(&src.replace("File os.File", "File json.File"), "E101");
+}

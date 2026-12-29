@@ -80,4 +80,4 @@ Both inspection commands accept `--lib`, `--target host` or `--target thumbv7em-
 | `choose a fresh -o path` | Check the parent directory and permissions. Use a new output name. |
 | Missing `tomllib` | Pass Make a Python 3.11 or later executable. |
 | Missing `fmt` or `clippy` | Check the active toolchain components. Run `make test smoke memory contracts` for the other checks. |
-| Error at `package sample` | Use `--lib` to check a package without a main function. Some design cases need additional features. Choose a standalone file from [examples](examples/) for `run`. |
+| Error at `package sample` | Use `--lib` to check a package without a main function. Use `make api` to run the original cases with their harnesses and check expected rejections. Choose a standalone file from [examples](examples/) for `run`. |

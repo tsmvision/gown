@@ -9,10 +9,14 @@ impl Table {
                 .at
                 .error("E301", "@repr(C) requires at least one field"));
         }
-        if let Some(field) = record.fields.iter().find(|f| f.string) {
+        if let Some(field) = record
+            .fields
+            .iter()
+            .find(|f| f.kind != frontend::FieldKind::Integer)
+        {
             return Err(field
                 .at
-                .error("E301", "an owned string cannot cross the C layout boundary")
+                .error("E301", "an owned field cannot cross the C layout boundary")
                 .help("use int or int64 fields in @repr(C) structs"));
         }
         // With only signed 64-bit fields, the ordinary record layout already

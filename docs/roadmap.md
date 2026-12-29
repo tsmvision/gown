@@ -10,7 +10,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 |---|---|---|---|
 | 1. Language and memory model | 1, 2, 3, 4 | [Paths, movement, joins, cleanup and examples](ownership-contracts.md) documented | Compare future implementations with both accepted and rejected examples. |
 | 2. Basic compiler | 1, 2, 3, 5 | [Structs and methods](../examples/fields.gown), [arrays and loops](../examples/arrays.gown), [zero values and branches](../tests/pass/branches.gown) run at O0 and O2 | Complete for integer fields and fixed integer arrays. |
-| 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. Read-only files support deferred and automatic closes. Cleanup for arbitrary resource types remains open. |
+| 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. Read-only files support deferred closes and [record ownership](../examples/file-record.gown). Cleanup for arbitrary resource types remains open. |
 | 4. LLVM and platforms | 1, 5, 7, 8 | [Integer and pointer C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, [explicit record layouts](../tests/platform/layout.gown) and [typed callbacks](../tests/platform/callbacks.gown) | Integer values, borrowed structs and unary integer callbacks are covered. Additional layouts and callback signatures remain open. |
 | 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | Expand type constraints, module resolution and library coverage. |
 | 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [two measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
@@ -44,7 +44,7 @@ In phase 6, [the coverage runner](../tests/fuzz/run.py) compares validation and 
 
 ## Next implementation unit
 
-Extend phase 3 cleanup beyond built-in owners. Start with a small, explicit resource contract for one field, including moves, early returns, replacement and failure. Require equivalent behavior on every control-flow path and reject accesses after transfer. Keep physical-board results separate from emulation.
+Phase 3 now covers [file-owning records](../tests/file-records.gown) across moves, replacement, failed acquisition, discard and early return. A live field borrow prevents replacement. The next open ownership question is how to designate user-defined cleanup methods, specify failure behavior and test that each active resource is released exactly once. Keep physical-board results separate from emulation.
 
 ## API case priorities
 

@@ -122,13 +122,37 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
         if r.repr_c {
             table.register_c_layout(id, r)?;
         }
-        let strings = r.fields.iter().filter(|f| f.string).count();
-        let integers = r.fields.len() - strings;
-        let ty = if strings == 0 {
+        use frontend::FieldKind;
+        let mut files = 0;
+        for field in &r.fields {
+            if let FieldKind::File(package) = &field.kind {
+                if table.package(package) != Some("os") {
+                    return Err(field
+                        .at
+                        .error("E101", format!("unknown file type '{package}.File'"))
+                        .help("import os and use its local package name"));
+                }
+                files += 1;
+            }
+        }
+        let strings = r
+            .fields
+            .iter()
+            .filter(|f| f.kind == FieldKind::String)
+            .count();
+        let integers = r.fields.len() - strings - files;
+        let ty = if strings == 0 && files == 0 {
             Ty::Record(id, integers)
         } else {
             table.require_alloc(r.at)?;
-            Ty::OwnedRecord(id, integers, strings)
+            Ty::OwnedRecord(
+                id,
+                crate::RecordLayout {
+                    integers,
+                    strings,
+                    files,
+                },
+            )
         };
         if table.packages.contains_key(&r.name)
             || builtin(&r.name)
@@ -138,13 +162,18 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
             return Err(r.at.error("E101", "duplicate or reserved type name"));
         }
         let mut fields = HashMap::new();
-        // Keep integer offsets contiguous, followed by owning string descriptors.
+        // Keep declaration order within each of the three storage groups.
         let mut keys = HashSet::new();
         for (idx, field) in r
             .fields
             .iter()
-            .filter(|f| !f.string)
-            .chain(r.fields.iter().filter(|f| f.string))
+            .filter(|f| f.kind == FieldKind::Integer)
+            .chain(r.fields.iter().filter(|f| f.kind == FieldKind::String))
+            .chain(
+                r.fields
+                    .iter()
+                    .filter(|f| matches!(f.kind, FieldKind::File(_))),
+            )
             .enumerate()
         {
             if fields.insert(field.name.clone(), idx).is_some() {
@@ -157,7 +186,7 @@ fn lower_module(module: frontend::Module, mut table: Table) -> Result<Vec<Functi
             }
         }
         table.fields.push(fields);
-        if json {
+        if json && files == 0 {
             table.functions.insert(json::name(id), json::signature(ty));
         }
     }
@@ -1045,9 +1074,13 @@ impl Builder<'_> {
                 if ty.owns_storage() {
                     self.available(p.slot, at)?;
                     if p.index.is_some() {
-                        return Err(at
-                            .error("E205", "cannot move a string field out of a struct")
-                            .help("borrow the field for reading or move the whole struct"));
+                        let local = &self.out.locals[p.slot];
+                        return Err(at.error(
+                            "E205",
+                            format!("cannot move a field of type '{}' out of '{}' because the struct owns its fields as a unit",
+                                self.type_name(ty), local.name),
+                        ).note(local.at, "the struct binding is declared here")
+                         .help("borrow the field or move the whole struct"));
                     }
                     if self.out.locals[p.slot].mode != Mode::Value {
                         return Err(at.error(
@@ -1433,6 +1466,12 @@ impl Builder<'_> {
         if name == "json.Unmarshal" {
             if let Some(id) = self.json_destination(&args) {
                 name = json::name(id);
+                if !self.table.functions.contains_key(&name) {
+                    return Err(args[1]
+                        .at
+                        .error("E102", "JSON cannot construct a record with file handles")
+                        .help("decode data separately and open files explicitly"));
+                }
             }
         }
         if let Some(&mode) = self.table.generics.get(&name) {

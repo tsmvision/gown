@@ -17,7 +17,7 @@ SEEDS = [
     "examples/arrays.gown", "examples/fields.gown", "examples/buffers.gown",
     "examples/views.gown", "examples/maps.gown", "examples/http.gown",
     "examples/sql.gown", "examples/callbacks.gown", "examples/generic-borrows.gown",
-    "examples/imports.gown", "examples/first-line.gown", "tests/pass/uint32.gown",
+    "examples/file-record.gown", "examples/imports.gown", "examples/first-line.gown", "tests/pass/uint32.gown",
     "tests/pass/utf8.gown", "tests/fail/writer-escape.gown", "tests/fail/abi-alias.gown",
     "tests/fail/view.gown", "tests/fail/generic-alias.gown",
 ]

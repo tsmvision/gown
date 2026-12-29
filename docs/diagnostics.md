@@ -47,7 +47,7 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E202` | Permissions | `p := &x` followed by `*p = 2` | Borrow with `&mut x` at the original binding if writing is necessary. |
 | `E203` | Permissions | Plain value or shared reference passed to a mutable parameter | Pass `&mut x` or an existing exclusive reference. |
 | `E204` | Moves | A previous assignment or call consumed a string, struct, buffer, map or file | Borrow for reading, or initialize the owner on all incoming paths. |
-| `E205` | Lifetimes | Returning a local view or moving out of a borrow | Return an owned buffer or a shared view tied to one borrowed input. |
+| `E205` | Lifetimes | Returning a local view, retaining a callback or moving out of a borrow or record field | Return an owner or a view tied to one input. Keep callbacks in scope and move records as a unit. |
 | `E206` | Cleanup | Duplicate or nested registration, or transfer of a reserved file | Reserve the owned file once at function scope. Use an explicit close to inspect failure. |
 | `E207` | Lifetime | A detached call could outlive borrowed storage | Remove `go` and finish the call while the owner is alive. |
 | `E301` | C ABI | Invalid convention, reserved symbol or unsupported C signature | Use `"C"`, free functions, integer parameters, borrowed `@repr(C)` structs or integer callbacks and at most one integer result. |
@@ -78,6 +78,8 @@ The compiler tracks exact integer values, buffer lengths and capacities within a
 | [string-write.gown](../tests/fail/string-write.gown) | Line 5, `E202` | Use `[]byte` for mutable contents. |
 | [sql-moved.gown](../tests/fail/sql-moved.gown) | Line 7, `E204` | Read the first result or issue another query before calling `Scan` again. |
 | [sql-out.gown](../tests/fail/sql-out.gown) | Line 6, `E201` | Finish reading the old value before scanning into it. |
+| [file-partial-move.gown](../tests/fail/file-partial-move.gown) | `10:10 E205` | Borrow the file or move the entire record. |
+| [file-field.gown](../tests/fail/file-field.gown) | `12:2 E201` | Finish scanning before replacing the record’s file. |
 | [alias-import.gown](../tests/fail/alias-import.gown) | `5:2 E101` | Give each import a distinct name. |
 | [slice-alias.gown](../tests/fail/slice-alias.gown) | `8:2 E201` | Finish using the view before reversing the buffer. |
 | [generic-alias.gown](../tests/fail/generic-alias.gown) | `9:2 E201` | Supply disjoint destinations for `Swap`. |

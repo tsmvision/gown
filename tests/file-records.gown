@@ -1,0 +1,57 @@
+package main
+
+import fs "os"
+
+type Bundle struct {
+	First fs.File
+	Label string
+	ID int
+	Second fs.File
+}
+
+func pair(left, right &string) (Bundle, error) {
+	var result Bundle
+	a, err := fs.Open(left)
+	if err != nil { return result, err }
+	result.First = a
+	b, failure := fs.Open(right)
+	if failure != nil { return Bundle{}, failure }
+	result.Second = b
+	result.Label = "ready"
+	return result, nil
+}
+
+func use(bundle Bundle, early bool) {
+	if early { return }
+	println(bundle.Label)
+}
+
+func replace(dst &mut Bundle, file fs.File) {
+	dst.First = file
+}
+
+func main() {
+	println("transfer")
+	x, e := pair("one", "two")
+	if e != nil { return }
+	moved := x
+	use(moved, false)
+	println("early return")
+	a, ea := pair("one", "two")
+	if ea != nil { return }
+	use(a, true)
+
+	println("second open fails")
+	discard, err := pair("one", "missing")
+	if err != nil { println(err) }
+	println("replacement")
+	b, eb := pair("one", "two")
+	if eb != nil { return }
+	f, ef := fs.Open("three")
+	if ef != nil { return }
+	replace(&mut b, f)
+	b = Bundle{}
+	println("discard")
+	pair("one", "fail-close")
+	println("done")
+}

@@ -54,7 +54,7 @@ Prototype  = "func" Name Signature .
 Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer | Results ] .
 Results    = "(" Type "," Type { "," Type } ")" .
 Record     = [ "@" "repr" "(" "C" ")" [ ";" ] ] "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
-Fields     = Names ( Signed | "string" ) [ Tag ] .
+Fields     = Names ( ( Signed | "string" ) [ Tag ] | Name "." "File" ) .
 Tag        = "`" "json" ":" Text "`" .
 Names      = Name { "," Name } .
 Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
@@ -159,9 +159,9 @@ An `if` initializer such as `if err := read(); err != nil { return err }` evalua
 
 An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause and the latest prefix. `errors.Is` compares causes. `println(err)` prints the prefix and cause, or `<nil>` for success. Wrapping `nil` preserves `nil`.
 
-`int64` and `int` name the same signed type. A struct field can hold either this integer type or a `string`. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
+`int64` and `int` name the same signed type. A struct field can hold this integer type, a `string` or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
 
-A struct with any string field moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving just one string field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
+A struct with any string or file field moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving an individual string or file field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
 
 Import `"encoding/json"` to use `json.Unmarshal(data, &mut dst)`. The destination selects either a signed 64-bit JSON integer or a flat JSON object. The decoder borrows the input. A read-only destination fails compilation. The call replaces the destination only after validating the entire input, including trailing whitespace. A decoding error leaves its old value intact.
 
@@ -184,6 +184,45 @@ See the [file example](../examples/read-file.gown).
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
 
 Gown checks `go f(args)` for errors but cannot run detached calls yet. Argument types and borrow modes come from the ordinary signature. For example, `go io.WriteString(w, "too late")` could use the writer after the handler returns. The compiler reports `E207` at `go`, marks the writer and the argument, and suggests calling `io.WriteString(w, "too late")` synchronously. A well-typed detached call with only independent values or static literals fails with `E303` because there is no task runtime.
+
+A struct can own one or more files in the `std` profile. Move an open handle into the struct with `job := Input{File: file}`. Borrow its field directly with `bufio.NewScanner(&mut job.File)`. A live scanner prevents replacement of that file and transfer of the whole struct. Other fields remain available. Replacing an active file closes it. Cleanup closes the remaining files in reverse declaration order. An omitted handle starts inactive. A struct containing a file cannot cross the C interface or serve as a JSON destination. File fields cannot have JSON tags.
+
+```gown
+package main
+
+import (
+	"bufio"
+	"os"
+)
+
+type Input struct {
+	File os.File
+	Label string
+	Count int
+}
+
+func openInput(path &string) (Input, error) {
+	file, err := os.Open(path)
+	if err != nil { return Input{}, err }
+	return Input{File: file, Label: "input"}, nil
+}
+
+func main() {
+	input, err := openInput("tests/data/lines.txt")
+	if err != nil { println(err); return }
+
+	job := input
+	lines := bufio.NewScanner(&mut job.File)
+	for lines.Scan() {
+		job.Count++
+		if job.Count == 1 { println(lines.Text()) }
+	}
+	println(job.Label)
+	println(job.Count)
+}
+```
+
+The [file record example](../examples/file-record.gown) prints `first`, `input` and `2` when run from the project root.
 
 Use `defer f.Close()` in the outer function block to reserve an owned file. Temporary borrows remain legal. Moving, replacing, explicitly closing or reserving it again fails with `E206`. On a normal return the function prepares its results, releases dependent scanners, runs the registered closes in reverse order and releases remaining owners. Deferred and automatic closes discard errors. Call `Close` explicitly when its result matters.
 

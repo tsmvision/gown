@@ -292,7 +292,7 @@ When four roles collaborate, role 1 manages public interfaces. Assign roles 1, 2
 
 **Historical verification.** Six independently written Go comparisons ran locally and passed `go vet`. HTTP used `httptest` and SQL used an in-memory test driver. The Go and proposed examples matched the names and order of all 22 occurrences of `.Name(`, including duplicates. This count excludes built-ins and argument spelling.
 
-**Design status.** The suite defines 25 expectations, with 14 accepts and 11 rejections. These counts describe design cases. The external projects’ public documentation provided the call patterns. Compatibility with live servers or drivers, performance and memory safety still require testing.
+**Design status.** The suite defines 25 expectations, with 14 accepts and 11 rejections. These counts describe design cases. Separately, [the Gown runner](../tests/api.py) now executes the 14 accepted cases at O0 and O2 and checks the other 11 at their required diagnostic locations. The external projects’ public documentation provided the call patterns. Compatibility with live servers or drivers, performance and memory safety still require testing.
 
 Treat each JSON entry as a separate package. Build for its `stage` and `profile` and compare `expect`. For `reject`, check `diagnostic.category` and `primary_line`. An earlier syntax failure cannot establish the intended rejection. For `accept`, verify execution or link dependencies against `contract`. Record missing features as unsupported.
 

@@ -37,7 +37,17 @@ fn ty(t: Ty) -> String {
         Ty::Row => "{ %buf, %error }".into(),
         Ty::Scanner => "%scanner".into(),
         Ty::Error => "%error".into(),
-        Ty::OwnedRecord(_, n, m) => format!("{{ [{n} x i64], [{m} x %buf] }}"),
+        Ty::OwnedRecord(_, layout) => {
+            let files = if layout.files == 0 {
+                String::new()
+            } else {
+                format!(", [{} x ptr]", layout.files)
+            };
+            format!(
+                "{{ [{} x i64], [{} x %buf]{files} }}",
+                layout.integers, layout.strings
+            )
+        }
         Ty::Array(n, Integer::Int) | Ty::Record(_, n) => format!("[{n} x i64]"),
         Ty::Array(n, Integer::Uint32) => format!("[{n} x i32]"),
     }
@@ -111,12 +121,8 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
     if let Some(pos) = p.index {
         let name = format!("%p{seq}");
         *seq += 1;
-        if let (Ty::OwnedRecord(_, n, _), Operand::Literal(i)) = (f.locals[p.slot].ty, pos) {
-            let (group, offset) = if i < n as i64 {
-                (0, i)
-            } else {
-                (1, i - n as i64)
-            };
+        if let (Ty::OwnedRecord(_, layout), Operand::Literal(i)) = (f.locals[p.slot].ty, pos) {
+            let (group, offset, _) = layout.field(i as usize);
             writeln!(
                 out,
                 "  {name} = getelementptr {}, ptr {root}, i32 0, i32 {group}, i64 {offset}",
@@ -164,9 +170,12 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     if kind == Ty::File {
         return format!("call %error @gown.os.File.Close(ptr {value})");
     }
-    if let Ty::OwnedRecord(_, _, count) = kind {
+    if let Ty::OwnedRecord(_, layout) = kind {
         let mut code = String::new();
-        for i in (0..count).rev() {
+        for i in (0..layout.files).rev() {
+            write!(code, "%file{id}.{i} = extractvalue {} {value}, 2, {i}\n  call %error @gown.os.File.Close(ptr %file{id}.{i})\n  ", ty(kind)).unwrap();
+        }
+        for i in (0..layout.strings).rev() {
             write!(code, "%field{id}.{i} = extractvalue {} {value}, 1, {i}\n  call void @buf.drop(%buf %field{id}.{i})\n  ", ty(kind)).unwrap();
         }
         code.trim_end().to_owned()
@@ -258,7 +267,16 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         fs.iter()
             .any(|f| f.ret.contains(&kind) || f.locals.iter().any(|l| l.ty == kind))
     };
-    let files = calls("os.Open") || calls("os.ReadFile") || uses(Ty::File);
+    let files = calls("os.Open")
+        || calls("os.ReadFile")
+        || uses(Ty::File)
+        || fs.iter().any(|f| {
+            f.ret
+                .iter()
+                .copied()
+                .chain(f.locals.iter().map(|l| l.ty))
+                .any(|ty| matches!(ty, Ty::OwnedRecord(_, layout) if layout.files > 0))
+        });
     let readers = uses(Ty::Reader);
     let scanners = uses(Ty::Scanner) || calls("bufio.NewScanner");
     let sql = uses(Ty::Database)

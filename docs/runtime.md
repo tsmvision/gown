@@ -81,6 +81,10 @@ The [path matcher](../library/net/http/http.gown) compares method and path bytes
 
 The [SQL adapter](../compiler/gownc/src/llvm/sql.ll) stores a static function pointer in a copyable `sql.DB`. The driver runs synchronously and receives a shared context, a shared query string and an integer. A zero database produces a missing-driver error. Results pair an owned string and an error. `Scan` consumes the pair and transfers the string only on success. Discarding a row or scanning a failed row releases its storage. The driver controls query interpretation. There is no SQL parser, database connection, cancellation service or connection pool.
 
+### Files owned by records
+
+An `os.File` field owns its handle. The field and any scanner borrowing it use the same host adapter as an independent file. Replacing or discarding a record closes each remaining active handle. Automatic closes discard their status, including on an error path. Keep a file as a standalone owner and use an explicit `Close` when the caller must handle a close failure.
+
 ## Reviewing public APIs
 
 | Question | Example |

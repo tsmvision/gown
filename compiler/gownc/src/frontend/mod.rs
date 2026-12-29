@@ -18,10 +18,16 @@ pub(crate) struct Record {
     pub(crate) name: String,
     pub(crate) fields: Vec<Field>,
 }
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum FieldKind {
+    Integer,
+    String,
+    File(String), // Source qualifier, resolved in the importing file.
+}
 pub(crate) struct Field {
     pub(crate) name: String,
     pub(crate) at: Span,
-    pub(crate) string: bool,
+    pub(crate) kind: FieldKind,
     pub(crate) key: String,
 }
 #[derive(Clone)]
@@ -299,11 +305,26 @@ impl Parser {
                     break;
                 }
             }
-            let string = self.eat("string");
-            if !string {
+            let kind = if self.eat("string") {
+                FieldKind::String
+            } else if matches!(self.peek().kind, Kind::Id(_))
+                && self.tokens[self.idx + 1].kind == Kind::Sym(".")
+            {
+                let package = self.name()?;
+                self.expect(".")?;
+                self.expect("File")?;
+                FieldKind::File(package)
+            } else {
                 self.signed_type()?;
-            }
+                FieldKind::Integer
+            };
             let tag = if let Kind::Tag(tag) = &self.peek().kind {
+                if matches!(kind, FieldKind::File(_)) {
+                    return Err(self
+                        .peek()
+                        .at
+                        .error("E102", "a file handle cannot have a JSON tag"));
+                }
                 let key = tag
                     .strip_prefix("json:\"")
                     .and_then(|t| t.strip_suffix('"'))
@@ -334,7 +355,7 @@ impl Parser {
                 fields.push(Field {
                     name,
                     at,
-                    string,
+                    kind: kind.clone(),
                     key,
                 });
             }

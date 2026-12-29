@@ -30,7 +30,7 @@ The reduced field examples cover the access rules in `TwoFields` and `TwoMutable
 
 ## 2. Movement and control flow
 
-Copying an integer or a record of copyable fields preserves the source. Passing or assigning an owned buffer by value transfers ownership. Reject a use of a moved value until it is fully initialized again. For a field move, invalidate that field and reads of the entire record while preserving independent fields.
+Copying an integer or a record of copyable fields preserves the source. Passing or assigning an owned buffer by value transfers ownership. Reject a use of a moved value until it is fully initialized again. String and file fields currently move only with the whole record. Borrow an individual field for temporary access. A future partial move would need to invalidate that field and reads of the whole record while preserving independent fields.
 
 | Starting state | Accept | Reject |
 |---|---|---|
@@ -58,4 +58,10 @@ Instrument acquisition and release with counters. On successful acquisition the 
 - Evaluate ordinary deferred arguments at registration. Run deferred calls in reverse order after preparing the return value. End dependent borrows before releasing their owners.
 - Only initialized, active, still-owned resources are eligible for automatic cleanup. A successful move transfers that obligation. An explicit close consumes it. A cleanup path must never release a resource twice.
 
-The design cases `MoveReuse`, `ConditionalMove`, `LocalEscape`, `DropBranch`, `DeferredMove` and `WriterEscape` in [go-api.json](../tests/contracts/go-api.json) provide larger integration scenarios. The API runner checks `MoveReuse` and `ConditionalMove` at the expected locations. The other four cases still need language or library features.
+The design cases `MoveReuse`, `ConditionalMove`, `LocalEscape`, `DropBranch`, `DeferredMove` and `WriterEscape` in [go-api.json](../tests/contracts/go-api.json) provide larger integration scenarios. The [API runner](../tests/api.py) exercises all six. `DropBranch` runs at O0 and O2. The remaining five cases fail validation at their required source locations.
+
+## 4. File ownership inside a record
+
+The [file record probe](../tests/file-records.gown) extends `DropBranch` to two fields. With `First` open, failure to acquire `Second` must close `First` before returning the error. A successful return transfers both handles to the caller. Passing the record by value transfers both cleanup obligations to the callee, including on an early return. Replacing `First` closes the outgoing file once. Dropping the record closes `Second` before the replacement for `First`, even if closing `Second` fails.
+
+The [scanner example](../examples/file-record.gown) borrows `job.File` while changing `job.Count`. Replacing `job.File` before the last use of the scanner fails with `E201`. Moving only `job.File` fails with `E205`. An inactive field in a zero value or a moved source produces no host close call.
