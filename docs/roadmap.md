@@ -94,7 +94,7 @@ Phase 5 [generic callback selection](../examples/generic-callbacks.gown) checks 
 
 The [saved length regression](../tests/fail/saved-length.gown) now fails at the index with a note at the original length read. [Boundary tests](../compiler/gownc/tests/diagnostics.rs) cover aliases, capacity, branches, loops and invalidation on growth. Different string fields retain independent bounds.
 
-Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers, views and clones. At each optimization level, 268 functions produce 536 checked results. All 200 invalid programs must fail at the expected line and column without emitting IR. Run `make bounds` directly or as part of `make verify`.
+Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers, views and clones. At each optimization level, 296 functions produce 592 checked results. All 232 invalid programs must fail at the expected line and column without emitting IR. Run `make bounds` directly or as part of `make verify`.
 
 Phase 7 [array emulation](platform-abi.md#emulated-array-access) exercises the actual linked Gown exports with four successful updates and four invalid indices at each optimization level. The test checks guard values, register preservation and the trap instruction. It does not test a physical fault handler.
 
@@ -190,9 +190,11 @@ Phase 4 [eight-input callbacks](../tests/platform/multi.gown) preserve mixed wid
 
 Phase 7 [eight-input callbacks](platform-abi.md#stack-arguments-in-callbacks) preserve all six stack arguments and both register inputs in each linked image. A [Thumb immediate probe](platform-abi.md#thumb-decoder-checks) reproduces and checks a rotation error in the test emulator. Board execution remains open.
 
+Phase 3 [offset indices](../tests/fail/offset-end.gown) reject nonnegative additions to live length and capacity bounds. [Tests](../compiler/gownc/tests/diagnostics.rs) cover signed wrapping and allocation sizes that genuinely extend the valid range.
+
 ## Next implementation unit
 
-Extend phase 3 compile-time diagnostics to buffer and string indices that add a known nonnegative integer to an unchanged length or capacity. Include reversed addition, signed wrapping, saved indices, writes, changes to the buffer and valid last-element reads.
+Implement phase 5 `strings.Compare` with two shared string arguments and unsigned UTF-8 byte order. Check equality, prefix ordering, multibyte input, borrowed aliases, moves, writes and allocation counts. Compare every pair in the independent string runner at O0 and O2.
 
 ## API case priorities
 

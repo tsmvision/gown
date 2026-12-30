@@ -48,12 +48,24 @@ impl Members {
 enum Extent {
     Length(Slot),
     Capacity(Slot),
+    // A successful allocation with a positive offset has not wrapped.
+    Offset {
+        owner: Slot,
+        capacity: bool,
+        offset: i64,
+    },
 }
 
 impl Extent {
+    fn reached_by(self, slot: Slot, is_capacity: bool, amount: i64) -> bool {
+        matches!(self, Self::Offset { owner, capacity, offset }
+            if slot == owner && is_capacity == capacity && amount >= offset)
+    }
+
     fn owner(self) -> Slot {
         match self {
             Self::Length(slot) | Self::Capacity(slot) => slot,
+            Self::Offset { owner, .. } => owner,
         }
     }
 }
@@ -109,6 +121,7 @@ enum Fact {
     End {
         owner: Slot,
         capacity: bool,
+        offset: i64,
         at: Span,
     },
     Buffer {
@@ -282,12 +295,30 @@ impl State {
         }
     }
 
+    // Adding a nonnegative offset to an end cannot produce an in-bounds
+    // index. The mathematical sum is at most twice i64::MAX, so a signed
+    // wrap makes it negative. Drop the fact if the offset itself overflows.
+    fn offset_end(&self, base: Operand, step: Operand) -> Option<Fact> {
+        let Operand::Temp(t) = base else { return None };
+        let Fact::End { owner, capacity, offset, at } = *self.temps.get(&t)? else { return None };
+        let delta = self.number(step).filter(|n| *n >= 0)?;
+        Some(Fact::End {
+            owner,
+            capacity,
+            offset: offset.checked_add(delta)?,
+            at,
+        })
+    }
+
     fn size_operand(&self, x: Operand, at: Span) -> Option<SizeArgument> {
         let Operand::Temp(t) = x else { return None };
         let slot = match *self.temps.get(&t)? {
             Fact::Scalar(s) => s,
             Fact::End {
-                owner, capacity, ..
+                owner,
+                capacity,
+                offset: 0,
+                ..
             } => {
                 let sizes = self.sizes(owner);
                 (if capacity {
@@ -304,8 +335,14 @@ impl State {
 
     fn size_source(&self, size: Operand) -> Option<Extent> {
         let Operand::Temp(t) = size else { return None };
-        let Fact::End { owner, capacity, .. } = *self.temps.get(&t)? else { return None };
-        Some(if capacity {
+        let Fact::End { owner, capacity, offset, .. } = *self.temps.get(&t)? else { return None };
+        Some(if offset != 0 {
+            Extent::Offset {
+                owner,
+                capacity,
+                offset,
+            }
+        } else if capacity {
             self.capacity_source(owner)
         } else {
             self.length_source(owner)
@@ -449,6 +486,7 @@ impl State {
                     None => Some(Fact::End {
                         owner,
                         capacity,
+                        offset: 0,
                         at: inst.at,
                     }),
                 };
@@ -456,6 +494,11 @@ impl State {
             }
             Action::ZeroExtend(t, x) | Action::CheckedNarrow(t, x) => {
                 (t, self.number(x).map(Integer))
+            }
+            Action::Compute(t, Op::Add, x, y, Ty::Int)
+                if self.number(x).is_none() || self.number(y).is_none() =>
+            {
+                (t, self.offset_end(x, y).or_else(|| self.offset_end(y, x)))
             }
             Action::Compute(t, op, x, y, ty) => {
                 let (Some(x),Some(y)) = (self.number(x),self.number(y)) else { return };
@@ -599,6 +642,19 @@ impl State {
                 ));
             }
         }
+        if let Extent::Offset {
+            owner: s,
+            capacity: cap,
+            ..
+        } = origin
+        {
+            if self.length_source(s) == length || (cap && self.capacity_source(s) == length) {
+                return Some((
+                    "index exceeds the length",
+                    format!("{what} read from a larger buffer here"),
+                ));
+            }
+        }
         let bound = self.capacity_source(target);
         if bound == origin || (capacity && bound == self.capacity_source(owner)) {
             let reason = if capacity && bound != self.capacity_source(owner) {
@@ -657,12 +713,32 @@ impl State {
                     if let Some(&Fact::End {
                         owner,
                         capacity,
+                        offset,
                         at: read,
                     }) = self.temps.get(&t)
                     {
-                        if let Some((reason, note)) = self.invalid_end(s, owner, capacity) {
+                        // An allocation sized to len(src) + 1 permits index
+                        // len(src), but excludes len(src) + 1 and above.
+                        if [self.length_source(s), self.capacity_source(s)]
+                            .into_iter()
+                            .any(|bound| bound.reached_by(owner, capacity, offset))
+                        {
                             return Err(at
-                                .error("E104", reason)
+                                .error("E104", "index reaches or exceeds the size passed to make")
+                                .note(
+                                    read,
+                                    "this bound plus the offset reaches the allocation limit",
+                                )
+                                .help("use an index strictly less than the length"));
+                        }
+                        if let Some((reason, note)) = self.invalid_end(s, owner, capacity) {
+                            let message = if offset == 0 {
+                                reason.to_owned()
+                            } else {
+                                format!("adding {offset} to this bound puts the index past the length or makes it negative on overflow")
+                            };
+                            return Err(at
+                                .error("E104", message)
                                 .note(read, note)
                                 .help("use an index strictly less than the length"));
                         }
@@ -783,17 +859,19 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
             Fact::End {
                 owner: a,
                 capacity: x,
+                offset: dx,
                 ..
             },
             Some(Fact::End {
                 owner: b,
                 capacity: y,
+                offset: dy,
                 ..
             }),
         ) = (&*fact, other)
         {
             // Either incoming read site is an example of the same bound.
-            if a == b && x == y {
+            if a == b && x == y && dx == dy {
                 return true;
             }
         }

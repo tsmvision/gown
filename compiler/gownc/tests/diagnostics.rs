@@ -664,3 +664,59 @@ fn borrowed_capacity_keeps_spare_space_and_invalidates_only_affected_origins() {
         check_dynamic_access(body);
     }
 }
+
+#[test]
+fn positive_offsets_from_a_live_boundary_are_always_invalid() {
+    let d = rejection(
+        include_str!("../../../tests/fail/offset-end.gown"),
+        "E104",
+        "adding 2",
+    );
+    assert_eq!((d.span.line, d.span.column), (6, 9));
+    assert_eq!((d.related[0].0.line, d.related[0].0.column), (4, 9));
+    assert!(d.message.contains("negative on overflow"));
+    for body in [
+        "data[len(data)+1] = 0",
+        "v := data[:]; j := 3 + cap(v); data[j]++",
+        "println(input[5 + len(input)])",
+        "println(text[len(text)+9223372036854775807])",
+        "n := len(data); n++; println(data[n])",
+        "n := cap(data); j := 4; println(data[n + j + 3])",
+        "v := input[:]; a := bytes.Clone(v); println(a[2+len(input)])",
+        "a := make([]int, i, len(input)); println(a[len(input)+1])",
+        "n := len(data)+1; if flag { n = 1 + len(data) }; println(data[n])",
+    ] {
+        rejection(&size_program(body), "E104", "adding");
+    }
+    for body in [
+        "println(input[len(input)+0])",
+        "a := make([]int, len(data)+1); println(data[len(a)])",
+        "n := len(data)+1; a := make([]int, n); println(a[n])",
+        "a := make([]int, len(data)+1); println(a[len(data)+2])",
+        "a := make([]int, i, cap(data)+1); println(a[1+cap(data)])",
+        "a := make([]int, len(data)+1); b := list.Clone(a); println(b[len(data)+1])",
+    ] {
+        rejection(&size_program(body), "E104", "index");
+    }
+}
+
+#[test]
+fn shifted_bounds_only_reject_proven_failures() {
+    for body in [
+        "println(data[len(data)+(-1)])",
+        "println(data[len(data)+i])",
+        "n := len(data)+1; change(&mut data); println(data[n])",
+        "n := len(data)+1; data = append(data, 1); data = append(data, 2); println(data[n])",
+        "n := len(data)+1; if flag { n = len(data)-1 }; println(data[n])",
+        "n := len(data)+1; for flag { n-- }; println(data[n])",
+        "println(other[len(data)+1])",
+        "a := make([]int, len(data)+1); println(a[len(data)])",
+        "a := make([]int, len(data)+2); println(a[len(data)+1])",
+        "a := make([]int, cap(data)+1); println(a[cap(data)])",
+        "a := make([]int, cap(data)+1); println(a[len(data)+1])",
+        "a := make([]int, len(data)+1); a = append(a, 5); println(a[len(data)+1])",
+        "println(data[len(data)+9223372036854775807+9223372036854775807])",
+    ] {
+        check_dynamic_access(body);
+    }
+}

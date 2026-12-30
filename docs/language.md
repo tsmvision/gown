@@ -441,6 +441,8 @@ The compiler tracks known integers in local variables, fixed arrays and struct f
 
 An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte.
 
+Adding a known nonnegative offset to an unchanged length or capacity also produces an invalid index. The [offset example](../tests/fail/offset-end.gown) fails at `data[i]` with a note at `len(data)`. If the signed addition wraps, the index is negative. With `larger := make([]byte, len(data) + 1)`, `larger[len(data)]` is valid and `larger[len(data) + 1]` fails.
+
 `strings.Clone`, `bytes.Clone` and `slices.Clone` copy the current length. A cloned buffer starts with capacity equal to its length. Growing one buffer leaves the other's bounds unchanged. In the [invalid string access](../tests/fail/clone-bounds.gown), `"λ"` takes two UTF-8 bytes, so the compiler rejects index 2 on its clone. Sorting or reversing an integer buffer preserves both length and capacity.
 
 Even with an unknown input length, `dup := bytes.Clone(input)` followed by [`dup[len(input)]`](../tests/fail/clone-end.gown) fails with `E104`. The index is one past the final byte for every nonempty input, and an empty input has no valid index. The same rule applies in the other direction. After `dup = append(dup, 77)`, `dup[len(input)]` reads the new byte.

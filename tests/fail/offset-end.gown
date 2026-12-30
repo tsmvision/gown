@@ -1,0 +1,9 @@
+package main
+
+func read(data &[]byte) int {
+	end := len(data)
+	i := 2 + end
+	return data[i]
+}
+
+func main() {}

@@ -148,6 +148,21 @@ def cases():
                     "\n    println(dst[len(src)])")
             yield body, (53, 0), n, "println("
 
+    for ty in ("byte", "int"):
+        init = f"data := make([]{ty}, size, size + 2)"
+        for bound in ("len(data)", "cap(data)"):
+            for delta in (0, 1, 2, 2**63 - 1):
+                for index in (f"{bound} + {delta}", f"{delta} + {bound}"):
+                    yield f"{init}\n    j := {index}\n    println(data[j])", None, 2, "println("
+            for n in (0, 1, 2, 5, 9):
+                body = (f"{init}\n    old := {bound} + 1\n    b := make([]{ty}, {bound} + 2)"
+                        "\n    if flag { b[old] = 52 }\n    println(b[old])")
+                yield body, (52, 0), n, "println("
+        for n in (1, 2, 5, 9):
+            body = (f"{init}\n    data[size-1] = 73\n    if flag {{ data = append(data, 85) }}"
+                    "\n    println(data[len(data) + (-1)])")
+            yield body, (85, 73), n, "println("
+
     for body, outcomes, size in clone_cases():
         yield body, outcomes, size, "println("
 
