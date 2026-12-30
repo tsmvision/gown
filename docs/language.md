@@ -577,6 +577,7 @@ The [import example](../examples/imports.gown) uses aliases for `slices` and `cm
 | `list.BinarySearchFunc(a, x, cmp)` | First insertion index and equivalence flag under `cmp` | Shared |
 | `list.IsSortedFunc(a, cmp)` | Whether elements follow `cmp` | Shared |
 | `list.SortFunc(&mut a, cmp)` | Sort in place under `cmp` | Exclusive |
+| `list.SortStableFunc(&mut a, cmp)` | Sort in place and preserve the input order of equivalent elements | Exclusive |
 | `list.Contains(a, x)` | Whether `x` occurs in `a` | Shared |
 | `list.Compare(a, b)` | Lexicographic comparison yielding `-1`, `0` or `1` | Both shared |
 | `list.Equal(a, b)` | Equal lengths and elements | Both shared |
@@ -590,6 +591,8 @@ The [pairwise example](../examples/compare-func.gown) compares `7, 8, 9` with `7
 Supply a `func(int) bool` to search by condition. Both operations visit elements in order and stop at the first match. In the [predicate search example](../examples/predicate-search.gown), searching `8, 5, 5, 7` for a five visits only `8` and `5`. An empty buffer returns `-1` or `false` without calling the predicate.
 
 Pass `cmp` as a synchronous `func(int, int) int`. A negative result places the first value before the second, zero treats them as equivalent and a positive result places the second first. Use a consistent ordering for sorting and searching. The [descending example](../examples/comparator.gown) sorts `3, -2, 7, 3` into `7, 3, 3, -2`. Searching for `3` returns `1, true`. Searching for `2` returns `3, false`. Finish reading views before sorting the owner again.
+
+Use `list.SortStableFunc(&mut a, cmp)` when ties must retain their original order. In the [stable sort example](../examples/stable-sort.gown), the comparator uses the tens digit as the group key. The input `21, 11, 23, 13, 22, 12` becomes `11, 13, 12, 21, 23, 22`. Within each group the units digits stay in the order `1, 3, 2`.
 
 Use `i, found := list.BinarySearch(a, x)` on a buffer or view sorted in nondecreasing order. It returns the first index whose element is at least `x`, or `len(a)` when all elements are smaller. The flag is true for an exact match. Use `i, _ := list.BinarySearch(a, x)` for the insertion index alone. For an empty input the result is `0, false`. The [search example](../examples/binary-search.gown) finds the first of three equal elements and inserts no data.
 

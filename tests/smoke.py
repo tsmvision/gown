@@ -19,6 +19,7 @@ PASS = {
     "tests/pass/short-cleanup.gown": "7\n1\n8\n2\n3\n",
     "examples/compare-func.gown": "7\n8\n29\n7\n3\n0\n-1\n-1\n7\n8\n9\n1\n",
     "examples/predicate-search.gown": "8\n5\n1\n8\n5\n1\n0\n-1\n",
+    "examples/stable-sort.gown": "11\n13\n12\n21\n23\n22\n",
     "examples/comparator.gown": "7\n1\n3\n-2\n",
     "examples/binary-search.gown": "1\n4\n1\n",
     "examples/division.gown": "42\n-3\n-2\n-3\n2\n-9223372036854775808\n0\n2147483647\n1\n",
@@ -80,7 +81,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"make-offset": (5, "E105"), "make-order": (5, "E105"), "generic-input-alias": (10, "E201"), "generic-result": (4, "E103"), "generic-local": (4, "E102"), "saved-allocation": (7, "E104"), "offset-size": (5, "E104"), "offset-end": (6, "E104"), "capacity-source": (6, "E104"), "make-capacity": (5, "E104"), "make-size": (5, "E104"), "short-move": (8, "E204"), "capacity-index": (5, "E104"), "make-end": (6, "E104"), "compare-func-loan": (9, "E201"), "predicate-loan": (8, "E201"), "predicate-result": (7, "E102"), "clone-end": (8, "E104"), "clone-bounds": (7, "E104"), "string-clone-loan": (8, "E201"), "comparator-loan": (14, "E201"), "string-search-loan": (8, "E201"), "atoi-moved": (8, "E204"), "if-result-scope": (8, "E101"), "discard-all": (6, "E101"), "search-loan": (8, "E201"), "divide-zero": (5, "E107"), "remainder-zero": (4, "E107"), "saved-length": (5,"E104"), "generic-callback": (7,"E102"), "callback-void": (4,"E102"), "abi-array-alias": (10,"E201"), "close-reserved": (12,"E206"), "close-moved": (11,"E204"), "close-loan": (11,"E201"),
+FAIL = {"stable-loan": (8, "E201"), "make-offset": (5, "E105"), "make-order": (5, "E105"), "generic-input-alias": (10, "E201"), "generic-result": (4, "E103"), "generic-local": (4, "E102"), "saved-allocation": (7, "E104"), "offset-size": (5, "E104"), "offset-end": (6, "E104"), "capacity-source": (6, "E104"), "make-capacity": (5, "E104"), "make-size": (5, "E104"), "short-move": (8, "E204"), "capacity-index": (5, "E104"), "make-end": (6, "E104"), "compare-func-loan": (9, "E201"), "predicate-loan": (8, "E201"), "predicate-result": (7, "E102"), "clone-end": (8, "E104"), "clone-bounds": (7, "E104"), "string-clone-loan": (8, "E201"), "comparator-loan": (14, "E201"), "string-search-loan": (8, "E201"), "atoi-moved": (8, "E204"), "if-result-scope": (8, "E101"), "discard-all": (6, "E101"), "search-loan": (8, "E201"), "divide-zero": (5, "E107"), "remainder-zero": (4, "E107"), "saved-length": (5,"E104"), "generic-callback": (7,"E102"), "callback-void": (4,"E102"), "abi-array-alias": (10,"E201"), "close-reserved": (12,"E206"), "close-moved": (11,"E204"), "close-loan": (11,"E201"),
         "array-index": (6,"E104"), "record-value": (8,"E105"),
         "narrow-known": (6,"E105"), "narrow-negative": (4,"E102"),
         "result-duplicate": (3,"E101"), "result-moved": (8,"E204"), "result-shadow": (5,"E103"),
@@ -125,7 +126,7 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("examples/short-circuit.gown", "tests/pass/short-cleanup.gown", "examples/compare-func.gown", "examples/predicate-search.gown", "tests/pass/clone-bounds.gown", "examples/string-clone.gown", "examples/string-search.gown", "examples/atoi.gown", "examples/if-results.gown", "examples/discard-results.gown", "examples/comparator.gown", "examples/binary-search.gown", "examples/deferred-cleanup.gown", "examples/fallible-cleanup.gown", "tests/pass/close-paths.gown",
+            if path not in ("examples/short-circuit.gown", "tests/pass/short-cleanup.gown", "examples/compare-func.gown", "examples/predicate-search.gown", "tests/pass/clone-bounds.gown", "examples/string-clone.gown", "examples/string-search.gown", "examples/atoi.gown", "examples/if-results.gown", "examples/discard-results.gown", "examples/stable-sort.gown", "examples/comparator.gown", "examples/binary-search.gown", "examples/deferred-cleanup.gown", "examples/fallible-cleanup.gown", "tests/pass/close-paths.gown",
                             "examples/named-results.gown", "examples/bytes.gown", "tests/pass/drop-fields.gown", "examples/file-record.gown", "examples/imports.gown", "tests/pass/slices.gown",
                             "examples/sql.gown", "tests/pass/sql-rows.gown",
                             "examples/http.gown", "tests/pass/http-routes.gown",
@@ -163,7 +164,7 @@ def main():
                 assert Path(path).read_text().splitlines()[line-1] in r.stderr, r
                 reports.append(r.stderr)
             assert len(set(reports)) == 1, reports
-            if name in ("make-offset", "generic-input-alias", "saved-allocation", "offset-size", "offset-end", "callback-eighth", "capacity-source", "make-capacity", "make-size", "short-move", "make-end", "compare-func-loan", "predicate-loan", "clone-end", "string-clone-loan", "comparator-loan", "saved-length", "generic-callback", "abi-array-alias", "close-reserved", "close-loan", "close-moved", "result-duplicate", "result-moved", "result-shadow", "const-repeat", "const-cycle", "const-write", "bytes-reset", "set-duplicate", "set-mismatch", "abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
+            if name in ("stable-loan", "make-offset", "generic-input-alias", "saved-allocation", "offset-size", "offset-end", "callback-eighth", "capacity-source", "make-capacity", "make-size", "short-move", "make-end", "compare-func-loan", "predicate-loan", "clone-end", "string-clone-loan", "comparator-loan", "saved-length", "generic-callback", "abi-array-alias", "close-reserved", "close-loan", "close-moved", "result-duplicate", "result-moved", "result-shadow", "const-repeat", "const-cycle", "const-write", "bytes-reset", "set-duplicate", "set-mismatch", "abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
                 assert "note: " in reports[0] and "help: " in reports[0], reports[0]
         out = root/"output with spaces"
         invoke(cli, "build","examples/hello.gown","-o",out)

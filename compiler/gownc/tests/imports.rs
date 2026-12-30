@@ -543,3 +543,74 @@ func main() {{ a := []int{{1}}; b := []int{{2}}; {body} }}"#
         }
     }
 }
+
+#[test]
+fn stable_sort_requires_a_writable_owner_and_preserves_its_bounds() {
+    let src = include_str!("../../../examples/stable-sort.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir, emit_llvm(&rename(src, "slices", "seq")).unwrap());
+    assert!(ir.contains("call void @gown.slices.SortStableFunc("));
+    let invalid = include_str!("../../../tests/fail/stable-loan.gown");
+    rejects(invalid, "E201");
+    let d = check(invalid).unwrap_err();
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (8, 7, 9)
+    );
+    check(&invalid.replace("println(view[0])", "println(values[0])")).unwrap();
+    for (old, new, code) in [
+        ("&mut values, group", "values, group", "E203"),
+        (
+            "&mut values, group",
+            "&mut values, func(a, b int) bool { return a < b }",
+            "E102",
+        ),
+        (
+            "&mut values, group",
+            "&mut values, func(a, b uint32) int { return 1 }",
+            "E102",
+        ),
+        (
+            "&mut values, group",
+            "&mut values, func(a, b int) int { return values[0] }",
+            "E101",
+        ),
+        (
+            "slices.SortStableFunc",
+            "other := values; slices.SortStableFunc",
+            "E204",
+        ),
+        ("println(values[i])", "println(values[6])", "E104"),
+    ] {
+        rejects(&src.replace(old, new), code);
+    }
+    let dynamic = r#"package test
+import "slices"
+func reorder(data &mut []int, cmp func(int, int) int) {
+    end := len(data)
+    slices.SortStableFunc(data, cmp)
+    data[end] = 0
+}"#;
+    let opts = Options {
+        profile: Profile::Alloc,
+        library: true,
+        ..Options::default()
+    };
+    let d = check_with(dynamic, opts).unwrap_err();
+    assert_eq!((d.code, d.span.line), ("E104", 6));
+    assert_eq!(emit_llvm_with(dynamic, opts).unwrap_err(), d);
+    let valid = dynamic.replace("data[end]", "data[end - 1]");
+    emit_llvm_with(&valid, opts).unwrap();
+    assert_eq!(
+        check_with(
+            &valid,
+            Options {
+                profile: Profile::Core,
+                ..opts
+            }
+        )
+        .unwrap_err()
+        .code,
+        "E302"
+    );
+}

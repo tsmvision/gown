@@ -689,7 +689,7 @@ impl State {
             Action::Call(_, ref name, _)
                 if matches!(
                     name.as_str(),
-                    "slices.Sort" | "slices.SortFunc" | "slices.Reverse"
+                    "slices.Sort" | "slices.SortFunc" | "slices.SortStableFunc" | "slices.Reverse"
                 ) =>
             {
                 return;

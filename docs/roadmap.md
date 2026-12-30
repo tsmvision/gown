@@ -212,9 +212,11 @@ Phase 3 [allocation order](../tests/fail/make-order.gown) rejects impossible len
 
 Phase 3 [offset limits](../tests/fail/make-offset.gown) enforce a known capacity and the element limit for nonnegative source bounds. [Tests](../compiler/gownc/tests/diagnostics.rs) accept empty inputs at the limit, signed parameters and changed values.
 
+Phase 5 [stable comparator sorting](../examples/stable-sort.gown) preserves the order of tied values with constant working space. [Tests](../tests/binary_search.py) compare 128 stable sequences at O0 and O2, including the signed extremes.
+
 ## Next implementation unit
 
-Add phase 5 `slices.SortStableFunc` with a documented guarantee that equivalent integers retain their input order. Verify tagged ties, signed extremes, integer comparison callbacks, exclusive access, unchanged bounds and allocation counts at O0 and O2.
+Bound the phase 6 worst-case work of `slices.Sort` and `slices.SortFunc` on large buffers while keeping small and ordered inputs inexpensive. Exercise sorted, reversed, repeated and mixed keys, compare with independent output and comparison counts, and preserve the separate stable ordering guarantee.
 
 ## API case priorities
 

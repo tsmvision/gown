@@ -21,6 +21,7 @@ SEEDS = [
     "examples/predicates.gown", "tests/fail/predicate-result.gown",
     "tests/pass/clone-bounds.gown", "tests/fail/clone-bounds.gown",
     "examples/string-clone.gown", "tests/fail/string-clone-loan.gown",
+    "examples/stable-sort.gown", "tests/fail/stable-loan.gown",
     "examples/comparator.gown", "tests/fail/comparator-loan.gown",
     "tests/fail/callback-eighth.gown", "tests/fail/callback-ninth.gown",
     "examples/multi-callbacks.gown", "tests/fail/callback-fourth.gown",

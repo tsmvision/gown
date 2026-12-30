@@ -23,6 +23,7 @@ CASES = {
     "tests/pass/short-cleanup.gown": "7\n1\n8\n2\n3\n",
     "examples/compare-func.gown": "7\n8\n29\n7\n3\n0\n-1\n-1\n7\n8\n9\n1\n",
     "examples/predicate-search.gown": "8\n5\n1\n8\n5\n1\n0\n-1\n",
+    "examples/stable-sort.gown": "11\n13\n12\n21\n23\n22\n",
     "examples/comparator.gown": "7\n1\n3\n-2\n",
     "examples/binary-search.gown": "1\n4\n1\n",
     "examples/deferred-cleanup.gown": "first\n2\nsecond\n0\nfirst\n2\nupdated\n0\n",

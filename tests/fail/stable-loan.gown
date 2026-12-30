@@ -1,0 +1,10 @@
+package main
+
+import "slices"
+
+func main() {
+	values := []int{21, 11, 23}
+	view := values[:]
+	slices.SortStableFunc(&mut values, func(a, b int) int { return a / 10 - b / 10 })
+	println(view[0])
+}

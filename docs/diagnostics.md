@@ -112,6 +112,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [file-partial-move.gown](../tests/fail/file-partial-move.gown) | `10:10 E205` | Borrow the file or move the entire record. |
 | [file-field.gown](../tests/fail/file-field.gown) | `12:2 E201` | Finish scanning before replacing the record’s file. |
 | [alias-import.gown](../tests/fail/alias-import.gown) | `5:2 E101` | Give each import a distinct name. |
+| [stable-loan.gown](../tests/fail/stable-loan.gown) | `8:2 E201` | Finish reading `view` before sorting or create a fresh view after the sort. |
 | [comparator-loan.gown](../tests/fail/comparator-loan.gown) | `14:2 E201` | End the shared view before sorting its owner with `SortFunc`. |
 | [search-loan.gown](../tests/fail/search-loan.gown) | Line 8, `E201` | Finish searching the view before writing to the owner. |
 | [slice-alias.gown](../tests/fail/slice-alias.gown) | `8:2 E201` | Finish using the view before reversing the buffer. |
