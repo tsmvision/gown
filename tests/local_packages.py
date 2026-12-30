@@ -290,7 +290,10 @@ func Decode(src &[]byte, dst &mut int) error { return json.Unmarshal(src, dst) }
         module.write_text(run(CLI, "emit-llvm", generic, *mapping).stdout)
         for level in ("-O0", "-O2"):
             run(CLANG, level, "-Wno-override-module", module, "-o", exe)
-            assert run(exe).stdout == "42\n4294967295\n1\n"
+            assert run(exe).stdout == "42\n4294967295\n1\n7\n"
+        bad_pair = work / "bad-pair.gown"
+        bad_pair.write_text(generic.read_text().replace("lo, _ :=", "lo, _, ok :="))
+        check_failure(work, bad_pair, 14, "E102", entry=bad_pair, flags=mapping)
         choose = work / "choose.gown"
         choose.write_text("""package main
 import v "demo/values"

@@ -206,3 +206,63 @@ fn invalid_generic_local_points_to_the_initializer_and_unused_instance() {
         .iter()
         .any(|(at, note)| at.line == 3 && note.contains("One[bool]")));
 }
+
+#[test]
+fn generic_result_lists_preserve_each_specialized_type() {
+    let src = include_str!("../../../examples/generic-results.gown");
+    let ir = emit_llvm(src).unwrap();
+    for signature in [
+        "{ i32, i32 } @gown.Bounds.uint32",
+        "{ i64, i64 } @gown.Bounds.int",
+        "{ i32, i64 } @gown.Replace.uint32",
+        "{ i64, i64 } @gown.Replace.bool",
+    ] {
+        assert!(ir.contains(signature), "{signature}");
+    }
+    assert_eq!(
+        ir.matches("call { i32, i64 } @gown.Replace.uint32").count(),
+        1
+    );
+    let mixed = "package main
+func Tagged[Item any](v Item) (n int64, value Item, id uint32, ok bool) {
+    value = v
+    id = 4294967295
+    return
+}
+func main(){ _, flag, id, _ := Tagged(true); if flag { println(id) } }";
+    let ir = emit_llvm(mixed).unwrap();
+    assert!(ir.contains("{ i64, i32, i32, i64 } @gown.Tagged.uint32"));
+    generic_error(&mixed.replace("id uint32", "id string"), "E102");
+    generic_error(&src.replace("lo, hi :=", "lo, hi, extra :="), "E102");
+    generic_error(
+        &src.replace("println(top)", "println(Bounds(1, 2))"),
+        "E102",
+    );
+    generic_error(
+        &src.replace("old, changed :=", "r := &top; old, changed :=")
+            .replace("if changed", "println(*r); if changed"),
+        "E201",
+    );
+    generic_error(&src.replace("slot &mut T", "slot &T"), "E202");
+    generic_error(
+        &src.replace(
+            "func main() {",
+            "func use(cb func(int, int) int) {}\nfunc main() { use(Bounds);",
+        ),
+        "E102",
+    );
+}
+
+#[test]
+fn generic_result_error_identifies_the_position_and_instance() {
+    let src = include_str!("../../../tests/fail/generic-result.gown");
+    generic_error(src, "E103");
+    let d = check(src).unwrap_err();
+    assert_eq!((d.span.line, d.span.column), (4, 13));
+    assert!(d.message.contains("return value 2"));
+    assert!(d
+        .related
+        .iter()
+        .any(|(at, note)| at.line == 3 && note.contains("Read[int]")));
+    check(&src.replace("*x, *x", "*x, true")).unwrap();
+}

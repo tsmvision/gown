@@ -195,7 +195,7 @@ The compiler collects signatures before checking bodies. This permits forward ca
 
 ### Multiple results and error values
 
-Write multiple result types in parentheses after the parameters. An explicit return supplies the same number of expressions in order. `n, err := decode(data)` binds both results to fresh names. A single expression cannot consume a list of results. To forward results, bind them first and write `return n, err`. A call statement discards all its results. Each owned result moves to its new binding or is released if discarded. Borrowed views require a single result. C and generic functions retain their single-result restrictions.
+Write multiple result types in parentheses after the parameters. An explicit return supplies the same number of expressions in order. `n, err := decode(data)` binds both results to fresh names. A single expression cannot consume a list of results. To forward results, bind them first and write `return n, err`. A call statement discards all its results. Each owned result moves to its new binding or is released if discarded. Borrowed views require a single result. C functions allow at most one result. Generic functions can return multiple scalars.
 
 Use `_` for a result you do not need. In `_, values, _ := produce()` the call runs once. The two discarded owners run cleanup in reverse result order before the next statement. The middle result belongs to `values`. Each nonblank name must be new and at least one is required. To discard every result of a call, write `produce()` as a statement. See the [complete example](../examples/discard-results.gown).
 
@@ -909,7 +909,7 @@ In the [struct example](../examples/local/records.gown), `import t "demo/tickets
 ./target/debug/gown run examples/local/records.gown --package demo/tickets=examples/local/tickets.gown
 ```
 
-The [generic caller](../examples/local/generic.gown) imports [values](../examples/local/values.gown) as `v`. In `v.Raise(&mut n, v.Max[int64](42, 7))`, the type of `n` selects the instance of `Raise`. The explicit `int64` argument selects the signed instance of `Max`. A call to `v.Max[bool](true, false)` fails with `E102` because its constraint only admits `int` and `uint32`.
+The [generic caller](../examples/local/generic.gown) imports [values](../examples/local/values.gown) as `v`. In `v.Raise(&mut n, v.Max[int64](42, 7))`, the type of `n` selects the instance of `Raise`. The explicit `int64` argument selects the signed instance of `Max`. In `lo, _ := v.Bounds(word, 7)` both results have type `uint32`. Only the smaller one is bound. A call to `v.Max[bool](true, false)` fails with `E102` because its constraint only admits `int` and `uint32`.
 
 ```text
 ./target/debug/gown run examples/local/generic.gown --package demo/values=examples/local/values.gown
@@ -1006,7 +1006,7 @@ func main() {
 }
 ```
 
-The result is **2**, **5** and **7**. A generic function takes one type parameter. Use one or more parameters of type `T`, `&T` or `&mut T`. Return `T`, return `bool` or omit the result. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Imported generic functions retain the same constraints and argument modes. Generic methods remain outside this subset.
+The result is **2**, **5** and **7**. A generic function takes one type parameter. Use one or more parameters of type `T`, `&T` or `&mut T`. Each result may use `T`, `int`, `int64`, `uint32` or `bool`. A function may also omit its results. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Imported generic functions retain the same constraints and argument modes. Generic methods remain outside this subset.
 
 Inside a generic function, `var empty T` gives each instance its zero value, either `0` or `false`. Use `var saved T = value` to check an initializer against that instance, or `saved := value` to infer the local type. These rules also apply inside branches and loops. The [Take example](../examples/generic-locals.gown) saves a scalar, clears the caller’s slot and returns the saved value.
 
@@ -1020,6 +1020,8 @@ func Take[Item any](slot &mut Item) Item {
     return saved
 }
 ```
+
+The [multiple result example](../examples/generic-results.gown) declares `Bounds[T int | uint32](a, b T) (low, high T)` and `Replace[T comparable](slot &mut T, value T) (T, bool)`. Use `old, changed := Replace(&mut word, 7)` to save the previous value and check whether it changed. The type of `word` determines the type of `old`. The second result is always Boolean.
 
 Use an explicit type set to restrict a parameter to one or more scalar types. For example, `T int | uint32` permits the two integer widths, and `T bool` permits only Booleans. `int64` names the same type as `int`. Listing both in one set gives `E102` with both locations. Use a named constraint such as `cmp.Ordered` on its own. The `|` token separates constraint terms only.
 

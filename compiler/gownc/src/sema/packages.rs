@@ -2,6 +2,10 @@
 use super::*;
 use crate::frontend::Function as Decl;
 
+fn scalar_type(ty: &Type, param: &str) -> bool {
+    matches!(ty, Type::Named(name) if name == param || matches!(name.as_str(), "int" | "int64" | "uint32" | "bool"))
+}
+
 fn specialize_type(ty: &mut Type, param: &str, concrete: &str) {
     if let Type::Named(name) = ty {
         if name == param {
@@ -320,19 +324,22 @@ impl Table {
                 expanded.push(f);
                 continue;
             };
-            if f.borrowed
-                || f.linkage != Linkage::Internal
+            if f.borrowed || f.ret.iter().any(|ty| !scalar_type(ty, &param)) {
+                return Err(f.at.error(
+                    "E102",
+                    format!("generic results must be {param}, int, uint32 or bool"),
+                ));
+            }
+            if f.linkage != Linkage::Internal
                 || f.receiver.is_some()
                 || f.args.is_empty()
-                || !(f.ret.is_empty()
-                    || matches!(f.ret.as_slice(),[Type::Named(name)] if name==&param || name=="bool"))
                 || f.args
                     .iter()
                     .any(|p| !matches!(&p.ty,Type::Named(name) if name==&param))
             {
                 return Err(f.at.error(
                     "E102",
-                    "generic parameters must use T, &T or &mut T and the result must be T, bool or absent",
+                    format!("generic parameters must use {param}, &{param} or &mut {param}"),
                 ));
             }
             if f.name == "main"

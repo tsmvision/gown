@@ -200,9 +200,11 @@ Phase 3 [saved allocation sizes](../tests/fail/saved-allocation.gown) survive ch
 
 Phase 5 [generic locals](../examples/generic-locals.gown) support zero initialization and explicit initializers in nested blocks. [Tests](../compiler/gownc/tests/packages.rs) check shadowing, live loans, imported bodies and errors in unused instances.
 
+Phase 5 [scalar generic results](../examples/generic-results.gown) preserve named and unnamed result lists, including [exported pairs](../examples/local/generic.gown). [Tests](../compiler/gownc/tests/packages.rs) check type positions, discards, callback mismatches, arity and live loans.
+
 ## Next implementation unit
 
-Support multiple scalar results in phase 5 generic functions, including named returns, mixed `(T, bool)` pairs and local package exports. Exercise destructuring, discards, wrong return types and borrowed inputs at O0 and O2.
+Allow phase 5 generic functions to combine fixed scalar inputs with inputs of the type parameter. Infer the type from its first occurrence, even after a fixed input, and evaluate each operand once in source order. Verify borrowed inputs, imported calls and callback selection.
 
 ## API case priorities
 

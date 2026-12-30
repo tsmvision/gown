@@ -67,6 +67,7 @@ PASS = {
     "examples/fields.gown": "40\n42\n",
     "examples/arrays.gown": "42\n",
     "tests/pass/branches.gown": "0\n2\n3\n",
+    "examples/generic-results.gown": "-7\n42\n4294967295\n4294967295\n7\n1\n0\n",
     "examples/generic-locals.gown": "-7\n0\n4294967295\n0\n1\n",
     "examples/generic-borrows.gown": "42\n42\n4294967295\n1\n",
     "tests/pass/generic-indices.gown": "4294967295\n41\n2\n2\n1\n",
@@ -78,7 +79,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"generic-local": (4, "E102"), "saved-allocation": (7, "E104"), "offset-size": (5, "E104"), "offset-end": (6, "E104"), "capacity-source": (6, "E104"), "make-capacity": (5, "E104"), "make-size": (5, "E104"), "short-move": (8, "E204"), "capacity-index": (5, "E104"), "make-end": (6, "E104"), "compare-func-loan": (9, "E201"), "predicate-loan": (8, "E201"), "predicate-result": (7, "E102"), "clone-end": (8, "E104"), "clone-bounds": (7, "E104"), "string-clone-loan": (8, "E201"), "comparator-loan": (14, "E201"), "string-search-loan": (8, "E201"), "atoi-moved": (8, "E204"), "if-result-scope": (8, "E101"), "discard-all": (6, "E101"), "search-loan": (8, "E201"), "divide-zero": (5, "E107"), "remainder-zero": (4, "E107"), "saved-length": (5,"E104"), "generic-callback": (7,"E102"), "callback-void": (4,"E102"), "abi-array-alias": (10,"E201"), "close-reserved": (12,"E206"), "close-moved": (11,"E204"), "close-loan": (11,"E201"),
+FAIL = {"generic-result": (4, "E103"), "generic-local": (4, "E102"), "saved-allocation": (7, "E104"), "offset-size": (5, "E104"), "offset-end": (6, "E104"), "capacity-source": (6, "E104"), "make-capacity": (5, "E104"), "make-size": (5, "E104"), "short-move": (8, "E204"), "capacity-index": (5, "E104"), "make-end": (6, "E104"), "compare-func-loan": (9, "E201"), "predicate-loan": (8, "E201"), "predicate-result": (7, "E102"), "clone-end": (8, "E104"), "clone-bounds": (7, "E104"), "string-clone-loan": (8, "E201"), "comparator-loan": (14, "E201"), "string-search-loan": (8, "E201"), "atoi-moved": (8, "E204"), "if-result-scope": (8, "E101"), "discard-all": (6, "E101"), "search-loan": (8, "E201"), "divide-zero": (5, "E107"), "remainder-zero": (4, "E107"), "saved-length": (5,"E104"), "generic-callback": (7,"E102"), "callback-void": (4,"E102"), "abi-array-alias": (10,"E201"), "close-reserved": (12,"E206"), "close-moved": (11,"E204"), "close-loan": (11,"E201"),
         "array-index": (6,"E104"), "record-value": (8,"E105"),
         "narrow-known": (6,"E105"), "narrow-negative": (4,"E102"),
         "result-duplicate": (3,"E101"), "result-moved": (8,"E204"), "result-shadow": (5,"E103"),

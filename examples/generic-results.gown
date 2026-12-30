@@ -1,0 +1,28 @@
+package main
+
+func Bounds[T int | uint32](a, b T) (low, high T) {
+	if a < b { return a, b }
+	low, high = b, a
+	return
+}
+
+func Replace[T comparable](slot &mut T, value T) (T, bool) {
+	previous := *slot
+	*slot = value
+	return previous, previous != value
+}
+
+func main() {
+	lo, hi := Bounds(42, -7)
+	println(lo)
+	println(hi)
+	_, top := Bounds[uint32](2, 4294967295)
+	println(top)
+	old, changed := Replace(&mut top, 7)
+	if changed { println(old) }
+	println(top)
+	flag := false
+	if before, ok := Replace(&mut flag, true); !before && ok { println(1) }
+	Replace(&mut flag, false)
+	if !flag { println(0) }
+}

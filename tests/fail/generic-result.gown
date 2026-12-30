@@ -1,0 +1,10 @@
+package main
+
+func Read[T any](x &T) (T, bool) {
+	return *x, *x
+}
+
+func main() {
+	flag := true
+	Read(flag)
+}

@@ -56,7 +56,7 @@ A blank in a multiple-result declaration introduces no local slot. After evaluat
 
 An `if` initializer evaluates its entire right side before hiding any outer binding. Map lookups and multiple-result calls use the same declaration checks. Both arms share the initializer's locals. Cleanup runs on the branch exit or at the common join before outer names become visible again.
 
-Named result bindings become zero-initialized locals after the input slots. Their names remain private to the body. A bare return verifies the identity of every visible result binding and lowers reads in signature order. Ordinary return checking handles type checks, transfers, close reservations and cleanup. Callers see the same result types and calling convention as for unnamed results.
+Named result bindings become zero-initialized locals after the input slots. Their names remain private to the body. Each generic instance substitutes every occurrence of the type parameter before creating result slots. The full ordered list of result types travels with the function across a package boundary. A bare return verifies the identity of every visible result binding and lowers reads in signature order. Ordinary return checking handles type checks, transfers, close reservations and cleanup. Callers see the same result types and calling convention as for unnamed results.
 
 All commands validate the same typed MIR. [Returned views](../compiler/gownc/src/sema/views.rs) require one surviving borrowed input. [Bounds analysis](../compiler/gownc/src/borrowck/limits.rs) runs after ownership checks. For any source error the compiler returns a diagnostic before generating IR. The CLI displays the primary span, relevant earlier or later uses and available repair advice.
 
