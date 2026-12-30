@@ -60,6 +60,19 @@ def text_checksum(x, n):
     return total
 
 
+def record_checksum(x, n):
+    # Derive the two unsigned fields by division, independent of the C layout.
+    results = []
+    for i in range(256):
+        x = signed(3*x + i)
+        count, tag = divmod(x % (1 << 64), 1 << 32)
+        results.append(x + (3*tag + count) % (1 << 32))
+    total = 0
+    for i in range(n):
+        total = signed(3*total + results[i % len(results)])
+    return total
+
+
 def allocate_checksum(x, n):
     # Exactly one element differs from the initial zeroes.
     total = 0
@@ -184,7 +197,8 @@ def run(stem, workload, iterations, expected, filename, *, profile="core", extra
         if len(symbols) != 1:
             raise SystemExit("expected one Rust kernel symbol")
         exe = work / "measure"
-        timer_flags = ["-DARRAY_SUM", "-fwrapv"] if stem == "sum" else []
+        timer_mode = {"sum": "ARRAY_SUM", "record": "RECORD"}.get(stem)
+        timer_flags = [f"-D{timer_mode}", "-fwrapv"] if timer_mode else []
         output(CLANG, "-O2", *timer_flags, "-Drust_kernel="+symbols[0], HERE/"measure.c",
                *objects, *link_flags, "-o", exe)
         if stem == "allocate":
@@ -245,3 +259,6 @@ if __name__ == "__main__":
         extra_cases=[(i, 1) for i in range(len(TEXT) + 1)])
     run("allocate", "allocate, update, read and release a zeroed buffer of 128 signed integers",
         100_000, allocate_checksum, "benchmark-allocate.json", profile="alloc")
+    run("record", "borrow a mixed-width C record and combine three fields with wrapping arithmetic",
+        1_000_000, record_checksum, "benchmark-record.json",
+        extra_cases=[(-1, 1), (1 << 32, 1), (-(1 << 63), 257)])

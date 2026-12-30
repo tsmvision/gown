@@ -1,0 +1,13 @@
+package bench
+
+@repr(C)
+type Packet struct {
+	tag uint32
+	delta int64
+	count uint32
+}
+
+export "C" func gown_kernel(p &Packet) int {
+	mixed := p.tag * 3 + p.count
+	return p.delta + int(mixed)
+}

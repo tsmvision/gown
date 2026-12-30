@@ -152,7 +152,7 @@ The [sorting observations](../tests/bench/sort-reference.json) record all 60 tim
 
 The [matrix kernel](../tests/bench/matrix.gown) multiplies 5,000 pairs of 8×8 matrices using signed 64-bit wrapping arithmetic and row-major storage. Each output cell contributes its value times its one-based row-major index to the checksum. The timer includes input generation and accumulation. The independent Python calculation transposes the second matrix, computes exact dot products and reduces the final weighted sum to a signed 64-bit value. For seed 42 all implementations returned `-4053430605867311104`.
 
-[Matrix observations](../tests/bench/matrix-reference.json) from one macOS arm64 host include 15 measured samples per implementation after three warmups. The runner writes new samples to `target/benchmark-matrix.json`. `make contracts` checks the input, checksum and run orders and recomputes timing statistics for all seven workloads.
+[Matrix observations](../tests/bench/matrix-reference.json) from one macOS arm64 host include 15 measured samples per implementation after three warmups. The runner writes new samples to `target/benchmark-matrix.json`. `make contracts` checks the input, checksum and run orders and recomputes timing statistics for all eight workloads.
 
 | Implementation | Median (ms) | Interquartile range (ms) | Gown time relative to baseline |
 |---|---:|---:|---:|
@@ -227,11 +227,28 @@ The [probe](../tests/bench/count.c) runs separately from the timer. The runner i
 
 All three absolute differences fell within 10% for this run. These counts describe calls to the allocators. The operating system can reuse memory across calls.
 
+### Borrowed C records
+
+The [record kernel](../tests/bench/record.gown) reads the three fields of a shared `Packet`. The [C header](../tests/platform/mixed.h) checks offsets 0, 8 and 16 and a 24-byte stride. Before timing, the common caller constructs 256 records from signed recurrence values. Each record stores the low 32 bits, the whole signed value and the high 32 bits. The caller cycles through these records for one million calls across a C ABI boundary.
+
+The kernel multiplies the first field by three and adds the last, wrapping at 32 bits. It widens the unsigned result before adding the signed middle field. The optimized Gown IR retained three loads and a zero extension. Python derives the fields by division and checks the ordered accumulation. The preflight includes negative values, unsigned carry and a pass across the end of the record array. All implementations returned `-6810760605019663011` for seed 42.
+
+[Recorded samples](../tests/bench/record-reference.json) cover the caller loop, individual calls and checksum on one macOS arm64 host. Local runs write `target/benchmark-record.json`.
+
+| Implementation | Median (ms) | Interquartile range (ms) | Gown time relative to baseline |
+|---|---:|---:|---:|
+| Gown | 1.078 | 0.006 | — |
+| C | 1.076 | 0.003 | +0.19% |
+| C++ | 1.077 | 0.004 | +0.09% |
+| Rust | 1.077 | 0.005 | +0.09% |
+
+All three absolute differences were within the 10% target on this host. The inputs remain owned by the C caller throughout the run.
+
 ## Benchmark plan
 
 The small examples check correctness. Avoid timing constant expressions or console output as a language comparison.
 
-1. Add struct passing to the measured workloads. Match algorithms, widths, sizes, initial data and errors with C, C++ and Rust. Keep Go as a separate reference.
+1. Match algorithms, widths, sizes, initial data and errors with C, C++ and Rust. Keep Go as a separate reference.
 2. Compare results or checksums first. Exclude setup, output and compilation from the timed work. Check generated code for constant folding that removes the workload.
 3. Record the host, OS, compiler versions, optimization levels, CPU options, linking and repetition count. Warm up, vary run order and repeat. Record medians, dispersion, peak memory and allocations separately.
 4. Report `100 × (Gown median / baseline median − 1)` for each baseline. A positive value means Gown took longer. Judge the proposed 10% goal by absolute differences per workload and baseline. Preserve signed values and raw data even for faster runs.

@@ -6,6 +6,9 @@
 
 #ifdef ARRAY_SUM
 typedef int64_t kernel(const int64_t (*)[4096]);
+#elif defined(RECORD)
+#include "../platform/mixed.h"
+typedef int64_t kernel(const struct Packet *);
 #else
 typedef int64_t kernel(int64_t, int64_t);
 #endif
@@ -28,6 +31,14 @@ int main(int argc, char **argv) {
         x = 3 * x + i;
         values[i] = x;
     }
+#elif defined(RECORD)
+    struct Packet packets[256];
+    for (int i = 0; i < 256; ++i) {
+        x = 3 * x + i;
+        packets[i].tag = (uint32_t)x;
+        packets[i].delta = x;
+        packets[i].count = (uint32_t)((uint64_t)x >> 32);
+    }
 #endif
     kernel *variants[] = {gown_kernel, c_kernel, cpp_kernel, rust_kernel};
     for (const char *p = argv[3]; *p; ++p) {
@@ -38,6 +49,10 @@ int main(int argc, char **argv) {
         int64_t result = 0;
         for (int64_t i = 0; i < n; ++i)
             result += variants[k](&values);
+#elif defined(RECORD)
+        int64_t result = 0;
+        for (int64_t i = 0; i < n; ++i)
+            result = 3 * result + variants[k](&packets[i % 256]);
 #else
         int64_t result = variants[k](x, n);
 #endif

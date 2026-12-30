@@ -103,6 +103,7 @@ def check_benchmarks():
         "sum-reference.json": (4096, -7981377345502052352),
         "text-reference.json": (100_000, 8858151659821770334),
         "allocate-reference.json": (100_000, -41085871570218318),
+        "record-reference.json": (1_000_000, -6810760605019663011),
     }
     for file, (iterations, checksum) in records.items():
         record = json.loads((ROOT / "tests/bench" / file).read_bytes())
