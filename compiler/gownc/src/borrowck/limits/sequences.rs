@@ -2,6 +2,37 @@
 use super::*;
 
 impl Contents {
+    // A transfer between two literal windows can update the backing bytes
+    // without interpreting a partially copied UTF-8 scalar as text.
+    fn replace_bytes(
+        contents: &mut Option<Self>,
+        len: Option<i64>,
+        offset: i64,
+        source: &Rc<KnownBytes>,
+        prefix: &[u8],
+    ) {
+        if offset == 0 && len == Some(prefix.len() as i64) {
+            *contents = Some(Self::Literal(Rc::clone(source)));
+            return;
+        }
+        if let Some(Self::Literal(data)) = contents {
+            let start = usize::try_from(offset)
+                .ok()
+                .and_then(|i| data.offset.checked_add(i));
+            if let Some(lo) = start {
+                if let Some(hi) = lo
+                    .checked_add(prefix.len())
+                    .filter(|&end| end <= data.bytes.len())
+                {
+                    let dest = Rc::make_mut(data);
+                    Rc::make_mut(&mut dest.bytes)[lo..hi].copy_from_slice(prefix);
+                    return;
+                }
+            }
+        }
+        *contents = None;
+    }
+
     fn sorted_words(&self, count: i64, limit: usize) -> Option<Self> {
         let words = self.relative_words(Some(count))?;
         let gaps = count.checked_sub(i64::try_from(words.values.len()).ok()?)?;
@@ -212,12 +243,14 @@ impl State {
             return count;
         }
         let copied = match source {
-            Argument::StaticString(text) if full => Some(Contents::Literal(Rc::new(KnownBytes {
-                bytes: Rc::new(text.as_bytes().to_vec()),
-                is_text: false,
-                offset: 0,
-                at,
-            }))),
+            Argument::StaticString(text) if full || matches!(count, Some(Fact::Integer(_))) => {
+                Some(Contents::Literal(Rc::new(KnownBytes {
+                    bytes: Rc::new(text.as_bytes().to_vec()),
+                    is_text: false,
+                    offset: 0,
+                    at,
+                })))
+            }
             Argument::Borrow(p, false, _) if p.index.is_none() => {
                 let src = extent_owner(f, p.slot, loans);
                 match self.contents(src) {
@@ -228,20 +261,27 @@ impl State {
                         return count
                     }
                     // A byte destination may end inside a UTF-8 code point.
-                    Some(Contents::Literal(data)) if full && data.is_text => {
+                    Some(Contents::Literal(data)) if data.is_text => {
                         Some(Contents::Literal(Rc::new(KnownBytes {
                             is_text: false,
                             ..(**data).clone()
                         })))
                     }
-                    known if full => known.cloned(),
-                    _ => None,
+                    known => known.cloned(),
                 }
             }
             _ => None,
         };
+        if let (Some(Fact::Integer(n)), Some(Contents::Literal(data))) = (&count, &copied) {
+            if let Some(prefix) = data.interval(*n) {
+                self.update_words(f, dst, Some(0), loans, |contents, len, offset| {
+                    Contents::replace_bytes(contents, len, offset, data, prefix);
+                });
+                return count;
+            }
+        }
         self.forget_contents(dst, loans);
-        if let Some(value) = copied {
+        if let Some(value) = copied.filter(|_| full) {
             let mut current = dst;
             loop {
                 let fact = self

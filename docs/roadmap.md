@@ -424,9 +424,11 @@ Phase 3 [appends to literal prefixes](../compiler/gownc/tests/byte_literals.rs) 
 
 Phase 6 [edited byte tests](../tests/sequence_results.py) compare first and last matches, trimmed lengths and counts of empty patterns against an independent model. All 108 edited and extended byte combinations match at O0 and O2, with identical compile-time failure locations.
 
+Phase 3 [partial literal copies](../compiler/gownc/tests/byte_literals.rs) update each enclosing byte window and preserve its unaffected neighbors. A [nested copy](../tests/fail/byte-copy-search.gown) changes the search position in the owner. Invalid arithmetic fails before LLVM emission.
+
 ## Next implementation unit
 
-Extend phase 3 tracking to partial byte copies between known literal windows. Preserve unaffected bytes, include binary and partial UTF-8 transfers, and keep earlier clones independent. Check reads, search results, trimming and invalidated destinations before emitting IR.
+Extend the phase 6 copy runner to compare every small source and destination byte window with a reference byte array. Check the changed search and trim results, unaffected neighbors, earlier clones and truncated UTF-8 transfers at O0 and O2. Compare the compile-time errors with the same model.
 
 ## API case priorities
 

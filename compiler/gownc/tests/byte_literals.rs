@@ -160,7 +160,7 @@ fn unknown_or_replaced_bytes_keep_the_runtime_checks() {
         "data[0] = i",
         "edit(&mut data[:2])",
         "p := &mut data[:2]; p[0] = i",
-        "copy(&mut data[:1], \"x\")",
+        "src:=[]byte{2}; copy(&mut data[:1], src)",
         "if flag { data = []byte{0,0,0} }",
         "if flag { data[0] = 0 }",
         "for i > 0 { data[0] = 0; i-- }",
@@ -369,6 +369,43 @@ fn literal_append_detaches_the_hidden_suffix_and_refreshes_searches() {
         "x:=append(b.Clone(data[1:2]),255); println(1/(b.IndexByte(x,32)-1))",
         "x:=[]byte{255}; x=append(x,i); println(1/(b.LastIndexByte(x,255)-0))",
         "x:=[]byte{7,194}; x=append(x,160); y:=b.TrimSpace(x); println(1/len(y))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
+
+#[test]
+fn partial_literal_copies_update_the_window_and_its_ancestors() {
+    reject(
+        r#"copy(&mut data[:1], "x"); println(data[data[0]])"#,
+        "E104",
+    );
+    let bad = include_str!("../../../tests/fail/byte-copy-search.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(d, emit_llvm(bad).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E107", 10));
+    emit_llvm(&bad.replace("i - 2", "i - 1")).unwrap();
+    for body in [
+        r#"copy(&mut data, "Z"); println(1/(data[1]-97))"#,
+        r#"copy(&mut data[1:], "Z"); println(1/(data[1]-90))"#,
+        r#"copy(&mut data[1:], "Z"); println(1/(data[2]-32))"#,
+        r#"copy(&mut data[:1], "λ"); println(1/(data[0]-206))"#,
+        r#"copy(&mut data[1:2], " "); v:=b.TrimSpace(data); println(1/len(v))"#,
+        r#"v:=&mut data[1:]; w:=&mut v[1:]; copy(w, "λ"); println(1/(b.IndexByte(v,206)-1))"#,
+        r#"v:=&mut data[1:]; w:=&mut v[1:]; copy(w, "λ"); println(1/(b.IndexByte(data,206)-2))"#,
+        r#"v:=b.Clone(data[1:]); copy(&mut v, "Q"); println(1/(v[1]-32))"#,
+        r#"v:=b.Clone(data[1:]); copy(&mut v, "Q"); println(1/(data[1]-97))"#,
+        "x:=[]byte{1,255,0}; copy(&mut data[1:],x[1:]); x[1]=27; println(1/(data[1]-255))",
+        "x:=[]byte{1,255,0}; copy(&mut data[1:],x[1:]); println(1/data[2])",
+        "x:=[]byte{1,255,0}; saved:=b.Clone(data); copy(&mut data[1:],x[1:]); println(1/(saved[1]-97))",
+    ] {
+        reject(body, "E107");
+    }
+    for body in [
+        r#"copy(&mut data[1:], "Z"); println(1/(data[1]-97))"#,
+        r#"copy(&mut data[i:], "Z"); println(1/(data[1]-97))"#,
+        "x:=[]byte{1,255,0}; copy(&mut data[1:],x[i:]); println(1/(data[1]-97))",
+        "x:=make([]byte,i); copy(&mut data[1:],x); println(1/(data[1]-97))",
     ] {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
