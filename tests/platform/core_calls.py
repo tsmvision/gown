@@ -86,6 +86,18 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
                before, struct.pack("<4q", *row), result, delta, wide=True)
     print(f"Cortex-M4 {level}: four array updates and four guarded index traps passed")
 
+    for name, skipped in (("guarded_and", 0), ("guarded_or", 1)):
+        for index in (-(2**63), -1, 0, 1, 2, 2**32, 2**63 - 1):
+            row = [11, -1, 2**32 - 1, 12]
+            before = struct.pack("<4q", *row)
+            result = skipped
+            if 0 <= index < 2:
+                row[index + 1] += 1
+                result = int(row[index + 1] > 0)
+            invoke(name, (ram_base + 8, 77, index, index >> 32), before,
+                   struct.pack("<4q", *row), result, wide=True)
+    print(f"Cortex-M4 {level}: four conditional writes and ten skipped accesses passed")
+
     guard = struct.pack("<II", 0x98765432, 0x01234567)
     for n in (0, 1, 2**31 - 1, 2**31, 2**32 - 1):
         word = invoke("narrow_input", (n, n >> 32), guard, guard, n)

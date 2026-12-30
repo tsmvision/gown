@@ -129,9 +129,11 @@ The same image links `update` from the callback module and passes a Thumb functi
 
 ### Emulated array access
 
-The [array probe](../tests/platform/core_calls.py) calls the two linked [array exports](../tests/platform/arrays.gown) at their ELF symbol addresses. It starts each call with a fresh register file and RAM. The unsigned source and destination start at offsets 4 and 20. Both copies preserve the neighboring words and the original source. One increment wraps to zero.
+The [array probe](../tests/platform/core_calls.py) calls the linked [array exports](../tests/platform/arrays.gown) at their ELF symbol addresses. It starts each call with a fresh register file and RAM. The unsigned source and destination start at offsets 4 and 20. Both copies preserve the neighboring words and the original source. One increment wraps to zero.
 
 For `update_signed` the array pointer goes in `r0`, the 64-bit index in `r2` and `r3`, and the signed delta on the eight-byte-aligned stack. Valid indices 0 and 1 must update the correct element, produce the expected 64-bit result, restore the stack pointer and preserve registers `r4` through `r11`. Indices -1, 2, 4294967296 and the minimum signed 64-bit value must reach the trap instruction with the row and its guards unchanged. The emulator stops before executing the undefined instruction. Physical fault delivery and board timing remain untested.
+
+The [host C caller](../tests/platform/arrays.c) and emulator also invoke `guarded_and` and `guarded_or`. Each uses a short-circuit expression to decide whether to increment the indexed element. The inputs include both signed extremes, -1, 0, 1, 2 and 4294967296. Ten calls skip the access and return the operator's short-circuit result. Four calls each update one element, including an increment that carries into the high word. The probes check the result, the entire row and adjacent guards after every call.
 
 ### Emulated integer conversions
 

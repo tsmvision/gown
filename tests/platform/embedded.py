@@ -59,7 +59,8 @@ def load_flash(elf):
                 raise SystemExit(f"invalid Thumb entry for {ident}")
             symbols[ident] = address
     if set(symbols) != {"Reset_Handler", "add_one", "increment_word", "update", "transfer",
-                        "record_irq", "copy_words", "update_signed", "narrow_input", "widen_input",
+                        "record_irq", "copy_words", "update_signed", "guarded_and", "guarded_or",
+                        "narrow_input", "widen_input",
                         "notify", "probe_read", "probe_report", "probe_done", "alter_packet",
                         "copy_record", "probe_packet", "probe_local", "probe_words",
                         "packet_event", "probe_combine", "probe_packet_report", "classify"}:

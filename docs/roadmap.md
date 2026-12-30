@@ -172,9 +172,11 @@ Phase 3 [capacity bounds](../tests/fail/capacity-index.gown) reject guaranteed f
 
 Phase 6 [Boolean truth tables](../tests/logic.py) cover 768 exact call traces at both optimization levels. Another 192 conditional moves fail before code generation. The runner compares both the use site and the earlier transfer.
 
+Phase 7 [conditional array access](platform-abi.md#emulated-array-access) checks [both logical operators](../tests/platform/arrays.gown) through host C and emulated Thumb calls. Four updates and ten skipped accesses preserve the expected row and guards per target and optimization level. The unguarded invalid accesses still trap.
+
 ## Next implementation unit
 
-Exercise phase 7 short-circuit indexing across the C interface in a linked Cortex-M4 image. Cover negative and oversized indices, the final valid index, skipped writes and both Boolean operators. Verify exact array contents and guard words at O0 and O2, and require the existing unguarded probes to keep trapping.
+Measure phase 6 short-circuit array access with equivalent Gown, C, C++ and Rust kernels. Include negative and oversized indices, successful writes, independent checksums, randomized timing and separate process memory samples. Keep the results specific to the measured host.
 
 ## API case priorities
 

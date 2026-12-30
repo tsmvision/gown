@@ -327,6 +327,12 @@ fn foreign_fixed_arrays_preserve_length_mutability_and_alignment() {
         assert!(!ir.contains("@calloc") && !ir.contains("@free"));
         reject(&src.replace("*dst = *src", "*src = *dst"), opts, "E202");
         reject(&src.replace("dst[1]++", "dst[Width]++"), opts, "E104");
+        for op in ["guarded_and", "guarded_or"] {
+            assert!(ir.contains(&format!("define i64 @{op}(ptr %a0, i64 %a1)")));
+        }
+        reject(&src.replace("values[index]++", "values[2]++"), opts, "E104");
+        reject(&src.replace("index >= 0 &&", "index &&"), opts, "E102");
+        reject(&src.replace("index < 0 ||", "index ||"), opts, "E102");
     }
     let call = include_str!("../../../tests/platform/import-arrays.gown");
     check_with(call, library()).unwrap();

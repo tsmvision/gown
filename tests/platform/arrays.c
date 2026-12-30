@@ -4,6 +4,21 @@
 uint32_t copy_words(const uint32_t (*src)[3], uint32_t (*dst)[3]);
 int64_t update_signed(int64_t (*values)[2], int64_t index, int64_t delta);
 uint32_t send_arrays(int64_t input);
+int64_t guarded_and(int64_t (*values)[2], int64_t index);
+int64_t guarded_or(int64_t (*values)[2], int64_t index);
+
+static void check_guards(int64_t (*guarded)(int64_t (*)[2], int64_t), int64_t skipped) {
+    const int64_t indices[] = {INT64_MIN, -1, 0, 1, 2, INT64_C(4294967296), INT64_MAX};
+    for (unsigned i = 0; i < sizeof indices / sizeof indices[0]; ++i) {
+        int64_t rows[][2] = {{11, 12}, {-1, INT64_C(4294967295)}, {13, 14}};
+        int64_t index = indices[i];
+        int64_t want = index == 0 ? 0 : (index == 1 ? 1 : skipped);
+        assert(guarded(&rows[1], index) == want);
+        assert(rows[1][0] == -1 + (index == 0));
+        assert(rows[1][1] == INT64_C(4294967295) + (index == 1));
+        assert(rows[0][0] == 11 && rows[0][1] == 12 && rows[2][0] == 13 && rows[2][1] == 14);
+    }
+}
 
 static int calls;
 void host_arrays(const int64_t (*src)[2], uint32_t (*dst)[3]) {
@@ -15,6 +30,8 @@ void host_arrays(const int64_t (*src)[2], uint32_t (*dst)[3]) {
 }
 
 int main(void) {
+    check_guards(guarded_and, 0);
+    check_guards(guarded_or, 1);
     _Alignas(8) const uint32_t input[][3] = {{1, 2, 3}, {21, UINT32_MAX, 23}};
     _Alignas(8) uint32_t output[][3] = {{4, 5, 6}, {0, 0, 0}, {7, 8, 9}};
     assert((uintptr_t)&input[1] % 8 == 4 && (uintptr_t)&output[1] % 8 == 4);

@@ -12,3 +12,18 @@ export "C" func update_signed(values &mut [2]int64, index int, delta int) int {
 	values[index] = values[index] + delta
 	return values[index]
 }
+
+func bump(values &mut [2]int64, index int) bool {
+	values[index]++
+	return values[index] > 0
+}
+
+export "C" func guarded_and(values &mut [2]int64, index int) int {
+	if index >= 0 && index < len(values) && bump(values, index) { return 1 }
+	return 0
+}
+
+export "C" func guarded_or(values &mut [2]int64, index int) int {
+	if index < 0 || index >= len(values) || bump(values, index) { return 1 }
+	return 0
+}
