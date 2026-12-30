@@ -110,9 +110,11 @@ Phase 6 [package discovery fuzzing](../tests/fuzz/driver.rs) compares the in-mem
 
 Integer [division and remainder](../examples/division.gown) support checked constant expressions and both integer widths. The [zero-divisor tests](../compiler/gownc/tests/division.rs) reject known failures before emission. The host harness checks 212 input pairs per optimization level. The midpoint calculation in binary search can now use ordinary integer division.
 
+Phase 5 [binary search](../examples/binary-search.gown) accepts shared sorted integer buffers and views. A [linear reference](../tests/binary_search.py) checks the first matching or insertion index and the presence flag in 1,536 cases at each optimization level. [An early write](../tests/fail/search-loan.gown) fails before emission.
+
 ## Next implementation unit
 
-Extend phase 5 integer slice operations with `slices.BinarySearch`. Check first-match and insertion indices on sorted data, including duplicates, empty inputs and signed extremes. Exercise shared views, loan conflicts and allocation counts.
+Support discarded positions in multiple-result short declarations. Permit `index, _ := slices.BinarySearch(values, key)` and `_, ok := m["key"]`. Require a fresh named binding. Verify immediate, exactly-once cleanup of discarded owners and preserve evaluation order.
 
 ## API case priorities
 

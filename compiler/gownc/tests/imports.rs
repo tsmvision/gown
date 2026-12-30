@@ -162,3 +162,42 @@ fn byte_search_is_shared_and_does_not_extend_borrows_after_the_call() {
         "E101",
     );
 }
+
+#[test]
+fn binary_search_accepts_shared_views_and_preserves_their_last_use() {
+    let source = include_str!("../../../examples/binary-search.gown");
+    assert_eq!(
+        emit_llvm(source).unwrap(),
+        emit_llvm(&rename(source, "slices", "lookup")).unwrap()
+    );
+    let invalid = include_str!("../../../tests/fail/search-loan.gown");
+    let d = check(invalid).unwrap_err();
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (8, 7, 9)
+    );
+    rejects(invalid, "E201");
+    rejects(&source.replace("view, 2", "view, true"), "E102");
+    rejects(&source.replace("view, 2", "view, uint32(2)"), "E102");
+    rejects(&source.replace("values, 4", "&mut values, 4"), "E102");
+    let library = r#"package search
+import "slices"
+func position(data &[]int, x int) int {
+    index, found := slices.BinarySearch(data, x)
+    if found { return index }
+    return -1
+}"#;
+    let opts = Options {
+        library: true,
+        profile: Profile::Alloc,
+        ..Options::default()
+    };
+    check_with(library, opts).unwrap();
+    let core = Options {
+        profile: Profile::Core,
+        ..opts
+    };
+    let d = check_with(library, core).unwrap_err();
+    assert_eq!(d.code, "E302");
+    assert_eq!(d, emit_llvm_with(library, core).unwrap_err());
+}

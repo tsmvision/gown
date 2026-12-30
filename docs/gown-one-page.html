@@ -893,11 +893,13 @@ println(*v)
 <p>| Call | Result | Permission |
 |---|---|---|
 | <code>list.Index(a, x)</code> | First index of <code>x</code> or <code>-1</code> | Shared |
+| <code>list.BinarySearch(a, x)</code> | Insertion index and presence flag for sorted integers | Shared |
 | <code>list.Contains(a, x)</code> | Whether <code>x</code> occurs in <code>a</code> | Shared |
 | <code>list.Compare(a, b)</code> | Lexicographic comparison yielding <code>-1</code>, <code>0</code> or <code>1</code> | Both shared |
 | <code>list.Equal(a, b)</code> | Equal lengths and elements | Both shared |
 | <code>list.IsSorted(a)</code> | Whether elements are in nondecreasing order | Shared |
 | <code>list.Reverse(&amp;mut a)</code> | Reverse in place, with no result | Exclusive |</p>
+<p>Use <code>i, found := list.BinarySearch(a, x)</code> on a buffer or view sorted in nondecreasing order. It returns the first index whose element is at least <code>x</code>, or <code>len(a)</code> when all elements are smaller. The flag is true for an exact match. For an empty input the result is <code>0, false</code>. The <a href="../examples/binary-search.gown">search example</a> finds the first of three equal elements and inserts no data.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex29">Copy</button></figcaption><pre><code id="ex29">package main
 
 import list &quot;slices&quot;

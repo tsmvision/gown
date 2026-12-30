@@ -1,0 +1,11 @@
+package main
+
+import "slices"
+
+func main() {
+	values := []int{1, 3, 5}
+	view := values[:]
+	values[1] = 2
+	i, ok := slices.BinarySearch(view, 3)
+	if ok { println(i) }
+}

@@ -1,0 +1,16 @@
+package main
+
+import "slices"
+
+func main() {
+	values := []int{-8, 2, 2, 2, 9}
+	view := values[:]
+	first, found := slices.BinarySearch(view, 2)
+	if found { println(first) }
+
+	slot, present := slices.BinarySearch(values, 4)
+	if !present { println(slot) }
+
+	values[first] = 1
+	println(values[first])
+}

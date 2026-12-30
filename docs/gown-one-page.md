@@ -871,11 +871,14 @@ The [import example](../examples/imports.gown) uses aliases for `slices` and `cm
 | Call | Result | Permission |
 |---|---|---|
 | `list.Index(a, x)` | First index of `x` or `-1` | Shared |
+| `list.BinarySearch(a, x)` | Insertion index and presence flag for sorted integers | Shared |
 | `list.Contains(a, x)` | Whether `x` occurs in `a` | Shared |
 | `list.Compare(a, b)` | Lexicographic comparison yielding `-1`, `0` or `1` | Both shared |
 | `list.Equal(a, b)` | Equal lengths and elements | Both shared |
 | `list.IsSorted(a)` | Whether elements are in nondecreasing order | Shared |
 | `list.Reverse(&mut a)` | Reverse in place, with no result | Exclusive |
+
+Use `i, found := list.BinarySearch(a, x)` on a buffer or view sorted in nondecreasing order. It returns the first index whose element is at least `x`, or `len(a)` when all elements are smaller. The flag is true for an exact match. For an empty input the result is `0, false`. The [search example](../examples/binary-search.gown) finds the first of three equal elements and inserts no data.
 
 ```gown
 package main
