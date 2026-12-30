@@ -165,6 +165,7 @@ struct Parser {
     in_dimension: bool,
     literals: Vec<Function>,
     in_literal: bool,
+    type_parameter: Option<String>,
 }
 
 pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
@@ -175,6 +176,7 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
         in_dimension: false,
         literals: Vec::new(),
         in_literal: false,
+        type_parameter: None,
     };
     p.expect("package")?;
     let package_at = p.peek().at;
@@ -616,7 +618,10 @@ impl Parser {
         let body = if linkage == Linkage::Import {
             Vec::new()
         } else {
-            self.block(0)?
+            self.type_parameter = generic.as_ref().map(|p| p.name.clone());
+            let body = self.block(0)?;
+            self.type_parameter = None;
+            body
         };
         Ok(Function {
             generic,
@@ -1027,21 +1032,25 @@ impl Parser {
         }
         Ok(args)
     }
+    fn type_argument<'a>(&self, token: &'a Token) -> Option<&'a str> {
+        let Kind::Id(name) = &token.kind else { return None };
+        match name.as_str() {
+            "int" | "int64" => Some("int"),
+            "uint32" | "bool" => Some(name),
+            _ if !self.in_literal && self.type_parameter.as_ref() == Some(name) => Some(name),
+            _ => None,
+        }
+    }
+
     fn typed_call(&mut self, recv: Option<Receiver>, name: String, depth: usize) -> Result<Value> {
         self.expect("[")?;
-        let kind = if self.eat("int") || self.eat("int64") {
-            "int"
-        } else if self.eat("uint32") {
-            "uint32"
-        } else if self.eat("bool") {
-            "bool"
-        } else {
-            return Err(self.peek().at.error(
+        let token = self.take();
+        let kind = self.type_argument(&token).ok_or_else(|| {
+            token.at.error(
                 "E002",
-                "expected int, int64, uint32 or bool as the type argument",
-            ));
-        };
-
+                "expected a scalar type or the current function's type parameter",
+            )
+        })?;
         self.expect("]")?;
         self.expect("(")?;
         Ok(Value::Call(
@@ -1189,10 +1198,14 @@ impl Parser {
                         self.expect("]")?;
                         Value::View(name)
                     } else if self.is("[")
-                        && matches!(&self.tokens[self.idx+1].kind,Kind::Id(s) if matches!(s.as_str(), "int" | "int64" | "uint32" | "bool"))
+                        && self.type_argument(&self.tokens[self.idx + 1]).is_some()
                         && matches!(
                             self.tokens.get(self.idx + 2).map(|t| &t.kind),
                             Some(Kind::Sym("]"))
+                        )
+                        && matches!(
+                            self.tokens.get(self.idx + 3).map(|t| &t.kind),
+                            Some(Kind::Sym("("))
                         )
                     {
                         self.typed_call(None, name, depth)?

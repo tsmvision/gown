@@ -1,0 +1,29 @@
+package main
+
+func Replace[Value any](dst &mut Value, next Value) Value {
+	old := *dst
+	*dst = next
+	return old
+}
+
+func Take[T any](dst &mut T) T {
+	var zero T
+	return Replace[T](dst, zero)
+}
+
+func Index(calls &mut int) int {
+	*calls++
+	return 0
+}
+
+func main() {
+	n := -7
+	println(Take(&mut n))
+	var calls int
+	words := [1]uint32{4294967295}
+	println(Take(&mut words[Index(&mut calls)]))
+	println(words[0])
+	println(calls)
+	flag := true
+	if Take[bool](&mut flag) && !flag { println(1) }
+}

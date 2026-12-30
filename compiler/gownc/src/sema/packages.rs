@@ -377,6 +377,7 @@ impl Table {
             self.generics.insert(
                 f.name,
                 Generic {
+                    parameter: param,
                     prefix,
                     infer_mode: f.args[infer].mode,
                     at: terms[0].1,

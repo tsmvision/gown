@@ -321,3 +321,56 @@ fn generic_fixed_and_inferred_borrows_share_the_same_alias_check() {
     }
     generic_error(&src.replace("Save(&mut n", "Save(n"), "E203");
 }
+
+#[test]
+fn forwarded_type_arguments_select_the_enclosing_instance_once() {
+    let src = include_str!("../../../examples/generic-forward.gown");
+    let ir = emit_llvm(src).unwrap();
+    for ty in ["int", "uint32", "bool"] {
+        assert_eq!(ir.matches(&format!("@gown.Replace.{ty}(")).count(), 2);
+    }
+    assert_eq!(ir.matches("call i64 @gown.Index(").count(), 1);
+    assert_eq!(
+        ir,
+        emit_llvm(&src.replace("Replace[T]", "Replace")).unwrap()
+    );
+    generic_error(&src.replace("Replace[T]", "Replace[Value]"), "E002");
+    generic_error(&src.replace("dst &mut T", "dst &T"), "E203");
+    generic_error(
+        &src.replace(
+            "println(Take(&mut n))",
+            "p := &n; Take(&mut n); println(*p)",
+        ),
+        "E201",
+    );
+    let zero = "package main
+func Id[V any](x V) V { return x }
+func Zero[Word int | uint32](sample Word) Word { return Id[Word](0) }
+func main() { println(Zero[uint32](1)) }";
+    let ir = emit_llvm(zero).unwrap();
+    assert!(ir.contains("call i32 @gown.Id.uint32(i32 0)"));
+    generic_error(&zero.replace("Id[Word](0)", "Id(0)"), "E103");
+}
+
+#[test]
+fn forwarded_arguments_check_both_constraints_and_do_not_leak_into_literals() {
+    let src = include_str!("../../../tests/fail/generic-forward.gown");
+    generic_error(src, "E102");
+    let d = check(src).unwrap_err();
+    assert_eq!((d.span.line, d.span.column), (6, 9));
+    assert!(d.message.contains("Number") && d.message.contains("bool"));
+    assert_eq!((d.related[0].0.line, d.related[1].0.line), (3, 5));
+    assert!(d.related[1].1.contains("Forward[bool]"));
+    check(&src.replace("T any", "T int | uint32")).unwrap();
+    let literal = "package main
+func Id[V any](x V) V { return x }
+func apply(f func(int) int) { f(1) }
+func Outer[T any](x T) T {
+    apply(func(n int) int { return Id[int](n) })
+    return Id[T](x)
+}
+func main() { Outer(true) }";
+    emit_llvm(literal).unwrap();
+    generic_error(&literal.replace("Id[int](n)", "Id[T](n)"), "E002");
+    generic_error(&literal.replace("Outer(true)", "Id[T](true)"), "E002");
+}

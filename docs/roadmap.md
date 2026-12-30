@@ -226,9 +226,11 @@ Phase 4 [native callback coverage](../tests/platform/callback_widths.py) include
 
 Phase 7 [mixed callback layouts](platform-abi.md#stack-arguments-in-callbacks) add 15 calls per linked image with five, six and seven inputs. The emulator checks live arguments at entry, guard bytes and saved registers at return. Physical interrupt and board tests remain open.
 
+Phase 5 [explicit type forwarding](../examples/generic-forward.gown) supports local and [imported calls](../examples/local/generic.gown). The [tests](../compiler/gownc/tests/packages.rs) cover unsigned literal context, indexed borrows, literal scopes and unused invalid callers.
+
 ## Next implementation unit
 
-Support explicit forwarding of a phase 5 scalar type parameter in calls such as `Identity[T](value)` inside a generic function. Cover imported calls, constraints, independent function literal scopes, indexed borrows and diagnostics for unused invalid instances.
+Expose phase 5 `cmp.Compare` and `cmp.Less` as bundled scalar generic functions. Exercise both integer widths, aliases, explicit and inferred calls, callback selection, local imports, signed extremes and rejection of Boolean operands at O0 and O2.
 
 ## API case priorities
 

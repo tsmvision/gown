@@ -21,6 +21,7 @@ struct Signature {
 }
 #[derive(Clone)]
 struct Generic {
+    parameter: String,
     // Fixed inputs before the first occurrence of the type parameter.
     prefix: Vec<(Mode, Ty)>,
     infer_mode: Mode,
@@ -1679,6 +1680,15 @@ impl Builder<'_> {
                 if matches!(self.out.locals[slot].ty, Ty::Callback(..)) {
                     return self.invoke(slot, args, at, detached);
                 }
+            }
+        }
+        // Resolve an explicitly forwarded parameter before package lookup,
+        // so local and imported calls follow the ordinary constraint checks.
+        if let (Some((callee, parameter)), Some((outer, ty))) =
+            (name.split_once('.'), self.out.name.split_once('.'))
+        {
+            if matches!(self.table.generics.get(outer), Some(g) if g.parameter == parameter) {
+                name = format!("{callee}.{ty}");
             }
         }
         let mut chain = None;

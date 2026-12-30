@@ -291,6 +291,11 @@ func Decode(src &[]byte, dst &mut int) error { return json.Unmarshal(src, dst) }
         for level in ("-O0", "-O2"):
             run(CLANG, level, "-Wno-override-module", module, "-o", exe)
             assert run(exe).stdout == "42\n4294967295\n1\n7\n4294967295\n"
+        forward = work / "forward.gown"
+        forward.write_text(generic.read_text().replace("v.At[Item](index, a, b)", "v.Max[Item](a, b)"))
+        message = check_failure(work, forward, 20, "E102", entry=forward, flags=mapping)
+        assert "v.Max" in message and "choose[bool]" in message
+        assert f"note: {forward}:3:" in message and "local.0" not in message
         bad_pair = work / "bad-pair.gown"
         bad_pair.write_text(generic.read_text().replace("lo, _ :=", "lo, _, ok :="))
         check_failure(work, bad_pair, 14, "E102", entry=bad_pair, flags=mapping)

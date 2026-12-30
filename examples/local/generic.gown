@@ -13,5 +13,9 @@ func main() {
 	if v.Same[bool](flag, flag) { println(1) }
 	lo, _ := v.Bounds(word, 7)
 	println(lo)
-	println(v.At(1, lo, word))
+	println(choose(1, lo, word))
+}
+
+func choose[Item any](index int, a, b Item) Item {
+	return v.At[Item](index, a, b)
 }

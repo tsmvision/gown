@@ -1,0 +1,9 @@
+package main
+
+func Number[V int | uint32](x V) V { return x }
+
+func Forward[T any](x T) T {
+	return Number[T](x)
+}
+
+func main() { println(Forward(42)) }

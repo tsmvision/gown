@@ -1021,6 +1021,8 @@ func main() {
 
 The result is **2**, **5** and **7**. A generic function takes one type parameter. At least one input must use `T`, `&T` or `&mut T`. Fixed inputs of type `int`, `int64`, `uint32` or `bool` can appear anywhere, by value or by borrow. Each result may use `T`, `int`, `int64`, `uint32` or `bool`. A function may also omit its results. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument whose parameter uses `T` determine it. The compiler checks one body per permitted scalar type. Imported generic functions retain the same constraints and argument modes. Generic methods remain outside this subset.
 
+A named type argument must be the enclosing function’s type parameter. In the [forwarding example](../examples/generic-forward.gown), `Take[T]` calls `Replace[T](dst, zero)`. Each instance passes its concrete type to `Replace`, which may use a different parameter name. The [imported example](../examples/local/generic.gown) calls `v.At[Item](index, a, b)`. Every member of the caller’s constraint must satisfy the callee’s constraint. A noncapturing function literal has its own scope and cannot refer to the enclosing type parameter.
+
 For `Choose[T any](right bool, a, b T) T`, the call `Choose(false, -7, 42)` selects `Choose[int]` from `-7`. The [input example](../examples/generic-inputs.gown) also infers `uint32` from a borrowed array element after a Boolean input. Arguments and indices run once in source order.
 
 Inside a generic function, `var empty T` gives each instance its zero value, either `0` or `false`. Use `var saved T = value` to check an initializer against that instance, or `saved := value` to infer the local type. These rules also apply inside branches and loops. The [Take example](../examples/generic-locals.gown) saves a scalar, clears the caller’s slot and returns the saved value.
@@ -1279,7 +1281,8 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
            | "make" "(" Map ")"
            | Name "[" ":" "]" .
-Call       = Name [ "." Name ] [ "[" Scalar "]" ] Arguments .
+Call       = Name [ "." Name ] [ "[" TypeArg "]" ] Arguments .
+TypeArg    = Scalar | Name .
 Arguments  = "(" [ Expr { "," Expr } ] ")" .
 Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
