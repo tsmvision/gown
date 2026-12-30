@@ -154,6 +154,7 @@ SEQUENCE_NOTES = {
 }
 FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "select-default": (6, "E002"), "select-moved": (11, "E204"),
+        "select-closed": (10, "E208"),
         "channel-moved": (7, "E204"), "channel-loan": (7, "E201"),
         "byte-pattern-suffix": (10, "E107"),
         "byte-prefix-order": (10, "E107"),

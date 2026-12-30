@@ -509,9 +509,9 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan.md) is active. Continue through its versions in order and check the [hosted results](testing.md#desktop-acceptance) for each pushed SHA. A version is complete only when its acceptance criteria pass on the required hosts.
 
-[0.2.0 native workers](release-plan.md#020-native-workers) passed the three-host checks. The [0.3.0 worker tests](https://github.com/tsmvision/gown/actions/runs/52848446515) confirmed the borrowed-view fix. The same run identified an overflow in the Rust 1.68 macOS parser on deeply nested calls. Follow the [parser fix and regression test](https://github.com/tsmvision/gown/actions/runs/52849038718) on the original thread stack.
+[0.2.0 native workers](release-plan.md#020-native-workers) and [0.3.0 owned messages](release-plan.md#030-transfer-tests) passed the desktop criteria. The [verified parser fix](https://github.com/tsmvision/gown/actions/runs/52849038718) includes the original overflow input and a nested-block variant. Keep the existing expression limit and default test stack.
 
-For [0.4.0 selection](release-plan.md#040-select), verify [both inputs](../examples/select.gown), [unbuffered pairing and ready cases](../tests/pass/select-workers.gown), [conditional moves](../tests/pass/select-owners.gown) and the rejected programs. Next implement [0.5.0 cancellation](release-plan.md#050-cancellation-and-deadlines) with a parent context, cancellation handle and a channel signal before introducing timers.
+For [0.4.0 selection](release-plan.md#040-select), verify [both inputs](../examples/select.gown), [unbuffered pairing and ready cases](../tests/pass/select-workers.gown), [conditional moves](../tests/pass/select-owners.gown) and the rejected programs, including a [closed send with a default](../tests/fail/select-closed.gown). Next implement [0.5.0 cancellation](release-plan.md#050-cancellation-and-deadlines) with a parent context, cancellation handle and a channel signal before introducing timers.
 
 ## API case priorities
 

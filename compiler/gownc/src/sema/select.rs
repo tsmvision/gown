@@ -72,6 +72,7 @@ impl Builder<'_> {
                 let ty = channel.message.ty();
                 let x = self.prepare_send(message, ty, choices.len(), reserved)?;
                 choices.push(Choice {
+                    at: arrow,
                     handle,
                     ty,
                     send: Some(x),
@@ -91,6 +92,7 @@ impl Builder<'_> {
         let (handle, channel) = self.channel_operand(*channel, expr.at, false)?;
         let ty = channel.message.ty();
         choices.push(Choice {
+            at: expr.at,
             handle,
             ty,
             send: None,

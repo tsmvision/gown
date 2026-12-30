@@ -16,7 +16,7 @@ PROGRAMS = ("hello", "counter", "borrowing", "buffers", "append-word", "string-c
             "json", "read-file", "channels", "worker", "channel-transfer", "select")
 ERRORS = ("moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
-          "select-default", "select-moved")
+          "select-default", "select-moved", "select-closed")
 
 
 def invoke(*args, cwd=ROOT, reject=False, **settings):

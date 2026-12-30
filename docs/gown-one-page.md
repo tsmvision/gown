@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 0.2.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 0.3.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-This section covers the complete language accepted by Gown 0.2.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+This section covers the complete language accepted by Gown 0.3.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
@@ -819,7 +819,7 @@ func main() {
 
 The queue is full, so the default prints `65`. A send of a named owner reserves it until a case wins. Only a winning send moves it. Using `data` after this selection would fail because one path moves it. If a send expression calls `build(data)`, that call moves `data` before selection even when a different case wins.
 
-Evaluate each channel operand and send value once in source order. Choose one ready case pseudo-randomly. A nil channel cannot win. An empty closed channel returns the element zero and false. A selected send to a closed channel traps. Only a winning receive evaluates its assignment destinations. Use `case <-ch:`, `case x := <-ch:`, `case x, ok := <-ch:` or assign to existing destinations with `=`. With no ready case, run the single optional `default` or wait. An empty `select {}` waits forever.
+Evaluate each channel operand and send value once in source order. Choose one ready case pseudo-randomly. A nil channel cannot win. An empty closed channel returns the element zero and false. If the compiler can prove that only closed sends can win, it reports `E208` at the first such arrow, even with `default`. When readiness depends on execution, a selected send to a closed channel traps. Only a winning receive evaluates its assignment destinations. Use `case <-ch:`, `case x := <-ch:`, `case x, ok := <-ch:` or assign to existing destinations with `=`. With no ready case, run the single optional `default` or wait. An empty `select {}` waits forever.
 
 ### Range loops
 
@@ -1117,7 +1117,7 @@ From highest to lowest binding strength, the compiler recognizes these forms.
 
 Binary operators at the same level associate to the left. Operands are evaluated from left to right. `2 + 3 * 4` gives 14, `(2 + 3) * 4` gives 20, and `8 - 3 - 1` gives 4. Parentheses can group expressions. The parser limits recursive expression depth to 60, each operator chain to 128 and nested block depth to 40.
 
-Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Bitwise operations, unary plus and compound assignment have no grammar in 0.2.0.
+Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Bitwise operations, unary plus and compound assignment have no grammar in 0.3.0.
 
 `&&` stops at the first false operand. `||` stops at the first true operand. Each evaluated operand runs once, from left to right. Comparisons bind more tightly than `&&`, and `&&` binds more tightly than `||`. Thus `a || b && c` means `a || (b && c)`.
 

@@ -39,6 +39,24 @@ fn a_case_requires_one_communication_and_there_is_one_default() {
 }
 
 #[test]
+fn only_a_guaranteed_closed_send_fails_before_selection() {
+    let d = reject(
+        include_str!("../../../tests/fail/select-closed.gown"),
+        "E208",
+    );
+    assert_eq!((d.span.line, d.span.column), (10, 11));
+    assert_eq!(d.related[0].0.line, 6);
+    check(&program(
+        "ch := make(chan int); close(ch); select {case ch <- 42: case <-ch:}",
+    ))
+    .unwrap();
+    check(&program(
+        "var ch chan int; select {case ch <- 42: default:}",
+    ))
+    .unwrap();
+}
+
+#[test]
 fn a_send_commits_only_the_selected_owner() {
     let d = reject(
         include_str!("../../../tests/fail/select-moved.gown"),

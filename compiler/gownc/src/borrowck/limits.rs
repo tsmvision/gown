@@ -2675,6 +2675,32 @@ impl State {
                     }
                 }
             }
+            Action::Select(_, ref choices, _) => {
+                // A closed send is ready even with a default. Reject only
+                // when no other non-nil operation could win successfully.
+                let mut closed = None;
+                for choice in choices {
+                    match self.operand_fact(choice.handle) {
+                        Some(Fact::NilChannel) => continue,
+                        Some(Fact::ClosedChannel(site)) if choice.send.is_some() => {
+                            closed.get_or_insert((choice.at, site));
+                        }
+                        _ => {
+                            closed = None;
+                            break;
+                        }
+                    }
+                }
+                if let Some((arrow, site)) = closed {
+                    let mut d = arrow.error("E208", "select can only send on a closed channel");
+                    if let Some(pos) = site {
+                        d = d.note(pos, "channel closed here");
+                    }
+                    return Err(
+                        d.help("finish sending before close or remove the closed send case")
+                    );
+                }
+            }
             Action::Send(handle, ..) | Action::CloseChannel(handle) => {
                 let closing = matches!(inst.op, Action::CloseChannel(_));
                 match self.operand_fact(handle) {
@@ -2979,6 +3005,11 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>]
             | Action::Store(_, x)
             | Action::ZeroExtend(_, x)
             | Action::CheckedNarrow(_, x) => record(x),
+            Action::Select(_, ref choices, _) => {
+                for choice in choices {
+                    record(choice.handle);
+                }
+            }
             Action::Call(_, _, ref args) => {
                 for arg in args {
                     if let Argument::Value(x, ..) = arg {

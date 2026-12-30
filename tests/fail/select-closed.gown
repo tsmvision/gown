@@ -1,0 +1,13 @@
+package main
+
+func main() {
+	out := make(chan int)
+	alias := out
+	close(alias)
+	var disabled chan int
+	select {
+	case <-disabled:
+	case out <- 42:
+	default:
+	}
+}

@@ -18,6 +18,14 @@ The first error in [channel-direction.gown](../tests/fail/channel-direction.gown
 
 **Migration and cost.** Write `x < -1` with whitespace because `<-` now forms a token. A valid `go` call can execute on another thread. Use a channel to observe a result before returning from `main`. Each launch uses a native thread, blocked operations yield and queue storage scales with capacity. This milestone supports scalar messages and named workers in `std`. It has no task groups, cancellation or lightweight scheduler.
 
+### 0.3.0 transfer tests
+
+At [1f37106](https://github.com/tsmvision/gown/actions/runs/52849038718) the [byte transfer](../examples/channel-transfer.gown) printed `65` and then `0`. [Windows](https://github.com/tsmvision/gown/actions/runs/52849038718/job/163601729992), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52849038718/job/163601730395) and [macOS](https://github.com/tsmvision/gown/actions/runs/52849038718/job/163601730392) passed 397 compiler tests, eleven native examples and eleven rejected programs. Both Unix hosts passed 81 sanitizer cases and 512 mutations with seed 713. They verified the earlier worker probes and all owned-message counts at O0 and O2. A round trip allocated and released two queues, a task packet and one byte buffer. [Abandoned and discarded values](../tests/pass/channel-payloads.gown) used fifteen allocations and fifteen releases.
+
+A sender reusing a buffer gets [`7:10 E204`](../tests/fail/channel-moved.gown), with a note on the send. A live view produces [`7:8 E201`](../tests/fail/channel-loan.gown). A named view sent as an owner now gets `E205` at the transfer. The [macOS log](https://github.com/tsmvision/gown/actions/runs/52848446515/job/163599771140) identified a parser stack overflow in the nested package-call test. Splitting expression parsing preserved the original limit. The original input and a variant inside twenty blocks passed on both Rust toolchains. The older 0.2.0 version-only run had a canceled macOS job. Its SHA has no three-host pass.
+
+**Migration and cost.** Queues hold descriptors directly. After a send use the received value, reinitialize the sender or clone explicitly before transfer. Previously unsupported owner arguments can now launch tasks. References, channel handles, file handles and records containing files remain unsupported payloads. A custom cleanup method runs once for an abandoned initialized record.
+
 ## Release sequence
 
 The active plan allocates **22 development releases, three prereleases and one stable release** after 0.1.0. The first group delivers useful concurrency before optimizing scheduling. The second establishes the type and ownership rules needed by reusable libraries. Projects and test tools follow before live networking. The last group tests what developers will actually install.

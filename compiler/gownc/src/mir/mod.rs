@@ -83,6 +83,7 @@ pub(crate) struct Instruction {
     pub(crate) op: Action,
 }
 pub(crate) struct Choice {
+    pub(crate) at: Span,
     pub(crate) handle: Operand,
     pub(crate) ty: Ty,
     pub(crate) send: Option<Operand>,
