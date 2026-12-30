@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	data := make([]byte, 5)
+	mid := &mut data[1:4]
+	copy(&mut mid[1:], "A")
+	println(42 / data[3])
+}

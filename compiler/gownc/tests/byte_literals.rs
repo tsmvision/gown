@@ -410,3 +410,33 @@ fn partial_literal_copies_update_the_window_and_its_ancestors() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn byte_transfers_retain_sparse_neighbors_and_forget_each_overwritten_value() {
+    let bad = include_str!("../../../tests/fail/byte-copy-neighbor.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(d, emit_llvm(bad).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E107", 7));
+    emit_llvm(&bad.replace("data[3]", "data[2]")).unwrap();
+    for body in [
+        r#"x:=make([]byte,4); copy(&mut x, "λ"); println(1/x[2])"#,
+        r#"x:=make([]byte,4); copy(&mut x, "λ"); println(1/(x[1]-187))"#,
+        r#"x:=make([]byte,4); x[3]=255; copy(&mut x[1:2],"λ"); println(1/(x[3]-255))"#,
+        "x:=make([]byte,4); y:=make([]byte,3); y[1]=77; copy(&mut x[1:],y[1:]); y[1]=33; println(1/(x[1]-77))",
+        "x:=make([]byte,4); x[1]=7; y:=make([]byte,1); copy(&mut x[1:3],y); println(1/x[1])",
+        "x:=make([]byte,4); y:=make([]byte,1); y[0]=i; copy(&mut x[1:],y); println(1/x[2])",
+        "x:=make([]byte,4); x[3]=17; y:=make([]byte,2); edit(&mut y[:1]); copy(&mut x[1:2],y[:1]); println(1/(x[3]-17))",
+        r#"x:=make([]byte,1152921504606846975); copy(&mut x[1:],"a"); println(1/x[1152921504606846974])"#,
+        "x:=make([]byte,1152921504606846975); y:=make([]byte,1152921504606846974); y[0]=77; copy(&mut x[1:],y); println(1/(x[1]-77))",
+    ] {
+        reject(body, "E107");
+    }
+    for body in [
+        r#"x:=make([]byte,4); copy(&mut x[i:], "a"); println(1/x[1])"#,
+        "x:=make([]byte,4); y:=make([]byte,1); y[0]=i; copy(&mut x[1:],y); println(1/x[1])",
+        "x:=make([]byte,4); y:=make([]byte,2); edit(&mut y[:1]); copy(&mut x[1:2],y[:1]); println(1/x[1])",
+        "x:=make([]byte,4); y:=make([]byte,1); y[0]=7; copy(&mut x[1:],y); println(1/x[1])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

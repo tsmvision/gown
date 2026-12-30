@@ -10,6 +10,7 @@ impl Contents {
         offset: i64,
         source: &Rc<KnownBytes>,
         prefix: &[u8],
+        limit: usize,
     ) {
         if offset == 0 && len == Some(prefix.len() as i64) {
             *contents = Some(Self::Literal(Rc::clone(source)));
@@ -29,8 +30,27 @@ impl Contents {
                     return;
                 }
             }
+            *contents = None;
+            return;
         }
-        *contents = None;
+        // Keep the implicit fill outside the interval. Explicitly track
+        // only deviations from it, so the allocation size is irrelevant.
+        let mut words = contents
+            .as_ref()
+            .and_then(|data| data.relative_words(len))
+            .unwrap_or_default();
+        for (i, &byte) in prefix.iter().enumerate() {
+            let Some(pos) = offset.checked_add(i as i64) else {
+                *contents = None;
+                return;
+            };
+            words.write(pos, Some(i64::from(byte)));
+            if words.values.len() > limit {
+                *contents = None;
+                return;
+            }
+        }
+        *contents = Self::from_words(words, limit);
     }
 
     fn sorted_words(&self, count: i64, limit: usize) -> Option<Self> {
@@ -275,10 +295,25 @@ impl State {
         if let (Some(Fact::Integer(n)), Some(Contents::Literal(data))) = (&count, &copied) {
             if let Some(prefix) = data.interval(*n) {
                 self.update_words(f, dst, Some(0), loans, |contents, len, offset| {
-                    Contents::replace_bytes(contents, len, offset, data, prefix);
+                    Contents::replace_bytes(contents, len, offset, data, prefix, f.code.len());
                 });
                 return count;
             }
+        }
+        if let (Some(Fact::Integer(n)), Ty::Buffer(Element::Byte)) = (&count, f.locals[dst].ty) {
+            // Sparse, zero and unknown sources all replace a prefix of known
+            // size. Unknown writes must mask earlier values inside that prefix.
+            self.update_words(f, dst, Some(0), loans, |contents, len, offset| {
+                *contents = Contents::replace_words(
+                    contents.as_ref(),
+                    len,
+                    offset,
+                    copied.as_ref(),
+                    *n,
+                    f.code.len(),
+                );
+            });
+            return count;
         }
         self.forget_contents(dst, loans);
         if let Some(value) = copied.filter(|_| full) {

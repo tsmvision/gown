@@ -428,9 +428,11 @@ Phase 3 [partial literal copies](../compiler/gownc/tests/byte_literals.rs) updat
 
 Phase 6 [byte window checks](../tests/buffer_copy.py) cover 225 source and destination interval pairs. The modified bytes, original clone, search positions and trimmed lengths agree with a Python model. Native builds match all 3,600 additional results at each optimization level.
 
+Phase 3 [sparse byte transfers](../compiler/gownc/tests/byte_literals.rs) retain untouched elements after a known-length copy and mask overwritten values. The [adjacent zero](../tests/fail/byte-copy-neighbor.gown) is diagnosed in all four CLI paths. Large zero runs stay implicit.
+
 ## Next implementation unit
 
-Extend phase 3 partial byte transfer analysis to zero-filled and sparsely edited destinations. Keep known neighbors outside the written range and replace stale positions on each containing view. Keep large transfers bounded and preserve runtime checks where offsets or overwritten bytes remain unknown.
+Extend the phase 6 copy runner to zero-filled byte windows with sparse edits. Vary each source and destination subrange and compare copied positions, untouched zeros, guard values and independent snapshots against a byte array model. Require matching failure locations and native O0 and O2 results.
 
 ## API case priorities
 
