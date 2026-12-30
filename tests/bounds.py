@@ -111,6 +111,27 @@ def cases():
                         "\n    if flag { copy-- } else { copy = 0 }\n    println(data[copy])")
                 yield body, (27, 27 if n == 1 else 0), n, "println("
 
+    for ty in ("int", "byte"):
+        init = f"data := make([]{ty}, 1, size)"
+        for setup, access in (
+            ("", "data[size]"),
+            ("saved := size; size--", "data[saved]"),
+            ("v := data[:]", "v[size]"),
+            ("r := &size", "data[*r]"),
+            ("moved := data", "moved[size]"),
+            (f"if flag {{ data = make([]{ty}, 2, size) }}", "data[size]"),
+            (f"b := make([]{ty}, cap(data))", "b[size]"),
+        ):
+            yield f"{init}\n    {setup}\n    println({access})", None, 2, "println("
+        for n in (1, 2, 5, 9):
+            # Growth from a full allocation makes the old capacity an index.
+            body = (f"n := size - 1\n    data := make([]{ty}, n + 1, size)"
+                    "\n    if flag { data = append(data, 29) } else { data = append(data, 91) }"
+                    "\n    println(data[size])")
+            yield body, (29, 91), n, "println("
+            body = (f"{init}\n    if flag {{ data[0] = 37 }}\n    size = 0\n    println(data[size])")
+            yield body, (37, 0), n, "println("
+
     for body, outcomes, size in clone_cases():
         yield body, outcomes, size, "println("
 

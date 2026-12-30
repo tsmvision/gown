@@ -84,6 +84,8 @@ The checker also tracks sizes read from another buffer. With `end := len(src)` a
 
 A known capacity limits the largest possible length. For `buf := make([]byte, n, 4)` the compiler [rejects `buf[4]`](../tests/fail/capacity-index.gown) for every `n`. Reading `buf[3]` still requires a length of at least four at runtime. A buffer with zero capacity has no valid index.
 
+With caller-supplied `n` and `c`, `data := make([]byte, n, c)` followed by [`data[c]`](../tests/fail/make-capacity.gown) also fails with `E104`. A successful allocation guarantees `n <= c`. A saved copy of `c` remains an invalid index even after assigning a new value to `c`. If the buffer was full, appending an element makes the old capacity a valid index.
+
 The compiler rejects provably invalid indices, byte values and buffer dimensions. For example, `make([]int, 3, 2)` fails because the requested length exceeds capacity. The compiler preserves a known value at a branch or loop join only when the incoming paths agree. Dynamic access and allocation checks remain in the generated program. A failed runtime check traps.
 
 The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar values, lengths and capacities through moves and aliases. Mutable calls invalidate affected facts. The analysis runs to a fixed point before diagnosing a loop. See [diagnostic tests](../compiler/gownc/tests/diagnostics.rs).

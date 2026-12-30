@@ -558,3 +558,62 @@ fn integer_length_relations_end_at_changes_to_the_index_or_buffer() {
         check_dynamic_access(body);
     }
 }
+
+#[test]
+fn dynamic_capacity_excludes_the_original_capacity_operand() {
+    let d = rejection(
+        include_str!("../../../tests/fail/make-capacity.gown"),
+        "E104",
+        "index equals the capacity passed to make",
+    );
+    assert_eq!((d.span.line, d.span.column), (5, 9));
+    assert_eq!((d.related[0].0.line, d.related[0].0.column), (4, 10));
+    assert!(d.related[0].1.contains("capacity"));
+    for body in [
+        "a := make([]int, 1, i); a[i]++",
+        "c := i; a := make([]byte, len(input), c); a[i] = 255",
+        "a := make([]byte, 2, i); c := i; adjust(&mut i); println(a[c])",
+        "c := i + 4; a := make([]int, i, c); i--; println(a[c])",
+        "a := make([]int, 1, i); b := a; v := b[:]; println(v[i])",
+        "r := &i; a := make([]byte, len(data), *r); println(a[i])",
+        "a := make([]int, 1, i); list.Reverse(&mut a); println(a[i])",
+        "a := make([]byte, 1, i); if flag { a = make([]byte, 2, i) }; println(a[i])",
+        "a := make([]byte, 1, i); for flag { a = make([]byte, 2, i) }; println(a[i])",
+        "a := make([]int, 1, i); b := make([]byte, 1, cap(a)); println(b[i])",
+    ] {
+        rejection(
+            &size_program(body),
+            "E104",
+            "index equals the capacity passed to make",
+        );
+    }
+    for body in [
+        "a := make([]byte, 1, i); b := make([]int, cap(a)); println(b[i])",
+        "a := make([]int, i, i+3); b := list.Clone(a); c := make([]byte, cap(b)); println(c[i])",
+        "n := i + 4; a := make([]byte, i, n); adjust(&mut n); println(a[i])",
+    ] {
+        rejection(
+            &size_program(body),
+            "E104",
+            "index equals the length passed to make",
+        );
+    }
+}
+
+#[test]
+fn changed_capacity_arguments_and_grown_buffers_keep_runtime_checks() {
+    for body in [
+        "a := make([]byte, 2, i); i--; println(a[i])",
+        "a := make([]byte, 2, i); r := &mut i; *r = 1; println(a[i])",
+        "a := make([]byte, 1, i); adjust(&mut i); println(a[i])",
+        "a := make([]byte, 1, i); if flag { i-- }; println(a[i])",
+        "a := make([]int, 2, i); a = append(a, 42); println(a[i])",
+        "a := make([]int, 1, i); change(&mut a); println(a[i])",
+        "a := make([]int, 1, i); if flag { a = make([]int, i+1) }; println(a[i])",
+        "a := make([]int, 1, i); for flag { a = append(a, 5) }; println(a[i])",
+        "a := make([]int, 1, i); b := make([]byte, cap(a)); println(b[len(a)])",
+        "a := make([]int, 1, i); b := list.Clone(a); c := make([]byte, cap(a)); println(c[cap(b)])",
+    ] {
+        check_dynamic_access(body);
+    }
+}

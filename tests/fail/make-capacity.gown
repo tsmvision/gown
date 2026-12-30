@@ -1,0 +1,8 @@
+package main
+
+func read(n, c int) int {
+	data := make([]byte, n, c)
+	return data[c]
+}
+
+func main() {}

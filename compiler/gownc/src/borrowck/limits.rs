@@ -50,6 +50,46 @@ enum Extent {
     Capacity(Slot),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct SizeArgument {
+    slot: Slot,
+    at: Span,
+}
+
+// Scalar arguments can change independently of one another and of the
+// buffer used by a clone. A branch may keep just one of the two values.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct Sizes {
+    length: Option<SizeArgument>,
+    capacity: Option<SizeArgument>,
+}
+
+impl Sizes {
+    fn replace(&mut self, slot: Slot, saved: Option<Slot>) {
+        for arg in [&mut self.length, &mut self.capacity] {
+            if let Some(old) = *arg {
+                if old.slot == slot {
+                    *arg = saved.map(|slot| SizeArgument { slot, ..old });
+                }
+            }
+        }
+    }
+
+    fn intersect(&mut self, other: Self) -> bool {
+        let mut changed = false;
+        for (known, incoming) in [
+            (&mut self.length, other.length),
+            (&mut self.capacity, other.capacity),
+        ] {
+            if known.is_some() && known.map(|x| x.slot) != incoming.map(|x| x.slot) {
+                *known = None;
+                changed = true;
+            }
+        }
+        changed
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Fact {
     Integer(i64),
@@ -67,9 +107,7 @@ enum Fact {
         len: Option<i64>,
         cap: Option<i64>,
         source: Option<Extent>,
-        // Keep scalar equality separate from the relationship between two
-        // buffers. Changing n cannot change the length of a clone.
-        size: Option<(Slot, Span)>,
+        sizes: Sizes,
     },
 }
 
@@ -79,18 +117,19 @@ impl Fact {
             len,
             cap,
             source: None,
-            size: None,
+            sizes: Sizes::default(),
         }
     }
 
-    fn scalar(&self) -> Option<Slot> {
-        match self {
-            Self::Scalar(s)
-            | Self::Buffer {
-                size: Some((s, _)), ..
-            } => Some(*s),
-            _ => None,
-        }
+    fn dependencies(&self) -> impl Iterator<Item = Slot> {
+        let (length, capacity) = match self {
+            Self::Scalar(s) => (Some(*s), None),
+            Self::Buffer { sizes, .. } => {
+                (sizes.length.map(|x| x.slot), sizes.capacity.map(|x| x.slot))
+            }
+            _ => (None, None),
+        };
+        [self.dependency(), length, capacity].into_iter().flatten()
     }
 
     fn dependency(&self) -> Option<Slot> {
@@ -139,8 +178,7 @@ impl State {
         let extent_sources = locals
             .values()
             .chain(temps.values())
-            .flat_map(|fact| [fact.dependency(), fact.scalar()])
-            .flatten()
+            .flat_map(Fact::dependencies)
             .collect();
         Self {
             locals,
@@ -167,9 +205,7 @@ impl State {
                         let Some(copy) = saved else { return false };
                         *s = copy;
                     }
-                    Fact::Buffer { size, .. } if size.map(|x| x.0) == Some(slot) => {
-                        *size = size.and_then(|(_, at)| saved.map(|s| (s, at)));
-                    }
+                    Fact::Buffer { sizes, .. } => sizes.replace(slot, saved),
                     _ => {}
                 }
 
@@ -217,24 +253,31 @@ impl State {
         }
     }
 
-    fn scalar_size(&self, s: Slot) -> Option<(Slot, Span)> {
+    fn sizes(&self, s: Slot) -> Sizes {
         match self.locals.get(&s) {
-            Some(Fact::Buffer { size, .. }) => *size,
-            _ => None,
+            Some(Fact::Buffer { sizes, .. }) => *sizes,
+            _ => Sizes::default(),
         }
     }
 
-    fn size_operand(&self, x: Operand, at: Span) -> Option<(Slot, Span)> {
+    fn size_operand(&self, x: Operand, at: Span) -> Option<SizeArgument> {
         let Operand::Temp(t) = x else { return None };
-        match *self.temps.get(&t)? {
-            Fact::Scalar(s) => Some((s, at)),
+        let slot = match *self.temps.get(&t)? {
+            Fact::Scalar(s) => s,
             Fact::End {
-                owner,
-                capacity: false,
-                ..
-            } => self.scalar_size(owner),
-            _ => None,
-        }
+                owner, capacity, ..
+            } => {
+                let sizes = self.sizes(owner);
+                (if capacity {
+                    sizes.capacity
+                } else {
+                    sizes.length
+                })?
+                .slot
+            }
+            _ => return None,
+        };
+        Some(SizeArgument { slot, at })
     }
 
     fn size_source(&self, size: Operand) -> Option<Extent> {
@@ -356,7 +399,10 @@ impl State {
                     len: self.number(n),
                     cap: self.number(c),
                     source: self.size_source(n),
-                    size: self.size_operand(n, inst.at),
+                    sizes: Sizes {
+                        length: self.size_operand(n, inst.at),
+                        capacity: self.size_operand(c, inst.at),
+                    },
                 }),
             ),
             Action::Append(t, _, Operand::Temp(src), _) => {
@@ -435,7 +481,11 @@ impl State {
                                 len: None,
                                 cap: None,
                                 source: Some(self.length_source(owner)),
-                                size: self.scalar_size(owner),
+                                // A clone has exactly enough capacity for its length.
+                                sizes: Sizes {
+                                    length: self.sizes(owner).length,
+                                    capacity: self.sizes(owner).length,
+                                },
                             },
                         }
                     }
@@ -482,8 +532,7 @@ impl State {
             _ => return,
         };
         if let Some(fact) = fact {
-            self.extent_sources.extend(fact.dependency());
-            self.extent_sources.extend(fact.scalar());
+            self.extent_sources.extend(fact.dependencies());
             self.temps.insert(t, fact);
         }
     }
@@ -554,13 +603,18 @@ impl State {
                 let (len, cap) = self.buffer(s);
                 check_index(at, self.number(index), len, cap)?;
                 if let Operand::Temp(t) = index {
-                    if let (Some(&Fact::Scalar(x)), Some((n, site))) =
-                        (self.temps.get(&t), self.scalar_size(s))
-                    {
-                        if x == n {
+                    if let Some(&Fact::Scalar(x)) = self.temps.get(&t) {
+                        let sizes = self.sizes(s);
+                        if let Some(n) = sizes.length.filter(|n| n.slot == x) {
                             return Err(at
                                 .error("E104", "index equals the length passed to make")
-                                .note(site, "this allocation used the same value as its length")
+                                .note(n.at, "this allocation used the same value as its length")
+                                .help("use an index strictly less than the length"));
+                        }
+                        if let Some(c) = sizes.capacity.filter(|c| c.slot == x) {
+                            return Err(at
+                                .error("E104", "index equals the capacity passed to make, which is at least the length")
+                                .note(c.at, "this allocation used the same value as its capacity")
                                 .help("use an index strictly less than the length"));
                         }
                     }
@@ -720,21 +774,18 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
                 len,
                 cap,
                 source,
-                size,
+                sizes,
             },
             Some(Fact::Buffer {
                 len: other_len,
                 cap: other_cap,
                 source: other_source,
-                size: other_size,
+                sizes: other_sizes,
             }),
         ) = (fact, other)
         {
             // Length, its origin and capacity can agree independently.
-            if size.is_some() && size.map(|x| x.0) != other_size.map(|x| x.0) {
-                *size = None;
-                changed = true;
-            }
+            changed |= sizes.intersect(*other_sizes);
             if source.is_some() && source != other_source {
                 *source = None;
                 changed = true;
@@ -813,10 +864,12 @@ pub(super) fn check(
             Action::Jump(_) | Action::Branch(..) | Action::Return(_) | Action::ReturnView(_)
         )
     };
-    let track_sizes = f
-        .code
-        .iter()
-        .any(|inst| matches!(inst.op, Action::Make(_, _, Operand::Temp(_), _)));
+    let track_sizes = f.code.iter().any(|inst| {
+        matches!(
+            inst.op,
+            Action::Make(_, _, Operand::Temp(_), _) | Action::Make(_, _, _, Operand::Temp(_))
+        )
+    });
     let last = last_uses(f, access);
     let mut entries = BTreeMap::from([(0, (Locals::new(), Temps::new()))]);
     let mut pending = VecDeque::from([0]);
