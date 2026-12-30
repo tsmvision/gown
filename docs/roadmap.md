@@ -25,7 +25,17 @@ Track each target with its own [release evidence](release-plan.md#release-eviden
 
 Follow the [continuous roadmap workflow](../AGENTS.md#continuous-roadmap-work). Begin with the next implementation unit below. Include evidence for the completed unit and the next actionable item in the same change. Once verification and publication succeed, begin that next item immediately in the same run. Repeat without a task count limit or a wait for the scheduler. A user instruction to pause or change scope takes precedence. Document unavailable prerequisites and keep working on independent items. When resuming an interrupted run, check the worktree and remote before editing.
 
-For requested hourly reports, show the estimated percentage across the 26 planned releases through 1.0.0 with a short progress bar. The completed seven phases of 0.1.0 form the starting point. Give the local report time, verified changes since the previous update, the last confirmed remote commit and remaining checks. Include desktop passes out of three separately. Report an unchanged estimate as well. Distinguish passing tests from overall progress and identify work still awaiting verification.
+Send the hourly update in Korean at the start of every local hour, including during an edit, build, push or hosted check. Use the last available evidence immediately. Include unchanged hours. An on-demand preview does not replace the scheduled report. Check the last delivered hour in the conversation and the saved progress on startup and resume. Prevent duplicates, report a missed hour immediately and keep developing after the update.
+
+| Field | What to show |
+|---|---|
+| Active release | Local time, version under development and its ordinal out of 26. Count 0.2.0 through 0.23.0, alpha, beta, release candidate and 1.0.0 in order. |
+| Version progress | A ten-cell bar and the current estimate out of 100. Reserve 100 for full acceptance. |
+| Current work | Describe what is being implemented, tested or awaited. Name any earlier version still under verification. |
+
+Estimate release progress using five checkpoints worth 20 points each. Count the specified behavior with an example, implementation passing compiler checks, test coverage and documentation, publication with a passing hosted job, and final acceptance against all release criteria on one revision. Award each checkpoint once. Reopen it when a regression invalidates the evidence. Elapsed time and commit counts carry no weight.
+
+Separately show the overall bar, verified releases out of 26 and percentage rounded to the nearest integer. The seven phases of 0.1.0 form the baseline. Give the last confirmed remote revision, the Windows, Ubuntu and macOS results for that revision and any new evidence or pending work. Keep the current development version separate from the verified count. Record the report hour, next deadline, version, progress and work in the project-local resume record.
 
 ## Seven phases
 
@@ -511,7 +521,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.2.0 native workers](release-plan.md#020-native-workers) and [0.3.0 owned messages](release-plan.md#030-transfer-tests) passed the desktop criteria. The [verified parser fix](https://github.com/tsmvision/gown/actions/runs/52849038718) includes the original overflow input and a nested-block variant. Keep the existing expression limit and default test stack.
 
-For [0.4.0 selection](release-plan.md#040-select), verify [both inputs](../examples/select.gown), [unbuffered pairing and ready cases](../tests/pass/select-workers.gown), [conditional moves](../tests/pass/select-owners.gown) and the rejected programs, including a [closed send with a default](../tests/fail/select-closed.gown). Next implement [0.5.0 cancellation](release-plan.md#050-cancellation-and-deadlines) with a parent context, cancellation handle and a channel signal before introducing timers.
+[0.4.0 selection tests](release-plan.md#040-selection-tests) passed on [d291a7a](https://github.com/tsmvision/gown/actions/runs/52850367605). Check the versioned commit including the [closed send with a default](../tests/fail/select-closed.gown) before tagging it. Continue with [0.5.0 cancellation](release-plan.md#050-cancellation-and-deadlines), including a controlled deadline, a waiting producer, ownership after cancellation and unused timers.
 
 ## API case priorities
 

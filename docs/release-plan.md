@@ -10,6 +10,8 @@ At the 0.1.0 baseline the compiler checked detached calls. Borrowed locals faile
 
 ## Verified milestones
 
+The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the desktop baseline at `4255ce9`. The [v0.2.0 tag](https://github.com/tsmvision/gown/tree/v0.2.0) uses the later [verified 0.2.0 revision](https://github.com/tsmvision/gown/actions/runs/52849038718) at `1f37106`, including the parser fix and initial owner transfers. The feature evidence below records when each behavior first passed. The version on a release tag always matches the workspace.
+
 ### 0.2.0 native workers
 
 The [scalar queue](../examples/channels.gown) passed on [04bd8b5](https://github.com/tsmvision/gown/actions/runs/52845628884). At [6932b04](https://github.com/tsmvision/gown/actions/runs/52846682143) the [worker](../examples/worker.gown) printed `42` at capacities zero, one and eight. [Windows](https://github.com/tsmvision/gown/actions/runs/52846682143/job/163593687610), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52846682143/job/163593688029) and [macOS](https://github.com/tsmvision/gown/actions/runs/52846682143/job/163593688160) passed 393 compiler tests, ten native examples, nine rejected programs, eight producer trials and two dynamic close traps. Ubuntu and macOS each passed 79 sanitizer cases and 512 mutations with seed 713.
@@ -25,6 +27,12 @@ At [1f37106](https://github.com/tsmvision/gown/actions/runs/52849038718) the [by
 A sender reusing a buffer gets [`7:10 E204`](../tests/fail/channel-moved.gown), with a note on the send. A live view produces [`7:8 E201`](../tests/fail/channel-loan.gown). A named view sent as an owner now gets `E205` at the transfer. The [macOS log](https://github.com/tsmvision/gown/actions/runs/52848446515/job/163599771140) identified a parser stack overflow in the nested package-call test. Splitting expression parsing preserved the original limit. The original input and a variant inside twenty blocks passed on both Rust toolchains. The older 0.2.0 version-only run had a canceled macOS job. Its SHA has no three-host pass.
 
 **Migration and cost.** Queues hold descriptors directly. After a send use the received value, reinitialize the sender or clone explicitly before transfer. Previously unsupported owner arguments can now launch tasks. References, channel handles, file handles and records containing files remain unsupported payloads. A custom cleanup method runs once for an abandoned initialized record.
+
+### 0.4.0 selection tests
+
+At [d291a7a](https://github.com/tsmvision/gown/actions/runs/52850367605) [Windows](https://github.com/tsmvision/gown/actions/runs/52850367605/job/163606198638), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52850367605/job/163606198946) and [macOS](https://github.com/tsmvision/gown/actions/runs/52850367605/job/163606199243) passed 400 Rust tests, 12 run/build pairs, 13 rejected programs and eight selection trials. Each Unix host passed 84 sanitizer cases and 512 mutations with seed 713. At O0 and O2 the [worker probe](../tests/pass/select-workers.gown) released six of six allocations and the [owner probe](../tests/pass/select-owners.gown) released seven of seven. The [follow-up case](../tests/fail/select-closed.gown) rejects a guaranteed closed send with `E208` at 10:11 and identifies the close on line 6.
+
+**Migration and cost.** A named owner used in a send clause moves only if its case wins. A call in a send expression runs before choosing a case. Each selecting function reserves space for its largest selection. All channel operations in such a module share one lock. Waiters yield and retry. Ready case order is unspecified.
 
 ## Release sequence
 
@@ -205,6 +213,8 @@ The proposed contract covers documented source behavior, ownership and cleanup r
 Use patch releases for compatible fixes and minor releases for compatible additions. Reserve incompatible public changes for the next major version. When correcting unsound acceptance of invalid code, explain the affected rule and publish migration examples. Keep a corpus of supported 1.0 programs to check later compilers. This policy draws on [Semantic Versioning](https://semver.org/) and [Go's source compatibility policy](https://go.dev/doc/go1compat).
 
 ## Release evidence
+
+Every accepted release, including each prerelease, has an annotated `v<version>` Git tag. Confirm that the workspace and lockfile versions match and the commit is on `main`. Verify all required jobs on that exact revision. Check the local and remote tag first. Reuse a match and report a conflict without moving the existing tag. Push only the named tag and verify its dereferenced commit with `git ls-remote --tags origin`. A new commit requires its own checks.
 
 - Track these versions separately from the [seven completed phases](roadmap.md#seven-phases). For each change record the target version, accepted and rejected examples, first diagnostic location, tested SHA, hosted job links, resource counts and remaining limits. Keep new tests separate from the original 25 [API cases](roadmap.md#api-case-priorities).
 - Require the same first source error across `check`, `emit-llvm`, `build` and `run`. Check both the cause and the relevant earlier use. Failed compilation must produce no IR or executable and preserve existing output files.
