@@ -1305,18 +1305,23 @@ impl State {
         input: &'a Argument,
         f: &Function,
         loans: &[Option<Loan>],
-    ) -> Option<&'a [u8]> {
+    ) -> Option<search::Input<'a>> {
+        use search::Input::*;
         match input {
-            Argument::StaticString(value) => Some(value.as_bytes()),
+            Argument::StaticString(value) => Some(Bytes(value.as_bytes())),
             Argument::Borrow(p, false, _) if p.index.is_none() => {
                 let slot = extent_owner(f, p.slot, loans);
-                let Fact::Buffer { contents, len: Some(n), .. } = self.locals.get(&slot)? else { return None };
-                if *n == 0 {
-                    return Some(&[]);
+                let Fact::Buffer { contents, len, .. } = self.locals.get(&slot)? else { return None };
+                if *len == Some(0) {
+                    return Some(Bytes(&[]));
                 }
-                let Contents::Literal(data) = contents.as_ref()? else {return None};
-                let end = data.offset.checked_add(usize::try_from(*n).ok()?)?;
-                data.bytes.get(data.offset..end)
+                match contents.as_ref()? {
+                    Contents::Zeroes => Some(Zeroes(len.filter(|n| (0..=MAX_CAP).contains(n)))),
+                    Contents::Literal(data) => {
+                        let end = data.offset.checked_add(usize::try_from((*len)?).ok()?)?;
+                        data.bytes.get(data.offset..end).map(Bytes)
+                    }
+                }
             }
             _ => None,
         }
@@ -1365,7 +1370,9 @@ impl State {
             self.known_bytes(data, f, loans),
             self.known_bytes(part, f, loans),
         ) {
-            return Some(Fact::Integer(op.evaluate(bytes, pattern)));
+            if let Some(value) = op.known(bytes, pattern) {
+                return Some(Fact::Integer(value));
+            }
         }
         // Searching a sequence for itself has one match at zero,
         // including when both are empty. Keep the descriptor of a
@@ -1438,15 +1445,8 @@ impl State {
     ) -> Option<i64> {
         let [input, Argument::Value(value, Ty::Int, _)] = args else { return None };
         let bytes = self.known_bytes(input, f, loans)?;
-        if bytes.is_empty() {
-            return Some(-1);
-        }
-        let needle = u8::try_from(self.number(*value)?).ok()?;
-        let pos = match search {
-            ByteSearch::First => bytes.iter().position(|&b| b == needle),
-            ByteSearch::Last => bytes.iter().rposition(|&b| b == needle),
-        };
-        Some(pos.map_or(-1, |i| i as i64))
+        let needle = self.number(*value).and_then(|n| u8::try_from(n).ok());
+        bytes.find_byte(search, needle)
     }
 
     fn forget_bytes(&mut self, mut slot: Slot, loans: &[Option<Loan>]) {

@@ -198,8 +198,8 @@ fn empty_and_oversized_patterns_only_need_dimensions() {
         "x := raw.Clone(other); end := raw.LastIndex(x,x[:0]); x=append(x,11); println(x[end])",
         "x := raw.Clone(other); end := raw.LastIndex(x,x[:0]); change(&mut x); println(x[end])",
         "x := raw.Clone(other); end := raw.LastIndex(other,x[:0]); x=append(x,11); println(x[end])",
-        "v := make([]byte,n,3); println(v[raw.Index(v,pat)])",
-        "v := make([]byte,3); println(1/raw.Count(v,pat))",
+        "v := make([]byte,n,3); v[1]=255; println(v[raw.Index(v,pat)])",
+        "v := make([]byte,3); v[1]=255; println(1/raw.Count(v,pat))",
         "v := make([]byte,len(other)); println(data[raw.LastIndex(other,v)])",
         "println(other[raw.Index(other,other[1:])])",
         "println(other[raw.LastIndex(other,other[n:])])",
@@ -493,5 +493,60 @@ fn each_invalid_dimension_keeps_the_call_that_set_it() {
             "{statement}: {d:?}"
         );
         assert_eq!(d, emit_llvm(&src).unwrap_err());
+    }
+}
+
+#[test]
+fn fresh_zeros_have_constant_space_search_results() {
+    for (expr, expected) in [
+        ("raw.IndexByte(z,0)", 0),
+        ("raw.LastIndexByte(z,0)", 4),
+        ("raw.IndexByte(z[1:],1)", -1),
+        ("raw.LastIndexByte(z[:0],0)", -1),
+        ("raw.Index(z,pat)", -1),
+        ("raw.LastIndex(z,pair)", 3),
+        ("raw.Count(z,pair)", 2),
+        ("raw.Count(z,pair[:0])", 6),
+        ("raw.Count(pair,z)", 0),
+        ("raw.Compare(z,pair)", 1),
+        ("raw.Compare(pair,z)", -1),
+        ("raw.Compare(pat,z)", 1),
+        ("raw.Compare(z,pat)", -1),
+        ("raw.Index(mixed,pair)", 1),
+        ("raw.LastIndex(mixed,pair)", 4),
+        ("raw.Count(mixed,pair)", 2),
+        ("raw.Count(mixed,pair[:0])", 7),
+    ] {
+        let init = "z := make([]byte,5,8); pair := make([]byte,2); mixed := []byte{1,0,0,0,0,0}";
+        let body = format!("{init}; println(1/({expr}-({expected})))");
+        reject(&program(&body), "E107");
+        check(&program(&body.replace("1/(", "1/(1+"))).unwrap();
+    }
+    for body in [
+        "z := make([]byte,n); println(data[raw.Index(z,pat)])",
+        "z := make([]byte,n); println(data[raw.LastIndexByte(z,255)])",
+        "z := make([]byte,1152921504606846975); println(z[raw.Count(z,z[:0])])",
+        "z := make([]byte,1152921504606846975); println(z[raw.LastIndexByte(z,0)+1])",
+        "z := make([]byte,1152921504606846975); println(data[raw.Index(data,z)])",
+        "z := make([]byte,n); println(data[raw.Compare(z,pat)])",
+    ] {
+        reject(&program(body), "E104");
+    }
+    for body in [
+        "z := make([]byte,n); println(1/raw.Count(z,pat))",
+        "z := make([]byte,n); println(1/(raw.Compare(pat,z)-1))",
+        "z := make([]byte,1152921504606846975); println(1/(raw.Count(z,z[:3])-384307168202282325))",
+    ] {
+        reject(&program(body), "E107");
+    }
+    for body in [
+        "z := make([]byte,n); println(data[raw.Index(z,pat[:1])])",
+        "z := make([]byte,n); println(1/raw.IndexByte(z,0))",
+        "z := make([]byte,5); z[1]=255; println(data[raw.Index(z,pat)])",
+        "z := make([]byte,5); change(&mut z); println(1/raw.IndexByte(z,0))",
+        "z := make([]byte,5); println(data[raw.IndexByte(z,n)])",
+        "z := make([]byte,5); if n == 0 { z[0]=1 }; println(1/raw.IndexByte(z,0))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }

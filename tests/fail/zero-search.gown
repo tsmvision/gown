@@ -1,0 +1,11 @@
+package main
+
+import "bytes"
+
+func test(n int) int {
+	data := make([]byte, n)
+	pos := bytes.IndexByte(data, 1)
+	return data[pos]
+}
+
+func main() {}

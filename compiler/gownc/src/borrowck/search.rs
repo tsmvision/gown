@@ -92,6 +92,101 @@ fn advance(part: &[u8], prefix: &[usize], mut matched: usize, byte: u8) -> usize
     matched + usize::from(part[matched] == byte)
 }
 
+// Keep an unknown-length zero fill distinct from an unknown sequence.
+// Only actual literals are ever passed to the ordinary pattern scan.
+#[derive(Clone, Copy)]
+pub(super) enum Input<'a> {
+    Bytes(&'a [u8]),
+    Zeroes(Option<i64>),
+}
+
+impl Input<'_> {
+    pub(super) fn find_byte(self, direction: super::ByteSearch, needle: Option<u8>) -> Option<i64> {
+        use super::ByteSearch::*;
+        match self {
+            Self::Zeroes(Some(0)) | Self::Bytes([]) => Some(-1),
+            Self::Zeroes(len) => {
+                if needle? != 0 {
+                    return Some(-1);
+                }
+                let n = len?;
+                Some(match direction {
+                    First => 0,
+                    Last => n - 1,
+                })
+            }
+            Self::Bytes(bytes) => {
+                let needle = needle?;
+                let hit = match direction {
+                    First => bytes.iter().position(|&b| b == needle),
+                    Last => bytes.iter().rposition(|&b| b == needle),
+                };
+                Some(hit.map_or(-1, |i| i as i64))
+            }
+        }
+    }
+}
+
+impl Operation {
+    pub(super) fn known(self, data: Input<'_>, part: Input<'_>) -> Option<i64> {
+        use Input::*;
+        match (data, part) {
+            (Bytes(a), Bytes(b)) => Some(self.evaluate(a, b)),
+            (Zeroes(a), Zeroes(b)) => self.zero_runs(a, b),
+            (Zeroes(n), Bytes(bytes)) => {
+                if bytes.iter().any(|&b| b != 0) {
+                    // Every all-zero prefix sorts before the first nonzero byte.
+                    Some(if matches!(self, Self::Count) { 0 } else { -1 })
+                } else {
+                    self.zero_runs(n, Some(bytes.len() as i64))
+                }
+            }
+            (Bytes(bytes), Zeroes(m)) => {
+                if matches!(self, Self::Compare) {
+                    return Self::Compare.known(Zeroes(m), Bytes(bytes)).map(|x| -x);
+                }
+                let size = m?;
+                if size == 0 {
+                    return Some(self.evaluate(bytes, b""));
+                }
+                let mut run = 0_i64;
+                let mut result = if matches!(self, Self::Count) { 0 } else { -1 };
+                for (i, &byte) in bytes.iter().enumerate() {
+                    if byte != 0 {
+                        run = 0;
+                        continue;
+                    }
+                    run += 1;
+                    if run >= size {
+                        if matches!(self, Self::Count) {
+                            result += 1;
+                            run = 0;
+                        } else {
+                            result = i as i64 + 1 - size;
+                            if matches!(self, Self::Index) {
+                                break;
+                            }
+                        }
+                    }
+                }
+                Some(result)
+            }
+        }
+    }
+
+    fn zero_runs(self, data: Option<i64>, part: Option<i64>) -> Option<i64> {
+        let (n, m) = (data?, part?);
+        Some(match self {
+            Self::Compare => n.cmp(&m) as i64,
+            Self::Count if m == 0 => n.checked_add(1)?,
+            Self::Count => n.checked_div(m)?,
+            _ if m > n => -1,
+            Self::Index => 0,
+            Self::LastIndex => n.checked_sub(m)?,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Operation::*;
@@ -151,6 +246,33 @@ mod tests {
                     3
                 };
                 assert_eq!(Count.evaluate(&[first, second], b""), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn uniform_storage_matches_literal_search_in_both_positions() {
+        use super::Input::*;
+        for n in 0..=7 {
+            for bits in 0..1 << n {
+                let input: Vec<u8> = (0..n)
+                    .map(|i| if bits & (1 << i) == 0 { 0 } else { 255 })
+                    .collect();
+                for size in 0..=9 {
+                    let literal = vec![0; size];
+                    let zero = Zeroes(Some(size as i64));
+                    let bytes = Bytes(&input);
+                    for op in [Index, LastIndex, Count, Compare] {
+                        assert_eq!(op.known(bytes, zero), Some(op.evaluate(&input, &literal)));
+                        assert_eq!(op.known(zero, bytes), Some(op.evaluate(&literal, &input)));
+                        if bits == 0 {
+                            assert_eq!(
+                                op.known(Zeroes(Some(n as i64)), zero),
+                                Some(op.evaluate(&input, &literal))
+                            );
+                        }
+                    }
+                }
             }
         }
     }
