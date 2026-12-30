@@ -320,9 +320,11 @@ Phase 3 [known byte literals](../compiler/gownc/tests/byte_literals.rs) retain t
 
 Phase 3 [scalar byte reads](../compiler/gownc/tests/byte_literals.rs) check indices, byte stores and arithmetic through text and buffer views. [The native program](../tests/pass/byte-values.gown) distinguishes a saved integer from subsequent reads of changed storage.
 
+Phase 5 [single-byte searches](../examples/index-byte.gown) work on strings, buffers and views. The two search suites compare 29,184 input and needle pairs in both directions at O0 and O2. Eight dynamic checks cover out-of-range needles and empty input.
+
 ## Next implementation unit
 
-Extend phase 5 byte and string searches with `IndexByte` and `LastIndexByte`. Match unsigned bytes, return a byte offset or −1 and borrow the input. Check the integer needle against 0 through 255, reject known violations before emission and guard unknown values. Compare both directions with an independent reference.
+Carry proven `IndexByte` and `LastIndexByte` results into phase 3 bounds and arithmetic checks. For known inputs and needles, check misses, relative offsets and exact byte values. Preserve runtime behavior when a mutable source or unknown argument changes the result.
 
 ## API case priorities
 

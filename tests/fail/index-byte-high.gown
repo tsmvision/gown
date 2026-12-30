@@ -1,0 +1,8 @@
+package main
+
+import "bytes"
+
+func main() {
+	data := []byte{255}
+	println(bytes.IndexByte(data, data[0]+1))
+}

@@ -1751,7 +1751,11 @@ impl State {
                 if !(0..=255).contains(&n) {
                     return Err(at
                         .error("E105", format!("byte value {n} is outside 0..=255"))
-                        .help("use an integer buffer if the value needs more than one byte"));
+                        .help(if matches!(inst.op, Action::CheckByte(_)) {
+                            "search for a byte value from 0 through 255"
+                        } else {
+                            "use an integer buffer if the value needs more than one byte"
+                        }));
                 }
             }
             Ok(())
@@ -1902,6 +1906,7 @@ impl State {
                     }
                 }
             }
+            Action::CheckByte(x) => check_byte(x)?,
             Action::Bounds(x, n) => self.check_access(at, x, Some(n as i64), None)?,
             Action::Make(_, _, x, y) => {
                 let (len, cap) = (self.number(x), self.number(y));
@@ -2130,7 +2135,8 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>]) -> Vec<usize> {
                 record(x);
                 record(y);
             }
-            Action::Bounds(x, _)
+            Action::CheckByte(x)
+            | Action::Bounds(x, _)
             | Action::MapSet(_, _, Some(x))
             | Action::Store(_, x)
             | Action::ZeroExtend(_, x)

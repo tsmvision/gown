@@ -90,6 +90,10 @@ The [file adapter](../compiler/gownc/src/llvm/file.ll) passes terminated paths d
 
 [`bytes.TrimSpace`](../library/bytes/bytes.gown) uses the same width helper. Invalid UTF-8 remains in the result. The reverse scan consumes a suffix only if its complete byte count equals the width of a recognized space. The view can start at the input end when every byte belongs to a space. Neither trimming function allocates.
 
+### Single-byte searches
+
+[`IndexByte` and `LastIndexByte`](../examples/index-byte.gown) borrow a string or byte buffer for one scan. An integer needle must fit in one byte, even on empty input. The functions return the first or last byte offset, or −1. They make no allocations and need constant auxiliary space. Both packages support `alloc` and `std`.
+
 ### Shared string searches
 
 Search functions in the [`strings` package](../library/strings/strings.gown) accept two `&string` arguments in `alloc` and `std`. Either argument can refer to the same owner. First and last search return an `int` byte offset. Containment, prefix and suffix checks return a `bool`. Calls keep no reference and use constant extra space. The substring searches compare each candidate byte window and may examine the full pattern at each position. Empty patterns match both ends.

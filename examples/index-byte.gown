@@ -1,0 +1,22 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+)
+
+func main() {
+	raw := []byte{0, 255, 97, 255, 0}
+	println(bytes.IndexByte(raw, 255))
+	println(bytes.LastIndexByte(raw, 255))
+	println(bytes.IndexByte(raw[1:4], 0))
+	println(bytes.LastIndexByte(raw[:], 0))
+
+	text := "λxλ"
+	println(strings.IndexByte(text, 187))
+	println(strings.LastIndexByte(text, text[0]))
+	println(strings.IndexByte(text[2:], 120))
+	println(strings.LastIndexByte("", 0))
+	println(len(raw))
+	println(len(text))
+}

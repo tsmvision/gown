@@ -673,6 +673,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Load(t, s) | Action::RangeLoad(t, s) => format!("%t{t} = load {}, ptr {}, align {}",ty(f.ty(*s)), ptr(*s),alignment(f.ty(*s))),
                 Action::Store(s, x) => format!("store {} {}, ptr {}, align {}", ty(f.ty(*s)),value(x), ptr(*s),alignment(f.ty(*s))),
                 Action::Zero(s)=>initialize(f.locals[*s].ty, &addr[*s], id),
+                Action::CheckByte(v) => format!("%byteok{id} = icmp ult i64 {}, 256\n  call void @buf.check(i1 %byteok{id})", value(v)),
                 Action::Bounds(v,n)=>format!("%ok{id} = icmp ult i64 {}, {n}\n  br i1 %ok{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:",value(v)),
                 Action::Compute(t,op,x,y,kind)=>compute(*t,*op,x,y,*kind),
                 Action::ZeroExtend(t,x)=>format!("%t{t} = zext i32 {} to i64", value(x)),

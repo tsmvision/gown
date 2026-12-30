@@ -46,6 +46,10 @@ func main() {
     }
     for i := 0; i < COUNT; i++ {
         original := sample(i)
+        for c := 0; c < 256; c++ {
+            println(find.IndexByte(original, c))
+            println(find.LastIndexByte(original, c))
+        }
         cloned := find.Clone(original)
         original = "changed"
         moved := cloned
@@ -74,6 +78,9 @@ def main():
             expected = []
             for item in TEXT:
                 data = item.encode()
+                for c in range(256):
+                    needle = bytes([c])
+                    expected.extend([data.find(needle), data.rfind(needle)])
                 expected.extend([len(data), *data])
             width = len(operations("", ""))
             assert output[len(TEXT)**2 * width:] == expected, opt
@@ -81,7 +88,7 @@ def main():
                 want = operations(text, part)
                 got = output[width*i:width*(i+1)]
                 assert got == want, (opt, text, part, got, want)
-    print(f"string search O0/O2: {len(TEXT)**2} UTF-8 pairs, {width} operations each, {len(TEXT)} independent clones")
+    print(f"string search O0/O2: {len(TEXT)**2} UTF-8 pairs, {width} operations each, {len(TEXT)*256} byte search pairs, {len(TEXT)} independent clones")
 
 
 if __name__ == "__main__":

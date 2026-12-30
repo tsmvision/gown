@@ -94,6 +94,7 @@ pub(crate) enum Action {
     // supplies a borrowed buffer descriptor or an HTTP header pointer.
     Bind(Slot, Place, Option<Temp>),
     Bounds(Operand, usize),
+    CheckByte(Operand),
     Compute(Temp, Op, Operand, Operand, Ty),
     ZeroExtend(Temp, Operand),
     CheckedNarrow(Temp, Operand),

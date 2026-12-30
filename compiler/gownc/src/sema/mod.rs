@@ -2053,6 +2053,19 @@ impl Builder<'_> {
             let (operand, _) = self.borrow_argument(arg, mode, Some(ty), method && i == 0)?;
             operands.push(operand);
         }
+        // The bundled signatures use int because indexing also yields an
+        // int. Check the needle once, even when the input is empty.
+        if matches!(
+            name.as_str(),
+            "bytes.IndexByte"
+                | "bytes.LastIndexByte"
+                | "strings.IndexByte"
+                | "strings.LastIndexByte"
+        ) {
+            if let Some(Argument::Value(needle, Ty::Int, pos)) = operands.last() {
+                self.emit(*pos, Action::CheckByte(*needle));
+            }
+        }
         if let Some(start) = detached {
             self.emit(start, Action::Detached(name, operands));
             return Ok(CallResult::Void);

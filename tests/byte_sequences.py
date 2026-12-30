@@ -59,6 +59,13 @@ func main() {
             report(a[:], needle)
         }
     }
+    for i := 0; i < COUNT; i++ {
+        data := sample(i)
+        for c := 0; c < 256; c++ {
+            println(b.IndexByte(data, c))
+            println(b.LastIndexByte(data[:], c))
+        }
+    }
     var empty []byte
     prefix := []byte{0, 0, 128, 128}
     for i := 0; i < 256; i++ {
@@ -90,6 +97,11 @@ def main():
             values = list(map(int, subprocess.check_output([exe], timeout=15).splitlines()))
             width = len(expected(b"", b""))
             start = width * len(DATA) ** 2
+            for data, c in product(DATA, range(256)):
+                needle = bytes([c])
+                got = values[start:start+2]
+                assert got == [data.find(needle), data.rfind(needle)], (level, data, c, got)
+                start += 2
             assert len(values) == start + 256**2
             for i, (first, second) in enumerate(product(range(256), repeat=2)):
                 prefix = bytes((first, second, 128, 128))
@@ -98,7 +110,7 @@ def main():
             for i, (a, b) in enumerate(product(DATA, repeat=2)):
                 actual = values[width*i:width*(i+1)]
                 assert actual == expected(a, b), (level, a, b, actual, expected(a, b))
-    print(f"byte sequences O0/O2: {len(DATA)**2} pairs, eight operations each, 65536 UTF-8 prefixes")
+    print(f"byte sequences O0/O2: {len(DATA)**2} pairs, eight operations each, {len(DATA)*256} byte search pairs, 65536 UTF-8 prefixes")
 
 
 if __name__ == "__main__":
