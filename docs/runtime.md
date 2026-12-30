@@ -183,6 +183,12 @@ A checked [worker launch](../compiler/gownc/src/llvm/tasks.rs) transfers argumen
 
 Only modules with launches include `task.start`. It uses [POSIX threads](../compiler/gownc/src/llvm/threads-posix.ll) on Linux and macOS and [Win64 threads](../compiler/gownc/src/llvm/threads-windows.ll) on Windows. Each launch costs one detached native thread and at most one packet allocation. A custom allocator must support concurrent calls and releases from a different thread. Allocation, start or detach failure traps. Returning from `main` ends the process and can interrupt pending operations and worker cleanup.
 
+## Wait groups
+
+The [wait group runtime](../compiler/gownc/src/llvm/group.ll) allocates one counter lazily on the first launch. The owner keeps one reference and each worker adds one before launch. A worker drops its reference after defers and other releases. The waiting owner uses an acquire load until only its own reference remains. An empty group uses no storage. The owner may leave without waiting. No worker retains a pointer to the owner's stack slot. The last reference frees the counter.
+
+The current implementation yields between checks and consumes one native thread per running worker. Group reuse keeps the counter. A bare `go` launch cannot extend the wait. Cancellation has no effect on the counter until a worker actually exits.
+
 ## Future concurrency
 
 The [concurrency proposal](concurrency.md) separates shareable channel handles from transferable message owners. It defines send, receive, close and selection behavior and specifies which operations synchronize. Scoped borrows still need proof that the task ends before the owner. A cancellation request alone cannot release a pending I/O buffer.

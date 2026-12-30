@@ -186,7 +186,7 @@ For integer conversions, the builder checks literal ranges and emits `ZeroExtend
 
 ### Worker literals
 
-The [capture pass](../compiler/gownc/src/sema/tasks.rs) walks bindings in source order. It visits initializers before binding names and restores each clause's scope. The enclosing function resolves free names to checked local types. The compiler appends the captures to the explicit parameters of a private worker and emits the same launch operation used for named tasks. A generic instantiation gets its own worker. Ordinary callback literals keep their separate rules.
+The [capture pass](../compiler/gownc/src/sema/tasks.rs) walks bindings in source order. It visits initializers before binding names and restores each clause's scope. The enclosing function resolves free names to checked local types. The compiler appends the captures to the explicit parameters of a private worker and emits the same launch operation used for named tasks. A generic instantiation gets its own worker. Ordinary callback literals keep their separate rules. For grouped launches, the first hidden parameter retains the group counter. Reverse destruction releases this parameter after the captured owners. A named group worker uses a small wrapper with the same ordering.
 
 ## Tracing counter.gown
 
@@ -219,7 +219,7 @@ The host backend emits one `alloca i64, align 8` for `n`. Both bindings update t
 | Nested fields | Paths for subobjects and partial moves | Accept `TwoFields` and reject `TwoMutable` |
 | Ownership at joins | Definite initialization across incoming paths | Conditional moves and borrows across loop iterations |
 | Owned resources | Move and cleanup operations on success and error exits | Reject reuse and count releases per path |
-| [Proposed tasks and channels](concurrency.md#compiler-and-runtime-boundaries) | Channel direction, task arguments, pending sends and ownership on each selection path | Reject escaping loans, verify one delivery and release each payload once |
+| [Tasks and channels](concurrency.md#compiler-and-runtime-boundaries) | Channel direction, task arguments, pending sends and ownership on each selection path | Reject escaping loans, verify one delivery and release each payload once |
 | Generics | Parameters, constraints, concrete signatures and instance IDs | Reuse identical instances and preserve permissions |
 | External ABI | Target layouts, public symbols and calling conventions | Calls in both directions and alignment |
 

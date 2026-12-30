@@ -185,9 +185,11 @@ def check_workers(work):
         (ROOT / "tests/pass/select-workers.gown", 1, 6),
         (ROOT / "tests/pass/select-owners.gown", 0, 7),
         (ROOT / "examples/closure.gown", 2, 5),
+        (ROOT / "examples/wait-group.gown", 5, 11),
         (ROOT / "examples/cancel.gown", 1, 5),
         (ROOT / "tests/pass/deadlines.gown", 0, 6),
         (ROOT / "tests/clock.gown", 2, 10),
+        (ROOT / "tests/group.gown", 2, 6),
     ):
         code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
                                        text=True, timeout=20)
@@ -212,6 +214,8 @@ def check_workers(work):
                 watch = "1" if path.name == "channel-transfer.gown" else "0"
                 p = subprocess.run([exe, str(fail), str(start), watch], capture_output=True,
                                    text=True, timeout=10)
+                if path.name == "group.gown" and p.stdout.splitlines()[:-1] != ["42", "1", "0"]:
+                    raise SystemExit(f"Wait must observe deferred output and buffer release at {opt}: {p}")
                 if path.name == "clock.gown" and p.stdout.splitlines()[:-1] != ["7", "9", "10", "1", "11", "42", "8"]:
                     raise SystemExit(f"incorrect timer or cancellation result at {opt}: {p}")
                 if p.returncode != status or p.stdout.splitlines()[-1:] != [expected]:
@@ -219,6 +223,7 @@ def check_workers(work):
     print("workers O0/O2: empty 0/0, rendezvous 6/6, producers 11/11, three startup traps")
     print("owned channels O0/O2: round trip 4/4 including one byte allocation, payloads 15/15")
     print("select O0/O2: handoffs and ties 6/6, owner paths and discarded sends 7/7")
+    print("group O0/O2: canceled workers 11/11, cleanup before Wait and last release 6/6")
     print("time O0/O2: cancellation 5/5, deadlines 6/6, controlled ticks and parked waiter 10/10")
 
 

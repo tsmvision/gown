@@ -77,6 +77,7 @@ pub(crate) enum Ty {
     Callback(Callback),
     Context,
     Cancel,
+    WaitGroup,
     Signal,
     Instant,
     Database,
@@ -300,6 +301,7 @@ impl Ty {
                 | Self::Channel(_)
                 | Self::Context
                 | Self::Cancel
+                | Self::WaitGroup
                 | Self::String
                 | Self::OwnedRecord(..)
         )

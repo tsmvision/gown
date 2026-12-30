@@ -521,7 +521,9 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.2.0 native workers](release-plan.md#020-native-workers) and [0.3.0 owned messages](release-plan.md#030-transfer-tests) passed the desktop criteria. The [verified parser fix](https://github.com/tsmvision/gown/actions/runs/52849038718) includes the original overflow input and a nested-block variant. Keep the existing expression limit and default test stack.
 
-[0.4.0 selection tests](release-plan.md#040-selection-tests) passed on [d291a7a](https://github.com/tsmvision/gown/actions/runs/52850367605). Check the versioned commits before tagging. For [0.5.0 cancellation](release-plan.md#050-cancellation-and-deadlines), verify the [producer](../examples/cancel.gown), [controlled clock](../tests/clock.gown), [unused timers](../tests/pass/deadlines.gown) and [transfer diagnostic](../tests/fail/cancel-move.gown). Continue with [0.6.0 cleanup](release-plan.md#060-task-completion-and-cleanup). Verify [deferred calls](../examples/defer.gown) and cleanup reservations on early returns. Check [worker literals](../examples/closure.gown) and both [owner](../tests/fail/capture-owner.gown) and [borrow](../tests/fail/capture-borrow.gown) diagnostics. Next add `sync.WaitGroup.Go` and `Wait`. Verify that waiting observes cleanup even when a worker returns early after cancellation.
+[0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. Check the isolated version revisions before tagging them.
+
+Work on `release/0.6.0`. Verify [deferred calls](../examples/defer.gown), [capturing workers](../examples/closure.gown), the [worker pool](../examples/wait-group.gown), [cleanup at Wait](../tests/group.gown) and the [writer diagnostic](../tests/fail/group-writer.gown). Merge and tag once the entire release passes on the same revision. For [0.7.0](release-plan.md#070-lightweight-tasks) start with the suspension model, stack lifetime, platform transitions and a native-thread measurement at a common load.
 
 ## API case priorities
 

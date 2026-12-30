@@ -57,6 +57,11 @@ impl Table {
         );
     }
 
+    pub(super) fn sync_signatures(&mut self) {
+        self.types.insert("sync.WaitGroup".into(), Ty::WaitGroup);
+        self.register("sync.WaitGroup.Wait", &[(Mode::Shared, Ty::WaitGroup)], &[]);
+    }
+
     pub(super) fn context_signatures(&mut self) {
         use Ty::*;
         let signal = Channel(crate::Channel {

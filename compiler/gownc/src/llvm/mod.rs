@@ -47,6 +47,7 @@ fn ty(t: Ty) -> String {
         Ty::Channel(_)
         | Ty::Context
         | Ty::Cancel
+        | Ty::WaitGroup
         | Ty::Request
         | Ty::Writer
         | Ty::Header
@@ -226,6 +227,9 @@ done:
 }
 
 fn drop_value(kind: Ty, value: &str, id: usize) -> String {
+    if kind == Ty::WaitGroup {
+        return format!("call void @group.release(ptr {value})");
+    }
     if kind.shared_handle() {
         return format!("call void @chan.release(ptr {value})");
     }
@@ -516,6 +520,17 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     if !workers.is_empty() {
         tasks::runtime(&mut header, fs, &workers, &abi);
     }
+    let yield_fn = if cfg!(windows) {
+        "SwitchToThread"
+    } else {
+        "sched_yield"
+    };
+    if uses(Ty::WaitGroup) {
+        if !channels {
+            writeln!(header, "declare i32 @{yield_fn}()").unwrap();
+        }
+        header.push_str(&include_str!("group.ll").replace("HOST_YIELD", yield_fn));
+    }
     if channels {
         let operations = if timed
             || fs
@@ -526,11 +541,6 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             include_str!("select.ll")
         } else {
             include_str!("blocking.ll")
-        };
-        let yield_fn = if cfg!(windows) {
-            "SwitchToThread"
-        } else {
-            "sched_yield"
         };
         header.push_str(
             &include_str!("channel.ll")

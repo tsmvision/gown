@@ -24,11 +24,121 @@ impl Tasks {
 }
 
 impl Builder<'_> {
+    pub(super) fn group_go(
+        &mut self,
+        group: Slot,
+        mut args: Vec<Expr>,
+        at: Span,
+        site: CallSite,
+    ) -> Result<CallResult> {
+        match site {
+            CallSite::Go(start) => {
+                return Err(start.error(
+                    "E207",
+                    "launch through the group directly so registration precedes Wait",
+                ))
+            }
+            CallSite::Defer => {
+                return Err(at.error("E206", "start the worker before waiting for its group"))
+            }
+            CallSite::Direct => (),
+        }
+        if self.out.locals[group].mode == Mode::Shared {
+            return Err(at.error("E202", self.shared_write_message(group)).note(
+                self.out.locals[group].at,
+                "read-only group access starts here",
+            ));
+        }
+        let invalid = |pos: Span| {
+            pos.error(
+                "E102",
+                "WaitGroup.Go requires one Gown function with signature func()",
+            )
+        };
+        if args.len() != 1 {
+            return Err(invalid(at));
+        }
+        let arg = args.pop().unwrap();
+        let target = match arg.kind {
+            Value::Function(n) => n,
+            Value::Read(Path {
+                name,
+                part: Part::Whole,
+            }) => name,
+            Value::Read(Path {
+                name,
+                part: Part::Field(field),
+            }) if self.table.package(&name).is_some() => self
+                .table
+                .qualified(&format!("{name}.{field}"), arg.at)?
+                .into_owned(),
+            _ => return Err(invalid(arg.at)),
+        };
+        let sig = self
+            .table
+            .functions
+            .get(&target)
+            .ok_or_else(|| arg.at.error("E101", "unknown worker function"))?;
+        if !sig.args.is_empty() || !sig.ret.is_empty() || !self.table.workers.contains(&target) {
+            return Err(invalid(arg.at));
+        }
+        // The first by-value parameter is released last, after deferred
+        // calls, ordinary locals and all remaining captured owners.
+        let guard = Local {
+            name: "$group".into(),
+            ty: Ty::WaitGroup,
+            mode: Mode::Value,
+            at,
+        };
+        let ticket = self.temp();
+        self.emit(
+            at,
+            Action::Call(
+                vec![(ticket, Ty::WaitGroup)],
+                "sync.begin".into(),
+                vec![Argument::Borrow(Place::local(group), true, at)],
+            ),
+        );
+        let values = vec![(Operand::Temp(ticket), Ty::WaitGroup)];
+        if target.starts_with("literal.") {
+            self.launch_literal(target, values, at, Some(guard))?;
+        } else {
+            let name = format!("group.{}.{}", self.out.name, ticket);
+            let body = Function {
+                record_fields: self.table.record_fields.clone(),
+                name: name.clone(),
+                linkage: Linkage::Internal,
+                is_cleanup: false,
+                ret: vec![],
+                params: 1,
+                locals: vec![guard],
+                code: vec![
+                    Instruction {
+                        at,
+                        op: Action::Call(vec![], target, vec![]),
+                    },
+                    Instruction {
+                        at,
+                        op: Action::Release(Place::local(0)),
+                    },
+                    Instruction {
+                        at,
+                        op: Action::Return(vec![]),
+                    },
+                ],
+            };
+            self.emit(at, Action::Launch(name, values));
+            self.tasks.generated.push(body);
+        }
+        Ok(CallResult::Void)
+    }
+
     pub(super) fn launch_literal(
         &mut self,
         name: String,
         mut args: Vec<(Operand, Ty)>,
         at: Span,
+        guard: Option<Local>,
     ) -> Result<()> {
         let literal = self.tasks.literals[&name].clone();
         self.tasks.captured.insert(name.clone());
@@ -38,7 +148,7 @@ impl Builder<'_> {
         free.bound
             .extend(literal.result_names.iter().map(|(_, n)| n.clone()));
         free.block(&literal.body);
-        let mut captures = Vec::new();
+        let mut captures: Vec<_> = guard.into_iter().collect();
         for (n, pos) in free.names {
             let Some(&slot) = self.vars.get(&n) else { continue };
             let local = &self.out.locals[slot];

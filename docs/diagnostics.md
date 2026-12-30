@@ -25,6 +25,8 @@ help: finish using the borrow before accessing the owner, or use disjoint storag
 
 The CLI reports `file:line:column: code: message`. [Span](../compiler/gownc/src/lib.rs) counts lines and UTF-8 byte columns from one. A tab occupies one byte. A three-byte character advances the column by three. The compiler reports one error per invocation.
 
+A [grouped writer capture](../tests/fail/group-writer.gown) fails with `E207` on line 11. The writer on line 9 could expire before the use on line 12. Calling `Wait` does not move the writer into the group. [Copying a group](../tests/fail/group-copy.gown) fails with `E205` on line 8. Borrow the group when calling a synchronous helper.
+
 The [captured buffer](../tests/fail/capture-owner.gown) moves at the launch on line 5. Reading it on line 8 fails with `E204`. In the [borrowed capture](../tests/fail/capture-borrow.gown) the launch on line 6 fails with `E207`. The notes identify the reference on line 5 and the worker use on line 7.
 
 A [deferred owner](../tests/fail/defer-owner.gown) moves at registration on line 7. Reading it on line 8 fails with `E204`. With a [borrowed argument](../tests/fail/defer-loan.gown) the mutation on line 8 fails with `E201`. Register a resource close before a deferred call that borrows it. Otherwise `E206` reports that cleanup would run before the borrower.

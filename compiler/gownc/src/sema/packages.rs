@@ -103,13 +103,14 @@ impl Table {
                     self.map_signatures();
                     continue;
                 }
-                "database/sql" | "context" | "time" => {
+                "database/sql" | "context" | "time" | "sync" => {
                     if self.options.profile != Profile::Std {
                         return Err(at.error("E302", format!("{path} requires the std profile")));
                     }
                     match package {
                         "context" => self.context_signatures(),
                         "time" => self.time_signatures(at),
+                        "sync" => self.sync_signatures(),
                         _ => self.sql_signatures(),
                     }
                     continue;

@@ -15,6 +15,7 @@ PACKAGE_FLAGS = {
 CASES = {
     "examples/defer.gown": "1\n3\n2\n42\n11\n13\n7\n1\n4\n2\n42\n11\n14\n7\n",
     "examples/closure.gown": "41\n2\n42\n",
+    "examples/wait-group.gown": "4\n48\n1\n",
     "examples/cancel.gown": "7\n",
     "tests/pass/deadlines.gown": "1\n2\n3\n4\n0\n0\n5\n",
     "examples/select.gown": "-1\n21\n42\n0\n",

@@ -588,6 +588,7 @@ fn discovery_uses_the_existing_graph_and_preserves_explicit_mappings() {
         "database/sql",
         "context",
         "time",
+        "sync",
         "net/http",
         "net/http/httptest",
         "bufio",

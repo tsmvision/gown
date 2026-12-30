@@ -34,6 +34,12 @@ At [d291a7a](https://github.com/tsmvision/gown/actions/runs/52850367605) [Window
 
 **Migration and cost.** A named owner used in a send clause moves only if its case wins. A call in a send expression runs before choosing a case. Each selecting function reserves space for its largest selection. All channel operations in such a module share one lock. Waiters yield and retry. Ready case order is unspecified.
 
+### 0.5.0 cancellation tests
+
+The [0.5.0 revision f373f32](https://github.com/tsmvision/gown/actions/runs/52853908849) includes deferred calls. [Windows](https://github.com/tsmvision/gown/actions/runs/52853908849/job/163618164481), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52853908849/job/163618165063) and [macOS](https://github.com/tsmvision/gown/actions/runs/52853908849/job/163618164895) passed 407 Rust tests, 14 run/build pairs, 18 rejected programs and four timer trials. Each Unix host passed 87 sanitizer cases and 512 mutations with seed 713. The canceled producer released 5/5 allocations, deadline cases 6/6 and the [controlled clock](../tests/clock.gown) 10/10 at O0 and O2. [Reusing a moved argument](../tests/fail/cancel-move.gown) fails with `E204` on line 12. [Closing a signal](../tests/fail/cancel-close.gown) fails with `E102` on line 8.
+
+**Migration and cost.** Root contexts require no allocation. Derived contexts and one-shot timers use one allocation each. Shared handles retain the state. A canceled worker still owns its inputs. The current duration alias measures nanoseconds. Windows uses millisecond clock ticks. Waiting uses native thread yields.
+
 ## Release sequence
 
 The active plan allocates **22 development releases, three prereleases and one stable release** after 0.1.0. The first group delivers useful concurrency before optimizing scheduling. The second establishes the type and ownership rules needed by reusable libraries. Projects and test tools follow before live networking. The last group tests what developers will actually install.

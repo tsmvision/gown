@@ -130,6 +130,7 @@ impl Table {
         if let Some(receiver) = match ty {
             Ty::Database => Some("sql.DB"),
             Ty::Context => Some("context.Context"),
+            Ty::WaitGroup => Some("sync.WaitGroup"),
             Ty::Row => Some("sql.Row"),
             Ty::Mux => Some("http.ServeMux"),
             Ty::Writer => Some("http.ResponseWriter"),
@@ -338,6 +339,7 @@ fn lower_declarations(
                         | Ty::Database
                         | Ty::Context
                         | Ty::Cancel
+                        | Ty::WaitGroup
                         | Ty::Instant
                 )
             {
@@ -592,6 +594,7 @@ impl Builder<'_> {
             Ty::Callback(sig) => sig.to_string(),
             Ty::Context => "context.Context".into(),
             Ty::Cancel => "context.CancelFunc".into(),
+            Ty::WaitGroup => "sync.WaitGroup".into(),
             Ty::Signal => "struct{}".into(),
             Ty::Instant => "time.Time".into(),
             Ty::File => "os.File".into(),
@@ -1472,6 +1475,11 @@ impl Builder<'_> {
                         format!("a {} borrow cannot become a value", self.type_name(ty)),
                     ));
                 }
+                if ty == Ty::WaitGroup {
+                    return Err(at
+                        .error("E205", "a wait group cannot be copied or moved")
+                        .help("use the original group or pass it by reference"));
+                }
                 if ty.shared_handle() {
                     return Ok((self.load(p, at), ty));
                 }
@@ -1912,6 +1920,15 @@ impl Builder<'_> {
         at: Span,
         site: CallSite,
     ) -> Result<CallResult> {
+        if let Some(Receiver::Name(owner)) = &recv {
+            if name == "Go" {
+                if let Some(&slot) = self.vars.get(owner) {
+                    if self.out.locals[slot].ty == Ty::WaitGroup {
+                        return self.group_go(slot, args, at, site);
+                    }
+                }
+            }
+        }
         let detached = match site {
             CallSite::Go(start) => Some(start),
             _ => None,
@@ -2323,7 +2340,7 @@ impl Builder<'_> {
                     })
                     .collect();
                 if name.starts_with("literal.") {
-                    self.launch_literal(name, values, start)?;
+                    self.launch_literal(name, values, start, None)?;
                 } else {
                     self.emit(start, Action::Launch(name, values));
                 }

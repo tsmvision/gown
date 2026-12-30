@@ -30,6 +30,8 @@ Run the [canceled producer](../examples/cancel.gown) and four trials of [deadlin
 
 The [defer example](../examples/defer.gown) checks argument evaluation, return evaluation, reverse execution, discarded owned results and cancellation on both ordinary and early returns. Expect six releases for six allocations at O0 and O2. Run the [move](../tests/fail/defer-owner.gown) and [loan](../tests/fail/defer-loan.gown) cases on all hosts.
 
+The [worker pool](../examples/wait-group.gown) must print `4`, `48` and `1`. One job supplies 42 and four deferred sends supply the worker indices 0 through 3. Verify eleven allocations and eleven releases at O0 and O2. The [group probe](../tests/group.gown) checks that a captured buffer is already free when `Wait` returns. Only the group allocation may remain. It also drops another group's owner while its worker remains blocked. Both groups together with the gate and packets must free all six allocations.
+
 ### Verified desktop revision
 
 The [desktop suite](../tests/desktop.py) passed on all three systems at [`63952e0`](https://github.com/tsmvision/gown/commit/63952e00a87d00c7229b39e6b6563029027973ad). Each native run passed 387 Rust tests, eight pairs of CLI and executable runs, local package imports, default naming, output protection and six invalid programs across all four commands. The [workflow](https://github.com/tsmvision/gown/actions/runs/52835960040) records the hosted jobs.

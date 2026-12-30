@@ -101,7 +101,7 @@ cancel()
 group.Wait()
 ```
 
-This 0.6.0 fragment assumes an open `jobs` channel. If both cases are ready either may win. Cancellation cannot revoke an already committed send. A wait group tracks work started through the group. A bare `go` call offers no implicit join. As in [Go program execution](https://go.dev/ref/spec#Program_execution), returning from `main` ends the process. Use explicit completion when another task's effects or cleanup matter.
+The [working pool](../examples/wait-group.gown) checks completion before closing its result channel. The fragment above assumes an open `jobs` channel. If both cases are ready either may win. Cancellation cannot revoke an already committed send. A wait group tracks work started through the group. A bare `go` call offers no implicit join. As in [Go program execution](https://go.dev/ref/spec#Program_execution), returning from `main` ends the process. Use explicit completion when another task's effects or cleanup matter.
 
 ## Compiler and runtime boundaries
 

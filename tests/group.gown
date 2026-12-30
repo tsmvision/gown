@@ -1,0 +1,30 @@
+package main
+
+import "sync"
+
+extern "C" {
+	func live_allocations() int
+}
+
+func work() {
+	var group sync.WaitGroup
+	data := []byte{42}
+	group.Go(func() {
+		defer println(data[0])
+	})
+	group.Wait()
+	println(live_allocations())
+}
+
+func leave(gate <-chan int) {
+	var group sync.WaitGroup
+	group.Go(func() { <-gate })
+}
+
+func main() {
+	work()
+	println(live_allocations())
+	gate := make(chan int)
+	leave(gate)
+	gate <- 1
+}

@@ -1,0 +1,17 @@
+package main
+
+import (
+	"io"
+	"net/http"
+	"sync"
+)
+
+func serve(w &mut http.ResponseWriter, r &mut http.Request) {
+	var group sync.WaitGroup
+	group.Go(func() {
+		io.WriteString(w, "too late")
+	})
+	group.Wait()
+}
+
+func main() {}

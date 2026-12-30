@@ -22,6 +22,7 @@ fn bundled(path: &str) -> bool {
             | "database/sql"
             | "context"
             | "time"
+            | "sync"
             | "net/http"
             | "net/http/httptest"
             | "bufio"

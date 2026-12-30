@@ -73,6 +73,13 @@ void gown_release(void *p) {
     pthread_mutex_unlock(&lock);
 }
 
+int64_t live_allocations(void) {
+    pthread_mutex_lock(&lock);
+    int64_t live = (int64_t)(acquired - released);
+    pthread_mutex_unlock(&lock);
+    return live;
+}
+
 static void report(void) {
     printf("workers=%zu acquired=%zu released=%zu\n", count, acquired, released);
 }

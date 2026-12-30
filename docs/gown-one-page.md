@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 0.5.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 0.6.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-This section covers the complete language accepted by Gown 0.5.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+This section covers the complete language accepted by Gown 0.6.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
@@ -827,7 +827,7 @@ func main() {
 
 A name bound inside the literal stays local. For a free local name, copy a scalar, retain a shared handle or move an eligible owner at launch. Using that owner again fails with `E204`. A worker cannot capture a borrow, request writer or callback parameter, even when the caller waits for its output. `E207` identifies the launch, original binding and captured use. Nested literals and captures in ordinary callback arguments remain unsupported.
 
-The worker blocks until the receiver accepts `42`. Closing the channel ends the loop. Receiving the final value does not imply that the worker has returned.
+In the named worker example the worker blocks until the receiver accepts `42`. Closing the channel ends the loop. Receiving the final value does not imply that the worker has returned.
 
 The ordinary signature determines argument types and borrow modes. For example, `go io.WriteString(w, "too late")` could use a writer after its handler returns. The compiler reports `E207` at `go` and marks the writer and the argument. Finish that call synchronously instead. Other unsupported launches, including C functions, borrowed literal parameters, unsupported result types and scalar workers outside `std`, fail with `E303`.
 
@@ -854,6 +854,31 @@ func main() {
 The queue is full, so the default prints `65`. A send of a named owner reserves it until a case wins. Only a winning send moves it. Using `data` after this selection would fail because one path moves it. If a send expression calls `build(data)`, that call moves `data` before selection even when a different case wins.
 
 Evaluate each channel operand and send value once in source order. Choose one ready case pseudo-randomly. A nil channel cannot win. An empty closed channel returns the element zero and false. If the compiler can prove that only closed sends can win, it reports `E208` at the first such arrow, even with `default`. When readiness depends on execution, a selected send to a closed channel traps. Only a winning receive evaluates its assignment destinations. Use `case <-ch:`, `case x := <-ch:`, `case x, ok := <-ch:` or assign to existing destinations with `=`. With no ready case, run the single optional `default` or wait. An empty `select {}` waits forever.
+
+### Waiting for workers
+
+A zero `sync.WaitGroup` is ready to use in `std`. Start a named function or literal with signature `func()` through `group.Go`. It registers a worker before starting it. `group.Wait()` waits for all workers in this group, including their deferred calls and automatic cleanup. Waiting on an empty group returns immediately. After `Wait` returns you can wait again or launch another batch.
+
+```gown
+package main
+
+import "sync"
+
+func main() {
+    var group sync.WaitGroup
+    done := make(chan int, 1)
+    group.Go(func() {
+        defer close(done)
+        done <- 42
+    })
+    group.Wait()
+    println(<-done)
+}
+```
+
+The channel has a free slot so the worker can finish before the receive. Using an unbuffered channel here would deadlock. The [worker pool](../examples/wait-group.gown) cancels four workers, waits for their deferred sends and reuses the group.
+
+A group stays in place. To add work in a helper, take `g &mut sync.WaitGroup`. A read-only group permits `Wait`. Calling `Wait` leaves captured owners with the workers and grants no permission to capture local borrows. Use `go` for independent work that the group should ignore.
 
 ### Cancellation and deadlines
 
@@ -1186,7 +1211,7 @@ From highest to lowest binding strength, the compiler recognizes these forms.
 
 Binary operators at the same level associate to the left. Operands are evaluated from left to right. `2 + 3 * 4` gives 14, `(2 + 3) * 4` gives 20, and `8 - 3 - 1` gives 4. Parentheses can group expressions. The parser limits recursive expression depth to 60, each operator chain to 128 and nested block depth to 40.
 
-Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Bitwise operations, unary plus and compound assignment have no grammar in 0.5.0.
+Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Bitwise operations, unary plus and compound assignment have no grammar in 0.6.0.
 
 `&&` stops at the first false operand. `||` stops at the first true operand. Each evaluated operand runs once, from left to right. Comparisons bind more tightly than `&&`, and `&&` binds more tightly than `||`. Thus `a || b && c` means `a || (b && c)`.
 
@@ -1317,7 +1342,7 @@ The [generic caller](../examples/local/generic.gown) imports [values](../example
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves eighteen bundled packages. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves nineteen bundled packages. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to [read a 32-bit word](../examples/byte-order.gown) from the start of a byte buffer or view. `binary.LittleEndian.Uint32(data)` treats the first byte as the least significant. `binary.BigEndian.Uint32(data)` treats it as the most significant. Both calls borrow `data` for reading and return a `uint32`. With bytes `1, 2, 3, 4`, the results are `67305985` and `16909060`. Use `int(word)` to widen the result for printing.
 
@@ -1932,7 +1957,7 @@ A bracketed parameter list binds a type name to a constraint. Calls may use `Min
 
 ### Tasks and channels
 
-The [release plan](./release-plan.md#concurrency) builds on the [working scalar example](../examples/worker.gown). The following example combines `select` and cancellation with the proposed task group API.
+The [release plan](./release-plan.md#concurrency) builds on the [working scalar example](../examples/worker.gown). The following fragment uses an application-specific `Job` type. See the [worker pool](../examples/wait-group.gown) for an executable example.
 
 ```go
 jobs := make(chan Job, 8)
@@ -1950,7 +1975,7 @@ default:
 }
 ```
 
-The [channel proposal](./concurrency.md) shares channel handles, copies scalar messages and transfers owned buffers on send. A detached task cannot retain a local borrow. Use `select` to choose a ready operation. Call `cancel()` to request cancellation, observe it through `ctx.Done()` and wait for grouped workers with `group.Wait()`. The proposal requires no `async` or `await` keywords.
+The [channel implementation](./concurrency.md) shares channel handles, copies scalar messages and transfers owned buffers on send. A detached task cannot retain a local borrow. Use `select` to choose a ready operation. Call `cancel()` to request cancellation, observe it through `ctx.Done()` and wait for grouped workers with `group.Wait()`. These operations require no `async` or `await` keywords.
 
 ### Low-level code and C
 

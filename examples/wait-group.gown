@@ -1,0 +1,48 @@
+package main
+
+import (
+	"context"
+	"sync"
+)
+
+func finish(done chan<- int, id int) {
+	done <- id
+}
+
+func noop() {}
+
+func main() {
+	var group sync.WaitGroup
+	group.Wait()
+	ctx, cancel := context.WithCancel(context.Background())
+	jobs := make(chan int)
+	ready := make(chan int)
+	values := make(chan int, 1)
+	done := make(chan int, 4)
+	for i := 0; i < 4; i++ {
+		group.Go(func() {
+			defer finish(done, i)
+			ready <- 1
+			for {
+				select {
+				case n := <-jobs:
+					values <- n
+				case <-ctx.Done():
+					return
+				}
+			}
+		})
+	}
+	for i := 0; i < 4; i++ { <-ready }
+	jobs <- 42
+	cancel()
+	group.Wait()
+	println(len(done))
+	close(done)
+	total := <-values
+	for n := range done { total = total + n }
+	println(total)
+	group.Go(noop)
+	group.Wait()
+	println(1)
+}
