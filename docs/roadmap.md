@@ -16,7 +16,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 | 2. Basic compiler | 1, 2, 3, 5 | [Structs and methods](../examples/fields.gown), [arrays and loops](../examples/arrays.gown), [zero values and branches](../tests/pass/branches.gown) run at O0 and O2 | Complete for integer fields and fixed integer arrays. |
 | 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. Read-only files support deferred closes and [record ownership](../examples/file-record.gown). [User-defined cleanup](../examples/cleanup.gown) runs before field release. [Fallible cleanup](../examples/fallible-cleanup.gown) returns its error on a direct call. |
 | 4. LLVM and platforms | 1, 5, 7, 8 | [Integer and pointer C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, [explicit record layouts](../tests/platform/layout.gown) and [typed callbacks](../tests/platform/callbacks.gown) | Integer values, fixed array borrows, mixed-width borrowed structs and synchronous callbacks with up to two inputs and an optional integer result are covered. Additional layouts and callback signatures remain open. |
-| 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | [Explicit scalar type sets](../examples/type-sets.gown) are supported. Explicit local sources support offline resolution. Extend cross-package signatures and library coverage. |
+| 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | [Explicit scalar type sets](../examples/type-sets.gown) are supported. Explicit mappings and directory lookup support offline resolution. Extend cross-package signatures and library coverage. |
 | 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [three measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
 | 7. Embedded and external integration | 1, 5, 6, 7 | [Gown-generated Cortex-M4 image](platform-abi.md) linked without system libraries, with [simulated device transfers](../tests/platform/device.gown) at O0 and O2 | Synthetic interruptions cover each transaction boundary. Verify a board-specific adapter and physical interrupt behavior on hardware. |
 
@@ -42,7 +42,7 @@ P1 includes [integer decoding](../library/encoding/json/json.gown), multiple ret
 
 The [C bridge](platform-abi.md) accepts integer borrows in both directions. The host probe checks four-byte alignment and the Thumb image checks pointer writes with adjacent guard words. [Overlapping pointers](../tests/fail/abi-alias.gown) fail before linking. The [layout probe](../tests/platform/layout.c) checks two signed fields shared through `@repr(C)`. The [generated callback](../tests/platform/callback.gown) passes the original handwritten IR harness and runs in the Thumb emulator.
 
-In phase 5, [generic borrows](../examples/generic-borrows.gown) preserve permissions for `any`, `comparable` and `cmp.Ordered`. [Index tests](../tests/pass/generic-indices.gown) verify that inference evaluates each argument once. The [import tests](../compiler/gownc/tests/imports.rs) compare IR with and without aliases across all thirteen packages. [Slice operations](../tests/pass/slices.gown) add search, comparison, ordering checks and in-place reversal. Versioned dependencies and package discovery remain open.
+In phase 5, [generic borrows](../examples/generic-borrows.gown) preserve permissions for `any`, `comparable` and `cmp.Ordered`. [Index tests](../tests/pass/generic-indices.gown) verify that inference evaluates each argument once. The [import tests](../compiler/gownc/tests/imports.rs) compare IR with and without aliases across all thirteen packages. [Slice operations](../tests/pass/slices.gown) add search, comparison, ordering checks and in-place reversal. Versioned dependencies remain open.
 
 In phase 6, [the coverage runner](../tests/fuzz/run.py) compares validation and emission on generated source. [The sorting benchmark](../tests/bench/sort-reference.json) adds a second workload. In phase 7, the [device model](../tests/platform/device.py) checks six transfer paths against the exact sequence of reads and writes.
 
@@ -104,9 +104,11 @@ The phase 7 [event probe](platform-abi.md#emulated-event-callbacks) observes fou
 
 Phase 7 [freestanding C calls](platform-abi.md#freestanding-c-records) cover both mixed-width and word-only record layouts. The C caller, Gown export and C callback run together in the linked image. The compiler continues to reject direct C imports under `core`.
 
+Phase 5 [offline discovery](../examples/local/discovery.gown) accepts `--package-root DIR` with all four CLI actions. Explicit mappings take precedence. [Loader tests](../compiler/gownc/tests/local_packages.rs) verify that shared dependencies load once and that errors in discovered files preserve the correct source index.
+
 ## Next implementation unit
 
-Return to phase 5 for opt-in offline package discovery under an explicit local directory. Resolve only reachable imports, preserve explicit mappings and diagnostics, and test missing files, invalid paths and cycles. Keep the default lookup behavior unchanged.
+Extend phase 6 fuzzing to the optional source loader. Compare checks and emission with explicit mappings when source order is the same. Exercise missing names, cycles, repeated imports and malformed dependencies without filesystem access from the compiler.
 
 ## API case priorities
 

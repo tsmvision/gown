@@ -1,4 +1,4 @@
-"""Exercise explicit source mappings through the four CLI actions."""
+"""Exercise explicit mappings and local package discovery through all four CLI actions."""
 from pathlib import Path
 import os
 import subprocess
@@ -36,10 +36,59 @@ def check_failure(work, dependency, line, code, *, entry=ENTRY, flags=None):
     return messages[0]
 
 
+def discovery(work):
+    example = ROOT / "examples/local/discovery.gown"
+    assert run(CLI, "run", example, "--package-root", example.parent).stdout == "42\n"
+    root = work / "source tree"
+    demo = root / "demo"
+    demo.mkdir(parents=True)
+    counter, math = demo / "counter.gown", demo / "math.gown"
+    counter.write_text((ROOT / "examples/local/counter.gown").read_text())
+    math.write_text((ROOT / "examples/local/math.gown").read_text())
+    (demo / "unused.gown").write_bytes(b"\xff")
+    flags = ["--package-root", root]
+    run(CLI, "check", ENTRY, *flags)
+    assert run(CLI, "run", ENTRY, *flags).stdout == "42\n"
+    ir = run(CLI, "emit-llvm", ENTRY, *flags).stdout
+    assert ir == run(CLI, "emit-llvm", ENTRY, "--package", COUNTER, "--package", MATH).stdout
+    exe = work / "discovered"
+    run(CLI, "build", ENTRY, *flags, "-o", exe)
+    assert run(exe).stdout == "42\n"
+    run(CLI, "check", ENTRY, *flags, *flags, fail=True)
+    run(CLI, "check", ENTRY, "--package-root", math, fail=True)
+    run(CLI, "check", ENTRY, "--package-root", fail=True)
+
+    math.write_bytes(b"package math\n\xff")
+    assert run(CLI, "run", ENTRY, *flags, "--package", MATH).stdout == "42\n"
+    check_failure(work, math, 2, "E001", flags=flags)
+    math.write_text('package math\nimport "demo/counter"\n')
+    assert "cycle" in check_failure(work, math, 2, "E101", flags=flags)
+    math.write_text('package math\nfunc bad() {\n a := []int{1}\n b := a\n println(len(a))\n}\n')
+    message = check_failure(work, math, 5, "E204", flags=["--package", COUNTER, *flags])
+    assert f"note: {math}:4:" in message
+    counter.write_text('package counter\nimport "not/found"\n')
+    assert "not/found" in check_failure(work, counter, 2, "E101", flags=flags)
+    counter.write_text('package counter\nimport "../escape"\n')
+    assert "invalid local import" in check_failure(work, counter, 2, "E101", flags=flags)
+    # Both targets are ordinary project-local files. Test final and parent links.
+    (demo / "linked.gown").symlink_to(math)
+    (root / "alias").symlink_to(demo, target_is_directory=True)
+    (demo / "folder.gown").mkdir()
+    for name, expected in [("demo/linked", "symbolic"), ("alias/math", "symbolic"),
+                           ("demo/folder", "regular")]:
+        counter.write_text(f'package counter\nimport "{name}"\n')
+        assert expected in check_failure(work, counter, 2, "E101", flags=flags)
+    # An adjacent file is invisible without the opt-in root.
+    entry = root / "main.gown"
+    entry.write_text((ROOT / ENTRY).read_text())
+    assert "unknown package" in check_failure(work, entry, 4, "E101", entry=entry, flags=[])
+
+
 def main():
     (ROOT / "target/tmp").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="local sources ") as tmp:
         work = Path(tmp)
+        discovery(work)
         flags = ["--package", COUNTER, "--package", MATH]
         run(CLI, "check", ENTRY, *flags)
         assert run(CLI, "run", ENTRY, *flags).stdout == "42\n"
@@ -155,7 +204,7 @@ func Read(data &[]byte) Item {
         for level in ("-O0", "-O2"):
             run(CLANG, level, "-Wno-override-module", module, "-o", exe)
             assert run(exe).stdout == "Jo\n7\nJo\n"
-    print("local packages O0/O2: records, cleanup, JSON, generics, callbacks and located errors passed")
+    print("local packages O0/O2: discovery, records, cleanup, JSON, generics, callbacks and located errors passed")
 
 
 if __name__ == "__main__":

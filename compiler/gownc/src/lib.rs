@@ -255,7 +255,15 @@ pub struct Package<'a> {
     pub source: &'a str,
 }
 
-/// The package index identifies the supplied source. None denotes the entry file.
+/// Optional source provider for imports without an explicit mapping.
+/// Each reachable, valid local path is requested at most once per compilation.
+/// Keep successful loads in request order to resolve diagnostic indices.
+pub trait PackageLoader {
+    fn load(&mut self, path: &str) -> std::result::Result<&str, String>;
+}
+
+/// Explicit packages come first, followed by successful loader calls in order.
+/// None denotes the entry file.
 #[derive(Debug, PartialEq, Eq)]
 pub struct PackageDiagnostic {
     pub package: Option<usize>,
@@ -289,9 +297,15 @@ fn checked(
     source: &str,
     options: Options,
     packages: &[Package<'_>],
+    loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<Vec<mir::Function>> {
     validate_options(options)?;
-    sema::lower(frontend::parse(source, options.library)?, options, packages)
+    sema::lower(
+        frontend::parse(source, options.library)?,
+        options,
+        packages,
+        loader,
+    )
 }
 
 pub fn check_with_packages(
@@ -299,7 +313,7 @@ pub fn check_with_packages(
     options: Options,
     packages: &[Package<'_>],
 ) -> PackageResult<()> {
-    checked(source, options, packages).map(|_| ())
+    check_with_loader(source, options, packages, None)
 }
 
 pub fn emit_llvm_with_packages(
@@ -307,7 +321,30 @@ pub fn emit_llvm_with_packages(
     options: Options,
     packages: &[Package<'_>],
 ) -> PackageResult<String> {
-    Ok(llvm::module(&checked(source, options, packages)?, options))
+    emit_llvm_with_loader(source, options, packages, None)
+}
+
+/// Validate the entry file and its reachable dependencies with optional discovery.
+pub fn check_with_loader(
+    source: &str,
+    options: Options,
+    packages: &[Package<'_>],
+    loader: Option<&mut dyn PackageLoader>,
+) -> PackageResult<()> {
+    checked(source, options, packages, loader).map(|_| ())
+}
+
+/// Resolve imports and complete the same validation as `check_with_loader` before emission.
+pub fn emit_llvm_with_loader(
+    source: &str,
+    options: Options,
+    packages: &[Package<'_>],
+    loader: Option<&mut dyn PackageLoader>,
+) -> PackageResult<String> {
+    Ok(llvm::module(
+        &checked(source, options, packages, loader)?,
+        options,
+    ))
 }
 
 pub fn check_with(source: &str, options: Options) -> Result<()> {

@@ -55,7 +55,7 @@ Use `--help` for supported commands. The CLI reports failures on standard error 
 
 ### Local source packages
 
-Use one `--package PATH=FILE` per local library on all four commands. The same source may be reachable through several imports. Supply its mapping once. The [package example](examples/local/) includes an alias, a shared dependency and an exclusive argument.
+All four commands support `--package-root DIR` for offline lookup of `DIR/PATH.gown` and `--package PATH=FILE` for explicit mappings. The latter take precedence. The same source may be reachable through several imports. Supply its mapping once. The [package example](examples/local/) includes an alias, a shared dependency and an exclusive argument.
 
 ```sh
 ./target/debug/gown check examples/local/main.gown --package demo/counter=examples/local/counter.gown --package demo/math=examples/local/math.gown

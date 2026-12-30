@@ -1,0 +1,9 @@
+package main
+
+import "values"
+
+func main() {
+	n := 7
+	values.Raise(&mut n, values.Max(42, n))
+	println(n)
+}

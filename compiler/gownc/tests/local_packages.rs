@@ -526,3 +526,117 @@ func Pick() int { return use(v.Max) }"#,
     let ir = emit_llvm_with_packages(main, Options::default(), &[other, VALUES]).unwrap();
     assert!(ir.contains("ptr @gown.local.1.Max.int"));
 }
+
+#[derive(Default)]
+struct Loader {
+    calls: Vec<String>,
+    replacement: Option<&'static str>,
+}
+
+impl gownc::PackageLoader for Loader {
+    fn load(&mut self, name: &str) -> Result<&str, String> {
+        self.calls.push(name.to_owned());
+        match name {
+            "demo/counter" => Ok(COUNTER.source),
+            "demo/math" => Ok(self.replacement.unwrap_or(MATH.source)),
+            _ => Err("missing test source".into()),
+        }
+    }
+}
+
+#[test]
+fn discovery_uses_the_existing_graph_and_preserves_explicit_mappings() {
+    let opts = Options::default();
+    for files in [&[][..], &[COUNTER][..], &[MATH][..], &[COUNTER, MATH][..]] {
+        let mut loader = Loader::default();
+        let discovered =
+            gownc::emit_llvm_with_loader(MAIN, opts, files, Some(&mut loader)).unwrap();
+        let mut expected = files.to_vec();
+        for name in &loader.calls {
+            expected.push(if name == COUNTER.path { COUNTER } else { MATH });
+        }
+        assert_eq!(expected.len(), 2);
+        assert_eq!(
+            discovered,
+            emit_llvm_with_packages(MAIN, opts, &expected).unwrap()
+        );
+        assert_eq!(
+            loader.calls,
+            [COUNTER.path, MATH.path]
+                .into_iter()
+                .filter(|p| !files.iter().any(|f| f.path == *p))
+                .collect::<Vec<_>>()
+        );
+    }
+    let mut loader = Loader::default();
+    for name in [
+        "cmp",
+        "database/sql",
+        "context",
+        "net/http",
+        "net/http/httptest",
+        "bufio",
+        "io",
+        "os",
+        "fmt",
+        "errors",
+        "encoding/json",
+        "bytes",
+        "slices",
+    ] {
+        let src = format!("package lib\nimport \"{name}\"\n");
+        gownc::check_with_loader(
+            &src,
+            Options {
+                library: true,
+                ..opts
+            },
+            &[],
+            Some(&mut loader),
+        )
+        .unwrap();
+    }
+    for path in [
+        "", ".", "..", "/a", "a/", "a//b", "a/./b", "../b", "a/../b", "a b", "a:b", "a\\\\b",
+    ] {
+        let src = format!("package main\nimport \"{path}\"\nfunc main() {{}}");
+        let err = gownc::check_with_loader(&src, opts, &[], Some(&mut loader)).unwrap_err();
+        assert_eq!(
+            (err.package, err.diagnostic.code, err.diagnostic.span.line),
+            (None, "E101", 2)
+        );
+    }
+    assert!(loader.calls.is_empty());
+}
+
+#[test]
+fn discovered_diagnostics_use_the_correct_file_and_block_emission() {
+    for (src, code, line) in [
+        ("package math\nimport \"demo/counter\"\n", "E101", 2),
+        ("package math\nimport \"demo/missing\"\n", "E101", 2),
+        ("package other\n", "E101", 1),
+        (
+            "package math\nfunc f() { a := []int{1}; b := a; println(len(a)) }",
+            "E204",
+            2,
+        ),
+    ] {
+        let opts = Options::default();
+        for files in [&[][..], &[COUNTER][..]] {
+            let mut loader = Loader {
+                replacement: Some(src),
+                ..Loader::default()
+            };
+            let e = gownc::check_with_loader(MAIN, opts, files, Some(&mut loader)).unwrap_err();
+            loader.calls.clear();
+            assert_eq!(
+                e,
+                gownc::emit_llvm_with_loader(MAIN, opts, files, Some(&mut loader)).unwrap_err()
+            );
+            assert_eq!(
+                (e.package, e.diagnostic.code, e.diagnostic.span.line),
+                (Some(1), code, line)
+            );
+        }
+    }
+}

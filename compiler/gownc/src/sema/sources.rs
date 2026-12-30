@@ -1,6 +1,6 @@
-//! Resolve explicitly supplied packages without accessing the filesystem.
+//! Resolve mapped and provider-supplied packages without accessing the filesystem.
 use super::*;
-use crate::{borrowck, Package, PackageDiagnostic, PackageResult};
+use crate::{borrowck, Package, PackageDiagnostic, PackageLoader, PackageResult};
 
 struct Unit {
     id: Option<usize>,
@@ -15,8 +15,8 @@ fn located(package: Option<usize>, diagnostic: crate::Diagnostic) -> PackageDiag
     }
 }
 
-fn valid_path(path: &str) -> bool {
-    !matches!(
+fn bundled(path: &str) -> bool {
+    matches!(
         path,
         "cmp"
             | "database/sql"
@@ -31,12 +31,17 @@ fn valid_path(path: &str) -> bool {
             | "encoding/json"
             | "bytes"
             | "slices"
-    ) && path.split('/').all(|part| {
-        !matches!(part, "" | "." | "..")
-            && part
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-    })
+    )
+}
+
+fn valid_path(path: &str) -> bool {
+    !bundled(path)
+        && path.split('/').all(|part| {
+            !matches!(part, "" | "." | "..")
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        })
 }
 
 struct Exports {
@@ -140,8 +145,9 @@ fn local_module(package: Package<'_>) -> Result<frontend::Module> {
 
 fn order(
     root: frontend::Module,
-    paths: &HashMap<&str, usize>,
+    paths: &mut HashMap<String, usize>,
     packages: &[Package<'_>],
+    mut loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<Vec<Unit>> {
     // An explicit stack keeps dependency depth independent of the Rust stack.
     // Only reachable sources are compiled. A diamond shares one checked body.
@@ -156,15 +162,42 @@ fn order(
     while let Some(unit) = stack.last_mut() {
         if let Some(import) = unit.module.imports.get(unit.next) {
             unit.next += 1;
-            let Some(&id) = paths.get(import.path.as_str()) else { continue };
-            if visited.contains(&id) {
-                continue;
-            }
-            if !active.insert(id) {
-                return Err(located(unit.id, import.at.error("E101", format!("import cycle through '{}'", import.path))
-                    .help("remove this dependency or move shared functions into a separate package")));
-            }
-            let module = local_module(packages[id]).map_err(|e| located(Some(id), e))?;
+            let path = import.path.as_str();
+            let (id, package) = if let Some(&id) = paths.get(path) {
+                if visited.contains(&id) {
+                    continue;
+                }
+                if active.contains(&id) {
+                    return Err(located(unit.id, import.at.error("E101", format!("import cycle through '{path}'"))
+                        .help("remove this dependency or move shared functions into a separate package")));
+                }
+                // Every previously discovered package is active or visited.
+                (id, packages[id])
+            } else {
+                let Some(provider) = loader.as_deref_mut() else { continue };
+                if bundled(path) {
+                    continue;
+                }
+                if !valid_path(path) {
+                    return Err(located(
+                        unit.id,
+                        import.at.error("E101", "invalid local import path"),
+                    ));
+                }
+                let source = provider.load(path).map_err(|reason| {
+                    located(
+                        unit.id,
+                        import
+                            .at
+                            .error("E101", format!("cannot load package '{path}': {reason}")),
+                    )
+                })?;
+                let id = paths.len();
+                paths.insert(path.to_owned(), id);
+                (id, Package { path, source })
+            };
+            active.insert(id);
+            let module = local_module(package).map_err(|e| located(Some(id), e))?;
             stack.push(Unit {
                 id: Some(id),
                 module,
@@ -187,6 +220,7 @@ pub(crate) fn lower(
     root: frontend::Module,
     options: Options,
     packages: &[Package<'_>],
+    loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<Vec<Function>> {
     let mut paths = HashMap::new();
     for (id, package) in packages.iter().enumerate() {
@@ -197,14 +231,14 @@ pub(crate) fn lower(
                 package.path
             )));
         }
-        if paths.insert(package.path, id).is_some() {
+        if paths.insert(package.path.to_owned(), id).is_some() {
             return Err(error(format!(
                 "duplicate local package mapping '{}'",
                 package.path
             )));
         }
     }
-    let ordered = order(root, &paths, packages)?;
+    let ordered = order(root, &mut paths, packages, loader)?;
     // Allocate one immutable width table before lowering. Its rows follow
     // dependency order and are shared by all MIR bodies, including adapters.
     let mut table = Table {
