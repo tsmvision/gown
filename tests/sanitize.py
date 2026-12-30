@@ -19,6 +19,7 @@ CASES = {
     "examples/atoi.gown": "42\n+0042\ninvalid decimal syntax\n-9223372036854775808\ndecimal integer out of range\n",
     "examples/if-results.gown": "42\n41\n7\nabsent\n3\n",
     "examples/discard-results.gown": "produce\nlast\nfirst\n1\n42\n",
+    "examples/predicate-search.gown": "8\n5\n1\n8\n5\n1\n0\n-1\n",
     "examples/comparator.gown": "7\n1\n3\n-2\n",
     "examples/binary-search.gown": "1\n4\n1\n",
     "examples/deferred-cleanup.gown": "first\n2\nsecond\n0\nfirst\n2\nupdated\n0\n",

@@ -1,0 +1,10 @@
+package main
+
+import "slices"
+
+func main() {
+	values := []int{8, 5}
+	view := values[:]
+	values[0] = 0
+	slices.IndexFunc(view, func(n int) bool { return n > 0 })
+}

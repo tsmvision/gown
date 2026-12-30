@@ -156,9 +156,11 @@ Phase 5 [reverse byte search](../examples/bytes.gown) supports owners, full view
 
 Phase 5 [predicates](../examples/predicates.gown) accept a Boolean result on Gown callbacks. [Tests](../compiler/gownc/tests/callbacks.rs) cover forwarding, generic selection, mixed input widths and rejection on the C boundary. Mapped packages preserve the result type under import aliases.
 
+Phase 5 [predicate searches](../examples/predicate-search.gown) stop at the first match or skip the callback entirely on empty input. The [runner](../tests/binary_search.py) checks 256 pairs of positions and membership results per optimization level. [Borrow diagnostics](../tests/fail/predicate-loan.gown) identify the write and both ends of the live view.
+
 ## Next implementation unit
 
-Use predicates in `slices.IndexFunc` and `slices.ContainsFunc`. Exercise owners and views, the first match, short-circuit evaluation, misses and empty buffers. Verify the predicate result type, conflicting loans and moved inputs before code generation.
+Add phase 5 `slices.EqualFunc` and `slices.CompareFunc` for two shared integer buffers. Compare full views, aliased inputs, unequal lengths and empty buffers. Test callback order and early returns, including a comparator whose result differs from ±1. Reject invalid callback signatures, moved arguments and writes through live loans.
 
 ## API case priorities
 

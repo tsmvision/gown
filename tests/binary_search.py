@@ -40,6 +40,11 @@ func sign(x int) int {
     return 0
 }
 
+func search(values &[]int, test func(int) bool) {
+    println(s.IndexFunc(values, test))
+    if s.ContainsFunc(values, test) { println(1) } else { println(0) }
+}
+
 func row(n int) []int {
 """ + "\n".join(rows) + """
     return []int{}
@@ -49,6 +54,8 @@ func main() {
     keys := KEYS
     for i := 0; i < ROWS; i++ {
         values := row(i)
+        search(values, func(n int) bool { return n > 0 })
+        search(values[:], func(n int) bool { return n % 2 != 0 })
         if s.IsSortedFunc(values, ascending) { println(1) } else { println(0) }
         s.SortFunc(&mut values, ascending)
         view := values[:]
@@ -90,7 +97,11 @@ def main():
             cursor = 0
             for row in ROWS:
                 descending = sorted(row, reverse=True)
-                expected = [int(list(row) == descending), 1, *descending]
+                expected = []
+                for test in (lambda n: n > 0, lambda n: n % 2 != 0):
+                    first = next((i for i, n in enumerate(row) if test(n)), -1)
+                    expected.extend([first, int(any(map(test, row)))])
+                expected.extend([int(list(row) == descending), 1, *descending])
                 for key in KEYS:
                     expected.extend([sum(x > key for x in row), int(key in row)])
                 expected.extend([1, *row])
@@ -104,7 +115,8 @@ def main():
                 cursor += len(expected)
             assert cursor == len(values)
     print(f"binary search O0/O2: {len(ROWS)} sort round trips, "
-          f"{3 * len(ROWS) * len(KEYS)} searches by value, reverse order and sign")
+          f"{3 * len(ROWS) * len(KEYS)} searches by value, reverse order and sign, "
+          f"{2 * len(ROWS)} predicate pairs")
 
 
 if __name__ == "__main__":

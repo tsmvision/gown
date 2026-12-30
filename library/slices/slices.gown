@@ -43,6 +43,18 @@ func Index(a &[]int, value int) int {
 	return -1
 }
 
+// IndexFunc stops after the first match. Empty inputs never call test.
+func IndexFunc(a &[]int, test func(int) bool) int {
+	for i := 0; i < len(a); i++ {
+		if test(a[i]) { return i }
+	}
+	return -1
+}
+
+func ContainsFunc(a &[]int, test func(int) bool) bool {
+	return IndexFunc(a, test) >= 0
+}
+
 // BinarySearch returns the first position at which value could be inserted
 // and whether it is already there. The input must be in nondecreasing order.
 func BinarySearch(a &[]int, value int) (int, bool) {

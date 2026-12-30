@@ -400,3 +400,49 @@ func snapshot(r &Row) string { return strings.Clone(r.Name) }"#;
     assert_eq!(d.code, "E302");
     assert_eq!(d, emit_llvm_with(lib, opts).unwrap_err());
 }
+
+#[test]
+fn predicate_search_requires_a_live_shared_input_and_boolean_result() {
+    let src = include_str!("../../../examples/predicate-search.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir, emit_llvm(&rename(src, "slices", "search")).unwrap());
+    let bad = include_str!("../../../tests/fail/predicate-loan.gown");
+    for op in ["IndexFunc", "ContainsFunc"] {
+        let invalid = bad.replace("IndexFunc", op);
+        rejects(&invalid, "E201");
+        let d = check(&invalid).unwrap_err();
+        assert_eq!(
+            (d.span.line, d.related[0].0.line, d.related[1].0.line),
+            (8, 7, 9)
+        );
+        let program = |body: &str| {
+            format!(
+                r#"package main
+import s "slices"
+func find(n int) bool {{ return n < 0 }}
+func main() {{ a := []int{{7}}; {body} }}"#
+            )
+            .replace("OP", op)
+        };
+        check_with(
+            &program("s.OP(a, find); s.OP(a[:], find); a[0] = -1"),
+            Options {
+                profile: Profile::Alloc,
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        for (body, code) in [
+            ("s.OP(a, func(n int) int { return n })", "E102"),
+            ("s.OP(a, func(n uint32) bool { return n == 1 })", "E102"),
+            ("s.OP(&mut a, find)", "E102"),
+            ("moved := a; s.OP(a, find)", "E204"),
+            (
+                "n := 7; s.OP(a, func(x int) bool { return x == n })",
+                "E101",
+            ),
+        ] {
+            rejects(&program(body), code);
+        }
+    }
+}

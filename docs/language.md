@@ -524,6 +524,8 @@ The [import example](../examples/imports.gown) uses aliases for `slices` and `cm
 | Call | Result | Permission |
 |---|---|---|
 | `list.Index(a, x)` | First index of `x` or `-1` | Shared |
+| `list.IndexFunc(a, test)` | First index for which `test` returns true, or `-1` | Shared |
+| `list.ContainsFunc(a, test)` | Whether `test` returns true for any element | Shared |
 | `list.BinarySearch(a, x)` | Insertion index and presence flag for sorted integers | Shared |
 | `list.BinarySearchFunc(a, x, cmp)` | First insertion index and equivalence flag under `cmp` | Shared |
 | `list.IsSortedFunc(a, cmp)` | Whether elements follow `cmp` | Shared |
@@ -533,6 +535,8 @@ The [import example](../examples/imports.gown) uses aliases for `slices` and `cm
 | `list.Equal(a, b)` | Equal lengths and elements | Both shared |
 | `list.IsSorted(a)` | Whether elements are in nondecreasing order | Shared |
 | `list.Reverse(&mut a)` | Reverse in place, with no result | Exclusive |
+
+Supply a `func(int) bool` to search by condition. Both operations visit elements in order and stop at the first match. In the [predicate search example](../examples/predicate-search.gown), searching `8, 5, 5, 7` for a five visits only `8` and `5`. An empty buffer returns `-1` or `false` without calling the predicate.
 
 Pass `cmp` as a synchronous `func(int, int) int`. A negative result places the first value before the second, zero treats them as equivalent and a positive result places the second first. Use a consistent ordering for sorting and searching. The [descending example](../examples/comparator.gown) sorts `3, -2, 7, 3` into `7, 3, 3, -2`. Searching for `3` returns `1, true`. Searching for `2` returns `3, false`. Finish reading views before sorting the owner again.
 
