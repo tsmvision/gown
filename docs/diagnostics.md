@@ -114,6 +114,8 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [copy-end.gown](../tests/fail/copy-end.gown) | Line 8, `E104` | The clone has exactly as many bytes as the input. Check that the count is positive and subtract one to read the last byte. |
 | [copy-string.gown](../tests/fail/copy-string.gown) | Line 5, `E102` | Use a `[]byte` destination to receive the UTF-8 bytes of a string. |
 | [range-array.gown](../tests/fail/range-array.gown) | Line 6, `E201` | Even an index-only range loop borrows the fixed array. Use an ordinary counted loop for in-place writes. |
+| [pattern-count.gown](../tests/fail/pattern-count.gown) | `9:10 E104` | Three empty matches give an index equal to the byte length. |
+| [pattern-order.gown](../tests/fail/pattern-order.gown) | `8:15 E107` | The two string views compare equal, so their comparison result is a zero divisor. |
 | [pattern-miss.gown](../tests/fail/pattern-miss.gown) | `9:10 E104` | The final byte of the pattern is outside the searched view. The search returns −1. |
 | [pattern-end.gown](../tests/fail/pattern-end.gown) | `8:10 E104` | The last match for an empty pattern is one past the final byte. |
 | [search-miss.gown](../tests/fail/search-miss.gown) | `8:10 E104` | The missing byte yields −1, which cannot index the original buffer. |

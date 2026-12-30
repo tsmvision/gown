@@ -79,3 +79,64 @@ fn stable_results_survive_changes_and_new_searches_see_updated_inputs() {
     }
     check("package main\nfunc Index(a,b &string) int {return 1}\nfunc main() {println(1/Index(\"a\",\"a\"))}").unwrap();
 }
+
+#[test]
+fn counted_matches_and_comparison_signs_feed_scalar_checks() {
+    for (expr, expected) in [
+        ("text.Count(s, \"λxλ\")", 1),
+        ("text.Count(\"aaaaa\", \"aa\")", 2),
+        ("text.Count(s[2:], \"λ\")", 2),
+        ("text.Count(s, \"\")", 6),
+        ("text.Count(\"\", \"\")", 1),
+        ("text.Count(s, \"X\")", 0),
+        ("text.Compare(s, s[:2])", 1),
+        ("text.Compare(s[:2], s[3:5])", 0),
+        ("text.Compare(\"A\", \"λ\")", -1),
+        ("raw.Count(data,pat)", 1),
+        ("raw.Count(data,pat[:2])", 2),
+        ("raw.Count(data,pat[:0])", 6),
+        ("raw.Count(pat,data)", 0),
+        ("raw.Compare(data,pat)", 1),
+        ("raw.Compare(data[1:],pat)", 1),
+        ("raw.Compare(pat,data[2:])", 0),
+        ("raw.Compare(pat,data)", -1),
+    ] {
+        reject(
+            &program(&format!("println(1 / ({expr} - ({expected})))")),
+            "E107",
+        );
+        check(&program(&format!(
+            "println(1 / ({expr} - ({expected}) + 1))"
+        )))
+        .unwrap();
+    }
+    for (body, code) in [
+        (
+            "p := []byte{240,144,128,65,206,187}; println(p[raw.Count(p,pat[:0])])",
+            "E104",
+        ),
+        (
+            "p := []byte{240,144,128,65,206,187}; println(1/(raw.Count(p[1:],pat[:0])-5))",
+            "E107",
+        ),
+        (
+            "v := raw.Clone(pat); pat[0]=4; println(1/raw.Compare(v,data[2:]))",
+            "E107",
+        ),
+        ("data[0] = raw.Compare(pat,data)", "E105"),
+        ("s = \"\"; println(1/text.Count(s, \"x\"))", "E107"),
+        ("sign := text.Compare(\"A\",s); println(s[sign])", "E104"),
+    ] {
+        reject(&program(body), code);
+    }
+    for body in [
+        "change(&mut data); println(1/raw.Compare(data[:3],pat))",
+        "if n == 0 { pat[1]=123 }; println(1/(raw.Count(data,pat)-1))",
+        "println(data[raw.Count(data,other)])",
+        "println(s[text.Compare(dynamic,s)])",
+        "println(data[raw.Compare(data,pat)])",
+        "println(s[text.Count(s,\"λ\")])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

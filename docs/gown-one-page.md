@@ -1154,6 +1154,8 @@ Use a needle from 0 through 255. Known violations give `E105` at the argument. O
 
 For `Index` and `LastIndex` in both packages, the compiler checks uses of the result when it knows both byte sequences. An empty pattern matches at the end in `strings.LastIndex("λ", "")`. Its result of 2 is a valid upper bound for a slice. Reading byte 2 fails with `E104`.
 
+Known inputs also determine `Count` and `Compare` in both packages. For example, `strings.Compare("λ", "λ")` returns zero. Dividing by that result gives `E107` at compile time. A later change to either input leaves the saved result intact.
+
 `strings.Count("aaaaa", "aa")` returns `2`. Each match consumes the entire pattern. The empty pattern also matches at both ends, so `strings.Count("λ猫", "")` returns `3` even though `len("λ猫")` is `5`. An empty string has one such boundary.
 
 Use `import "strconv"` and `n, err := strconv.Atoi(text)` to parse a decimal `int`. The [example](../examples/atoi.gown) reads `"+0042"` as `42` and prints the original string afterward. The parameter is `text &string`. A literal or borrowed string requires no copy. The operation is available in `alloc` and `std`.

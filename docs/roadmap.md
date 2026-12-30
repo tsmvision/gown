@@ -326,9 +326,11 @@ Phase 3 [single-byte search results](../compiler/gownc/tests/index_byte.rs) pres
 
 Phase 3 [pattern searches](../compiler/gownc/src/borrowck/search.rs) check first and last offsets against 65,025 pairs, including overlapping matches. Using a [miss from a shorter view](../tests/fail/pattern-miss.gown) or the [final empty match](../tests/fail/pattern-end.gown) as a byte index now fails before emission.
 
+Phase 3 [counts and comparisons](../compiler/gownc/tests/sequence_results.rs) supply exact integers for known inputs. Compiler tests check 65,025 pairs and all 65,536 two-byte inputs for the empty-pattern rule. The CLI rejects [invalid indexing](../tests/fail/pattern-count.gown) and [division by zero](../tests/fail/pattern-order.gown) before code generation.
+
 ## Next implementation unit
 
-Extend phase 3 to `Count` and `Compare` for known strings and byte sequences. Check non-overlapping matches, Unicode boundaries, malformed bytes and unsigned lexicographic order. Keep runtime checks when either input changes.
+Use known dimensions for phase 3 searches on unknown contents. An empty pattern starts at zero and ends at the length. A longer pattern always misses. Preserve the source of a dynamic length through saved search results and invalidate it when the descriptor changes.
 
 ## API case priorities
 

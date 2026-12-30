@@ -1,0 +1,10 @@
+package main
+
+import "bytes"
+
+func main() {
+	buf := []byte{194, 128, 255}
+	var empty []byte
+	n := bytes.Count(buf, empty)
+	println(buf[n])
+}
