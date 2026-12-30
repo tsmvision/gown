@@ -77,6 +77,54 @@ def run_native(path, ir, exe, answers):
             assert actual == case[-1], (level, case, actual)
 
 
+def edited_bytes(path, ir, exe):
+    header = ["package main", 'import b "bytes"']
+    values = (0, 32, 128, 160, 194, 255)
+
+    def setup(index, replacement, last):
+        return ["var empty []byte", "data := []byte{32,194,160,32}", "saved := b.Clone(data)",
+                "view := &mut data[1:]", f"view[{index}] = {replacement}",
+                f"piece := append(b.Clone(data[1:3]), {last})"]
+
+    def expressions(name, last):
+        return (f"b.IndexByte({name}, {last})", f"b.LastIndexByte({name}, {last})",
+                f"len(b.TrimSpace({name}))", f"b.Count({name}, empty)")
+
+    names = ("saved", "data", "piece")
+    functions = [*header, "func probe(index, replacement, last int) {", *setup("index", "replacement", "last")]
+    for name in names:
+        functions.extend(f"println({expr})" for expr in expressions(name, "last"))
+    functions += ["}", "func main() {"]
+    answers = []
+    cases = 0
+    for index, value, last in product(range(3), values, values):
+        before = bytes([32, 194, 160, 32])
+        current = bytearray(before)
+        current[index + 1] = value
+        piece = current[1:3] + bytes([last])
+        call = f"probe({index}, {value}, {last})"
+        functions.append(call)
+        cases += 1
+        lines = [*header, "func main() {", *setup(index, value, last), "var total int", "var diff int"]
+        for name, data in zip(names, (before, current, piece)):
+            # Preserve malformed UTF-8 as individual non-space bytes.
+            text = data.decode("utf-8", errors="surrogateescape")
+            trimmed = text.strip().encode("utf-8", errors="surrogateescape")
+            wanted = (data.find(last), data.rfind(last), len(trimmed), len(text) + 1)
+            for expr, want in zip(expressions(name, last), wanted):
+                answers.append((call, expr, want))
+                lines.extend([f"diff = {expr} - ({want})", "total = total + diff*diff"])
+        lines.append("println(1 / total)")
+        path.write_text("\n".join([*lines, "}"]))
+        reject(path, call, len(lines), 13)
+        lines[-1] = "println(1 / (total + 1))"
+        path.write_text("\n".join([*lines, "}"]))
+        subprocess.run([CLI, "check", path], check=True, timeout=15)
+    path.write_text("\n".join([*functions, "}"]))
+    run_native(path, ir, exe, answers)
+    print(f"edited bytes O0/O2: {cases} matching diagnostics and controls, {len(answers)} results")
+
+
 def nested_checks(path, ir, exe):
     # Choose the outer and inner endpoints in absolute units first.
     # Convert only the child endpoints to offsets within the outer view.
@@ -302,6 +350,7 @@ def main():
                 expected.extend((item, bounds, name, v) for name, v in zip(FUNCTIONS, values))
         path.write_text("\n".join(header + calls + ["}"]), encoding="utf-8")
         run_native(path, ir, exe, expected)
+        edited_bytes(path, ir, exe)
         nested_checks(path, ir, exe)
         integer_checks(path, ir, exe)
         permutation_checks(path, ir, exe, "Reverse", (-7, 3, 11, -2), reversed)
