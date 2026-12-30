@@ -67,7 +67,7 @@ Gown follows Go naming and calling conventions. It does not import Go packages o
 
 `make verify` runs Rust tests, native CLI tests at two optimization levels, allocation and release counts, documentation and API contract checks, rustfmt and Clippy. It requires Python 3.11 or later and the Rust formatting and lint components. `make platform` tests Gown-generated and handwritten IR for C calls and Cortex-M4 object generation.
 
-The [test guide](docs/testing.md) covers `make sanitize`, `make fuzz` and all 25 API cases. Run `make bench` to compare Gown, C, C++ and Rust on [nine workloads](docs/testing.md#cross-language-benchmarks) including array sums, text search, allocation, [borrowed records](tests/bench/record.gown) and [guarded writes](tests/bench/guard.gown).
+The [test guide](docs/testing.md) covers `make sanitize`, `make fuzz` and all 25 API cases. Run `make bench` to compare Gown, C, C++ and Rust on [ten workloads](docs/testing.md#cross-language-benchmarks) including array sums, text search, allocation, [subrange copies](tests/bench/window.gown), [borrowed records](tests/bench/record.gown) and [guarded writes](tests/bench/guard.gown).
 
 The [embedded guide](docs/platform-abi.md) explains optional local tools for `make embedded`, which runs freestanding O0 and O2 images with a [simulated device](tests/platform/device.gown) in a Thumb instruction emulator, including [synthetic interrupt delivery](docs/platform-abi.md#synthetic-interrupt-delivery).
 

@@ -9,11 +9,19 @@ extern kernel gown_kernel, c_kernel, cpp_kernel, rust_kernel;
 
 static int64_t acquired, released;
 void bench_acquire(void) {
+#ifdef BUFFER_PAIR
+    if (released || acquired == 2) abort();
+#else
     if (acquired != released) abort();
+#endif
     ++acquired;
 }
 void bench_release(void) {
+#ifdef BUFFER_PAIR
+    if (acquired != 2 || released == 2) abort();
+#else
     if (acquired != released + 1) abort();
+#endif
     ++released;
 }
 int main(int argc, char **argv) {

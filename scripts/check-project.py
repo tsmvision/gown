@@ -105,6 +105,7 @@ def check_benchmarks():
         "allocate-reference.json": (100_000, -41085871570218318),
         "record-reference.json": (1_000_000, -6810760605019663011),
         "guard-reference.json": (1_000_000, 9132153006560513886),
+        "window-reference.json": (250_000, -5135931415858928417),
     }
     memory = json.loads((ROOT / "tests/bench/rss-reference.json").read_bytes())
     require(memory["seed"] == 42 and memory["scope"] == "process" and memory["optimization"] == "O2",
@@ -121,6 +122,10 @@ def check_benchmarks():
                                         "releases_per_kernel": iterations,
                                         "bytes_per_buffer": 1024},
                     f"{file}: wrong allocation or release counts")
+        if file == "window-reference.json":
+            require(record["probe"] == {"allocations_per_kernel": 2, "releases_per_kernel": 2,
+                                        "bytes_per_buffer": 4096},
+                    f"{file}: wrong buffer size or allocation counts")
         names = record["index_order"]
         stem = file.removesuffix("-reference.json") if file != "reference.json" else "kernel"
         peak = peaks[stem]

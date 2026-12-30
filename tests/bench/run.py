@@ -83,6 +83,24 @@ def allocate_checksum(x, n):
     return total
 
 
+def window_checksum(x, n):
+    # Compare complete transfers with a slice assignment, independently
+    # of the native memcpy calls and the Gown buffer representation.
+    src = [signed(x+j) if j % 2 == 0 else 0 for j in range(512)]
+    dst = [0] * 512
+    total = 0
+    for i in range(n):
+        digit, left = divmod(abs(x), 257)
+        width = digit % 257
+        right = i % 257
+        dst[right:right+width] = src[left:left+width]
+        total = signed(3*total + dst[right+127] + width)
+        x = signed(3*x+i)
+    for value in dst:
+        total = signed(3*total + value)
+    return total
+
+
 def sum_checksum(x, n):
     # Reduce the exact sum once, independently of the repeated native calls.
     values = []
@@ -150,7 +168,7 @@ def instrument_allocations(ir):
     return ir
 
 
-def allocation_probe(work, sources, rust_ir, symbol, runtime, flags, iterations, expected):
+def allocation_probe(work, sources, rust_ir, symbol, runtime, flags, iterations, expected, pair):
     kernels = []
     for lang, src in sources:
         ir = output(CLANG, "-x", lang, "-O2", "-fwrapv", "-Wno-override-module",
@@ -164,14 +182,16 @@ def allocation_probe(work, sources, rust_ir, symbol, runtime, flags, iterations,
         files.append(path)
     exe = work / "counts"
     # Compile already optimized IR without optimizing the new counters.
-    output(CLANG, "-O0", "-Wno-override-module", "-Drust_kernel="+symbol,
+    defines = ["-DBUFFER_PAIR"] if pair else []
+    output(CLANG, "-O0", "-Wno-override-module", "-Drust_kernel="+symbol, *defines,
            HERE/"count.c", *files, runtime, *flags, "-o", exe)
     for size in (0, 1, iterations):
         lines = output(exe, str(size), str(SEED)).splitlines()
         value = expected(SEED, size)
-        if lines != [f"{i},{value},{size},{size}" for i in range(4)]:
+        count = 2 if pair else size
+        if lines != [f"{i},{value},{count},{count}" for i in range(4)]:
             raise SystemExit(f"unexpected allocation or release count: {lines}")
-    print(f"allocation probe: {iterations} allocations and releases per implementation")
+    print(f"allocation probe: {count} allocations and releases per implementation")
 
 
 def peak_memory(exe, iterations, expected, orders):
@@ -195,13 +215,14 @@ def run(stem, workload, iterations, expected, filename, *, profile="core", extra
         ir = work / "kernel.ll"
         ir.write_text(output(CLI, "emit-llvm", HERE / f"{stem}.gown", "--lib", "--profile", profile))
         checked_ir = ir.read_text()
-        if profile == "alloc" and stem != "allocate":
+        allocates = stem in ("allocate", "window")
+        if profile == "alloc" and not allocates:
             # Unused string runtime helpers include allocator declarations.
             # Check what remains after the same optimization used for timing.
             checked_ir = output(CLANG, "-x", "ir", "-O2", "-fwrapv", "-Wno-override-module",
                                 "-S", "-emit-llvm", ir, "-o", "-")
         allocators = r"@(calloc|malloc|free|realloc|gown_alloc_zeroed|gown_resize|gown_release)\b"
-        if stem != "allocate" and re.search(allocators, checked_ir):
+        if not allocates and re.search(allocators, checked_ir):
             raise SystemExit(f"unexpected allocator reference in {stem}")
         objects = [work / f"k{i}.o" for i in range(4)]
         sources = [("ir", ir), ("c", HERE/f"{stem}.c"), ("c++", HERE/f"{stem}.c")]
@@ -209,12 +230,12 @@ def run(stem, workload, iterations, expected, filename, *, profile="core", extra
             output(CLANG, "-x", lang, "-O2", "-fwrapv", "-Wno-override-module", "-c", src, "-o", obj)
         rust = [RUSTC, "--edition=2021", "-Copt-level=2", "-Cpanic=abort"]
         link_flags = []
-        if stem == "allocate":
+        if allocates:
             # Include Vec's runtime. The rlib preserves the public, mangled kernel symbol.
-            rust_ir = work / "allocate.ll"
-            objects[3] = work / "liballocate.a"
+            rust_ir = work / f"{stem}.ll"
+            objects[3] = work / f"lib{stem}.a"
             output(*rust, "--crate-type=rlib,staticlib", "-Cembed-bitcode=no", "-Ccodegen-units=1",
-                   "--emit=llvm-ir,link", "--out-dir", work, HERE/"allocate.rs")
+                   "--emit=llvm-ir,link", "--out-dir", work, HERE/f"{stem}.rs")
             if sys.platform.startswith("linux"):
                 link_flags = ["-ldl", "-lpthread", "-lm"]
         else:
@@ -231,9 +252,9 @@ def run(stem, workload, iterations, expected, filename, *, profile="core", extra
         timer_flags = [f"-D{timer_mode}", "-fwrapv"] if timer_mode else []
         output(CLANG, "-O2", *timer_flags, "-Drust_kernel="+symbols[0], HERE/"measure.c",
                *objects, *link_flags, "-o", exe)
-        if stem == "allocate":
+        if allocates:
             allocation_probe(work, sources, rust_ir, symbols[0], objects[3], link_flags,
-                             iterations, expected)
+                             iterations, expected, stem == "window")
         for seed, count in [(0, 0), (17, 1), (-42, 5), ((1 << 63) - 1, 17), *extra_cases]:
             answers = [int(line.split(",")[1]) for line in
                        output(exe, str(count), str(seed), "0123").splitlines()]
@@ -264,7 +285,9 @@ def run(stem, workload, iterations, expected, filename, *, profile="core", extra
                       clang=output(CLANG, "--version").splitlines()[0],
                       rust=output(RUSTC, "--version").strip(), gown=output(CLI, "--version").strip(),
                       options="O2, C/C++ -fwrapv, Rust wrapping arithmetic, no LTO")
-        if stem == "allocate":
+        if stem == "window":
+            result["probe"] = dict(allocations_per_kernel=2, releases_per_kernel=2, bytes_per_buffer=4096)
+        elif stem == "allocate":
             result["probe"] = dict(allocations_per_kernel=iterations, releases_per_kernel=iterations,
                                    bytes_per_buffer=1024)
         dest = ROOT / "target" / filename
@@ -292,6 +315,9 @@ def suite():
               extra_cases=[(i, 1) for i in range(len(TEXT) + 1)])
     yield run("allocate", "allocate, update, read and release a zeroed buffer of 128 signed integers",
               100_000, allocate_checksum, "benchmark-allocate.json", profile="alloc")
+    yield run("window", "variable-length copies between subranges of two 512-element integer buffers",
+              250_000, window_checksum, "benchmark-window.json", profile="alloc",
+              extra_cases=[(66048, 1), (-66048, 1), (0, 257), (-(1 << 63), 258)])
     yield run("record", "borrow a mixed-width C record and combine three fields with wrapping arithmetic",
               1_000_000, record_checksum, "benchmark-record.json",
               extra_cases=[(-1, 1), (1 << 32, 1), (-(1 << 63), 257)])

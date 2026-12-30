@@ -284,3 +284,36 @@ func main() {{
         }
     }
 }
+
+#[test]
+fn subrange_copy_kernel_borrows_distinct_owners() {
+    let src = include_str!("../../../tests/bench/window.gown");
+    let alloc = Options {
+        profile: Profile::Alloc,
+        library: true,
+        ..Options::default()
+    };
+    let ir = emit_llvm_with(src, alloc).unwrap();
+    let kernel = ir.split_once("define i64 @gown_kernel(").unwrap().1;
+    assert_eq!(kernel.matches("call %buf @buf.make(").count(), 2);
+    assert_eq!(
+        kernel.matches("call i64 @gown.internal.copyInt(").count(),
+        1
+    );
+    let conflict = src.replace("window(src, left", "window(dst, left");
+    for (s, opts, code) in [
+        (
+            src,
+            Options {
+                profile: Profile::Core,
+                ..alloc
+            },
+            "E302",
+        ),
+        (conflict.as_str(), alloc, "E201"),
+    ] {
+        let err = check_with(s, opts).unwrap_err();
+        assert_eq!(err.code, code);
+        assert_eq!(err, emit_llvm_with(s, opts).unwrap_err());
+    }
+}
