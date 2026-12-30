@@ -1,0 +1,9 @@
+package main
+
+import order "cmp"
+
+func less(f func(int, int) bool) bool { return f(-1, 0) }
+
+func main() {
+	if less(order.Less[uint32]) { println(1) }
+}

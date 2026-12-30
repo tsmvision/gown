@@ -360,9 +360,11 @@ Phase 4 [Boolean values](../tests/platform/bridge.gown) cross the C interface as
 
 Phase 4 [synchronous C predicates](platform-abi.md#synchronous-callbacks) preserve Boolean results through noncapturing literals, imports and forwarded pointers. [Host coverage](../tests/platform/callback_widths.py) checks true and false for all 511 input width lists. Each linked Thumb image checks 40 calls into a C predicate, including calls originating in C.
 
+Phase 5 [explicit callback arguments](../examples/explicit-callbacks.gown) select a checked generic instance by name and scalar type. [Mapped imports](../compiler/gownc/tests/local_packages.rs) preserve aliases and forwarded type parameters. A [mismatched choice](../tests/fail/explicit-callback.gown) fails with the receiving signature and constraint site.
+
 ## Next implementation unit
 
-Add phase 5 explicit scalar type arguments on generic callback arguments. Keep inference from the receiving signature, support local names and package aliases, distinguish array indexing and reject mismatched concrete types and violated constraints before code generation.
+Accept fixed callback parameters on phase 5 scalar generic functions. Preserve ordinary scalar inference, including when a callback precedes the first type-dependent input. Verify forwarded functions, literals, imported aliases, input order and borrow conflicts. Then allow callback types that depend on the scalar parameter.
 
 ## API case priorities
 

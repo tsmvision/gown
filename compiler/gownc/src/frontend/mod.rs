@@ -155,6 +155,8 @@ pub(crate) enum Value {
     Convert(Integer, Box<Expr>),
     Call(Option<Receiver>, String, Vec<Expr>),
     Function(String),
+    // An explicitly instantiated function in callback argument position.
+    Instance(Box<Path>, String, Span),
     Record(String, Vec<(String, Span, Expr)>),
     Array(Box<Expr>, Integer, Vec<Expr>),
     Buffer(Element, Vec<Expr>),
@@ -1185,7 +1187,33 @@ impl Parser {
         }
     }
 
-    fn typed_call(&mut self, recv: Option<Receiver>, name: String, depth: usize) -> Result<Value> {
+    fn starts_typed_target(&self) -> bool {
+        if !self.is("[")
+            || !matches!(
+                self.tokens.get(self.idx + 2).map(|t| &t.kind),
+                Some(Kind::Sym("]"))
+            )
+        {
+            return false;
+        }
+        // Scalar keywords cannot be variable names. Preserve a bare a[T]
+        // as an index until a callback parameter gives it a function context.
+        match self.type_argument(&self.tokens[self.idx + 1]) {
+            Some("int" | "uint32" | "bool") => true,
+            Some(_) => matches!(
+                self.tokens.get(self.idx + 3).map(|t| &t.kind),
+                Some(Kind::Sym("("))
+            ),
+            None => false,
+        }
+    }
+
+    fn typed_target(
+        &mut self,
+        recv: Option<Receiver>,
+        name: String,
+        depth: usize,
+    ) -> Result<Value> {
         self.expect("[")?;
         let token = self.take();
         let kind = self.type_argument(&token).ok_or_else(|| {
@@ -1195,7 +1223,22 @@ impl Parser {
             )
         })?;
         self.expect("]")?;
-        self.expect("(")?;
+        if !self.eat("(") {
+            let path = match recv {
+                Some(Receiver::Name(alias)) => Path {
+                    name: alias,
+                    part: Part::Field(name),
+                },
+                None => Path {
+                    name,
+                    part: Part::Whole,
+                },
+                Some(Receiver::Result(_)) => {
+                    return Err(token.at.error("E002", "expected a function name"))
+                }
+            };
+            return Ok(Value::Instance(Box::new(path), kind.into(), token.at));
+        }
         Ok(Value::Call(
             recv,
             format!("{name}.{kind}"),
@@ -1337,18 +1380,8 @@ impl Parser {
                             self.expect(",")?;
                         }
                         Value::Record(name, fields)
-                    } else if self.is("[")
-                        && self.type_argument(&self.tokens[self.idx + 1]).is_some()
-                        && matches!(
-                            self.tokens.get(self.idx + 2).map(|t| &t.kind),
-                            Some(Kind::Sym("]"))
-                        )
-                        && matches!(
-                            self.tokens.get(self.idx + 3).map(|t| &t.kind),
-                            Some(Kind::Sym("("))
-                        )
-                    {
-                        self.typed_call(None, name, depth)?
+                    } else if self.starts_typed_target() {
+                        self.typed_target(None, name, depth)?
                     } else if self.eat("[") {
                         self.indexed(name, depth, Mode::Shared)?
                     } else {
@@ -1362,7 +1395,7 @@ impl Parser {
                             if self.eat("(") {
                                 Value::Call(recv, name, self.list(")", depth)?)
                             } else {
-                                self.typed_call(recv, name, depth)?
+                                self.typed_target(recv, name, depth)?
                             }
                         } else {
                             Value::Read(path)

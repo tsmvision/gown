@@ -1237,6 +1237,14 @@ impl Builder<'_> {
     fn value(&mut self, e: Expr) -> Result<(Operand, Ty)> {
         let at = e.at;
         Ok(match e.kind {
+            Value::Instance(..) => {
+                return Err(at
+                    .error(
+                        "E102",
+                        "a specialized function requires a callback parameter",
+                    )
+                    .help("pass the function as a callback or call it with arguments"))
+            }
             Value::Function(_) => {
                 return Err(at.error("E102", "a function literal requires a callback parameter"))
             }
@@ -1736,6 +1744,12 @@ impl Builder<'_> {
         Ok((Argument::Borrow(p, write, arg.at), ty))
     }
 
+    fn forwarded_type(&self, parameter: &str) -> Option<&str> {
+        let (outer, ty) = self.out.name.split_once('.')?;
+        let generic = self.table.generics.get(outer)?;
+        (generic.parameter == parameter).then_some(ty)
+    }
+
     fn lower_call(
         &mut self,
         recv: Option<Receiver>,
@@ -1753,10 +1767,8 @@ impl Builder<'_> {
         }
         // Resolve an explicitly forwarded parameter before package lookup,
         // so local and imported calls follow the ordinary constraint checks.
-        if let (Some((callee, parameter)), Some((outer, ty))) =
-            (name.split_once('.'), self.out.name.split_once('.'))
-        {
-            if matches!(self.table.generics.get(outer), Some(g) if g.parameter == parameter) {
+        if let Some((callee, parameter)) = name.split_once('.') {
+            if let Some(ty) = self.forwarded_type(parameter) {
                 name = format!("{callee}.{ty}");
             }
         }

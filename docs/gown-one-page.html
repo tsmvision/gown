@@ -1274,6 +1274,7 @@ func main() {
 	println(twice(3, func(x int) int { return x * x }))
 }</code></pre></figure>
 <p>This prints <code>42</code> and <code>81</code>. The second call squares its input twice.</p>
+<p>To choose an instance explicitly, pass <code>add[uint32]</code> or <code>order.Less[int64]</code> without a trailing argument list. The <a href="../examples/explicit-callbacks.gown">explicit callback example</a> prints <code>42</code> and <code>1</code>. A <a href="../tests/fail/explicit-callback.gown">wrong width</a> fails even if another instance would fit. The selected function must match all inputs, borrowing modes and results. You can also forward a type parameter with <code>f[T]</code> inside a generic body. A specialized function requires a call or a matching callback parameter.</p>
 <p>Pass a scalar generic function by name when one of its instances matches the entire callback signature. In the <a href="../examples/generic-callbacks.gown">generic callback example</a>, <code>run(Add, Show)</code> chooses <code>int</code> and <code>words(Add, Show)</code> chooses <code>uint32</code>. The same rule applies to an imported function such as <code>v.Max</code>. A borrowed parameter cannot satisfy a value parameter. If the constraint excludes the required type, <code>E102</code> identifies the callback argument and points to the constraint or import.</p>
 <p>The <a href="../examples/callback-events.gown">event callback example</a> reads a value from <code>func() uint32</code>, sends it to <code>func(uint32)</code> and calls <code>func()</code> to signal completion. It prints <code>4294967295</code> and <code>done</code>. Use a call with no result as a statement. Assigning its result fails with <code>E102</code>. The program entry point <code>main</code> cannot serve as a callback.</p>
 <p>In the <a href="../examples/multi-callbacks.gown">callback example</a>, <code>sequence</code> takes <code>f func(int, int, int, int) int</code>. Four successive increments supply the digits of <code>1234</code>. The counter finishes at <code>4</code>. The same program passes a named function to <code>total(f func(uint32, int, uint32) int)</code> and prints <code>42</code>. The eight-argument call <code>sequence8(digits)</code> prints <code>12345678</code> and a final count of <code>8</code>. A <a href="../tests/fail/callback-ninth.gown">ninth parameter</a> fails at its declaration with <code>E002</code>.</p>
@@ -1371,6 +1372,7 @@ Prefix     = ( &quot;-&quot; | &quot;!&quot; ) Prefix | &quot;&amp;&quot; [ &quo
            | Decimal | Text | &quot;true&quot; | &quot;false&quot; | &quot;nil&quot; | &quot;(&quot; Expr &quot;)&quot; | Path
            | &quot;func&quot; Signature Block
            | Call [ &quot;.&quot; Name Arguments ]
+           | Name [ &quot;.&quot; Name ] &quot;[&quot; TypeArg &quot;]&quot;
            | Integer &quot;(&quot; Expr &quot;)&quot;
            | Name [ &quot;.&quot; Name ] &quot;{&quot; [ Item { &quot;,&quot; Item } [ &quot;,&quot; ] ] &quot;}&quot;
            | ( Array | Buffer ) &quot;{&quot; [ Expr { &quot;,&quot; Expr } [ &quot;,&quot; ] ] &quot;}&quot;

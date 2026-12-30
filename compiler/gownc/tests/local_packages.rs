@@ -714,3 +714,30 @@ fn a_saved_sequence_result_identifies_the_call_in_its_own_file() {
     )
     .unwrap();
 }
+
+#[test]
+fn explicit_generic_callbacks_keep_the_import_name_and_constraint_location() {
+    let entry = r#"package main
+import v "demo/values"
+func selectMax(f func(uint32, uint32) uint32) uint32 { return f(42, 7) }
+func pick[W uint32](x W) uint32 { return selectMax(v.Max[W]) }
+func main() { println(pick[uint32](0)) }"#;
+    let emit =
+        |source: &str| emit_llvm_with_packages(source, Options::default(), &[VALUES]).unwrap();
+    assert_eq!(emit(entry), emit(&entry.replace("Max[W]", "Max")));
+    assert_eq!(emit(entry), emit(&entry.replace("Max[W]", "Max[uint32]")));
+    for arg in [
+        "v.Max[int]",
+        "v.Max[bool]",
+        "v.Raise[uint32]",
+        "v.Bounds[uint32]",
+    ] {
+        let d = reject(&entry.replace("v.Max[W]", arg), &[VALUES], None, "E102").diagnostic;
+        assert!(
+            d.message.contains("v.") && !d.message.contains("local."),
+            "{d}"
+        );
+        assert_eq!(d.related[0].0.line, 2);
+        assert!(d.related[1].1.contains("pick[uint32]"));
+    }
+}

@@ -1,0 +1,18 @@
+package main
+
+import order "cmp"
+
+func add[T int | uint32](a, b T) T { return a + b }
+
+func combine(f func(uint32, uint32) uint32) uint32 {
+	return f(4294967295, 43)
+}
+
+func less(f func(int, int) bool) bool {
+	return f(-1, 0)
+}
+
+func main() {
+	println(combine(add[uint32]))
+	if less(order.Less[int64]) { println(1) }
+}

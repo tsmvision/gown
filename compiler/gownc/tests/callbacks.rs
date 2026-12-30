@@ -571,3 +571,88 @@ func main() {}"#;
         reject(&valid.replace(old, new), code);
     }
 }
+
+#[test]
+fn explicit_callbacks_require_the_requested_instance_and_complete_signature() {
+    let sample = include_str!("../../../examples/explicit-callbacks.gown");
+    let ir = emit_llvm(sample).unwrap();
+    assert!(ir.contains("ptr @gown.add.uint32"));
+    assert!(ir.contains("ptr @gown.cmp.Less.int"));
+    assert!(!ir.contains("@calloc"));
+    let implicit = sample
+        .replace("add[uint32]", "add")
+        .replace("Less[int64]", "Less");
+    assert_eq!(ir, emit_llvm(&implicit).unwrap());
+    for (from, to, code) in [
+        ("add[uint32]", "add[int]", "E102"),
+        ("add[uint32]", "add[bool]", "E102"),
+        ("add[uint32]", "combine[uint32]", "E102"),
+        ("add[uint32]", "missing[uint32]", "E101"),
+        ("add[uint32]", "add[n]", "E102"),
+        ("order.Less[int64]", "order.Less[uint32]", "E102"),
+        ("order.Less[int64]", "order.Less[bool]", "E102"),
+        ("order.Less[int64]", "order.Unknown[int]", "E101"),
+        ("order.Less[int64]", "order.Less[string]", "E002"),
+        ("order.Less[int64]", "order.Less[int, int]", "E002"),
+        ("order.Less[int64]", "order.Compare[int]", "E102"),
+        ("println(combine(add[uint32]))", "p := add[uint32]", "E102"),
+        (
+            "return f(4294967295, 43)",
+            "return combine(f[uint32])",
+            "E102",
+        ),
+    ] {
+        reject(&sample.replace(from, to), code);
+    }
+    let bad = include_str!("../../../tests/fail/explicit-callback.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(
+        (d.span.line, d.span.column, d.related[0].0.line),
+        (8, 10, 3)
+    );
+    assert!(d.message.contains("order.Less[uint32]"));
+    assert!(d.message.contains("func(int, int) bool"));
+    let d = check(&bad.replace("Less[uint32]", "Less[bool]")).unwrap_err();
+    assert_eq!((d.span.line, d.span.column), (8, 21));
+    assert!(d.message.contains("constraint") && d.message.contains("order.Less"));
+}
+
+#[test]
+fn generic_callback_arguments_can_forward_a_type_without_capturing_an_index() {
+    let src = r#"package main
+import order "cmp"
+func keep[T any](value T) T { return value }
+func run(f func(int) int) int { return f(2) }
+func less(f func(int, int) bool) bool { return f(1,2) }
+func wrap[Word int](x Word) int {
+    a := [2]int{7,8}
+    T := 1
+    a[T]++
+    if less(order.Less[Word]) { return a[T] + run(keep[Word]) }
+    return 0
+}
+func main() { println(wrap(0)) }"#;
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(
+        ir,
+        emit_llvm(
+            &src.replace("Less[Word]", "Less[int]")
+                .replace("keep[Word]", "keep[int64]")
+        )
+        .unwrap()
+    );
+    emit_llvm(&src.replace("Word", "T")).unwrap();
+    for bad in [
+        src.replace("Word int]", "Word int | uint32]"),
+        src.replace("keep[Word]", "keep[uint32]"),
+        src.replace("keep[Word]", "keep[Word+1]"),
+        src.replace("keep[Word]", "keep[Other]"),
+    ] {
+        reject(&bad, "E102");
+    }
+    let d = check(&src.replace("Word int]", "Word int | uint32]")).unwrap_err();
+    assert!(d
+        .related
+        .iter()
+        .any(|(_, msg)| msg.contains("wrap[uint32]")));
+}

@@ -100,6 +100,7 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | "func" Signature Block
            | Call [ "." Name Arguments ]
+           | Name [ "." Name ] "[" TypeArg "]"
            | Integer "(" Expr ")"
            | Name [ "." Name ] "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
@@ -996,6 +997,8 @@ func main() {
 ```
 
 This prints `42` and `81`. The second call squares its input twice.
+
+To choose an instance explicitly, pass `add[uint32]` or `order.Less[int64]` without a trailing argument list. The [explicit callback example](../examples/explicit-callbacks.gown) prints `42` and `1`. A [wrong width](../tests/fail/explicit-callback.gown) fails even if another instance would fit. The selected function must match all inputs, borrowing modes and results. You can also forward a type parameter with `f[T]` inside a generic body. A specialized function requires a call or a matching callback parameter.
 
 Pass a scalar generic function by name when one of its instances matches the entire callback signature. In the [generic callback example](../examples/generic-callbacks.gown), `run(Add, Show)` chooses `int` and `words(Add, Show)` chooses `uint32`. The same rule applies to an imported function such as `v.Max`. A borrowed parameter cannot satisfy a value parameter. If the constraint excludes the required type, `E102` identifies the callback argument and points to the constraint or import.
 

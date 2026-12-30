@@ -102,7 +102,7 @@ impl Table {
         Ok((p.mode, self.resolve(&p.ty, p.at)?))
     }
 
-    fn callback(&self, arg: Expr, kind: Ty) -> Result<Argument> {
+    fn callback(&self, arg: Expr, kind: Ty, explicit: Option<(String, Span)>) -> Result<Argument> {
         let at = arg.at;
         let mut source_name = None;
         let name = match arg.kind {
@@ -182,23 +182,41 @@ impl Table {
             _ => unreachable!(),
         };
         let display = source_name.as_deref().unwrap_or(&name);
-        let mismatch = || {
+        let mismatch = |spelling: &str| {
             at.error(
                 "E102",
-                format!("callback '{display}' must have signature {message}"),
+                format!("callback '{spelling}' must have signature {message}"),
             )
         };
         if let Some(generic) = self.generics.get(&name) {
-            // Every scalar generic has at least one T argument. Distinct
-            // instances therefore cannot share a signature. Compare modes
-            // and results too, using only instances checked at declaration.
-            for kind in &generic.types {
+            let spelling = if let Some((kind, type_at)) = &explicit {
+                if !generic.types.contains(&kind.as_str()) {
+                    return Err(type_at
+                        .error(
+                            "E102",
+                            format!("'{kind}' violates the type constraint of '{display}'"),
+                        )
+                        .note(
+                            generic.at,
+                            format!("allowed types are {}", generic.types.join(" | ")),
+                        ));
+                }
+                format!("{display}[{kind}]")
+            } else {
+                display.to_owned()
+            };
+            // Never fall back to a different instance after an explicit
+            // choice. Both forms must match every input mode and result.
+            for &kind in &generic.types {
+                if matches!(&explicit, Some((selected, _)) if selected != kind) {
+                    continue;
+                }
                 let symbol = format!("{name}.{kind}");
                 if self.functions.get(&symbol) == Some(&expected) {
                     return Ok(Argument::Function(symbol));
                 }
             }
-            return Err(mismatch()
+            return Err(mismatch(&spelling)
                 .note(
                     generic.at,
                     format!("allowed types are {}", generic.types.join(" | ")),
@@ -209,15 +227,44 @@ impl Table {
             .functions
             .get(&name)
             .ok_or_else(|| at.error("E101", format!("unknown callback '{display}'")))?;
+        if let Some((_, type_at)) = explicit {
+            return Err(type_at.error("E102", format!("'{display}' has no type parameter")));
+        }
         if sig != &expected {
-            return Err(mismatch());
+            return Err(mismatch(display));
         }
         Ok(Argument::Function(name))
     }
 }
 
 impl Builder<'_> {
-    pub(super) fn callback_argument(&self, arg: Expr, ty: Ty) -> Result<Argument> {
+    pub(super) fn callback_argument(&self, mut arg: Expr, ty: Ty) -> Result<Argument> {
+        let explicit = match arg.kind {
+            Value::Instance(path, kind, at) => {
+                arg.kind = Value::Read(*path);
+                Some((self.forwarded_type(&kind).unwrap_or(&kind).to_owned(), at))
+            }
+            Value::Read(Path {
+                ref name,
+                part: Part::Index(ref index),
+            }) if self.table.generics.contains_key(name) => {
+                // Only a generic callback in a specialized body can use
+                // the enclosing parameter in place of a concrete type.
+                let Value::Read(Path {name: parameter, part: Part::Whole}) = &index.kind else {
+                    return Err(index.at.error("E102","expected a scalar type argument"));
+                };
+                let Some(kind) = self.forwarded_type(parameter) else {
+                    return Err(index.at.error("E102","expected a scalar type or the current function's type parameter"));
+                };
+                let explicit = Some((kind.to_owned(), index.at));
+                arg.kind = Value::Read(Path {
+                    name: name.clone(),
+                    part: Part::Whole,
+                });
+                explicit
+            }
+            _ => None,
+        };
         if let Value::Read(Path {
             name,
             part: Part::Whole,
@@ -225,6 +272,11 @@ impl Builder<'_> {
         {
             if let Some(&slot) = self.vars.get(name) {
                 let local = &self.out.locals[slot];
+                if let Some((_, at)) = explicit {
+                    return Err(at
+                        .error("E102", format!("'{name}' has no type parameter"))
+                        .note(local.at, "the parameter or local is declared here"));
+                }
                 if let (Ty::Callback(expected), Ty::Callback(actual)) = (ty, local.ty) {
                     if actual == expected {
                         return Ok(Argument::Forward(slot, arg.at));
@@ -244,7 +296,7 @@ impl Builder<'_> {
                     .note(local.at, "the parameter or local is declared here"));
             }
         }
-        self.table.callback(arg, ty)
+        self.table.callback(arg, ty, explicit)
     }
 
     pub(super) fn invoke(
