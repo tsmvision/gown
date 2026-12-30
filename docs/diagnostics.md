@@ -161,6 +161,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [record-moved.gown](../tests/fail/record-moved.gown) | Line 6, `E204` | Read from the new owner or borrow the original record. |
 | [record-borrow.gown](../tests/fail/record-borrow.gown) | Line 6, `E201` | Replace the field after the last use of its shared reference. |
 | [json-output.gown](../tests/fail/json-output.gown) | Line 8, `E102` | Pass `&mut n` for the output integer. |
+| [map-partial.gown](../tests/fail/map-partial.gown) | `5:14 E107` | Deleting a key guarantees a zero lookup even for a borrowed input. Use a nonzero divisor. |
 | [map-copy-size.gown](../tests/fail/map-copy-size.gown) | `12:10 E105` | The merge copied −1 into the destination. Change the value before copying or correct the destination size. |
 | [map-index.gown](../tests/fail/map-index.gown) | `11:10 E104` | The snapshot still holds index 3. A three-element buffer ends at index 2. |
 | [map-divisor.gown](../tests/fail/map-divisor.gown) | `8:15 E107` | Deletion makes the lookup return zero. Check the value before dividing. |

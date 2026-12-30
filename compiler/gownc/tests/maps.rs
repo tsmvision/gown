@@ -371,3 +371,72 @@ fn map_copy_handles_unknown_sources_and_independent_snapshots() {
         assert_eq!(emit_llvm(&s).unwrap_err(), d);
     }
 }
+
+#[test]
+fn individual_map_entries_survive_partial_knowledge() {
+    let s = include_str!("../../../tests/fail/map-partial.gown");
+    let d = check(s).unwrap_err();
+    assert_eq!((d.code, d.span.line, d.span.column), ("E107", 5, 14));
+    assert_eq!(emit_llvm(s).unwrap_err(), d);
+    for (body, code) in [
+        (r#"change(&mut m); m["k"] = 2; println(a[m["k"]])"#, "E104"),
+        (
+            r#"change(&mut m); delete(m, "k"); println(7 / m["k"])"#,
+            "E107",
+        ),
+        (
+            r#"m["k"] = 2; if flag { m["other"] = n }; println(a[m["k"]])"#,
+            "E104",
+        ),
+        (
+            r#"m["k"] = 2; for i := 0; i < n; i++ { m["other"]++ }; println(a[m["k"]])"#,
+            "E104",
+        ),
+        (
+            r#"change(&mut m); m["k"] = -1; c := maps.Clone(m); m["k"] = 1; println(a[c["k"]])"#,
+            "E104",
+        ),
+        (
+            r#"change(&mut m); m["k"] = 2; var dst map[string]int; maps.Copy(&mut dst, m); println(a[dst["k"]])"#,
+            "E104",
+        ),
+        (
+            r#"change(&mut m); delete(m, "k"); var dst map[string]int; dst["k"] = 2; maps.Copy(&mut dst, m); println(a[dst["k"]])"#,
+            "E104",
+        ),
+        (
+            r#"change(&mut m); var src map[string]int; src["k"] = 2; maps.Copy(&mut m, src); println(a[m["k"]])"#,
+            "E104",
+        ),
+        (
+            r#"change(&mut m); delete(m, "k"); if flag { m["u"] = 1 }; println(7 % m["k"])"#,
+            "E107",
+        ),
+        (
+            r#"change(&mut m); m["k"] = 256; data := []byte{0}; data[0] = m["k"]"#,
+            "E105",
+        ),
+    ] {
+        let s = bounds(body);
+        let d = check(&s).expect_err(body);
+        assert_eq!(d.code, code, "{body}: {d}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), d);
+    }
+}
+
+#[test]
+fn partial_maps_never_default_an_unknown_key_or_infer_a_total_length() {
+    for body in [
+        r#"change(&mut m); m["other"] = 2; println(7 / m["k"])"#,
+        r#"change(&mut m); delete(m, "other"); println(7 / len(m))"#,
+        r#"change(&mut m); m["other"] = 1; println(7 / (len(m) - 1))"#,
+        r#"change(&mut m); m["k"] = n; println(a[m["k"]])"#,
+        r#"change(&mut m); if flag { m["k"] = 1 } else { delete(m, "k") }; println(7 / m["k"])"#,
+        r#"change(&mut m); m["other"] = 1; var dst map[string]int; dst["k"] = 2; maps.Copy(&mut dst, m); println(a[dst["k"]])"#,
+        r#"m["k"] = 2; if flag { delete(m, "k") }; println(a[m["k"]])"#,
+        r#"if flag { m["k"] = 1 } else { m["other"] = 2 }; println(7 / m["k"])"#,
+        r#"change(&mut m); delete(m, "k"); change(&mut m); println(7 / m["k"])"#,
+    ] {
+        emit_llvm(&bounds(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

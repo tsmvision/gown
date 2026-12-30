@@ -1,0 +1,11 @@
+package main
+
+func ratio(m &mut map[string]int) int {
+	delete(m, "denominator")
+	return 42 / m["denominator"]
+}
+
+func main() {
+	var m map[string]int
+	println(ratio(&mut m))
+}

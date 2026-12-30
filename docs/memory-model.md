@@ -78,7 +78,9 @@ For a local `map[string]int` the compiler tracks literal keys and integer values
 
 For `maps.Copy` the checker combines the two known sets of keys, taking the source value on overlap. A later update to the source leaves the destination unchanged. The [invalid size](../tests/fail/map-copy-size.gown) is still negative when the program tries to allocate a buffer. If the source keys are unknown, any destination value could have changed.
 
-When two paths contain the same keys, a disagreement about a value discards only that integer. Different key sets or an unknown mutable call can invalidate the map information. The [branch and loop example](../tests/pass/map-bounds.gown) keeps its dynamic bounds checks.
+When branches have different key sets the checker retains entries they agree on and forgets the total length. With identical key sets, disagreement about a value discards only that integer.
+
+A map argument or an unknown mutable call can leave the contents unspecified. A later write establishes a value for that key. A [deletion](../tests/fail/map-partial.gown) establishes absence and makes a subsequent lookup return zero. Other keys and the total length stay unknown. A [snapshot](../tests/pass/map-partial.gown) keeps these individual facts. A merge applies definite writes and preserves a destination entry when the source key is known to be missing. The [branch and loop example](../tests/pass/map-bounds.gown) keeps its dynamic bounds checks.
 
 An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte.
 

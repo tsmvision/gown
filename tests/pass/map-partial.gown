@@ -1,0 +1,23 @@
+package main
+
+import "maps"
+
+func measure(m &mut map[string]int, flag bool) {
+	if flag {
+		m["other"] = 3
+	}
+	delete(m, "removed")
+	m["known"] = 2
+	saved := maps.Clone(m)
+	m["known"] = 9
+	println(len(saved))
+	println(42 / saved["input"])
+	println(saved["known"])
+}
+
+func main() {
+	var m map[string]int
+	m["input"] = 7
+	measure(&mut m, false)
+	measure(&mut m, true)
+}

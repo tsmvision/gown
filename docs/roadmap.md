@@ -244,9 +244,11 @@ Phase 3 [map facts](memory-model.md#static-bounds-and-dimensions) feed the exist
 
 Phase 3 [map merges](../compiler/gownc/tests/maps.rs) preserve known keys and apply overwrites. An independent model checks 243 rejected accesses and 243 legal neighbors. A [negative allocation](../tests/fail/map-copy-size.gown) fails with `E105`.
 
+Phase 3 [partially known maps](../tests/pass/map-partial.gown) retain individual entries after joins and track writes and deletions through borrowed parameters. [Tests](../compiler/gownc/tests/maps.rs) verify conservative handling of unknown keys, lengths and merge inputs.
+
 ## Next implementation unit
 
-Extend phase 3 map checks to partially known inputs. Track specific writes and deletions after an opaque call or through a borrowed argument, keep facts common to both branches and avoid assuming a length or a default value for unknown keys.
+Extend phase 3 bounds checks to dynamic map lengths. When a buffer is allocated with `len(m)`, diagnose an access at the same end even when the count is unknown. Check saved lengths, borrowed aliases, cloning and mutation invalidation with both valid and invalid programs.
 
 ## API case priorities
 
