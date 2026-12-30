@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	dst := make([]byte, 1)
+	copy(&mut dst, "λ")
+	println(42 / (dst[0] - 206))
+}

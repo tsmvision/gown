@@ -29,13 +29,108 @@ impl State {
         }
     }
 
+    // Copy writes a prefix without changing either descriptor. Use the
+    // same proof for the count and for removal of the old contents.
+    pub(super) fn copy_elements(
+        &mut self,
+        dst: Slot,
+        source: &Argument,
+        at: Span,
+        f: &Function,
+        loans: &[Option<Loan>],
+    ) -> Option<Fact> {
+        let count = match source {
+            Argument::StaticString(text) => {
+                let n = text.len() as i64;
+                let (len, cap) = self.buffer(dst);
+                match len {
+                    Some(d) => Some(Fact::Integer(d.min(n))),
+                    None if n == 0 => Some(Fact::Integer(0)),
+                    None if matches!(cap, Some(c) if c <= n) => {
+                        Some(self.bound_fact(dst, false, at))
+                    }
+                    None => None,
+                }
+            }
+            Argument::Borrow(p, false, _) if p.index.is_none() => {
+                let src = extent_owner(f, p.slot, loans);
+                self.copy_count(dst, src, at)
+            }
+            // A string field has its own extent within the record.
+            Argument::Borrow(..) => (self.buffer(dst).0 == Some(0)).then_some(Fact::Integer(0)),
+            _ => unreachable!(),
+        };
+
+        let full = match &count {
+            Some(Fact::Integer(0)) => return count,
+            Some(Fact::Integer(n)) => Some(*n) == self.buffer(dst).0,
+            Some(Fact::End { owner, .. }) => *owner == dst,
+            _ => false,
+        };
+        let copied = match source {
+            Argument::StaticString(text) if full => Some(Contents::Literal(Rc::new(KnownBytes {
+                bytes: Rc::from(text.as_bytes()),
+                is_text: false,
+                offset: 0,
+                at,
+            }))),
+            Argument::Borrow(p, false, _) if p.index.is_none() => {
+                let src = extent_owner(f, p.slot, loans);
+                match self.contents(src) {
+                    // Even an unknown prefix leaves an all-zero destination unchanged.
+                    Some(Contents::Zeroes)
+                        if matches!(self.contents(dst), Some(Contents::Zeroes)) =>
+                    {
+                        return count
+                    }
+                    // A byte destination may end inside a UTF-8 code point.
+                    Some(Contents::Literal(data)) if full && data.is_text => {
+                        Some(Contents::Literal(Rc::new(KnownBytes {
+                            is_text: false,
+                            ..(**data).clone()
+                        })))
+                    }
+                    known if full => known.cloned(),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        self.forget_contents(dst, loans);
+        if let Some(value) = copied {
+            let mut current = dst;
+            loop {
+                let fact = self
+                    .locals
+                    .entry(current)
+                    .or_insert_with(|| Fact::buffer(None, None));
+                let Fact::Buffer { contents, .. } = fact else { break };
+                *contents = Some(value.clone());
+                // A full view covers exactly the parent. A proper subrange
+                // leaves an independent prefix or suffix in that parent.
+                let Some(loan) = loans[current] else { break };
+                if loan.bounds.is_none() || loan.owner.index.is_some() {
+                    break;
+                }
+                let parent = extent_owner(f, loan.owner.slot, loans);
+                if !self.same_length(current, parent) {
+                    break;
+                }
+                current = parent;
+            }
+        }
+        count
+    }
+
     fn same_length(&self, a: Slot, b: Slot) -> bool {
         match (self.buffer(a).0, self.buffer(b).0) {
             (Some(n), Some(m)) => n == m,
             _ => {
                 self.length_source(a) == self.length_source(b)
-                    || matches!((self.sizes(a).length,self.sizes(b).length),
-                  (Some(x),Some(y)) if x.value==y.value)
+                    || matches!(
+                        (self.sizes(a).length, self.sizes(b).length),
+                        (Some(x), Some(y)) if x.value == y.value
+                    )
             }
         }
     }

@@ -317,3 +317,84 @@ fn subrange_copy_kernel_borrows_distinct_owners() {
         assert_eq!(err, emit_llvm_with(s, opts).unwrap_err());
     }
 }
+
+#[test]
+fn complete_transfers_preserve_values_but_detach_storage() {
+    for body in [
+        r#"x := make([]byte,1); copy(&mut x, "λ"); println(1/(x[0]-206))"#,
+        r#"x := make([]byte,2); s := "aλ"; copy(&mut x,s); println(1/(x[1]-206))"#,
+        r#"x := make([]byte,2); s := "aλ"; copy(&mut x,s[1:]); println(1/(x[1]-187))"#,
+        "x := make([]byte,1); y := []byte{1,255}; copy(&mut x, y[1:]); y[1]=3; println(1/(x[0]-255))",
+        "x := []byte{1,2}; y := make([]byte,3); copy(&mut x,y); y[0]=1; println(1/x[0])",
+        "x := []byte{1,2}; y := make([]byte,3); copy(&mut x[:],y); println(1/x[1])",
+        "x := []byte{1,2}; p := &mut x; y := make([]byte,3); copy(p,y); println(1/x[1])",
+        "x := []byte{1,2}; p := &mut x[1:]; y := make([]byte,3); copy(p,y); println(1/p[0])",
+        "x := []byte{0,7}; var z []byte; copy(&mut x,z); println(1/x[0])",
+        r#"x := []byte{0,7}; copy(&mut x[:1],""); println(1/x[0])"#,
+        "x := []byte{0,7}; y := []byte{1}; copy(&mut x[:0],y); println(1/x[0])",
+        "x := make([]int,3); copy(&mut b,x); println(1/b[2])",
+        "x := make([]int,1); copy(&mut a,x); println(1/a[1])",
+        "x := make([]int,3); copy(&mut b,view(x)); x[2]=5; println(1/b[2])",
+        "var x []int; copy(&mut a,x); println(1/a[0])",
+    ] {
+        reject(body, "E107");
+    }
+    reject(
+        r#"x := make([]byte,1); copy(&mut x,"λ"); println(a[x[0]])"#,
+        "E104",
+    );
+}
+
+#[test]
+fn a_partial_write_does_not_replace_the_entire_owner() {
+    for body in [
+        r#"x := []byte{0,2}; copy(&mut x, "x"); println(1/x[0])"#,
+        "x := []byte{1,2}; y := make([]byte,1); copy(&mut x,y); println(1/x[1])",
+        "x := []byte{1,2}; y := make([]byte,1); copy(&mut x[1:],y); println(1/x[0])",
+        "x := []byte{1,2}; y := make([]byte,2); copy(&mut x,y); x[0]=1; println(1/x[0])",
+        "x := []byte{0,2}; y := []byte{3}; copy(&mut x[:1],y); println(1/x[0])",
+        "x := []byte{0,2}; y := []byte{3}; p := &mut x[:]; copy(&mut p[:1],y); println(1/x[0])",
+        r#"x := make([]byte,2); s := "λ"; copy(&mut x,s); v := x[1:]; println(v[0])"#,
+        "copy(&mut b,a); println(1/b[2])",
+        "copy(&mut a,b); println(1/a[0])",
+    ] {
+        emit_llvm(&source(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
+
+#[test]
+fn dynamic_transfers_need_proof_of_coverage_or_an_unchanged_fill() {
+    let program = |body: &str| {
+        format!(
+            "package main
+import \"bytes\"
+func run(n, m int) {{
+    x := make([]byte, n)
+    y := make([]byte, m)
+    {body}
+}}
+func main() {{}}"
+        )
+    };
+    for body in [
+        "copy(&mut x,y); println(1/x[0])",
+        "x[0]=7; z := make([]byte,n); copy(&mut x,z); println(1/x[0])",
+        "x[0]=7; z := make([]byte,n+1); copy(&mut x[:],z); println(1/x[0])",
+        "x[0]=7; z := make([]byte,len(x)); copy(&mut x,z); z[0]=9; println(1/x[0])",
+        r#"z := make([]byte,n,2); copy(&mut z,"λ"); w := z[:1]; println(1/(w[0]-206))"#,
+        "z := []byte{1,2}; copy(&mut z,x[:2]); w := bytes.Clone(z); z[0]=7; println(1/w[0])",
+    ] {
+        let src = program(body);
+        let err = check(&src).expect_err(body);
+        assert_eq!(err.code, "E107", "{body}: {err}");
+        assert_eq!(emit_llvm(&src).unwrap_err(), err);
+    }
+    for body in [
+        "x[0]=7; copy(&mut x,y); println(1/x[0])",
+        "x[0]=7; z := make([]byte,n-1); copy(&mut x,z); println(1/x[0])",
+        "y[0]=7; copy(&mut x,y); println(1/x[0])",
+        "x[0]=7; z := make([]byte,n); copy(&mut x[1:],z); println(1/x[0])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

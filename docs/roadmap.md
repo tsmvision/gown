@@ -352,9 +352,11 @@ Phase 3 [symbolic zero counts](../tests/fail/zero-count-end.gown) and last posit
 
 Phase 3 [integer zero initialization](../compiler/gownc/tests/zero_int.rs) now covers scalar references, unknown sizes, nested views, clones, moves and reordering. [Writes through a mutable reference and a sliced argument](../tests/pass/zero-int.gown) invalidate the contents while preserving the length and capacity.
 
+Phase 3 [copy analysis](../compiler/gownc/src/borrowck/limits/sequences.rs) tracks complete transfers of known contents, including zero-filled integer buffers. An [incomplete UTF-8 code point](../tests/fail/copy-byte-value.gown) remains a valid byte prefix. Empty transfers leave previous facts intact. A shorter writable view cannot replace the contents of an entire owner.
+
 ## Next implementation unit
 
-Track the effects of `copy` in phase 3. Preserve untouched destinations, propagate known bytes and zero fills on complete transfers, and discard stale contents on partial or unknown writes. Exercise strings cut within a UTF-8 encoding, subrange destinations, clones and later edits.
+Extend the phase 6 copy runner to check compile-time values against independent UTF-8 and binary prefixes, zero-filled transfers, later edits and partial views. Compare successful native executions at O0 and O2 and the exact locations of rejected divisors.
 
 ## API case priorities
 

@@ -102,6 +102,8 @@ A function returning `data[1:3]` lends exactly two elements. The [forwarding exa
 
 For `part := data[n:n+3]`, a successful slice has length 3 even when `n` is a parameter. The compiler rejects `part[3]` and accepts `part[2]`. In the [tail example](../tests/fail/slice-offset.gown), `len(data) - 1` is already one past the last element of `data[1:]`.
 
+When the destination fits in the source, `copy` can transfer known zero fills and literal bytes. Source edits do not affect the copied values. A full view covers its parent. A write to a shorter view discards the parent's old contents while keeping its length and capacity. A zero-length transfer or a copy between two all-zero buffers preserves every value.
+
 For `n := copy(&mut dst, src)`, `n` is the first invalid index of the shorter input. When `dst` is a fresh clone of `src`, both lengths equal `n`. The [copy count example](../tests/fail/copy-end.gown) fails at `dst[n]` with `E104` even if the input length comes from the caller. A longer destination can still contain an untouched element at `n`.
 
 An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte.

@@ -766,6 +766,8 @@ A function returning `data[1:3]` lends exactly two elements. The [forwarding exa
 
 For `part := data[n:n+3]`, a successful slice has length 3 even when `n` is a parameter. The compiler rejects `part[3]` and accepts `part[2]`. In the [tail example](../tests/fail/slice-offset.gown), `len(data) - 1` is already one past the last element of `data[1:]`.
 
+A complete copy from a known source gives the destination independent values. For example, `dst := make([]byte, 1)` followed by `copy(&mut dst, "λ")` stores 206. The compiler rejects `42 / (dst[0] - 206)` with `E107`. A zero-length transfer leaves all values unchanged.
+
 For `n := copy(&mut dst, src)`, `n` is the first invalid index of the shorter input. When `dst` is a fresh clone of `src`, both lengths equal `n`. The [copy count example](../tests/fail/copy-end.gown) fails at `dst[n]` with `E104` even if the input length comes from the caller. A longer destination can still contain an untouched element at `n`.
 
 An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte.
