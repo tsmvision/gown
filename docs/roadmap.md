@@ -188,9 +188,11 @@ Phase 3 [capacities from another buffer](../tests/fail/capacity-source.gown) tra
 
 Phase 4 [eight-input callbacks](../tests/platform/multi.gown) preserve mixed widths through forwarding and host C calls in both directions. [Compiler tests](../compiler/gownc/tests/callbacks.rs) cover 504 width combinations from three through eight inputs. Forwarding errors identify the differing input. Both Cortex-M4 objects compile.
 
+Phase 7 [eight-input callbacks](platform-abi.md#stack-arguments-in-callbacks) preserve all six stack arguments and both register inputs in each linked image. A [Thumb immediate probe](platform-abi.md#thumb-decoder-checks) reproduces and checks a rotation error in the test emulator. Board execution remains open.
+
 ## Next implementation unit
 
-Exercise the eight-input callback in a linked phase 7 Cortex-M4 image at O0 and O2. Verify all eight register and stack arguments, a range of signed return values, guard words, stack alignment and preserved registers. Keep physical board execution separate.
+Extend phase 3 compile-time diagnostics to buffer and string indices that add a known nonnegative integer to an unchanged length or capacity. Include reversed addition, signed wrapping, saved indices, writes, changes to the buffer and valid last-element reads.
 
 ## API case priorities
 

@@ -161,6 +161,8 @@ The [packet export](../tests/platform/multi.gown) runs in both linked Cortex-M4 
 
 The [emulator test](../tests/platform/core_calls.py) checks both calls in order. The second callback clears both volatile return registers. The Gown caller must still return the first callback's signed result intact for zero, two values outside the 32-bit range and both signed 64-bit extremes. Guard bytes in RAM and on the caller's stack, the flash contents, the saved registers and the final stack pointer must all match their expected values. This exercises a linked image in the emulator. Board execution remains open.
 
+The separate `wide_event` call forwards the eight-input callback once. The [assembly callee](../tests/platform/startup.s) records the first word in `r0` and the next pair in `r2:r3`. Three more unsigned words start at stack offsets 0, 16 and 32. The three remaining signed pairs start at offsets 8, 24 and 40. Each of five calls has a different signed return value in RAM. A byte comparison checks the eight arguments, padding in the capture area and both guards. The caller's stack guard, saved registers and final stack pointer must also survive.
+
 ### Freestanding C records
 
 The [host test](../tests/platform/mixed.c) and [freestanding C caller](../tests/platform/core_records.c) compile the same [layout assertions](../tests/platform/mixed.h). The emulator calls the C code in the linked firmware. The C caller lends a `Packet` to [Gown](../tests/platform/core_records.gown) with a synchronous function pointer. Gown updates the count when the tag's high bit is set, passes the adjusted delta and count to C, and writes back the signed 64-bit result. The pointer stays with the caller. The callback receives only integers.
@@ -190,7 +192,11 @@ The harness saves the suspended instruction address, condition flags, link regis
 
 The harness supplies exception entry and return. The linked adapter and handler execute as Thumb instructions. Physical interrupt delivery, priority, nesting, latency and a board-specific peripheral map remain unverified.
 
+### Thumb decoder checks
+
 Armulator 1.1.3 doubles the Thumb `CBZ` and `CBNZ` displacement. The [test runner](../tests/platform/embedded.py) corrects that specific decoding discrepancy in its CPU subclass. An independent [assembly probe](../tests/platform/branches.s) checks taken and untaken branches against the positions of assembler-generated breakpoint markers before either firmware run. The installed dependency stays unchanged.
+
+During the eight-argument test, `mov.w r12, #0x80000000` produced `0x80` at O0. The emulator rotates a modified immediate in eight bits. The CPU subclass checks `MOV` T2 against a 32-bit rotation and accepts a correct decode directly. It repairs only the reproduced eight-bit result and carry. An unexpected decode fails the test. Before either image runs, the assembly probe checks four rotations, an instruction preserving flags and a repeated-byte constant with both incoming carry values. A second generated assembly file checks the value and carry of all 3,072 rotated immediates against the original operands.
 
 Inspect `target/cortex-m4/firmware.elf` and `firmware.map` for O2 or `firmware-O0.elf` and `firmware-O0.map` for O0. This synthetic model does not validate physical hardware, hardware interrupts, timing or a vendor register map.
 

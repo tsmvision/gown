@@ -63,14 +63,35 @@ def load_flash(elf):
                         "narrow_input", "widen_input",
                         "notify", "probe_read", "probe_report", "probe_done", "alter_packet",
                         "copy_record", "probe_packet", "probe_local", "probe_words",
-                        "packet_event", "wide_event", "probe_combine", "probe_packet_report", "classify"}:
+                        "packet_event", "wide_event", "probe_wide", "probe_combine",
+                        "probe_packet_report", "classify"}:
         raise SystemExit(f"unexpected public symbols: {symbols}")
     return (bytes(flash), sp, reset), symbols
+
+
+def check_mov_decode(opcode):
+    # Armulator 1.1.3 rotates a modified immediate as an eight-bit value.
+    # Accept an already correct decode or exactly that older behavior.
+    bits = opcode.instruction
+    imm12 = ((bits >> 15) & 0x800) | ((bits >> 4) & 0x700) | (bits & 0xff)
+    rotation = imm12 >> 7
+    if rotation < 8:
+        return  # Literal or replicated bytes retain the input carry.
+    byte = 0x80 | (imm12 & 0x7f)
+    expected = byte << (32 - rotation)
+    if (opcode.imm32, opcode.carry) == (expected, expected >> 31):
+        return
+    shift = rotation % 8
+    legacy = ((byte >> shift) | (byte << (8 - shift))) & 0xff
+    if (opcode.imm32, opcode.carry) != (legacy, legacy >> 7):
+        raise SystemExit(f"unexpected Thumb MOV decoding for {bits:#x}")
+    opcode.imm32, opcode.carry = expected, expected >> 31
 
 
 def thumb_cpu(code):
     from armulator.armv6.arm_v6 import ArmV6
     from armulator.armv6.opcodes.concrete.cbz_t1 import CbzT1
+    from armulator.armv6.opcodes.concrete.mov_immediate_t2 import MovImmediateT2
     from armulator.armv6.memory_controller_hub import MemoryController
     from armulator.armv6.memory_types import RAM as Bank
     from armulator.armv6.enums import InstrSet
@@ -86,6 +107,8 @@ def thumb_cpu(code):
                     if opcode.imm32 != 2 * displacement:
                         raise SystemExit("unexpected CBZ/CBNZ decoder behavior")
                     opcode.imm32 = displacement
+            elif isinstance(opcode, MovImmediateT2):
+                check_mov_decode(opcode)
             super().execute_instruction(opcode)
 
     cpu = Thumb()
@@ -112,6 +135,46 @@ def check_branches(code):
             if cpu.registers.pc_store_value() != FLASH + expected:
                 raise SystemExit(f"wrong Thumb branch at {offset}, register value {value}")
     print("Thumb decoder: CBZ and CBNZ taken and fallthrough checks passed")
+
+
+def check_immediates(code):
+    # Start immediately after the last branch marker. Check the assembled
+    # values and the carry flag without decoding the instruction fields here.
+    start = code.index(b"\x02\xbe") + 2
+    for carry in (0, 1):
+        cpu, _ = thumb_cpu(code)
+        cpu.registers.branch_to(FLASH + start)
+        for rd, value, flag in ((0, 0x80000000, 1), (1, 0x40000000, 0),
+                                (2, 0xa500, 0), (3, 0x1fe, 0),
+                                (12, 0x80000000, carry), (4, 0xff00ff00, carry)):
+            cpu.registers.cpsr.c = carry
+            cpu.emulate_cycle()
+            got = cpu.registers.get(rd)
+            if got != value or cpu.registers.cpsr.c != flag:
+                raise SystemExit(f"Thumb MOV r{rd}: got {got:#x}, C={cpu.registers.cpsr.c}, "
+                                 f"expected {value:#x}, C={flag}")
+    print("Thumb decoder: twelve MOV immediate and carry checks passed")
+
+
+def check_rotations(flags, zig):
+    # Let the assembler choose the encoding for each distinct shifted byte.
+    # The expected values come directly from the input operands.
+    values = [byte << shift for shift in range(1, 25) for byte in range(128, 256)]
+    source = ".syntax unified\n.thumb\n.cpu cortex-m4\n.text\n.global moves\n.thumb_func\nmoves:\n"
+    (WORK/"moves.s").write_text(source + "".join(f"    movs.w r0, #{v:#x}\n" for v in values))
+    output(*flags, "moves.s", "-o", "moves.o")
+    output(zig, "ld.lld", "--oformat=binary", "-Ttext=0", "--entry=moves",
+           "moves.o", "-o", "moves.bin")
+    code = (WORK/"moves.bin").read_bytes()
+    if len(code) != 4 * len(values):
+        raise SystemExit("expected one 32-bit Thumb MOV per operand")
+    cpu, _ = thumb_cpu(code)
+    cpu.registers.branch_to(FLASH)
+    for value in values:
+        cpu.emulate_cycle()
+        if (cpu.registers.get(0), cpu.registers.cpsr.c) != (value, value >> 31):
+            raise SystemExit(f"unexpected Thumb MOV result or carry for {value:#x}")
+    print(f"Thumb decoder: {len(values)} assembled rotation cases passed")
 
 
 def emulate(image, arg, case, deliver=False):
@@ -179,7 +242,10 @@ def run():
     output(*flags, HERE/"branches.s", "-o", "branches.o")
     output(zig, "ld.lld", "--oformat=binary", "-Ttext=0", "--entry=branch_probe",
            "branches.o", "-o", "branches.bin")
-    check_branches((WORK/"branches.bin").read_bytes())
+    probes = (WORK/"branches.bin").read_bytes()
+    check_branches(probes)
+    check_immediates(probes)
+    check_rotations(flags, zig)
     output(*flags, HERE/"startup.s", "-o", "startup.o")
     for level in ("-O0", "-O2"):
         suffix = "-O0" if level == "-O0" else ""

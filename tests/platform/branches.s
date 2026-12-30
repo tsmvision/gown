@@ -18,3 +18,17 @@ branch_probe:
 .Lfar:
     bkpt #2
 .size branch_probe, .-branch_probe
+
+@ The assembler selects Thumb modified immediates from the values below.
+.global immediate_probe
+.type immediate_probe,%function
+.thumb_func
+immediate_probe:
+    movs.w r0, #0x80000000
+    movs.w r1, #0x40000000
+    movs.w r2, #0xa500
+    movs.w r3, #0x1fe
+    mov.w r12, #0x80000000
+    movs.w r4, #0xff00ff00
+    bkpt #3
+.size immediate_probe, .-immediate_probe

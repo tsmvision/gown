@@ -10,7 +10,8 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
     trap = object()
     callbacks = ("probe_read", "probe_report", "probe_done")
     packet_callbacks = ("probe_combine", "probe_packet_report")
-    entries = {symbols[name] & ~1: name for name in callbacks + packet_callbacks}
+    wide_callbacks = ("probe_wide",)
+    entries = {symbols[name] & ~1: name for name in callbacks + packet_callbacks + wide_callbacks}
 
     # Return to the reset address as a sentinel. No startup code runs here.
     def invoke(name, args, inputs, expected, result, stack_arg=0, *, wide=False, calls=()):
@@ -51,8 +52,13 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
             raise SystemExit(f"{level} {name}: observed callbacks {observed}, expected {calls}")
         if trapped != (result is trap):
             raise SystemExit(f"{level} {name}: unexpected trap state for {args}")
-        if mem.read(0, len(expected)) != expected or flash.read(0, len(code)) != code:
-            raise SystemExit(f"{level} {name}: memory mismatch for {args}")
+        actual = mem.read(0, len(expected))
+        if actual != expected:
+            pos = next(i for i, (a, b) in enumerate(zip(actual, expected)) if a != b)
+            raise SystemExit(f"{level} {name}: RAM +{pos} for {args}: got {actual[pos]:#04x}, "
+                             f"expected {expected[pos]:#04x}")
+        if flash.read(0, len(code)) != code:
+            raise SystemExit(f"{level} {name}: flash changed for {args}")
         if trapped:
             return
         value = reg.get(0)
@@ -60,7 +66,7 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
             value = struct.unpack("<q", struct.pack("<II", value, reg.get(1)))[0]
         if (result is not None and value != result) or reg.get_sp() != stack - 8:
             raise SystemExit(f"{level} {name}: result {value}, expected {result}, or stack imbalance")
-        if name == "packet_event" and mem.read(8184, 8) != struct.pack("<q", stack_arg):
+        if name in ("packet_event", "wide_event") and mem.read(8184, 8) != struct.pack("<q", stack_arg):
             raise SystemExit(f"{level} {name}: caller stack guard changed")
         if any(reg.get(i) != 0x87650000 + i for i in range(4, 12)):
             raise SystemExit(f"{level} {name}: callee-saved register changed")
@@ -134,6 +140,21 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
         invoke("packet_event", targets, before, bytes(block), result,
                0x1122334455667788, wide=True, calls=packet_callbacks)
     print(f"Cortex-M4 {level}: five mixed-width callback pairs with stack arguments passed")
+
+    # Decode the callback arguments from independent register and stack
+    # captures. All the padding and the requested return value stay intact.
+    for result in (0, -17179869193, 126701535389, -(2**63), 2**63 - 1):
+        block = bytearray([0xa5] * 88)
+        struct.pack_into("<q", block, 72, result)
+        before = bytes(block)
+        struct.pack_into("<Iq", block, 4, 0xffffffff, -4294967297)
+        pairs = [(7, 8589934595), (2**31, -8589934593), (11, 17179869191)]
+        for i, (word, number) in enumerate(pairs, start=1):
+            struct.pack_into("<I", block, 16 * i, word)
+            struct.pack_into("<q", block, 16 * i + 8, number)
+        invoke("wide_event", (symbols["probe_wide"],), before, bytes(block), result,
+               0x1122334455667788, wide=True, calls=wide_callbacks)
+    print(f"Cortex-M4 {level}: five eight-input calls with six stack arguments passed")
 
     # C and Gown both see the middle 24-byte record. Keep nonzero padding
     # and guards on each side to catch an incorrect field offset or width.

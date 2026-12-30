@@ -178,6 +178,39 @@ probe_packet_report:
     bx lr
 .size probe_packet_report, .-probe_packet_report
 
+@ The first two inputs use r0 and r2:r3. Each following unsigned word
+@ starts a new 16-byte pair with an aligned signed doubleword at +8.
+.global probe_wide
+.type probe_wide,%function
+.thumb_func
+probe_wide:
+    ldr r1, .Lpacket_ram
+    str r0, [r1, #4]
+    str r2, [r1, #8]
+    str r3, [r1, #12]
+    ldr r0, [sp]
+    str r0, [r1, #16]
+    ldr r0, [sp, #8]
+    str r0, [r1, #24]
+    ldr r0, [sp, #12]
+    str r0, [r1, #28]
+    ldr r0, [sp, #16]
+    str r0, [r1, #32]
+    ldr r0, [sp, #24]
+    str r0, [r1, #40]
+    ldr r0, [sp, #28]
+    str r0, [r1, #44]
+    ldr r0, [sp, #32]
+    str r0, [r1, #48]
+    ldr r0, [sp, #40]
+    str r0, [r1, #56]
+    ldr r0, [sp, #44]
+    str r0, [r1, #60]
+    ldr r0, [r1, #72]
+    ldr r1, [r1, #76]
+    bx lr
+.size probe_wide, .-probe_wide
+
 .balign 4
 .Lpacket_ram:
     .word 0x20000000
