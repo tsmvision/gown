@@ -1,0 +1,163 @@
+"""Compare nested half-open views with Python and count releases on loop exits."""
+from itertools import combinations_with_replacement
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from memory import instrument
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI = Path(sys.argv[1]).resolve()
+CLANG = os.getenv("GOWN_CLANG", "clang")
+TEXT = "λ猫😃x"
+LIMIT = len(TEXT.encode("utf-8"))
+
+
+def functions(kind):
+    init = (f'copy(&mut data, "{TEXT}")' if kind == "byte" else
+            "for j := 0; j < n; j++ { data[j] = j * 4294967311 - 17000000001 }")
+    return f"""
+func clip{kind}(source &[]{kind}, start, stop int) &[]{kind} {{
+    return source[start:stop]
+}}
+
+func walk{kind}(a &[]{kind}, early bool) int {{
+    var total int
+    for i, v := range a {{
+        saved := []int{{v}}
+        if i == 1 {{ continue }}
+        if i == 3 {{
+            if early {{ return saved[0] }}
+            break
+        }}
+        total = total + saved[0]
+        i = 99
+        v++
+    }}
+    return total
+}}
+
+func probe{kind}(data &[]{kind}, lo, left, right, hi int) {{
+    prefix := data[:hi]
+    outer := prefix[lo:]
+    sub := clip{kind}(outer, left - lo, right - lo)
+    println(len(outer))
+    println(cap(outer))
+    println(len(sub))
+    println(cap(sub))
+    for index, value := range sub {{
+        println(index)
+        println(value)
+    }}
+    println(walk{kind}(sub, left % 2 == 0))
+}}
+
+func all{kind}(n int) {{
+    data := make([]{kind}, n, n + 3)
+    {init}
+    for lo := 0; lo <= n; lo++ {{
+        for left := lo; left <= n; left++ {{
+            for right := left; right <= n; right++ {{
+                for hi := right; hi <= n; hi++ {{
+                    probe{kind}(data, lo, left, right, hi)
+                }}
+            }}
+        }}
+    }}
+    for _, x := range data {{ println(x) }}
+}}
+"""
+
+
+def generate():
+    source = "package main\n" + functions("byte") + functions("int")
+    source += f"""func main() {{
+    for n := 0; n <= {LIMIT}; n++ {{
+        allbyte(n)
+        allint(n)
+    }}
+}}
+"""
+    events = []
+    allocations = 0
+    for n in range(LIMIT + 1):
+        for kind in ("byte", "int"):
+            raw = (list(TEXT.encode("utf-8")[:n]) if kind == "byte" else
+                   [i * 4294967311 - 17000000001 for i in range(n)])
+            allocations += 1
+            for lo, left, right, hi in combinations_with_replacement(range(n + 1), 4):
+                sub = raw[left:right]
+                values = [hi - lo, n + 3 - lo, len(sub), n + 3 - left]
+                for i, value in enumerate(sub):
+                    values.extend((i, value))
+                allocations += min(4, len(sub))
+                result = sub[3] if left % 2 == 0 and len(sub) >= 4 else sum(sub[:3:2])
+                events.append(((kind, n, lo, left, right, hi), values + [result]))
+            events.append(((kind, n), raw))
+    return source, events, allocations
+
+
+def reject(path, body, marker, code):
+    source = "package main\nfunc main() {\n    " + body + "\n}\n"
+    path.write_text(source)
+    line = next(i for i, row in enumerate(source.splitlines(), 1) if marker in row)
+    col = source.splitlines()[line - 1].index(marker) + 1
+    errors = []
+    for action in ("check", "emit-llvm"):
+        p = subprocess.run([CLI, action, path], text=True, capture_output=True, timeout=10)
+        if p.returncode != 1 or p.stdout or not p.stderr.startswith(f"{path}:{line}:{col}: {code}:"):
+            raise SystemExit(f"{action} expected {line}:{col}: {code}\n{source}\n{p.stderr}")
+        errors.append(p.stderr)
+    if errors[0] != errors[1]:
+        raise SystemExit(f"inconsistent diagnostics\n{source}")
+
+
+def rejections(path):
+    count = 0
+    for kind in ("byte", "int"):
+        for n in (0, 1, 3, LIMIT):
+            start = f"data := make([]{kind}, {n}, {n+3})\n    "
+            for bounds, marker in [("-1:", "-1"), (":-1", "-1"), (":limit", "limit]"),
+                                   ("limit:", "limit:")]:
+                body = f"{start}limit := len(data) + 1\n    part := data[{bounds}]"
+                reject(path, body, marker, "E104")
+                count += 1
+            for lo in range(n + 1):
+                outer = f"{start}part := data[{lo}:]\n    "
+                body = f"{outer}n := {n-lo}\n    println(part[n])"
+                reject(path, body, "part[n]", "E104")
+                reject(path, f"{outer}data = append(data, 3)\n    println(len(part))", "data, 3", "E201")
+                count += 2
+    return count
+
+
+def main():
+    with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="slices-") as tmp:
+        src, ir, exe = [Path(tmp) / name for name in ("cases.gown", "cases.ll", "native")]
+        rejected = rejections(src)
+        source, events, count = generate()
+        src.write_text(source, encoding="utf-8")
+        subprocess.run([CLI, "check", src], check=True, timeout=20)
+        module = subprocess.check_output([CLI, "emit-llvm", src, "--allocator", "external"],
+                                         text=True, timeout=20)
+        ir.write_text(instrument(module))
+        for level in ("-O0", "-O2"):
+            subprocess.run([CLANG, level, "-Wno-override-module", ir, ROOT / "tests/memory.c",
+                            "-o", exe], check=True, timeout=30)
+            actual = iter(subprocess.check_output([exe], text=True, timeout=20).splitlines())
+            for case, outputs in events:
+                for i, want in enumerate(outputs):
+                    got = next(actual, None)
+                    if got != str(want):
+                        raise SystemExit(f"{level} {case} output {i}: expected {want}, got {got}")
+            if list(actual) != [f"acquired={count} released={count} resized=0"]:
+                raise SystemExit(f"{level} expected exactly {count} allocations and releases")
+    pairs = sum(len(case) == 6 for case, _ in events)
+    print(f"slices O0/O2: {pairs} nested views, {sum(len(v) for _, v in events)} outputs, "
+          f"{count} releases and {rejected} matching diagnostics")
+
+
+if __name__ == "__main__":
+    main()

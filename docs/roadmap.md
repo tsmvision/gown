@@ -276,9 +276,11 @@ Phase 3 [symbolic slice lengths](../tests/fail/slice-offset.gown) account for of
 
 Phase 3 [returned bounds](../compiler/gownc/src/borrowck/view_bounds.rs) preserve common lengths and remaining capacities through direct calls and imports. [Native tests](../tests/pass/returned-bounds.gown) select two different subranges and forward nested tails under one allocation.
 
+Phase 6 [nested view checks](../tests/subranges.py) cover 6,006 endpoint combinations, 50,160 outputs and 9,108 releases per optimization level, plus 104 located diagnostics.
+
 ## Next implementation unit
 
-Extend phase 6 generated coverage of shared slices and range loops. Compare nested and empty slices, both element widths, dynamic bounds, UTF-8 bytes, borrowed results and cleanup against an independent model. Check identical rejection locations before code generation and include branch and loop paths.
+Implement phase 3 [writable subranges](go-api.md#slices-maps-and-iteration) as explicit exclusive reborrows. Accept `part := &mut data[lo:hi]` and inline arguments to exclusive parameters. Permit element updates without transferring ownership or replacing the descriptor. Check conflicting loans, shared origins, call results, bounds and last use.
 
 ## API case priorities
 
