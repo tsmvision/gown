@@ -1,5 +1,11 @@
 # Development and contribution guide
 
+## Hosted verification
+
+Use the [Desktop checks runs](https://github.com/tsmvision/gown/actions/workflows/desktop.yml) for routine verification. Each push to `main` starts Windows, Ubuntu and macOS jobs for the same commit. The [workflow](.github/workflows/desktop.yml) also supports a manual run. Check the commit SHA and all three job results before recording a pass. Ubuntu and macOS run `make verify`, `make sanitize` and `make fuzz` after the common suite.
+
+The commands below describe how to reproduce a result when needed. Routine verification needs neither a local Mac build nor an Ubuntu container.
+
 ## Prerequisites
 
 | Task | Tools |
@@ -35,7 +41,7 @@ Set `GOWN_CLANG` to one executable name or path without flags. Override Make var
 
 ### Ubuntu on OrbStack
 
-From the project root, stream the committed revision into a fresh Ubuntu container. This requires a running OrbStack engine and its Docker CLI. The container installs its own packages, uses no host mounts and exits after the [desktop checks](docs/testing.md#ubuntu-on-orbstack). Uncommitted edits stay on the host.
+To reproduce the [earlier arm64 experiment](docs/testing.md#ubuntu-on-orbstack) on an Apple silicon Mac, stream the committed revision into a fresh Ubuntu container. This requires a running OrbStack engine and its Docker CLI. The container installs its own packages, uses no host mounts and exits after the desktop checks. Uncommitted edits stay on the host.
 
 ```sh
 git archive --format=tar HEAD | docker --context orbstack run --rm -i \
@@ -99,7 +105,7 @@ Both inspection commands accept `--lib`, `--target host` or `--target thumbv7em-
 1. **Reproduce the behavior.** Find the first unexpected result in `check`, `emit-llvm` or `run`. Check the [diagnostic code and location](docs/diagnostics.md).
 2. **Record expectations.** Add minimal syntax, type and borrowing examples to the [Rust integration tests](compiler/gownc/tests/). Register CLI changes in the [native test suite](tests/smoke.py).
 3. **Update the relevant layers.** Follow the [architecture](docs/architecture.md). Review every consumer of a shared type. Format Rust with `cargo fmt --all` and indent Gown with tabs.
-4. **Align the docs and tests.** Document current behavior in the [specification](docs/language.md) and future work in the [roadmap](docs/roadmap.md). Run `make verify` and any [additional checks](docs/testing.md) the change requires.
+4. **Align the docs and tests.** Document current behavior in the [specification](docs/language.md) and future work in the [roadmap](docs/roadmap.md). Review the [hosted results](#hosted-verification) and run any [additional checks](docs/testing.md) the change requires.
 5. **Record the result.** Include before and after examples, commands and outcomes, untested environments, compatibility changes and costs. Update the next implementation unit in the roadmap before committing.
 6. **Continue the roadmap.** For authorized publishing, review the staged paths and `git diff --cached --check`, commit the verified change, push and compare local and remote commit IDs. Follow the [continuous workflow](AGENTS.md#continuous-roadmap-work) immediately for the next unit, even when the working tree is clean.
 

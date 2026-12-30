@@ -84,7 +84,9 @@ Gown follows Go naming and calling conventions. It does not import Go packages o
 
 ## Verification
 
-The [desktop workflow](.github/workflows/desktop.yml) runs `python tests/desktop.py` on Windows and `python3 tests/desktop.py` on Linux and macOS. It builds and tests the compiler, runs the CLI, executes the generated binaries and checks that invalid inputs fail before linking. A native Windows build defaults to `build/<stem>.exe`. Linux and macOS use `build/<stem>`. An explicit `-o` path is used as written.
+[GitHub Actions](https://github.com/tsmvision/gown/actions/workflows/desktop.yml) runs the [desktop workflow](.github/workflows/desktop.yml) on Windows Server 2025, Ubuntu 24.04 and macOS 15 for each push to `main`. All three jobs build and test the compiler, run the CLI, execute the generated binaries and check that invalid inputs fail before linking. Ubuntu and macOS also run `make verify`, `make sanitize` and `make fuzz`.
+
+A native Windows build defaults to `build/<stem>.exe`. Linux and macOS use `build/<stem>`. An explicit `-o` path is used as written.
 
 `make verify` runs Rust tests, native CLI tests at two optimization levels, allocation and release counts, documentation and API contract checks, rustfmt and Clippy. It requires Python 3.11 or later and the Rust formatting and lint components. `make platform` tests Gown-generated and handwritten IR for C calls and Cortex-M4 object generation.
 

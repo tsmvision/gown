@@ -6,15 +6,17 @@ Start at the repository root. Read the relevant parts of the [language specifica
 
 Target native Windows, Linux and macOS execution. Follow the [desktop acceptance criteria](docs/roadmap.md#current-release). Count a host only after the shared checks pass there. Keep board work, hardware interrupts and embedded experiments outside the active queue and progress estimate. Existing cross-target checks remain available for changes that affect those targets.
 
+Use [GitHub Actions](.github/workflows/desktop.yml) by default for Windows, Ubuntu and macOS. Reuse successful results for the exact commit. Avoid starting local macOS tests or an OrbStack container for routine checks. If a runner is unavailable, record the pending job and continue independent work.
+
 ## Continuous roadmap work
 
 Follow the roadmap in order by default. A specific user request sets the immediate priority. Resume the roadmap after that request unless the user limits the scope or asks to pause. A successful check, commit, push or clean working tree is a checkpoint. Start the next actionable item immediately in the same run. Do not wait for a new message or a scheduled check between items. Continue across as many items as the run permits.
 
 Answer direct questions as they arrive. When hourly updates are requested, check the last report and the next deadline on startup and after resuming. Check the time before and after long commands and before publishing. Limit waits to the time left until the next report. Send the [progress update](docs/roadmap.md#how-to-continue) on the hour during active work, even while checks are running. If a deadline has passed, report the gap immediately. Resume the current task after reporting.
 
-For each unit, implement the behavior, test acceptance and rejection, update the relevant English documentation and record the next step in the [roadmap](docs/roadmap.md). Keep the Markdown and HTML manuals synchronized when syntax changes. Run `make verify` and relevant target checks. For authorized publishing, review the explicit file list, run `git diff --cached --check`, commit, push and confirm the remote SHA before continuing. Leave concurrent edits and user staging untouched.
+For each unit, implement the behavior, test acceptance and rejection, update the relevant English documentation and record the next step in the [roadmap](docs/roadmap.md). Keep the Markdown and HTML manuals synchronized when syntax changes. For authorized publishing, review the explicit file list, run `git diff --cached --check`, commit, push and confirm the remote SHA. Leave concurrent edits and user staging untouched.
 
-Investigate failures, fix the cause and rerun the affected checks. Keep unverified changes out of published commits. If an item requires unavailable hardware or another external prerequisite, record the evidence and continue independent work. If nothing can proceed safely, preserve the work and report the specific blocker. If the execution environment interrupts a run, resume from the last verified checkpoint and review any remaining changes. After all planned work is complete, keep the requested periodic Git checks without inventing new features.
+Follow the [hosted checks](docs/testing.md#desktop-acceptance) for the pushed SHA and run any additional target checks the change requires. Mark the change verified only after the required checks pass. Investigate failures, fix the cause and rerun the affected checks. If an item requires unavailable hardware or another external prerequisite, record the evidence and continue independent work. If nothing can proceed safely, preserve the work and report the specific blocker. If the execution environment interrupts a run, resume from the last verified checkpoint and review any remaining changes. After all planned work is complete, keep the requested periodic Git checks without inventing new features.
 
 ## Choosing a role
 
@@ -38,7 +40,7 @@ Use the [Codex project agent format](https://developers.openai.com/codex/subagen
 1. **Define the scope.** Write the smallest example and expected outcome. For a design case, include the ID from `tests/contracts/go-api.json`.
 2. **Agree on interfaces.** Coordinate changes to shared types, AST, MIR and diagnostics with both producers and consumers. Assign one editor per shared file. Preserve other contributors' work.
 3. **Choose relevant roles.** When the user requests parallel work, follow the [phase assignments](docs/roadmap.md). The main conversation usually takes role 1 with up to three specialists. In that arrangement, avoid launching a second architect. The architect definition can also support an independent design review.
-4. **Verify and continue.** Report a minimal reproducer, changed files, commands, results and remaining limits. The architect integrates shared interfaces and runs `make verify`. Report the three [desktop results](docs/testing.md#desktop-acceptance) by host. Report optional `make platform` experiments separately. A role report hands evidence back to the lead, who continues the [roadmap](docs/roadmap.md#next-implementation-unit) in the same run.
+4. **Verify and continue.** Report a minimal reproducer, changed files, commands, results and remaining limits. The architect integrates shared interfaces and checks the hosted `make verify`, `make sanitize` and `make fuzz` results on Ubuntu and macOS. Report the three [desktop results](docs/testing.md#desktop-acceptance) by host. Report optional `make platform` experiments separately. A role report hands evidence back to the lead, who continues the [roadmap](docs/roadmap.md#next-implementation-unit) in the same run.
 
 An example request for a memory check review follows.
 

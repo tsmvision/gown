@@ -494,7 +494,7 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 ## Next implementation unit
 
-The current release scope is complete. Continue the requested periodic Git checks, including verification of any pending changes and confirmation of published revisions. Investigate regressions against the [desktop baseline](testing.md#verified-desktop-revision). Leave additional features and hardware targets for a future scope change.
+The current release scope is complete. Continue the requested periodic Git checks and confirm the [GitHub Actions results](testing.md#desktop-acceptance) for each new revision. Use the hosted Windows, Ubuntu and macOS jobs by default. Ubuntu and macOS include regression, sanitizer and fuzz tests. Investigate regressions against the [desktop baseline](testing.md#verified-desktop-revision). Leave additional features and hardware targets for a future scope change.
 
 ## API case priorities
 

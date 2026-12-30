@@ -9,6 +9,7 @@
 - Adopt Rust-style ownership and borrowing to manage memory without a garbage collector. Use LLVM where possible to reduce the amount of custom code generation.
 - Target performance comparable to Rust, C and C++. Consider the systems programming workloads these languages serve.
 - For this version, build and run Gown on Windows, Linux and macOS. Verify the same source programs, native outputs and compile-time failures on each host. Physical boards, peripherals and interrupts are outside the current release scope.
+- Prefer [GitHub Actions](.github/workflows/desktop.yml) for Windows, Ubuntu and macOS. Use the hosted results for the exact revision and avoid duplicate local runs on macOS or in OrbStack.
 
 ## Continuing development
 
@@ -24,6 +25,6 @@ Run `make test smoke` to check language behavior, execution and diagnostics. `ma
 
 - Check the [complete manual](docs/gown-one-page.html) and [language specification](docs/language.md) for executable syntax. The [README](README.md) links to the developer guides.
 - The [eight agent definitions](AGENTS.md) use one TOML file per role. The [seven-phase plan](docs/roadmap.md) pairs the lead with three specialists when parallel work is requested.
-- Keep work inside the project root. The [development guide](CONTRIBUTING.md) covers temporary files and caches. `make verify` checks the language, CLI, memory behavior, design data and static analysis. The [desktop check](tests/desktop.py) covers the three release hosts. `make platform` remains an optional ABI experiment. See the [test guide](docs/testing.md) for optional sanitizer, benchmark and emulation runs.
+- Keep work inside the project root. The [development guide](CONTRIBUTING.md) covers temporary files and caches. `make verify` checks the language, CLI, memory behavior, design data and static analysis. The [desktop check](tests/desktop.py) covers the three release hosts. Ubuntu and macOS also run sanitizer and fuzz tests. See the [test guide](docs/testing.md) for optional ABI, benchmark and emulation runs.
 - The compiler now checks control flow, field borrows, buffer moves, shared results from one borrowed input and provable bounds violations. All source errors must stop compilation before IR emission, linking or execution. Report the cause and source locations, including relevant earlier borrows and moves. Scalar and pointer C calls, bundled packages, scalar generics and a freestanding Thumb image have dedicated checks. The compiler checks owned files, scanners, maps, strings and rows. Structs can designate a shared [cleanup method](examples/cleanup.gown) with an optional [error result](examples/fallible-cleanup.gown). Physical board execution remains open. Benchmark measurements on one host cannot establish the proposed 10% goal across workloads.
 - The [early design artifacts](docs/history/outputs/) and [Go comparisons](docs/history/work/) provide historical context. The [API runner](tests/api.py) verifies all 25 original cases. HTTP and SQL use offline fixtures. Detached calls receive diagnostics only.

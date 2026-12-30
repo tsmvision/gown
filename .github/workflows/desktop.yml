@@ -21,10 +21,33 @@ jobs:
           - os: macos-15
             python: python3
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - name: Build and test the compiler and native programs
         run: ${{ matrix.python }} tests/desktop.py
+      - name: Set up Python for full verification
+        if: runner.os != 'Windows'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+      - name: Run regression, AddressSanitizer and fuzz tests
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          export TMPDIR="$PWD/target/tmp" TMP="$PWD/target/tmp" TEMP="$PWD/target/tmp"
+          export CLANG_MODULE_CACHE_PATH="$PWD/target/clang-cache"
+          export CARGO_HOME="$PWD/target/cargo-home" RUSTUP_HOME="$PWD/target/rustup"
+          mkdir -p "$TMPDIR" "$CLANG_MODULE_CACHE_PATH" "$CARGO_HOME" "$RUSTUP_HOME"
+
+          # Keep the formatting baseline separate from the runner's native build.
+          rustup toolchain install 1.68.0 --profile minimal --component rustfmt,clippy --no-self-update
+          export RUSTUP_TOOLCHAIN=1.68.0 CARGO_TARGET_DIR="$PWD/target/verify"
+          export GOWN="$CARGO_TARGET_DIR/debug/gown"
+          rustc --version
+          rustfmt --version
+          make -j 3 verify
+          make sanitize
+          make fuzz
