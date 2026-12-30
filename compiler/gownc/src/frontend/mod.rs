@@ -171,6 +171,7 @@ pub(crate) enum Logic {
 pub(crate) enum Value {
     Nil,
     Int(i64),
+    Large(u64),
     Bool(bool),
     Text(String),
     Read(Path),
@@ -324,7 +325,13 @@ impl Parser {
                     | "package"
                     | "int"
                     | "int64"
+                    | "int8"
+                    | "int16"
+                    | "int32"
+                    | "uint8"
+                    | "uint16"
                     | "uint32"
+                    | "uint64"
                     | "string"
                     | "error"
                     | "nil"
@@ -530,7 +537,7 @@ impl Parser {
     fn array_type(&mut self, depth: usize) -> Result<Type> {
         self.expect("[")?;
         if self.eat("]") {
-            if self.eat("byte") {
+            if self.eat("byte") || self.eat("uint8") {
                 return Ok(Type::Buffer(Element::Byte));
             }
             self.signed_type()?;
@@ -551,13 +558,18 @@ impl Parser {
         self.expect("]")?;
         Ok(Type::Array(Box::new(len), self.integer_type()?))
     }
-    fn integer_type(&mut self) -> Result<Integer> {
-        if self.eat("uint32") {
-            Ok(Integer::Uint32)
-        } else {
-            self.signed_type()?;
-            Ok(Integer::Int)
+    fn integer(&self) -> Option<Integer> {
+        match &self.peek().kind {
+            Kind::Id(n) => Integer::named(n),
+            _ => None,
         }
+    }
+    fn integer_type(&mut self) -> Result<Integer> {
+        let kind = self
+            .integer()
+            .ok_or_else(|| self.peek().at.error("E002", "expected an integer type"))?;
+        self.take();
+        Ok(kind)
     }
     fn type_name(&mut self) -> Result<Type> {
         if self.eat("struct") {
@@ -595,17 +607,15 @@ impl Parser {
         if self.is("[") {
             return self.array_type(0);
         }
-        if self.eat("int") || self.eat("int64") {
-            return Ok(Type::Named("int".into()));
+        if let Some(kind) = self.integer() {
+            self.take();
+            return Ok(Type::Named(kind.name().into()));
         }
         if self.eat("string") {
             return Ok(Type::Named("string".into()));
         }
         if self.eat("error") {
             return Ok(Type::Named("error".into()));
-        }
-        if self.eat("uint32") {
-            return Ok(Type::Named("uint32".into()));
         }
         if self.eat("bool") {
             return Ok(Type::Named("bool".into()));
@@ -1528,6 +1538,10 @@ impl Parser {
                 part: Part::Deref,
             })
         } else if self.eat("-") {
+            if matches!(self.peek().kind, Kind::Int(n) if n==1u64<<63) {
+                self.take();
+                return Ok(Value::Int(i64::MIN));
+            }
             Value::Binary(
                 Op::Sub,
                 Box::new(Expr {
@@ -1556,7 +1570,11 @@ impl Parser {
             Kind::Int(n) => {
                 let value = *n;
                 self.take();
-                Ok(Value::Int(value))
+                Ok(if let Ok(n) = i64::try_from(value) {
+                    Value::Int(n)
+                } else {
+                    Value::Large(value)
+                })
             }
             Kind::Str(_) => {
                 let Kind::Str(t)=self.take().kind else{unreachable!()};
@@ -1565,7 +1583,7 @@ impl Parser {
             Kind::Sym("[") => self.allocation(at, depth),
             Kind::Sym("(" | "&" | "*" | "-" | "!" | "^" | "<-") => self.prefix(at, depth),
             Kind::Id(name) => match name.as_str() {
-                "int" | "int64" | "uint32" => self.prefix(at, depth),
+                n if Integer::named(n).is_some() => self.prefix(at, depth),
                 "make" => self.allocation(at, depth),
                 "struct" => {
                     self.type_name()?;

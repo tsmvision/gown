@@ -209,7 +209,7 @@ impl Builder<'_> {
                     Op::Eq,
                     Operand::Temp(selected),
                     Operand::Literal(index as i64),
-                    Ty::Int,
+                    Ty::INT,
                 );
                 let next = self.label();
                 self.emit(arm.at, Action::Branch(yes, arm.target, next));

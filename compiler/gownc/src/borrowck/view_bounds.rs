@@ -159,7 +159,7 @@ fn result(f: &Function, known: &Results) -> ViewBounds {
             Action::Length(t, s, false) => {
                 lengths.insert(*t, (*s, 0_i64));
             }
-            Action::Compute(t, Op::Sub, Operand::Temp(base), Operand::Literal(n), Ty::Int)
+            Action::Compute(t, Op::Sub, Operand::Temp(base), Operand::Literal(n), Ty::INT)
                 if *n >= 0 =>
             {
                 if let Some(&(s, old)) = lengths.get(base) {

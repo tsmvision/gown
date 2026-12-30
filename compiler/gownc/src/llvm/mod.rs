@@ -40,8 +40,8 @@ fn record_type(id: usize, layout: RecordLayout) -> (String, Option<usize>) {
 
 fn ty(t: Ty) -> String {
     match t {
-        Ty::Int | Ty::Bool | Ty::Signal | Ty::Instant => "i64".into(),
-        Ty::Uint32 => "i32".into(),
+        Ty::Bool | Ty::Signal | Ty::Instant => "i64".into(),
+        Ty::Number(k) => format!("i{}", k.bits()),
         Ty::Mux | Ty::Buffer(_) | Ty::View(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => {
             "%buf".into()
         }
@@ -66,8 +66,7 @@ fn ty(t: Ty) -> String {
         Ty::Error => "%error".into(),
         Ty::OwnedRecord(record, layout) => record_type(record, layout).0,
         Ty::Record(id, _) => format!("%record.{id}"),
-        Ty::Array(n, Integer::Int) => format!("[{n} x i64]"),
-        Ty::Array(n, Integer::Uint32) => format!("[{n} x i32]"),
+        Ty::Array(n, k) => format!("[{n} x i{}]", k.bits()),
     }
 }
 fn result_type(types: &[Ty]) -> String {
@@ -275,16 +274,44 @@ fn drop_fields(kind: Ty, value: &str, id: usize) -> String {
 }
 
 fn alignment(t: Ty) -> usize {
-    // C only guarantees four-byte alignment for uint32 arrays and records.
-    if matches!(
-        t,
-        Ty::Uint32 | Ty::Array(_, Integer::Uint32) | Ty::Record(_, Integer::Uint32)
-    ) {
-        4
-    } else {
-        8
+    match t {
+        Ty::Number(k) | Ty::Array(_, k) | Ty::Record(_, k) => (k.bits() / 8) as usize,
+        _ => 8,
     }
 }
+
+fn convert(t: Temp, x: &Operand, from: Integer, to: Integer) -> String {
+    let mut ir = String::new();
+    let v = value(x);
+    let (src, dst) = (ty(from.ty()), ty(to.ty()));
+    let (low, high) = (to.min() > from.min(), to.max() < from.max());
+    if low || high {
+        // Unsigned comparison rejects negatives as well when the target
+        // starts at zero and its maximum fits the source representation.
+        if low && high && to.min() != 0 {
+            write!(ir,"%lo.cast{t} = icmp sge {src} {v}, {}\n  %hi.cast{t} = icmp sle {src} {v}, {}\n  %fits.cast{t} = and i1 %lo.cast{t}, %hi.cast{t}\n  ",to.min(),to.max()).unwrap();
+        } else if high {
+            write!(ir, "%fits.cast{t} = icmp ule {src} {v}, {}\n  ", to.max()).unwrap();
+        } else {
+            write!(ir, "%fits.cast{t} = icmp sge {src} {v}, 0\n  ").unwrap();
+        }
+        write!(ir,"br i1 %fits.cast{t}, label %ok.cast{t}, label %bad.cast{t}\nbad.cast{t}:\n  call void @llvm.trap()\n  unreachable\nok.cast{t}:\n  ").unwrap();
+    }
+    if from.bits() == to.bits() {
+        write!(ir, "%t{t} = add {src} {v}, 0").unwrap();
+    } else {
+        let op = if from.bits() > to.bits() {
+            "trunc"
+        } else if from.signed() {
+            "sext"
+        } else {
+            "zext"
+        };
+        write!(ir, "%t{t} = {op} {src} {v} to {dst}").unwrap();
+    }
+    ir
+}
+
 fn divide(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
     let (a, b, width) = (value(x), value(y), ty(kind));
     let operation = if matches!(op, Op::Div) { "div" } else { "rem" };
@@ -297,18 +324,19 @@ bad.div{t}:
 ok.div{t}:
   "
     );
-    if kind == Ty::Uint32 {
-        write!(ir, "%t{t} = u{operation} i32 {a}, {b}").unwrap();
+    if !kind.integer().signed() {
+        write!(ir, "%t{t} = u{operation} {width} {a}, {b}").unwrap();
     } else {
+        let min = kind.integer().min();
         // Both sdiv and srem are undefined for MIN / -1. Substituting a
         // divisor of 1 for this pair yields the wrapped quotient and zero.
         write!(
             ir,
-            "%min.div{t} = icmp eq i64 {a}, -9223372036854775808
-  %neg.div{t} = icmp eq i64 {b}, -1
+            "%min.div{t} = icmp eq {width} {a}, {min}
+  %neg.div{t} = icmp eq {width} {b}, -1
   %wrap.div{t} = and i1 %min.div{t}, %neg.div{t}
-  %safe.div{t} = select i1 %wrap.div{t}, i64 1, i64 {b}
-  %t{t} = s{operation} i64 {a}, %safe.div{t}"
+  %safe.div{t} = select i1 %wrap.div{t}, {width} 1, {width} {b}
+  %t{t} = s{operation} {width} {a}, %safe.div{t}"
         )
         .unwrap();
     }
@@ -319,8 +347,8 @@ fn shift(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
     // LLVM makes an oversized shift poison. Always bound its actual operand,
     // then select zero or the sign bit for a count at or beyond the width.
     let width = ty(kind);
-    let bits = if kind == Ty::Uint32 { 32 } else { 64 };
-    let signed_right = matches!(op, Op::Shr) && kind == Ty::Int;
+    let bits = kind.integer().bits();
+    let signed_right = matches!(op, Op::Shr) && kind.integer().signed();
     let operation = if matches!(op, Op::Shl) {
         "shl"
     } else if signed_right {
@@ -341,8 +369,12 @@ ok.shift{t}:
   %safe.shift{t} = select i1 %fits.shift{t}, i64 {count}, i64 {}\n  ",
         bits - 1
     );
-    let n = if kind == Ty::Uint32 {
-        write!(ir, "%small.shift{t} = trunc i64 %safe.shift{t} to i32\n  ").unwrap();
+    let n = if bits < 64 {
+        write!(
+            ir,
+            "%small.shift{t} = trunc i64 %safe.shift{t} to {width}\n  "
+        )
+        .unwrap();
         format!("%small.shift{t}")
     } else {
         format!("%safe.shift{t}")
@@ -377,10 +409,10 @@ fn compute(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
         Op::Div | Op::Rem => return divide(t, op, x, y, kind),
         Op::Eq => "eq",
         Op::Ne => "ne",
-        Op::Lt if kind == Ty::Uint32 => "ult",
-        Op::Le if kind == Ty::Uint32 => "ule",
-        Op::Gt if kind == Ty::Uint32 => "ugt",
-        Op::Ge if kind == Ty::Uint32 => "uge",
+        Op::Lt if !kind.integer().signed() => "ult",
+        Op::Le if !kind.integer().signed() => "ule",
+        Op::Gt if !kind.integer().signed() => "ugt",
+        Op::Ge if !kind.integer().signed() => "uge",
         Op::Lt => "slt",
         Op::Le => "sle",
         Op::Gt => "sgt",
@@ -486,10 +518,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     if fs.iter().flat_map(|f| &f.code).any(|i| {
         matches!(
             i.op,
-            Action::Print(_) | Action::PrintError(_) | Action::PrintString(_) | Action::Text(_)
+            Action::Print(..) | Action::PrintError(_) | Action::PrintString(_) | Action::Text(_)
         )
     }) {
-        header.push_str("declare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\n@.decimal = private constant [6 x i8] c\"%lld\\0A\\00\"\n");
+        header.push_str("declare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\n@.decimal = private constant [6 x i8] c\"%lld\\0A\\00\"\n@.unsigned = private constant [6 x i8] c\"%llu\\0A\\00\"\n");
     }
 
     let calls = |target: &str| {
@@ -878,9 +910,8 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::CheckByte(v) => format!("%byteok{id} = icmp ult i64 {}, 256\n  call void @buf.check(i1 %byteok{id})", value(v)),
                 Action::Bounds(v,n)=>format!("%ok{id} = icmp ult i64 {}, {n}\n  br i1 %ok{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:",value(v)),
                 Action::Compute(t,op,x,y,kind)=>compute(*t,*op,x,y,*kind),
-                Action::ZeroExtend(t,x)=>format!("%t{t} = zext i32 {} to i64", value(x)),
-                // The unsigned comparison also excludes negative signed inputs.
-                Action::CheckedNarrow(t,x)=>format!("%fits{id} = icmp ule i64 {v}, 4294967295\n  br i1 %fits{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:\n  %t{t} = trunc i64 {v} to i32",v=value(x)),
+                Action::Convert(t,x,from,to)=>convert(*t,x,*from,*to),
+                Action::ShiftCount(t,x)=>format!("%high.count{t} = icmp ult i64 {v}, 64\n  %t{t} = select i1 %high.count{t}, i64 {v}, i64 64",v=value(x)),
                 Action::Invoke(dst, slot, args) => {
                     let Ty::Callback(callback) = f.locals[*slot].ty else {unreachable!()};
                     let params = callback.inputs().zip(args).enumerate()
@@ -943,9 +974,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     }
                 }
                 Action::PrintError(x) => format!("call void @error.print(%error {})", value(x)),
-                Action::Print(x) => format!(
-                    "call i32 (ptr, ...) @printf(ptr @.decimal, i64 {})",
-                    value(x)
+                Action::Print(x,unsigned) => format!(
+                    "call i32 (ptr, ...) @printf(ptr @.{}, i64 {})",
+                    if *unsigned {"unsigned"} else {"decimal"}, value(x)
                 ),
 Action::Text(text) => {
                     let name = text_constant(&mut header,text,&mut text_seq);

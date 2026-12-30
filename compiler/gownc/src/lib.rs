@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 mod borrowck;
 mod frontend;
+mod integer;
+use integer::Integer;
 mod llvm;
 mod mir;
 mod sema;
@@ -58,8 +60,7 @@ type Result<T> = std::result::Result<T, Diagnostic>;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ty {
-    Int,
-    Uint32,
+    Number(Integer),
     Bool,
     Record(usize, Integer), // nominal type ID and widest field for alignment
     OwnedRecord(usize, RecordLayout),
@@ -116,28 +117,6 @@ impl RecordLayout {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Integer {
-    Int,
-    Uint32,
-}
-
-impl Integer {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Int => "int",
-            Self::Uint32 => "uint32",
-        }
-    }
-
-    fn ty(self) -> Ty {
-        match self {
-            Self::Int => Ty::Int,
-            Self::Uint32 => Ty::Uint32,
-        }
-    }
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Scalar {
     Integer(Integer),
     Bool,
@@ -164,8 +143,7 @@ pub(crate) enum Message {
 impl Message {
     pub(crate) fn from_ty(ty: Ty) -> Option<Self> {
         Some(match ty {
-            Ty::Int => Self::Scalar(Scalar::Integer(Integer::Int)),
-            Ty::Uint32 => Self::Scalar(Scalar::Integer(Integer::Uint32)),
+            Ty::Number(kind) => Self::Scalar(Scalar::Integer(kind)),
             Ty::Bool => Self::Scalar(Scalar::Bool),
             Ty::Signal => Self::Signal,
             Ty::Instant => Self::Instant,
@@ -265,8 +243,15 @@ impl fmt::Display for Callback {
 }
 
 impl Ty {
+    const INT: Self = Self::Number(Integer::Int);
+    const UINT32: Self = Self::Number(Integer::Uint32);
+
     pub(crate) fn is_integer(self) -> bool {
-        matches!(self, Self::Int | Self::Uint32)
+        matches!(self, Self::Number(_))
+    }
+    pub(crate) fn integer(self) -> Integer {
+        let Self::Number(k) = self else { unreachable!("checked integer") };
+        k
     }
 
     pub(crate) fn record_id(self) -> Option<usize> {
@@ -375,15 +360,17 @@ impl Op {
             .help("check the shift count before shifting")
     }
 
-    // The count is always widened to int before it enters MIR. Oversized
-    // shifts discard all bits and never wrap the count modulo the width.
+    // Counts are nonnegative and saturated at 64 for an unsigned 64-bit
+    // input that cannot be represented by int. Counts never wrap.
     fn shifted(self, x: i64, n: i64, ty: Ty) -> i64 {
-        let bits = if ty == Ty::Uint32 { 32 } else { 64 };
+        let kind = ty.integer();
+        let bits = i64::from(kind.bits());
         match self {
             Op::Shl if n >= bits => 0,
-            Op::Shl => x << n,
-            Op::Shr if n >= bits && ty == Ty::Uint32 => 0,
-            Op::Shr => x >> n.min(bits - 1),
+            Op::Shl => kind.wrap(x << n),
+            Op::Shr if kind.signed() => x >> n.min(bits - 1),
+            Op::Shr if n >= bits => 0,
+            Op::Shr => ((x as u64) >> n) as i64,
             _ => unreachable!(),
         }
     }

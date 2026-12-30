@@ -15,7 +15,7 @@ impl Index {
         match self {
             Self::Literal(n) => Some((Operand::Literal(n), at)),
             Self::Parameter(slot) => match args.get(slot)? {
-                Argument::Value(value, Ty::Int | Ty::Uint32, pos) => Some((*value, *pos)),
+                Argument::Value(value, Ty::Number(_), pos) => Some((*value, *pos)),
                 _ => None,
             },
         }
@@ -133,9 +133,9 @@ impl Scalars {
                 self.locals[p.slot] = self.expression(x);
                 return;
             }
-            Action::ZeroExtend(t, x) => (t, self.expression(x)),
+            Action::Convert(t, x, _, _) => (t, self.expression(x)),
             // A uint32 sum can wrap before widening. Keep its runtime check.
-            Action::Compute(t, Op::Add, x, y, Ty::Int) => (
+            Action::Compute(t, Op::Add, x, y, Ty::INT) => (
                 t,
                 self.index(x)
                     .zip(self.index(y))

@@ -1832,7 +1832,7 @@ impl State {
             if let (
                 Some(order),
                 [(t, Ty::Buffer(Element::Byte))],
-                [Argument::Value(Operand::Temp(src), _, _), Argument::Value(x, Ty::Uint32, _)],
+                [Argument::Value(Operand::Temp(src), _, _), Argument::Value(x, Ty::UINT32, _)],
             ) = (ByteOrder::appender(name), out.as_slice(), args.as_slice())
             {
                 let bytes = self.number(*x).and_then(|v| order.encode(v));
@@ -1844,7 +1844,7 @@ impl State {
             }
             if let (
                 Some(order),
-                [Argument::Borrow(dst, true, _), Argument::Value(x, Ty::Uint32, _)],
+                [Argument::Borrow(dst, true, _), Argument::Value(x, Ty::UINT32, _)],
             ) = (ByteOrder::writer(name), args.as_slice())
             {
                 let bytes = self.number(*x).and_then(|v| order.encode(v));
@@ -1878,7 +1878,7 @@ impl State {
                     }
                 }
             }
-            if let (Some(order), [(t, Ty::Uint32)], [Argument::Borrow(p, false, _)]) =
+            if let (Some(order), [(t, Ty::UINT32)], [Argument::Borrow(p, false, _)]) =
                 (ByteOrder::reader(name), out.as_slice(), args.as_slice())
             {
                 let slot = extent_owner(f, p.slot, loans);
@@ -1890,7 +1890,7 @@ impl State {
                 return;
             }
             if name == "slices.BinarySearch" {
-                let [(t, Ty::Int), (ok, Ty::Bool)] = out.as_slice() else {return};
+                let [(t, Ty::INT), (ok, Ty::Bool)] = out.as_slice() else {return};
                 if let Some((index, found)) = self.insertion_position(args, inst.at, f, loans) {
                     self.save_result(*t, index, i);
                     if let Some(flag) = found {
@@ -1899,7 +1899,7 @@ impl State {
                 }
                 return;
             }
-            if let [(t, Ty::Int)] = out.as_slice() {
+            if let [(t, Ty::INT)] = out.as_slice() {
                 if let Some(fact) = self.sequence_result(name, args, inst.at, f, loans) {
                     self.save_result(*t, fact, i);
                     return;
@@ -1956,7 +1956,7 @@ impl State {
             Action::Zero(s) => {
                 self.forget_extent(s);
                 let fact = match f.locals[s].ty {
-                    Ty::Int | Ty::Uint32 | Ty::Bool => Integer(0),
+                    Ty::Number(_) | Ty::Bool => Integer(0),
                     Ty::Array(..) | Ty::Record(..) | Ty::OwnedRecord(..) => {
                         Fact::Aggregate(Rc::new(Members {
                             default: Some(0),
@@ -2108,8 +2108,12 @@ impl State {
             // Both conversions preserve the numeric value on every continuing
             // path. A uint32 arithmetic operation can wrap, so only signed
             // arithmetic below propagates offsets from an unknown base.
-            Action::ZeroExtend(t, x) | Action::CheckedNarrow(t, x) => (t, self.operand_fact(x)),
-            Action::Compute(t, op @ (Op::Add | Op::Sub), x, y, Ty::Int)
+            Action::Convert(t, x, _, _) => (t, self.operand_fact(x)),
+            Action::ShiftCount(t, x) => (
+                t,
+                self.number(x).map(|n| Integer((n as u64).min(64) as i64)),
+            ),
+            Action::Compute(t, op @ (Op::Add | Op::Sub), x, y, Ty::INT)
                 if self.number(x).is_none() || self.number(y).is_none() =>
             {
                 let fact = match (op, self.number(x), self.number(y)) {
@@ -2122,6 +2126,7 @@ impl State {
             }
             Action::Compute(t, op, left, right, ty) => {
                 let (Some(x),Some(y)) = (self.number(left),self.number(right)) else { return };
+                let unsigned = ty == crate::Integer::Uint64.ty();
                 let n = match op {
                     Op::Add => x.wrapping_add(y),
                     Op::Sub => x.wrapping_sub(y),
@@ -2135,20 +2140,22 @@ impl State {
                     // A later loop iteration can invalidate the initial zero.
                     // Diagnose it only after the data flow has converged.
                     Op::Div | Op::Rem if y == 0 => return,
+                    Op::Div if unsigned => ((x as u64) / (y as u64)) as i64,
+                    Op::Rem if unsigned => ((x as u64) % (y as u64)) as i64,
                     Op::Div => x.wrapping_div(y),
                     Op::Rem => x.wrapping_rem(y),
                     Op::Eq => i64::from(x == y),
                     Op::Ne => i64::from(x != y),
+                    Op::Lt if unsigned => i64::from((x as u64) < (y as u64)),
                     Op::Lt => i64::from(x < y),
+                    Op::Le if unsigned => i64::from((x as u64) <= (y as u64)),
                     Op::Le => i64::from(x <= y),
+                    Op::Gt if unsigned => i64::from((x as u64) > (y as u64)),
                     Op::Gt => i64::from(x > y),
+                    Op::Ge if unsigned => i64::from((x as u64) >= (y as u64)),
                     Op::Ge => i64::from(x >= y),
                 };
-                let value = if ty == Ty::Uint32 {
-                    i64::from(n as u32)
-                } else {
-                    n
-                };
+                let value = if let Ty::Number(k) = ty { k.wrap(n) } else { n };
                 let source = match op {
                     Op::Add
                     | Op::Sub
@@ -2648,7 +2655,7 @@ impl State {
                 }
             }
             Action::Call(_, ref name, ref args) if name == "http.ResponseWriter.WriteHeader" => {
-                if let Some(Argument::Value(code, Ty::Int, _)) = args.last() {
+                if let Some(Argument::Value(code, Ty::INT, _)) = args.last() {
                     if let Some(n) = self.number(*code) {
                         if !(100..=599).contains(&n) {
                             return Err(
@@ -2665,15 +2672,21 @@ impl State {
             Action::Compute(_, op @ (Op::Div | Op::Rem), _, y, _) if self.number(y) == Some(0) => {
                 return Err(self.explain(f, y, op.zero_divisor(at)));
             }
-            Action::CheckedNarrow(_, x) => {
+            Action::Convert(_, x, from, to) => {
                 if let Some(n) = self.number(x) {
-                    if u32::try_from(n).is_err() {
+                    let n = from.number(n);
+                    if !to.fits(n) {
                         let error = at
                             .error(
                                 "E105",
-                                format!("cannot convert {n} to uint32, expected 0..=4294967295"),
+                                format!(
+                                    "cannot convert {n} to {}, expected {}..={}",
+                                    to.name(),
+                                    to.min(),
+                                    to.max()
+                                ),
                             )
-                            .help("keep the signed integer or check its range before converting");
+                            .help("keep the original integer or check its range before converting");
                         return Err(self.explain(f, x, error));
                     }
                 }
@@ -3023,8 +3036,8 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>]
             | Action::Bounds(x, _)
             | Action::MapSet(_, _, Some(x))
             | Action::Store(_, x)
-            | Action::ZeroExtend(_, x)
-            | Action::CheckedNarrow(_, x) => record(x),
+            | Action::ShiftCount(_, x)
+            | Action::Convert(_, x, _, _) => record(x),
             Action::Select(_, ref choices, _) => {
                 for choice in choices {
                     record(choice.handle);

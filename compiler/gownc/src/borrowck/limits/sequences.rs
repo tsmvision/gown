@@ -583,7 +583,7 @@ impl State {
         f: &Function,
         loans: &[Option<Loan>],
     ) -> Option<(Fact, Option<bool>)> {
-        let [Argument::Borrow(p, false, _), Argument::Value(x, Ty::Int, _)] = args else {return None};
+        let [Argument::Borrow(p, false, _), Argument::Value(x, Ty::INT, _)] = args else {return None};
         let owner = extent_owner(f, p.slot, loans);
         let (len, cap) = self.buffer(owner);
         if len == Some(0) || cap == Some(0) {
@@ -679,7 +679,7 @@ impl State {
                 if len == Some(0) || cap == Some(0) {
                     return Some(-1);
                 }
-                let Argument::Value(x, Ty::Int, _) = args.get(1)? else {return None};
+                let Argument::Value(x, Ty::INT, _) = args.get(1)? else {return None};
                 let target = self.number(*x)?;
                 if zeroes && target != 0 {
                     return Some(-1);
@@ -853,7 +853,7 @@ impl State {
         f: &Function,
         loans: &[Option<Loan>],
     ) -> Option<Fact> {
-        let [input, Argument::Value(value, Ty::Int, _)] = args else { return None };
+        let [input, Argument::Value(value, Ty::INT, _)] = args else { return None };
         let needle = self.number(*value).and_then(|n| u8::try_from(n).ok());
         let Some(bytes) = self.known_bytes(input, f, loans) else {
             let bytes = [needle?];

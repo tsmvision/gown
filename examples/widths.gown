@@ -1,0 +1,56 @@
+package main
+
+const top = 18446744073709551615
+const high = uint64(1)<<63
+
+type Header struct {
+	Tag byte
+	Delta int16
+	Size uint64
+}
+
+func scale(x int8, n int) int32 {
+	println(x >> n)
+	println(x << n)
+	return int32(x) * 2
+}
+
+func narrow(x int) uint8 {
+	return byte(x)
+}
+
+func signed(x int16, y int16) {
+	println(x / y)
+	println(x % y)
+}
+
+func large(x uint64, count uint64) {
+	defer println(x)
+	println(x / 2)
+	println(x % 256)
+	println(x >> 63)
+	println(x << count)
+	println(x >> count)
+	if x > high { println(1) }
+}
+
+func main() {
+	v := narrow(255)
+	header := Header{Tag: v, Delta: -32768, Size: top}
+	println(header.Size)
+	println(header.Delta)
+	println(scale(-128, 8))
+	var signedByte int8 = 127
+	signedByte++
+	println(signedByte)
+	flags := [2]uint16{65535, 0}
+	flags[0]++
+	println(flags[0])
+	println(^flags[1])
+	b := []uint8{v, 0}
+	b[1] = byte(7)
+	data := append(b, header.Tag)
+	println(data[0] + data[1] + data[2])
+	signed(-32768, -1)
+	large(header.Size, top)
+}

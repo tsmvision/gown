@@ -10,8 +10,7 @@ pub(super) struct Constant {
 
 pub(super) fn mask(ty: Ty, at: Span) -> Result<i64> {
     match ty {
-        Ty::Int => Ok(-1),
-        Ty::Uint32 => Ok(i64::from(u32::MAX)),
+        Ty::Number(k) => Ok(k.wrap(-1)),
         _ => Err(at.error("E102", "bitwise complement requires an integer")),
     }
 }
@@ -20,15 +19,14 @@ pub(super) fn shift(op: Op, x: i64, count: i64, ty: Ty, at: Span) -> Result<i64>
     if count < 0 {
         return Err(Op::negative_shift(at));
     }
-    let bits = if ty == Ty::Uint32 { 32 } else { 64 };
-    let n = op.shifted(x, count, ty);
+    let k = ty.integer();
     if matches!(op, Op::Shl)
         && x != 0
-        && (count >= bits || (n >> count) != x || (ty == Ty::Uint32 && u32::try_from(n).is_err()))
+        && (count >= i64::from(k.bits()) || !k.fits(k.number(x) << count))
     {
         return Err(at.error("E106", "constant left shift exceeds the operand type"));
     }
-    Ok(n)
+    Ok(op.shifted(x, count, ty))
 }
 
 pub(super) fn arithmetic(op: Op, l: i64, r: i64, at: Span) -> Result<i64> {
@@ -54,32 +52,46 @@ pub(super) fn arithmetic(op: Op, l: i64, r: i64, at: Span) -> Result<i64> {
     })
 }
 
-pub(super) fn check_word(n: i64, at: Span) -> Result<()> {
-    if u32::try_from(n).is_err() {
+pub(super) fn check_range(n: i128, kind: Integer, at: Span) -> Result<()> {
+    if !kind.fits(n) {
         return Err(at
-            .error("E102", format!("constant {n} does not fit uint32"))
-            .help("use an integer between 0 and 4294967295"));
+            .error("E102", format!("constant {n} does not fit {}", kind.name()))
+            .help(format!(
+                "use an integer between {} and {}",
+                kind.min(),
+                kind.max()
+            )));
     }
     Ok(())
 }
 
-pub(super) fn word_arithmetic(op: Op, l: i64, r: i64, at: Span) -> Result<i64> {
+pub(super) fn typed(op: Op, l: i64, r: i64, k: Integer, at: Span) -> Result<i64> {
+    if k == Integer::Int {
+        return arithmetic(op, l, r, at);
+    }
+    let (l, r) = (k.number(l), k.number(r));
     let value = match op {
-        Op::BitAnd => Some((l & r) as u32),
-        Op::BitOr => Some((l | r) as u32),
-        Op::BitXor => Some((l ^ r) as u32),
-        Op::BitClear => Some((l & !r) as u32),
-        Op::Add => (l as u32).checked_add(r as u32),
-        Op::Sub => (l as u32).checked_sub(r as u32),
-        Op::Mul => (l as u32).checked_mul(r as u32),
+        Op::BitAnd => Some(l & r),
+        Op::BitOr => Some(l | r),
+        Op::BitXor => Some(l ^ r),
+        Op::BitClear => Some(l & !r),
+        Op::Add => l.checked_add(r),
+        Op::Sub => l.checked_sub(r),
+        Op::Mul => l.checked_mul(r),
         Op::Div | Op::Rem if r == 0 => return Err(op.zero_divisor(at)),
-        Op::Div => (l as u32).checked_div(r as u32),
-        Op::Rem => (l as u32).checked_rem(r as u32),
+        Op::Div => Some(l / r),
+        Op::Rem => Some(l % r),
         _ => unreachable!(),
     };
     value
-        .map(i64::from)
-        .ok_or_else(|| at.error("E106", "constant expression overflows uint32"))
+        .filter(|n| k.fits(*n))
+        .map(|n| n as i64)
+        .ok_or_else(|| {
+            at.error(
+                "E106",
+                format!("constant expression overflows {}", k.name()),
+            )
+        })
 }
 
 fn binary(op: Op, a: Constant, b: Constant, at: Span) -> Result<Constant> {
@@ -87,25 +99,40 @@ fn binary(op: Op, a: Constant, b: Constant, at: Span) -> Result<Constant> {
         if !a.ty.is_integer() || !b.ty.is_integer() {
             return Err(at.error("E102", "shift operands must be integers"));
         }
+        let count = if b.ty == Integer::Uint64.ty() && b.value < 0 {
+            64
+        } else {
+            b.value
+        };
         return Ok(Constant {
-            value: shift(op, a.value, b.value, a.ty, at)?,
+            value: shift(op, a.value, count, a.ty, at)?,
             ty: a.ty,
             at,
         });
     }
-    let word = a.ty == Ty::Uint32 || b.ty == Ty::Uint32;
-    if word && a.ty.is_integer() && b.ty.is_integer() {
-        check_word(a.value, at)?;
-        check_word(b.value, at)?;
-    } else if a.ty != b.ty || (a.ty == Ty::Bool && !matches!(op, Op::Eq | Op::Ne)) {
-        if a.ty == Ty::Bool && b.ty == Ty::Bool {
+    let err = || at.error("E102", "incompatible operands in a constant expression");
+    let k = match (a.ty, b.ty) {
+        (Ty::Bool, Ty::Bool) => {
             if let Some(d) = op.bool_bit_error(at) {
                 return Err(d);
             }
+            if !matches!(op, Op::Eq | Op::Ne) {
+                return Err(err());
+            }
+            Integer::Int
         }
-        return Err(at.error("E102", "incompatible operands in a constant expression"));
-    }
-    let (l, r) = (a.value, b.value);
+        (Ty::Number(x), Ty::Number(y)) if x == y => x,
+        (Ty::INT, Ty::Number(k)) => {
+            check_range(a.value as i128, k, at)?;
+            k
+        }
+        (Ty::Number(k), Ty::INT) => {
+            check_range(b.value as i128, k, at)?;
+            k
+        }
+        _ => return Err(err()),
+    };
+    let (l, r) = (k.number(a.value), k.number(b.value));
     let value = match op {
         Op::Eq => l == r,
         Op::Ne => l != r,
@@ -115,14 +142,10 @@ fn binary(op: Op, a: Constant, b: Constant, at: Span) -> Result<Constant> {
         Op::Ge => l >= r,
         _ => {
             return Ok(Constant {
-                value: if word {
-                    word_arithmetic(op, l, r, at)?
-                } else {
-                    arithmetic(op, l, r, at)?
-                },
-                ty: if word { Ty::Uint32 } else { Ty::Int },
+                value: typed(op, a.value, b.value, k, at)?,
+                ty: k.ty(),
                 at,
-            });
+            })
         }
     };
     Ok(Constant {
@@ -171,9 +194,14 @@ impl<'a> Evaluator<'a> {
                         .filter(|decl| decl.repeated)
                         .map_or(e.at, |decl| decl.at);
                     match &e.kind {
+                        Value::Large(n) => stack.push(Constant {
+                            value: *n as i64,
+                            ty: Integer::Uint64.ty(),
+                            at,
+                        }),
                         Value::Int(value) => stack.push(Constant {
                             value: *value,
-                            ty: Ty::Int,
+                            ty: Ty::INT,
                             at,
                         }),
                         Value::Bool(v) => stack.push(Constant {
@@ -188,7 +216,7 @@ impl<'a> Evaluator<'a> {
                                 };
                                 stack.push(Constant {
                                     value: decl.index as i64,
-                                    ty: Ty::Int,
+                                    ty: Ty::INT,
                                     at,
                                 });
                                 continue;
@@ -312,9 +340,7 @@ impl<'a> Evaluator<'a> {
                             at.error("E102", "integer conversion requires an integer operand")
                         );
                     }
-                    if kind == Integer::Uint32 {
-                        check_word(value.value, at)?;
-                    }
+                    check_range(value.ty.integer().number(value.value), kind, at)?;
                     value.ty = kind.ty();
                     stack.push(value);
                 }

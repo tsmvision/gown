@@ -525,7 +525,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.6.0` match their verified remote revisions.
 
-[0.7.0 scheduling](release-plan.md#070-scheduler-tests) passed on all three hosts and is merged and tagged. Continue [0.8.0 integer widths and binary data](release-plan.md#080-integer-widths-and-binary-data) on `release/0.8.0`. Check that [Boolean operands](../compiler/gownc/tests/logic.rs) under bitwise AND and OR get `E102` with the matching logical operator. Verify [bit operations](../examples/bits.gown) and the first [binary package port](go-reuse.md#integer-operations). Extend scalar widths, checked conversions and unsigned output. Then port the 16- and 64-bit operations and run unaligned packet and trap cases at both optimization levels.
+[0.7.0 scheduling](release-plan.md#070-scheduler-tests) passed on all three hosts and is merged and tagged. Continue [0.8.0 integer widths and binary data](release-plan.md#080-integer-widths-and-binary-data) on `release/0.8.0`. Check that [Boolean operands](../compiler/gownc/tests/logic.rs) under bitwise AND and OR get `E102` with the matching logical operator. Verify [bit operations](../examples/bits.gown) and the first [binary package port](go-reuse.md#integer-operations). Run the [width and conversion tests](../compiler/gownc/tests/widths.rs) and the [arithmetic example](../examples/widths.gown) on all three systems. Then port the 16- and 64-bit operations and run unaligned packet and trap cases at both optimization levels.
 
 ## API case priorities
 

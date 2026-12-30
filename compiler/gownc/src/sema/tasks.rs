@@ -265,6 +265,7 @@ impl Free {
             MakeChannel(_, Some(size)) => self.expr(size),
             Nil
             | Int(_)
+            | Large(_)
             | Bool(_)
             | Text(_)
             | Function(_)

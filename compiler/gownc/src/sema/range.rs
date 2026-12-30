@@ -62,7 +62,7 @@ impl Builder<'_> {
         self.out.locals.push(Local {
             at,
             name: String::new(),
-            ty: Ty::Int,
+            ty: Ty::INT,
             mode: Mode::Value,
         });
         self.emit(at, Action::Zero(cursor.slot));
@@ -74,7 +74,7 @@ impl Builder<'_> {
         // This use keeps the view live along every back edge, including
         // continue and loops which only request indices.
         self.emit(at, Action::Length(len, view, false));
-        let more = self.compute(at, Op::Lt, index, Operand::Temp(len), Ty::Int);
+        let more = self.compute(at, Op::Lt, index, Operand::Temp(len), Ty::INT);
         self.emit(at, Action::Branch(more, run, end));
         self.emit(at, Action::Label(run));
         for (i, (pos, name)) in names.into_iter().enumerate() {
@@ -82,7 +82,7 @@ impl Builder<'_> {
                 continue;
             }
             let (value, ty) = if i == 0 {
-                (index, Ty::Int)
+                (index, Ty::INT)
             } else {
                 let tmp = self.temp();
                 let element = Place::element(view, index);
@@ -98,7 +98,7 @@ impl Builder<'_> {
         }
         self.controls.pop();
         self.emit(at, Action::Label(post));
-        let next = self.compute(at, Op::Add, index, Operand::Literal(1), Ty::Int);
+        let next = self.compute(at, Op::Add, index, Operand::Literal(1), Ty::INT);
         self.emit(at, Action::Store(cursor, next));
         self.emit(at, Action::Jump(test));
         self.emit(at, Action::Label(end));

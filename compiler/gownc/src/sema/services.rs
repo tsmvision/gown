@@ -78,7 +78,7 @@ impl Table {
         );
         self.register(
             "context.WithTimeout",
-            &[(Mode::Value, Context), (Mode::Value, Int)],
+            &[(Mode::Value, Context), (Mode::Value, Ty::INT)],
             &[Context, Cancel],
         );
         self.register(
@@ -95,11 +95,11 @@ impl Table {
             direction: crate::Direction::Receive,
         });
         self.types.insert("time.Time".into(), Ty::Instant);
-        self.types.insert("time.Duration".into(), Ty::Int);
-        self.register("time.Duration", &[(Mode::Value, Ty::Int)], &[Ty::Int]);
-        self.register("time.After", &[(Mode::Value, Ty::Int)], &[ticks]);
+        self.types.insert("time.Duration".into(), Ty::INT);
+        self.register("time.Duration", &[(Mode::Value, Ty::INT)], &[Ty::INT]);
+        self.register("time.After", &[(Mode::Value, Ty::INT)], &[ticks]);
         self.register("time.Now", &[], &[Ty::Instant]);
-        self.register("time.Since", &[(Mode::Value, Ty::Instant)], &[Ty::Int]);
+        self.register("time.Since", &[(Mode::Value, Ty::Instant)], &[Ty::INT]);
         for (unit, value) in [
             ("Nanosecond", 1),
             ("Microsecond", 1_000),
@@ -112,7 +112,7 @@ impl Table {
                 format!("time.{unit}"),
                 constants::Constant {
                     value,
-                    ty: Ty::Int,
+                    ty: Ty::INT,
                     at,
                 },
             );
@@ -130,7 +130,7 @@ impl Table {
                 (Shared, Database),
                 (Shared, Context),
                 (Shared, String),
-                (Value, Int),
+                (Value, Ty::INT),
             ],
             &[Row],
         );
@@ -150,7 +150,7 @@ impl Table {
         self.register("http.ResponseWriter.Header", &[(Unique, Writer)], &[Header]);
         self.register(
             "http.ResponseWriter.WriteHeader",
-            &[(Unique, Writer), (Value, Int)],
+            &[(Unique, Writer), (Value, Ty::INT)],
             &[],
         );
         self.register(
@@ -166,12 +166,12 @@ impl Table {
         self.register(
             "io.WriteString",
             &[(Unique, Writer), (Shared, String)],
-            &[Int, Error],
+            &[Ty::INT, Error],
         );
         self.register(
             "httptest.Serve",
             &[(Shared, Mux), (Shared, String), (Shared, String)],
-            &[Int, String, String],
+            &[Ty::INT, String, String],
         );
     }
 
@@ -341,7 +341,7 @@ impl Builder<'_> {
                     args: vec![
                         (Mode::Shared, Ty::Context),
                         (Mode::Shared, Ty::String),
-                        (Mode::Value, Ty::Int),
+                        (Mode::Value, Ty::INT),
                     ],
                     ret: vec![Ty::String, Ty::Error],
                 },

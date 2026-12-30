@@ -73,8 +73,8 @@ impl Function {
                     _ => unreachable!(),
                 }
             }
-            (Ty::Array(_, Integer::Uint32), _) => Ty::Uint32,
-            _ => Ty::Int,
+            (Ty::Array(_, kind), _) => kind.ty(),
+            _ => Ty::INT,
         }
     }
 }
@@ -130,8 +130,8 @@ pub(crate) enum Action {
     Bounds(Operand, usize),
     CheckByte(Operand),
     Compute(Temp, Op, Operand, Operand, Ty),
-    ZeroExtend(Temp, Operand),
-    CheckedNarrow(Temp, Operand),
+    Convert(Temp, Operand, Integer, Integer),
+    ShiftCount(Temp, Operand),
     Call(Vec<(Temp, Ty)>, String, Vec<Argument>),
     // A callback parameter is immutable and lives only for this call.
     Invoke(Option<(Temp, Ty)>, Slot, Vec<Operand>),
@@ -144,7 +144,7 @@ pub(crate) enum Action {
     // of earlier unconditional calls, so the two kinds interleave in LIFO order.
     PushDefer(usize, String, Vec<(Operand, Ty)>),
     DrainDefers(usize),
-    Print(Operand),
+    Print(Operand, bool),
     PrintError(Operand),
     PrintString(Place),
     OwnedText(Temp, String),

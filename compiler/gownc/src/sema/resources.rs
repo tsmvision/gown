@@ -110,7 +110,7 @@ fn read_signature(ty: Ty) -> Signature {
             (Mode::Unique, ty),
             (Mode::Unique, Ty::Buffer(Element::Byte)),
         ],
-        ret: vec![Ty::Int, Ty::Error],
+        ret: vec![Ty::INT, Ty::Error],
     }
 }
 

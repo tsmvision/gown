@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/widths.gown": "18446744073709551615\n-32768\n-1\n0\n-256\n-128\n0\n65535\n517\n-32768\n0\n9223372036854775807\n255\n1\n0\n0\n1\n18446744073709551615\n",
     "examples/bits.gown": "255\n240\n4294967295\n-1\n3\n6\n-1\n0\n-4294967296\n0\n-1\n0\n0\n0\n239\n3\n6\n",
     "tests/pass/group-generic.gown": "42\n70\n4294967295\n70\n",
     "tests/pass/defer-loop.gown": "3\n1\n5\n4\n3\n2\n1\n9\n7\n6\n5\n4\n3\n2\n1\n42\n",
@@ -164,6 +165,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "select-default": (6, "E002"), "select-moved": (11, "E204"),
         "select-closed": (10, "E208"),
         "defer-nested": (8, "E206"),
+        "byte-width": (4, "E102"), "signed-width": (5, "E105"),
         "negative-shift": (7, "E108"),
         "defer-owner": (8, "E204"), "defer-loan": (8, "E201"),
         "capture-owner": (8, "E204"), "capture-borrow": (6, "E207"),
@@ -321,6 +323,9 @@ def main():
             ll.write_text(ir,encoding="utf8")
             invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
             assert invoke(exe).stdout == stdout,path
+            if path in ("examples/bits.gown", "examples/widths.gown"):
+                invoke(clang,"-O2","-Wno-override-module",ll,"-o",exe)
+                assert invoke(exe).stdout == stdout,path
         # A missing backend makes any attempt to invoke Clang observable.
         no_backend = dict(os.environ, GOWN_CLANG=str(root/"missing-clang"))
         malformed = root / "invalid-utf8.gown"

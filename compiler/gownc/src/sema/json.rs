@@ -37,7 +37,7 @@ impl Builder<'_> {
                         .ty(Place::element(slot, Operand::Literal(i as i64))),
                 )
             }
-            Part::Index(_) if matches!(ty, Ty::Array(_, Integer::Uint32)) => Some(Ty::Uint32),
+            Part::Index(_) if matches!(ty, Ty::Array(_, Integer::Uint32)) => Some(Ty::UINT32),
             _ => None,
         }
     }
@@ -129,6 +129,7 @@ func decode(data &[]byte, dst &mut Target) error {
             frontend::FieldKind::String => "text",
             frontend::FieldKind::Integer(Integer::Uint32) => "word",
             frontend::FieldKind::Integer(Integer::Int) => "number",
+            frontend::FieldKind::Integer(_) => unreachable!("record has no JSON decoder"),
             frontend::FieldKind::File(_) => unreachable!("file records have no JSON decoder"),
         };
         writeln!(

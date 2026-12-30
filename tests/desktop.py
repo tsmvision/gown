@@ -12,9 +12,9 @@ from smoke import FAIL, PASS
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
-PROGRAMS = ("bits", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
+PROGRAMS = ("bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
             "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer", "wait-group", "closure")
-ERRORS = ("negative-shift", "moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
+ERRORS = ("negative-shift", "byte-width", "signed-width", "moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
           "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close",
           "defer-owner", "defer-loan", "defer-nested", "group-writer", "group-copy", "capture-owner", "capture-borrow")
@@ -192,7 +192,11 @@ def check_pool(work):
 
 def check_integer_traps(work):
     traps = {0xC000001D, 0x80000003} if EXT else {-signal.SIGILL, -signal.SIGTRAP}
-    cases = [("negative-shift", "func f(n int) int { return 1 << n }", "f(-1)")]
+    cases = [("negative-shift", "func f(n int) int { return 1 << n }", "f(-1)"),
+             ("narrow-byte", "func f(n int) byte { return byte(n) }", "f(256)"),
+             ("narrow-signed", "func f(n int) int8 { return int8(n) }", "f(-129)"),
+             ("negative-unsigned", "func f(n int) uint64 { return uint64(n) }", "f(-1)"),
+             ("unsigned-signed", "func f(n uint64) int { return int(n) }", "f(18446744073709551615)")]
     for name, function, call in cases:
         source = work / f"dynamic-{name}.gown"
         source.write_text(f"package main\n{function}\nfunc main() {{ println({call}) }}\n",

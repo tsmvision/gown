@@ -36,6 +36,7 @@ map     mut       package    range      return     select
 struct  switch    type       unsafe     var
 bool    true      false      byte       extern     export
 uint32  error     nil        string     int64
+int8    int16     int32      uint8      uint16     uint64
 ```
 
 The built-ins `println`, `len`, `cap`, `append`, `delete` and `make` cannot be redeclared as ordinary functions, types, parameters or locals. Function names are unique. Only a short declaration in an `if` initializer may hide a visible local or parameter. A block and a loop initializer each introduce a scope. The initializer runs before its new name is visible.
@@ -65,10 +66,10 @@ Names      = Name { "," Name } .
 Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Constraint "]" ] Signature Block .
 Constraint = Name [ "." Name ] | Scalar { "|" Scalar } .
-Scalar     = Integer | "bool" .
+Scalar     = Signed | "uint32" | "bool" .
 Group      = Names ( Mode Type | Callback ) .
 Callback   = "func" "(" [ Inputs ] ")" [ InputType ] .
-InputType  = Integer | "bool" | Name .
+InputType  = Scalar | Name .
 Inputs     = OneToFour | InputType "," InputType "," InputType "," InputType "," OneToFour .
 OneToFour  = InputType [ "," InputType [ "," InputType [ "," InputType ] ] ] .
 Mode       = [ "&" [ "mut" ] ] .
@@ -78,8 +79,8 @@ Message    = Integer | "bool" | "string" | Buffer | Signal | Name [ "." Name ] .
 Signal     = "struct" "{" "}" .
 Map        = "map" "[" "string" "]" Signed .
 Signed     = "int" | "int64" .
-Integer    = Signed | "uint32" .
-Buffer     = "[" "]" ( Signed | "byte" ) .
+Integer    = Signed | "int8" | "int16" | "int32" | "byte" | "uint8" | "uint16" | "uint32" | "uint64" .
+Buffer     = "[" "]" ( Signed | "byte" | "uint8" ) .
 Array      = "[" Expr "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
@@ -206,13 +207,37 @@ In this [group example](../examples/constant-groups.gown), `Idle`, `Ready` and `
 | `*r`, `*p = 3` | Read or write through a reference | Writing requires exclusive permission. |
 | `println(42)`, `println("hello")` | Print one argument and a newline | Text literals also work with `errors.New`, `bytes.Buffer.WriteString` and map keys. |
 
-An `int` is a signed 64-bit integer. Decimal literals range from `0` to `9223372036854775807`. A unary minus forms a negative number. Express the minimum as `-9223372036854775807 - 1`. Addition, subtraction and multiplication on `int` variables retain the low 64 bits.
+All [integer widths](../examples/widths.gown) are available for scalars, fields, fixed arrays and channel messages. `byte` aliases `uint8`. `int` and `int64` share the same signed 64-bit type on every target.
 
-Use `uint32` for unsigned 32-bit integers and `[N]uint32` for fixed arrays of them. For example, `var n uint32 = 4294967295` followed by `n++` produces zero. A decimal constant used as a `uint32` must be in `0..=4294967295`. Variables of different integer types cannot be mixed implicitly. Arithmetic on variables wraps at the operand width. Comparisons on `uint32` are unsigned. Both widths support indexing and decimal output. Constant arithmetic that overflows `int` or `uint32` fails to compile (`E106`).
+| Bits | Signed type | Range | Unsigned type | Range |
+|---|---|---|---|---|
+| 8 | `int8` | −128 to 127 | `uint8`, `byte` | 0 to 255 |
+| 16 | `int16` | −32,768 to 32,767 | `uint16` | 0 to 65,535 |
+| 32 | `int32` | −2,147,483,648 to 2,147,483,647 | `uint32` | 0 to 4,294,967,295 |
+| 64 | `int64`, `int` | −9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 | `uint64` | 0 to 18,446,744,073,709,551,615 |
+
+A decimal literal uses `int` up through `9223372036854775807`. Larger literals through `18446744073709551615` use `uint64`. Larger magnitudes fail with `E001`. A unary minus can spell `-9223372036854775808` directly. An `int` constant can take the expected integer type if it fits. Use an explicit conversion such as `int16(x)` for a variable of a different width or signedness. `println` prints all widths in decimal.
+
+Comparisons, division and right shifts use the operand's signedness. Variable arithmetic wraps at the operand width. For example, `var n uint32 = 4294967295` followed by `n++` gives zero. Constant overflow fails with `E106`. Conversions preserve the mathematical value. A [bad constant](../tests/fail/byte-width.gown) fails with `E102`. A [known invalid variable](../tests/fail/signed-width.gown) fails with `E105`. A dynamic conversion checks both sign and range as needed before discarding any bits.
+
+`[]uint8` and `[]byte` describe the same owned buffer. A byte buffer read still returns `int`. Store or append a `byte` or an `int` in range. A fixed `[N]byte` array reads and writes `byte`. A conversion never moves or copies a backing buffer.
+
+```gown
+package main
+
+func main() {
+	var marker byte = 255
+	data := []byte{marker}
+	data[0] = marker &^ 15
+	println(uint16(data[0]) << 8)
+}
+```
+
+This prints `61440`. The current generic type sets and callback signatures retain their existing `int`, `uint32` and `bool` choices. At the C boundary pass 8- and 16-bit values by reference or widen them to 32 bits. Narrow values passed directly across that boundary fail with `E301`.
 
 For integers, `/` computes the quotient rounded toward zero and `%` computes the remainder. In the [division example](../examples/division.gown), `-17 / 5` gives `-3` and `-17 % 5` gives `-2`. A nonzero signed remainder has the sign of the dividend. A divisor known to be zero fails with `E107` before code generation. A zero discovered at runtime traps.
 
-Dividing the minimum `int` by `-1` overflows in a constant expression (`E106`). With variable operands the quotient wraps to the minimum `int`. The remainder is zero in both cases.
+Dividing the minimum signed integer of any width by `-1` overflows in a constant expression (`E106`). With variable operands the quotient wraps to the same minimum. The remainder is zero in both cases.
 
 Use `int(word)` or `int64(word)` to widen a `uint32` without changing its value. Use `uint32(n)` when `n` is in `0..=4294967295`. The [conversion example](../examples/conversions.gown) prints `2147483648`, `4294967295` and `0`. Each conversion evaluates its integer argument once. Converting to the same type preserves the value.
 
@@ -311,7 +336,7 @@ For a [multiple-result initializer](../examples/if-results.gown), use `if v, ok 
 
 An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause and the latest prefix. `errors.Is` compares causes. `println(err)` prints the prefix and cause, or `<nil>` for success. Wrapping `nil` preserves `nil`.
 
-`int64` and `int` name the same signed type. A struct field can hold `int`, `int64`, `uint32`, `string` or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
+`int64` and `int` name the same signed type. A struct field can hold any integer, `string` or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
 
 A struct with a string field, a file field or an `@drop` annotation moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving an individual string or file field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
 
@@ -517,7 +542,7 @@ See the [driver example](../examples/sql.gown) and [row cleanup fixture](../test
 
 ## Switch statements
 
-A [switch](../examples/switch.gown) evaluates its optional short declaration, then its tag exactly once. The tag can be an `int`, `uint32` or `bool`. Omitting it means `true`, so each case expression must then be Boolean. A header declaration follows the same scoping rules as an `if` initializer and is visible throughout the switch.
+A [switch](../examples/switch.gown) evaluates its optional short declaration, then its tag exactly once. The tag can be an integer or a `bool`. Omitting it means `true`, so each case expression must then be Boolean. A header declaration follows the same scoping rules as an `if` initializer and is visible throughout the switch.
 
 ```gown
 package main
@@ -551,7 +576,7 @@ Each clause has its own scope. Even an empty matching clause exits the switch. U
 
 ## Scalar channels
 
-In the `std` profile, `make(chan int, 1)` creates a shared channel with one queue slot. The scalar element types are `int` (also spelled `int64`), `uint32` and `bool`. Pass handles by value. A bidirectional handle can narrow to `chan<- T` for sending or `<-chan T` for receiving. Giving another function a handle leaves the original usable.
+In the `std` profile, `make(chan int, 1)` creates a shared channel with one queue slot. The scalar element types include all integer widths and `bool`. Pass handles by value. A bidirectional handle can narrow to `chan<- T` for sending or `<-chan T` for receiving. Giving another function a handle leaves the original usable.
 
 ```gown
 package main
@@ -1178,7 +1203,7 @@ For an integer type `T`, a shared `&T` corresponds to `const T *` in C and an ex
 
 Pass a [fixed array](../tests/platform/arrays.gown) by reference with a positive length. Match `src &[3]uint32` with `const uint32_t (*src)[3]` and `dst &mut [2]int64` with `int64_t (*dst)[2]`. Each pointer covers the entire initialized array. A live loan of one element prevents an exclusive call on the array. C declarations cannot pass arrays by value or return them.
 
-Place `@repr(C)` before `type` on the same line or the preceding line to share a struct layout with C. Use at least one field. Use `int`, `int64` or `uint32` fields in declaration order. The target C ABI determines alignment and padding. Match `uint32` to `uint32_t` and both signed spellings to `int64_t`. Borrow the entire struct with `&Pair` or `&mut Pair`. A whole-struct write conflicts with a live borrow of any field. C cannot take a Gown struct by value or return one.
+Place `@repr(C)` before `type` on the same line or the preceding line to share a struct layout with C. Use at least one field. Use integer fields in declaration order. The target C ABI determines alignment and padding. Match `uint32` to `uint32_t` and both signed spellings to `int64_t`. Borrow the entire struct with `&Pair` or `&mut Pair`. A whole-struct write conflicts with a live borrow of any field. C cannot take a Gown struct by value or return one.
 
 ```library
 package pairs

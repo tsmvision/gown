@@ -3,7 +3,7 @@ use crate::{Result, Span};
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Kind {
     Id(String),
-    Int(i64),
+    Int(u64),
     Str(String),
     Tag(String),
     Sym(&'static str),
@@ -52,9 +52,9 @@ pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
                         i += 1
                     }
                     Kind::Int(
-                        line[start..i].parse().map_err(|_| {
-                            at.error("E001", "integer is outside signed 64-bit range")
-                        })?,
+                        line[start..i]
+                            .parse()
+                            .map_err(|_| at.error("E001", "integer is outside the 64-bit range"))?,
                     )
                 }
                 b'a'..=b'z' | b'A'..=b'Z' | b'_' => {

@@ -78,8 +78,7 @@ impl Table {
         match spec {
             Type::Callback(sig) => sig.resolve(),
             Type::Signal => Ok(Ty::Signal),
-            Type::Named(n) if n == "int" => Ok(Ty::Int),
-            Type::Named(n) if n == "uint32" => Ok(Ty::Uint32),
+            Type::Named(n) if Integer::named(n).is_some() => Ok(Integer::named(n).unwrap().ty()),
             Type::Named(n) if n == "string" => {
                 self.require_alloc(at)?;
                 Ok(Ty::String)
@@ -226,11 +225,11 @@ fn lower_declarations(
         let widths = &table.record_fields[id];
         let integers = widths.len();
         let ty = if strings == 0 && files == 0 && r.cleanup.is_none() {
-            let widest = if widths.contains(&Integer::Int) {
-                Integer::Int
-            } else {
-                Integer::Uint32
-            };
+            let widest = widths
+                .iter()
+                .copied()
+                .max_by_key(|k| k.bits())
+                .unwrap_or(Integer::Int);
             Ty::Record(id, widest)
         } else {
             Ty::OwnedRecord(
@@ -278,7 +277,13 @@ fn lower_declarations(
             }
         }
         std::rc::Rc::make_mut(&mut table.fields).push(fields);
-        if json && files == 0 && r.cleanup.is_none() {
+        if json
+            && files == 0
+            && r.cleanup.is_none()
+            && widths
+                .iter()
+                .all(|k| matches!(k, Integer::Int | Integer::Uint32))
+        {
             table.functions.insert(json::name(id), json::signature(ty));
         }
     }
@@ -595,9 +600,8 @@ impl Builder<'_> {
     }
     fn type_name(&self, ty: Ty) -> String {
         match ty {
-            Ty::Int => "int".into(),
+            Ty::Number(k) => k.name().into(),
             Ty::Bool => "bool".into(),
-            Ty::Uint32 => "uint32".into(),
             Ty::Callback(sig) => sig.to_string(),
             Ty::Context => "context.Context".into(),
             Ty::Cancel => "context.CancelFunc".into(),
@@ -621,8 +625,7 @@ impl Builder<'_> {
             }
             Ty::StringIntMap => "map[string]int".into(),
             Ty::String => "string".into(),
-            Ty::Array(n, Integer::Int) => format!("[{n}]int"),
-            Ty::Array(n, Integer::Uint32) => format!("[{n}]uint32"),
+            Ty::Array(n, k) => format!("[{n}]{}", k.name()),
             Ty::Buffer(Element::Byte) => "[]byte".into(),
             Ty::Buffer(Element::Int) => "[]int".into(),
             Ty::View(ViewKind::Text) => "&string".into(),
@@ -845,7 +848,7 @@ impl Builder<'_> {
                 let values = exprs
                     .into_iter()
                     .zip(&destinations)
-                    .map(|(e, &p)| self.expected(e, self.out.ty(p)))
+                    .map(|(e, &p)| self.assignment_value(e, p))
                     .collect::<Result<Vec<_>>>()?;
                 for (p, x) in destinations.into_iter().zip(values) {
                     self.emit(at, Action::Store(p, x))
@@ -853,7 +856,7 @@ impl Builder<'_> {
             }
             Statement::Assign(path, e) => {
                 if let Some((s, key)) = self.map_entry(&path, at, true)? {
-                    let v = self.expected(e, Ty::Int)?;
+                    let v = self.expected(e, Ty::INT)?;
                     self.emit(at, Action::MapSet(s, key, Some(v)));
                     return Ok(false);
                 }
@@ -861,7 +864,7 @@ impl Builder<'_> {
                 if dest.index.is_none() {
                     self.available(dest.slot, at)?;
                 }
-                let val = self.expected(e, self.out.ty(dest))?;
+                let val = self.assignment_value(e, dest)?;
                 if self.out.ty(dest).needs_release() {
                     if self.out.locals[dest.slot].mode != Mode::Value
                         && !matches!(self.out.locals[dest.slot].ty, Ty::OwnedRecord(..))
@@ -875,7 +878,7 @@ impl Builder<'_> {
             Statement::Step(path, op) => {
                 if let Some((s, key)) = self.map_entry(&path, at, true)? {
                     let old = Operand::Temp(self.map_lookup(s, key.clone(), None, at));
-                    let new = self.compute(at, op, old, Operand::Literal(1), Ty::Int);
+                    let new = self.compute(at, op, old, Operand::Literal(1), Ty::INT);
                     self.emit(at, Action::MapSet(s, key, Some(new)));
                     return Ok(false);
                 }
@@ -1020,8 +1023,8 @@ impl Builder<'_> {
                         } else if ty == Ty::Error {
                             self.emit(at, Action::PrintError(x));
                         } else {
-                            let x = self.widen(x, ty, pos)?;
-                            self.emit(at, Action::Print(x));
+                            let (x, unsigned) = self.printable(x, ty, pos)?;
+                            self.emit(at, Action::Print(x, unsigned));
                         }
                     }
                 } else {
@@ -1290,23 +1293,46 @@ impl Builder<'_> {
         self.emit(at, Action::Compute(t, op, a, b, ty));
         Operand::Temp(t)
     }
-    // Indexing and decimal output both use the full nonnegative range of uint32.
     fn wide_integer(&mut self, e: Expr) -> Result<Operand> {
         let at = e.at;
         let (v, ty) = self.value(e)?;
         self.widen(v, ty, at)
     }
     fn widen(&mut self, v: Operand, ty: Ty, at: Span) -> Result<Operand> {
-        match ty {
-            Ty::Int => Ok(v),
-            Ty::Uint32 if matches!(v, Operand::Literal(_)) => Ok(v),
-            Ty::Uint32 => {
-                let t = self.temp();
-                self.emit(at, Action::ZeroExtend(t, v));
-                Ok(Operand::Temp(t))
-            }
-            _ => Err(at.error("E102", "expected an integer")),
+        let Ty::Number(k)=ty else {return Err(at.error("E102","expected an integer"))};
+        self.convert(v, k, Integer::Int, at)
+    }
+    fn printable(&mut self, x: Operand, ty: Ty, at: Span) -> Result<(Operand, bool)> {
+        if ty == Integer::Uint64.ty() {
+            Ok((x, true))
+        } else {
+            Ok((self.widen(x, ty, at)?, false))
         }
+    }
+    fn convert(&mut self, v: Operand, from: Integer, to: Integer, at: Span) -> Result<Operand> {
+        if from == to {
+            return Ok(v);
+        }
+        if let Operand::Literal(n) = v {
+            constants::check_range(from.number(n), to, at)?;
+            return Ok(v);
+        }
+        let t = self.temp();
+        self.emit(at, Action::Convert(t, v, from, to));
+        Ok(Operand::Temp(t))
+    }
+    fn shift_count(&mut self, e: Expr) -> Result<Operand> {
+        let at = e.at;
+        let (x, ty) = self.value(e)?;
+        if ty != Integer::Uint64.ty() {
+            return self.widen(x, ty, at);
+        }
+        if let Operand::Literal(n) = x {
+            return Ok(Operand::Literal(if n < 0 { 64 } else { n }));
+        }
+        let t = self.temp();
+        self.emit(at, Action::ShiftCount(t, x));
+        Ok(Operand::Temp(t))
     }
     fn contextual(&mut self, e: Expr, ty: Ty) -> Result<(Operand, Ty)> {
         let at = e.at;
@@ -1319,11 +1345,35 @@ impl Builder<'_> {
                 return Ok((result.0, ty));
             }
         }
-        if let ((Operand::Literal(n), Ty::Int), Ty::Uint32) = (result, ty) {
-            constants::check_word(n, at)?;
+        if let ((Operand::Literal(n), Ty::INT), Ty::Number(k)) = (result, ty) {
+            constants::check_range(n as i128, k, at)?;
             return Ok((Operand::Literal(n), ty));
         }
         Ok(result)
+    }
+    // Byte buffer reads keep their existing int type. Widen a standalone
+    // byte only when writing an element of that buffer.
+    fn element_value(&mut self, e: Expr, bytes: bool) -> Result<Operand> {
+        if !bytes {
+            return self.expected(e, Ty::INT);
+        }
+        let at = e.at;
+        let (v, ty) = self.value(e)?;
+        if ty == Ty::INT || ty == Integer::Uint8.ty() {
+            self.widen(v, ty, at)
+        } else {
+            Err(at.error(
+                "E102",
+                format!("expected 'int' or 'byte', got '{}'", self.type_name(ty)),
+            ))
+        }
+    }
+    fn assignment_value(&mut self, e: Expr, p: Place) -> Result<Operand> {
+        if p.index.is_some() && self.out.locals[p.slot].ty == Ty::Buffer(Element::Byte) {
+            self.element_value(e, true)
+        } else {
+            self.expected(e, self.out.ty(p))
+        }
     }
     fn expected(&mut self, e: Expr, ty: Ty) -> Result<Operand> {
         let at = e.at;
@@ -1431,21 +1481,11 @@ impl Builder<'_> {
                 if !source.is_integer() {
                     return Err(at.error("E102", "integer conversion requires an integer operand"));
                 }
-                let value = if source == kind.ty() {
-                    input
-                } else if kind == Integer::Int {
-                    self.widen(input, source, at)?
-                } else if let Operand::Literal(n) = input {
-                    constants::check_word(n, at)?;
-                    input
-                } else {
-                    let temp = self.temp();
-                    self.emit(at, Action::CheckedNarrow(temp, input));
-                    Operand::Temp(temp)
-                };
+                let value = self.convert(input, source.integer(), kind, at)?;
                 (value, kind.ty())
             }
-            Value::Int(v) => (Operand::Literal(v), Ty::Int),
+            Value::Int(v) => (Operand::Literal(v), Ty::INT),
+            Value::Large(v) => (Operand::Literal(v as i64), Integer::Uint64.ty()),
             Value::Bool(v) => (Operand::Literal(i64::from(v)), Ty::Bool),
             Value::Complement(e) => {
                 let (x, ty) = self.value(*e)?;
@@ -1468,7 +1508,7 @@ impl Builder<'_> {
                     return Ok((Operand::Literal(value.value), value.ty));
                 }
                 if let Some((s, key)) = self.map_entry(&path, at, false)? {
-                    return Ok((Operand::Temp(self.map_lookup(s, key, None, at)), Ty::Int));
+                    return Ok((Operand::Temp(self.map_lookup(s, key, None, at)), Ty::INT));
                 }
                 if matches!(path.part, Part::Whole) {
                     if let Some(&slot) = self.vars.get(&path.name) {
@@ -1535,7 +1575,7 @@ impl Builder<'_> {
                     return Err(at.error("E102", "only integers can be shifted"));
                 }
                 let pos = b.at;
-                let count = self.wide_integer(*b)?;
+                let count = self.shift_count(*b)?;
                 if let (Operand::Literal(l), Operand::Literal(r)) = (x, count) {
                     let n = constants::shift(op, l, r, ty, pos)?;
                     return Ok((Operand::Literal(n), ty));
@@ -1572,7 +1612,7 @@ impl Builder<'_> {
                 };
                 // A literal has no side effects, so either side can supply its type.
                 let (x, y, ty) = if matches!(a.kind, Value::Int(_) | Value::Nil)
-                    || matches!(&a.kind, Value::Read(path) if matches!(self.table.constant(path), Some(c) if c.ty == Ty::Int))
+                    || matches!(&a.kind, Value::Read(path) if matches!(self.table.constant(path), Some(c) if c.ty == Ty::INT))
                 {
                     let (y, ty) = self.value(*b)?;
                     (self.expected(*a, ty)?, y, ty)
@@ -1598,14 +1638,8 @@ impl Builder<'_> {
                 } else {
                     Ty::Bool
                 };
-                if let (Ty::Uint32, Operand::Literal(l), Operand::Literal(r)) = (result, x, y) {
-                    let n = constants::word_arithmetic(op, l, r, at)?;
-                    return Ok((Operand::Literal(n), Ty::Uint32));
-                }
-                if let (Ty::Int, Operand::Literal(l), Operand::Literal(r)) = (result, x, y) {
-                    let n = constants::arithmetic(op, l, r, at)?;
-
-                    return Ok((Operand::Literal(n), Ty::Int));
+                if let (Ty::Number(k), Operand::Literal(l), Operand::Literal(r)) = (result, x, y) {
+                    return Ok((Operand::Literal(constants::typed(op, l, r, k, at)?), result));
                 }
                 (self.compute(at, op, x, y, ty), result)
             }
@@ -1675,7 +1709,7 @@ impl Builder<'_> {
                 self.emit(at, Action::Store(Place::local(s), Operand::Temp(t)));
                 for (i, item) in items.into_iter().enumerate() {
                     let pos = item.at;
-                    let v = self.expected(item, Ty::Int)?;
+                    let v = self.element_value(item, kind == Element::Byte)?;
                     self.emit(
                         pos,
                         Action::Store(Place::element(s, Operand::Literal(i as i64)), v),
@@ -1716,9 +1750,9 @@ impl Builder<'_> {
                     return Err(at.error("E102", "make needs length and optional capacity"));
                 }
                 let mut args = args.into_iter();
-                let len = self.expected(args.next().unwrap(), Ty::Int)?;
+                let len = self.expected(args.next().unwrap(), Ty::INT)?;
                 let cap = if let Some(e) = args.next() {
-                    self.expected(e, Ty::Int)?
+                    self.expected(e, Ty::INT)?
                 } else {
                     len
                 };
@@ -1752,21 +1786,23 @@ impl Builder<'_> {
                 // Delay consuming a named owner until its own elements have
                 // been evaluated. Preserve evaluation order for computed owners.
                 let mut items = vec![];
-                let (mut buf, ty) = if matches!(
-                    owner.kind,
-                    Value::Read(Path {
-                        part: Part::Whole,
-                        ..
-                    })
-                ) {
+                let (mut buf, ty) = if let Value::Read(Path {
+                    name,
+                    part: Part::Whole,
+                }) = &owner.kind
+                {
+                    let bytes = matches!(self.vars.get(name), Some(&slot) if self.out.locals[slot].ty==Ty::Buffer(Element::Byte));
                     for item in args {
-                        items.push((item.at, self.expected(item, Ty::Int)?))
+                        items.push((item.at, self.element_value(item, bytes)?))
                     }
                     self.value(owner)?
                 } else {
                     let value = self.value(owner)?;
                     for item in args {
-                        items.push((item.at, self.expected(item, Ty::Int)?))
+                        items.push((
+                            item.at,
+                            self.element_value(item, value.1 == Ty::Buffer(Element::Byte))?,
+                        ))
                     }
                     value
                 };
@@ -1783,7 +1819,7 @@ impl Builder<'_> {
                 let [expr]=args.as_slice() else{return Err(at.error("E102","expected one array or buffer name"))};
                 let s = match &expr.kind {
                     Value::Text(text) if op == "len" => {
-                        return Ok((Operand::Literal(text.len() as i64), Ty::Int))
+                        return Ok((Operand::Literal(text.len() as i64), Ty::INT))
                     }
                     Value::Read(Path {
                         name,
@@ -1812,7 +1848,7 @@ impl Builder<'_> {
                     _ => return Err(at.error("E102", "expected an array, buffer or view")),
                 };
                 match self.out.locals[s].ty {
-                    Ty::Array(n, _) => (Operand::Literal(n as i64), Ty::Int),
+                    Ty::Array(n, _) => (Operand::Literal(n as i64), Ty::INT),
                     Ty::StringIntMap if op == "cap" => {
                         return Err(at.error("E102", "cap is undefined for maps"))
                     }
@@ -1822,7 +1858,7 @@ impl Builder<'_> {
                     Ty::Buffer(_) | Ty::StringIntMap | Ty::String | Ty::Channel(_) => {
                         let t = self.temp();
                         self.emit(at, Action::Length(t, s, op == "cap"));
-                        (Operand::Temp(t), Ty::Int)
+                        (Operand::Temp(t), Ty::INT)
                     }
                     _ => return Err(at.error("E102", "expected array or buffer")),
                 }
@@ -2108,7 +2144,7 @@ impl Builder<'_> {
         }
         if name == "json.Unmarshal" {
             let dst = self.json_destination(&args);
-            if dst == Some(Ty::Uint32) {
+            if dst == Some(Ty::UINT32) {
                 name = json::WORD.into();
             } else if let Some(id) = dst.and_then(Ty::record_id) {
                 if id < self.table.record_base {
@@ -2173,8 +2209,7 @@ impl Builder<'_> {
                 self.borrow_argument(inferred, mode, None, false)?
             };
             let kind = match ty {
-                Ty::Int => "int",
-                Ty::Uint32 => "uint32",
+                Ty::Number(k) => k.name(),
                 Ty::Bool => "bool",
                 _ => return Err(pos.error("E102", "generic instances require scalar arguments")),
             };
@@ -2230,7 +2265,7 @@ impl Builder<'_> {
             operands.extend([operand, source]);
             Signature {
                 args: vec![(Mode::Unique, ty), (Mode::Shared, src_ty)],
-                ret: vec![Ty::Int],
+                ret: vec![Ty::INT],
             }
         } else {
             return Err(at.error("E101", format!("unknown function '{name}'")));
@@ -2358,7 +2393,7 @@ impl Builder<'_> {
         // The bundled signatures use int because indexing also yields an
         // int. Check the needle once, even when the input is empty.
         if ByteSearch::resolve(&name).is_some() {
-            if let Some(Argument::Value(needle, Ty::Int, pos)) = operands.last() {
+            if let Some(Argument::Value(needle, Ty::INT, pos)) = operands.last() {
                 self.emit(*pos, Action::CheckByte(*needle));
             }
         }

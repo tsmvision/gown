@@ -31,6 +31,17 @@ impl Table {
         args: &[(Mode, Ty)],
         ret: &[Ty],
     ) -> Result<()> {
+        // Narrow parameters need target-specific extension attributes.
+        if ret
+            .iter()
+            .chain(
+                args.iter()
+                    .filter_map(|(mode, t)| (*mode == Mode::Value).then_some(t)),
+            )
+            .any(|ty| matches!(ty,Ty::Number(k) if k.bits()<32))
+        {
+            return Err(f.at.error("E301", "C integer arguments and results narrower than 32 bits require a pointer or a wider wrapper"));
+        }
         if ret.len() > 1 || ret.iter().any(|t| !t.is_integer() && *t != Ty::Bool) {
             return Err(f.at.error(
                 "E301",

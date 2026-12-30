@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	x := uint16(128)
+	println(int8(x))
+}

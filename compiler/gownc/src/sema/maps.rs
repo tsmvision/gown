@@ -73,7 +73,7 @@ impl Builder<'_> {
         let (s, key) = self.map_entry(&path, expr.at, false)?.ok_or_else(error)?;
         let ok = self.temp();
         let value = self.map_lookup(s, key, Some(ok), expr.at);
-        Ok(vec![(value, Ty::Int), (ok, Ty::Bool)])
+        Ok(vec![(value, Ty::INT), (ok, Ty::Bool)])
     }
 
     pub(super) fn delete(&mut self, args: &[Expr], at: Span) -> Result<()> {
