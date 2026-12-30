@@ -322,9 +322,11 @@ Phase 3 [scalar byte reads](../compiler/gownc/tests/byte_literals.rs) check indi
 
 Phase 5 [single-byte searches](../examples/index-byte.gown) work on strings, buffers and views. The two search suites compare 29,184 input and needle pairs in both directions at O0 and O2. Eight dynamic checks cover out-of-range needles and empty input.
 
+Phase 3 [single-byte search results](../compiler/gownc/tests/index_byte.rs) preserve relative offsets through nested views, trimming and cloning. The suite checks 1,024 results, including misses. A known [invalid UTF-8 boundary](../tests/fail/search-split.gown) fails at the slice endpoint.
+
 ## Next implementation unit
 
-Carry proven `IndexByte` and `LastIndexByte` results into phase 3 bounds and arithmetic checks. For known inputs and needles, check misses, relative offsets and exact byte values. Preserve runtime behavior when a mutable source or unknown argument changes the result.
+Extend phase 3 checks to `Index` and `LastIndex` on known strings and byte sequences. Cover overlapping matches, byte offsets, empty and longer patterns, differing views and missed searches. Preserve dynamic checks after input changes.
 
 ## API case priorities
 

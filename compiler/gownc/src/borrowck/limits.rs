@@ -1185,6 +1185,48 @@ impl State {
         }
     }
 
+    fn known_bytes<'a>(
+        &'a self,
+        input: &'a Argument,
+        f: &Function,
+        loans: &[Option<Loan>],
+    ) -> Option<&'a [u8]> {
+        match input {
+            Argument::StaticString(value) => Some(value.as_bytes()),
+            Argument::Borrow(p, false, _) if p.index.is_none() => {
+                let slot = extent_owner(f, p.slot, loans);
+                let Fact::Buffer { contents, len: Some(n), .. } = self.locals.get(&slot)? else { return None };
+                if *n == 0 {
+                    return Some(&[]);
+                }
+                let data = contents.as_ref()?;
+                let end = data.offset.checked_add(usize::try_from(*n).ok()?)?;
+                data.bytes.get(data.offset..end)
+            }
+            _ => None,
+        }
+    }
+
+    fn find_byte(
+        &self,
+        search: ByteSearch,
+        args: &[Argument],
+        f: &Function,
+        loans: &[Option<Loan>],
+    ) -> Option<i64> {
+        let [input, Argument::Value(value, Ty::Int, _)] = args else { return None };
+        let bytes = self.known_bytes(input, f, loans)?;
+        if bytes.is_empty() {
+            return Some(-1);
+        }
+        let needle = u8::try_from(self.number(*value)?).ok()?;
+        let pos = match search {
+            ByteSearch::First => bytes.iter().position(|&b| b == needle),
+            ByteSearch::Last => bytes.iter().rposition(|&b| b == needle),
+        };
+        Some(pos.map_or(-1, |i| i as i64))
+    }
+
     fn forget_bytes(&mut self, mut slot: Slot, loans: &[Option<Loan>]) {
         // A write through a child also changes every containing view.
         // Other aliases cannot be live across this exclusive access.
@@ -1212,6 +1254,14 @@ impl State {
                         self.forget_bytes(p.slot, loans);
                     }
                 }
+            }
+            if let Some(search) = ByteSearch::resolve(name) {
+                if let ([(t, Ty::Int)], Some(index)) =
+                    (out.as_slice(), self.find_byte(search, args, f, loans))
+                {
+                    self.temps.insert(*t, Integer(index));
+                }
+                return;
             }
             if matches!(name.as_str(), "strings.TrimSpace" | "bytes.TrimSpace") {
                 if let ([(t, Ty::View(_))], [Argument::Borrow(p, false, _)]) =

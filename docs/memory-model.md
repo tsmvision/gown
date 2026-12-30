@@ -140,6 +140,8 @@ The compiler rejects provably invalid indices, byte values and buffer dimensions
 
 The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar values, lengths and capacities through moves and aliases. Mutable calls invalidate affected facts. The analysis runs to a fixed point before diagnosing a loop. See [diagnostic tests](../compiler/gownc/tests/diagnostics.rs).
 
+[Single-byte search results](../compiler/gownc/tests/index_byte.rs) use the current view's start and length. A search of an empty view always misses, even with an unknown valid needle. Changing a buffer can affect future searches. A previously saved index keeps its value and carries no loan.
+
 [Reading a known byte](../compiler/gownc/tests/byte_literals.rs) gives a scalar value at the current view's offset. Bounds are checked before using the byte. A saved integer remains independent of its original storage. When the bytes, position or length are unknown, the program retains its runtime checks.
 
 For a known byte literal, [trimming checks](../compiler/gownc/tests/byte_literals.rs) retain the exact remaining length and capacity. Writes and mutable calls through a child view invalidate the known contents of its ancestors. A separate clone keeps its own contents. Paths with different values can still agree on length.

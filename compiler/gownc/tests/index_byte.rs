@@ -133,3 +133,89 @@ fn views_obey_aliasing_and_only_the_bundled_symbols_check_byte_arguments() {
     let local = "package main\nfunc IndexByte(x int) int { return x }\nfunc main() { println(IndexByte(300)) }";
     assert!(!emit_llvm(local).unwrap().contains("%byteok"));
 }
+
+#[test]
+fn constant_results_are_relative_to_the_actual_slice() {
+    for (input, code) in [
+        ("println(data[b.IndexByte(data,1)])", "E104"),
+        ("println(data[t.IndexByte(text,0)])", "E104"),
+        ("println(text[t.LastIndexByte(\"ab\",255)])", "E104"),
+        ("println(data[t.LastIndexByte(text,187)])", "E104"),
+        ("println(1/b.IndexByte(data,0))", "E107"),
+        ("println(1/t.IndexByte(text[2:],120))", "E107"),
+        ("println(1/(t.LastIndexByte(text,206)-3))", "E107"),
+        ("println(1/(b.LastIndexByte(data[1:],0)-1))", "E107"),
+        (
+            "v := t.TrimSpace(\" λx \"); println(1/(t.IndexByte(v,120)-2))",
+            "E107",
+        ),
+        (
+            "v := b.Clone(data[1:]); println(1/b.IndexByte(v,255))",
+            "E107",
+        ),
+        (
+            "v := b.TrimSpace(data); println(v[b.LastIndexByte(v,10)])",
+            "E104",
+        ),
+        ("pos := t.IndexByte(\"λ\",187); println(text[pos:])", "E104"),
+        (
+            "pos := b.IndexByte(data,data[1]); data[0] = pos+255",
+            "E105",
+        ),
+        (
+            "pos := b.IndexByte(data,99); data[0] = 1; println(data[pos])",
+            "E104",
+        ),
+        (
+            "var empty []byte; println(data[b.IndexByte(empty,n)])",
+            "E104",
+        ),
+    ] {
+        reject(&program(input), code);
+    }
+    for body in [
+        "println(data[b.LastIndexByte(data,0)])",
+        "println(text[t.LastIndexByte(text,187)])",
+        "p := t.IndexByte(text,120); println(text[p:])",
+        "println(data[t.IndexByte(\"ab\",98)])",
+        "println(data[b.IndexByte(data,n)])",
+        "data[0] = 20; println(data[b.IndexByte(data,20)])",
+        "if n == 0 { data[0]=20 }; println(data[b.IndexByte(data,20)])",
+        "v := data[n:]; println(data[b.IndexByte(v,0)])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
+
+#[test]
+fn every_literal_needle_has_a_checked_first_and_last_result() {
+    for kind in ["bytes", "strings"] {
+        for direction in ["IndexByte", "LastIndexByte"] {
+            let (decl, data): (&str, &[u8]) = if kind == "strings" {
+                ("x := \"λxλ\"", "λxλ".as_bytes())
+            } else {
+                ("x := []byte{0,255,255,0,7}", &[0, 255, 255, 0, 7])
+            };
+            // Batch checks keep package compilation independent of the number of calls.
+            let mut body = String::new();
+            for c in 0..=255_u8 {
+                let hit = if direction == "IndexByte" {
+                    data.iter().position(|&v| v == c)
+                } else {
+                    data.iter().rposition(|&v| v == c)
+                };
+                let expected = hit.map_or(-1, |i| i as i64);
+                body.push_str(&format!(
+                    "diff = idx.{direction}(x,{c}) - ({expected})\ntotal = total + diff*diff\n"
+                ));
+            }
+            let src = format!("package main\nimport idx \"{kind}\"\nfunc main() {{ {decl}; var diff int; var total int\n{body}println(1/total) }}");
+            // A zero sum of squared differences requires every result to be known and exact.
+            reject(&src, "E107");
+            let last = src
+                .replace("idx.LastIndexByte(x,255)", "idx.LastIndexByte(x,255)+1")
+                .replace("idx.IndexByte(x,255)", "idx.IndexByte(x,255)+1");
+            check(&last).unwrap();
+        }
+    }
+}

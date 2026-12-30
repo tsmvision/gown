@@ -1,0 +1,9 @@
+package main
+
+import "strings"
+
+func main() {
+	text := "λxλ"
+	pos := strings.LastIndexByte(text, 187)
+	println(text[:pos])
+}

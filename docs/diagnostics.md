@@ -114,6 +114,8 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [copy-end.gown](../tests/fail/copy-end.gown) | Line 8, `E104` | The clone has exactly as many bytes as the input. Check that the count is positive and subtract one to read the last byte. |
 | [copy-string.gown](../tests/fail/copy-string.gown) | Line 5, `E102` | Use a `[]byte` destination to receive the UTF-8 bytes of a string. |
 | [range-array.gown](../tests/fail/range-array.gown) | Line 6, `E201` | Even an index-only range loop borrows the fixed array. Use an ordinary counted loop for in-place writes. |
+| [search-miss.gown](../tests/fail/search-miss.gown) | `8:10 E104` | The missing byte yields −1, which cannot index the original buffer. |
+| [search-split.gown](../tests/fail/search-split.gown) | `8:16 E104` | Byte 187 starts inside a two-byte character. Slice at a character boundary. |
 | [index-byte-high.gown](../tests/fail/index-byte-high.gown) | `7:32 E105` | The byte 255 plus one is too large to search for. |
 | [index-byte-low.gown](../tests/fail/index-byte-low.gown) | `6:36 E105` | Search for an unsigned byte, even when the string is empty. |
 | [byte-index-value.gown](../tests/fail/byte-index-value.gown) | `9:10 E104` | The first trimmed byte is 255. The destination contains only two elements. |

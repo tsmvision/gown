@@ -5,6 +5,22 @@ pub(crate) type Slot = usize;
 pub(crate) type Temp = usize;
 pub(crate) type Label = usize;
 
+#[derive(Clone, Copy)]
+pub(crate) enum ByteSearch {
+    First,
+    Last,
+}
+
+impl ByteSearch {
+    pub(crate) fn resolve(symbol: &str) -> Option<Self> {
+        match symbol {
+            "bytes.IndexByte" | "strings.IndexByte" => Some(Self::First),
+            "bytes.LastIndexByte" | "strings.LastIndexByte" => Some(Self::Last),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Place {
     pub(crate) slot: Slot,

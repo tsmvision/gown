@@ -2055,13 +2055,7 @@ impl Builder<'_> {
         }
         // The bundled signatures use int because indexing also yields an
         // int. Check the needle once, even when the input is empty.
-        if matches!(
-            name.as_str(),
-            "bytes.IndexByte"
-                | "bytes.LastIndexByte"
-                | "strings.IndexByte"
-                | "strings.LastIndexByte"
-        ) {
+        if ByteSearch::resolve(&name).is_some() {
             if let Some(Argument::Value(needle, Ty::Int, pos)) = operands.last() {
                 self.emit(*pos, Action::CheckByte(*needle));
             }

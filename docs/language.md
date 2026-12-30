@@ -765,6 +765,8 @@ Use `import "strings"` to search borrowed strings. The [string search example](.
 
 [Single-byte searches](../examples/index-byte.gown) accept the `int` returned by indexing. `strings.IndexByte(text &string, needle int) int` returns the first matching byte offset and `strings.LastIndexByte` returns the last. `bytes.IndexByte(data &[]byte, needle int) int` and `bytes.LastIndexByte` do the same for binary data. The offset is relative to the selected view. A miss gives `-1`, including on empty input. In `"λxλ"` the byte 187 occurs at offsets 1 and 4.
 
+For known bytes and a known needle, the compiler uses the exact result in index, slice and arithmetic checks. For example, `strings.IndexByte("abc", 120)` returns `-1`. Using this result as an index fails with `E104`. A saved offset stays unchanged after a write. New searches of modified data run with dynamic checks.
+
 Use a needle from 0 through 255. Known violations give `E105` at the argument. Other values are checked once at runtime before searching. A match can be inside a UTF-8 code point. Only string slicing requires a code point boundary.
 
 `strings.Compare(a, b)` returns `-1`, `0` or `1` in unsigned UTF-8 byte order. If one input is a prefix of the other, the shorter string sorts first. For example, `strings.Compare("λabc", "λabcλabc")` returns `-1`. Passing the same owner twice returns `0`. The comparison takes two shared inputs and allocates nothing.
