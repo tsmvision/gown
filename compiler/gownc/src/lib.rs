@@ -269,6 +269,12 @@ pub struct Package<'a> {
     pub source: &'a str,
 }
 
+/// Reports whether a local mapping may use this import name. A bundled
+/// package, an absolute path and a parent reference are never valid here.
+pub fn is_local_package_path(path: &str) -> bool {
+    sema::valid_path(path)
+}
+
 /// Optional source provider for imports without an explicit mapping.
 /// Each reachable, valid local path is requested at most once per compilation.
 /// Keep successful loads in request order to resolve diagnostic indices.

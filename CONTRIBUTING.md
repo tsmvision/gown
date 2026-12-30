@@ -55,7 +55,7 @@ Use `--help` for supported commands. The CLI reports failures on standard error 
 
 ### Local source packages
 
-All four commands support `--package-root DIR` for offline lookup of `DIR/PATH.gown` and `--package PATH=FILE` for explicit mappings. The latter take precedence. The same source may be reachable through several imports. Supply its mapping once. The [package example](examples/local/) includes an alias, a shared dependency and an exclusive argument.
+All four commands support `--package-root DIR` for offline lookup of `DIR/PATH.gown` and `--package PATH=FILE` for explicit mappings. Explicit mappings take precedence over ordinary lookup. To pin a reachable local file, use `--package-version PATH=vX.Y.Z` with the directory option and store `DIR/PATH@vX.Y.Z.gown`. An explicit mapping and a version for the same import are an error. The same source may be reachable through several imports. Supply its mapping once. The [package example](examples/local/) includes an alias, a shared dependency and an exclusive argument.
 
 ```sh
 ./target/debug/gown check examples/local/main.gown --package demo/counter=examples/local/counter.gown --package demo/math=examples/local/math.gown

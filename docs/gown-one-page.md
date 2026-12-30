@@ -848,6 +848,12 @@ For automatic lookup, run `./target/debug/gown run examples/local/discovery.gown
 - Struct types, fields and methods whose names start with an uppercase letter are public. Declare methods and JSON decoders in the package that defines the type. Keep foreign function declarations in the entry file.
 - A type belongs to its declaration. Importing it under another name preserves its identity. A second declaration with identical fields creates a different type. A public `@repr(C)` type retains its layout when borrowed by a foreign function.
 
+Use `--package-version PATH=vX.Y.Z` with `--package-root DIR` to select an exact local version for the entire import graph. For example, `./target/debug/gown run examples/local/versioned.gown --package-root examples/local --package-version demo/pricing=v1.0.0` runs the [same entry file](../examples/local/versioned.gown) with [v1.0.0](../examples/local/demo/pricing@v1.0.0.gown) and prints `30`. Selecting [v1.1.0](../examples/local/demo/pricing@v1.1.0.gown) prints `36`. Both sources declare `package pricing`.
+
+- Each component after `v` is a decimal integer without leading zeros, except `0` itself. Repeat the flag for different paths. Each path can have one version or one explicit source mapping.
+- All imports of `PATH` use `DIR/PATH@vX.Y.Z.gown`. A missing version fails at the import even when an unversioned file exists. The compiler reads only reachable versions. It performs no downloads or version negotiation.
+- The version selects a filename. Reproducible builds also require preserving that file's contents with the project.
+
 Pass an exported function from a mapped package directly as a callback. In the [callback example](../examples/local/callbacks.gown), `dispatch.Apply(20, 22, m.Add)` expects `func(int, int) int`. The [dispatch package](../examples/local/dispatch.gown) imports the same function as `numbers.Add`. Both uses refer to one function and print `42`. Private functions are unavailable outside their package. A callback must match every argument mode, integer width and result.
 
 ```text
@@ -868,7 +874,7 @@ The [generic caller](../examples/local/generic.gown) imports [values](../example
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves fifteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Network resolution and versioned modules remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves fifteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Use `import "strings"` to search borrowed strings. The [string search example](../examples/string-search.gown) finds `"abc"` at byte offsets 2 and 7 in `"λabcλabc"`. Both arguments accept literals, owners or shared references. The functions compare UTF-8 bytes exactly. They perform no case folding or normalization.
 
@@ -1205,8 +1211,8 @@ The compiler reports the first error from the first failing stage as `file:line:
 ```text
 gown check FILE [OPTIONS]
 gown emit-llvm FILE [OPTIONS]
-gown build FILE [-o OUTPUT] [--package-root DIR] [--package PATH=FILE]...
-gown run FILE [--package-root DIR] [--package PATH=FILE]...
+gown build FILE [-o OUTPUT] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
+gown run FILE [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
 gown --help
 gown --version
 ```

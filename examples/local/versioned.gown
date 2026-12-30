@@ -1,0 +1,7 @@
+package main
+
+import "demo/pricing"
+
+func main() {
+	println(pricing.Total(3))
+}

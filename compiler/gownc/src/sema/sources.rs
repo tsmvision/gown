@@ -36,7 +36,7 @@ fn bundled(path: &str) -> bool {
     )
 }
 
-fn valid_path(path: &str) -> bool {
+pub(crate) fn valid_path(path: &str) -> bool {
     !bundled(path)
         && path.split('/').all(|part| {
             !matches!(part, "" | "." | "..")

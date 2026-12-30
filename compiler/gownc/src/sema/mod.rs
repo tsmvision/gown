@@ -6,7 +6,7 @@ mod packages;
 mod resources;
 mod services;
 mod sources;
-pub(crate) use sources::lower;
+pub(crate) use sources::{lower, valid_path};
 mod views;
 use crate::frontend::{self, Expr, Part, Path, Receiver, Statement, Stmt, Type, Value};
 use crate::mir::*;

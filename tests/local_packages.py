@@ -36,6 +36,59 @@ def check_failure(work, dependency, line, code, *, entry=ENTRY, flags=None):
     return messages[0]
 
 
+def versions(work):
+    root = work / "pinned tree"
+    folder = root / "demo"
+    folder.mkdir(parents=True)
+    flags = ["--package-root", root]
+    counter = folder / "counter.gown"
+    counter.write_text((ROOT / "examples/local/counter.gown").read_text())
+    (folder / "math.gown").write_text((ROOT / "examples/local/math.gown").read_text())
+    pinned = folder / "math@v2.3.4.gown"
+    pinned.write_text("package math\nfunc Add(x, y int) int { return x + y + 1 }\n")
+    pin = ["--package-version", "demo/math=v2.3.4"]
+    # One import in counter, another in main. Each Add contributes one extra.
+    run(CLI, "check", ENTRY, *pin, *flags)
+    assert run(CLI, "run", ENTRY, *flags).stdout == "42\n"
+    assert run(CLI, "run", ENTRY, *flags, *pin).stdout == "44\n"
+    assert run(CLI, "run", ENTRY, "--package", COUNTER, *flags, *pin).stdout == "44\n"
+    module = run(CLI, "emit-llvm", ENTRY, *pin, *flags).stdout
+    mapped = run(CLI, "emit-llvm", ENTRY, "--package", COUNTER,
+                 "--package", f"demo/math={pinned}").stdout
+    assert module == mapped
+    exe = work / "versioned"
+    run(CLI, "build", ENTRY, *flags, *pin, "-o", exe)
+    assert run(exe).stdout == "44\n"
+    for version, expected in [("v1.0.0", "30\n"), ("v1.1.0", "36\n")]:
+        assert run(CLI, "run", "examples/local/versioned.gown", "--package-root", "examples/local",
+                   "--package-version", f"demo/pricing={version}").stdout == expected
+
+    # A version that is absent must never fall back to the unversioned source.
+    missing = [*flags, "--package-version", "demo/math=v2.3.5"]
+    assert "math@v2.3.5.gown" in check_failure(work, counter, 3, "E101", flags=missing)
+    linked = folder / "math@v0.0.1.gown"
+    linked.symlink_to(pinned)
+    assert "symbolic" in check_failure(work, counter, 3, "E101",
+                                       flags=[*flags, "--package-version", "demo/math=v0.0.1"])
+    pinned.write_text('package math\nimport "demo/counter"\n')
+    assert "cycle" in check_failure(work, pinned, 2, "E101", flags=[*flags, *pin])
+    pinned.write_text("package math\nfunc bad() { a := []int{1}; b := a; println(len(a)) }\n")
+    check_failure(work, pinned, 2, "E204", flags=[*flags, *pin])
+    for invalid in [
+        pin, [*flags, *pin, *pin], [*flags, *pin, "--package-version", "demo/math=v1.0.0"],
+        [*flags, "--package", MATH, *pin], [*flags, *pin, "--package", MATH],
+        [*flags, "--package-version", "fmt=v1.0.0"],
+        [*flags, "--package-version", "../math=v1.0.0"],
+        [*flags, "--package-version"], [*flags, "--package-version", "demo/math"],
+    ]:
+        p = run(CLI, "emit-llvm", ENTRY, *invalid, fail=True)
+        assert not p.stdout and p.stderr and "E204" not in p.stderr, p
+    for version in ("", "1.2.3", "v1", "v1.2", "v1.0.0.1", "v01.2.3", "v1.0.00",
+                    "v1.2.3-rc1", "v0.1.*", "latest", "v1.+2.3", "v1.2.3/../x"):
+        p = run(CLI, "emit-llvm", ENTRY, *flags, "--package-version", f"demo/math={version}", fail=True)
+        assert not p.stdout and "invalid version" in p.stderr, p
+
+
 def discovery(work):
     example = ROOT / "examples/local/discovery.gown"
     assert run(CLI, "run", example, "--package-root", example.parent).stdout == "42\n"
@@ -89,6 +142,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="local sources ") as tmp:
         work = Path(tmp)
         discovery(work)
+        versions(work)
         flags = ["--package", COUNTER, "--package", MATH]
         run(CLI, "check", ENTRY, *flags)
         assert run(CLI, "run", ENTRY, *flags).stdout == "42\n"
@@ -204,7 +258,7 @@ func Read(data &[]byte) Item {
         for level in ("-O0", "-O2"):
             run(CLANG, level, "-Wno-override-module", module, "-o", exe)
             assert run(exe).stdout == "Jo\n7\nJo\n"
-    print("local packages O0/O2: discovery, records, cleanup, JSON, generics, callbacks and located errors passed")
+    print("local packages O0/O2: versions, discovery, records, cleanup, JSON, generics, callbacks and located errors passed")
 
 
 if __name__ == "__main__":

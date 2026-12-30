@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 use std::{
+    collections::BTreeMap,
     env, fs, io,
     path::{Path, PathBuf},
     process::{Command, ExitCode},
@@ -8,11 +9,12 @@ use std::{
 const USAGE: &str = "Gown 0.1.0 (bootstrap)
   gown check FILE [OPTIONS]
   gown emit-llvm FILE [OPTIONS]
-  gown build FILE [-o OUTPUT] [--package-root DIR] [--package PATH=FILE]...
-  gown run FILE [--package-root DIR] [--package PATH=FILE]...
+  gown build FILE [-o OUTPUT] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
+  gown run FILE [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
   gown --version
 OPTIONS: --lib  --profile core|alloc|std  --target host|thumbv7em-none-eabi
   --allocator system|external  --package PATH=FILE (repeatable)  --package-root DIR
+  --package-version PATH=vX.Y.Z (repeatable, needs --package-root)
 Set GOWN_CLANG to the path of an LLVM Clang executable.";
 
 struct Scratch(PathBuf);
@@ -155,11 +157,27 @@ fn read_source(filename: &str) -> Result<String, String> {
     })
 }
 
+fn exact_version(version: &str) -> bool {
+    let Some(version) = version.strip_prefix('v') else { return false };
+    let mut parts = version.split('.');
+    for _ in 0..3 {
+        let Some(part) = parts.next() else { return false };
+        if part.is_empty()
+            || (part.len() > 1 && part.starts_with('0'))
+            || !part.bytes().all(|b| b.is_ascii_digit())
+        {
+            return false;
+        }
+    }
+    parts.next().is_none()
+}
+
 // The compiler requests only validated import names, once per dependency.
 // Keep each file's spelling and contents for diagnostics after the graph walk.
 struct PackageRoot {
     dir: PathBuf,
     files: Vec<(String, String)>,
+    versions: BTreeMap<String, String>,
     source_error: Option<String>,
 }
 
@@ -172,6 +190,7 @@ impl PackageRoot {
         Ok(Self {
             dir,
             files: Vec::new(),
+            versions: BTreeMap::new(),
             source_error: None,
         })
     }
@@ -184,7 +203,11 @@ impl PackageRoot {
         while let Some(part) = parts.next() {
             let last = parts.peek().is_none();
             if last {
-                file.push(format!("{part}.gown"));
+                if let Some(pin) = self.versions.get(name) {
+                    file.push(format!("{part}@{pin}.gown"));
+                } else {
+                    file.push(format!("{part}.gown"));
+                }
             } else {
                 file.push(part);
             }
@@ -231,6 +254,7 @@ fn execute() -> Result<u8, String> {
     let mut options = gownc::Options::default();
     let mut mappings = Vec::new();
     let mut package_root = None;
+    let mut versions = BTreeMap::new();
     let (cmd, filename, output) = match a.as_slice() {
         [] | ["help" | "--help" | "-h"] => {
             println!("{USAGE}");
@@ -247,6 +271,23 @@ fn execute() -> Result<u8, String> {
             let mut profile = None;
             while let Some(&flag) = iter.next() {
                 match flag {
+                    "--package-version" => {
+                        let (path, version) = iter
+                            .next()
+                            .and_then(|s| s.split_once('='))
+                            .ok_or("expected --package-version PATH=vX.Y.Z")?;
+                        if !gownc::is_local_package_path(path) {
+                            return Err(format!("invalid or reserved local package path '{path}'"));
+                        }
+                        if !exact_version(version) {
+                            return Err(format!("invalid version for '{path}', expected vX.Y.Z"));
+                        }
+                        if let Some(prev) = versions.insert(path.to_owned(), version.to_owned()) {
+                            return Err(format!(
+                                "multiple versions for '{path}': {prev} and {version}"
+                            ));
+                        }
+                    }
                     "--package-root" => {
                         if package_root.is_some() {
                             return Err("expected only one --package-root".into());
@@ -301,6 +342,19 @@ fn execute() -> Result<u8, String> {
         }
         _ => return Err(USAGE.into()),
     };
+    if !versions.is_empty() {
+        let root = package_root
+            .as_mut()
+            .ok_or("--package-version requires --package-root DIR")?;
+        for (name, _) in &mappings {
+            if versions.contains_key(*name) {
+                return Err(format!(
+                    "choose either --package or --package-version for '{name}'"
+                ));
+            }
+        }
+        root.versions = versions;
+    }
     let path = Path::new(filename);
     let source = read_source(filename)?;
     let mut sources = Vec::new();
