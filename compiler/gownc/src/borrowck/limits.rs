@@ -1101,6 +1101,20 @@ impl State {
     }
 
     fn load(&self, f: &Function, mut p: Place, loans: &[Option<Loan>]) -> Option<Fact> {
+        // A byte index is relative to this descriptor, including a nested
+        // subrange. Capture the unsigned value before any later mutation.
+        if matches!(f.locals[p.slot].ty, Ty::String | Ty::Buffer(Element::Byte)) {
+            if let Some(index) = p.index {
+                let owner = extent_owner(f, p.slot, loans);
+                let n = self.number(index)?;
+                if !(0..self.buffer(owner).0?).contains(&n) {
+                    return None;
+                }
+                let data = self.bytes_at(owner, n)?;
+                let byte = *data.bytes.get(data.offset)?;
+                return Some(Fact::Integer(i64::from(byte)));
+            }
+        }
         // A scanner depends on its reader, but the token bytes are separate
         // storage. Follow only references to the same declared value.
         while let Some(loan) = loans[p.slot] {

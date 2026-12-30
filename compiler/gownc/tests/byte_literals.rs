@@ -110,3 +110,65 @@ fn non_text_buffers_never_require_unicode_boundaries() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn reads_use_the_unsigned_byte_at_the_current_view_offset() {
+    for (body, code) in [
+        ("println(data[data[1]])", "E104"),
+        (
+            "x := []byte{0,255}; var a [255]int; println(a[x[1]])",
+            "E104",
+        ),
+        ("x := []byte{0,255}; println(42/x[0])", "E107"),
+        ("x := []byte{0,255}; println(42%x[0])", "E107"),
+        ("x := []byte{255}; x[0]++", "E105"),
+        ("v := data[1:]; data[0] = v[0]+159", "E105"),
+        ("v := b.TrimSpace(data); println(1/(v[0]-97))", "E107"),
+        ("v := b.Clone(data[1:]); d := []byte{v[0]+159}", "E105"),
+        ("s := \"λ\"; println(1/(s[1]-187))", "E107"),
+        (
+            "s := \"xλ猫\"; p := s[1:]; q := p[2:]; println(data[q[0]])",
+            "E104",
+        ),
+        ("s := \"xλ\"; println(data[s[1]])", "E104"),
+        (
+            "saved := data[0]; edit(&mut data); var dst [32]int; println(dst[saved])",
+            "E104",
+        ),
+        (
+            "x := []byte{97,1}; saved := x[1]; v := x[saved:]; println(x[v[0]+1])",
+            "E104",
+        ),
+    ] {
+        reject(body, code);
+    }
+    for body in [
+        "s := \"λ\"; var a [207]int; println(a[s[0]])",
+        "v := data[1:]; data[0] = v[0]+158",
+        "x := []byte{255}; var a [256]int; println(a[x[0]])",
+        "x := []byte{0,255}; println(42/x[1])",
+        "v := b.TrimSpace(data); println(1/(v[0]-32))",
+        "s := \"xλ猫\"; p := s[1:]; q := p[2:]; println(1/(q[0]-206))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
+
+#[test]
+fn unknown_or_replaced_bytes_keep_the_runtime_checks() {
+    for change in [
+        "data[0] = i",
+        "edit(&mut data[:2])",
+        "p := &mut data[:2]; p[0] = i",
+        "copy(&mut data[:1], \"x\")",
+        "if flag { data = []byte{0,0,0} }",
+        "if flag { data[0] = 0 }",
+        "for i > 0 { data[0] = 0; i-- }",
+        "data = []byte{i, 1, 2}",
+    ] {
+        let src = program(&format!("{change}; println(data[data[0]])"));
+        let ir = emit_llvm(&src).unwrap_or_else(|d| panic!("{change}: {d}"));
+        assert!(ir.contains("call ptr @buf.at"));
+    }
+    emit_llvm(include_str!("../../../tests/pass/byte-values.gown")).unwrap();
+}

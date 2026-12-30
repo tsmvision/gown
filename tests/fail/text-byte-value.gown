@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	text := "aλ"
+	part := text[1:]
+	dst := []byte{0}
+	dst[0] = part[0] + 50
+}

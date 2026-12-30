@@ -318,9 +318,11 @@ Phase 5 [`bytes.TrimSpace`](../examples/trim-bytes.gown) preserves malformed UTF
 
 Phase 3 [known byte literals](../compiler/gownc/tests/byte_literals.rs) retain trimmed lengths, capacities and contents through shared subranges, moves and independent clones. [Mutable updates](../tests/pass/trim-bytes-update.gown) discard stale values. LLVM uses one checked allocation and one copy for a nonempty literal of in-range bytes.
 
+Phase 3 [scalar byte reads](../compiler/gownc/tests/byte_literals.rs) check indices, byte stores and arithmetic through text and buffer views. [The native program](../tests/pass/byte-values.gown) distinguishes a saved integer from subsequent reads of changed storage.
+
 ## Next implementation unit
 
-Use known text and byte contents for phase 3 scalar safety checks. Reject out-of-bounds indices, invalid byte values and zero divisors obtained by reading literal bytes or their views. Test unsigned reads, nested views, invalidation after writes and the runtime fallback.
+Extend phase 5 byte and string searches with `IndexByte` and `LastIndexByte`. Match unsigned bytes, return a byte offset or −1 and borrow the input. Check the integer needle against 0 through 255, reject known violations before emission and guard unknown values. Compare both directions with an independent reference.
 
 ## API case priorities
 

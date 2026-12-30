@@ -114,6 +114,9 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [copy-end.gown](../tests/fail/copy-end.gown) | Line 8, `E104` | The clone has exactly as many bytes as the input. Check that the count is positive and subtract one to read the last byte. |
 | [copy-string.gown](../tests/fail/copy-string.gown) | Line 5, `E102` | Use a `[]byte` destination to receive the UTF-8 bytes of a string. |
 | [range-array.gown](../tests/fail/range-array.gown) | Line 6, `E201` | Even an index-only range loop borrows the fixed array. Use an ordinary counted loop for in-place writes. |
+| [byte-index-value.gown](../tests/fail/byte-index-value.gown) | `9:10 E104` | The first trimmed byte is 255. The destination contains only two elements. |
+| [byte-divisor.gown](../tests/fail/byte-divisor.gown) | `6:14 E107` | The selected byte is zero. Provide a nonzero divisor. |
+| [text-byte-value.gown](../tests/fail/text-byte-value.gown) | `7:2 E105` | Adding 50 to the first byte of `λ` gives 256. Use a wider destination. |
 | [trim-bytes-end.gown](../tests/fail/trim-bytes-end.gown) | `8:10 E104` | Only the byte 255 remains after trimming. Read index zero. |
 | [trim-bytes-loan.gown](../tests/fail/trim-bytes-loan.gown) | `9:2 E201` | Reset the buffer after the last read of the trimmed bytes. |
 | [trim-bytes-write.gown](../tests/fail/trim-bytes-write.gown) | `8:2 E202` | Use `bytes.Clone` before editing the trimmed bytes. |

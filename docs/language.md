@@ -350,6 +350,8 @@ func main() {
 
 The three lines are `λ猫`, `λ` and `猫`. The view shares the original storage. Use `strings.Clone` for an independent result. A known invalid interval or an endpoint inside a code point gives `E104`. For example, `text[:2]` would split `λ`. Unknown bounds are checked at runtime before the view becomes available. A writable string slice gives `E202`.
 
+A byte read produces an `int` from 0 through 255. When both the bytes and the index are known, the compiler uses the value to check later indices, arithmetic and byte stores. In [this example](../tests/pass/byte-values.gown) the two bytes of `λ` give 206 and 187. A saved byte retains its value after a write to the source.
+
 For a named string or string reference `s`, `len(s)` counts bytes and `s[i]` reads one byte as an `int`. `println(s)` borrows the string. Compare names and literals with `==` or `!=`. Strings have no `cap` and their individual bytes cannot be changed or borrowed. Use `[]byte` for mutable contents. Map keys, `WriteString` and `errors.New` still require literals.
 
 On macOS and Linux, `import "os"` provides `os.ReadFile(path)` in the `std` profile. It borrows the path and returns an owned `[]byte` and an `error`. An empty file succeeds with length zero. A failed read or close returns an empty buffer and a non-nil error. Import `"errors"` and use `errors.Is(err, os.ErrNotExist)` to distinguish a missing file.

@@ -1,0 +1,24 @@
+package main
+
+import "bytes"
+
+func update(key &mut []byte, n int) {
+	key[0] = n
+}
+
+func main() {
+	data := []byte{32, 255, 32}
+	v := bytes.TrimSpace(data)
+	saved := v[0]
+	update(&mut data[1:2], 0)
+	values := []int{41, 42}
+	println(values[data[1]])
+	println(saved)
+	data[1] = 1
+	println(values[data[1]])
+	text := "aλ猫"
+	part := text[1:3]
+	println(part[0])
+	println(part[1])
+	println(206 / part[0])
+}

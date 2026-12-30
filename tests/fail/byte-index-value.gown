@@ -1,0 +1,10 @@
+package main
+
+import "bytes"
+
+func main() {
+	data := []byte{32, 255, 32}
+	key := bytes.TrimSpace(data)
+	target := []int{10, 20}
+	println(target[key[0]])
+}

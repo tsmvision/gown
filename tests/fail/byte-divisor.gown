@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	data := []byte{8, 0}
+	part := data[1:]
+	println(7 / part[0])
+}
