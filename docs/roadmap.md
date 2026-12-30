@@ -402,9 +402,11 @@ Phase 5 [callback diagnostics](../compiler/gownc/src/sema/services.rs) identify 
 
 Phase 5 [callback inference](../examples/callback-inference.gown) intersects the permitted types across dependent callbacks when no direct scalar input selects an instance. [Ambiguity](../tests/fail/callback-ambiguous.gown) and [incompatible choices](../tests/fail/callback-conflict.gown) fail before code generation. Explicit selection and both package orders have matching results.
 
+Phase 6 [callback constraint combinations](../tests/generics.py) compare all 343 triples of nonempty scalar sets. All 192 permitted choices agree with full explicit selection. The four CLI paths reject 196 ambiguous or conflicting calls at their expected locations.
+
 ## Next implementation unit
 
-Extend phase 6 generic tests with an independent matrix of callback type sets. Compare inferred and explicit instances when one type survives. Check which callback first eliminates all candidates, distinguish ambiguity and validate that rejected programs produce no code.
+Extend phase 3 integer content tracking across `slices.Reverse`. Reflect known positions inside the reversed window, including offsets in nested views. Preserve unaffected neighbors and avoid expanding large implicit zero regions. Test exact divisor errors before LLVM emission and successful reads after reversal.
 
 ## API case priorities
 

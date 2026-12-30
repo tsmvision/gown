@@ -205,11 +205,74 @@ def reject(path, source, code, column):
         diagnostics.append(p.stderr)
     if len(set(diagnostics)) != 1:
         raise SystemExit(f"diagnostics differ for {source}")
+    return diagnostics[0]
+
+
+def callback_domains(path, ir, exe):
+    """Intersect the outer constraint with both callback constraints independently."""
+    domains = {i: {ty for j, ty in enumerate(VALUES) if (1 << j) & i} for i in range(1, 8)}
+    definitions = ["package main"]
+    for i, domain in domains.items():
+        allowed = " | ".join(t for t in VALUES if t in domain)
+        definitions.extend([
+            f"func step{i}[U {allowed}](x U) U {{ println({i}); return x }}",
+            f"func choose{i}[T {allowed}](f func(T) T, g func(T) T) {{ var zero T; g(f(zero)) }}",
+        ])
+    calls, selected, expected = [], [], []
+    unique = ambiguous = first = second = 0
+    for outer, left, right in product(domains, repeat=3):
+        partial = domains[outer] & domains[left]
+        common = partial & domains[right]
+        args = f"(step{left}, step{right})"
+        call = f"choose{outer}{args}"
+        if len(common) == 1:
+            unique += 1
+        else:
+            # Keep the primary location at line four for all CLI actions.
+            source = "\n".join(["package main", "; ".join(definitions[1:]), "func main() {", call, "}"])
+            if not partial:
+                column = call.index("(") + 2
+                first += 1
+            elif not common:
+                column = call.index(",") + 3
+                second += 1
+            else:
+                column = 1
+                ambiguous += 1
+            diagnostic = reject(path, source, "E102", column)
+            if common:
+                matches = " | ".join(t for t in VALUES if t in common)
+                if f"matching types are {matches}" not in diagnostic or "specify a type argument" not in diagnostic:
+                    raise SystemExit(f"{call} expected ambiguity over {matches}\n{diagnostic}")
+        for ty in VALUES:
+            if ty not in common:
+                continue
+            explicit = f"choose{outer}[{ty}]{args}"
+            calls.append(call if len(common) == 1 else explicit)
+            selected.append(f"choose{outer}[{ty}](step{left}[{ty}], step{right}[{ty}])")
+            expected.extend([str(left), str(right)])
+
+    def compile_calls(body):
+        path.write_text("\n".join([*definitions, "func main() {", *body, "}", ""]))
+        subprocess.run([CLI, "check", path], check=True, timeout=20)
+        return subprocess.check_output([CLI, "emit-llvm", path], timeout=20)
+
+    inferred = compile_calls(calls)
+    if inferred != compile_calls(selected):
+        raise SystemExit("callback inference changed the IR relative to fully explicit selection")
+    ir.write_bytes(inferred)
+    for level in ("-O0", "-O2"):
+        subprocess.run([CLANG, level, "-Wno-override-module", ir, "-o", exe], check=True, timeout=30)
+        if subprocess.check_output([exe], text=True, timeout=10).splitlines() != expected:
+            raise SystemExit(f"{level} callback order differs from the two argument positions")
+    print(f"callback domains O0/O2: {unique} unique, {ambiguous} ambiguous, "
+          f"{first} first and {second} second conflicts, {len(calls)} matching selections")
 
 
 def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="generics-") as tmp:
         path, ir, exe = [Path(tmp) / file for file in ("input.gown", "app.ll", "app")]
+        callback_domains(path, ir, exe)
         source, expected, base, pairs, callbacks = cases()
         path.write_text(source)
         subprocess.run([CLI, "check", path], check=True, timeout=30)
