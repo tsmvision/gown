@@ -32,6 +32,11 @@ func prefix(data &[]int, n int) &[]int {
 	return data[:n]
 }
 
+func window(data &[]int, start, size int) &[]int {
+	end := start + size
+	return data[start:end]
+}
+
 func main() {
 	data := []int{11, -22, 33, 44, 55}
 	visit(data, false)
@@ -51,4 +56,11 @@ func main() {
 	println(len(head))
 	println(cap(head))
 	println(head[1])
+
+	part := window(data, 2, 2)
+	println(len(part))
+	println(cap(part))
+	println(part[1])
+	empty := window(data, 5, 0)
+	println(len(empty))
 }

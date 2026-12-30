@@ -114,6 +114,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [copy-end.gown](../tests/fail/copy-end.gown) | Line 8, `E104` | The clone has exactly as many bytes as the input. Check that the count is positive and subtract one to read the last byte. |
 | [copy-string.gown](../tests/fail/copy-string.gown) | Line 5, `E102` | Use a `[]byte` destination to receive the UTF-8 bytes of a string. |
 | [range-array.gown](../tests/fail/range-array.gown) | Line 6, `E201` | Even an index-only range loop borrows the fixed array. Use an ordinary counted loop for in-place writes. |
+| [window-size.gown](../tests/fail/window-size.gown) | `10:18 E104` | Only two initialized elements remain after the starting offset at `10:15`. Reduce the size or use a longer input. |
 | [interval-arguments.gown](../tests/fail/interval-arguments.gown) | `9:13 E104` | The lower bound 3 exceeds the upper bound 1 at `9:16`. Pass the smaller index first. |
 | [returned-bounds.gown](../tests/fail/returned-bounds.gown) | `14:10 E104` | Both calls return the same two-element view. Use index 0 or 1. |
 | [slice-offset.gown](../tests/fail/slice-offset.gown) | `6:9 E104` | A tail starting at index 1 is one element shorter than the source. The saved index equals the length of the tail. |

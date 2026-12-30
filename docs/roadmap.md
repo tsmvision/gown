@@ -300,9 +300,11 @@ Phase 6 [scalar endpoint enumeration](../compiler/gownc/tests/interval_arguments
 
 Phase 6 [subrange copying](testing.md#subrange-copies) compares 250,000 variable-length transfers with Python. Gown, C, C++ and Rust each use two allocations and two releases. The three median differences were below 1% in absolute value on this host. [Peak memory observations](../tests/bench/rss-reference.json) now cover ten workloads.
 
+Phase 3 [counted intervals](../compiler/gownc/src/borrowck/interval.rs) follow a start and signed size through direct addition or a single assignment. The [diagnostic](../tests/fail/window-size.gown) marks both values. A zero size at the end remains valid.
+
 ## Next implementation unit
 
-Extend phase 3 bounds analysis to the [window helper](../tests/bench/window.gown). When a shared result uses `end := start + size` and returns `data[start:end]`, reject provably negative or excessive sizes and out-of-bounds result indices. Preserve conservative behavior for changed arguments, signed overflow and different exit paths.
+Implement the [Go-style control flow](go-api.md#2-language-and-package-conventions) priority for `switch`. Begin with single evaluation of integer and Boolean tags, expressionless switches, ordered comma-separated alternatives, a single default and no implicit fallthrough. Check branch-local cleanup, explicit `break`, loop `continue` and definite returns. Include syntax diagnostics and both English manuals.
 
 ## API case priorities
 

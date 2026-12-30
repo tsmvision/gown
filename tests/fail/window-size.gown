@@ -1,0 +1,11 @@
+package main
+
+func window(data &[]int, start, size int) &[]int {
+	end := start + size
+	return data[start:end]
+}
+
+func main() {
+	data := make([]int, 4, 8)
+	window(data, 2, 3)
+}

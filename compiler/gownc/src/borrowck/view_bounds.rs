@@ -1,5 +1,6 @@
 //! Express a view result relative to its one surviving borrowed input.
 //! Unknown dimensions remain checked by the runtime.
+use super::interval::{CallSlice, Interval, Scalars};
 use super::*;
 use crate::{Op, Ty};
 use std::collections::HashMap;
@@ -25,60 +26,6 @@ impl Length {
 enum Start {
     Front(i64),
     Back(i64),
-}
-
-// References to scalar arguments are valid in just one signature.
-// Resolve them at each call and rebuild them in a forwarder's scope.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Index {
-    Literal(i64),
-    Parameter(Slot),
-}
-
-impl Index {
-    fn resolve(self, args: &[Argument], at: Span) -> Option<(Operand, Span)> {
-        match self {
-            Self::Literal(n) => Some((Operand::Literal(n), at)),
-            Self::Parameter(slot) => match args.get(slot)? {
-                Argument::Value(value, Ty::Int | Ty::Uint32, pos) => Some((*value, *pos)),
-                _ => None,
-            },
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Interval {
-    low: Index,
-    // None denotes the input length, never an unknown upper endpoint.
-    high: Option<Index>,
-}
-
-pub(super) struct CallSlice {
-    pub(super) owner: Slot,
-    pub(super) low: (Operand, Span),
-    pub(super) high: Option<(Operand, Span)>,
-}
-
-impl Interval {
-    fn capture(
-        low: Operand,
-        high: Option<Operand>,
-        parameters: &HashMap<Temp, Slot>,
-    ) -> Option<Self> {
-        let index = |operand| match operand {
-            Operand::Literal(n) => Some(Index::Literal(n)),
-            Operand::Temp(t) => parameters.get(&t).copied().map(Index::Parameter),
-            Operand::Nil => None,
-        };
-        Some(Self {
-            low: index(low)?,
-            high: match high {
-                Some(value) => Some(index(value)?),
-                None => None,
-            },
-        })
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -107,20 +54,7 @@ impl ViewBounds {
     }
 
     pub(super) fn interval(self, args: &[Argument], at: Span) -> Option<CallSlice> {
-        let interval = self.interval?;
-        let owner = args.iter().find_map(|arg| match arg {
-            Argument::Borrow(p, false, _) => Some(p.slot),
-            _ => None,
-        })?;
-        let high = match interval.high {
-            Some(index) => Some(index.resolve(args, at)?),
-            None => None,
-        };
-        Some(CallSlice {
-            owner,
-            low: interval.low.resolve(args, at)?,
-            high,
-        })
+        self.interval?.resolve(args, at)
     }
 
     pub(super) fn suffix(skip: i64) -> Self {
@@ -215,32 +149,13 @@ fn result(f: &Function, known: &Results) -> ViewBounds {
         *slot = ViewBounds::FULL;
     }
     let mut views: HashMap<Temp, ViewBounds> = HashMap::new();
-    // Only an unmodified value parameter can stand for the caller's
-    // original argument. Include indirect writes and loop back edges.
-    let mut stable: Vec<_> = f.locals[..f.params]
-        .iter()
-        .map(|p| p.ty.is_integer() && p.mode == Mode::Value)
-        .collect();
-    for inst in &f.code {
-        for (place, write) in accesses(f, &inst.op) {
-            if write && place.slot < f.params {
-                stable[place.slot] = false;
-            }
-        }
-    }
-    let mut parameters = HashMap::new();
+    let mut scalars = Scalars::new(f);
+
     let mut lengths = HashMap::new();
     let mut answer: Option<ViewBounds> = None;
     for inst in &f.code {
+        scalars.observe(&inst.op);
         match &inst.op {
-            Action::Load(t, p) if stable.get(p.slot) == Some(&true) => {
-                parameters.insert(*t, p.slot);
-            }
-            Action::ZeroExtend(t, Operand::Temp(arg)) => {
-                if let Some(&slot) = parameters.get(arg) {
-                    parameters.insert(*t, slot);
-                }
-            }
             Action::Length(t, s, false) => {
                 lengths.insert(*t, (*s, 0_i64));
             }
@@ -295,7 +210,7 @@ fn result(f: &Function, known: &Results) -> ViewBounds {
                     && (start.is_none() || end.is_none())
                 {
                     let high = (end != Some(Start::Back(0))).then_some(*hi);
-                    view.interval = Interval::capture(*lo, high, &parameters);
+                    view.interval = scalars.capture(*lo, high);
                 }
                 views.insert(*t, view);
             }
@@ -312,8 +227,7 @@ fn result(f: &Function, known: &Results) -> ViewBounds {
                 let mut view = source.compose(returned);
                 if source == ViewBounds::FULL {
                     if let Some(range) = returned.interval(args, inst.at) {
-                        view.interval =
-                            Interval::capture(range.low.0, range.high.map(|v| v.0), &parameters);
+                        view.interval = scalars.forward(range);
                     }
                 }
                 views.insert(*t, view);

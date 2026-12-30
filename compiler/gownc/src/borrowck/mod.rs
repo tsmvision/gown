@@ -1,4 +1,5 @@
 //! Loans of owned storage are live on paths to a use, up to their definition.
+mod interval;
 mod limits;
 mod moves;
 mod view_bounds;

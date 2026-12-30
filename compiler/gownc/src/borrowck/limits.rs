@@ -1,5 +1,6 @@
 //! Reject accesses proven invalid before emitting IR. The runtime still checks
 //! every dynamic access, including cases where the compiler lacks a fact.
+use super::interval::Upper;
 use super::*;
 use crate::{Element, Op, Ty};
 use std::collections::{BTreeSet, VecDeque};
@@ -717,6 +718,24 @@ impl State {
         }
     }
 
+    // On success the descriptor starts at low, has the requested
+    // length and retains the remaining capacity of the input.
+    fn window_fact(&self, owner: Slot, low: (Operand, Span), count: (Operand, Span)) -> Fact {
+        let mut fact = self.suffix_fact(owner, low.0, low.1);
+        if let Fact::Buffer {
+            len, source, sizes, ..
+        } = &mut fact
+        {
+            *len = self.number(count.0);
+            *source = self.size_source(count.0);
+            sizes.length = self.size_operand(count.0, count.1).map(|arg| SizeArgument {
+                from_slice: true,
+                ..arg
+            });
+        }
+        fact
+    }
+
     fn suffix_fact(&self, owner: Slot, low: Operand, at: Span) -> Fact {
         if let Some(skip) = self.number(low).filter(|&n| n >= 0) {
             return self.returned_view(owner, ViewBounds::suffix(skip), at);
@@ -830,6 +849,61 @@ impl State {
                 .error("E104", "slice lower bound exceeds the upper bound")
                 .note(end, "this is the exclusive upper bound")
                 .help(help));
+        }
+        Ok(())
+    }
+
+    fn check_window(
+        &self,
+        owner: Slot,
+        low: (Operand, Span),
+        count: (Operand, Span),
+    ) -> Result<()> {
+        self.check_slice(owner, low, None)?;
+        let (len, cap) = self.buffer(owner);
+        let limit = len.or(cap).unwrap_or(MAX_CAP);
+        let start = self.number(low.0).unwrap_or(0);
+        let help = "use a nonnegative size no larger than the remaining length";
+        if let Some(size) = self.number(count.0) {
+            // A valid start is nonnegative. Subtracting it from the
+            // available length avoids overflowing a signed endpoint.
+            if size < 0 || size > limit - start {
+                return Err(count
+                    .1
+                    .error(
+                        "E104",
+                        format!(
+                            "slice size {size} is outside 0..={} for this input",
+                            limit - start
+                        ),
+                    )
+                    .note(low.1, "this argument selects the start of the slice")
+                    .help(help));
+            }
+        }
+        for (value, extra) in [(count, self.number(low.0)), (low, self.number(count.0))] {
+            if let Some(Fact::End {
+                owner: source,
+                capacity,
+                offset,
+                at,
+                ..
+            }) = self.operand_fact(value.0)
+            {
+                let minimum = offset.saturating_add(extra.unwrap_or(0));
+                if minimum > limit
+                    || (minimum > 0 && self.invalid_end(owner, source, capacity).is_some())
+                {
+                    return Err(value
+                        .1
+                        .error("E104", "slice start plus size exceeds the input length")
+                        .note(
+                            at,
+                            "this bound leaves too few elements for the requested interval",
+                        )
+                        .help(help));
+                }
+            }
         }
         Ok(())
     }
@@ -1007,8 +1081,9 @@ impl State {
                 if let [(t, Ty::View(_))] = out.as_slice() {
                     let owner = extent_owner(f, range.owner, loans);
                     let fact = match range.high {
-                        Some((end, pos)) => self.slice_fact(owner, range.low.0, end, pos),
-                        None => self.suffix_fact(owner, range.low.0, range.low.1),
+                        Upper::Index((end, pos)) => self.slice_fact(owner, range.low.0, end, pos),
+                        Upper::End => self.suffix_fact(owner, range.low.0, range.low.1),
+                        Upper::Count(count) => self.window_fact(owner, range.low, count),
                     };
                     self.extent_sources.extend(fact.dependencies());
                     self.temps.insert(*t, fact);
@@ -1487,7 +1562,11 @@ impl State {
                 }
                 if let Some(range) = bounds.interval(args, at) {
                     let owner = extent_owner(f, range.owner, loans);
-                    self.check_slice(owner, range.low, range.high)?;
+                    match range.high {
+                        Upper::End => self.check_slice(owner, range.low, None)?,
+                        Upper::Index(high) => self.check_slice(owner, range.low, Some(high))?,
+                        Upper::Count(count) => self.check_window(owner, range.low, count)?,
+                    }
                 }
             }
         }

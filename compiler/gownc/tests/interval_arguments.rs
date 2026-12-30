@@ -216,3 +216,93 @@ func main() {{
     }
     assert_eq!((accepted, rejected), (340, 840));
 }
+
+fn windows(kind: &str, body: &str) -> String {
+    format!(
+"package main
+func window(a &[]{kind}, start, size int) &[]{kind} {{
+    end := start + size
+    return a[start:end]
+}}
+func direct(a &[]{kind}, start, size int) &[]{kind} {{ return a[start:size+start] }}
+func forward(n int, a &[]{kind}, from int) &[]{kind} {{ return window(a, from, n) }}
+func change(n &mut int) {{ *n++ }}
+func longer(a &[]{kind}, i, n int) &[]{kind} {{ k := i + n; change(&mut k); return a[i:k] }}
+func choice(a &[]{kind}, i, n int, f bool) &[]{kind} {{ if f {{ return a[i:i+n] }}; return a[i:] }}
+func zeroed(a &[]{kind}, i, n int, f bool) &[]{kind} {{ var k int; if f {{ k=i+n }}; return a[i:k] }}
+func test(src &[]{kind}, q int, flag bool) {{
+    data := make([]{kind}, 4, 8)
+    {body}
+}}
+func main() {{}}")
+}
+
+#[test]
+fn counted_intervals_keep_start_separate_from_size() {
+    for kind in ["byte", "int"] {
+        for body in [
+            "window(data, 2, 3)",
+            "window(data, 0, -1)",
+            "window(data, -1, 2)",
+            "direct(data, 3, 2)",
+            "forward(2, data, 3)",
+            "window(src, 1, 9223372036854775807)",
+            "window(src, len(src), 1)",
+            "window(src, 1, len(src))",
+            "window(src, 2, len(src)-1)",
+            "window(src, q, -1)",
+            "p := window(data, 1, 2); println(p[2])",
+            "p := window(data, 1, 2); println(data[cap(p)-3])",
+            "p := window(src, q, 3); println(p[3])",
+            "p := window(src, 0, q); println(p[q])",
+            "p := window(src, q, 0); println(p[0])",
+            "p := direct(src, 1, q); println(p[q])",
+            "p := forward(q, src, 1); println(p[q])",
+            "p := window(src, 1, len(src)-1); println(p[len(src)-1])",
+            "p := window(data, 1, 2); window(p, 1, 2)",
+        ] {
+            let s = windows(kind, body);
+            let e = check(&s).expect_err(body);
+            assert_eq!((e.code, e.span.line), ("E104", 14), "{body}: {e}");
+            assert_eq!(e, emit_llvm(&s).unwrap_err());
+        }
+        for body in [
+            "p := window(data, 4, 0); println(cap(p))",
+            "p := window(data, 1, 2); println(data[cap(p)-4])",
+            "p := forward(2,data,2); println(p[1])",
+            "p := window(src, 1, len(src)-1); println(p[len(src)-2])",
+            "p := direct(src, q, 2); println(p[1])",
+            "p := longer(data, 1, 1); println(p[1])",
+            "p := choice(data, 1, 2, flag); println(p[2])",
+            "p := zeroed(data,0,2,false); println(len(p))",
+            "p := window(src, 1, q); q--; println(p[q])",
+        ] {
+            check(&windows(kind, body)).unwrap_or_else(|e| panic!("{body}: {e}"));
+        }
+    }
+    let bad = include_str!("../../../tests/fail/window-size.gown");
+    let e = check(bad).unwrap_err();
+    assert_eq!(
+        (e.span.line, e.span.column, e.related[0].0.column),
+        (10, 18, 15)
+    );
+    assert!(e.message.contains("size 3") && e.message.contains("0..=2"));
+}
+
+#[test]
+fn interval_inference_ignores_modified_values_and_unrelated_additions() {
+    for code in [
+        "end := i + n; end++; return a[i:end]",
+        "end := i + n; i--; return a[i:end]",
+        "end := i + n + 1; return a[i:end]",
+        "end := n + 2; return a[i:end]",
+        "alias := i; alias++; return a[i:alias+n]",
+    ] {
+        let src = format!(
+            "package main
+func changed(a &[]int, i, n int) &[]int {{ {code} }}
+func main() {{ a := []int{{1,2,3,4}}; p := changed(a,1,2); println(p[2]) }}"
+        );
+        check(&src).unwrap_or_else(|e| panic!("{code}: {e}"));
+    }
+}
