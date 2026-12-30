@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	data := make([]byte, 5)
+	middle := &mut data[1:4]
+	tail := &mut middle[1:]
+	tail[1] = 255
+	println(42 / data[2])
+}

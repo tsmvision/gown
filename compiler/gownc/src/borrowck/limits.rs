@@ -266,8 +266,8 @@ impl Sizes {
     }
 }
 
-// Retain one snapshot through moves, clones and nested views. Mutable
-// access forgets a byte buffer's data without changing its dimensions.
+// Retain a literal snapshot through moves, clones and nested views.
+// Indexed writes can switch the modified buffer to sparse values.
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct KnownBytes {
     bytes: Rc<[u8]>,
@@ -1660,13 +1660,10 @@ impl State {
             Action::RangeLoad(t, p) => (t, self.uniform_element(f, p.slot, loans).map(Integer)),
             Action::Store(p, x) => {
                 let p = element_place(f, p, loans);
-                if let (Some(index), Ty::Buffer(kind)) = (p.index, f.locals[p.slot].ty) {
-                    // Element writes leave the length and capacity intact.
-                    if kind == Element::Int {
-                        self.store_word(f, p.slot, self.number(index), self.number(x), loans);
-                    } else {
-                        self.forget_contents(p.slot, loans);
-                    }
+                if let (Some(index), Ty::Buffer(_)) = (p.index, f.locals[p.slot].ty) {
+                    // Byte stores check their range before execution. Their
+                    // successful reads use the same integer facts as []int.
+                    self.store_word(f, p.slot, self.number(index), self.number(x), loans);
                     return;
                 }
                 let p = root(p, loans);

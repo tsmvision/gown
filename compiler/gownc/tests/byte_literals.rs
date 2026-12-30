@@ -205,7 +205,7 @@ fn zero_fill_survives_subranges_and_independent_copies_at_any_size() {
 }
 
 #[test]
-fn writes_to_zeroed_bytes_forget_the_fill_without_changing_other_owners() {
+fn byte_updates_preserve_independent_owners_and_allow_unknown_values() {
     for update in [
         "x[0]=81",
         "x[i]=81",
@@ -228,4 +228,41 @@ fn writes_to_zeroed_bytes_forget_the_fill_without_changing_other_owners() {
         "x := make([]byte,3); x=append(x,3); println(1/x[3])",
     ))
     .unwrap();
+}
+
+#[test]
+fn sparse_byte_edits_track_each_view_and_mask_unknown_values() {
+    let bad = include_str!("../../../tests/fail/byte-neighbor.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(d, emit_llvm(bad).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E107", 8));
+    emit_llvm(&bad.replace("data[2]", "data[3]")).unwrap();
+    for body in [
+        "x := make([]byte,4); x[2]=255; println(1/x[1])",
+        "x := make([]byte,4); x[2]=255; println(1/(x[2]-255))",
+        "x := make([]byte,4); x[2]=i; println(1/x[3])",
+        "x := make([]byte,4); if flag { x[2]=9 }; println(1/x[1])",
+        "x := make([]byte,4); if flag { x[2]=9 } else { x[2]=9 }; println(1/(x[2]-9))",
+        "x := make([]byte,4); v := &mut x[1:]; w := &mut v[1:]; w[1]=9; println(1/(v[2]-9))",
+        "x := make([]byte,4); v := &mut x[1:]; w := &mut v[1:]; w[1]=9; println(1/(x[3]-9))",
+        "x := make([]byte,4); x[1]=18; y := b.Clone(x[1:]); x[1]=9; println(1/(y[0]-18))",
+        "x := make([]byte,4); x[1]=18; y := b.Clone(x[1:]); y[0]=0; println(1/(x[1]-18))",
+        "x := make([]byte,1152921504606846975); x[1152921504606846974]=i; println(1/x[0])",
+    ] {
+        reject(body, "E107");
+    }
+    for body in [
+        "x := make([]byte,4); x[i]=77; println(1/x[0])",
+        "x := make([]byte,4); x[1]=i; println(1/x[1])",
+        "x := make([]byte,4); x[1]=255; x[1]=i; println(1/(x[1]-255))",
+        "x := make([]byte,4); v := &mut x[i:]; v[0]=255; println(1/x[1])",
+        "x := make([]byte,4); x[1]=255; edit(&mut x); println(1/x[0])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+    reject(
+        "x := make([]byte,2); x[0]=255; x[1]=x[0]+1; println(1/x[0])",
+        "E105",
+    );
+    reject("x := make([]byte,2); x[0]=255; println(x[x[0]])", "E104");
 }

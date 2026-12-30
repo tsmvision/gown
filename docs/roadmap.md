@@ -412,9 +412,11 @@ Phase 3 [sorted integer contents](../compiler/gownc/src/borrowck/limits/sequence
 
 Phase 6 [nested sort checks](../tests/sequence_results.py) test 280 intervals with duplicate keys and signed limits. Both optimization levels agree on 3,136 elements. Every zero divisor is rejected at the position computed independently from the sorted input.
 
+Phase 3 [indexed byte stores](../compiler/gownc/tests/byte_literals.rs) track individual writes over an implicit zero fill through nested views, branches and clones. An [untouched zero](../tests/fail/byte-neighbor.gown) fails as a divisor while its written neighbor remains valid.
+
 ## Next implementation unit
 
-Extend phase 3 byte tracking across indexed writes to a zero-filled buffer. Retain known neighbors through nested writable views, invalidate unknown offsets and preserve clone independence. Verify that out-of-range writes fail before their values can influence later diagnostics.
+Extend phase 3 byte tracking to `append` on known sparse snapshots. Preserve initialized prefix values and overwrite any old position past a clone boundary. Test spare capacity, growth, unknown byte values, dynamic lengths and the byte range check before IR emission.
 
 ## API case priorities
 
