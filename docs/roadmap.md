@@ -406,9 +406,11 @@ Phase 6 [callback constraint combinations](../tests/generics.py) compare all 343
 
 Phase 3 [reversal analysis](../compiler/gownc/src/borrowck/limits/sequences.rs) reflects sparse values and unknown overrides inside a known interval. A [reversed nested view](../tests/fail/reverse-zero.gown) reveals a zero divisor in its owner before LLVM emission.
 
+Phase 6 [reversal checks](../tests/sequence_results.py) compare 280 nested intervals and 3,136 results per optimization level with an independent list. Each program fails at the position of the zero after reversal. A neighboring divisor passes in every case.
+
 ## Next implementation unit
 
-Extend the phase 6 sequence runner to compare reversal of every small subrange with an independent list model. Check the owner, nested view and preexisting clone, plus the new and old positions of a divisor after a reversal at O0 and O2.
+Track the effects of `slices.Sort` on known integer windows in phase 3. Preserve implicit zero runs in large allocations and unaffected positions outside the sorted window. For unknown inputs and user comparators, discard invalidated positions without assuming the natural order. Verify both valid reads and early divisor errors.
 
 ## API case priorities
 
