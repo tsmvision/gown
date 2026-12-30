@@ -293,6 +293,47 @@ enum Contents {
 }
 
 impl Contents {
+    // Use positions relative to this descriptor. A copied subrange may
+    // still share a sparse table with entries on either side of the view.
+    fn relative_words(&self, len: Option<i64>) -> Option<Members> {
+        match self {
+            Self::Zeroes => Some(Members {
+                default: Some(0),
+                ..Members::default()
+            }),
+            Self::Words { values, offset } => {
+                let end = offset.checked_add(len.unwrap_or(MAX_CAP).max(0))?;
+                Some(Members {
+                    default: values.default,
+                    values: values
+                        .values
+                        .range(*offset..end)
+                        .map(|(i, v)| (i - offset, *v))
+                        .collect(),
+                })
+            }
+            Self::Literal(_) => None,
+        }
+    }
+
+    fn common_words(&self, other: &Self, len: Option<i64>, limit: usize) -> Option<Self> {
+        let common = self
+            .relative_words(len)?
+            .intersection(&other.relative_words(len)?);
+        // A loop can repeatedly shift a single edit across a huge buffer.
+        // Bound the number of tracked positions by the function size.
+        if common.values.len() > limit {
+            return None;
+        }
+        if common.values.is_empty() {
+            return (common.default == Some(0)).then_some(Self::Zeroes);
+        }
+        Some(Self::Words {
+            values: Rc::new(common),
+            offset: 0,
+        })
+    }
+
     fn write_word(contents: &mut Option<Self>, i: i64, value: Option<i64>) {
         if matches!(contents, Some(Self::Zeroes)) && value == Some(0) {
             return;
@@ -2299,7 +2340,11 @@ fn check_index(at: Span, index: Option<i64>, len: Option<i64>, cap: Option<i64>)
     Ok(())
 }
 
-fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>) -> bool {
+fn intersect<K: Ord>(
+    known: &mut BTreeMap<K, Fact>,
+    incoming: &BTreeMap<K, Fact>,
+    limit: usize,
+) -> bool {
     let mut changed = false;
     known.retain(|s, fact| {
         let other = incoming.get(s);
@@ -2417,8 +2462,15 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
                 changed = true;
             }
             if contents.is_some() && contents != other_contents {
-                *contents = None;
-                changed = true;
+                let length = if len == other_len { *len } else { None };
+                let common = contents
+                    .as_ref()
+                    .zip(other_contents.as_ref())
+                    .and_then(|(a, b)| a.common_words(b, length, limit));
+                if *contents != common {
+                    *contents = common;
+                    changed = true;
+                }
             }
             if source.is_some() && source != other_source {
                 *source = None;
@@ -2538,8 +2590,8 @@ pub(super) fn check(
             .retain(|&t, _| matches!(last.get(t), Some(&i) if i > end));
         for &succ in &next[end] {
             if let Some((locals, temps)) = entries.get_mut(&succ) {
-                let locals_changed = intersect(locals, &state.locals);
-                let temps_changed = intersect(temps, &state.temps);
+                let locals_changed = intersect(locals, &state.locals, f.code.len());
+                let temps_changed = intersect(temps, &state.temps, f.code.len());
                 if !locals_changed && !temps_changed {
                     continue;
                 }

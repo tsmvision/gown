@@ -1,0 +1,9 @@
+package main
+
+func ratio(flag bool) int {
+	values := []int{1, 0}
+	if flag { values[0] = 2 }
+	return 42 / values[1]
+}
+
+func main() {}

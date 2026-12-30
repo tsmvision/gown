@@ -782,6 +782,8 @@ Even with an unknown input length, `dup := bytes.Clone(input)` followed by [`dup
 
 Appending one or more integers preserves the previous elements, including when the buffer grows. For example, `x := []int{7, 9}` followed by `y := append(slices.Clone(x[:1]), 0)` produces `[]int{7, 0}`. The compiler rejects `42 / y[1]` with `E107`.
 
+After a branch, a known element keeps its value when all incoming paths agree at that position. With `x := []int{1, 0}`, a conditional change to `x[0]` still leaves `42 / x[1]` invalid. A conditional change to `x[1]` itself can make that division valid.
+
 The checker tracks individual positions in `[]int` literals and assignments. For example, after `x := []int{7, 0}` and `x[0] = 2`, `x[x[0]]` fails with `E104` and `1 / x[1]` fails with `E107`. A store through a nested writable view also updates the corresponding position in the owner. A clone keeps its own values.
 
 Every successful read of `data := make([]int, n)` yields zero until an element can change. For example, `r := &data[1]` followed by `42 / *r` fails at compile time with `E107`. A known invalid index fails first with `E104`. An updated element can hold a nonzero divisor.

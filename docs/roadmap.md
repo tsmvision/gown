@@ -384,9 +384,11 @@ Phase 3 [binary search checks](../compiler/gownc/tests/int_sequences.rs) now ver
 
 Phase 6 [insertion checks](../tests/sequence_results.py) confirm 1,575 positions and presence flags per optimization level. The runner pairs 15 static arithmetic failures and 15 invalid indices with accepted controls, including a read after growing a cloned view.
 
+Phase 3 [integer slice joins](../compiler/gownc/tests/zero_int.rs) preserve agreed values across branches and loops. An [unchanged zero divisor](../tests/fail/slice-join.gown) is rejected even when another element changes. The analysis limits sparse growth for repeated shifts.
+
 ## Next implementation unit
 
-Preserve individual integer elements at phase 3 control-flow joins. Reject a known bad use when all incoming paths agree on that position, even if a different element changed. Exercise offset views, sparse zero fills, unknown writes and loop convergence.
+Track effects of calls through exclusive integer element references in phase 3. Invalidate the changed position and retain known neighbors through nested views and saved references. Keep conservative invalidation for unknown positions and whole-buffer calls.
 
 ## API case priorities
 

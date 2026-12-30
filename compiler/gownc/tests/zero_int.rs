@@ -171,3 +171,46 @@ fn append_cannot_expose_values_outside_a_snapshot() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn joins_keep_only_agreeing_positions_relative_to_each_view() {
+    for body in [
+        "if flag { data[0]=7 }; println(1/data[1])",
+        "if flag { data[0]=n } else { data[0]=1 }; println(1/data[1])",
+        "if flag { data[0]=n; data[1]=9 } else { data[1]=9 }; println(1/(data[1]-9))",
+        "x:=[]int{1,0,4}; if flag { x[0]=3 }; println(1/x[1])",
+        "x:=[]int{1,0,4}; if flag { x[0]=3 }; println(1/(slices.Index(x[1:],4)-1))",
+        "x:=[]int{7,9,1,7,9,2}; a:=slices.Clone(x[:3]); if flag { a=slices.Clone(x[3:]) }; println(1/(a[1]-9))",
+        "v:=&mut data[1:]; if flag { v[1]=7 }; println(1/v[0])",
+        "v:=&mut data[1:]; if flag { v[1]=7 }; println(1/data[1])",
+        "a:=make([]int,1152921504606846975); if flag { a[1152921504606846974]=7 }; println(1/a[7])",
+        "for n>0 { data[0]=n; n-- }; println(1/data[3])",
+        "for n>0 { data[0]=n; if flag { break }; n-- }; println(1/data[3])",
+        "for n>0 { data[0]=n; n-- }; for _,v:=range data[1:] { println(1/v) }",
+    ] {
+        reject(body, "E107");
+    }
+    reject(
+        "x:=[]int{4,7}; if flag { x[1]=9 }; println(data[x[0]])",
+        "E104",
+    );
+    reject(
+        "x:=[]int{256,7}; if flag { x[1]=9 }; y:=[]byte{x[0]}",
+        "E105",
+    );
+}
+
+#[test]
+fn joins_discard_disagreeing_positions_and_converge_on_shifting_loops() {
+    for body in [
+        "if flag { data[0]=7 }; println(1/data[0])",
+        "if flag { data[n]=7 }; println(1/data[0])",
+        "if flag { data[0]=n }; println(1/data[0])",
+        "if flag { set(&mut data) }; println(1/data[0])",
+        "x:=[]int{0,7,0,9}; a:=slices.Clone(x[:2]); if flag { a=slices.Clone(x[2:]) }; println(1/(a[1]-7))",
+        "x:=[]int{1,0,7,2}; a:=slices.Clone(x[1:3]); if flag { a=slices.Clone(x[2:]) }; println(1/a[0])",
+        "a:=make([]int,1000000000); a[999999999]=1; for n>0 { a=append(slices.Clone(a[1:]),0); n-- }; println(1/a[1])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
