@@ -1218,6 +1218,8 @@ Pass `cmp` as a synchronous `func(int, int) int`. A negative result places the f
 
 `list.Sort` and `list.SortFunc` take O(n log n) time in the worst case for constant-time comparisons. Both use constant extra space and can reorder ties. Use `list.SortStableFunc(&mut a, cmp)` when ties must retain their original order. In the [stable sort example](../examples/stable-sort.gown), the comparator uses the tens digit as the group key. The input `21, 11, 23, 13, 22, 12` becomes `11, 13, 12, 21, 23, 22`. Within each group the units digits stay in the order `1, 3, 2`.
 
+The insertion position may be past the last element. With `data := []int{-1, 0, 0, 7}`, searching for `0` returns `1, true`. Searching for `8` returns `4, false`. An access at `data[4]` fails with `E104`, including when the index comes from the second search. Appending `8` first makes that position valid.
+
 Use `i, found := list.BinarySearch(a, x)` on a buffer or view sorted in nondecreasing order. It returns the first index whose element is at least `x`, or `len(a)` when all elements are smaller. The flag is true for an exact match. Use `i, _ := list.BinarySearch(a, x)` for the insertion index alone. For an empty input the result is `0, false`. The [search example](../examples/binary-search.gown) finds the first of three equal elements and inserts no data.
 
 ```gown

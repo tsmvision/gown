@@ -136,6 +136,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [append-value.gown](../tests/fail/append-value.gown) | `8:15 E107` | The clone ends before the second source element. Appending a zero makes the new divisor zero. |
 | [int-search.gown](../tests/fail/int-search.gown) | `9:10 E104` | The saved search position is -1. A later write does not change the previous result. |
 | [int-compare.gown](../tests/fail/int-compare.gown) | `9:14 E107` | Both arguments select elements 2 and 3 from the same suffix. The comparison is zero on every successful call. |
+| [binary-end.gown](../tests/fail/binary-end.gown) | `8:10 E104` | The insertion position after 7 is 4. It is one past the last initialized element. |
 | [search-full.gown](../tests/fail/search-full.gown) | `8:9 E104` | The nested slices cover the whole input, so its last match starts at zero. |
 | [search-self.gown](../tests/fail/search-self.gown) | `8:9 E104` | The first occurrence of a view in itself starts at zero. Subtracting one gives an invalid index. |
 | [compare-self.gown](../tests/fail/compare-self.gown) | `9:13 E107` | The same record field compares equal to itself. Check the other operand before dividing. |

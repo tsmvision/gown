@@ -1,0 +1,9 @@
+package main
+
+import "slices"
+
+func main() {
+	data := []int{-1, 0, 0, 7}
+	pos, _ := slices.BinarySearch(data, 8)
+	println(data[pos])
+}

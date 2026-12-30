@@ -194,6 +194,48 @@ impl State {
         }))
     }
 
+    pub(super) fn insertion_position(
+        &self,
+        args: &[Argument],
+        at: Span,
+        f: &Function,
+        loans: &[Option<Loan>],
+    ) -> Option<(Fact, Option<bool>)> {
+        let [Argument::Borrow(p, false, _), Argument::Value(x, Ty::Int, _)] = args else {return None};
+        let owner = extent_owner(f, p.slot, loans);
+        let (len, cap) = self.buffer(owner);
+        if len == Some(0) || cap == Some(0) {
+            return Some((Fact::Integer(0), Some(false)));
+        }
+        let target = self.number(*x)?;
+        if matches!(self.contents(owner), Some(Contents::Zeroes)) {
+            return Some(match target.cmp(&0) {
+                std::cmp::Ordering::Less => (Fact::Integer(0), Some(false)),
+                std::cmp::Ordering::Equal => (Fact::Integer(0), len.map(|n| n > 0)),
+                std::cmp::Ordering::Greater => (self.bound_fact(owner, false, at), Some(false)),
+            });
+        }
+
+        // The insertion point follows the last strictly smaller run. Verify
+        // the entire ordering, including the suffix after a possible match.
+        let mut pos = 0;
+        let mut found = false;
+        let mut previous = i64::MIN;
+        for (end, value) in self.integer_runs(owner, len?)? {
+            let current = value?;
+            if current < previous {
+                return None;
+            }
+            previous = current;
+            match current.cmp(&target) {
+                std::cmp::Ordering::Less => pos = end,
+                std::cmp::Ordering::Equal => found = true,
+                std::cmp::Ordering::Greater => {}
+            }
+        }
+        Some((Fact::Integer(pos), Some(found)))
+    }
+
     fn compare_integers(
         &self,
         a: Slot,

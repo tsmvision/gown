@@ -380,9 +380,11 @@ Phase 3 [integer comparisons](../compiler/gownc/tests/int_sequences.rs) now use 
 
 Phase 6 [integer sequence coverage](../tests/sequence_results.py) pairs 48 static rejections with accepted controls. At O0 and O2, native code matches 1,920 independent positions, signed extrema and comparison results for every subrange of six short inputs.
 
+Phase 3 [binary search checks](../compiler/gownc/tests/int_sequences.rs) now verify the insertion position for ordered views and sparse zero fills. An [invalid index after a miss](../tests/fail/binary-end.gown) reports the call and computed position before code generation.
+
 ## Next implementation unit
 
-Check the insertion index returned by `slices.BinarySearch` in phase 3. Require a proven ascending input, account for duplicate values and use sparse ranges for large zero fills. Preserve uncertainty for unknown order and custom comparators. Test use of a past-the-end result as an index and preserve the call location.
+In phase 6, compare `slices.BinarySearch` against an independent lower bound for sorted integer tuples with duplicates. Check every subrange and a range of signed targets. Verify compile-time positions, native positions and presence flags. Pair invalid direct indices with valid accesses after append.
 
 ## API case priorities
 

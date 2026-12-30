@@ -150,6 +150,8 @@ For [nested views](../tests/fail/search-nested.gown), the compiler adds known of
 
 [Single-byte search results](../compiler/gownc/tests/index_byte.rs) use the current view's start and length. A search of an empty view always misses, even with an unknown valid needle. Changing a buffer can affect future searches. A previously saved index keeps its value and carries no loan.
 
+For `slices.BinarySearch`, the checker verifies the complete nondecreasing order of a known view and counts elements strictly below the target. The first equal element gives the position even with duplicates. A positive target on an untouched zero fill gives the current length for any allocation size. Changing the length later can make that saved position valid. A custom comparator can define a different order.
+
 Integer comparison advances to the next change on either side. A known difference decides the result before any later unknown values. Two views starting at the same position of the same live buffer share the shorter prefix, even if all elements are unknown. Equal lengths alone do not establish that two independent allocations have equal elements.
 
 For a known integer range, the checker visits each explicit value and each gap between writes once. A search can stop at its first match. An earlier unknown value can change that position. A negative extremum is a signed value and carries no missing-match explanation. A saved search or extremum result survives later mutations and retains the call location for diagnostics.

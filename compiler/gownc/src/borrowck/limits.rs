@@ -1464,6 +1464,15 @@ impl State {
         }
     }
 
+    fn save_result(&mut self, t: Temp, result: Fact, instruction: usize) {
+        let fact = match result {
+            Fact::Integer(value) => Fact::sequence(value, instruction),
+            other => other,
+        };
+        self.extent_sources.extend(fact.dependencies());
+        self.temps.insert(t, fact);
+    }
+
     fn apply(
         &mut self,
         f: &Function,
@@ -1497,14 +1506,19 @@ impl State {
                     }
                 }
             }
+            if name == "slices.BinarySearch" {
+                let [(t, Ty::Int), (ok, Ty::Bool)] = out.as_slice() else {return};
+                if let Some((index, found)) = self.insertion_position(args, inst.at, f, loans) {
+                    self.save_result(*t, index, i);
+                    if let Some(flag) = found {
+                        self.temps.insert(*ok, Integer(i64::from(flag)));
+                    }
+                }
+                return;
+            }
             if let [(t, Ty::Int)] = out.as_slice() {
                 if let Some(fact) = self.sequence_result(name, args, inst.at, f, loans) {
-                    let fact = match fact {
-                        Integer(value) => Fact::sequence(value, i),
-                        other => other,
-                    };
-                    self.extent_sources.extend(fact.dependencies());
-                    self.temps.insert(*t, fact);
+                    self.save_result(*t, fact, i);
                     return;
                 }
             }

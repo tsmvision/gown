@@ -155,3 +155,48 @@ fn comparison_stops_at_an_unknown_before_any_later_difference() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn binary_search_positions_follow_only_proven_ascending_inputs() {
+    for (target, pos) in [(-9, 0), (-4, 0), (-3, 1), (0, 1), (1, 3), (4, 3), (5, 4)] {
+        for names in ["pos, ok", "pos, _"] {
+            let body = format!("a:=[]int{{9,-4,0,0,4,-9}}; {names}:=list.BinarySearch(a[1:5],{target}); println(1/(pos-{pos}))");
+            let src = program(&body);
+            let error = check(&src).expect_err(&body);
+            assert_eq!(error.code, "E107", "{body}: {error}");
+            assert_eq!(error, emit_llvm(&src).unwrap_err());
+            assert!(error.related[0]
+                .1
+                .starts_with(&format!("slices.BinarySearch returns {pos}")));
+            emit_llvm(&program(&body.replace("1/(pos-", "1/(1+pos-"))).unwrap();
+        }
+    }
+}
+
+#[test]
+fn insertion_indices_support_empty_and_sparse_inputs_and_saved_results() {
+    for (body,code) in [
+        ("a:=x[:0]; i,_:=list.BinarySearch(a,n); println(1/i)", "E107"),
+        ("a:=make([]int,n); i,_:=list.BinarySearch(a,0); println(1/i)", "E107"),
+        ("a:=make([]int,n); i,_:=list.BinarySearch(a,7); println(a[i])", "E104"),
+        ("a:=make([]int,2,5); i,_:=list.BinarySearch(a,1); println(a[i])", "E104"),
+        ("a:=make([]int,1152921504606846975); a[0]=-1; a[1152921504606846974]=1; i,_:=list.BinarySearch(a,0); println(1/(i-1))","E107"),
+        ("a:=make([]int,1152921504606846975); a[1152921504606846974]=9; i,_:=list.BinarySearch(a,9); println(1/(i-1152921504606846974))","E107"),
+        ("a:=[]int{1,2}; i,_:=list.BinarySearch(a,3); a[1]=3; println(a[i])", "E104"),
+    ] {
+        let src = program(body);
+        let error=check(&src).expect_err(body);
+        assert_eq!(error.code,code,"{body}: {error}");
+        assert_eq!(error, emit_llvm(&src).unwrap_err());
+    }
+    for body in [
+        "a:=[]int{1,3,2}; i,_:=list.BinarySearch(a,1); println(1/i)",
+        "a:=[]int{1,2,n}; i,_:=list.BinarySearch(a,1); println(1/i)",
+        "a:=[]int{1,2}; i,_:=list.BinarySearch(a,n); println(a[i])",
+        "a:=[]int{1,2}; i,_:=list.BinarySearch(a,3); a=append(a,3); println(a[i])",
+        "a:=make([]int,n); i,_:=list.BinarySearch(a,3); a=append(a,3); println(a[i])",
+        "a:=[]int{3,2}; i,_:=list.BinarySearchFunc(a,2,func(x,y int) int{return y-x}); println(1/i)",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

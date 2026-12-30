@@ -119,6 +119,7 @@ PASS = {
     "tests/pass/alias-end.gown": "40\n42\n",
 }
 SEQUENCE_NOTES = {
+    "binary-end": "7:12: slices.BinarySearch returns 4",
     "int-compare": "8:10: slices.Compare returns 0 because the inputs compare equal",
     "int-search": "7:9: slices.Index returns -1 because the search found no match",
     "zero-search": "7:9: bytes.IndexByte returns -1 because the search found no match",
@@ -131,7 +132,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"int-compare": (9, "E107"),
+FAIL = {"binary-end": (8, "E104"),
+        "int-compare": (9, "E107"),
         "int-search": (9, "E104"),
         "append-value": (8, "E107"),
         "int-slice-value": (8, "E104"),

@@ -15,6 +15,7 @@ WORK = ROOT / "target" / "fuzz"
 RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
+    "tests/fail/binary-end.gown",
     "tests/fail/int-compare.gown",
     "tests/fail/int-search.gown",
     "tests/fail/append-value.gown",
