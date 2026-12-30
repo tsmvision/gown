@@ -82,6 +82,22 @@ def clone_cases():
                         want = values[-1]
                         yield f"{update}\n    println({keep}[{n - 1}])", (want, want), n
 
+    # The compiler cannot know the incoming length. Both owners have
+    # the same end until one is grown or replaced.
+    for ty, package in (("int", "list"), ("byte", "bytes")):
+        init = (f"data := make([]{ty}, size, size + 3)"
+                f"\n    dup := {package}.Clone(data[:])")
+        for change, keep in (("data", "dup"), ("dup", "data")):
+            for bound in ("len", "cap"):
+                body = f"{init}\n    end := {bound}({keep})\n    println({change}[end])"
+                yield body, None, 0
+            for n in (0, 1, 2, 5, 9):
+                body = (f"{init}\n    end := len({keep})"
+                        f"\n    if flag {{ {change} = append({change}, 77) }}"
+                        f" else {{ {change} = make([]{ty}, end + 1) }}"
+                        f"\n    println({change}[end])")
+                yield body, (77, 0), n
+
     for text in ("", "z", "λ", "猫λ", "😎π猫"):
         encoded = text.encode("utf-8")
         n = len(encoded)

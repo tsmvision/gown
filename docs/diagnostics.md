@@ -81,6 +81,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [result-shadow.gown](../tests/fail/result-shadow.gown) | Line 5, `E103` | Rename the inner binding or explicitly return its value. |
 | [result-moved.gown](../tests/fail/result-moved.gown) | Line 8, `E204` | Reinitialize the result after passing ownership to `consume`. |
 | [json-word-loan.gown](../tests/fail/json-word-loan.gown) | Line 9, `E201` | Finish reading the borrowed integer before passing it as an exclusive output. |
+| [clone-end.gown](../tests/fail/clone-end.gown) | Line 8, `E104` | The note points to line 6. The saved source length is also the clone's length, so it cannot index the clone. |
 | [clone-bounds.gown](../tests/fail/clone-bounds.gown) | Line 7, `E104` | The UTF-8 clone has two bytes. Only indices 0 and 1 are valid. |
 | [saved-length.gown](../tests/fail/saved-length.gown) | Line 5, `E104` | The note points to the saved length on line 4. Check for nonempty input before reading `input[end - 1]`. |
 | [array-index.gown](../tests/fail/array-index.gown) | Line 6, `E104` | The second offset is 2. Use an offset less than the length of the target array. |

@@ -109,6 +109,8 @@ The analysis records which buffer a saved length or capacity came from even when
 
 For the three bundled `Clone` functions, the analysis copies a known length into the result and sets the capacity of a cloned buffer to that length. It uses the resolved symbol, so aliases work and a user-defined `Clone` has no special behavior. The copy has independent storage, even when the source is a full view.
 
+For unknown lengths, `SameLength` links the clone to the source of the length. Multiple copies can refer directly to the same source. A saved `len` or `cap` still identifies the specific value that was read. The compiler compares the two length sources at the indexed access. Storage replacement, a transfer or an opaque mutable call discards affected relationships. At joins, all paths must agree on the source. The analysis grants no permission to borrow or mutate through this relationship.
+
 For integer conversions, the builder checks literal ranges and emits `ZeroExtend` or `CheckedNarrow` only for a change in width. The value analysis propagates known integers through both actions and rejects invalid narrowing. LLVM uses an unsigned `i64` comparison with `4294967295` to catch negative and oversized inputs in one branch. Only its success path executes `trunc`.
 
 ## Tracing counter.gown

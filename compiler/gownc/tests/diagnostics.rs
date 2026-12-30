@@ -274,7 +274,7 @@ import "bytes"
 func Clone(src &[]int) []int {{ return []int{{5, 6}} }}
 func change(items &mut []int) {{}}
 func compare(a, b int) int {{ return a - b }}
-func probe(data []int, input &[]byte, flag bool, i int) {{
+func probe(data, other []int, input &[]byte, text &string, flag bool, i int) {{
     {body}
 }}
 func main() {{}}"#
@@ -329,15 +329,72 @@ fn clone_bounds_keep_independent_storage_and_dynamic_checks() {
         "b := list.Clone(data); println(b[i])",
         "b := list.Clone(data); end := len(b); b = append(b, 4); println(b[end])",
     ] {
-        let ir = emit_llvm(&clone_program(body)).unwrap_or_else(|d| panic!("{d}: {body}"));
-        let (_, probe) = ir.split_once("define internal void @gown.probe(").unwrap();
-        assert!(
-            probe
-                .split_once('}')
-                .unwrap()
-                .0
-                .contains("call ptr @buf.at"),
-            "{body}"
-        );
+        check_clone_access(body);
+    }
+}
+
+fn check_clone_access(body: &str) {
+    let ir = emit_llvm(&clone_program(body)).unwrap_or_else(|d| panic!("{d}: {body}"));
+    let (_, probe) = ir.split_once("define internal void @gown.probe(").unwrap();
+    assert!(
+        probe
+            .split_once('}')
+            .unwrap()
+            .0
+            .contains("call ptr @buf.at"),
+        "{body}"
+    );
+}
+
+#[test]
+fn a_saved_end_also_excludes_the_same_index_in_a_clone() {
+    let d = rejection(
+        include_str!("../../../tests/fail/clone-end.gown"),
+        "E104",
+        "index equals the length",
+    );
+    assert_eq!((d.span.line, d.span.column), (8, 9));
+    assert_eq!((d.related[0].0.line, d.related[0].0.column), (6, 9));
+    assert!(d.related[0].1.contains("same length"));
+    for body in [
+        "a := bytes.Clone(input); println(input[len(a)])",
+        "a := bytes.Clone(input[:]); b := a[:]; println(b[len(input)])",
+        "a := bytes.Clone(input); n := cap(a); println(input[n])",
+        "a := list.Clone(data); n := cap(data); a[n] = 7",
+        "a := list.Clone(data); list.Sort(&mut a); println(data[len(a)])",
+        "a := list.Clone(data); list.Reverse(&mut data); println(a[len(data)])",
+        "a := list.Clone(data); n := len(a); data[0]++; println(data[n])",
+        "a := list.Clone(data); b := list.Clone(a); println(data[len(b)])",
+        "a := list.Clone(data); b := list.Clone(data); println(b[len(a)])",
+        "a := list.Clone(data); moved := a; println(moved[len(data)])",
+        "var a []int; if flag { a = list.Clone(data) } else { a = list.Clone(data) }; println(a[len(data)])",
+        "a := list.Clone(data); for flag { a = list.Clone(data) }; println(a[len(data)])",
+        "a := txt.Clone(text); println(a[len(text)])",
+        "a := txt.Clone(txt.Clone(text)); n := len(a); println(text[n])",
+    ] {
+        let d = rejection(&clone_program(body), "E104", "index equals");
+        assert!(d.related[0].1.contains("same length"), "{body}");
+    }
+}
+
+#[test]
+fn a_clone_does_not_link_unrelated_or_changed_lengths() {
+    for body in [
+        "a := list.Clone(data); println(other[len(a)])",
+        "a := list.Clone(data); b := list.Clone(other); println(a[len(b)])",
+        "a := list.Clone(data); n := len(data); a = append(a, 7); println(a[n])",
+        "a := list.Clone(data); n := len(a); data = append(data, 7); println(data[n])",
+        "a := list.Clone(data); data = make([]int, 0); println(a[len(data)])",
+        "a := list.Clone(data); a = make([]int, 0); println(data[len(a)])",
+        "a := list.Clone(data); change(&mut a); println(a[len(data)])",
+        "a := list.Clone(data); change(&mut data); println(data[len(a)])",
+        "a := list.Clone(data); if flag { a = list.Clone(other) }; println(a[len(data)])",
+        "a := list.Clone(data); if flag { data = append(data, 7) }; println(data[len(a)])",
+        "a := list.Clone(data); for flag { a = append(a, 7) }; println(a[len(data)])",
+        "a := list.Clone(data); n := len(a); n--; println(data[n])",
+        "a := bytes.Clone(input); b := bytes.Clone(a); a = append(a, 1); println(a[len(b)])",
+        r#"a := txt.Clone(text); a = "longer"; println(a[len(text)])"#,
+    ] {
+        check_clone_access(body);
     }
 }

@@ -1,0 +1,11 @@
+package main
+
+import "bytes"
+
+func probe(input &[]byte) int {
+	end := len(input)
+	dup := bytes.Clone(input)
+	return dup[end]
+}
+
+func main() {}

@@ -25,7 +25,7 @@ SEEDS = [
     "examples/discard-results.gown", "tests/fail/discard-all.gown",
     "examples/binary-search.gown", "tests/fail/search-loan.gown",
     "examples/division.gown", "tests/fail/divide-zero.gown", "tests/fail/remainder-zero.gown",
-    "tests/fail/saved-length.gown",
+    "tests/fail/saved-length.gown", "tests/fail/clone-end.gown",
     "examples/generic-callbacks.gown", "tests/fail/generic-callback.gown",
     "examples/callback-events.gown", "tests/fail/callback-void.gown",
     "tests/fail/abi-array-alias.gown",

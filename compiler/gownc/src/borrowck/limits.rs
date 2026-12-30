@@ -53,18 +53,31 @@ enum Fact {
         capacity: bool,
         at: Span,
     },
+    // A clone has the current length of this slot, but owns its storage.
+    // Keep a direct link to the source even for a chain of clones.
+    SameLength(Slot),
     Buffer {
         len: Option<i64>,
         cap: Option<i64>,
     },
 }
+
+impl Fact {
+    fn dependency(&self) -> Option<Slot> {
+        match self {
+            Self::End { owner, .. } | Self::SameLength(owner) => Some(*owner),
+            _ => None,
+        }
+    }
+}
+
 type Locals = BTreeMap<Slot, Fact>;
 
 #[derive(Default)]
 struct State {
     locals: Locals,
     // Avoid scanning every fact on stores to unrelated slots.
-    end_sources: BTreeSet<Slot>,
+    extent_sources: BTreeSet<Slot>,
     // MIR temporaries are defined and used within the same basic block.
     temps: BTreeMap<Temp, Fact>,
 }
@@ -87,23 +100,17 @@ fn extent_owner(f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
 
 impl State {
     fn entry(locals: Locals) -> Self {
-        let end_sources = locals
-            .values()
-            .filter_map(|fact| match fact {
-                Fact::End { owner, .. } => Some(*owner),
-                _ => None,
-            })
-            .collect();
+        let extent_sources = locals.values().filter_map(Fact::dependency).collect();
         Self {
             locals,
-            end_sources,
+            extent_sources,
             ..Self::default()
         }
     }
 
-    fn forget_end(&mut self, slot: Slot) {
-        if self.end_sources.remove(&slot) {
-            let depends = |fact: &Fact| matches!(fact, Fact::End { owner, .. } if *owner == slot);
+    fn forget_extent(&mut self, slot: Slot) {
+        if self.extent_sources.remove(&slot) {
+            let depends = |fact: &Fact| fact.dependency() == Some(slot);
             self.locals.retain(|_, fact| !depends(fact));
             self.temps.retain(|_, fact| !depends(fact));
         }
@@ -124,6 +131,13 @@ impl State {
         match self.locals.get(&s) {
             Some(Fact::Buffer { len, cap }) => (*len, *cap),
             _ => (None, None),
+        }
+    }
+
+    fn length_source(&self, s: Slot) -> Slot {
+        match self.locals.get(&s) {
+            Some(Fact::SameLength(owner)) => *owner,
+            _ => s,
         }
     }
 
@@ -175,11 +189,11 @@ impl State {
         let (t, fact) = match inst.op {
             Action::Bind(s, ..) => {
                 // A loop can bind a fresh token or field to the same slot.
-                self.forget_end(s);
+                self.forget_extent(s);
                 return;
             }
             Action::Zero(s) => {
-                self.forget_end(s);
+                self.forget_extent(s);
                 let fact = match f.locals[s].ty {
                     Ty::Int | Ty::Uint32 | Ty::Bool => Integer(0),
                     Ty::Array(..) | Ty::Record(..) | Ty::OwnedRecord(..) => {
@@ -203,7 +217,7 @@ impl State {
                 if let Some(index) = p.index {
                     self.write_member(f, p, index, self.number(x));
                 } else {
-                    self.forget_end(p.slot);
+                    self.forget_extent(p.slot);
                     let fact = match x {
                         Operand::Nil => None,
                         Operand::Literal(n) => Some(Integer(n)),
@@ -225,7 +239,7 @@ impl State {
                 }),
             ),
             Action::Move(t, s) => {
-                self.forget_end(s);
+                self.forget_extent(s);
                 (t, self.locals.remove(&s))
             }
             Action::MapSet(s, ..) => {
@@ -307,20 +321,22 @@ impl State {
                 ) =>
             {
                 let [(dst, ty)] = results.as_slice() else { return };
-                let len = match args.as_slice() {
-                    [Argument::StaticString(text)] => Some(text.len() as i64),
-                    [Argument::Borrow(p, false, _)] if p.index.is_none() => {
-                        self.buffer(extent_owner(f, p.slot, loans)).0
-                    }
-                    _ => None,
+                let known = |len| Buffer {
+                    len: Some(len),
+                    cap: (*ty != Ty::String).then_some(len),
                 };
-                (
-                    *dst,
-                    len.map(|len| Buffer {
-                        len: Some(len),
-                        cap: (*ty != Ty::String).then_some(len),
-                    }),
-                )
+                let fact = match args.as_slice() {
+                    [Argument::StaticString(text)] => known(text.len() as i64),
+                    [Argument::Borrow(p, false, _)] if p.index.is_none() => {
+                        let owner = extent_owner(f, p.slot, loans);
+                        match self.buffer(owner).0 {
+                            Some(n) => known(n),
+                            None => Fact::SameLength(self.length_source(owner)),
+                        }
+                    }
+                    _ => return,
+                };
+                (*dst, Some(fact))
             }
             // These routines only reorder elements. They preserve both
             // numeric bounds and saved ends of dynamically sized buffers.
@@ -343,7 +359,7 @@ impl State {
                     let s = p.slot;
                     let (len, cap) = self.buffer(s);
                     // A mutable call can invalidate every fact about the argument.
-                    self.forget_end(s);
+                    self.forget_extent(s);
                     self.locals.remove(&s);
                     match (name.as_str(), args.last()) {
                         ("bytes.Buffer.Reset", _) => {
@@ -361,8 +377,8 @@ impl State {
             _ => return,
         };
         if let Some(fact) = fact {
-            if let Fact::End { owner, .. } = fact {
-                self.end_sources.insert(owner);
+            if let Some(owner) = fact.dependency() {
+                self.extent_sources.insert(owner);
             }
             self.temps.insert(t, fact);
         }
@@ -399,16 +415,23 @@ impl State {
                         at: read,
                     }) = self.temps.get(&t)
                     {
-                        if owner == s {
+                        // Keep the read tied to its actual owner. A later
+                        // replacement can break equality in either direction.
+                        if self.length_source(owner) == self.length_source(s) {
                             let reason = if capacity {
                                 "index equals capacity, which is at least the length"
                             } else {
                                 "index equals the length"
                             };
                             let source = if capacity { "capacity" } else { "length" };
+                            let note = if owner == s {
+                                format!("{source} of this value read here")
+                            } else {
+                                format!("{source} read here from a value with the same length")
+                            };
                             return Err(at
                                 .error("E104", reason)
-                                .note(read, format!("{source} of this value read here"))
+                                .note(read, note)
                                 .help("use an index strictly less than the length"));
                         }
                     }
