@@ -447,3 +447,53 @@ func main() {{}}"#
     let d = check(&source("use(status)")).unwrap_err();
     assert!(d.message.contains("func(int) bool") && d.related[0].1.contains("func(int) int"));
 }
+
+#[test]
+fn forwarded_predicates_locate_every_changed_input_or_result() {
+    let mut rejected = 0;
+    for n in 0..=8 {
+        for mask in 0..1 << n {
+            let inputs = (0..n)
+                .map(|i| {
+                    if mask & (1 << i) == 0 {
+                        "int"
+                    } else {
+                        "uint32"
+                    }
+                })
+                .collect::<Vec<_>>();
+            let expected = format!("func({}) bool", inputs.join(", "));
+            let mut mismatch = |actual: String, why: String| {
+                let source = format!(
+                    "package main\nfunc accept(f {expected}) {{}}\nfunc send(f {actual}) {{\n    accept(f)\n}}\nfunc main() {{}}"
+                );
+                let d = check(&source).expect_err(&source);
+                assert_eq!(emit_llvm(&source).unwrap_err(), d);
+                assert_eq!(d.code, "E102");
+                assert_eq!((d.span.line, d.span.column), (4, 12));
+                assert_eq!((d.related[0].0.line, d.related[0].0.column), (3, 11));
+                assert!(d.message.contains(&expected), "{source}: {d}");
+                assert!(d.related[0].1.contains(&actual), "{source}: {d}");
+                assert_eq!(d.help.as_deref(), Some(why.as_str()), "{source}");
+                rejected += 1;
+            };
+            mismatch(
+                format!("func({}) int", inputs.join(", ")),
+                "expected callback result 'bool', found 'int'".into(),
+            );
+            for (i, &required) in inputs.iter().enumerate() {
+                let mut wrong = inputs.clone();
+                wrong[i] = if required == "int" { "uint32" } else { "int" };
+                mismatch(
+                    format!("func({}) bool", wrong.join(", ")),
+                    format!(
+                        "callback input {} requires '{required}', found '{}'",
+                        i + 1,
+                        wrong[i]
+                    ),
+                );
+            }
+        }
+    }
+    assert_eq!(rejected, 4097);
+}

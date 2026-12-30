@@ -160,7 +160,7 @@ Phase 5 [predicate searches](../examples/predicate-search.gown) stop at the firs
 
 Phase 5 [pairwise comparisons](../examples/compare-func.gown) accept two shared inputs and preserve the first nonzero comparator result. The [independent checks](../tests/binary_search.py) compare four operations on 16,384 ordered pairs at O0 and O2. Writes to either input through a live loan fail before code generation.
 
-Phase 6 [predicate generation](../tests/predicates.py) executes 31 signatures with direct and forwarded callbacks. Each optimization level produces 124 checked results. Another 129 invalid signatures fail at the expected source locations before emission.
+Phase 6 [predicate generation](../tests/predicates.py) executes all 511 signatures through eight inputs. Direct and forwarded callbacks produce 2,044 checked results per optimization level. [Compiler tests](../compiler/gownc/tests/callbacks.rs) check 4,097 mismatches, with 189 also checked through both CLI commands.
 
 Phase 7 [internal predicates](platform-abi.md#internal-predicates) preserve the integer-only C interface. Five host cases and 20 emulated Cortex-M4 cases check both outcomes at O0 and O2. Physical board execution remains open.
 
@@ -190,7 +190,7 @@ Phase 4 [eight-input callbacks](../tests/platform/multi.gown) preserve mixed wid
 
 ## Next implementation unit
 
-Extend phase 6 predicate generation to every combination of zero through eight signed and unsigned inputs. Check direct and forwarded calls, result mismatches and the reported position of an incorrect width at O0 and O2. Then test the eight-input callback in the phase 7 linked Cortex-M4 image.
+Exercise the eight-input callback in a linked phase 7 Cortex-M4 image at O0 and O2. Verify all eight register and stack arguments, a range of signed return values, guard words, stack alignment and preserved registers. Keep physical board execution separate.
 
 ## API case priorities
 

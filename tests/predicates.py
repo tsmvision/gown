@@ -9,14 +9,14 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
-SIGNATURES = [args for n in range(5) for args in product(("int", "uint32"), repeat=n)]
+SIGNATURES = [args for n in range(9) for args in product(("int", "uint32"), repeat=n)]
 
 
 def signature(args, result="bool"):
     return f"func({', '.join(args)}) {result}"
 
 
-def check_mismatch(path, expected, actual):
+def check_mismatch(path, expected, actual, reason):
     lines = ["package main", f"func accept(f {expected}) {{}}",
              f"func forward(f {actual}) {{", "    accept(f)", "}", "func main() {}"]
     path.write_text("\n".join(lines) + "\n")
@@ -26,7 +26,7 @@ def check_mismatch(path, expected, actual):
         error = result.stderr
         if (result.returncode != 1 or result.stdout or
                 not error.startswith(f"{path}:4:12: E102:") or expected not in error or
-                actual not in error or f"note: {path}:3:" not in error):
+                actual not in error or f"note: {path}:3:" not in error or f"help: {reason}" not in error):
             raise SystemExit(f"{action} expected {expected}, got {actual}\n{error}")
         diagnostics.append(error)
     if diagnostics[0] != diagnostics[1]:
@@ -76,12 +76,18 @@ def main():
 
         rejected = 0
         for args in SIGNATURES:
-            check_mismatch(path, signature(args), signature(args, "int"))
+            # Exhaustive rejections run through the library tests. Exercise
+            # both CLI paths on alternating widths for each larger arity.
+            if len(args) > 4 and any(a == b for a, b in zip(args, args[1:])):
+                continue
+            check_mismatch(path, signature(args), signature(args, "int"),
+                           "expected callback result 'bool', found 'int'")
             rejected += 1
             for j, ty in enumerate(args):
                 wrong = list(args)
                 wrong[j] = "int" if ty == "uint32" else "uint32"
-                check_mismatch(path, signature(args), signature(wrong))
+                check_mismatch(path, signature(args), signature(wrong),
+                               f"callback input {j + 1} requires '{ty}', found '{wrong[j]}'")
                 rejected += 1
     print(f"predicates O0/O2: {len(SIGNATURES)} signatures, {len(expected)} results, "
           f"{rejected} matching E102 diagnostics")
