@@ -105,7 +105,9 @@ For a record destination, the [JSON adapter](../compiler/gownc/src/sema/json.rs)
 
 The [value analysis](../compiler/gownc/src/borrowck/limits.rs) represents fixed arrays and records with an optional default integer and a sparse table of overrides. Zero initialization has constant storage cost. Snapshots share the table until a write. A store or mutable argument updates just the affected field or known element. A join retains a value only where both incoming states agree. The analysis follows references to storage and distinguishes them from the lifetime dependency of a scanner on its reader.
 
-The analysis records which buffer a saved length or capacity came from even when its numeric value is unknown. Full views share their owner's bounds. String fields in the same record and the bytes of different scanner tokens have independent bounds. A transfer, replacement or mutable call invalidates related facts in locals and temporaries. An element write preserves the buffer length.
+The analysis records which buffer a saved length or capacity came from even when its numeric value is unknown. Full views share their owner's bounds. String fields in the same record and the bytes of different scanner tokens have independent bounds. A transfer, replacement or opaque mutable call invalidates related facts in locals and temporaries. Element writes, `slices.Sort`, `slices.SortFunc` and `slices.Reverse` preserve both bounds.
+
+For the three bundled `Clone` functions, the analysis copies a known length into the result and sets the capacity of a cloned buffer to that length. It uses the resolved symbol, so aliases work and a user-defined `Clone` has no special behavior. The copy has independent storage, even when the source is a full view.
 
 For integer conversions, the builder checks literal ranges and emits `ZeroExtend` or `CheckedNarrow` only for a change in width. The value analysis propagates known integers through both actions and rejects invalid narrowing. LLVM uses an unsigned `i64` comparison with `4294967295` to catch negative and oversized inputs in one branch. Only its success path executes `trunc`.
 

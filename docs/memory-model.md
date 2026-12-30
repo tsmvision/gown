@@ -72,6 +72,8 @@ The compiler tracks known integers in local variables, fixed arrays and struct f
 
 An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte.
 
+`strings.Clone`, `bytes.Clone` and `slices.Clone` copy the current length. A cloned buffer starts with capacity equal to its length. Growing one buffer leaves the other's bounds unchanged. In the [invalid string access](../tests/fail/clone-bounds.gown), `"λ"` takes two UTF-8 bytes, so the compiler rejects index 2 on its clone. Sorting or reversing an integer buffer preserves both length and capacity.
+
 The compiler rejects provably invalid indices, byte values and buffer dimensions. For example, `make([]int, 3, 2)` fails because the requested length exceeds capacity. The compiler preserves a known value at a branch or loop join only when the incoming paths agree. Dynamic access and allocation checks remain in the generated program. A failed runtime check traps.
 
 The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar values, lengths and capacities through moves and aliases. Mutable calls invalidate affected facts. The analysis runs to a fixed point before diagnosing a loop. See [diagnostic tests](../compiler/gownc/tests/diagnostics.rs).

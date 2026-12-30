@@ -1,0 +1,8 @@
+package main
+
+import "strings"
+
+func main() {
+	text := strings.Clone("λ")
+	println(text[2])
+}

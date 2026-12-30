@@ -1,0 +1,27 @@
+package main
+
+import list "slices"
+import "bytes"
+import "strings"
+
+func main() {
+	items := make([]int, 2, 9)
+	items[0] = 7
+	copied := list.Clone(items)
+	list.Sort(&mut copied)
+	println(cap(copied))
+	copied = append(copied, 42)
+	println(copied[2])
+	println(items[0])
+
+	var buf bytes.Buffer
+	buf.WriteString("abc")
+	data := bytes.Clone(buf.Bytes())
+	buf.Reset()
+	println(data[2])
+
+	word := "λ"
+	text := strings.Clone(word)
+	word = "x"
+	println(text[1])
+}

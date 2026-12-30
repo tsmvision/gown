@@ -298,6 +298,40 @@ impl State {
                     })),
                 )
             }
+            // The bundled clones allocate independent storage. Only the
+            // source length carries over, even if it has spare capacity.
+            Action::Call(ref results, ref name, ref args)
+                if matches!(
+                    name.as_str(),
+                    "bytes.Clone" | "slices.Clone" | "strings.Clone"
+                ) =>
+            {
+                let [(dst, ty)] = results.as_slice() else { return };
+                let len = match args.as_slice() {
+                    [Argument::StaticString(text)] => Some(text.len() as i64),
+                    [Argument::Borrow(p, false, _)] if p.index.is_none() => {
+                        self.buffer(extent_owner(f, p.slot, loans)).0
+                    }
+                    _ => None,
+                };
+                (
+                    *dst,
+                    len.map(|len| Buffer {
+                        len: Some(len),
+                        cap: (*ty != Ty::String).then_some(len),
+                    }),
+                )
+            }
+            // These routines only reorder elements. They preserve both
+            // numeric bounds and saved ends of dynamically sized buffers.
+            Action::Call(_, ref name, _)
+                if matches!(
+                    name.as_str(),
+                    "slices.Sort" | "slices.SortFunc" | "slices.Reverse"
+                ) =>
+            {
+                return;
+            }
             Action::Call(_, ref name, ref args) => {
                 for arg in args {
                     let Argument::Borrow(p,true,_) = arg else { continue };

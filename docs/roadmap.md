@@ -146,9 +146,11 @@ Phase 5 [comparator operations](../examples/comparator.gown) extend sorting, ord
 
 Phase 5 [`strings.Clone`](../examples/string-clone.gown) returns independent UTF-8 storage. The [runner](../tests/string_search.py) checks 50 inputs after moves and replacement. Allocation probes check both success and a forced failure.
 
+Phase 3 [clone bounds](../tests/pass/clone-bounds.gown) preserve known lengths across copies and in-place permutations. A [two-byte string access](../tests/fail/clone-bounds.gown) outside that length fails with `E104` before code generation. Unknown lengths retain runtime checks.
+
 ## Next implementation unit
 
-Extend phase 3 static bounds checks through explicit string, byte and integer buffer clones. Preserve known lengths without retaining aliases. Reject out-of-bounds accesses at the source index before IR emission and retain runtime checks when the length is unknown.
+Extend the phase 6 generated bounds checks to independent copies of integer buffers, bytes and UTF-8 strings. Compare native results after growing or replacing one owner. Require matching errors for invalid indices into the other owner, including spare-capacity and full-view inputs.
 
 ## API case priorities
 

@@ -263,3 +263,81 @@ fn a_saved_bound_does_not_describe_unrelated_or_changed_storage() {
         assert!(ir.contains("call ptr @buf.at"));
     }
 }
+
+fn clone_program(body: &str) -> String {
+    format!(
+        r#"package main
+import list "slices"
+import txt "strings"
+import "bytes"
+
+func Clone(src &[]int) []int {{ return []int{{5, 6}} }}
+func change(items &mut []int) {{}}
+func compare(a, b int) int {{ return a - b }}
+func probe(data []int, input &[]byte, flag bool, i int) {{
+    {body}
+}}
+func main() {{}}"#
+    )
+}
+
+#[test]
+fn known_clone_bounds_reject_indices_before_emission() {
+    let d = rejection(
+        include_str!("../../../tests/fail/clone-bounds.gown"),
+        "E104",
+        "index 2 is out of bounds for length 2",
+    );
+    assert_eq!((d.span.line, d.span.column), (7, 10));
+    for body in [
+        r#"a := "λ"; r := &a; b := txt.Clone(r); a = "abc"; println(b[2])"#,
+        r#"b := txt.Clone(txt.Clone("λ")); println(b[2])"#,
+        "a := make([]int, 2, 8); b := list.Clone(a); a = append(a, 5); println(b[2])",
+        "a := []int{1, 2}; b := list.Clone(a); b = append(b, 3); println(a[2])",
+        "a := make([]int, 2, 8); b := list.Clone(a); var x [2]int; println(x[cap(b)])",
+        "a := []byte{1, 2}; b := bytes.Clone(a[:]); c := b; c[2] = 0",
+        r#"var a bytes.Buffer; a.WriteString("λ"); b := bytes.Clone(a.Bytes()); a.Reset(); println(b[2])"#,
+        "a := []byte{1, 2}; var b []byte; if flag { b = bytes.Clone(a) } else { b = make([]byte, 2) }; b[2]++",
+        "a := []int{1, 2}; list.Sort(&mut a); println(a[2])",
+        "a := []int{1, 2}; b := list.Clone(a); list.SortFunc(&mut b, compare); b[2]++",
+        "a := []int{1, 2}; list.Reverse(&mut a); println(a[2])",
+    ] {
+        rejection(&clone_program(body), "E104", "index 2 is out of bounds for length 2");
+    }
+    rejection(
+        &clone_program("var a []int; b := list.Clone(a); println(b[i])"),
+        "E104",
+        "empty",
+    );
+    rejection(
+        &clone_program("n := len(data); list.Sort(&mut data); println(data[n])"),
+        "E104",
+        "index equals the length",
+    );
+}
+
+#[test]
+fn clone_bounds_keep_independent_storage_and_dynamic_checks() {
+    for body in [
+        "a := []int{1}; b := Clone(a); println(b[1])",
+        "a := make([]int, 2, 8); b := list.Clone(a); x := make([]byte, 3); println(x[cap(b)])",
+        "a := []int{1, 2}; b := list.Clone(a); b = append(b, 3); println(b[2])",
+        "a := []byte{1, 2}; b := bytes.Clone(a); a = append(a, 3); println(a[2])",
+        "a := []int{1, 2}; b := list.Clone(a); if flag { b = append(b, 3) }; println(b[2])",
+        "a := []int{1, 2}; b := list.Clone(a); change(&mut b); println(b[2])",
+        "b := bytes.Clone(input); println(b[2])",
+        "b := list.Clone(data); println(b[i])",
+        "b := list.Clone(data); end := len(b); b = append(b, 4); println(b[end])",
+    ] {
+        let ir = emit_llvm(&clone_program(body)).unwrap_or_else(|d| panic!("{d}: {body}"));
+        let (_, probe) = ir.split_once("define internal void @gown.probe(").unwrap();
+        assert!(
+            probe
+                .split_once('}')
+                .unwrap()
+                .0
+                .contains("call ptr @buf.at"),
+            "{body}"
+        );
+    }
+}
