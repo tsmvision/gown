@@ -134,7 +134,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"byte-edit-search": (11, "E107"),
+FAIL = {"byte-append-search": (9, "E107"), "byte-append-range": (6, "E105"),
+        "byte-edit-search": (11, "E107"),
         "byte-append": (9, "E107"),
         "byte-neighbor": (8, "E107"),
         "sort-zero": (9, "E107"),
@@ -263,6 +264,10 @@ def main():
             assert len(set(reports)) == 1, reports
             if name in SEQUENCE_NOTES:
                 assert f"note: {path}:{SEQUENCE_NOTES[name]}" in reports[0], reports[0]
+            if name == "byte-append-search":
+                assert f"note: {path}:8:9: bytes.IndexByte returns 1" in reports[0]
+            if name == "byte-append-range":
+                assert reports[0].startswith(f"{path}:6:22: E105: byte value 256 is outside 0..=255")
             if name == "byte-edit-search":
                 assert f"note: {path}:10:8: bytes.IndexByte returns 2" in reports[0]
                 assert reports[0].startswith(f"{path}:11:14: E107: integer division by zero")

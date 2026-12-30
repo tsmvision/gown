@@ -168,6 +168,8 @@ A fresh allocation from `make([]byte, n, c)` starts with `n` initialized zero by
 
 [Reading a known byte](../compiler/gownc/tests/byte_literals.rs) gives a scalar value at the current view's offset. Bounds are checked before using the byte. A saved integer remains independent of its original storage. When the bytes, position or length are unknown, the program retains its runtime checks.
 
+Appending a known byte to a cloned literal first excludes the original bytes beyond the clone’s length. The source keeps its original contents. Searching or trimming the extended buffer sees the newly appended byte, even when it completes a multibyte character. An unknown appended value can require runtime checks.
+
 For a known byte literal, [trimming checks](../compiler/gownc/tests/byte_literals.rs) retain the exact remaining length and capacity. A write with a known position and value updates the literal in the child and in each containing view. A mutable call or unknown write can invalidate the literal and its search results. A separate clone keeps its own contents. Paths with different values can still agree on length.
 
 [`bytes.TrimSpace`](../examples/trim-bytes.gown) borrows the original byte storage. This includes nested views of `bytes.Buffer.Bytes()`. The buffer cannot reset while a subsequent use of the trimmed result is reachable. A clone has independent storage.

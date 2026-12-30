@@ -1,0 +1,10 @@
+package main
+
+import "bytes"
+
+func main() {
+	source := []byte{7, 8, 9, 10}
+	piece := append(bytes.Clone(source[1:2]), 255)
+	pos := bytes.IndexByte(piece, 255)
+	println(1 / (pos - 1))
+}

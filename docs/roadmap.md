@@ -420,9 +420,11 @@ Phase 6 [byte snapshots](../tests/byte_sequences.py) check 270 combinations of i
 
 Phase 3 [literal byte writes](../compiler/gownc/tests/byte_literals.rs) refresh each enclosing view without changing earlier clones. [Search after a nested write](../tests/fail/byte-edit-search.gown) locates the edited byte. Trimming checks use the new UTF-8 boundaries.
 
+Phase 3 [appends to literal prefixes](../compiler/gownc/tests/byte_literals.rs) remove the hidden suffix before adding the new byte. Search positions and Unicode trimming reflect the new sequence. An [invalid byte](../tests/fail/byte-append-range.gown) fails during compilation.
+
 ## Next implementation unit
 
-Extend phase 3 tracking to appending known bytes to literal-backed clones. Ensure that a subrange clone cannot expose the original suffix. Check search positions, trimming across a new multibyte boundary, saved results and invalid appended bytes at all compiler entry points.
+Extend phase 6 byte tests to compare search and trimming after known indexed edits and appends to literal subranges. Include malformed UTF-8, NUL, high bytes and changed whitespace boundaries. Check the original and the independent copy, then compare static errors with native O0 and O2 results.
 
 ## API case priorities
 

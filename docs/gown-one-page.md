@@ -342,7 +342,7 @@ func main() {
 
 The three lines are `λ猫`, `λ` and `猫`. The view shares the original storage. Use `strings.Clone` for an independent result. A known invalid interval or an endpoint inside a code point gives `E104`. For example, `text[:2]` would split `λ`. Unknown bounds are checked at runtime before the view becomes available. A writable string slice gives `E202`.
 
-When appending to a byte buffer, the compiler can track both previously written bytes and each new value. An [indexed write](../tests/fail/byte-neighbor.gown) leaves neighboring zeros intact. In this [clone example](../tests/fail/byte-append.gown), appending zero to a two-byte copy sets position 2 to zero even though the next byte in the source is 255. Dividing by the appended value fails with `E107`.
+When appending to a byte buffer, the compiler can track both previously written bytes and each new value. In a [cloned prefix](../tests/fail/byte-append-search.gown), the first appended byte occupies the position immediately after that prefix. The source's suffix remains separate. An [indexed write](../tests/fail/byte-neighbor.gown) leaves neighboring zeros intact. In this [clone example](../tests/fail/byte-append.gown), appending zero to a two-byte copy sets position 2 to zero even though the next byte in the source is 255. Dividing by the appended value fails with `E107`.
 
 Every initialized byte of `x := make([]byte, n)` starts at zero. Reading `x[i]` still requires a valid index. A division by an unchanged byte fails with `E107`, even through a shared slice or an independent clone. [This program](../tests/pass/zero-byte.gown) updates the original and the clone separately.
 

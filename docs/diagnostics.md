@@ -149,6 +149,8 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [byte-neighbor.gown](../tests/fail/byte-neighbor.gown) | `8:15 E107` | The nested write updates index 3 of the owner. Index 2 still holds its initial zero, making the divisor invalid. |
 | [byte-append.gown](../tests/fail/byte-append.gown) | `9:15 E107` | The owned clone ends before the source's final byte. Appending zero sets the divisor at index 2 of the new owner. |
 | [byte-edit-search.gown](../tests/fail/byte-edit-search.gown) | `11:14 E107` | The write puts 255 at index 2. The subsequent search finds it there, so subtracting 2 gives a zero divisor. |
+| [byte-append-search.gown](../tests/fail/byte-append-search.gown) | `9:14 E107` | The cloned prefix has length one. The appended byte is at position 1, so the divisor is zero. |
+| [byte-append-range.gown](../tests/fail/byte-append-range.gown) | `6:22 E105` | The original byte still holds 255 after the first append. The next value, 256, exceeds the byte range. |
 | [search-full.gown](../tests/fail/search-full.gown) | `8:9 E104` | The nested slices cover the whole input, so its last match starts at zero. |
 | [search-self.gown](../tests/fail/search-self.gown) | `8:9 E104` | The first occurrence of a view in itself starts at zero. Subtracting one gives an invalid index. |
 | [compare-self.gown](../tests/fail/compare-self.gown) | `9:13 E107` | The same record field compares equal to itself. Check the other operand before dividing. |

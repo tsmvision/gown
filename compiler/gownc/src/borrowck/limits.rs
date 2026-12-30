@@ -339,7 +339,7 @@ impl Contents {
         })
     }
 
-    fn store_element(contents: &mut Option<Self>, i: i64, value: Option<i64>) {
+    fn store_element(contents: &mut Option<Self>, i: i64, value: Option<i64>, append: bool) {
         if let (Some(Self::Literal(data)), Some(byte)) =
             (contents.as_mut(), value.and_then(|n| u8::try_from(n).ok()))
         {
@@ -347,9 +347,19 @@ impl Contents {
                 let index = usize::try_from(i)
                     .ok()
                     .and_then(|i| data.offset.checked_add(i));
-                if let Some(pos) = index.filter(|&pos| pos < data.bytes.len()) {
+                if let Some(pos) = index
+                    .filter(|&pos| pos < data.bytes.len() || (append && pos == data.bytes.len()))
+                {
                     let literal = Rc::make_mut(data);
-                    Rc::make_mut(&mut literal.bytes)[pos] = byte;
+                    let bytes = Rc::make_mut(&mut literal.bytes);
+                    if append {
+                        // A subrange snapshot can retain bytes past its own
+                        // end. Detach before removing that hidden suffix.
+                        bytes.truncate(pos);
+                        bytes.push(byte);
+                    } else {
+                        bytes[pos] = byte;
+                    }
                     return;
                 }
             }
@@ -1496,7 +1506,7 @@ impl State {
         loans: &[Option<Loan>],
     ) {
         self.update_words(f, slot, index, loans, |contents, _, i| {
-            Contents::store_element(contents, i, value);
+            Contents::store_element(contents, i, value, false);
         });
     }
 
@@ -1777,12 +1787,12 @@ impl State {
                 let mut result = Fact::buffer(len.and_then(|n| n.checked_add(1)), cap);
                 let value = self.number(x);
                 if let Some(n) = len.filter(|n| (0..MAX_CAP).contains(n)) {
-                    if n == 0 {
+                    if n == 0 && !matches!(contents, Some(Contents::Literal(_))) {
                         contents = Some(Contents::Zeroes);
                     }
                     // A snapshot may come from the middle of another buffer.
                     // Always overwrite the new slot, even for an unknown value.
-                    Contents::write_word(&mut contents, n, value);
+                    Contents::store_element(&mut contents, n, value, true);
                 } else if value != Some(0) || !matches!(contents, Some(Contents::Zeroes)) {
                     contents = None;
                 }

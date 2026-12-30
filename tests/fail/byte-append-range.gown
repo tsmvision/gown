@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	data := []byte{255}
+	data = append(data, 1)
+	data = append(data, data[0] + 1)
+}

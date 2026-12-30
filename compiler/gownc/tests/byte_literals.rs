@@ -339,3 +339,37 @@ fn known_literal_edits_reach_reads_searches_and_trimmed_views() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn literal_append_detaches_the_hidden_suffix_and_refreshes_searches() {
+    let bad = include_str!("../../../tests/fail/byte-append-search.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(d, emit_llvm(bad).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E107", 9));
+    emit_llvm(&bad.replace("pos - 1", "pos - 2")).unwrap();
+    for body in [
+        "x := []byte{7,255}; x=append(x,0); println(1/(b.IndexByte(x,0)-2))",
+        "x := []byte{7,255}; x=append(x,0); println(1/(x[1]-255))",
+        "x := append(b.Clone(data[1:2]),255,0); println(1/(b.IndexByte(x,32)+1))",
+        "x := append(b.Clone(data[1:2]),255,0); println(1/(b.IndexByte(data[2:],32)))",
+        "x := append(b.Clone(data[1:1]),0,255); println(1/(b.LastIndexByte(x,255)-1))",
+        "x := []byte{9,194}; x=append(x,160); y:=b.TrimSpace(x); println(1/len(y))",
+        "x := []byte{7,194}; x=append(x,255); y:=b.TrimSpace(x); println(1/(len(y)-3))",
+        "x := []byte{7,255}; old := b.LastIndexByte(x,255); x=append(x,255); println(1/(b.LastIndexByte(x,255)-old-1))",
+    ] {
+        reject(body, "E107");
+    }
+    let range = include_str!("../../../tests/fail/byte-append-range.gown");
+    let d = check(range).unwrap_err();
+    assert_eq!(d, emit_llvm(range).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E105", 6));
+    emit_llvm(&range.replace("data[0] + 1", "data[0]")).unwrap();
+    for body in [
+        "x:=append(b.Clone(data[1:2]),i); println(1/(b.IndexByte(x,32)-1))",
+        "x:=append(b.Clone(data[1:2]),255); println(1/(b.IndexByte(x,32)-1))",
+        "x:=[]byte{255}; x=append(x,i); println(1/(b.LastIndexByte(x,255)-0))",
+        "x:=[]byte{7,194}; x=append(x,160); y:=b.TrimSpace(x); println(1/len(y))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
