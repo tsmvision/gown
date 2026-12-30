@@ -101,3 +101,39 @@ irq_adapter:
 .balign 4
 .Lirq:
     .word 0x20000054
+
+@ The event probe runs in a fresh memory bank, independently of reset.
+@ The caller must preserve both remaining callbacks across the read.
+.global probe_read
+.type probe_read,%function
+.thumb_func
+probe_read:
+    ldr r3, .Levent_ram
+    ldr r0, [r3, #4]
+    movs r1, #0
+    movs r2, #0
+    bx lr
+.size probe_read, .-probe_read
+
+.global probe_report
+.type probe_report,%function
+.thumb_func
+probe_report:
+    ldr r3, .Levent_ram
+    str r0, [r3, #8]
+    str r1, [r3, #12]
+    str r2, [r3, #16]
+    movs r2, #0
+    bx lr
+.size probe_report, .-probe_report
+
+.global probe_done
+.type probe_done,%function
+.thumb_func
+probe_done:
+    bx lr
+.size probe_done, .-probe_done
+
+.balign 4
+.Levent_ram:
+    .word 0x20000000

@@ -36,7 +36,7 @@ For [ongoing roadmap work](../AGENTS.md#continuous-roadmap-work), record passing
 
 The [generic callback tests](../compiler/gownc/tests/callbacks.rs) check both widths, arity, results and the emitted instance set. An [imported callback test](../tests/local_packages.py) checks unsigned execution and requires a borrowed signature mismatch to point to the argument and import.
 
-The [event callbacks](../tests/platform/events.gown) run under the [C caller](../tests/platform/callbacks.c) at O0 and O2. The host checks arguments and ordering for callbacks with zero to two inputs, with and without results. The platform check also produces a freestanding Cortex-M4 object.
+The [event callbacks](../tests/platform/events.gown) run under the [C caller](../tests/platform/callbacks.c) at O0 and O2. The host checks arguments and ordering for callbacks with zero to two inputs, with and without results. The [Cortex-M4 probe](platform-abi.md#emulated-event-callbacks) also checks four three-call sequences per optimization level in the linked image.
 
 The [C array harness](../tests/platform/arrays.c) in `make platform` checks signed and unsigned arrays, alignment, whole-array copies, adjacent rows and calls in both directions at O0 and O2. The runner separately checks the ARM object headers for both levels. The [emulator](../tests/platform/core_calls.py) calls the linked exports and checks four successful updates and four traps at each level.
 

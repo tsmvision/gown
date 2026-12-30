@@ -100,9 +100,11 @@ Phase 7 [array emulation](platform-abi.md#emulated-array-access) exercises the a
 
 The phase 7 [conversion probe](platform-abi.md#emulated-integer-conversions) verifies five round trips and four narrowing traps per optimization level in the linked Cortex-M4 image. It checks the high result word even when the incoming register contains a nonzero value.
 
+The phase 7 [event probe](platform-abi.md#emulated-event-callbacks) observes four read, report and completion sequences at each optimization level. The emulator checks the exact entry order, stack alignment, mixed-width arguments, memory guards and saved registers.
+
 ## Next implementation unit
 
-Exercise the phase 7 [event callbacks](../tests/platform/events.gown) in the Thumb emulator. Check exact call order, mixed-width arguments, zero-input and void callbacks, saved registers and the stack at both optimization levels.
+Exercise the [mixed record layouts](../tests/platform/mixed.gown) on Cortex-M4 through a freestanding C caller and a Gown `core` export. Pass a callback to preserve the ban on arbitrary C imports. Check the target C layout, field updates across both languages, stack-local records and four-byte-aligned copies at O0 and O2.
 
 ## API case priorities
 

@@ -59,7 +59,8 @@ def load_flash(elf):
                 raise SystemExit(f"invalid Thumb entry for {ident}")
             symbols[ident] = address
     if set(symbols) != {"Reset_Handler", "add_one", "increment_word", "update", "transfer",
-                        "record_irq", "copy_words", "update_signed", "narrow_input", "widen_input"}:
+                        "record_irq", "copy_words", "update_signed", "narrow_input", "widen_input",
+                        "notify", "probe_read", "probe_report", "probe_done"}:
         raise SystemExit(f"unexpected public symbols: {symbols}")
     return (bytes(flash), sp, reset), symbols
 
@@ -167,7 +168,7 @@ def run():
         raise SystemExit("Install the optional project-local tools from docs/platform-abi.md")
     WORK.mkdir(parents=True, exist_ok=True)
     flags = [CLANG, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb", "-c"]
-    modules = ("core", "callback", "device", "arrays", "conversions")
+    modules = ("core", "callback", "device", "arrays", "conversions", "events")
     for stem in modules:
         ir = output(CLI, "emit-llvm", HERE/f"{stem}.gown", "--lib", "--target", "thumbv7em-none-eabi")
         (WORK/f"{stem}.ll").write_bytes(ir)

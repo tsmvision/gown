@@ -8,9 +8,11 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
 
     code, stack, reset = image
     trap = object()
+    callbacks = ("probe_read", "probe_report", "probe_done")
+    entries = {symbols[name] & ~1: name for name in callbacks}
 
     # Return to the reset address as a sentinel. No startup code runs here.
-    def invoke(name, args, inputs, expected, result, stack_arg=0, *, wide=False):
+    def invoke(name, args, inputs, expected, result, stack_arg=0, *, wide=False, calls=()):
         cpu, flash = thumb_cpu(code)
         mem = Bank(8192)
         mem.write(0, len(inputs), inputs)
@@ -24,11 +26,16 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
         for i in range(4, 12):
             reg.set(i, 0x87650000 + i)
         reg.branch_to(symbols[name] & ~1)
+        observed = []
         for _ in range(128):
             pc = reg.pc_store_value()
             if pc == reset & ~1:
                 trapped = False
                 break
+            if pc in entries:
+                if reg.get_sp() % 8:
+                    raise SystemExit(f"{level} {name}: unaligned stack on entry to {entries[pc]}")
+                observed.append(entries[pc])
             offset = pc - flash_base
             if not 0 <= offset <= len(code) - 2:
                 raise SystemExit(f"{level} {name}: PC left linked flash")
@@ -39,6 +46,8 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
             cpu.emulate_cycle()
         else:
             raise SystemExit(f"{level} {name}: no return or trap for {args}")
+        if tuple(observed) != calls:
+            raise SystemExit(f"{level} {name}: observed callbacks {observed}, expected {calls}")
         if trapped != (result is trap):
             raise SystemExit(f"{level} {name}: unexpected trap state for {args}")
         if mem.read(0, len(expected)) != expected or flash.read(0, len(code)) != code:
@@ -48,7 +57,7 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
         value = reg.get(0)
         if wide:
             value = struct.unpack("<q", struct.pack("<II", value, reg.get(1)))[0]
-        if value != result or reg.get_sp() != stack - 8:
+        if (result is not None and value != result) or reg.get_sp() != stack - 8:
             raise SystemExit(f"{level} {name}: result {value}, expected {result}, or stack imbalance")
         if any(reg.get(i) != 0x87650000 + i for i in range(4, 12)):
             raise SystemExit(f"{level} {name}: callee-saved register changed")
@@ -82,3 +91,10 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
     for n in (-1, 2**32, -(2**63), 2**63 - 1):
         invoke("narrow_input", (n, n >> 32), guard, guard, trap)
     print(f"Cortex-M4 {level}: five conversion round trips and four narrowing traps passed")
+
+    targets = tuple(symbols[name] for name in callbacks)
+    for word in (0, 1, 2**31, 2**32 - 1):
+        before = struct.pack("<6I", 71, word, 13, 17, 19, 73)
+        after = struct.pack("<IIqII", 71, word, -4294967297, word, 73)
+        invoke("notify", targets, before, after, None, calls=callbacks)
+    print(f"Cortex-M4 {level}: four ordered read, report and done sequences passed")

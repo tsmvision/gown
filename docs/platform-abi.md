@@ -133,6 +133,12 @@ The [core probe](../tests/platform/core_calls.py) passes signed 64-bit inputs in
 
 The first excluded values -1 and 4294967296 and both signed 64-bit extremes must reach the Thumb trap instruction. The probe checks the RAM guards and the flash image after every call.
 
+### Emulated event callbacks
+
+The [event probe](../tests/platform/core_calls.py) passes the linked addresses of three Thumb functions to [`notify`](../tests/platform/events.gown). It records each callback entry and checks eight-byte stack alignment there. The only accepted sequence is `probe_read`, `probe_report`, `probe_done`, once each. The reader overwrites the volatile registers that held the remaining callback pointers.
+
+For each input 0, 1, 2147483648 and 4294967295, the reporter stores `r0`, `r1` and `r2` in guarded RAM. Decoding those words must yield the signed value -4294967297 followed by the input. The last callback returns without a result. The probe accepts either a direct return or a tail call that restores the caller's stack and saved registers.
+
 ### Simulated device transfers
 
 The [freestanding transfer loop](../tests/platform/device.gown) takes a word limit, two synchronous `func(uint32) uint32` callbacks and one exclusive count parameter. The Gown code uses no raw pointer or device-specific address. A [host C test](../tests/platform/device.c) provides ordinary callbacks. The [Thumb assembly](../tests/platform/startup.s) connects the same function to a [simulated device](../tests/platform/device.py) at `0x40000000` in the emulator. The address belongs to this test fixture. Do not flash the test image to a board.
