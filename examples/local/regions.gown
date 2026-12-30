@@ -1,0 +1,22 @@
+package main
+
+import r "demo/region"
+
+func main() {
+	data := []int{91, 42, 9, -4294967297, 92}
+	sorted := r.Middle(&mut data)
+	println(len(sorted))
+	println(cap(sorted))
+	for _, x := range sorted { println(x) }
+	data[2]++
+	for _, x := range data { println(x) }
+
+	input := []byte{8, 206, 187, 9}
+	output := []byte{4, 0, 0, 5}
+	body := r.Payload(input)
+	println(len(body))
+	println(cap(body))
+	println(copy(&mut output[1:3], body))
+	input[1] = 0
+	for _, b := range output { println(b) }
+}

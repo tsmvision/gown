@@ -284,9 +284,11 @@ Phase 6 [writable view checks](../tests/subranges.py) compare the same 6,006 com
 
 Phase 5 [buffer clones](../tests/pass/clone-subranges.gown) call the checked transfer for their element width in an independent package scope. Two original allocations and two nonempty copies account for all four releases.
 
+Phase 5 [transitive subranges](../examples/local/regions.gown) run through both directory lookup and explicit mappings. [The CLI suite](../tests/local_packages.py) checks the two element widths, original owners, three releases and seven invalid programs spanning the entry and both dependencies.
+
 ## Next implementation unit
 
-Verify phase 5 subrange results across local packages. Exercise transitive calls, exclusive updates, read-only forwarding, exact bounds and last uses. Check that a dependency cannot lend a local buffer to its caller and that all CLI paths agree on the source location.
+Extend phase 3 returned view bounds to constant offsets from the end, such as `data[1:len(data)-1]` and `data[len(data)-2:]`. Keep capacity separate from length. Test nested calls, both widths, differing exits, unknown offsets and overflow before emission.
 
 ## API case priorities
 

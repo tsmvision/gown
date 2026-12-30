@@ -162,6 +162,8 @@ def local_cases():
 
     yield (("", example("main")), ("demo/math", example("math")), ("demo/counter", example("counter")))
     yield (("", example("discovery")), ("values", example("values")))
+    yield (("", example("regions")), ("demo/region", example("demo/region")),
+           ("demo/window", example("demo/window")))
     for entry, libraries in LOCAL:
         yield (("", example(entry)), *((f"demo/{lib}", example(lib)) for lib in libraries))
 
@@ -229,7 +231,12 @@ def test(driver, cases, seed):
         coverage.update(hits)
     # Exercise errors in the entry and both dependencies, including incomplete graphs.
     main, counter, math = next(case for case in mapped if case[1][0] == "demo/counter")
+    entry, region, window = next(case for case in mapped if case[1][0] == "demo/region")
     for invalid, location in [
+        ((("", entry[1].replace("println(len(sorted))", "data[1]++")), region, window), b"entry"),
+        ((entry, (region[0], region[1].replace("head[1:]", "head[1:4]")), window), b"package 0"),
+        ((entry, region, (window[0], window[1].replace("return src[:3]",
+                                                      "local := []byte{1}; return local[:]"))), b"package 1"),
         ((("", main[1].replace("&mut n", "n")), counter, math), b"entry"),
         ((main, counter), b"package 0"),
         ((main, math), b"entry"),

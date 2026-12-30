@@ -43,6 +43,41 @@ def reject_all(work, entry, flags):
     return messages[0]
 
 
+def subrange_graph(work):
+    root = ROOT / "examples/local"
+    entry = root / "regions.gown"
+    flags = ["--package-root", root]
+    mapped = [item for name in ("region", "window")
+              for item in ("--package", f"demo/{name}={root}/demo/{name}.gown")]
+    expected = "2\n3\n9\n42\n91\n-4294967297\n10\n42\n92\n2\n3\n2\n4\n206\n187\n5\n"
+    run(CLI, "check", entry, *flags)
+    assert run(CLI, "run", entry, *flags).stdout == expected
+    ir = run(CLI, "emit-llvm", entry, *flags).stdout
+    assert ir == run(CLI, "emit-llvm", entry, *mapped).stdout
+    module, exe = work / "regions.ll", work / "regions"
+    module.write_text(ir)
+    for level in ("-O0", "-O2"):
+        run(CLANG, level, "-Wno-override-module", module, "-o", exe)
+        assert run(exe).stdout == expected, level
+
+    for src, old, new, code in [
+        (entry, "println(len(sorted))", "data[1]++", "E201"),
+        (entry, "println(cap(sorted))", "println(sorted[2])", "E104"),
+        (entry, "println(len(body))", "input[2]++", "E201"),
+        (entry, "println(cap(body))", "println(body[2])", "E104"),
+        (entry, "println(cap(body))", "v := &mut body[:]", "E203"),
+        (root / "demo/region.gown", "return head[1:]", "return head[1:4]", "E104"),
+        (root / "demo/window.gown", "return src[:3]", "local := []byte{1}; return local[:]", "E205"),
+    ]:
+        original = src.read_text()
+        line = original[:original.index(old)].count("\n") + 1
+        bad = work / src.name
+        bad.write_text(original.replace(old, new))
+        args = flags if src == entry else [*flags, "--package", f"demo/{src.stem}={bad}"]
+        check_failure(work, bad, line, code, entry=bad if src == entry else entry, flags=args)
+    print("local subranges O0/O2: transitive integer and byte views, 7 located rejections")
+
+
 def versions(work):
     root = work / "pinned tree"
     folder = root / "demo"
@@ -220,6 +255,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="local sources ") as tmp:
         work = Path(tmp)
         discovery(work)
+        subrange_graph(work)
         versions(work)
         version_graphs(work)
         flags = ["--package", COUNTER, "--package", MATH]

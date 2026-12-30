@@ -1,0 +1,13 @@
+package window
+
+import "slices"
+
+func Ordered(data &mut []int) &[]int {
+	part := &mut data[1:4]
+	slices.Sort(part)
+	return part[:]
+}
+
+func Prefix(src &[]byte) &[]byte {
+	return src[:3]
+}

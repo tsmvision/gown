@@ -1,0 +1,13 @@
+package region
+
+import w "demo/window"
+
+func Middle(data &mut []int) &[]int {
+	ordered := w.Ordered(data)
+	return ordered[1:]
+}
+
+func Payload(data &[]byte) &[]byte {
+	head := w.Prefix(data)
+	return head[1:]
+}
