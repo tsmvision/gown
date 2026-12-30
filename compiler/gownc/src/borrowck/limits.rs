@@ -259,6 +259,14 @@ struct KnownBytes {
     at: Span,
 }
 
+// An allocation can exceed the host compiler's address space. Keep a
+// uniform zero fill independent of its size, even for dynamic views.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Contents {
+    Literal(Rc<KnownBytes>),
+    Zeroes,
+}
+
 // No Unicode White_Space scalar needs more than three UTF-8 bytes.
 // Test only complete edge characters. A malformed byte stops that edge.
 fn trim_bounds(input: &[u8]) -> (usize, usize) {
@@ -310,7 +318,7 @@ enum Fact {
         at: Span,
     },
     Buffer {
-        contents: Option<Rc<KnownBytes>>,
+        contents: Option<Contents>,
         // Relative to the loan's immediate parent, even with unknown bytes.
         start: Option<i64>,
         len: Option<i64>,
@@ -358,12 +366,12 @@ impl Fact {
     fn literal(value: &[u8], is_text: bool, at: Span) -> Self {
         Self::Buffer {
             start: None,
-            contents: Some(Rc::new(KnownBytes {
+            contents: Some(Contents::Literal(Rc::new(KnownBytes {
                 bytes: Rc::from(value),
                 is_text,
                 offset: 0,
                 at,
-            })),
+            }))),
             len: Some(value.len() as i64),
             cap: (!is_text).then_some(value.len() as i64),
             source: None,
@@ -788,28 +796,45 @@ impl State {
         (a == b).then(|| stop.checked_sub(start))?
     }
 
-    fn bytes_at(&self, owner: Slot, skip: i64) -> Option<Rc<KnownBytes>> {
-        let Fact::Buffer { contents: Some(text), .. } = self.locals.get(&owner)? else { return None };
+    fn contents(&self, owner: Slot) -> Option<&Contents> {
+        let Fact::Buffer { contents, .. } = self.locals.get(&owner)? else {return None};
+        contents.as_ref()
+    }
+
+    fn bytes_at(&self, owner: Slot, skip: Option<i64>) -> Option<Contents> {
+        let Contents::Literal(text) = self.contents(owner)? else {return Some(Contents::Zeroes)};
+        let skip = skip?;
         if skip == 0 {
-            return Some(text.clone());
+            return Some(Contents::Literal(Rc::clone(text)));
         }
         let offset = text.offset.checked_add(usize::try_from(skip).ok()?)?;
         (offset <= text.bytes.len()).then(|| {
-            Rc::new(KnownBytes {
+            Contents::Literal(Rc::new(KnownBytes {
                 offset,
                 ..(**text).clone()
-            })
+            }))
         })
+    }
+
+    fn dynamic_view(&self, owner: Slot, len: Option<i64>) -> Fact {
+        let mut fact = Fact::buffer(len, None);
+        if let Fact::Buffer { contents, .. } = &mut fact {
+            *contents = self.bytes_at(owner, None);
+        }
+        fact
     }
 
     // Both TrimSpace functions borrow their input and trim Unicode White_Space.
     // Reuse the actual view's byte interval, including a nonzero base offset.
     fn trimmed_bytes(&self, owner: Slot, at: Span) -> Option<Fact> {
+        if matches!(self.contents(owner), Some(Contents::Zeroes)) {
+            return Some(self.returned_view(owner, ViewBounds::FULL, at));
+        }
         let length = usize::try_from(self.buffer(owner).0?).ok()?;
         if length == 0 {
             return Some(self.slice_fact(owner, Operand::Literal(0), Operand::Literal(0), at));
         }
-        let text = self.bytes_at(owner, 0)?;
+        let Contents::Literal(text) = self.contents(owner)? else { return None };
         let end = text.offset.checked_add(length)?;
         let input = text.bytes.get(text.offset..end)?;
         let (low, high) = trim_bounds(input);
@@ -822,7 +847,7 @@ impl State {
     }
 
     fn check_boundary(&self, owner: Slot, index: i64, at: Span) -> Result<()> {
-        if let Some(text) = self.bytes_at(owner, index) {
+        if let Some(Contents::Literal(text)) = self.bytes_at(owner, Some(index)) {
             if text.is_text && matches!(text.bytes.get(text.offset), Some(128..=191)) {
                 return Err(at
                     .error(
@@ -838,7 +863,7 @@ impl State {
 
     fn slice_fact(&self, owner: Slot, low: Operand, high: Operand, pos: Span) -> Fact {
         let len = self.slice_length(low, high);
-        let Some(lo) = self.number(low) else { return Fact::buffer(len, None) };
+        let Some(lo) = self.number(low) else { return self.dynamic_view(owner,len) };
         let cap = self.buffer(owner).1.and_then(|c| c.checked_sub(lo));
         let shift = |arg: SizeArgument| {
             let mut value = arg.value;
@@ -872,7 +897,7 @@ impl State {
         };
         Fact::Buffer {
             start: Some(lo),
-            contents: self.bytes_at(owner, lo),
+            contents: self.bytes_at(owner, Some(lo)),
             len,
             cap,
             source,
@@ -927,7 +952,7 @@ impl State {
             }
             _ => None,
         };
-        Fact::buffer(len, None)
+        self.dynamic_view(owner, len)
     }
 
     fn returned_view(&self, owner: Slot, bounds: ViewBounds, at: Span) -> Fact {
@@ -963,7 +988,7 @@ impl State {
         let sizes = self.sizes(owner);
         Fact::Buffer {
             start: skip,
-            contents: skip.and_then(|n| self.bytes_at(owner, n)),
+            contents: self.bytes_at(owner, skip),
             len,
             cap,
             source: reduction.map(|n| origin(n, false)),
@@ -1191,11 +1216,16 @@ impl State {
         if matches!(f.locals[p.slot].ty, Ty::String | Ty::Buffer(Element::Byte)) {
             if let Some(index) = p.index {
                 let owner = extent_owner(f, p.slot, loans);
+                // Bounds validation precedes this load. Every successful
+                // read of a fresh byte allocation yields zero.
+                if matches!(self.contents(owner), Some(Contents::Zeroes)) {
+                    return Some(Fact::Integer(0));
+                }
                 let n = self.number(index)?;
                 if !(0..self.buffer(owner).0?).contains(&n) {
                     return None;
                 }
-                let data = self.bytes_at(owner, n)?;
+                let Contents::Literal(data) = self.bytes_at(owner, Some(n))? else {return None};
                 let byte = *data.bytes.get(data.offset)?;
                 return Some(Fact::Integer(i64::from(byte)));
             }
@@ -1284,7 +1314,7 @@ impl State {
                 if *n == 0 {
                     return Some(&[]);
                 }
-                let data = contents.as_ref()?;
+                let Contents::Literal(data) = contents.as_ref()? else {return None};
                 let end = data.offset.checked_add(usize::try_from(*n).ok()?)?;
                 data.bytes.get(data.offset..end)
             }
@@ -1611,11 +1641,11 @@ impl State {
                 }
                 (t, value.map(Integer))
             }
-            Action::Make(t, _, n, c) => (
+            Action::Make(t, element, n, c) => (
                 t,
                 Some(Buffer {
                     start: None,
-                    contents: None,
+                    contents: (element == Element::Byte).then_some(Contents::Zeroes),
                     len: self.number(n),
                     cap: self.number(c),
                     source: self.size_source(n),
@@ -1779,13 +1809,13 @@ impl State {
                             Some(n) => {
                                 let mut fact = known(n);
                                 if let Buffer { contents, .. } = &mut fact {
-                                    *contents = self.bytes_at(owner, 0);
+                                    *contents = self.contents(owner).cloned();
                                 }
                                 fact
                             }
                             None => Buffer {
                                 start: None,
-                                contents: self.bytes_at(owner, 0),
+                                contents: self.contents(owner).cloned(),
                                 len: None,
                                 cap: None,
                                 // A clone has exactly enough capacity for its length.

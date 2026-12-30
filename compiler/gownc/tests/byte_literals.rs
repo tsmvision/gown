@@ -172,3 +172,60 @@ fn unknown_or_replaced_bytes_keep_the_runtime_checks() {
     }
     emit_llvm(include_str!("../../../tests/pass/byte-values.gown")).unwrap();
 }
+
+#[test]
+fn zero_fill_survives_subranges_and_independent_copies_at_any_size() {
+    for body in [
+        "x := make([]byte,4); println(1/x[3])",
+        "x := make([]byte,4); println(1/x[i])",
+        "x := make([]byte,i); println(1/x[0])",
+        "x := make([]byte,1152921504606846975); println(1/x[1152921504606846974])",
+        "x := make([]byte,4,8); v := x[i:]; println(1/v[0])",
+        "x := make([]byte,4); v := x[i:i+2]; w := v[1:]; println(1/w[0])",
+        "x := make([]byte,i); c := b.Clone(x); edit(&mut x); println(1/c[0])",
+        "x := make([]byte,i); y := x; v := b.TrimSpace(y); println(1/v[0])",
+        "x := make([]byte,8); v := b.TrimSpace(x[i:6]); println(1/v[1])",
+        "x := make([]byte,4); saved := x[2]; x[2]=9; println(1/saved)",
+        "x := make([]byte,2); if flag { x = make([]byte,3) }; println(1/x[0])",
+    ] {
+        reject(body, "E107");
+    }
+    reject("x := make([]byte,1); x[0] = x[0]-1", "E105");
+    reject("x := make([]byte,3); println(data[x[0]-1])", "E104");
+    reject("x := make([]byte,2); println(1/x[2])", "E104");
+    reject(
+        "x := make([]byte,i); y := b.TrimSpace(x); println(y[len(x)])",
+        "E104",
+    );
+    let ir = emit_llvm(&program(
+        "x := make([]byte,1152921504606846975); println(x[0])",
+    ))
+    .unwrap();
+    assert!(ir.len() < 1_000_000);
+}
+
+#[test]
+fn writes_to_zeroed_bytes_forget_the_fill_without_changing_other_owners() {
+    for update in [
+        "x[0]=81",
+        "x[i]=81",
+        "if flag { x[0]=81 }",
+        "edit(&mut x)",
+        "edit(&mut x[:1])",
+        "p := &mut x[:1]; p[0]=81",
+        "copy(&mut x, \"λ\")",
+        "x = []byte{81,2,3}",
+        "for i > 0 { x[0]=81; i-- }",
+    ] {
+        let src = program(&format!("x := make([]byte,3); {update}; println(1/x[0])"));
+        emit_llvm(&src).unwrap_or_else(|d| panic!("{update}: {d}"));
+    }
+    reject(
+        "x := make([]byte,3); c := b.Clone(x); c[0] = 1; println(1/x[0])",
+        "E107",
+    );
+    emit_llvm(&program(
+        "x := make([]byte,3); x=append(x,3); println(1/x[3])",
+    ))
+    .unwrap();
+}

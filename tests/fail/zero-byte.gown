@@ -1,0 +1,10 @@
+package main
+
+import "bytes"
+
+func main() {
+	data := make([]byte, 4)
+	part := bytes.Clone(data[1:3])
+	data[1] = 7
+	println(42 / part[0])
+}

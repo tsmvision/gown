@@ -78,6 +78,7 @@ PASS = {
     "examples/copy-string.gown": "3\n231\n140\n171\n44\n4\n206\n187\n231\n140\n5\n2\n107\n2\n120\n0\n0\n121\n",
     "examples/range-arrays.gown": "43\n22\n4294967295\n-4294967297\n42\n",
     "examples/index-byte.gown": "1\n3\n-1\n4\n1\n3\n0\n-1\n5\n5\n",
+    "tests/pass/zero-byte.gown": "0\n6\n3\n0\n8\n",
     "tests/pass/byte-values.gown": "41\n255\n42\n206\n187\n1\n",
     "tests/pass/trim-bytes-update.gown": "81\n65\n1\n2\n66\n187\n",
     "examples/trim-bytes.gown": "3\n7\n65\n0\n255\n66\n65\n3\n114\n0\n",
@@ -123,7 +124,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"search-nested": (9, "E107"),
+FAIL = {"zero-byte": (9, "E107"),
+        "search-nested": (9, "E107"),
         "search-full": (8, "E104"),
         "search-self": (8, "E104"), "compare-self": (9, "E107"),
         "pattern-length": (7, "E104"), "pattern-longer": (8, "E104"),
@@ -186,7 +188,7 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("examples/index-byte.gown", "tests/pass/byte-values.gown", "tests/pass/trim-bytes-update.gown", "examples/trim-bytes.gown", "examples/trim-space.gown", "examples/text-slices.gown", "tests/pass/text-path.gown", "examples/text-views.gown", "tests/pass/switch-cleanup.gown", "examples/short-circuit.gown", "tests/pass/short-cleanup.gown", "examples/compare-func.gown", "examples/predicate-search.gown", "tests/pass/clone-bounds.gown", "examples/string-clone.gown", "examples/string-search.gown", "examples/atoi.gown", "examples/if-results.gown", "examples/discard-results.gown", "examples/extrema.gown", "examples/stable-sort.gown", "examples/comparator.gown", "examples/binary-search.gown", "examples/deferred-cleanup.gown", "examples/fallible-cleanup.gown", "tests/pass/close-paths.gown",
+            if path not in ("tests/pass/zero-byte.gown", "examples/index-byte.gown", "tests/pass/byte-values.gown", "tests/pass/trim-bytes-update.gown", "examples/trim-bytes.gown", "examples/trim-space.gown", "examples/text-slices.gown", "tests/pass/text-path.gown", "examples/text-views.gown", "tests/pass/switch-cleanup.gown", "examples/short-circuit.gown", "tests/pass/short-cleanup.gown", "examples/compare-func.gown", "examples/predicate-search.gown", "tests/pass/clone-bounds.gown", "examples/string-clone.gown", "examples/string-search.gown", "examples/atoi.gown", "examples/if-results.gown", "examples/discard-results.gown", "examples/extrema.gown", "examples/stable-sort.gown", "examples/comparator.gown", "examples/binary-search.gown", "examples/deferred-cleanup.gown", "examples/fallible-cleanup.gown", "tests/pass/close-paths.gown",
                             "examples/named-results.gown", "examples/bytes.gown", "tests/pass/drop-fields.gown", "examples/file-record.gown", "examples/imports.gown", "tests/pass/slices.gown",
                             "examples/sql.gown", "tests/pass/sql-rows.gown",
                             "examples/http.gown", "tests/pass/http-routes.gown",

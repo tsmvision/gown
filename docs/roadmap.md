@@ -344,9 +344,11 @@ Phase 3 [sequence diagnostics](diagnostics.md#locations-and-priority) identify t
 
 Phase 3 [computed diagnostics](../tests/fail/search-self.gown) distinguish the originating value from an offset used as an index, byte, size or divisor. Notes on the [string literal](../tests/fail/search-split.gown) and the search call can appear together. Tests cover ambiguous expressions and control-flow joins.
 
+Phase 3 [zero-filled bytes](../compiler/gownc/tests/byte_literals.rs) retain zero values through dynamic ranges, trimming, moves and clones. A maximum-size request uses a single compiler fact. [Updating the original](../tests/fail/zero-byte.gown) leaves the clone unchanged.
+
 ## Next implementation unit
 
-Extend phase 3 byte facts to freshly allocated zero-filled buffers. Reject invalid uses of their known zero bytes through nested views and clones, even for very large lengths. Preserve runtime behavior after writes and keep compiler memory independent of the requested allocation size.
+Extend phase 3 sequence operations to zero-filled byte buffers. Check single-byte and pattern searches, counts, empty patterns and comparisons without materializing the allocation. Cover both operand orders, very large sizes, known misses on dynamic lengths and writes that invalidate the fill.
 
 ## API case priorities
 

@@ -148,6 +148,8 @@ For [nested views](../tests/fail/search-nested.gown), the compiler adds known of
 
 [Single-byte search results](../compiler/gownc/tests/index_byte.rs) use the current view's start and length. A search of an empty view always misses, even with an unknown valid needle. Changing a buffer can affect future searches. A previously saved index keeps its value and carries no loan.
 
+A fresh allocation from `make([]byte, n, c)` starts with `n` initialized zero bytes. Bounds checks still apply before each read. A shared view selects the same zero bytes, even with a dynamic offset. `bytes.TrimSpace` preserves the full interval because NUL is not white space. After a write or mutable call the compiler discards the zero fill along the loan chain. An [independent clone](../tests/fail/zero-byte.gown) keeps its own contents.
+
 [Reading a known byte](../compiler/gownc/tests/byte_literals.rs) gives a scalar value at the current view's offset. Bounds are checked before using the byte. A saved integer remains independent of its original storage. When the bytes, position or length are unknown, the program retains its runtime checks.
 
 For a known byte literal, [trimming checks](../compiler/gownc/tests/byte_literals.rs) retain the exact remaining length and capacity. Writes and mutable calls through a child view invalidate the known contents of its ancestors. A separate clone keeps its own contents. Paths with different values can still agree on length.
