@@ -1,0 +1,22 @@
+package generics
+
+func replace[T int | uint32](enabled bool, dst &mut T, next T) (old T, wrote bool) {
+	old = *dst
+	if enabled && old != next {
+		*dst = next
+		wrote = true
+	}
+	return
+}
+
+export "C" func replace_word(dst &mut uint32, enabled uint32, next uint32) uint32 {
+	old, wrote := replace(enabled != 0, dst, next)
+	if wrote { return old }
+	return 0
+}
+
+export "C" func replace_signed(dst &mut int64, enabled uint32, next int64) int64 {
+	old, wrote := replace(enabled != 0, dst, next)
+	if wrote { return old }
+	return 0
+}

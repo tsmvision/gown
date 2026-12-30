@@ -155,6 +155,12 @@ The [classify export](../tests/platform/predicates.gown) receives an unsigned ta
 
 The [emulator](../tests/platform/core_calls.py) places a nonzero word in the unused `r1` slot and checks both result words, stack balance, callee-saved registers and memory guards. Four tags and five signed values cover both sides of each threshold at O0 and O2. The optimized image may inline the predicate. These runs exercise the linked Thumb code in emulation.
 
+### Generic helpers behind C exports
+
+The [replacement functions](../tests/platform/generics.gown) take a destination pointer, a `uint32` flag and an integer replacement. The flag becomes a Boolean inside Gown. An internal helper infers its type from the destination, then returns the previous value and a Boolean as named results. A nonzero flag enables a write when the values differ. The C caller receives the old value on a write and zero otherwise. The public signatures expose one integer result each.
+
+The [host caller](../tests/platform/generics.c) and [Thumb tests](../tests/platform/core_calls.py) exercise 27 unsigned and 48 signed combinations per optimization level. The pointer and flag occupy `r0` and `r1` on Cortex-M4. The replacement uses `r2` for a word or `r2:r3` for a signed pair. The tests compare the result, the destination and adjacent guards. Only the two concrete wrappers appear among the public ELF symbols for this module.
+
 ### Stack arguments in callbacks
 
 The [packet export](../tests/platform/multi.gown) runs in both linked Cortex-M4 images. The first [assembly callback](../tests/platform/startup.s) saves its unsigned tag from `r0` and signed value from `r2:r3`. It reads the next word at the stack pointer and the final signed pair eight bytes above it. The second callback observes the first result in `r0:r1`, an unsigned tag in `r2` and a signed pair at the stack pointer. Both callbacks must enter with eight-byte stack alignment.

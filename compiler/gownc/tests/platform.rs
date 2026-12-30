@@ -403,3 +403,31 @@ fn core_records_allow_typed_callbacks_and_reject_foreign_imports() {
         "E201",
     );
 }
+
+#[test]
+fn generic_pairs_stay_internal_to_scalar_c_exports() {
+    let src = include_str!("../../../tests/platform/generics.gown");
+    let core = Options {
+        target: Target::CortexM4,
+        profile: Profile::Core,
+        ..library()
+    };
+    let ir = emit_llvm_with(src, core).unwrap();
+    for signature in [
+        "define i32 @replace_word(ptr %a0, i32 %a1, i32 %a2)",
+        "define i64 @replace_signed(ptr %a0, i32 %a1, i64 %a2)",
+        "define internal { i32, i64 } @gown.replace.uint32",
+        "define internal { i64, i64 } @gown.replace.int",
+    ] {
+        assert!(ir.contains(signature), "{signature}");
+    }
+    for (from, to, code) in [
+        ("func replace[T", "export \"C\" func replace[T", "E102"),
+        ("enabled uint32", "enabled bool", "E301"),
+        ("next uint32) uint32", "next uint32) (uint32, bool)", "E301"),
+        ("dst &mut uint32", "dst &uint32", "E203"),
+        ("dst &mut T", "dst &T", "E202"),
+    ] {
+        reject(&src.replace(from, to), core, code);
+    }
+}

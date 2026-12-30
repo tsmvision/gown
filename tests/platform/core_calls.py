@@ -122,6 +122,22 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
                    guard, guard, want, wide=True)
     print(f"Cortex-M4 {level}: 20 internal predicate calls passed")
 
+    # The generic helpers return two scalars inside Gown. Only the old
+    # integer (or zero for a skipped write) crosses the C boundary.
+    for name, fmt, width, values in (
+        ("replace_word", "<3I", 4, (0, 2**31, 2**32 - 1)),
+        ("replace_signed", "<3q", 8, (-(2**63), -(2**32) - 1, 0, 2**63 - 1)),
+    ):
+        for flag in (0, 1, 2**32 - 1):
+            for old in values:
+                for new in values:
+                    write = flag and old != new
+                    before = struct.pack(fmt, 11, old, 13)
+                    after = struct.pack(fmt, 11, new if write else old, 13)
+                    args = (ram_base + width, flag, new, new >> 32)
+                    invoke(name, args, before, after, old if write else 0, wide=width == 8)
+    print(f"Cortex-M4 {level}: 75 generic scalar updates and skips passed")
+
     targets = tuple(symbols[name] for name in callbacks)
     for word in (0, 1, 2**31, 2**32 - 1):
         before = struct.pack("<6I", 71, word, 13, 17, 19, 73)

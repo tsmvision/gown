@@ -206,9 +206,11 @@ Phase 5 [mixed generic inputs](../examples/generic-inputs.gown) select an instan
 
 Phase 6 [generated generic calls](../tests/generics.py) compare 2,916 outputs across 486 calls at O0 and O2. All four CLI actions agree on 90 rejected calls and emit no code.
 
+Phase 7 [generic helpers behind C exports](platform-abi.md#generic-helpers-behind-c-exports) preserve the two scalar C signatures. The host and linked Thumb images pass 75 updates and skips each at O0 and O2. Physical board execution remains open.
+
 ## Next implementation unit
 
-Exercise phase 7 scalar generic helpers through integer-only C exports on the host and in the linked Cortex-M4 images. Cover a fixed control input, borrowed destinations, named multiple results, skipped writes and signed and unsigned edge values at O0 and O2. Keep the C ABI restrictions in place.
+Reject phase 3 allocations whose length provably exceeds their capacity even when the sizes are unknown. Cover `make([]int, n + 1, n)`, copies, saved buffer bounds and offsets. Preserve equal sizes, genuine spare capacity and independent values, with identical diagnostics before code generation.
 
 ## API case priorities
 

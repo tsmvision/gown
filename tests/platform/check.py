@@ -58,6 +58,7 @@ define ptr @next_{name}(ptr %base) {{
         callbacks = emit("callbacks")
         events = emit("events", "--profile", "core")
         multi = emit("multi", "--profile", "core")
+        generics = emit("generics", "--profile", "core")
         predicates = emit("predicates", "--profile", "core")
         device = emit("device", "--profile", "core")
         conversions = emit("conversions", "--profile", "core")
@@ -114,6 +115,11 @@ define ptr @next_{name}(ptr %base) {{
                 run(clang, level, "-Wno-override-module", HERE / "host.c", module, "-o", exe)
                 run(exe)
                 print(f"host {level}: C -> {name} -> C callback and struct update passed", flush=True)
+            exe = work / f"generics{level}"
+            run(clang, level, "-Wno-override-module", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                HERE / "generics.c", generics, "-o", exe)
+            run(exe)
+            print(f"host {level}: 75 generic scalar updates and skips passed", flush=True)
             exe = work / f"callbacks{level}"
             run(clang, level, "-Wno-override-module", HERE / "callbacks.c", callbacks, events, multi, predicates, "-o", exe)
             run(exe)

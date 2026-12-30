@@ -58,6 +58,8 @@ The [predicate example](../examples/predicates.gown) runs named, forwarded, lite
 
 The [generic call generator](../tests/generics.py) places a type parameter in each of three positions beside fixed `int` and `uint32` inputs. It varies all three permissions independently, uses each scalar type and tests both explicit and inferred calls. For each of the 486 calls it compares three return values and three final arguments with a Python model. Only exclusive inputs are cleared. Both O0 and O2 must match all 2,916 values. All four CLI actions reject 54 wrong fixed types and 36 overlapping borrows at the expected locations with the backend unavailable.
 
+The [C export tests](platform-abi.md#generic-helpers-behind-c-exports) use the same 75 input combinations on the host and in each linked Thumb image. The [platform suite](../compiler/gownc/tests/platform.rs) rejects generic exports, Boolean inputs and multiple results on the C boundary. It checks the permissions of the internal helper separately.
+
 The [generic callback tests](../compiler/gownc/tests/callbacks.rs) check both widths, arity, results and the emitted instance set. An [imported callback test](../tests/local_packages.py) checks unsigned execution and requires a borrowed signature mismatch to point to the argument and import.
 
 The [freestanding C record test](platform-abi.md#freestanding-c-records) shares its C layout assertions with the host test. At each optimization level it checks four borrowed records, four stack-local records and two copies in the Thumb emulator.
