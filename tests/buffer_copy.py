@@ -115,7 +115,10 @@ def value_cases(path, cases):
 
 def window_cases(path, cases, kind):
     """Verify a transferred prefix and untouched neighbors through the owner."""
-    if kind == "byte":
+    if kind == "sparse":
+        dst = bytearray([231, 97, 0, 0, 255, 27])
+        src = bytearray([123, 0, 205, 250, 0, 42])
+    elif kind == "byte":
         dst = bytearray([32, 32, 0, 97, 32, 32])
         src = bytearray([29, 194, 160, 255, 0, 31])
     else:
@@ -124,13 +127,21 @@ def window_cases(path, cases, kind):
     intervals = list(combinations_with_replacement(range(5), 2))
     calls = []
     header = ["package main"]
-    setup = [f"dst := []{kind}{{" + ",".join(map(str, dst)) + "}",
-             f"src := []{kind}{{" + ",".join(map(str, src)) + "}"]
+    setup = []
+    for name, data in (("dst", dst), ("src", src)):
+        if kind == "sparse":
+            setup.append(f"{name} := make([]byte,{len(data)})")
+            setup.extend(f"{name}[{i}] = {v}" for i, v in enumerate(data) if v)
+        else:
+            setup.append(f"{name} := []{kind}{{" + ",".join(map(str, data)) + "}")
     reads = ["n", *(f"dst[{i}]" for i in range(len(dst)))]
-    if kind == "byte":
+    if kind != "int":
         header.append('import "bytes"')
         setup.append("saved := bytes.Clone(dst)")
         reads.extend(f"saved[{i}]" for i in range(len(dst)))
+    if kind == "sparse":
+        reads.extend(f"src[{i}]" for i in range(len(src)))
+    elif kind == "byte":
         reads.extend(["bytes.IndexByte(dst,255)", "bytes.LastIndexByte(dst,0)",
                       "len(bytes.TrimSpace(dst))"])
     setup.extend(["outer := &mut dst[1:5]", "input := src[1:5]"])
@@ -145,7 +156,11 @@ def window_cases(path, cases, kind):
         call = f"window{kind}({a},{b},{c},{d})"
         calls.append(call)
         wanted = [len(prefix), *values]
-        if kind == "byte":
+        if kind == "sparse":
+            changed = src.copy()
+            changed[1 + c] = 53
+            wanted.extend([*dst, *changed])
+        elif kind == "byte":
             # A transfer can copy just one byte of the nonbreaking space.
             text = values.decode("utf-8", errors="surrogateescape")
             trimmed = text.strip().encode("utf-8", errors="surrogateescape")
@@ -214,11 +229,13 @@ func {name}(n int) {{
                 k = min(n, len(src))
                 cases.append((call, [k, n, n + 2, *src[:k], *([249] * (n - k)), len(src), *src]))
     functions, checks, rejected = value_cases(path, cases)
-    window, ranges = window_cases(path, cases, "int")
-    byte_window, byte_ranges = window_cases(path, cases, "byte")
-    source.extend([*functions, window, byte_window, "func main() {", *calls, *checks,
-                   *ranges, *byte_ranges, "}"])
-    return "\n".join(source), cases, rejected + len(ranges) + len(byte_ranges)
+    for kind in ("int", "byte", "sparse"):
+        function, ranges = window_cases(path, cases, kind)
+        functions.append(function)
+        checks.extend(ranges)
+        rejected += len(ranges)
+    source.extend([*functions, "func main() {", *calls, *checks, "}"])
+    return "\n".join(source), cases, rejected
 
 
 def rejections(path):
