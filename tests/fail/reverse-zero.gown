@@ -1,0 +1,10 @@
+package main
+
+import "slices"
+
+func main() {
+	values := []int{3, 5, 0, 7, 9}
+	middle := &mut values[1:]
+	slices.Reverse(&mut middle[1:])
+	println(42 / values[4])
+}

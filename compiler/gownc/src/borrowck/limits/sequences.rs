@@ -2,6 +2,32 @@
 use super::*;
 
 impl Contents {
+    fn reverse_words(
+        &self,
+        len: Option<i64>,
+        start: i64,
+        count: i64,
+        limit: usize,
+    ) -> Option<Self> {
+        let end = start.checked_add(count)?;
+        let mut words = self.relative_words(len)?;
+        // The implicit default stays in place. Reflect the overrides,
+        // including unknown writes that mask a zero, only within the view.
+        words.values = words
+            .values
+            .into_iter()
+            .map(|(i, value)| {
+                let position = if (start..end).contains(&i) {
+                    end - 1 - (i - start)
+                } else {
+                    i
+                };
+                (position, value)
+            })
+            .collect();
+        Self::from_words(words, limit)
+    }
+
     fn replace_words(
         dest: Option<&Self>,
         len: Option<i64>,
@@ -44,6 +70,24 @@ impl Contents {
 }
 
 impl State {
+    pub(super) fn reverse_elements(
+        &mut self,
+        f: &Function,
+        owner: Slot,
+        count: i64,
+        loans: &[Option<Loan>],
+    ) {
+        // A zero- or one-element view is unchanged even at an unknown offset.
+        if count <= 1 {
+            return;
+        }
+        self.update_words(f, owner, Some(0), loans, |contents, len, start| {
+            *contents = contents
+                .as_ref()
+                .and_then(|known| known.reverse_words(len, start, count, f.code.len()));
+        });
+    }
+
     fn known_bytes<'a>(
         &'a self,
         input: &'a Argument,

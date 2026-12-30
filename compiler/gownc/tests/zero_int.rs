@@ -257,3 +257,34 @@ fn exclusive_calls_discard_the_target_value_on_every_alias_path() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn reverse_reflects_overrides_in_each_containing_view() {
+    let src = include_str!("../../../tests/fail/reverse-zero.gown");
+    let d = check(src).unwrap_err();
+    assert_eq!(d, emit_llvm(src).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E107", 9));
+    emit_llvm(&src.replace("values[4]", "values[2]")).unwrap();
+    for body in [
+        "x := []int{0,7}; slices.Reverse(&mut x); println(1/x[1])",
+        "x := []int{1,0,7,4}; v := &mut x[1:]; slices.Reverse(v); println(1/v[2])",
+        "data[0]=8; slices.Reverse(&mut data[1:3]); println(1/data[3])",
+        "data[2]=9; v := &mut data[1:]; w := &mut v[1:]; slices.Reverse(w); println(1/v[1])",
+        "data[2]=9; v := &mut data[1:]; w := &mut v[1:]; slices.Reverse(w); println(1/data[2])",
+        "data[2]=9; slices.Reverse(&mut data[n:n]); println(1/data[0])",
+        "data[2]=9; slices.Reverse(&mut data[n:n+1]); println(1/data[0])",
+        "data[2]=n; slices.Reverse(&mut data); println(1/data[2])",
+        "x := make([]int,1152921504606846975); x[0]=n; slices.Reverse(&mut x); println(1/x[0])",
+    ] {
+        reject(body, "E107");
+    }
+    for body in [
+        "data[2]=n; slices.Reverse(&mut data); println(1/data[1])",
+        "data[2]=9; slices.Reverse(&mut data[n:]); println(1/data[1])",
+        "data[2]=9; slices.Reverse(&mut data); slices.Reverse(&mut data); println(1/data[2])",
+        "x := []int{0,7,9}; v := slices.Clone(x[1:]); slices.Reverse(&mut v); println(1/v[0])",
+        "x := make([]int,1152921504606846975); x[0]=n; slices.Reverse(&mut x); println(1/x[1152921504606846974])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

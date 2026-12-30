@@ -1561,11 +1561,19 @@ impl State {
                         self.store_word(f, p.slot, self.number(index), None, loans);
                     } else if matches!(f.locals[p.slot].ty, Ty::Buffer(_)) {
                         let owner = extent_owner(f, p.slot, loans);
-                        if !reorders_elements(name)
-                            || !matches!(self.contents(owner), Some(Contents::Zeroes))
+                        if reorders_elements(name)
+                            && matches!(self.contents(owner), Some(Contents::Zeroes))
                         {
-                            self.forget_contents(p.slot, loans);
+                            continue;
                         }
+                        if name == "slices.Reverse" {
+                            if let Some(count) = self.buffer(owner).0 {
+                                self.reverse_elements(f, owner, count, loans);
+                                continue;
+                            }
+                        }
+
+                        self.forget_contents(p.slot, loans);
                     }
                 }
             }

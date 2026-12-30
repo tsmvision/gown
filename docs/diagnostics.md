@@ -144,6 +144,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [copy-int-prefix.gown](../tests/fail/copy-int-prefix.gown) | `8:15 E107` | The first element copied into the writable suffix is zero. Reading it through the owner produces a zero divisor. |
 | [callback-ambiguous.gown](../tests/fail/callback-ambiguous.gown) | `11:10 E102` | All three scalar types match the generic function. Specify `apply[int]` or `keep[int]`. |
 | [callback-conflict.gown](../tests/fail/callback-conflict.gown) | `11:16 E102` | The first callback produces a Boolean. The second requires an integer. Choose a matching pair. |
+| [reverse-zero.gown](../tests/fail/reverse-zero.gown) | `9:15 E107` | Reversing a nested view moves the zero from index 2 to index 4 of the owner. The divisor is zero. |
 | [search-full.gown](../tests/fail/search-full.gown) | `8:9 E104` | The nested slices cover the whole input, so its last match starts at zero. |
 | [search-self.gown](../tests/fail/search-self.gown) | `8:9 E104` | The first occurrence of a view in itself starts at zero. Subtracting one gives an invalid index. |
 | [compare-self.gown](../tests/fail/compare-self.gown) | `9:13 E107` | The same record field compares equal to itself. Check the other operand before dividing. |

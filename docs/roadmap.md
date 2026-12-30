@@ -404,9 +404,11 @@ Phase 5 [callback inference](../examples/callback-inference.gown) intersects the
 
 Phase 6 [callback constraint combinations](../tests/generics.py) compare all 343 triples of nonempty scalar sets. All 192 permitted choices agree with full explicit selection. The four CLI paths reject 196 ambiguous or conflicting calls at their expected locations.
 
+Phase 3 [reversal analysis](../compiler/gownc/src/borrowck/limits/sequences.rs) reflects sparse values and unknown overrides inside a known interval. A [reversed nested view](../tests/fail/reverse-zero.gown) reveals a zero divisor in its owner before LLVM emission.
+
 ## Next implementation unit
 
-Extend phase 3 integer content tracking across `slices.Reverse`. Reflect known positions inside the reversed window, including offsets in nested views. Preserve unaffected neighbors and avoid expanding large implicit zero regions. Test exact divisor errors before LLVM emission and successful reads after reversal.
+Extend the phase 6 sequence runner to compare reversal of every small subrange with an independent list model. Check the owner, nested view and preexisting clone, plus the new and old positions of a divisor after a reversal at O0 and O2.
 
 ## API case priorities
 
