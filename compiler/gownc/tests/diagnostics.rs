@@ -453,3 +453,44 @@ fn make_keeps_capacity_distinct_and_invalidates_stale_sizes() {
         check_dynamic_access(body);
     }
 }
+
+#[test]
+fn known_capacity_limits_dynamic_lengths_without_promising_an_element() {
+    let d = rejection(
+        include_str!("../../../tests/fail/capacity-index.gown"),
+        "E104",
+        "length cannot exceed capacity 4",
+    );
+    assert_eq!((d.span.line, d.span.column), (5, 9));
+    assert!(d.help.unwrap().contains("less than the length"));
+    for body in [
+        "a := make([]int, i, 4); a[5] = 1",
+        "a := make([]byte, i, 4); b := a; v := b[:]; println(v[4])",
+        "a := make([]int, i, 4); list.Sort(&mut a); a[cap(a)]++",
+        "a := make([]int, len(data), 4); data = append(data, 9); println(a[4])",
+        "a := make([]int, 2, 4); if flag { a = make([]int, 3, 4) }; println(a[4])",
+        "a := make([]int, 1, 4); for flag { a = make([]int, 2, 4) }; println(a[4])",
+    ] {
+        rejection(&size_program(body), "E104", "capacity 4");
+    }
+    rejection(
+        &size_program("a := make([]byte, i, 0); println(a[i])"),
+        "E104",
+        "empty",
+    );
+    rejection(
+        &size_program("a := make([]int, 2, 4); println(a[4])"),
+        "E104",
+        "length 2",
+    );
+    for body in [
+        "a := make([]int, i, 4); println(a[3])",
+        "a := make([]int, i, 4); a = append(a, 7); println(a[4])",
+        "a := make([]int, i, 4); a = make([]int, 5); println(a[4])",
+        "a := make([]int, i, 4); change(&mut a); println(a[4])",
+        "a := make([]int, i, 4); if flag { a = make([]int, 5) }; println(a[4])",
+        "a := make([]byte, i, 4); for flag { a = append(a, 1) }; println(a[4])",
+    ] {
+        check_dynamic_access(body);
+    }
+}

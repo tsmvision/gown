@@ -1,0 +1,8 @@
+package main
+
+func past(data &[]int) int {
+	buf := make([]byte, len(data), 4)
+	return buf[4]
+}
+
+func main() {}

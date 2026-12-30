@@ -424,6 +424,8 @@ Even with an unknown input length, `dup := bytes.Clone(input)` followed by [`dup
 
 The length passed to `make` determines the first invalid index. With `end := len(src)` and `data := make([]byte, end)`, [`data[end]`](../tests/fail/make-end.gown) fails with `E104` even when the size is unknown. With `data := make([]byte, cap(src))`, the same index is valid if `src` has spare capacity. The new buffer owns its storage in either case.
 
+A known capacity limits the largest possible length. For `buf := make([]byte, n, 4)` the compiler [rejects `buf[4]`](../tests/fail/capacity-index.gown) for every `n`. Reading `buf[3]` still requires a length of at least four at runtime. A buffer with zero capacity has no valid index.
+
 The compiler rejects provably invalid indices, byte values and buffer dimensions. For example, `make([]int, 3, 2)` fails because the requested length exceeds capacity. The compiler preserves a known value at a branch or loop join only when the incoming paths agree. Dynamic access and allocation checks remain in the generated program. A failed runtime check traps.
 
 See the [buffer example](../examples/buffers.gown). In `v := a[:]` the view borrows the entire owner. `a = append(a, x)` evaluates the element before transferring the named buffer to the operation. It returns a buffer with one extra element.

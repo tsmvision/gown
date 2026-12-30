@@ -75,6 +75,20 @@ def cases():
                              ("limit", "a[limit]"), ("limit", "data[len(a)]")):
             yield f"{init}\n    a := make([]{ty}, {bound})\n    println({index})", None, 0, "println("
 
+    for ty in ("byte", "int"):
+        for cap in (0, 1, 4, 16):
+            init = f"a := make([]{ty}, size, {cap})"
+            for i in (cap, cap + 1):
+                yield f"{init}\n    println(a[{i}])", None, 0, "println("
+            grow = (f"{init}\n    if flag {{ a = append(a, 42) }}"
+                    f" else {{ a = make([]{ty}, {cap + 1}) }}\n    println(a[{cap}])")
+            yield grow, (42, 0), cap, "println("
+            if cap:
+                last = f"{init}\n    if flag {{ a[{cap - 1}] = 77 }}\n    println(a[{cap - 1}])"
+                yield last, (77, 0), cap, "println("
+            else:
+                yield f"{init}\n    println(a[size])", None, 0, "println("
+
     for body, outcomes, size in clone_cases():
         yield body, outcomes, size, "println("
 

@@ -483,8 +483,8 @@ impl State {
         for &(p, _) in access {
             if let (Ty::Buffer(_) | Ty::String, Some(index)) = (f.locals[p.slot].ty, p.index) {
                 let s = extent_owner(f, p.slot, loans);
-                let (len, _) = self.buffer(s);
-                check_index(at, self.number(index), len)?;
+                let (len, cap) = self.buffer(s);
+                check_index(at, self.number(index), len, cap)?;
                 if let Operand::Temp(t) = index {
                     if let Some(&Fact::End {
                         owner,
@@ -530,7 +530,7 @@ impl State {
                     }
                 }
             }
-            Action::Bounds(x, n) => check_index(at, self.number(x), Some(n as i64))?,
+            Action::Bounds(x, n) => check_index(at, self.number(x), Some(n as i64), None)?,
             Action::Make(_, _, x, y) => {
                 let (len, cap) = (self.number(x), self.number(y));
                 for (name, value) in [("length", len), ("capacity", cap)] {
@@ -580,22 +580,26 @@ impl State {
     }
 }
 
-fn check_index(at: Span, index: Option<i64>, len: Option<i64>) -> Result<()> {
-    if len == Some(0) && index.is_none() {
+fn check_index(at: Span, index: Option<i64>, len: Option<i64>, cap: Option<i64>) -> Result<()> {
+    // After a successful allocation, 0 <= length <= capacity. A positive
+    // capacity is only an upper bound, never evidence of a valid access.
+    if (len == Some(0) || cap == Some(0)) && index.is_none() {
         return Err(at
             .error("E104", "cannot index an empty array or buffer")
             .help("initialize at least one element before indexing"));
     }
     if let Some(i) = index {
-        if i < 0 || matches!(len, Some(n) if i >= n) {
-            let reason = match len {
-                Some(n) => format!("index {i} is out of bounds for length {n}"),
-                None => format!("index {i} is negative"),
-            };
-            return Err(at
-                .error("E104", reason)
-                .help("use an index at least zero and less than the length"));
-        }
+        let reason = match (len, cap) {
+            (Some(n), _) if i < 0 || i >= n => format!("index {i} is out of bounds for length {n}"),
+            _ if i < 0 => format!("index {i} is negative"),
+            (None, Some(c)) if i >= c => {
+                format!("index {i} is out of bounds because the length cannot exceed capacity {c}")
+            }
+            _ => return Ok(()),
+        };
+        return Err(at
+            .error("E104", reason)
+            .help("use an index at least zero and less than the length"));
     }
     Ok(())
 }
