@@ -258,9 +258,11 @@ Phase 7 [linked record layouts](platform-abi.md#freestanding-c-records) cover 25
 
 Phase 5 [buffer copy](language.md#copying-buffer-elements) accepts matching integer and byte buffers, including borrowed views. [Tests](../compiler/gownc/tests/copy.rs) cover disjoint access, profiles, result bounds and unchanged capacities. The allocation probe observes only the original four buffers.
 
+Phase 3 [dynamic copy counts](../tests/fail/copy-end.gown) track the shorter input through clones, allocation sizes, views and spare capacity. [Generated checks](../tests/bounds.py) add 48 rejections and 60 native results at each optimization level.
+
 ## Next implementation unit
 
-Extend phase 3 bounds checks to the returned count of `copy` with dynamic lengths. Detect a known shorter input or equal extents from `make` and clones. Preserve valid accesses into the longer input. Test changing lengths and control flow before relying on those facts.
+Implement the phase 5 byte copy from a string. Support borrowed strings and literals as sources for `copy(&mut dst, text)`, with UTF-8 byte counts and no trailing terminator. Cover returned strings, partial code points, empty values, alias and type errors, bounds and allocation counts.
 
 ## API case priorities
 

@@ -121,3 +121,55 @@ func main() {
         err.to_string()
     );
 }
+
+fn dynamic(body: &str) -> String {
+    format!(
+        "package main
+import list \"slices\"
+func test(src &[]int, n int, flag bool) {{
+    {body}
+}}
+func main() {{}}"
+    )
+}
+
+#[test]
+fn dynamic_count_matches_the_end_of_the_shorter_input() {
+    for body in [
+        "a := list.Clone(src); copied := copy(&mut a,src); println(a[copied])",
+        "a := make([]int,len(src)); println(src[copy(&mut a,src[:])])",
+        "a := make([]int,cap(src)); k := copy(&mut a,src); println(src[k])",
+        "a := make([]int,len(src)+2); k := copy(&mut a,src); println(src[k])",
+        "a := make([]int,len(src)-1); k := copy(&mut a,src); println(a[k])",
+        "a := make([]int,n); b := make([]int,n); k := copy(&mut a,b); println(b[k])",
+        "a := make([]int,n); b := make([]int,n+1); k := copy(&mut b,a); println(a[k])",
+        "a := make([]int,n,6); b := make([]int,6); k := copy(&mut b,a); println(a[k])",
+        "a := make([]int,n,len(src)); k := copy(&mut a,src); println(a[k])",
+        "a := make([]int,n); b := make([]int,n+2); k := copy(&mut a,b); b = append(b,5); println(a[k])",
+    ] {
+        let s = dynamic(body);
+        let error = check(&s).expect_err(body);
+        assert_eq!(error.code, "E104", "{body}: {error}");
+        assert_eq!(error.span.line, 4);
+        assert!(!error.related.is_empty());
+        assert_eq!(emit_llvm(&s).unwrap_err().to_string(), error.to_string());
+    }
+}
+
+#[test]
+fn dynamic_count_can_index_longer_grown_or_unrelated_storage() {
+    for body in [
+        "a := make([]int,n); k := copy(&mut a,src); println(src[k])",
+        "a := make([]int,n); k := copy(&mut a,src); println(a[k])",
+        "a := make([]int,len(src)+2); k := copy(&mut a,src); println(a[k])",
+        "a := make([]int,len(src)-1); k := copy(&mut a,src); println(src[k])",
+        "a := list.Clone(src); k := copy(&mut a,src); a = append(a,1); println(a[k])",
+        "a := list.Clone(src); if flag { a = append(a,1) }; k := copy(&mut a,src); println(a[k])",
+        "a := make([]int,n); n++; b := make([]int,n); k := copy(&mut b,a); println(b[k])",
+        "a := make([]int,n); b := make([]int,n+1); k := copy(&mut a,b); println(a[k-1])",
+        "a := list.Clone(src); k := copy(&mut a,src); a = make([]int,k+1); println(a[k])",
+        "a := list.Clone(src); k := copy(&mut a,src); if flag { k-- }; println(a[k])",
+    ] {
+        check(&dynamic(body)).unwrap();
+    }
+}

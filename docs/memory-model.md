@@ -87,6 +87,8 @@ Each distinct key known to be present contributes one to the minimum length, eve
 
 The checker can relate a map count to a buffer size without knowing the count. After `data := make([]int, len(m))`, `data[len(m)]` is always out of bounds. The same applies to a [snapshot with the same number of keys](../tests/fail/map-end.gown). A known overwrite or a second deletion of an absent key preserves the count. A possible insertion, removal, replacement or opaque mutable call breaks the equality. An integer saved before the change keeps its original value.
 
+For `n := copy(&mut dst, src)`, `n` is the first invalid index of the shorter input. When `dst` is a fresh clone of `src`, both lengths equal `n`. The [copy count example](../tests/fail/copy-end.gown) fails at `dst[n]` with `E104` even if the input length comes from the caller. A longer destination can still contain an untouched element at `n`.
+
 An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte.
 
 Adding a known nonnegative offset to an unchanged length or capacity also produces an invalid index. The [offset example](../tests/fail/offset-end.gown) fails at `data[i]` with a note at `len(data)`. If the signed addition wraps, the index is negative. With `larger := make([]byte, len(data) + 1)`, `larger[len(data)]` is valid and `larger[len(data) + 1]` fails.

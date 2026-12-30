@@ -466,6 +466,60 @@ impl State {
         }
     }
 
+    fn bound_fact(&self, owner: Slot, capacity: bool, at: Span) -> Fact {
+        let (len, cap) = self.buffer(owner);
+        if let Some(n) = if capacity { cap } else { len } {
+            return Fact::Integer(n);
+        }
+        let sizes = self.sizes(owner);
+        let size = if capacity {
+            sizes.capacity
+        } else {
+            sizes.length
+        };
+        Fact::End {
+            owner,
+            capacity,
+            offset: 0,
+            saved: size.map(|arg| arg.value),
+            at,
+        }
+    }
+
+    // A count reaches the end of an input only if that input is no
+    // longer than the other. A capacity can prove this even when spare
+    // storage means the exact length is unknown.
+    fn no_longer_than(&self, a: Slot, b: Slot) -> bool {
+        let (_, cap) = self.buffer(a);
+        if matches!((cap, self.buffer(b).0), (Some(c), Some(n)) if c <= n) {
+            return true;
+        }
+        if self.invalid_end(a, b, false).is_some() {
+            return true;
+        }
+        if let Extent::Offset {
+            owner,
+            capacity: false,
+            offset,
+        } = self.length_source(a)
+        {
+            if offset < 0 && self.length_source(owner) == self.length_source(b) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn copy_count(&self, dst: Slot, src: Slot, at: Span) -> Option<Fact> {
+        match (self.buffer(dst).0, self.buffer(src).0) {
+            (Some(d), Some(s)) => Some(Fact::Integer(d.min(s))),
+            (Some(0), _) | (_, Some(0)) => Some(Fact::Integer(0)),
+            _ if self.no_longer_than(dst, src) => Some(self.bound_fact(dst, false, at)),
+            _ if self.no_longer_than(src, dst) => Some(self.bound_fact(src, false, at)),
+            _ => None,
+        }
+    }
+
     fn length_source(&self, s: Slot) -> Extent {
         match self.locals.get(&s) {
             Some(Fact::Buffer {
@@ -846,27 +900,9 @@ impl State {
             }
             Action::Length(t, s, capacity) => {
                 let owner = extent_owner(f, s, loans);
-                let (len, cap) = self.buffer(owner);
-                let fact = match if capacity { cap } else { len } {
-                    Some(n) => Some(Integer(n)),
-                    None => Some(Fact::End {
-                        owner,
-                        capacity,
-                        offset: 0,
-                        saved: {
-                            let sizes = self.sizes(owner);
-                            (if capacity {
-                                sizes.capacity
-                            } else {
-                                sizes.length
-                            })
-                            .map(|arg| arg.value)
-                        },
-                        at: inst.at,
-                    }),
-                };
-                (t, fact)
+                (t, Some(self.bound_fact(owner, capacity, inst.at)))
             }
+
             // Both conversions preserve the numeric value on every continuing
             // path. A uint32 arithmetic operation can wrap, so only signed
             // arithmetic below propagates offsets from an unknown base.
@@ -915,14 +951,11 @@ impl State {
             {
                 let [(t, _)] = results.as_slice() else { unreachable!() };
                 let [Argument::Borrow(dst, true, _), Argument::Borrow(src, false, _)] = args.as_slice() else { unreachable!() };
-                let len = |p: Place| self.buffer(extent_owner(f, p.slot, loans)).0;
-                let count = match (len(*dst), len(*src)) {
-                    (Some(d), Some(s)) => Some(Integer(d.min(s))),
-                    (Some(0), _) | (_, Some(0)) => Some(Integer(0)),
-                    _ => None,
-                };
-                (*t, count)
+                let dst = extent_owner(f, dst.slot, loans);
+                let src = extent_owner(f, src.slot, loans);
+                (*t, self.copy_count(dst, src, inst.at))
             }
+
             Action::Call(_, ref name, ref args) if name == "maps.Copy" => {
                 let [Argument::Borrow(dst, true, _), Argument::Borrow(src, false, _)] = args.as_slice() else { unreachable!() };
                 let dst = root(*dst, loans).slot;
@@ -1082,6 +1115,20 @@ impl State {
                     "index exceeds the length",
                     format!("{what} read from a larger buffer here"),
                 ));
+            }
+        }
+        if let Some(larger) = self.sizes(owner).length {
+            let target_sizes = self.sizes(target);
+            for size in [target_sizes.length, target_sizes.capacity]
+                .into_iter()
+                .flatten()
+            {
+                if larger.value == size.value || larger.value.excess(size.value).is_some() {
+                    return Some((
+                        "index is at least the length",
+                        format!("this {what} reaches the size passed to make"),
+                    ));
+                }
             }
         }
         let bound = self.capacity_source(target);

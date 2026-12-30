@@ -1,0 +1,11 @@
+package main
+
+import "bytes"
+
+func invalid(input &[]byte) int {
+	snapshot := bytes.Clone(input)
+	count := copy(&mut snapshot, input)
+	return snapshot[count]
+}
+
+func main() {}

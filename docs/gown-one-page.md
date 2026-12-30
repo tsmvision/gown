@@ -649,6 +649,8 @@ Use `[]int` for signed integers and `[]byte` for bytes. A buffer owns its alloca
 
 The compiler tracks known integers in local variables, fixed arrays and struct fields. For example, when `offsets := [2]uint32{0, 2}` and `data` has length 2, [`data[offsets[1]]`](../tests/fail/array-index.gown) fails with `E104`. Copying an array preserves an independent snapshot of its known elements. A write at an unknown index clears those facts for the affected array.
 
+For `n := copy(&mut dst, src)`, `n` is the first invalid index of the shorter input. When `dst` is a fresh clone of `src`, both lengths equal `n`. The [copy count example](../tests/fail/copy-end.gown) fails at `dst[n]` with `E104` even if the input length comes from the caller. A longer destination can still contain an untouched element at `n`.
+
 An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte.
 
 Adding a known nonnegative offset to an unchanged length or capacity also produces an invalid index. The [offset example](../tests/fail/offset-end.gown) fails at `data[i]` with a note at `len(data)`. If the signed addition wraps, the index is negative. With `larger := make([]byte, len(data) + 1)`, `larger[len(data)]` is valid and `larger[len(data) + 1]` fails.

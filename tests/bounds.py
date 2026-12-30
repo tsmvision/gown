@@ -45,6 +45,28 @@ def cases():
                 # the indexed access starting at the container name.
                 yield body, outcomes, n, "println(data[" if fixed else "println("
 
+    for ty, package in (("byte", "bytes"), ("int", "list")):
+        base = f"a := make([]{ty}, size, size + 3)"
+        for source in ("a", "a[:]"):
+            for expr in (f"{package}.Clone(a)", f"make([]{ty}, size)",
+                         f"make([]{ty}, len(a))", f"make([]{ty}, cap(a))",
+                         f"make([]{ty}, size + 1)", f"make([]{ty}, len(a) + 2)"):
+                body = f"{base}\n    b := {expr}\n    k := copy(&mut b, {source})"
+                yield f"{body}\n    println(a[k])", None, 1, "println("
+                other = "b" if source == "a" else "b[:]"
+                body = f"{base}\n    b := {expr}\n    k := copy(&mut a, {other})"
+                yield f"{body}\n    println(a[k])", None, 1, "println("
+        for n in (0, 1, 2, 5, 9):
+            for expr in (f"make([]{ty}, size + 1)", f"make([]{ty}, cap(a))"):
+                body = (f"{base}\n    b := {expr}\n    b[size] = 68"
+                        "\n    if flag { b[size] = 11 }\n    k := copy(&mut b, a[:])"
+                        "\n    println(b[k])")
+                yield body, (11, 68), n, "println("
+            body = (f"{base}\n    b := {package}.Clone(a)\n    k := copy(&mut a, b)"
+                    f"\n    if flag {{ a = append(a, 47) }} else {{ a = make([]{ty}, k + 1) }}"
+                    "\n    println(a[k])")
+            yield body, (47, 0), n, "println("
+
     for n in (0, 1, 4, 16):
         for mutate, value in (("data = append(data, 171)", 171),
                               ("data = make([]byte, end + 1)", 0)):

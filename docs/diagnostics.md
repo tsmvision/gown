@@ -111,6 +111,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [const-index.gown](../tests/fail/const-index.gown) | Line 7, `E104` | For a nonempty array, the final index is one less than its length. |
 | [const-write.gown](../tests/fail/const-write.gown) | Line 6, `E202` | Start with `n := Limit` and increment `n`. |
 | [bytes-reset.gown](../tests/fail/bytes-reset.gown) | Line 9, `E201` | Search the view before resetting its buffer or keep an explicit clone. |
+| [copy-end.gown](../tests/fail/copy-end.gown) | Line 8, `E104` | The clone has exactly as many bytes as the input. Check that the count is positive and subtract one to read the last byte. |
 | [copy-alias.gown](../tests/fail/copy-alias.gown) | Line 6, `E201` | Use separate owners for the destination and the source view. |
 | [view.gown](../tests/fail/view.gown) | Line 5, `E201` | Finish reading `first` before appending. |
 | [string-write.gown](../tests/fail/string-write.gown) | Line 5, `E202` | Use `[]byte` for mutable contents. |
