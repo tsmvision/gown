@@ -132,7 +132,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"slice-join": (6, "E107"),
+FAIL = {"element-call": (11, "E107"),
+        "slice-join": (6, "E107"),
         "binary-end": (8, "E104"),
         "int-compare": (9, "E107"),
         "int-search": (9, "E104"),

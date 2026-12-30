@@ -386,9 +386,11 @@ Phase 6 [insertion checks](../tests/sequence_results.py) confirm 1,575 positions
 
 Phase 3 [integer slice joins](../compiler/gownc/tests/zero_int.rs) preserve agreed values across branches and loops. An [unchanged zero divisor](../tests/fail/slice-join.gown) is rejected even when another element changes. The analysis limits sparse growth for repeated shifts.
 
+Phase 3 [exclusive scalar calls](../compiler/gownc/tests/zero_int.rs) invalidate a single integer at a known position. The [saved reference check](../tests/fail/element-call.gown) preserves the captured index across a branch and diagnoses division by an untouched zero.
+
 ## Next implementation unit
 
-Track effects of calls through exclusive integer element references in phase 3. Invalidate the changed position and retain known neighbors through nested views and saved references. Keep conservative invalidation for unknown positions and whole-buffer calls.
+Track partial integer copies in phase 3. Preserve a known source prefix and untouched destination elements when the transfer length is known. Account for independent offsets in nested views and later mutations. Keep memory use independent of the size of a zero fill.
 
 ## API case priorities
 

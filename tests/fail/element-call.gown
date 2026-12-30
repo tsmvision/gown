@@ -1,0 +1,14 @@
+package main
+
+func fill(p &mut int) { *p = 7 }
+
+func ratio(flag bool) int {
+	data := []int{0, 1}
+	i := 1
+	p := &mut data[i]
+	if flag { i = 0 }
+	fill(p)
+	return 42 / data[0]
+}
+
+func main() {}

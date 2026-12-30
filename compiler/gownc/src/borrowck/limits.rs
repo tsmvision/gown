@@ -1537,7 +1537,12 @@ impl State {
             for arg in args {
                 if let Argument::Borrow(p, true, _) = arg {
                     let p = element_place(f, *p, loans);
-                    if matches!(f.locals[p.slot].ty, Ty::Buffer(_)) {
+                    if let (Some(index), Ty::Buffer(Element::Int)) = (p.index, f.locals[p.slot].ty)
+                    {
+                        // An exclusive scalar parameter cannot reach adjacent
+                        // elements or replace its containing descriptor.
+                        self.store_word(f, p.slot, self.number(index), None, loans);
+                    } else if matches!(f.locals[p.slot].ty, Ty::Buffer(_)) {
                         let owner = extent_owner(f, p.slot, loans);
                         if !reorders_elements(name)
                             || !matches!(self.contents(owner), Some(Contents::Zeroes))
@@ -2499,7 +2504,7 @@ fn intersect<K: Ord>(
 // Count uses that can affect the bounds analysis. Each temporary has a
 // single definition and all its uses are later in instruction order. Retire
 // it before a back edge, even when the loop evaluates the expression again.
-fn last_uses(f: &Function, access: &[Vec<(Place, bool)>]) -> Vec<usize> {
+fn last_uses(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>]) -> Vec<usize> {
     let mut last = Vec::new();
     for (i, inst) in f.code.iter().enumerate() {
         let mut record = |operand| {
@@ -2511,7 +2516,9 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>]) -> Vec<usize> {
             }
         };
         for (place, _) in &access[i] {
-            if let Some(index) = place.index {
+            // A reference captures the original index. Its use can follow
+            // a branch that changed the local from which it was computed.
+            if let Some(index) = element_place(f, *place, loans).index {
                 record(index);
             }
         }
@@ -2573,7 +2580,7 @@ pub(super) fn check(
                 | Action::Make(_, _, _, Operand::Temp(_))
         )
     });
-    let last = last_uses(f, access);
+    let last = last_uses(f, access, loans);
     let mut entries = BTreeMap::from([(0, (Locals::new(), Temps::new()))]);
     let mut pending = VecDeque::from([0]);
     // At a join keep only facts that all paths agree on. A loop can invalidate

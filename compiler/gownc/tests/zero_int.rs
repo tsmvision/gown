@@ -214,3 +214,46 @@ fn joins_discard_disagreeing_positions_and_converge_on_shifting_loops() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn exclusive_scalar_calls_preserve_neighbors_and_use_the_captured_position() {
+    for body in [
+        "fill(&mut data[1]); println(1/data[0])",
+        "data[2]=9; fill(&mut data[1]); println(1/(data[2]-9))",
+        "v:=&mut data[1:]; fill(&mut v[1]); println(1/data[1])",
+        "v:=&mut data[1:]; w:=&mut v[1:]; fill(&mut w[0]); println(1/v[0])",
+        "v:=&mut data[1:]; w:=&mut v[1:]; fill(&mut w[0]); println(1/data[3])",
+        "p:=&mut data[1]; fill(p); println(1/data[2])",
+        "i:=1; p:=&mut data[i]; if flag { i=0 }; fill(p); println(1/data[0])",
+        "i:=1; p:=&mut data[i]; if flag { i=0 }; *p=7; println(1/(data[1]-7))",
+        "i:=1; r:=&data[i]; if flag { i=0 }; println(1/ *r)",
+        "if flag { fill(&mut data[0]) } else { fill(&mut data[1]) }; println(1/data[2])",
+        "for n>0 { fill(&mut data[1]); n-- }; println(1/data[0])",
+    ] {
+        reject(body, "E107");
+    }
+    reject(
+        "data[0]=4; fill(&mut data[1]); println(data[data[0]])",
+        "E104",
+    );
+    reject(
+        "data[0]=256; fill(&mut data[1]); y:=[]byte{data[0]}",
+        "E105",
+    );
+}
+
+#[test]
+fn exclusive_calls_discard_the_target_value_on_every_alias_path() {
+    for body in [
+        "i:=1; p:=&mut data[i]; if flag { i=0 }; fill(p); println(1/data[1])",
+        "p:=&mut data[n]; fill(p); println(1/data[1])",
+        "v:=&mut data[1:]; w:=&mut v[1:]; fill(&mut w[0]); println(1/data[2])",
+        "v:=&mut data[1:]; w:=&mut v[1:]; fill(&mut w[0]); println(1/v[1])",
+        "v:=&mut data[n:]; fill(&mut v[0]); println(1/data[1])",
+        "v:=&mut data[1:]; fill(&mut v[n]); println(1/data[1])",
+        "v:=&mut data[1:]; set(v); println(1/data[1])",
+        "if flag { fill(&mut data[0]) } else { fill(&mut data[1]) }; println(1/data[1])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
