@@ -60,7 +60,8 @@ def load_flash(elf):
             symbols[ident] = address
     if set(symbols) != {"Reset_Handler", "add_one", "increment_word", "update", "transfer",
                         "record_irq", "copy_words", "update_signed", "narrow_input", "widen_input",
-                        "notify", "probe_read", "probe_report", "probe_done"}:
+                        "notify", "probe_read", "probe_report", "probe_done", "alter_packet",
+                        "copy_record", "probe_packet", "probe_local", "probe_words"}:
         raise SystemExit(f"unexpected public symbols: {symbols}")
     return (bytes(flash), sp, reset), symbols
 
@@ -168,7 +169,7 @@ def run():
         raise SystemExit("Install the optional project-local tools from docs/platform-abi.md")
     WORK.mkdir(parents=True, exist_ok=True)
     flags = [CLANG, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb", "-c"]
-    modules = ("core", "callback", "device", "arrays", "conversions", "events")
+    modules = ("core", "callback", "device", "arrays", "conversions", "events", "core_records")
     for stem in modules:
         ir = output(CLI, "emit-llvm", HERE/f"{stem}.gown", "--lib", "--target", "thumbv7em-none-eabi")
         (WORK/f"{stem}.ll").write_bytes(ir)
@@ -182,9 +183,12 @@ def run():
         suffix = "-O0" if level == "-O0" else ""
         for stem in modules:
             output(*flags, level, "-Wno-override-module", f"{stem}.ll", "-o", f"{stem}{suffix}.o")
+        caller = f"record_caller{suffix}.o"
+        output(*flags, level, "-ffreestanding", "-std=c11", "-Wall", "-Wextra", "-Werror",
+               HERE/"core_records.c", "-o", caller)
         elf = f"firmware{suffix}.elf"
         output(zig, "ld.lld", "--no-undefined", "-T", HERE/"cortex-m4.ld",
-               f"-Map=firmware{suffix}.map", "startup.o", *(f"{s}{suffix}.o" for s in modules),
+               f"-Map=firmware{suffix}.map", "startup.o", caller, *(f"{s}{suffix}.o" for s in modules),
                "-o", elf)
         image, symbols = load_flash((WORK/elf).read_bytes())
         core_calls.run(level, image, symbols, thumb_cpu, FLASH, RAM)

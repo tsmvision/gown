@@ -366,3 +366,34 @@ extern "C" { func edit(a &[2]int, b &mut [2]int) }
 func call() { var x [2]int; edit(x, &mut x) }"#;
     reject(combined, library(), "E201");
 }
+
+#[test]
+fn core_records_allow_typed_callbacks_and_reject_foreign_imports() {
+    let opts = Options {
+        target: Target::CortexM4,
+        profile: Profile::Core,
+        ..library()
+    };
+    let src = include_str!("../../../tests/platform/core_records.gown");
+    let ir = emit_llvm_with(src, opts).unwrap();
+    assert!(ir.contains("define i64 @alter_packet(ptr %a0, ptr %a1) nounwind"));
+    assert!(ir.contains("call i64 %a1(i64 "));
+    assert!(ir.contains("load %record.1, ptr %a1, align 4"));
+    reject(
+        include_str!("../../../tests/platform/mixed.gown"),
+        opts,
+        "E302",
+    );
+    reject(
+        &src.replace("func(int64, uint32)", "func(uint32, int64)"),
+        opts,
+        "E102",
+    );
+    reject(&src.replace("p &mut Packet", "p &Packet"), opts, "E202");
+    reject(&src.replace("*dst = *src", "*src = *dst"), opts, "E202");
+    reject(
+        &format!("{src}\nfunc overlap() {{ var w Words; copy_record(&mut w, w) }}"),
+        opts,
+        "E201",
+    );
+}

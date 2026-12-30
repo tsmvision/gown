@@ -1,0 +1,24 @@
+package records
+
+@repr(C)
+type Packet struct {
+	tag uint32
+	delta int64
+	count uint32
+}
+
+@repr(C)
+type Words struct {
+	first, second, third uint32
+}
+
+export "C" func alter_packet(p &mut Packet, adjust func(int64, uint32) int64) int64 {
+	if p.tag > 2147483647 { p.count++ }
+	p.delta = adjust(p.delta + 2, p.count)
+	return p.delta
+}
+
+export "C" func copy_record(dst &mut Words, src &Words) {
+	*dst = *src
+	dst.second++
+}

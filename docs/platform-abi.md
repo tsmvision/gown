@@ -139,6 +139,12 @@ The [event probe](../tests/platform/core_calls.py) passes the linked addresses o
 
 For each input 0, 1, 2147483648 and 4294967295, the reporter stores `r0`, `r1` and `r2` in guarded RAM. Decoding those words must yield the signed value -4294967297 followed by the input. The last callback returns without a result. The probe accepts either a direct return or a tail call that restores the caller's stack and saved registers.
 
+### Freestanding C records
+
+The [host test](../tests/platform/mixed.c) and [freestanding C caller](../tests/platform/core_records.c) compile the same [layout assertions](../tests/platform/mixed.h). The emulator calls the C code in the linked firmware. The C caller lends a `Packet` to [Gown](../tests/platform/core_records.gown) with a synchronous function pointer. Gown updates the count when the tag's high bit is set, passes the adjusted delta and count to C, and writes back the signed 64-bit result. The pointer stays with the caller. The callback receives only integers.
+
+The [probe](../tests/platform/core_calls.py) supplies four packets between protected neighbors and repeats the tag cases with a stack-local C packet. It checks the unsigned comparison at 2147483647 and 2147483648, wraparound of the count, signed results wider than 32 bits and unchanged padding. Two copies of a three-word record use pointers aligned to four bytes at offsets 12 and 36. The linker must resolve the image without system libraries. A [compiler test](../compiler/gownc/tests/platform.rs) checks rejection of arbitrary imports in `core`, mismatched callback widths, writes through shared loans and overlapping arguments.
+
 ### Simulated device transfers
 
 The [freestanding transfer loop](../tests/platform/device.gown) takes a word limit, two synchronous `func(uint32) uint32` callbacks and one exclusive count parameter. The Gown code uses no raw pointer or device-specific address. A [host C test](../tests/platform/device.c) provides ordinary callbacks. The [Thumb assembly](../tests/platform/startup.s) connects the same function to a [simulated device](../tests/platform/device.py) at `0x40000000` in the emulator. The address belongs to this test fixture. Do not flash the test image to a board.

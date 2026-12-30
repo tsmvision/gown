@@ -102,9 +102,11 @@ The phase 7 [conversion probe](platform-abi.md#emulated-integer-conversions) ver
 
 The phase 7 [event probe](platform-abi.md#emulated-event-callbacks) observes four read, report and completion sequences at each optimization level. The emulator checks the exact entry order, stack alignment, mixed-width arguments, memory guards and saved registers.
 
+Phase 7 [freestanding C calls](platform-abi.md#freestanding-c-records) cover both mixed-width and word-only record layouts. The C caller, Gown export and C callback run together in the linked image. The compiler continues to reject direct C imports under `core`.
+
 ## Next implementation unit
 
-Exercise the [mixed record layouts](../tests/platform/mixed.gown) on Cortex-M4 through a freestanding C caller and a Gown `core` export. Pass a callback to preserve the ban on arbitrary C imports. Check the target C layout, field updates across both languages, stack-local records and four-byte-aligned copies at O0 and O2.
+Return to phase 5 for opt-in offline package discovery under an explicit local directory. Resolve only reachable imports, preserve explicit mappings and diagnostics, and test missing files, invalid paths and cycles. Keep the default lookup behavior unchanged.
 
 ## API case priorities
 

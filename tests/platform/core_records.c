@@ -1,0 +1,27 @@
+#include "mixed.h"
+
+int64_t alter_packet(struct Packet *, int64_t (*)(int64_t, uint32_t));
+void copy_record(struct Words *, const struct Words *);
+
+static int64_t adjust(int64_t delta, uint32_t count) {
+    return delta - 1 + count;
+}
+
+int64_t probe_packet(struct Packet *p) {
+    return alter_packet(p, adjust);
+}
+
+uint32_t probe_local(uint32_t tag) {
+    struct Packet p;
+    p.tag = tag;
+    p.delta = -INT64_C(4294967298);
+    p.count = UINT32_MAX;
+    int64_t result = probe_packet(&p);
+    if (p.tag != tag || p.delta != result)
+        return 17;
+    return p.count;
+}
+
+void probe_words(struct Words *dst, const struct Words *src) {
+    copy_record(dst, src);
+}

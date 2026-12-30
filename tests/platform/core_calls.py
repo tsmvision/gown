@@ -98,3 +98,25 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
         after = struct.pack("<IIqII", 71, word, -4294967297, word, 73)
         invoke("notify", targets, before, after, None, calls=callbacks)
     print(f"Cortex-M4 {level}: four ordered read, report and done sequences passed")
+
+    # C and Gown both see the middle 24-byte record. Keep nonzero padding
+    # and guards on each side to catch an incorrect field offset or width.
+    for tag, delta, count in ((0, -4294967298, 42), (2**31 - 1, 2**32, 0xffffffff),
+                              (2**31, -5, 7), (0xffffffff, -4294967298, 0xffffffff)):
+        packet = bytearray([0xa5] * 72)
+        struct.pack_into("<I", packet, 24, tag)
+        struct.pack_into("<qI", packet, 32, delta, count)
+        before = bytes(packet)
+        updated = (count + (tag >= 2**31)) & 0xffffffff
+        result = delta + 1 + updated
+        struct.pack_into("<qI", packet, 32, result, updated)
+        invoke("probe_packet", (ram_base + 24,), before, bytes(packet), result, wide=True)
+        invoke("probe_local", (tag,), guard, guard, 0 if tag >= 2**31 else 0xffffffff)
+
+    for second in (11, 0xffffffff):
+        words = [1, 2, 3, 0, 0, 0, 7, 8, 9, 10, second, 12]
+        before = struct.pack("<12I", *words)
+        words[3:6] = [10, (second + 1) & 0xffffffff, 12]
+        invoke("probe_words", (ram_base + 12, ram_base + 36),
+               before, struct.pack("<12I", *words), None)
+    print(f"Cortex-M4 {level}: four borrowed packets, four C locals and two record copies passed")
