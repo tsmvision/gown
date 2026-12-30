@@ -1,0 +1,12 @@
+package main
+
+func trim(data &[]byte) &[]byte {
+	return data[1:len(data)-1]
+}
+
+func inspect(data &[]byte) {
+	part := trim(trim(data))
+	println(part[len(data)-4])
+}
+
+func main() {}

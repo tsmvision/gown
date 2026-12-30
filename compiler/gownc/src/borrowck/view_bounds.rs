@@ -1,7 +1,7 @@
 //! Express a view result relative to its one surviving borrowed input.
 //! Unknown dimensions remain checked by the runtime.
 use super::*;
-use crate::Ty;
+use crate::{Op, Ty};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,33 +19,82 @@ impl Length {
     }
 }
 
+// Offsets are always nonnegative. A suffix can have a known length
+// even when the caller cannot determine its capacity.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Start {
+    Front(i64),
+    Back(i64),
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct ViewBounds {
-    pub(super) skip: Option<i64>,
+    start: Option<Start>,
     pub(super) length: Option<Length>,
 }
 
 impl ViewBounds {
     pub(super) const FULL: Self = Self {
-        skip: Some(0),
+        start: Some(Start::Front(0)),
         length: Some(Length::ShorterBy(0)),
     };
 
+    pub(super) fn skip(self, len: Option<i64>) -> Option<i64> {
+        match self.start? {
+            Start::Front(n) => Some(n),
+            Start::Back(n) => len?.checked_sub(n).filter(|&x| x >= 0),
+        }
+    }
+
+    pub(super) fn required(self) -> i64 {
+        let (skip, minimum) = match self.start {
+            Some(Start::Front(n)) => (n, n),
+            Some(Start::Back(n)) => (0, n),
+            None => (0, 0),
+        };
+        match self.length {
+            Some(Length::Fixed(n)) => minimum.max(skip.saturating_add(n)),
+            Some(Length::ShorterBy(n)) => minimum.max(n),
+            None => minimum,
+        }
+    }
+
+    fn advance(self, n: i64) -> Option<Start> {
+        match self.start? {
+            Start::Front(m) => m.checked_add(n).map(Start::Front),
+            Start::Back(m) => m.checked_sub(n).filter(|&v| v >= 0).map(Start::Back),
+        }
+    }
+
+    fn nested_start(self, child: Start) -> Option<Start> {
+        let n = match child {
+            Start::Front(n) => return self.advance(n),
+            Start::Back(n) => n,
+        };
+        match self.length? {
+            Length::Fixed(k) if k >= n => self.advance(k - n),
+            Length::ShorterBy(k) => {
+                // A parent cut from both sides ends k - skip elements
+                // before the end of the original input.
+                let tail = k.checked_sub(self.skip(None)?).filter(|&v| v >= 0)?;
+                tail.checked_add(n).map(Start::Back)
+            }
+            _ => None,
+        }
+    }
+
     fn compose(self, relative: Self) -> Self {
-        let skip = self
-            .skip
-            .zip(relative.skip)
-            .and_then(|(a, b)| a.checked_add(b));
+        let start = relative.start.and_then(|child| self.nested_start(child));
         let length = match relative.length {
             Some(Length::ShorterBy(n)) => self.length.and_then(|m| m.shorten(n)),
             other => other,
         };
-        Self { skip, length }
+        Self { start, length }
     }
 
     fn common(self, other: Self) -> Self {
         Self {
-            skip: self.skip.filter(|_| self.skip == other.skip),
+            start: self.start.filter(|_| self.start == other.start),
             length: self.length.filter(|_| self.length == other.length),
         }
     }
@@ -66,19 +115,40 @@ fn result(f: &Function, known: &Results) -> ViewBounds {
     for inst in &f.code {
         match &inst.op {
             Action::Length(t, s, false) => {
-                lengths.insert(*t, *s);
+                lengths.insert(*t, (*s, 0_i64));
+            }
+            Action::Compute(t, Op::Sub, Operand::Temp(base), Operand::Literal(n), Ty::Int)
+                if *n >= 0 =>
+            {
+                if let Some(&(s, old)) = lengths.get(base) {
+                    if let Some(amount) = old.checked_add(*n) {
+                        lengths.insert(*t, (s, amount));
+                    }
+                }
             }
             Action::Slice(t, s, (lo, _), (hi, _)) => {
-                let skip = match *lo {
-                    Operand::Literal(n) if n >= 0 => Some(n),
+                let endpoint = |operand| match operand {
+                    Operand::Literal(n) if n >= 0 => Some(Start::Front(n)),
+                    Operand::Temp(t) => lengths
+                        .get(&t)
+                        .filter(|(slot, _)| slot == s)
+                        .map(|&(_, n)| Start::Back(n)),
                     _ => None,
                 };
-                let length = match *hi {
-                    Operand::Literal(n) => skip.and_then(|start| Length::Fixed(n).shorten(start)),
-                    Operand::Temp(t) if lengths.get(&t) == Some(s) => skip.map(Length::ShorterBy),
+                let start = endpoint(*lo);
+                let length = match (start, endpoint(*hi)) {
+                    (Some(Start::Front(a)), Some(Start::Front(b))) if a <= b => {
+                        Some(Length::Fixed(b - a))
+                    }
+                    (Some(Start::Back(a)), Some(Start::Back(b))) if a >= b => {
+                        Some(Length::Fixed(a - b))
+                    }
+                    (Some(Start::Front(a)), Some(Start::Back(b))) => {
+                        a.checked_add(b).map(Length::ShorterBy)
+                    }
                     _ => None,
                 };
-                views.insert(*t, slots[*s].compose(ViewBounds { skip, length }));
+                views.insert(*t, slots[*s].compose(ViewBounds { start, length }));
             }
             Action::Call(out, name, args) => {
                 let [(t, Ty::View(_))] = out.as_slice() else {continue};
@@ -135,5 +205,30 @@ pub(crate) fn collect(fs: &[Function], known: &mut Results) {
                 pending.extend(users.iter().copied());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn composition_discards_unrepresentable_offsets() {
+        let large = ViewBounds {
+            start: Some(Start::Front(i64::MAX)),
+            length: Some(Length::ShorterBy(i64::MAX)),
+        };
+        assert_eq!(large.compose(large), ViewBounds::default());
+        let suffix = ViewBounds {
+            start: Some(Start::Back(1)),
+            length: Some(Length::Fixed(1)),
+        };
+        let prefix = ViewBounds {
+            start: Some(Start::Front(0)),
+            ..large
+        };
+        let nested = prefix.compose(suffix);
+        assert_eq!(nested.start, None);
+        assert_eq!(nested.length, suffix.length);
     }
 }

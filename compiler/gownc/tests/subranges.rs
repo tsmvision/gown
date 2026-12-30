@@ -268,3 +268,76 @@ func main() { var b bytes.Buffer; v := push(&mut b); println(v[0]) }"#,
     )
     .unwrap();
 }
+
+fn end_relative(ty: &str, body: &str) -> String {
+    let program = format!(
+        "package main
+func trim(a &[]{ty}) &[]{ty} {{ return a[1:len(a)-1] }}
+func pair(a &[]{ty}) &[]{ty} {{ return a[len(a)-3:len(a)-1] }}
+func last(a &[]{ty}) &[]{ty} {{ return a[len(a)-1:] }}
+func inner(a &[]{ty}) &[]{ty} {{ return pair(trim(a)) }}
+func final(a &[]{ty}) &[]{ty} {{ return last(pair(a)) }}
+func alternate(a &[]{ty}, b bool) &[]{ty} {{ if b {{ return a[:2] }}; return pair(a) }}
+func maybe(a &[]{ty}, b bool) &[]{ty} {{ if b {{ return a[:1] }}; return pair(a) }}
+func suffix(a &[]{ty}, n int) &[]{ty} {{ return a[len(a)-n:] }}
+func test(a &[]{ty}, flag bool, n int) {{
+    v := make([]{ty}, 6, 9)
+    {body}
+}}
+func main() {{}}"
+    );
+    program.replace("[]T", &format!("[]{ty}"))
+}
+
+#[test]
+fn suffixes_propagate_end_offsets_and_input_requirements() {
+    for ty in ["int", "byte"] {
+        for body in [
+            "p := pair(a); println(p[2])",
+            "p := last(a); println(p[1])",
+            "p := trim(a); println(p[len(a)-2])",
+            "p := trim(trim(a)); println(p[len(a)-4])",
+            "t := trim(a); p := trim(t); println(p[len(t)-2])",
+            "p := alternate(a,flag); println(p[2])",
+            "p := inner(a); println(p[2])",
+            "p := final(a); println(p[1])",
+            "p := pair(v); println(v[cap(p)])",
+            "p := inner(v); println(v[cap(p)-1])",
+            "p := final(v); println(p[cap(p)-4])",
+            "short := make([]T,2,10); pair(short)",
+            "var empty []T; last(empty)",
+            "trim(v[:1])",
+            "pair(v[3:5])",
+        ] {
+            let s = end_relative(ty, body);
+            let err = check(&s).expect_err(body);
+            assert_eq!(err.code, "E104", "{body}: {err}");
+            assert_eq!(err.span.line, 12, "{body}: {err}");
+            assert_eq!(err.to_string(), emit_llvm(&s).unwrap_err().to_string());
+        }
+    }
+}
+
+#[test]
+fn different_return_paths_and_unknown_endpoints_keep_dynamic_checks() {
+    for ty in ["int", "byte"] {
+        for body in [
+            "p := pair(a); println(p[1])",
+            "p := trim(a); println(p[len(a)-3])",
+            "p := trim(trim(a)); println(p[len(a)-5])",
+            "t := trim(a); p := trim(t); println(p[len(t)-3])",
+            "p := last(a); println(p[0])",
+            "p := alternate(v,flag); println(v[cap(p)-4])",
+            "p := maybe(a,flag); println(p[1])",
+            "p := suffix(a,n); println(p[2])",
+            "p := pair(v); println(v[cap(p)-1])",
+            "p := inner(v); println(v[cap(p)-2])",
+            "p := final(v); println(p[cap(p)-5])",
+            "p := pair(v[2:5]); println(p[1])",
+            "p := trim(v[:2]); println(len(p))",
+        ] {
+            let s = end_relative(ty, body);
+            check(&s).unwrap_or_else(|e| panic!("{body}: {e}"));
+        }
+    }
+}

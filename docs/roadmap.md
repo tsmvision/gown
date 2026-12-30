@@ -286,9 +286,11 @@ Phase 5 [buffer clones](../tests/pass/clone-subranges.gown) call the checked tra
 
 Phase 5 [transitive subranges](../examples/local/regions.gown) run through both directory lookup and explicit mappings. [The CLI suite](../tests/local_packages.py) checks the two element widths, original owners, three releases and seven invalid programs spanning the entry and both dependencies.
 
+Phase 3 [returned suffixes](../compiler/gownc/src/borrowck/view_bounds.rs) track constant offsets from either end, including nested results. [The double trim](../tests/fail/returned-tail.gown) fails at the first invalid index relative to an unknown original length.
+
 ## Next implementation unit
 
-Extend phase 3 returned view bounds to constant offsets from the end, such as `data[1:len(data)-1]` and `data[len(data)-2:]`. Keep capacity separate from length. Test nested calls, both widths, differing exits, unknown offsets and overflow before emission.
+Strengthen phase 3 minimum input checks for shared calls that return a narrower view of an intermediate slice. Preserve the input requirements of earlier steps, even when a later slice hides the discarded elements. Cover multiple exits, recursion, forwarding and capacity distinct from length.
 
 ## API case priorities
 

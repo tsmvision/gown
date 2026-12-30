@@ -170,11 +170,6 @@ enum Extent {
 }
 
 impl Extent {
-    fn reached_by(self, slot: Slot, is_capacity: bool, amount: i64) -> bool {
-        matches!(self, Self::Offset { owner, capacity, offset }
-            if slot == owner && is_capacity == capacity && amount >= offset)
-    }
-
     fn owner(self) -> Slot {
         match self {
             Self::Length(slot) | Self::Capacity(slot) => slot,
@@ -725,13 +720,14 @@ impl State {
     fn returned_view(&self, owner: Slot, bounds: ViewBounds, at: Span) -> Fact {
         use view_bounds::Length::*;
         let (len, cap) = self.buffer(owner);
+        let skip = bounds.skip(len);
         let (len, reduction) = match bounds.length {
             Some(Fixed(n)) => (Some(n), None),
             Some(ShorterBy(n)) => (len.and_then(|size| size.checked_sub(n)), Some(n)),
             None => (None, None),
         };
         let cap = cap
-            .zip(bounds.skip)
+            .zip(skip)
             .and_then(|(size, skip)| size.checked_sub(skip));
         let origin = |amount, capacity| match amount {
             0 if capacity => self.capacity_source(owner),
@@ -756,10 +752,10 @@ impl State {
             len,
             cap,
             source: reduction.map(|n| origin(n, false)),
-            cap_source: bounds.skip.map(|n| origin(n, true)),
+            cap_source: skip.map(|n| origin(n, true)),
             sizes: Sizes {
                 length: sizes.length.zip(reduction).and_then(size),
-                capacity: sizes.capacity.zip(bounds.skip).and_then(size),
+                capacity: sizes.capacity.zip(skip).and_then(size),
             },
         }
     }
@@ -1310,6 +1306,33 @@ impl State {
         }
     }
 
+    // Preserve the relation to each intermediate view. For example, an
+    // index into trim(trim(a)) can be expressed using either len(a) or
+    // the length of the first result. Only follow live size facts.
+    fn reaches_extent(
+        &self,
+        mut bound: Extent,
+        slot: Slot,
+        is_capacity: bool,
+        amount: i64,
+    ) -> bool {
+        let mut total = 0_i64;
+        for _ in 0..=self.locals.len() {
+            let Extent::Offset { owner, capacity, offset } = bound else { break };
+            let Some(sum) = total.checked_add(offset) else { break };
+            total = sum;
+            if owner == slot && capacity == is_capacity {
+                return amount >= total;
+            }
+            bound = if capacity {
+                self.capacity_source(owner)
+            } else {
+                self.length_source(owner)
+            };
+        }
+        false
+    }
+
     fn invalid_end(
         &self,
         target: Slot,
@@ -1415,12 +1438,7 @@ impl State {
                     let Argument::Borrow(p, false, pos) = arg else { continue };
                     let (len, cap) = self.buffer(extent_owner(f, p.slot, loans));
                     let Some(limit) = len.or(cap) else { continue };
-                    let skip = bounds.skip.unwrap_or(0);
-                    let need = match bounds.length {
-                        Some(view_bounds::Length::Fixed(n)) => skip.saturating_add(n),
-                        Some(view_bounds::Length::ShorterBy(n)) => skip.max(n),
-                        None => skip,
-                    };
+                    let need = bounds.required();
                     if need > limit {
                         return Err(pos.error("E104", format!("returned view requires at least {need} elements, input has at most {limit}"))
                             .help("pass a longer buffer or reduce the returned slice bounds"));
@@ -1497,7 +1515,7 @@ impl State {
                         // len(src), but excludes len(src) + 1 and above.
                         if [self.length_source(s), self.capacity_source(s)]
                             .into_iter()
-                            .any(|bound| bound.reached_by(owner, capacity, offset))
+                            .any(|bound| self.reaches_extent(bound, owner, capacity, offset))
                         {
                             if matches!(loans[s], Some(loan) if loan.bounds.is_some()) {
                                 return Err(at
