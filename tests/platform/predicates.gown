@@ -17,3 +17,7 @@ export "C" func classify(tag uint32, delta int64) int64 {
 export "C" func choose_flag(enabled bool, tag uint32, delta int64) bool {
 	return enabled && accepts(tag, delta)
 }
+
+export "C" func test_flag(test func(uint32, int64) bool, tag uint32, delta int64) bool {
+	return test(tag, delta)
+}

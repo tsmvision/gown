@@ -69,6 +69,7 @@ def load_flash(elf):
         "copy_record", "probe_packet", "probe_local", "probe_words",
         "packet_event", "wide_event", "probe_wide", "probe_combine",
         "five_event", "six_event", "seven_event", "probe_tail",
+        "test_flag", "probe_test", "probe_predicate",
         "probe_packet_report", "classify", "choose_flag", "probe_flag", "replace_word", "replace_signed",
     }
     expected.update(thumb_records.functions())

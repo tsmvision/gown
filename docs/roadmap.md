@@ -15,7 +15,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 | 1. Language and memory model | 1, 2, 3, 4 | [Paths, movement, joins, cleanup and examples](ownership-contracts.md) documented | Compare future implementations with both accepted and rejected examples. |
 | 2. Basic compiler | 1, 2, 3, 5 | [Structs and methods](../examples/fields.gown), [arrays and loops](../examples/arrays.gown), [zero values and branches](../tests/pass/branches.gown) run at O0 and O2 | Complete for integer fields and fixed integer arrays. |
 | 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. Read-only files support deferred closes and [record ownership](../examples/file-record.gown). [User-defined cleanup](../examples/cleanup.gown) runs before field release. [Fallible cleanup](../examples/fallible-cleanup.gown) returns its error on a direct call. |
-| 4. LLVM and platforms | 1, 5, 7, 8 | [Integer and pointer C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, [explicit record layouts](../tests/platform/layout.gown) and [typed callbacks](../tests/platform/callbacks.gown) | Integer and Boolean values, fixed array borrows, mixed-width borrowed structs and synchronous callbacks with up to eight inputs and an optional integer result are covered. Additional layouts and callback signatures remain open. |
+| 4. LLVM and platforms | 1, 5, 7, 8 | [Integer and pointer C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, [explicit record layouts](../tests/platform/layout.gown) and [typed callbacks](../tests/platform/callbacks.gown) | Integer and Boolean values, fixed array borrows, mixed-width borrowed structs and synchronous callbacks with up to eight inputs and an optional integer or Boolean result are covered. Additional layouts and callback signatures remain open. |
 | 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | [Explicit scalar type sets](../examples/type-sets.gown) are supported. Explicit mappings, directory lookup and exact version selection support offline resolution. Extend cross-package signatures and library coverage. |
 | 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [ten measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
 | 7. Embedded and external integration | 1, 5, 6, 7 | [Gown-generated Cortex-M4 image](platform-abi.md) linked without system libraries, with [simulated device transfers](../tests/platform/device.gown) at O0 and O2 | Synthetic interruptions cover each transaction boundary. Verify a board-specific adapter and physical interrupt behavior on hardware. |
@@ -154,7 +154,7 @@ Phase 3 [dynamic clone bounds](../tests/fail/clone-end.gown) reject a saved end 
 
 Phase 5 [reverse byte search](../examples/bytes.gown) supports owners, full views and empty patterns. [Binary probes](../tests/byte_sequences.py) cover all 4,096 input pairs at both optimization levels. The example also checks fresh views after a reset.
 
-Phase 5 [predicates](../examples/predicates.gown) accept a Boolean result on Gown callbacks. [Tests](../compiler/gownc/tests/callbacks.rs) cover forwarding, generic selection, mixed input widths and rejection on the C boundary. Mapped packages preserve the result type under import aliases.
+Phase 5 [predicates](../examples/predicates.gown) accept a Boolean result on Gown callbacks. [Tests](../compiler/gownc/tests/callbacks.rs) cover forwarding, generic selection, mixed input widths and rejection of mismatched results. Mapped packages preserve the result type under import aliases.
 
 Phase 5 [predicate searches](../examples/predicate-search.gown) stop at the first match or skip the callback entirely on empty input. The [runner](../tests/binary_search.py) checks 256 pairs of positions and membership results per optimization level. [Borrow diagnostics](../tests/fail/predicate-loan.gown) identify the write and both ends of the live view.
 
@@ -162,7 +162,7 @@ Phase 5 [pairwise comparisons](../examples/compare-func.gown) accept two shared 
 
 Phase 6 [predicate generation](../tests/predicates.py) executes all 511 signatures through eight inputs. Direct and forwarded callbacks produce 2,044 checked results per optimization level. [Compiler tests](../compiler/gownc/tests/callbacks.rs) check 4,097 mismatches, with 189 also checked through both CLI commands.
 
-Phase 7 [internal predicates](platform-abi.md#internal-predicates) preserve the integer-only C interface. Five host cases and 20 emulated Cortex-M4 cases check both outcomes at O0 and O2. Physical board execution remains open.
+Phase 7 [internal predicates](platform-abi.md#internal-predicates) run behind an integer-only entry point. Five host cases and 20 emulated Cortex-M4 cases check both outcomes at O0 and O2. Physical board execution remains open.
 
 Phase 3 [dynamic allocation sizes](../tests/fail/make-end.gown) preserve a saved length or capacity through `make`. The checker distinguishes equal lengths from a larger capacity and retains runtime checks after independent growth. The [generator](../tests/bounds.py) covers both integer and byte buffers.
 
@@ -222,7 +222,7 @@ Phase 3 [widened sizes](../tests/fail/wide-size.gown) and [narrowed ends](../tes
 
 Phase 3 [unrelated bounds](../tests/fail/offset-array.gown) reject offsets at or above an independent target’s length or capacity. The [test generator](../tests/bounds.py) covers arrays, buffers, strings and full views at O0 and O2.
 
-Phase 4 [native callback coverage](../tests/platform/callback_widths.py) includes all 511 input width lists and three result forms. All 3,066 calls per optimization level pass in the host C harness, and 54 incompatible forwarders fail before emission.
+Phase 4 [native callback coverage](../tests/platform/callback_widths.py) includes all 511 input width lists and four result forms. All 5,110 calls per optimization level pass in the host C harness, and 90 incompatible forwarders fail before emission.
 
 Phase 7 [mixed callback layouts](platform-abi.md#stack-arguments-in-callbacks) add 15 calls per linked image with five, six and seven inputs. The emulator checks live arguments at entry, guard bytes and saved registers at return. Physical interrupt and board tests remain open.
 
@@ -358,9 +358,11 @@ Phase 6 [copy checks](../tests/buffer_copy.py) now include 182 known divisors an
 
 Phase 4 [Boolean values](../tests/platform/bridge.gown) cross the C interface as `_Bool`. The host harness checks 32 round trips. The [Thumb harness](../tests/platform/core_calls.py) verifies 40 combinations directly and 40 through C per optimization level. [Pointer arguments](../tests/fail/abi-bool-borrow.gown) fail before emission.
 
+Phase 4 [synchronous C predicates](platform-abi.md#synchronous-callbacks) preserve Boolean results through noncapturing literals, imports and forwarded pointers. [Host coverage](../tests/platform/callback_widths.py) checks true and false for all 511 input width lists. Each linked Thumb image checks 40 calls into a C predicate, including calls originating in C.
+
 ## Next implementation unit
 
-Extend phase 4 to synchronous C predicate callbacks with integer inputs and a `bool` result. Exercise C and Gown functions, literal and forwarded calls, mismatched result types, two-way host calls and linked Cortex-M4 callers.
+Add phase 5 explicit scalar type arguments on generic callback arguments. Keep inference from the receiving signature, support local names and package aliases, distinguish array indexing and reject mismatched concrete types and violated constraints before code generation.
 
 ## API case priorities
 

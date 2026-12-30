@@ -125,7 +125,39 @@ int64_t host_wide(wide_fn f) {
              UINT32_C(2147483648), -INT64_C(8589934593), 11, INT64_C(17179869191));
 }
 
+typedef _Bool (*predicate_fn)(uint32_t, int64_t);
+_Bool test_flag(predicate_fn, uint32_t, int64_t);
+_Bool forward_predicate(uint32_t, int64_t, predicate_fn);
+_Bool literal_predicate(uint32_t, int64_t);
+_Bool imported_predicate(uint32_t, int64_t);
+
+static unsigned host_calls, predicate_calls;
+
+_Bool host_predicate(uint32_t tag, int64_t delta, predicate_fn test) {
+    ++host_calls;
+    return test(tag, delta);
+}
+
+_Bool host_is_negative(uint32_t tag, int64_t delta) {
+    ++predicate_calls;
+    return tag != 0 && delta < 0;
+}
+
 int main(void) {
+    const uint32_t tags[] = {0, 1, UINT32_MAX};
+    const int64_t deltas[] = {INT64_MIN, -INT64_C(4294967296), -1, 0, INT64_MAX};
+    for (unsigned i = 0; i < 3; ++i) {
+        for (unsigned j = 0; j < 5; ++j) {
+            uint32_t tag = tags[i];
+            int64_t delta = deltas[j];
+            _Bool expected = tag != 0 && delta < 0;
+            assert(test_flag(host_is_negative, tag, delta) == expected);
+            assert(forward_predicate(tag, delta, host_is_negative) == expected);
+            assert(imported_predicate(tag, delta) == expected);
+            assert(literal_predicate(tag, delta) == (tag == UINT32_MAX && delta < -INT64_C(4294967296)));
+        }
+    }
+    assert(host_calls == 45 && predicate_calls == 45);
     assert(choose_flag(1, UINT32_MAX, INT64_MIN));
     assert(!choose_flag(0, UINT32_MAX, INT64_MIN));
     assert(!choose_flag(1, UINT32_MAX, -INT64_C(4294967296)));

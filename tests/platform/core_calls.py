@@ -13,7 +13,7 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
     callbacks = ("probe_read", "probe_report", "probe_done")
     packet_callbacks = ("probe_combine", "probe_packet_report")
     wide_callbacks = ("probe_wide",)
-    probes = callbacks + packet_callbacks + wide_callbacks + ("probe_tail",)
+    probes = callbacks + packet_callbacks + wide_callbacks + ("probe_tail", "probe_test")
     entries = {symbols[name] & ~1: name for name in probes}
 
     # Return to the reset address as a sentinel. No startup code runs here.
@@ -193,12 +193,17 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
             want = delta if tag >= 2**31 and delta < -(2**32) else 2**32 + 1
             invoke("classify", (tag, 0xdeadbeef, delta, delta >> 32),
                    guard, guard, want, wide=True)
+            truth = int(tag >= 2**31 and delta < -(2**32))
+            invoke("test_flag", (symbols["probe_test"], tag, delta, delta >> 32),
+                   guard, guard, truth, calls=("probe_test",))
+            invoke("probe_predicate", (tag, 0xdeadbeef, delta, delta >> 32),
+                   guard, guard, truth * 0xffffffff, calls=("probe_test",))
             for flag in (0, 1):
                 args = (flag, tag, delta, delta >> 32)
                 truth = int(flag and tag >= 2**31 and delta < -(2**32))
                 invoke("choose_flag", args, guard, guard, truth)
                 invoke("probe_flag", args, guard, guard, truth * 0xffffffff)
-    print(f"Cortex-M4 {level}: 20 internal predicate calls and 80 Boolean ABI calls passed")
+    print(f"Cortex-M4 {level}: 20 internal predicate calls and 80 Boolean ABI calls passed, 40 predicate callbacks passed")
 
     # The generic helpers return two scalars inside Gown. Only the old
     # integer (or zero for a skipped write) crosses the C boundary.

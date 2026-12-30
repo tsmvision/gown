@@ -1,6 +1,8 @@
 package callbacks
 
 extern "C" {
+	func host_predicate(tag uint32, delta int64, test func(uint32, int64) bool) bool
+	func host_is_negative(tag uint32, delta int64) bool
 	func host_apply(n int, callback func(int) int) int
 	func host_run(read func() uint32, emit func(uint32), done func())
 	func host_observe(value uint32)
@@ -68,4 +70,18 @@ export "C" func via_wide() int64 {
 	return host_wide(func(a uint32, b int64, c uint32, d int64, e uint32, f int64, g uint32, h int64) int64 {
 		return int(a) + 2*b + 3*int(c) + 4*d + 5*int(e) + 6*f + 7*int(g) + 8*h
 	})
+}
+
+export "C" func forward_predicate(tag uint32, delta int64, test func(uint32, int64) bool) bool {
+	return host_predicate(tag, delta, test)
+}
+
+export "C" func literal_predicate(tag uint32, delta int64) bool {
+	return host_predicate(tag, delta, func(word uint32, value int64) bool {
+		return word == 4294967295 && value < -4294967296
+	})
+}
+
+export "C" func imported_predicate(tag uint32, delta int64) bool {
+	return host_predicate(tag, delta, host_is_negative)
 }

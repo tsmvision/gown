@@ -1,4 +1,4 @@
-"""Exercise every supported integer callback signature across the host C ABI."""
+"""Exercise all integer input lists and result kinds across the host C ABI."""
 from itertools import product
 import os
 from pathlib import Path
@@ -12,11 +12,13 @@ CLANG = os.getenv("GOWN_CLANG", "clang")
 WIDTHS = ("int64", "uint32")
 SIGNATURES = [s for n in range(9) for s in product(WIDTHS, repeat=n)]
 RESULTS = (("", "void", ""), ("int64", "int64_t", "-17179869193"),
-           ("uint32", "uint32_t", "4294967293"))
+           ("uint32", "uint32_t", "4294967293"),
+           ("bool", "_Bool", "true"), ("bool", "_Bool", "false"))
 
 # Both callees report the signature ID and each received integer to this
 # observer. The C oracle computes the expected values from the position.
 ORACLE = """
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -130,9 +132,12 @@ def main():
                 wrong[index] = "int" if args[index] == "uint32" else "uint32"
                 reject(src, expected, f"func({', '.join(wrong)}) int")
                 rejected += 1
-            for ret in ("", " uint32"):
-                reject(src, expected, f"func({', '.join(args)}){ret}")
-                rejected += 1
+            base = f"func({', '.join(args)})"
+            for wanted, wrong_results in ((" int", ("", " uint32", " bool")),
+                                          (" bool", ("", " int", " uint32"))):
+                for ret in wrong_results:
+                    reject(src, base + wanted, base + ret)
+                    rejected += 1
         print(f"callback ABI: {rejected} matching signature rejections", flush=True)
         for result in RESULTS:
             gown, oracle = generate(*result)
@@ -145,7 +150,8 @@ def main():
                                 "-Wall", "-Wextra", "-Werror", host, ir, "-o", exe],
                                check=True, timeout=120)
                 subprocess.run([exe], check=True, timeout=15)
-                print(f"callback ABI {level}: {len(SIGNATURES)} {result[1]} signatures "
+                label = " ".join(result[1:]) if result[0] == "bool" else result[1]
+                print(f"callback ABI {level}: {len(SIGNATURES)} {label} signatures "
                       "in both directions", flush=True)
 
 

@@ -386,12 +386,12 @@ fn wide_callback_errors_point_to_the_argument_or_signature() {
         r#"export "C" func run(f func(int, int, int, int, int, int, int, int) bool) {}"#,
     ] {
         let src = format!("package main\n{decl}\nfunc main() {{}}");
-        reject(&src, "E301");
+        emit_llvm(&src).unwrap();
     }
 }
 
 #[test]
-fn predicates_match_gown_results_and_never_cross_the_c_boundary() {
+fn predicates_preserve_the_result_type_in_both_linkage_directions() {
     let src = include_str!("../../../examples/predicates.gown");
     let ir = emit_llvm(src).unwrap();
     assert!(ir.contains("i1 %a1(i64"));
@@ -407,10 +407,7 @@ fn predicates_match_gown_results_and_never_cross_the_c_boundary() {
         r#"export "C" func apply(f func() bool) {}"#,
     ] {
         let src = format!("package main\n{decl}\nfunc main() {{}}");
-        reject(&src, "E301");
-        let d = check(&src).unwrap_err();
-        assert_eq!(d.span.line, 2);
-        assert!(d.help.unwrap().contains("integer status"));
+        emit_llvm(&src).unwrap();
     }
     let local = r#"package demo
 func accept(f func() bool) bool { return f() }
@@ -537,5 +534,40 @@ fn stack_callbacks_preserve_return_widths_and_reject_wrong_tail_arguments() {
             );
             assert_eq!(d, emit_llvm_with(&invalid, options).unwrap_err());
         }
+    }
+}
+
+#[test]
+fn foreign_predicates_require_boolean_results_and_cannot_escape() {
+    let valid = r#"package main
+extern "C" { func run(p func(uint32, int64) bool) bool }
+export "C" func f(test func(uint32, int64) bool) bool {
+    return run(test)
+}
+func main() {}"#;
+    let ir = emit_llvm(valid).unwrap();
+    assert!(ir.contains("i1 @run(ptr %a0)"));
+    assert!(ir.contains("i1 @f(ptr %a0)"));
+    for (old, new, code) in [
+        (
+            "test func(uint32, int64) bool",
+            "test func(uint32, int64) int",
+            "E102",
+        ),
+        (
+            "test func(uint32, int64) bool",
+            "test func(uint32, int64)",
+            "E102",
+        ),
+        (
+            "p func(uint32, int64) bool",
+            "p func(uint32, int64) uint32",
+            "E102",
+        ),
+        ("return run(test)", "return test(1, true)", "E102"),
+        ("return run(test)", "go run(test); return true", "E207"),
+        ("return run(test)", "go test(1, 2); return true", "E207"),
+    ] {
+        reject(&valid.replace(old, new), code);
     }
 }

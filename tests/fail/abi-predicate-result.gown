@@ -1,0 +1,11 @@
+package main
+
+extern "C" {
+	func accept(test func(int) bool)
+}
+
+export "C" func pass(status func(int) int) {
+	accept(status)
+}
+
+func main() {}

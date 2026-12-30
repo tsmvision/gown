@@ -31,3 +31,13 @@ _Bool choose_flag(_Bool, uint32_t, int64_t);
 uint32_t probe_flag(uint32_t enabled, uint32_t tag, int64_t delta) {
     return choose_flag(enabled != 0, tag, delta) ? UINT32_MAX : 0;
 }
+
+_Bool test_flag(_Bool (*)(uint32_t, int64_t), uint32_t, int64_t);
+
+_Bool probe_test(uint32_t tag, int64_t delta) {
+    return tag >= UINT32_C(2147483648) && delta < -INT64_C(4294967296);
+}
+
+uint32_t probe_predicate(uint32_t tag, int64_t delta) {
+    return test_flag(probe_test, tag, delta) ? UINT32_MAX : 0;
+}

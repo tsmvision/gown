@@ -134,7 +134,7 @@ define ptr @next_{name}(ptr %base) {{
             exe = work / f"callbacks{level}"
             run(clang, level, "-Wno-override-module", HERE / "callbacks.c", callbacks, events, multi, predicates, "-o", exe)
             run(exe)
-            print(f"host {level}: Gown callbacks with 0–4 and 8 inputs, internal predicates, optional results and ordered events passed", flush=True)
+            print(f"host {level}: Gown callbacks with 0–4 and 8 inputs, internal and C predicates, optional results and ordered events passed", flush=True)
 
         flags = [clang, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb",
                  "-O2", "-Wno-override-module", HERE / "thumb.ll"]
