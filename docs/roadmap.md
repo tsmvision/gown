@@ -262,9 +262,11 @@ Phase 3 [dynamic copy counts](../tests/fail/copy-end.gown) track the shorter inp
 
 Phase 5 [string to byte copying](../examples/copy-string.gown) supports literals, string owners, fields, references and returned strings. [Compiler tests](../compiler/gownc/tests/copy.rs) check UTF-8 byte counts, bounds, permissions and ownership. Both native builds release all four allocations.
 
+Phase 6 [copy comparisons](../tests/buffer_copy.py) cover 4,788 transfers and 547,422 outputs at each optimization level, plus 24 pre-emission diagnostics for incompatible or overlapping inputs and missing permissions.
+
 ## Next implementation unit
 
-Extend phase 6 coverage of `copy` across both element widths and UTF-8. Compare destination and source contents, count, capacity and tail bytes with an independent model at O0 and O2. Exercise shared views, empty inputs, unaligned byte counts, growth boundaries and invalid arguments.
+Implement phase 2 and 3 [range loops](go-api.md#slices-maps-and-iteration) over integer and byte buffers and borrowed views. Support a loop with no bindings, an index, or an index and copied value including `_`. Check lifetime conflicts, empty inputs, copied iteration variables, scope, cleanup and control flow. Update the grammar and both manuals.
 
 ## API case priorities
 
