@@ -222,9 +222,11 @@ Phase 3 [widened sizes](../tests/fail/wide-size.gown) and [narrowed ends](../tes
 
 Phase 3 [unrelated bounds](../tests/fail/offset-array.gown) reject offsets at or above an independent target’s length or capacity. The [test generator](../tests/bounds.py) covers arrays, buffers, strings and full views at O0 and O2.
 
+Phase 4 [native callback coverage](../tests/platform/callback_widths.py) includes all 511 input width lists and three result forms. All 3,066 calls per optimization level pass in the host C harness, and 54 incompatible forwarders fail before emission.
+
 ## Next implementation unit
 
-Expand phase 4 native callback coverage to every integer input width combination through eight arguments. Check the two call directions with independent C expectations, signed and unsigned results, void callbacks and signature mismatches. Verify O0 and O2 separately.
+Complete phase 7 mixed-width callback coverage for five, six and seven arguments in linked Cortex-M4 images. Verify register order, stack alignment, padding, callee-saved registers and unsigned, signed and absent results. Keep hardware execution separate from emulation.
 
 ## API case priorities
 

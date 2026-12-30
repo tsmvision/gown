@@ -31,6 +31,7 @@ lint:
 	$(CARGO) clippy --workspace --all-targets --offline --locked -- -D warnings
 platform: build
 	$(PYTHON) tests/platform/check.py "$(GOWN)"
+	$(PYTHON) tests/platform/callback_widths.py "$(GOWN)"
 bounds: build
 	$(PYTHON) tests/bounds.py "$(GOWN)"
 memory: build

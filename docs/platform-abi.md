@@ -87,6 +87,8 @@ The [packet callback](../tests/platform/multi.gown) passes four mixed-width argu
 
 The [eight-input export](../tests/platform/multi.gown) forwards a callback with alternating unsigned 32-bit and signed 64-bit arguments. The [host caller](../tests/platform/callbacks.c) checks all eight positions and returns `-17179869193`. In the other direction, C calls a [Gown literal](../tests/platform/callbacks.gown) with the same inputs. The literal multiplies each value by its one-based position and returns the sum `126701535389`. Both paths run at O0 and O2.
 
+The [host signature generator](../tests/platform/callback_widths.py) enumerates all 511 lists of zero through eight `int64` or `uint32` inputs. Each list runs with a signed result, an unsigned result and no result. First C passes a function to a Gown export. Then a Gown function crosses an imported C entry that invokes it. A C observer checks the signature ID, every received integer in order, the number of observations and both result widths. Position-specific negative values extend below −4294967296 and unsigned values approach 4294967295. The generated C and LLVM modules compile and link separately at O0 and O2.
+
 The caller supplies a non-null function pointer with a matching C calling convention. Calls execute on the current thread and finish before control returns to the caller. No side may retain the pointer or unwind across this boundary. Gown rejects captures and checks forwarded signatures. An invocation or forwarding attempt under `go` fails with `E207`. Foreign exceptions must be caught on the foreign side. Return an integer status to report failure.
 
 ### Comparing generated and handwritten IR
