@@ -74,21 +74,3 @@ remove:
 done:
   ret void
 }
-
-; Length counts live words. Spare capacity can contain deleted pairs.
-define internal %buf @gown.maps.Clone(ptr %owner) {
-entry:
-  %source = load %buf, ptr %owner, align 8
-  %len = extractvalue %buf %source, 1
-  %empty = icmp eq i64 %len, 0
-  br i1 %empty, label %zero, label %copy
-zero:
-  ret %buf zeroinitializer
-copy:
-  %clone = call %buf @buf.make(i64 %len, i64 %len, i64 8)
-  %src = extractvalue %buf %source, 0
-  %dst = extractvalue %buf %clone, 0
-  %bytes = mul i64 %len, 8
-  call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %src, i64 %bytes, i1 false)
-  ret %buf %clone
-}

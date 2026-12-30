@@ -234,9 +234,11 @@ Phase 5 [integer extrema](../examples/extrema.gown) use shared owners and views.
 
 Phase 5 [map snapshots](../examples/map-clone.gown) preserve key identity and return independent owners. [Compiler tests](../compiler/gownc/tests/maps.rs) cover aliases, profiles and invalid access. The [external allocator probe](../tests/memory.py) checks releases and a failing clone.
 
+Phase 5 [map equality](../examples/map-equal.gown) accepts shared aliases and distinguishes a missing key from a stored zero. The [dictionary model](../tests/maps.py) checks all 15,625 ordered pairs of 125 inputs, including both signed limits.
+
 ## Next implementation unit
 
-Implement phase 5 `maps.Equal` on two shared `map[string]int` inputs. Compare by key and value independently of insertion order, distinguish a stored zero from a missing key and verify aliasing, moves and allocation counts.
+Implement phase 5 `maps.Copy(&mut dst, src)` for literal-key maps. Merge source entries into an existing destination, preserve unrelated keys, diagnose overlapping borrows before emission and check growth and failed resizing.
 
 ## API case priorities
 

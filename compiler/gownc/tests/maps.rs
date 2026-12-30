@@ -52,6 +52,9 @@ fn zero_maps_and_explicit_borrows_work_in_alloc_only() {
     assert_eq!(check_with(&src, opts).unwrap_err().code, "E302");
     let empty = emit_llvm("package main\nfunc main(){}").unwrap();
     assert!(!empty.contains("@map."));
+    let basic = emit_llvm(&src).unwrap();
+    assert!(basic.contains("@map.get("));
+    assert!(!basic.contains("@gown.maps."));
 }
 
 #[test]
@@ -96,6 +99,41 @@ fn map_clone_errors_precede_llvm_emission() {
         ("var data []int; maps.Clone(data)", "E102"),
     ] {
         let s = program(body).replace("package main", "package main\nimport \"maps\"");
+        let d = check(&s).expect_err(body);
+        assert_eq!(d.code, code, "{body}: {d}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), d);
+    }
+}
+
+#[test]
+fn map_equality_accepts_shared_aliases_and_rejects_invalid_access() {
+    let with_maps = |body| program(body).replace("package main", "package main\nimport \"maps\"");
+    let source =
+        with_maps("r := &m; same := maps.Equal(m, r); if same && maps.Equal(r, r) { set(&mut m) }");
+    let opts = Options {
+        profile: Profile::Alloc,
+        ..Options::default()
+    };
+    gownc::emit_llvm_with(&source, opts).unwrap();
+    let moved = include_str!("../../../tests/fail/map-equal-move.gown");
+    let d = check(moved).unwrap_err();
+    assert_eq!((d.code, d.span.line, d.related[0].0.line), ("E204", 8, 7));
+    assert_eq!(emit_llvm(moved).unwrap_err(), d);
+    for (body, code) in [
+        ("other := m; maps.Equal(m, other)", "E204"),
+        (
+            "var n map[string]int; p := &mut m; maps.Equal(m, n); set(p)",
+            "E201",
+        ),
+        (
+            "var n map[string]int; p := &mut m; maps.Equal(n, m); set(p)",
+            "E201",
+        ),
+        ("maps.Equal(m, &mut m)", "E102"),
+        ("var b []int; maps.Equal(m, b)", "E102"),
+        ("maps.Equal(m)", "E102"),
+    ] {
+        let s = with_maps(body);
         let d = check(&s).expect_err(body);
         assert_eq!(d.code, code, "{body}: {d}");
         assert_eq!(emit_llvm(&s).unwrap_err(), d);

@@ -51,6 +51,8 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 `maps.Clone` allocates exactly the live number of words and copies the pairs in linear time. Unused capacity and deleted pairs stay behind. An empty source produces a zero map even after deletions. A failed allocation traps before the copy starts.
 
+`maps.Equal` compares lengths first, then looks up each left key in the right map and checks both presence and value. The comparison uses constant extra space with no allocations. Equal maps with `n` entries require up to quadratic work because each lookup scans the right map.
+
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. Dynamic strings, general key and value types, iteration and hash-based indexing remain open. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
 ## Error values and JSON decoding

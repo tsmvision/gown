@@ -1,0 +1,51 @@
+; Length counts live words. Spare capacity can contain deleted pairs.
+define internal %buf @gown.maps.Clone(ptr %owner) {
+entry:
+  %source = load %buf, ptr %owner, align 8
+  %len = extractvalue %buf %source, 1
+  %empty = icmp eq i64 %len, 0
+  br i1 %empty, label %zero, label %copy
+zero:
+  ret %buf zeroinitializer
+copy:
+  %clone = call %buf @buf.make(i64 %len, i64 %len, i64 8)
+  %src = extractvalue %buf %source, 0
+  %dst = extractvalue %buf %clone, 0
+  %bytes = mul i64 %len, 8
+  call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %src, i64 %bytes, i1 false)
+  ret %buf %clone
+}
+
+; An equal key count plus a match for every left key proves equality.
+; map.get distinguishes a missing key from one whose value is zero.
+define internal i64 @gown.maps.Equal(ptr %lhs, ptr %rhs) {
+entry:
+  %left = load %buf, ptr %lhs, align 8
+  %right = load %buf, ptr %rhs, align 8
+  %n = extractvalue %buf %left, 1
+  %m = extractvalue %buf %right, 1
+  %data = extractvalue %buf %left, 0
+  %same = icmp eq i64 %n, %m
+  br i1 %same, label %test, label %no
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %compare ]
+  %end = icmp eq i64 %i, %n
+  br i1 %end, label %yes, label %compare
+compare:
+  %p = getelementptr i64, ptr %data, i64 %i
+  %pair = load [2 x i64], ptr %p, align 8
+  %key = extractvalue [2 x i64] %pair, 0
+  %x = extractvalue [2 x i64] %pair, 1
+  %found = call { i64, i64 } @map.get(ptr %rhs, i64 %key)
+  %y = extractvalue { i64, i64 } %found, 0
+  %ok = extractvalue { i64, i64 } %found, 1
+  %present = icmp ne i64 %ok, 0
+  %eq = icmp eq i64 %x, %y
+  %match = and i1 %present, %eq
+  %next = add i64 %i, 2
+  br i1 %match, label %test, label %no
+yes:
+  ret i64 1
+no:
+  ret i64 0
+}

@@ -508,7 +508,9 @@ Passing or assigning a map by value moves it. Borrow with `&map[string]int` for 
 
 Import `"maps"` and use `saved := maps.Clone(m)` to copy a `map[string]int`. The call borrows `m` for reading. Both maps remain writable and changes to either leave the other unchanged. Cloning an empty map requires no allocation. The package requires `alloc` or `std`.
 
-See the [map example](../examples/maps.gown) and [independent snapshots](../examples/map-clone.gown).
+`maps.Equal(a, b)` borrows both maps for reading and returns a `bool`. Two maps are equal when they contain the same keys with the same values, regardless of insertion order. A missing key differs from a key with value zero. Passing the same map twice is valid.
+
+See the [map example](../examples/maps.gown), [independent snapshots](../examples/map-clone.gown) and [map equality](../examples/map-equal.gown).
 
 ## Local source packages
 

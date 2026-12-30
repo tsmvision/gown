@@ -94,6 +94,13 @@ impl Table {
                             ret: vec![Ty::StringIntMap],
                         },
                     );
+                    self.functions.insert(
+                        "maps.Equal".into(),
+                        Signature {
+                            args: vec![(Mode::Shared, Ty::StringIntMap); 2],
+                            ret: vec![Ty::Bool],
+                        },
+                    );
                     continue;
                 }
                 "database/sql" | "context" => {
