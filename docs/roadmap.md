@@ -390,9 +390,11 @@ Phase 3 [exclusive scalar calls](../compiler/gownc/tests/zero_int.rs) invalidate
 
 Phase 3 [partial integer copies](../compiler/gownc/tests/copy.rs) preserve unaffected elements and update each enclosing view. A [copied zero divisor](../tests/fail/copy-int-prefix.gown) fails at the read through the owner. Sparse transfers stay bounded even near the largest permitted size.
 
+Phase 6 [integer window tests](../tests/buffer_copy.py) check 225 pairs of subranges against Python lists, including later source changes. Both compiler paths reject a zero divisor for every pair and native builds agree on all 1,575 additional outputs.
+
 ## Next implementation unit
 
-In phase 6, independently verify integer transfers between every pair of small subranges. Confirm known copied values, unchanged neighbors, copy counts and independence after source writes in both the checker and native code.
+Extend the phase 4 callback signature to accept Boolean values in any input position. Preserve mixed-width scalar types in direct calls, forwarded callbacks, literal bodies and generic specializations. Validate C interoperability in both directions and retain early diagnostics for mismatches.
 
 ## API case priorities
 

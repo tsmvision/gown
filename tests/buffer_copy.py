@@ -1,5 +1,5 @@
 """Check copy counts, exact contents and ownership against Python lists."""
-from itertools import product
+from itertools import combinations_with_replacement, product
 import os
 from pathlib import Path
 import subprocess
@@ -113,6 +113,50 @@ def value_cases(path, cases):
     return functions, calls, rejected
 
 
+def window_cases(path, cases):
+    """Verify a transferred prefix and untouched neighbors through the owner."""
+    dst = [17, 1, 0, -4, 3, 23]
+    src = [29, 7, -1, 0, 9, 31]
+    intervals = list(combinations_with_replacement(range(5), 2))
+    calls = []
+    setup = ["dst := []int{" + ",".join(map(str, dst)) + "}",
+             "src := []int{" + ",".join(map(str, src)) + "}",
+             "outer := &mut dst[1:5]", "input := src[1:5]"]
+
+    def steps(a, b, c, d):
+        return setup + [f"n := copy(&mut outer[{a}:{b}], input[{c}:{d}])", f"src[1+{c}] = 53"]
+
+    for (a, b), (c, d) in product(intervals, repeat=2):
+        values = dst.copy()
+        prefix = src[1 + c:1 + d][:b - a]
+        values[1 + a:1 + a + len(prefix)] = prefix
+        call = f"window({a},{b},{c},{d})"
+        calls.append(call)
+        cases.append((call, [len(prefix), *values]))
+
+        lines = ["package main", "func main() {", *steps(a, b, c, d),
+                 f"diff := n - {len(prefix)}", "total := diff*diff"]
+        for i, expected in enumerate(values):
+            lines.extend([f"diff = dst[{i}] - ({expected})", "total = total + diff*diff"])
+        pos = len(lines) + 1
+        lines.extend(["println(1 / total)", "}"])
+        path.write_text("\n".join(lines), encoding="utf-8")
+        reports = []
+        for action in ("check", "emit-llvm"):
+            result = subprocess.run([CLI, action, path], text=True, capture_output=True, timeout=15)
+            assert result.returncode == 1 and not result.stdout, (call, action, result)
+            assert result.stderr.startswith(f"{path}:{pos}:13: E107:"), (call, result.stderr)
+            reports.append(result.stderr)
+        assert reports[0] == reports[1], (call, reports)
+        lines[-2] = "println(1 / (total + 1))"
+        path.write_text("\n".join(lines), encoding="utf-8")
+        subprocess.run([CLI, "check", path], check=True, timeout=15)
+
+    function = ["func window(a,b,c,d int) {", *steps("a", "b", "c", "d"),
+                "println(n)", "for _,v := range dst { println(v) }", "}"]
+    return "\n".join(function), calls
+
+
 def program(path):
     source = ["package main", 'import "bytes"', buffer("byte"), buffer("int"), """
 func showText(s &string) {
@@ -152,8 +196,9 @@ func {name}(n int) {{
                 k = min(n, len(src))
                 cases.append((call, [k, n, n + 2, *src[:k], *([249] * (n - k)), len(src), *src]))
     functions, checks, rejected = value_cases(path, cases)
-    source.extend([*functions, "func main() {", *calls, *checks, "}"])
-    return "\n".join(source), cases, rejected
+    window, ranges = window_cases(path, cases)
+    source.extend([*functions, window, "func main() {", *calls, *checks, *ranges, "}"])
+    return "\n".join(source), cases, rejected + len(ranges)
 
 
 def rejections(path):
