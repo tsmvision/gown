@@ -63,7 +63,7 @@ def load_flash(elf):
                         "narrow_input", "widen_input",
                         "notify", "probe_read", "probe_report", "probe_done", "alter_packet",
                         "copy_record", "probe_packet", "probe_local", "probe_words",
-                        "packet_event", "probe_combine", "probe_packet_report", "classify"}:
+                        "packet_event", "wide_event", "probe_combine", "probe_packet_report", "classify"}:
         raise SystemExit(f"unexpected public symbols: {symbols}")
     return (bytes(flash), sp, reset), symbols
 

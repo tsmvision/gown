@@ -1,0 +1,11 @@
+package main
+
+func run(f func(int, uint32, int, uint32, int, uint32, int, uint32)) {
+	f(1, 2, 3, 4, 5, 6, 7, 8)
+}
+
+func forward(f func(int, uint32, int, uint32, int, uint32, int, int)) {
+	run(f)
+}
+
+func main() {}

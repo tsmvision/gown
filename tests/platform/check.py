@@ -117,7 +117,7 @@ define ptr @next_{name}(ptr %base) {{
             exe = work / f"callbacks{level}"
             run(clang, level, "-Wno-override-module", HERE / "callbacks.c", callbacks, events, multi, predicates, "-o", exe)
             run(exe)
-            print(f"host {level}: Gown callbacks with 0–4 inputs, internal predicates, optional results and ordered events passed", flush=True)
+            print(f"host {level}: Gown callbacks with 0–4 and 8 inputs, internal predicates, optional results and ordered events passed", flush=True)
 
         flags = [clang, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb",
                  "-O2", "-Wno-override-module", HERE / "thumb.ll"]
@@ -142,7 +142,7 @@ define ptr @next_{name}(ptr %base) {{
             run(*flags[:4], level, "-Wno-override-module", thumb_multi, "-c", "-o", obj)
             if obj.read_bytes()[:20] != header:
                 raise SystemExit(f"invalid ARM multi-input callback object at {level}")
-        print("Cortex-M4: three- and four-input callbacks compiled at O0 and O2")
+        print("Cortex-M4: three-, four- and eight-input callbacks compiled at O0 and O2")
         thumb_arrays = emit("arrays", "--target", "thumbv7em-none-eabi")
         for level in ("-O0", "-O2"):
             obj = work / f"arrays{level}.o"

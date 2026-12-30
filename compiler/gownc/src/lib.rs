@@ -117,6 +117,13 @@ pub(crate) enum Integer {
 }
 
 impl Integer {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Int => "int",
+            Self::Uint32 => "uint32",
+        }
+    }
+
     fn ty(self) -> Ty {
         match self {
             Self::Int => Ty::Int,
@@ -132,6 +139,13 @@ pub(crate) enum CallbackResult {
 }
 
 impl CallbackResult {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Integer(width) => width.name(),
+            Self::Bool => "bool",
+        }
+    }
+
     fn ty(self) -> Ty {
         match self {
             Self::Integer(width) => width.ty(),
@@ -147,33 +161,48 @@ pub(crate) struct Callback {
 }
 
 impl Callback {
-    const MAX_INPUTS: usize = 4;
+    const MAX_INPUTS: usize = 8;
 
     fn inputs(self) -> impl Iterator<Item = Integer> {
         self.parameters.into_iter().flatten()
+    }
+
+    fn mismatch_help(self, actual: Self) -> String {
+        let count = self.inputs().count();
+        if count != actual.inputs().count() {
+            let noun = if count == 1 { "input" } else { "inputs" };
+            return format!("forward a callback with {count} integer {noun}");
+        }
+        for (i, (expected, found)) in self.inputs().zip(actual.inputs()).enumerate() {
+            if expected != found {
+                return format!(
+                    "callback input {} requires '{}', found '{}'",
+                    i + 1,
+                    expected.name(),
+                    found.name()
+                );
+            }
+        }
+        format!(
+            "expected callback result '{}', found '{}'",
+            self.output.map_or("none", CallbackResult::name),
+            actual.output.map_or("none", CallbackResult::name)
+        )
     }
 }
 
 impl fmt::Display for Callback {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let name = |width| match width {
-            Integer::Int => "int",
-            Integer::Uint32 => "uint32",
-        };
         f.write_str("func(")?;
         for (i, input) in self.inputs().enumerate() {
             if i > 0 {
                 f.write_str(", ")?;
             }
-            f.write_str(name(input))?;
+            f.write_str(input.name())?;
         }
         f.write_str(")")?;
         if let Some(out) = self.output {
-            let result = match out {
-                CallbackResult::Integer(width) => name(width),
-                CallbackResult::Bool => "bool",
-            };
-            write!(f, " {result}")?;
+            write!(f, " {}", out.name())?;
         }
         Ok(())
     }

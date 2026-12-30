@@ -236,7 +236,8 @@ impl Builder<'_> {
                             "E102",
                             format!("callback '{name}' must have signature {expected}"),
                         )
-                        .note(local.at, format!("declared here as {actual}")));
+                        .note(local.at, format!("declared here as {actual}"))
+                        .help(expected.mismatch_help(actual)));
                 }
                 return Err(arg
                     .at

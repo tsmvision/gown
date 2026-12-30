@@ -208,7 +208,7 @@ fn empty_callback_positions_check_results_captures_and_escapes() {
         "func(int,)",
         "func() string",
         "func(bool)",
-        "func(int,int,int,int,int)",
+        "func(int,int,int,int,int,int,int,int,int)",
     ] {
         reject(&failure.replace("func()", sig), "E002");
     }
@@ -250,8 +250,8 @@ fn generic_callbacks_match_the_full_expected_signature() {
 }
 
 #[test]
-fn three_and_four_inputs_preserve_every_width_and_result() {
-    for arity in 3..=4 {
+fn three_through_eight_inputs_preserve_every_width_and_result() {
+    for arity in 3..=8 {
         for mask in 0..1 << arity {
             let words: Vec<_> = (0..arity).map(|i| mask & (1 << i) != 0).collect();
             let types = words
@@ -299,6 +299,7 @@ fn three_and_four_inputs_preserve_every_width_and_result() {
         let ir = emit_llvm_with(src, opts).unwrap();
         assert!(ir.contains("call i64 %a0(i32 4294967295, i64 -4294967297, i32 7, i64 8589934595)"));
         assert!(ir.contains("call void %a1(i64 %t1, i32 4294967295, i64 -8589934593)"));
+        assert!(ir.contains("call i64 %a0(i32 4294967295, i64 -4294967297, i32 7, i64 8589934595, i32 2147483648, i64 -8589934593, i32 11, i64 17179869191)"));
         assert!(!ir.contains("%buf"));
     }
 }
@@ -328,14 +329,58 @@ fn wide_callback_errors_point_to_the_argument_or_signature() {
     reject(&capture, "E101");
 
     let src =
-        "package main\r\nfunc pass(f func(int, uint32, int, uint32, int)) {}\r\nfunc main() {}";
+        "package main\r\nfunc pass(f func(int, uint32, int, uint32, int, uint32, int, uint32, int)) {}\r\nfunc main() {}";
     reject(src, "E002");
     let d = check(src).unwrap_err();
     assert_eq!(
         (d.span.line, d.span.column),
         (2, src.lines().nth(1).unwrap().rfind("int").unwrap() + 1)
     );
-    assert!(d.message.contains("at most 4"));
+    assert!(d.message.contains("at most 8"));
+    let ninth = include_str!("../../../tests/fail/callback-ninth.gown");
+    reject(ninth, "E002");
+    let err = check(ninth).unwrap_err();
+    assert_eq!((err.span.line, err.span.column), (3, 57));
+    let eighth = include_str!("../../../tests/fail/callback-eighth.gown");
+    reject(eighth, "E102");
+    let err = check(eighth).unwrap_err();
+    assert_eq!(
+        (err.span.line, err.span.column, err.related[0].0.line),
+        (8, 6, 7)
+    );
+    assert!(err
+        .message
+        .contains("int, uint32, int, uint32, int, uint32, int, uint32"));
+    assert!(err.related[0]
+        .1
+        .contains("int, uint32, int, uint32, int, uint32, int, int"));
+    let valid = eighth.replace("int, int))", "int, uint32))");
+    check(&valid).unwrap();
+    assert!(err
+        .help
+        .unwrap()
+        .contains("input 8 requires 'uint32', found 'int'"));
+    for (changed, help) in [
+        ("int, uint32, int)", "8 integer inputs"),
+        (
+            "int, uint32, int, uint32) bool",
+            "expected callback result 'none', found 'bool'",
+        ),
+    ] {
+        let source = eighth.replace("int, uint32, int, int)", changed);
+        reject(&source, "E102");
+        assert!(check(&source).unwrap_err().help.unwrap().contains(help));
+    }
+    for bad in ["false", "-1", "4294967296"] {
+        reject(&valid.replace("7, 8)", &format!("7, {bad})")), "E102");
+    }
+    for decl in [
+        r#"extern "C" { func run(f func(int, int, int, int, int, int, int, int) bool) }"#,
+        r#"export "C" func run(f func(int, int, int, int, int, int, int, int) bool) {}"#,
+    ] {
+        let src = format!("package main\n{decl}\nfunc main() {{}}");
+        reject(&src, "E301");
+    }
 }
 
 #[test]

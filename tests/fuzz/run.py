@@ -22,6 +22,7 @@ SEEDS = [
     "tests/pass/clone-bounds.gown", "tests/fail/clone-bounds.gown",
     "examples/string-clone.gown", "tests/fail/string-clone-loan.gown",
     "examples/comparator.gown", "tests/fail/comparator-loan.gown",
+    "tests/fail/callback-eighth.gown", "tests/fail/callback-ninth.gown",
     "examples/multi-callbacks.gown", "tests/fail/callback-fourth.gown",
     "examples/string-search.gown", "tests/fail/string-search-loan.gown",
     "examples/atoi.gown", "tests/fail/atoi-moved.gown",

@@ -5,3 +5,11 @@ export "C" func packet_event(combine func(uint32, int64, uint32, int64) int64, r
 	report(result, 4294967295, -8589934593)
 	return result
 }
+
+func dispatch(f func(uint32, int64, uint32, int64, uint32, int64, uint32, int64) int64) int64 {
+	return f(4294967295, -4294967297, 7, 8589934595, 2147483648, -8589934593, 11, 17179869191)
+}
+
+export "C" func wide_event(f func(uint32, int64, uint32, int64, uint32, int64, uint32, int64) int64) int64 {
+	return dispatch(f)
+}

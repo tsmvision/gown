@@ -1101,7 +1101,7 @@ func main() {
 }
 ```
 
-A callback accepts zero through four integer arguments. Each argument can independently use `int`, `int64` or `uint32`. A Gown callback can return one integer, one `bool` or no value.
+A callback accepts zero through eight integer arguments. Each argument can independently use `int`, `int64` or `uint32`. A Gown callback can return one integer, one `bool` or no value.
 
 In the [predicate example](../examples/predicates.gown), `pick(n int, test func(int) bool)` calls `test(n)` in a condition. `forward(-7, negative)` returns `-7` and `forward(3, negative)` returns `0`. A named function, a matching generic instance or a noncapturing literal can supply the predicate. An integer result cannot stand in for `bool`.
 
@@ -1130,7 +1130,9 @@ Pass a scalar generic function by name when one of its instances matches the ent
 
 The [event callback example](../examples/callback-events.gown) reads a value from `func() uint32`, sends it to `func(uint32)` and calls `func()` to signal completion. It prints `4294967295` and `done`. Use a call with no result as a statement. Assigning its result fails with `E102`. The program entry point `main` cannot serve as a callback.
 
-In the [four-argument example](../examples/multi-callbacks.gown), `sequence` takes `f func(int, int, int, int) int`. Four successive increments supply the digits of `1234`. The counter finishes at `4`. The same program passes a named function to `total(f func(uint32, int, uint32) int)` and prints `42`. A fifth parameter in a callback type fails at its declaration with `E002`.
+In the [callback example](../examples/multi-callbacks.gown), `sequence` takes `f func(int, int, int, int) int`. Four successive increments supply the digits of `1234`. The counter finishes at `4`. The same program passes a named function to `total(f func(uint32, int, uint32) int)` and prints `42`. The eight-argument call `sequence8(digits)` prints `12345678` and a final count of `8`. A [ninth parameter](../tests/fail/callback-ninth.gown) fails at its declaration with `E002`.
+
+When a forwarded signature has a different width, `E102` reports the first mismatched input by position. In the [eighth-input example](../tests/fail/callback-eighth.gown) the receiver expects `uint32` but the supplied callback takes `int`. The note points back to its declaration.
 
 The [binary callback example](../examples/binary-callbacks.gown) prints `42` twice. Gown evaluates each argument once from left to right. A forwarded callback must match the expected parameter count, argument order, widths and result type.
 
@@ -1205,7 +1207,9 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
 Constraint = Name [ "." Name ] | Scalar { "|" Scalar } .
 Scalar     = Integer | "bool" .
 Group      = Names ( Mode Type | Callback ) .
-Callback   = "func" "(" [ Integer [ "," Integer [ "," Integer [ "," Integer ] ] ] ] ")" [ Integer | "bool" ] .
+Callback   = "func" "(" [ Inputs ] ")" [ Integer | "bool" ] .
+Inputs     = OneToFour | Integer "," Integer "," Integer "," Integer "," OneToFour .
+OneToFour  = Integer [ "," Integer [ "," Integer [ "," Integer ] ] ] .
 Mode       = [ "&" [ "mut" ] ] .
 Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map .
 Map        = "map" "[" "string" "]" Signed .

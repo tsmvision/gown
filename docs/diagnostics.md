@@ -116,6 +116,8 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [generic-callback.gown](../tests/fail/generic-callback.gown) | Line 7, `E102` | The signed constraint excludes `uint32`. Pass a function that accepts and returns the requested width. |
 | [callback-void.gown](../tests/fail/callback-void.gown) | Line 4, `E102` | `done()` returns no value. Call it as a statement. |
 | [callback-width.gown](../tests/fail/callback-width.gown) | `10:14 E102` | Match the second parameter to `uint32`. |
+| [callback-eighth.gown](../tests/fail/callback-eighth.gown) | `8:6 E102` | Input 8 must be `uint32`. The note shows the forwarded declaration on line 7. |
+| [callback-ninth.gown](../tests/fail/callback-ninth.gown) | `3:57 E002` | A callback accepts at most eight integer inputs. |
 | [callback-fourth.gown](../tests/fail/callback-fourth.gown) | `8:6 E102` | Match the fourth input to `uint32` when forwarding the callback. |
 | [callback-forward.gown](../tests/fail/callback-forward.gown) | `6:16 E102` | Use the same parameter order in the forwarded callback and the receiving signature. |
 | [callback-escape.gown](../tests/fail/callback-escape.gown) | `4:2 E207` | Invoke the parameter within its caller’s lifetime. |

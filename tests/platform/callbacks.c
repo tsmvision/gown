@@ -102,6 +102,28 @@ int64_t host_packet(combine_fn f) {
     return f(UINT32_MAX, -INT64_C(4294967297), 7, INT64_C(8589934595));
 }
 
+typedef int64_t (*wide_fn)(uint32_t, int64_t, uint32_t, int64_t,
+                           uint32_t, int64_t, uint32_t, int64_t);
+int64_t wide_event(wide_fn);
+int64_t via_wide(void);
+
+static int64_t verify_wide(uint32_t a, int64_t b, uint32_t c, int64_t d,
+                           uint32_t e, int64_t f, uint32_t g, int64_t h) {
+    assert(calls == 0 && a == UINT32_MAX && b == -INT64_C(4294967297));
+    assert(c == 7 && d == INT64_C(8589934595));
+    assert(e == UINT32_C(2147483648) && f == -INT64_C(8589934593));
+    assert(g == 11 && h == INT64_C(17179869191));
+    ++calls;
+    return -INT64_C(17179869193);
+}
+
+int64_t host_wide(wide_fn f) {
+    assert(calls == 1);
+    ++calls;
+    return f(UINT32_MAX, -INT64_C(4294967297), 7, INT64_C(8589934595),
+             UINT32_C(2147483648), -INT64_C(8589934593), 11, INT64_C(17179869191));
+}
+
 int main(void) {
     assert(via_host(5) == 52 && calls == 4);
     assert(forwarded(-INT64_C(4294967297), negate) == INT64_C(4294967297));
@@ -132,5 +154,9 @@ int main(void) {
     assert(classify(UINT32_MAX, -INT64_C(4294967296)) == INT64_C(4294967297));
     assert(classify(UINT32_MAX, INT64_C(4294967299)) == INT64_C(4294967297));
     assert(calls == 3);
+    calls = 0;
+    assert(wide_event(verify_wide) == -INT64_C(17179869193));
+    assert(via_wide() == INT64_C(126701535389));
+    assert(calls == 2);
     return 0;
 }
