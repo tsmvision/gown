@@ -310,6 +310,14 @@ impl State {
         }
     }
 
+    fn operand_fact(&self, x: Operand) -> Option<Fact> {
+        match x {
+            Operand::Nil => None,
+            Operand::Literal(n) => Some(Fact::Integer(n)),
+            Operand::Temp(t) => self.temps.get(&t).cloned(),
+        }
+    }
+
     fn number(&self, x: Operand) -> Option<i64> {
         match x {
             Operand::Nil => None,
@@ -476,7 +484,7 @@ impl State {
         }
         let Some(index) = p.index else {
             return self.locals.get(&p.slot).cloned().or_else(|| {
-                (self.track_sizes && f.locals[p.slot].ty == Ty::Int).then_some(Fact::Scalar(Scalar { slot: p.slot, offset: 0 }))
+                (self.track_sizes && f.locals[p.slot].ty.is_integer()).then_some(Fact::Scalar(Scalar { slot: p.slot, offset: 0 }))
             });
         };
         let Fact::Aggregate(members) = self.locals.get(&p.slot)? else { return None };
@@ -541,12 +549,7 @@ impl State {
                     self.write_member(f, p, index, self.number(x));
                 } else {
                     self.forget_extent(p.slot);
-                    let fact = match x {
-                        Operand::Nil => None,
-                        Operand::Literal(n) => Some(Integer(n)),
-                        Operand::Temp(t) => self.temps.get(&t).cloned(),
-                    };
-                    if let Some(mut fact) = fact {
+                    if let Some(mut fact) = self.operand_fact(x) {
                         if let Fact::End { ref mut saved, .. } = fact {
                             if self.track_sizes && saved.is_none() {
                                 *saved = Some(Scalar {
@@ -623,9 +626,10 @@ impl State {
                 };
                 (t, fact)
             }
-            Action::ZeroExtend(t, x) | Action::CheckedNarrow(t, x) => {
-                (t, self.number(x).map(Integer))
-            }
+            // Both conversions preserve the numeric value on every continuing
+            // path. A uint32 arithmetic operation can wrap, so only signed
+            // arithmetic below propagates offsets from an unknown base.
+            Action::ZeroExtend(t, x) | Action::CheckedNarrow(t, x) => (t, self.operand_fact(x)),
             Action::Compute(t, op @ (Op::Add | Op::Sub), x, y, Ty::Int)
                 if self.number(x).is_none() || self.number(y).is_none() =>
             {

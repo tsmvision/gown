@@ -950,3 +950,54 @@ fn reduced_bounds_keep_possible_indices_and_wrapping_inputs_dynamic() {
         check_dynamic_access(body);
     }
 }
+
+#[test]
+fn exact_width_changes_preserve_size_and_end_relations() {
+    let d = rejection(
+        include_str!("../../../tests/fail/wide-size.gown"),
+        "E104",
+        "length passed to make",
+    );
+    assert_eq!((d.span.line, d.span.column), (5, 9));
+    assert_eq!(d.related[0].0.line, 4);
+    let d = rejection(
+        include_str!("../../../tests/fail/narrow-end.gown"),
+        "E104",
+        "equals the length",
+    );
+    assert_eq!((d.span.line, d.span.column), (5, 9));
+    assert_eq!(d.related[0].0.line, 4);
+    for body in [
+        "w := uint32(i); a := make([]int, i); println(a[w])",
+        "w := uint32(i); a := make([]byte, int64(w)); a[i] = 0",
+        "w := uint32(i); a := make([]int, int(w)-1); println(a[w])",
+        "w := uint32(i); a := make([]int, 1, int(w)); v := a[:]; println(v[w])",
+        "w := uint32(i); a := make([]int, int(w)); adjust(&mut i); println(a[w])",
+        "n := uint32(len(data)); v := data[:]; println(v[n])",
+        "n := uint32(cap(input)); println(input[n])",
+        "b := list.Clone(data); n := uint32(len(b)); println(data[n])",
+        "n := uint32(len(data)); a := make([]byte, int(n)); change(&mut data); println(a[n])",
+    ] {
+        rejection(&size_program(body), "E104", "index");
+    }
+    rejection(
+        &size_program("n := uint32(i); a := make([]int, i+1, int(n))"),
+        "E105",
+        "exceeds capacity",
+    );
+}
+
+#[test]
+fn changed_unsigned_values_and_wrapping_operations_keep_dynamic_guards() {
+    for body in [
+        "w := uint32(i); a := make([]int, i); w--; println(a[w])",
+        "w := uint32(i); a := make([]int, int(w)+1); println(a[w])",
+        "w := uint32(i); a := make([]int, int(w)); if flag { w = 0 }; println(a[w])",
+        "w := uint32(i); a := make([]int, int(w)); adjust(&mut i); println(a[i])",
+        "w := uint32(i); a := make([]int, int(w)); println(a[w+1])",
+        "w := uint32(len(data)); data = append(data, 1); println(data[w])",
+        "w := uint32(len(other)); println(data[w])",
+    ] {
+        check_dynamic_access(body);
+    }
+}

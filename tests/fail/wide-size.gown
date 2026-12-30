@@ -1,0 +1,8 @@
+package main
+
+func read(n uint32) int {
+	data := make([]byte, int(n))
+	return data[n]
+}
+
+func main() {}

@@ -218,9 +218,11 @@ Phase 6 [integer sorting](../library/slices/slices.gown) bounds ordinary sorts t
 
 Phase 3 [reduced lengths](../tests/fail/reduced-size.gown) and [capacities](../tests/fail/reduced-capacity.gown) carry signed offsets. The [bounds generator](../tests/bounds.py) checks the first invalid index, the previous valid element and large offsets that wrap to a valid access.
 
+Phase 3 [widened sizes](../tests/fail/wide-size.gown) and [narrowed ends](../tests/fail/narrow-end.gown) retain their identity after successful conversions. [Tests](../tests/bounds.py) also execute unsigned arithmetic that wraps to a valid index.
+
 ## Next implementation unit
 
-Preserve phase 3 allocation and index relationships through exact widening of `uint32` and successful checked narrowing. Cover saved sizes and buffer bounds, mixed signed and unsigned operands, mutation and arithmetic that wraps at 32 bits.
+Reject phase 3 accesses when an unrelated nonnegative length or capacity plus an offset cannot fit the target’s known length or capacity. Cover fixed arrays, buffers, strings and views with exact access and source locations, plus valid zero, negative and wrapping cases.
 
 ## API case priorities
 

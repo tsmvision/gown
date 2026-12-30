@@ -229,6 +229,25 @@ def cases():
                 "\n    if flag { dst[1] = 11 }\n    println(dst[size + 9223372036854775807])")
         yield body, (11, 0), -(2**63) + 2, "println("
 
+    for ty in ("int", "byte"):
+        for alloc, index in (("int(word)", "word"), ("size", "word"),
+                             ("int(word)", "size"), ("0, int(word)", "word")):
+            body = f"word := uint32(size)\n    dst := make([]{ty}, {alloc})\n    println(dst[{index}])"
+            yield body, None, 5, "println("
+        for bound in ("len", "cap"):
+            body = (f"dst := make([]{ty}, size, size + 3)\n    w := uint32({bound}(dst))"
+                    "\n    println(dst[w])")
+            yield body, None, 5, "println("
+        for n in (1, 2, 9):
+            body = (f"word := uint32(size)\n    dst := make([]{ty}, int(word))"
+                    "\n    if flag { word-- } else { dst = append(dst, 73) }\n    println(dst[word])")
+            yield body, (0, 73), n, "println("
+        # Underflow at zero produces the unsigned maximum, then addition
+        # wraps the index to zero without growing the buffer.
+        body = (f"word := uint32(size)\n    dst := make([]{ty}, int(word)+1)"
+                "\n    word--\n    if flag { dst[0] = 47 }\n    println(dst[word+1])")
+        yield body, (47, 0), 0, "println("
+
     for body, outcomes, size in clone_cases():
         yield body, outcomes, size, "println("
 

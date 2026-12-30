@@ -1,0 +1,8 @@
+package main
+
+func read(data &[]int) int {
+	end := uint32(len(data))
+	return data[end]
+}
+
+func main() {}

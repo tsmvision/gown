@@ -31,6 +31,7 @@ SEEDS = [
     "examples/discard-results.gown", "tests/fail/discard-all.gown",
     "examples/binary-search.gown", "tests/fail/search-loan.gown",
     "examples/division.gown", "tests/fail/divide-zero.gown", "tests/fail/remainder-zero.gown",
+    "tests/fail/wide-size.gown", "tests/fail/narrow-end.gown",
     "tests/fail/reduced-size.gown", "tests/fail/reduced-capacity.gown",
     "tests/fail/make-offset.gown", "tests/fail/make-order.gown", "tests/fail/saved-allocation.gown",
     "tests/fail/offset-end.gown", "tests/fail/offset-size.gown",

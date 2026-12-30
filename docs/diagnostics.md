@@ -86,6 +86,8 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [make-size.gown](../tests/fail/make-size.gown) | `5:9 E104` | The index equals the length supplied on line 4. Use a smaller nonnegative index. |
 | [make-capacity.gown](../tests/fail/make-capacity.gown) | `5:9 E104` | The index equals the capacity. Check against the initialized length. |
 | [capacity-source.gown](../tests/fail/capacity-source.gown) | `6:9 E104` | The capacity read on line 4 sets the new buffer's upper bound. |
+| [wide-size.gown](../tests/fail/wide-size.gown) | `5:9 E104` | Widening `n` preserves its value. The index must be smaller than the length `int(n)`. |
+| [narrow-end.gown](../tests/fail/narrow-end.gown) | `5:9 E104` | Converting `len(data)` to `uint32` still gives the first invalid index whenever the conversion succeeds. |
 | [reduced-size.gown](../tests/fail/reduced-size.gown) | `5:9 E104` | The allocation has length `n - 1`. Check it is nonempty before reading the last element at `n - 2`. |
 | [reduced-capacity.gown](../tests/fail/reduced-capacity.gown) | `4:10 E105` | Reserve at least `n` elements for a buffer of length `n`. |
 | [make-offset.gown](../tests/fail/make-offset.gown) | `5:10 E105` | Even an empty source needs five elements after adding the offset on line 4. Omit the smaller capacity or reduce the requested length. |
