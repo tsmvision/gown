@@ -348,9 +348,11 @@ Phase 3 [zero-filled bytes](../compiler/gownc/tests/byte_literals.rs) retain zer
 
 Phase 3 [zero-filled searches](../compiler/gownc/src/borrowck/search.rs) evaluate byte offsets, pattern offsets, counts and ordering signs in either operand order. A [known miss](../tests/fail/zero-search.gown) at an unknown length fails before emission. The maximum legal allocation needs no simulated backing store.
 
+Phase 3 [symbolic zero counts](../tests/fail/zero-count-end.gown) and last positions retain their relationship to the end of a dynamic buffer. [Equal-length zero fills](../compiler/gownc/tests/sequence_results.rs) compare equal even across independent allocations. Growth, changed sizes and nonzero writes have separate acceptance cases.
+
 ## Next implementation unit
 
-Track phase 3 results tied to dynamic lengths of zero-filled inputs. Recognize the last single zero, counts of one zero and empty patterns, and equal-length zero fills. Keep the original extent and its read site through offsets, and drop stale relationships on replacement or growth.
+Extend phase 3 zero initialization checks to `make([]int, n)`. Follow selected elements through references, slices, clones and moves. Check that writes through element loans and mutable calls cannot leave stale values. Verify zero divisors and valid replacements through both compiler entry points.
 
 ## API case priorities
 

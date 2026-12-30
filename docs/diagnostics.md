@@ -123,6 +123,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [search-nested.gown](../tests/fail/search-nested.gown) | `9:13 E107` | Both paths select bytes 2 and 3 from the same buffer. Their comparison gives a zero divisor. |
 | [zero-byte.gown](../tests/fail/zero-byte.gown) | `9:15 E107` | The cloned bytes still contain zero after the original buffer changes. Initialize the correct owner before dividing. |
 | [zero-search.gown](../tests/fail/zero-search.gown) | `8:9 E104` | A zero-filled allocation never contains byte 1. Handle the missing value before selecting an element. |
+| [zero-count-end.gown](../tests/fail/zero-count-end.gown) | `9:9 E104` | Counting a single zero in a fresh byte buffer gives its length, one past the last valid index. |
 | [search-full.gown](../tests/fail/search-full.gown) | `8:9 E104` | The nested slices cover the whole input, so its last match starts at zero. |
 | [search-self.gown](../tests/fail/search-self.gown) | `8:9 E104` | The first occurrence of a view in itself starts at zero. Subtracting one gives an invalid index. |
 | [compare-self.gown](../tests/fail/compare-self.gown) | `9:13 E107` | The same record field compares equal to itself. Check the other operand before dividing. |

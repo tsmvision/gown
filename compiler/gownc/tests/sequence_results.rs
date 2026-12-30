@@ -550,3 +550,45 @@ fn fresh_zeros_have_constant_space_search_results() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn zero_filled_lengths_remain_symbolic_until_storage_changes() {
+    let src = |body: &str| program(&format!("z := make([]byte,n); unit := []byte{{0}}; {body}"));
+    for body in [
+        "println(z[raw.Count(z,unit)])",
+        "println(z[raw.Count(z,unit[:0])])",
+        "println(z[raw.LastIndex(z,unit)+1])",
+        "println(z[raw.LastIndexByte(z,0)+1])",
+        "last := raw.LastIndexByte(z,0); v := z[:last+2]",
+        "end := raw.Count(z,unit); z[0]=5; println(z[end])",
+        "view := z[2:]; end := raw.Count(view, unit); println(view[end])",
+        "view := z[:]; end := raw.Count(view,unit[:0])-1; println(z[end])",
+        "one := make([]byte,1); last := raw.LastIndex(z,one); println(z[last+1])",
+        "otherZ := raw.Clone(z); count := raw.Count(z,unit); println(otherZ[count])",
+        "dst := make([]int,raw.Count(z,unit)); println(dst[len(z)])",
+    ] {
+        reject(&src(body), "E104");
+    }
+    for body in [
+        "otherZ := raw.Clone(z); println(1/raw.Compare(z,otherZ))",
+        "otherZ := make([]byte,n); println(1/raw.Index(z,otherZ))",
+        "otherZ := make([]byte,n); println(1/(raw.Count(z,otherZ)-1))",
+        "otherZ := make([]byte,len(z)); println(1/raw.LastIndex(otherZ,z))",
+    ] {
+        reject(&src(body), "E107");
+    }
+    for body in [
+        "println(z[raw.LastIndexByte(z,0)])",
+        "println(z[raw.LastIndex(z,unit)])",
+        "println(z[raw.Count(z,unit)-1])",
+        "end := raw.Count(z,unit); z=append(z,1); println(z[end])",
+        "end := raw.Count(z,unit); z=[]byte{1,2}; println(z[end])",
+        "x := make([]byte,n); x[0]=1; println(1/raw.Compare(z,x))",
+        "x := make([]byte,n+1); println(1/raw.Compare(z,x))",
+        "n++; x := make([]byte,n); println(1/raw.Compare(z,x))",
+        "z[0]=1; println(z[raw.Count(z,unit)])",
+        "println(z[raw.Count(z,pat)])",
+    ] {
+        emit_llvm(&src(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

@@ -1139,6 +1139,8 @@ Use `import "strings"` to search borrowed strings. The [string search example](.
 
 [Single-byte searches](../examples/index-byte.gown) accept the `int` returned by indexing. `strings.IndexByte(text &string, needle int) int` returns the first matching byte offset and `strings.LastIndexByte` returns the last. `bytes.IndexByte(data &[]byte, needle int) int` and `bytes.LastIndexByte` do the same for binary data. The offset is relative to the selected view. A miss gives `-1`, including on empty input. In `"λxλ"` the byte 187 occurs at offsets 1 and 4.
 
+For `data := make([]byte, n)` and `unit := []byte{0}`, `bytes.Count(data, unit)` returns `n`, `bytes.Count(data, unit[:0])` returns `n + 1` and `bytes.LastIndexByte(data, 0)` returns `n - 1`. These identities include `n == 0`. The compiler rejects `data[bytes.Count(data, unit)]` even when a caller supplies `n`.
+
 A fresh `make([]byte, n)` cannot contain a nonzero byte. For example, `bytes.IndexByte(data, 1)` on such a buffer always returns `-1`, even when `n` is unknown. With five zero bytes the last occurrence of two zero bytes starts at 3 and the non-overlapping count is 2.
 
 For known bytes and a known needle, the compiler uses the exact result in index, slice and arithmetic checks. For example, `strings.IndexByte("abc", 120)` returns `-1`. Using this result as an index fails with `E104`. A saved offset stays unchanged after a write. New searches of modified data run with dynamic checks.

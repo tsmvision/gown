@@ -1,0 +1,12 @@
+package main
+
+import "bytes"
+
+func read(n int) int {
+	data := make([]byte, n)
+	zero := []byte{0}
+	end := bytes.Count(data, zero)
+	return data[end]
+}
+
+func main() {}
