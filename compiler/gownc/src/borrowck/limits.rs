@@ -90,14 +90,15 @@ impl Fact {
 }
 
 type Locals = BTreeMap<Slot, Fact>;
+type Temps = BTreeMap<Temp, Fact>;
 
 #[derive(Default)]
 struct State {
     locals: Locals,
     // Avoid scanning every fact on stores to unrelated slots.
     extent_sources: BTreeSet<Slot>,
-    // MIR temporaries are defined and used within the same basic block.
-    temps: BTreeMap<Temp, Fact>,
+    // An operand evaluated before && or || can still be used after its join.
+    temps: Temps,
 }
 
 // Full views of a buffer share its bounds. Two strings in one record
@@ -117,12 +118,16 @@ fn extent_owner(f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
 }
 
 impl State {
-    fn entry(locals: Locals) -> Self {
-        let extent_sources = locals.values().filter_map(Fact::dependency).collect();
+    fn entry((locals, temps): (Locals, Temps)) -> Self {
+        let extent_sources = locals
+            .values()
+            .chain(temps.values())
+            .filter_map(Fact::dependency)
+            .collect();
         Self {
             locals,
+            temps,
             extent_sources,
-            ..Self::default()
         }
     }
 
@@ -604,7 +609,7 @@ fn check_index(at: Span, index: Option<i64>, len: Option<i64>, cap: Option<i64>)
     Ok(())
 }
 
-fn intersect(known: &mut Locals, incoming: &Locals) -> bool {
+fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>) -> bool {
     let mut changed = false;
     known.retain(|s, fact| {
         let other = incoming.get(s);
@@ -667,6 +672,49 @@ fn intersect(known: &mut Locals, incoming: &Locals) -> bool {
     changed
 }
 
+// Count uses that can affect the bounds analysis. Each temporary has a
+// single definition and all its uses are later in instruction order. Retire
+// it before a back edge, even when the loop evaluates the expression again.
+fn last_uses(f: &Function, access: &[Vec<(Place, bool)>]) -> Vec<usize> {
+    let mut last = Vec::new();
+    for (i, inst) in f.code.iter().enumerate() {
+        let mut record = |operand| {
+            if let Operand::Temp(t) = operand {
+                if last.len() <= t {
+                    last.resize(t + 1, 0);
+                }
+                last[t] = i;
+            }
+        };
+        for (place, _) in &access[i] {
+            if let Some(index) = place.index {
+                record(index);
+            }
+        }
+        match inst.op {
+            Action::Make(_, _, x, y)
+            | Action::Append(_, _, x, y)
+            | Action::Compute(_, _, x, y, _) => {
+                record(x);
+                record(y);
+            }
+            Action::Bounds(x, _)
+            | Action::Store(_, x)
+            | Action::ZeroExtend(_, x)
+            | Action::CheckedNarrow(_, x) => record(x),
+            Action::Call(_, _, ref args) => {
+                for arg in args {
+                    if let Argument::Value(x, _) = arg {
+                        record(*x);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    last
+}
+
 pub(super) fn check(
     f: &Function,
     access: &[Vec<(Place, bool)>],
@@ -682,7 +730,8 @@ pub(super) fn check(
             Action::Jump(_) | Action::Branch(..) | Action::Return(_) | Action::ReturnView(_)
         )
     };
-    let mut entries = BTreeMap::from([(0, Locals::new())]);
+    let last = last_uses(f, access);
+    let mut entries = BTreeMap::from([(0, (Locals::new(), Temps::new()))]);
     let mut pending = VecDeque::from([0]);
     // At a join keep only facts that all paths agree on. A loop can invalidate
     // the first trip's constants, so report errors only after convergence.
@@ -693,13 +742,18 @@ pub(super) fn check(
             state.apply(f, &f.code[end], loans);
             end += 1;
         }
+        state
+            .temps
+            .retain(|&t, _| matches!(last.get(t), Some(&i) if i > end));
         for &succ in &next[end] {
-            if let Some(known) = entries.get_mut(&succ) {
-                if !intersect(known, &state.locals) {
+            if let Some((locals, temps)) = entries.get_mut(&succ) {
+                let locals_changed = intersect(locals, &state.locals);
+                let temps_changed = intersect(temps, &state.temps);
+                if !locals_changed && !temps_changed {
                     continue;
                 }
             } else {
-                entries.insert(succ, state.locals.clone());
+                entries.insert(succ, (state.locals.clone(), state.temps.clone()));
             }
             pending.push_back(succ);
         }

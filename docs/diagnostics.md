@@ -82,6 +82,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [result-moved.gown](../tests/fail/result-moved.gown) | Line 8, `E204` | Reinitialize the result after passing ownership to `consume`. |
 | [json-word-loan.gown](../tests/fail/json-word-loan.gown) | Line 9, `E201` | Finish reading the borrowed integer before passing it as an exclusive output. |
 | [capacity-index.gown](../tests/fail/capacity-index.gown) | `5:9 E104` | The capacity limits the length to four. Check the current length before selecting a smaller index. |
+| [short-move.gown](../tests/fail/short-move.gown) | `8:9 E204` | On the true path, `consume` takes the buffer on line 7. Borrow the input or restore ownership before reading it. |
 | [make-end.gown](../tests/fail/make-end.gown) | `6:9 E104` | The length read on line 4 sets the new buffer's size. Check for a nonempty buffer before using `end - 1`. |
 | [clone-end.gown](../tests/fail/clone-end.gown) | Line 8, `E104` | The note points to line 6. The saved source length is also the clone's length, so it cannot index the clone. |
 | [clone-bounds.gown](../tests/fail/clone-bounds.gown) | Line 7, `E104` | The UTF-8 clone has two bytes. Only indices 0 and 1 are valid. |

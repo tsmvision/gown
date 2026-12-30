@@ -66,8 +66,8 @@ uint32  error     nil        string     int64
 Use spaces or tabs between tokens. The lexer accepts LF and CRLF. Outside a string, `//` consumes the rest of the line. Block comments are unsupported. These are all punctuation and operator tokens, with longer tokens recognized first.
 
 ```text
-:=  ++  --  ==  !=  <=  >=  <  >  !  =  +  -  *  &
-(   )   [   ]   {   }   ;   ,   .  :
+:=  ++  --  ==  !=  <=  >=  &&  ||  <  >  !  =  +  -  *  /  %  &  |
+(   )   [   ]   {   }   ;   ,   .   :   @
 ```
 
 A line ending in a word (including a keyword), integer, string, field tag, `)`, `]`, `}`, `++` or `--` gets an implicit semicolon. This also applies to the last line without a trailing newline. A blank or comment-only line adds no statement. Explicit semicolons separate statements on the same line. The last one before `}` is optional. Empty statements are rejected.
@@ -105,7 +105,7 @@ Each `println` call prints one integer, text literal or named string followed by
 
 Declare a file constant with `const Name = expression`. Its initializer may refer to a later constant. Uppercase constants are visible through local imports, as in `config.Size`. The compiler evaluates all declarations, including unused ones. Each name has one value and no address. Initialize a variable with `n := Size` before taking a borrow or changing it.
 
-Use decimal integers, Booleans, constant names, parentheses, integer conversions, arithmetic, comparisons and Boolean negation. Constant arithmetic checks the range of the result type. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, explicit constant types and local constants are outside this subset.
+Use decimal integers, Booleans, constant names, parentheses, integer conversions, arithmetic, comparisons and the Boolean operators `!`, `&&` and `||`. Constant arithmetic checks the range of the result type. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, explicit constant types and local constants are outside this subset.
 
 ```gown
 package main
@@ -770,10 +770,31 @@ From highest to lowest binding strength, the compiler recognizes these forms.
 3. **Multiplication, division and remainder** use `*`, `/` and `%` between integers of the same width.
 4. **Addition and subtraction** use `+` and `-`.
 5. **Comparisons** produce a Boolean. Integers support `==`, `!=`, `<`, `<=`, `>` and `>=`. Booleans support `==` and `!=`.
+6. **Logical AND** uses `&&` between Booleans.
+7. **Logical OR** uses `||` between Booleans.
 
 Binary operators at the same level associate to the left. Operands are evaluated from left to right. `2 + 3 * 4` gives 14, `(2 + 3) * 4` gives 20, and `8 - 3 - 1` gives 4. Parentheses can group expressions. The parser limits recursive expression depth to 60, each operator chain to 128 and nested block depth to 40.
 
-Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Bitwise operations, short-circuit logic, unary plus and compound assignment have no grammar in 0.1.0.
+Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Bitwise operations, unary plus and compound assignment have no grammar in 0.1.0.
+
+`&&` stops at the first false operand. `||` stops at the first true operand. Each evaluated operand runs once, from left to right. Comparisons bind more tightly than `&&`, and `&&` binds more tightly than `||`. Thus `a || b && c` means `a || (b && c)`.
+
+```gown
+package main
+
+func startsWith(a &[]int, n int) bool {
+    return len(a) > 0 && a[0] == n
+}
+
+func main() {
+    var empty []int
+    if !startsWith(empty, 42) || startsWith(empty, 1) {
+        println(42)
+    }
+}
+```
+
+The first call skips the index because the buffer is empty. Negating its result gives `true`, so the second call is skipped too. The [full example](../examples/short-circuit.gown) also guards a remainder operation and a loop index. Both operands must be Boolean, and the compiler checks names, types, constant errors and ownership even on a potentially skipped path. If an operand can move an owner, reinitialize it before using it after the expression.
 
 ### Arguments and reborrowing
 
@@ -1193,7 +1214,9 @@ Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
            | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
            | Binding "," Binding { "," Binding } ":=" Expr .
 Binding    = Name | "_" .
-Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
+Expr       = AndExpr { "||" AndExpr } .
+AndExpr    = Comparison { "&&" Comparison } .
+Comparison = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { ( "*" | "/" | "%" ) Prefix } .
 Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
@@ -1341,7 +1364,7 @@ default:
 }
 ```
 
-Examples use equality `==`, inequality `!=`, ordering `<` and `>`, and Boolean negation `!`. Other Go-style operator families under consideration include short-circuit logic (`&&`, `||`), bit operations (`&`, `|`, `^`, `&^`, `<<`, `>>`) and compound assignment such as `+=`. Their exact precedence, error rules and supported types remain open. `goto` and `fallthrough` are reserved, with no committed control-flow semantics.
+Examples use equality `==`, inequality `!=`, ordering `<` and `>`, and Boolean negation `!`. Other Go-style operator families under consideration include bit operations (`&`, `|`, `^`, `&^`, `<<`, `>>`) and compound assignment such as `+=`. Their exact precedence, error rules and supported types remain open. `goto` and `fallthrough` are reserved, with no committed control-flow semantics.
 
 ### Error inspection and callbacks
 

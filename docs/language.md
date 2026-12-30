@@ -86,7 +86,9 @@ Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
            | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
            | Binding "," Binding { "," Binding } ":=" Expr .
 Binding    = Name | "_" .
-Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
+Expr       = AndExpr { "||" AndExpr } .
+AndExpr    = Comparison { "&&" Comparison } .
+Comparison = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { ( "*" | "/" | "%" ) Prefix } .
 Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
@@ -109,7 +111,7 @@ Item       = Name ":" Expr .
 
 Declare a file constant with `const Name = expression`. Its initializer may refer to a later constant. Uppercase constants are visible through local imports, as in `config.Size`. The compiler evaluates all declarations, including unused ones. Each name has one value and no address. Initialize a variable with `n := Size` before taking a borrow or changing it.
 
-Use decimal integers, Booleans, constant names, parentheses, integer conversions, arithmetic, comparisons and Boolean negation. Constant arithmetic checks the range of the result type. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, explicit constant types and local constants are outside this subset.
+Use decimal integers, Booleans, constant names, parentheses, integer conversions, arithmetic, comparisons and the Boolean operators `!`, `&&` and `||`. Constant arithmetic checks the range of the result type. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, explicit constant types and local constants are outside this subset.
 
 ```gown
 package main
@@ -198,7 +200,26 @@ Use `int(word)` or `int64(word)` to widen a `uint32` without changing its value.
 
 A constant such as `uint32(-1)` fails with `E102`. If the compiler can prove a local value out of range, the conversion fails with `E105`. Other signed inputs pass through a runtime range check before narrowing. An invalid input traps. Check the range first to handle a possible error in the program.
 
-Unary `-` and `!` bind most tightly, followed by `*`, `/` and `%` at one level, then `+` and `-`, then comparisons. Binary operators at the same precedence associate to the left. Two adjacent minus signs form `--`. Integers support all six comparisons. A `bool` is `true` or `false` and supports negation and equality comparisons. Short-circuit logic remains future work. The parser limits recursive expression depth to 60, each operator chain to 128 and nested blocks to depth 40.
+Unary `-` and `!` bind most tightly, followed by `*`, `/` and `%` at one level, then `+` and `-`, then comparisons, then `&&` and finally `||`. Binary operators at the same precedence associate to the left. Two adjacent minus signs form `--`. Integers support all six comparisons. A `bool` is `true` or `false` and supports negation, logical operations and equality comparisons. The parser limits recursive expression depth to 60, each operator chain to 128 and nested blocks to depth 40.
+
+`&&` stops at the first false operand. `||` stops at the first true operand. Each evaluated operand runs once, from left to right. Comparisons bind more tightly than `&&`, and `&&` binds more tightly than `||`. Thus `a || b && c` means `a || (b && c)`.
+
+```gown
+package main
+
+func startsWith(a &[]int, n int) bool {
+    return len(a) > 0 && a[0] == n
+}
+
+func main() {
+    var empty []int
+    if !startsWith(empty, 42) || startsWith(empty, 1) {
+        println(42)
+    }
+}
+```
+
+The first call skips the index because the buffer is empty. Negating its result gives `true`, so the second call is skipped too. The [full example](../examples/short-circuit.gown) also guards a remainder operation and a loop index. Both operands must be Boolean, and the compiler checks names, types, constant errors and ownership even on a potentially skipped path. If an operand can move an owner, reinitialize it before using it after the expression.
 
 Double-quoted text occupies one line and supports `\n`, `\t`, `\r`, `\"` and `\\`. Reject NUL. Print `%` literally. Text literals can initialize owned strings. General formatting remains open.
 

@@ -1,0 +1,11 @@
+package main
+
+func consume(data []byte) bool { return len(data) > 0 }
+
+func probe(run bool) int {
+	data := []byte{42}
+	ok := run && consume(data)
+	return len(data)
+}
+
+func main() {}

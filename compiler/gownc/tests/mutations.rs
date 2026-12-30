@@ -20,9 +20,10 @@ fn deterministic_mutations() {
         state as usize % n
     };
     let changes = [
-        "", "\r\n", "&mut ", "}", "[]", "λ", "\"", "!", "//", "[:]", ",", "0", "\0",
+        "", "\r\n", "&&", "||", "&mut ", "}", "[]", "λ", "\"", "!", "//", "[:]", ",", "0", "\0",
     ];
     for source in [
+        include_str!("../../../examples/short-circuit.gown"),
         include_str!("../../../examples/arrays.gown"),
         include_str!("../../../examples/fields.gown"),
         include_str!("../../../examples/buffers.gown"),

@@ -124,6 +124,12 @@ pub(crate) enum Receiver {
     Name(String),
     Result(Box<Expr>),
 }
+#[derive(Clone, Copy)]
+pub(crate) enum Logic {
+    And,
+    Or,
+}
+
 #[derive(Clone)]
 pub(crate) enum Value {
     Nil,
@@ -134,6 +140,7 @@ pub(crate) enum Value {
     Address(Path, bool),
     View(String),
     Binary(Op, Box<Expr>, Box<Expr>),
+    Logical(Logic, Vec<Expr>),
     Not(Box<Expr>),
     Convert(Integer, Box<Expr>),
     Call(Option<Receiver>, String, Vec<Expr>),
@@ -442,7 +449,7 @@ impl Parser {
                 out.last().unwrap().init.clone()
             } else {
                 self.expect("=")?;
-                std::rc::Rc::new(self.expr(0, 0)?)
+                std::rc::Rc::new(self.expr(0)?)
             };
             out.push(Const {
                 at,
@@ -486,7 +493,7 @@ impl Parser {
                 .error("E102", "expected a scalar array length"));
         }
         self.in_dimension = true;
-        let len = self.expr(0, depth + 1)?;
+        let len = self.expr(depth + 1)?;
         self.in_dimension = false;
         self.expect("]")?;
         Ok(Type::Array(Box::new(len), self.integer_type()?))
@@ -821,7 +828,7 @@ impl Parser {
             self.in_header = true;
             let first = self.simple()?;
             let (init, cond) = if self.eat(";") {
-                (Some(Box::new(first)), self.expr(0, 0)?)
+                (Some(Box::new(first)), self.expr(0)?)
             } else {
                 let Statement::Eval(e) = first.kind else {
                     return Err(at.error("E002", "expected an if condition or ';' after initializer"));
@@ -851,7 +858,7 @@ impl Parser {
                 let cond = if self.is(";") {
                     None
                 } else {
-                    Some(self.expr(0, 0)?)
+                    Some(self.expr(0)?)
                 };
                 self.expect(";")?;
                 let step = if self.is("{") {
@@ -877,13 +884,13 @@ impl Parser {
             let n = self.name()?;
             let ty = self.type_name()?;
             let init = if self.eat("=") {
-                Some(self.expr(0, 0)?)
+                Some(self.expr(0)?)
             } else {
                 None
             };
             Statement::Var(n, ty, init)
         } else if self.eat("go") {
-            let call = self.expr(0, 0)?;
+            let call = self.expr(0)?;
             if !matches!(call.kind, Value::Call(..)) {
                 return Err(call
                     .at
@@ -899,7 +906,7 @@ impl Parser {
                     )
                     .help("move conditional or repeated cleanup to a helper function"));
             }
-            Statement::Defer(self.expr(0, 0)?)
+            Statement::Defer(self.expr(0)?)
         } else if self.eat("break") {
             Statement::Break
         } else if self.eat("continue") {
@@ -907,9 +914,9 @@ impl Parser {
         } else if self.eat("return") {
             let mut results = vec![];
             if !self.is(";") && !self.is("}") {
-                results.push(self.expr(0, 0)?);
+                results.push(self.expr(0)?);
                 while self.eat(",") {
-                    results.push(self.expr(0, 0)?);
+                    results.push(self.expr(0)?);
                 }
             }
             Statement::Return(results)
@@ -931,7 +938,7 @@ impl Parser {
                 }),
             });
         }
-        self.expr(0, 0)
+        self.expr(0)
     }
     fn simple(&mut self) -> Result<Stmt> {
         let left = self.simple_target()?;
@@ -955,16 +962,16 @@ impl Parser {
                 let names = dst.into_iter().map(|p| p.name).collect();
                 return Ok(Stmt {
                     at,
-                    kind: Statement::Unpack(names, self.expr(0, 0)?),
+                    kind: Statement::Unpack(names, self.expr(0)?),
                 });
             }
             if dst.iter().any(|p| p.name == "_") {
                 return Err(at.error("E002", "use '_' in a multiple-result declaration with ':='"));
             }
             self.expect("=")?;
-            let mut values = vec![self.expr(0, 0)?];
+            let mut values = vec![self.expr(0)?];
             while self.eat(",") {
-                values.push(self.expr(0, 0)?)
+                values.push(self.expr(0)?)
             }
             Statement::Multi(dst, values)
         } else if self.is(":=") || self.is("=") || self.is("++") || self.is("--") {
@@ -973,9 +980,9 @@ impl Parser {
                 if !matches!(path.part, Part::Whole) {
                     return Err(at.error("E002", "expected one new name"));
                 }
-                Statement::Let(path.name, self.expr(0, 0)?)
+                Statement::Let(path.name, self.expr(0)?)
             } else if self.eat("=") {
-                Statement::Assign(path, self.expr(0, 0)?)
+                Statement::Assign(path, self.expr(0)?)
             } else if self.eat("++") {
                 Statement::Step(path, Op::Add)
             } else {
@@ -991,7 +998,7 @@ impl Parser {
         let part = if self.eat(".") {
             Part::Field(self.name()?)
         } else if self.eat("[") {
-            let i = self.expr(0, depth + 1)?;
+            let i = self.expr(depth + 1)?;
             self.expect("]")?;
             Part::Index(Box::new(i))
         } else {
@@ -1003,7 +1010,7 @@ impl Parser {
         let mut args = vec![];
         if !self.eat(end) {
             loop {
-                args.push(self.expr(0, depth + 1)?);
+                args.push(self.expr(depth + 1)?);
                 if self.eat(end) {
                     break;
                 }
@@ -1044,13 +1051,42 @@ impl Parser {
         ))
     }
 
-    fn expr(&mut self, min: u8, depth: usize) -> Result<Expr> {
+    fn expr(&mut self, depth: usize) -> Result<Expr> {
+        self.logical(Logic::Or, depth)
+    }
+
+    // Comparisons bind more tightly than &&, which binds more tightly
+    // than ||. Keep a chain flat so it can share one short-circuit exit.
+    fn logical(&mut self, op: Logic, depth: usize) -> Result<Expr> {
+        let (symbol, next): (_, fn(&mut Self, usize) -> Result<Expr>) = match op {
+            Logic::Or => ("||", |p, d| p.logical(Logic::And, d)),
+            Logic::And => ("&&", |p, d| p.binary(0, d)),
+        };
+        let first = next(self, depth)?;
+        if !self.is(symbol) {
+            return Ok(first);
+        }
+        let at = first.at;
+        let mut terms = vec![first];
+        while self.eat(symbol) {
+            if terms.len() > 128 {
+                return Err(at.error("E002", "expression chain limit reached"));
+            }
+            terms.push(next(self, depth + 1)?);
+        }
+        Ok(Expr {
+            at,
+            kind: Value::Logical(op, terms),
+        })
+    }
+
+    fn binary(&mut self, min: u8, depth: usize) -> Result<Expr> {
         let at = self.peek().at;
         if depth > 60 {
             return Err(at.error("E002", "expression nesting limit reached"));
         }
         let kind = if self.eat("(") {
-            let x = self.expr(0, depth + 1)?;
+            let x = self.expr(depth + 1)?;
             self.expect(")")?;
             x.kind
         } else if self.eat("&") {
@@ -1069,14 +1105,14 @@ impl Parser {
                     at,
                     kind: Value::Int(0),
                 }),
-                Box::new(self.expr(4, depth + 1)?),
+                Box::new(self.binary(4, depth + 1)?),
             )
         } else if self.eat("!") {
-            Value::Not(Box::new(self.expr(4, depth + 1)?))
+            Value::Not(Box::new(self.binary(4, depth + 1)?))
         } else if self.is("int") || self.is("int64") || self.is("uint32") {
             let kind = self.integer_type()?;
             self.expect("(")?;
-            let value = self.expr(0, depth + 1)?;
+            let value = self.expr(depth + 1)?;
             self.expect(")")?;
             Value::Convert(kind, Box::new(value))
         } else if self.eat("func") {
@@ -1138,7 +1174,7 @@ impl Parser {
                             let pos = self.peek().at;
                             let key = self.name()?;
                             self.expect(":")?;
-                            fields.push((key, pos, self.expr(0, depth + 1)?));
+                            fields.push((key, pos, self.expr(depth + 1)?));
                             if self.eat("}") {
                                 break;
                             }
@@ -1219,7 +1255,7 @@ impl Parser {
                 return Err(at.error("E002", "expression chain limit reached"));
             }
             self.take();
-            let rhs = self.expr(prec + 1, depth + 1)?;
+            let rhs = self.binary(prec + 1, depth + 1)?;
             left = Expr {
                 at,
                 kind: Value::Binary(op, Box::new(left), Box::new(rhs)),

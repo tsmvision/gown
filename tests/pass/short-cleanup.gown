@@ -1,0 +1,20 @@
+package main
+
+func consume(data []byte) bool {
+	println(data[0])
+	return true
+}
+
+func probe(flag bool) int {
+	owned := []byte{7}
+	if flag && consume(owned) { return 1 }
+	if flag || consume([]byte{8}) { return 2 }
+	return 0
+}
+
+func main() {
+	println(probe(true))
+	println(probe(false))
+	if true || consume([]byte{9}) { println(3) }
+	if false && consume([]byte{10}) { println(4) }
+}

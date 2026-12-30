@@ -8,7 +8,7 @@ mod services;
 mod sources;
 pub(crate) use sources::{lower, valid_path};
 mod views;
-use crate::frontend::{self, Expr, Part, Path, Receiver, Statement, Stmt, Type, Value};
+use crate::frontend::{self, Expr, Logic, Part, Path, Receiver, Statement, Stmt, Type, Value};
 use crate::mir::*;
 use crate::{Element, Integer, Linkage, Mode, Op, Options, Profile, Result, Span, Ty};
 use std::collections::{HashMap, HashSet};
@@ -1183,6 +1183,36 @@ impl Builder<'_> {
         }
         Ok(v)
     }
+    fn logical(&mut self, at: Span, op: Logic, mut terms: Vec<Expr>) -> Result<Operand> {
+        // Every early edge has the same result. The final term only
+        // executes on the path where no earlier operand determined it.
+        let stop = matches!(op, Logic::Or);
+        let join = self.label();
+        let result = Place::local(self.out.locals.len());
+        self.out.locals.push(Local {
+            name: String::new(),
+            ty: Ty::Bool,
+            mode: Mode::Value,
+            at,
+        });
+        self.emit(at, Action::Store(result, Operand::Literal(i64::from(stop))));
+        let last = terms.pop().unwrap();
+        for term in terms {
+            let pos = term.at;
+            let value = self.expected(term, Ty::Bool)?;
+            let next = self.label();
+            let (yes, no) = if stop { (join, next) } else { (next, join) };
+            self.emit(pos, Action::Branch(value, yes, no));
+            self.emit(pos, Action::Label(next));
+        }
+        let pos = last.at;
+        let value = self.expected(last, Ty::Bool)?;
+        self.emit(pos, Action::Store(result, value));
+        self.emit(pos, Action::Jump(join));
+        self.emit(at, Action::Label(join));
+        Ok(self.load(result, at))
+    }
+
     fn value(&mut self, e: Expr) -> Result<(Operand, Ty)> {
         let at = e.at;
         Ok(match e.kind {
@@ -1295,6 +1325,7 @@ impl Builder<'_> {
                     (self.load(p, at), ty)
                 }
             }
+            Value::Logical(op, terms) => (self.logical(at, op, terms)?, Ty::Bool),
             Value::Binary(op, a, b) => {
                 if matches!(op, Op::Eq | Op::Ne) {
                     if let (Some(x), Some(y)) = (self.string_arg(&a), self.string_arg(&b)) {

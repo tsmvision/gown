@@ -90,6 +90,7 @@ enum Step<'a> {
     Visit(&'a Expr),
     Finish(&'a frontend::Const, Option<&'a frontend::Const>),
     Binary(Op, Span),
+    Logical(Logic, usize, Span),
     Not(Span),
     Convert(Integer, Span),
 }
@@ -171,6 +172,12 @@ impl<'a> Evaluator<'a> {
                             current = Some(decl);
                             work.push(Step::Visit(&decl.init));
                         }
+                        Value::Logical(op, terms) => {
+                            // Both sides must be valid constant expressions,
+                            // including operands that runtime execution skips.
+                            work.push(Step::Logical(*op, terms.len(), at));
+                            work.extend(terms.iter().rev().map(Step::Visit));
+                        }
                         Value::Binary(op, left, right) => {
                             let pos = if matches!(op, Op::Div | Op::Rem)
                                 && !matches!(current, Some(decl) if decl.repeated)
@@ -204,6 +211,23 @@ impl<'a> Evaluator<'a> {
                     result.at = decl.at;
                     self.done.insert(decl.name.clone(), result);
                     active.remove(decl.name.as_str());
+                }
+                Step::Logical(op, count, at) => {
+                    let stop = matches!(op, Logic::Or);
+                    let mut result = !stop;
+                    for term in stack.drain(stack.len() - count..) {
+                        if term.ty != Ty::Bool {
+                            return Err(term.at.error("E102", "logical operands must be Boolean"));
+                        }
+                        if (term.value != 0) == stop {
+                            result = stop;
+                        }
+                    }
+                    stack.push(Constant {
+                        value: i64::from(result),
+                        ty: Ty::Bool,
+                        at,
+                    });
                 }
                 Step::Binary(op, at) => {
                     let right = stack.pop().unwrap();

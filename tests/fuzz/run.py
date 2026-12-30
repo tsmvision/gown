@@ -15,6 +15,7 @@ WORK = ROOT / "target" / "fuzz"
 RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
+    "examples/short-circuit.gown", "tests/pass/short-cleanup.gown", "tests/fail/short-move.gown",
     "examples/compare-func.gown", "tests/fail/compare-func-loan.gown",
     "examples/predicate-search.gown", "tests/fail/predicate-loan.gown",
     "examples/predicates.gown", "tests/fail/predicate-result.gown",
@@ -52,7 +53,7 @@ SEEDS = [
     "tests/pass/utf8.gown", "tests/fail/writer-escape.gown", "tests/fail/abi-alias.gown",
     "tests/fail/view.gown", "tests/fail/generic-alias.gown",
 ]
-TOKENS = ("", "/", "%", "0", "-1", "4294967296", "true", "&", "&mut ", "go ", "[0]", "[:]",
+TOKENS = ("", "&&", "||", "/", "%", "0", "-1", "4294967296", "true", "&", "&mut ", "go ", "[0]", "[:]",
           " | uint32", "@drop(Release)", "uint32", "return", "(", ")", "//", "λ", "\0", '"', "\r\n")
 
 
@@ -75,7 +76,7 @@ def build(directory):
 
 def change_value(source, rng):
     # Keep most syntax intact so the checker and emitter see more valid bodies.
-    parts = list(re.finditer(r"\b(?:[0-9]+|true|false)\b|==|!=|<=|>=|[<>]", source))
+    parts = list(re.finditer(r"\b(?:[0-9]+|true|false)\b|&&|\|\||==|!=|<=|>=|[<>]", source))
     if not parts:
         return mutate(source, rng)
     token = rng.choice(parts)
@@ -84,13 +85,15 @@ def change_value(source, rng):
         replacement = rng.choice(("0", "1", "255", "256", "4294967295", "9223372036854775807"))
     elif value in ("true", "false"):
         replacement = "false" if value == "true" else "true"
+    elif value in ("&&", "||"):
+        replacement = "||" if value == "&&" else "&&"
     else:
         replacement = rng.choice(("==", "!=", "<", "<=", ">", ">="))
     return source[:token.start()] + replacement + source[token.end():]
 
 
 def mutate(source, rng):
-    tokens = list(re.finditer(r"&mut |\w+|:=|==|!=|[^\s]", source))
+    tokens = list(re.finditer(r"&mut |\w+|:=|&&|\|\||==|!=|[^\s]", source))
     if not tokens:
         return rng.choice(TOKENS)
     word = rng.choice(tokens)

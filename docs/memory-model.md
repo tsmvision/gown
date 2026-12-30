@@ -66,6 +66,8 @@ Returning several values evaluates each expression in order. Returning the same 
 
 A `map[string]int` owns its storage. The [map tests](../compiler/gownc/tests/maps.rs) apply the ordinary move and borrow rules across lookup, insertion, replacement and deletion. A read borrows the whole map. An update requires exclusive access to it. A lookup copies out an integer and optionally a presence flag. No map entry address escapes a lookup. Moving a map invalidates the old binding until reinitialization. Cleanup follows the same paths as a buffer.
 
+A [short-circuit expression](../examples/short-circuit.gown) can skip a transfer. A subsequent use must be valid on every path. The [conditional move](../tests/fail/short-move.gown) fails with `E204` because one path consumes `data`. In the [cleanup example](../tests/pass/short-cleanup.gown), the caller releases the skipped argument and the callee releases the transferred argument. A skipped allocation never runs.
+
 ## Static bounds and dimensions
 
 The compiler tracks known integers in local variables, fixed arrays and struct fields. For example, when `offsets := [2]uint32{0, 2}` and `data` has length 2, [`data[offsets[1]]`](../tests/fail/array-index.gown) fails with `E104`. Copying an array preserves an independent snapshot of its known elements. A write at an unknown index clears those facts for the affected array.

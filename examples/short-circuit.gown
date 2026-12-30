@@ -1,0 +1,29 @@
+package main
+
+const ready = 2 < 3 && !false || false
+
+func trace(event int, value bool) bool {
+	println(event)
+	return value
+}
+
+func first(a &[]int, value int) bool {
+	return len(a) > 0 && a[0] == value
+}
+
+func divides(n, divisor int) bool {
+	return divisor != 0 && n % divisor == 0
+}
+
+func main() {
+	var empty []int
+	values := []int{42, 7}
+	if !first(empty, 1) && first(values, 42) { println(42) }
+	if !divides(42, 0) && divides(42, 7) { println(7) }
+	ok := trace(1, false) && trace(2, true) ||
+		trace(3, ready) || trace(4, false)
+	if ok { println(5) }
+	i := 0
+	for i < len(values) && values[i] > 0 { i++ }
+	println(i)
+}
