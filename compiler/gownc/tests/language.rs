@@ -133,7 +133,7 @@ fn reject_unsupported_syntax() {
     rejects("x := 4; p := &x; q := &p", "E102");
     rejects("n := 0; *n++", "E102");
     rejects("println(1 / 0)", "E107");
-    rejects("println(1 ^ 2)", "E001");
+    rejects("println(1 ? 2)", "E001");
 }
 #[test]
 fn return_and_calls() {

@@ -1,0 +1,33 @@
+package main
+
+const mask = 1<<8 - 1
+const cleared = 255 &^ 15
+const Top = uint32(1) << 31
+
+func shifts(a int, b uint32, width int) {
+	println(a >> width)
+	println(b >> width)
+	println(a << width)
+	println(b << width)
+}
+
+func word(v uint32, n uint32) uint32 {
+	return ^(v << n) & 255
+}
+
+func main() {
+	println(mask)
+	println(cleared)
+	println(^uint32(0))
+	println(^0)
+	println(1 | 6 & 3)
+	println(7 ^ 2 + 1)
+	shifts(-1, Top, 32)
+	shifts(-1, Top, 64)
+	println(word(1, 4))
+	count := 3
+	data := 7
+	r := &data
+	println(*r & count)
+	println((data &^ count) | 2)
+}

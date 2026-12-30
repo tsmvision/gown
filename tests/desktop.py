@@ -12,9 +12,9 @@ from smoke import FAIL, PASS
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
-PROGRAMS = ("hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
+PROGRAMS = ("bits", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
             "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer", "wait-group", "closure")
-ERRORS = ("moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
+ERRORS = ("negative-shift", "moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
           "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close",
           "defer-owner", "defer-loan", "defer-nested", "group-writer", "group-copy", "capture-owner", "capture-borrow")
@@ -190,6 +190,21 @@ def check_pool(work):
           "10,000 Go relays on 2 workers", flush=True)
 
 
+def check_integer_traps(work):
+    traps = {0xC000001D, 0x80000003} if EXT else {-signal.SIGILL, -signal.SIGTRAP}
+    cases = [("negative-shift", "func f(n int) int { return 1 << n }", "f(-1)")]
+    for name, function, call in cases:
+        source = work / f"dynamic-{name}.gown"
+        source.write_text(f"package main\n{function}\nfunc main() {{ println({call}) }}\n",
+                          encoding="utf-8")
+        exe = work / f"dynamic-{name}{EXT}"
+        invoke(CLI, "build", source, "-o", exe)
+        result = subprocess.run([exe], cwd=work, capture_output=True, timeout=10)
+        code = result.returncode & 0xFFFFFFFF if EXT else result.returncode
+        if code not in traps or result.stdout:
+            raise SystemExit(f"{name}: expected a trap before printing, got {result}")
+
+
 def check_errors(work):
     for name in ERRORS:
         path = f"tests/fail/{name}.gown"
@@ -226,6 +241,7 @@ def main():
         check_programs(work)
         check_workers(work)
         check_errors(work)
+        check_integer_traps(work)
         chain = channel_chain(work, 64)
         expect("native channel chain", invoke(CLI, "run", chain, "--tasks", "native").stdout, "1\n")
         expect("pooled channel chain", invoke(CLI, "run", chain, GOWN_WORKERS="1").stdout, "1\n")

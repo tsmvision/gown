@@ -62,6 +62,7 @@ Arithmetic can change a saved result. In [search-self.gown](../tests/fail/search
 | `E105` | Value limits | Invalid length, capacity, growth, byte value, narrowing conversion or HTTP status | Keep `uint32` inputs within `0..=4294967295`. Use HTTP status 100 through 599. Ensure `0 <= length <= capacity <= 1152921504606846975` and bytes fit in `0..=255`. |
 | `E106` | Arithmetic | A constant expression overflows `int` or `uint32` | Reduce the operands or restructure the calculation to keep intermediate results in range. |
 | `E107` | Arithmetic | A divisor is known to be zero | Check the divisor before `/` or `%`. Use a nonzero initializer. |
+| `E108` | Arithmetic | A [shift count](../tests/fail/negative-shift.gown) is known to be negative | Check the count before `<<` or `>>`. |
 | `E201` | Borrow checking | Access during an exclusive borrow or overlapping mutable arguments | End the borrow earlier or use disjoint storage. |
 | `E202` | Permissions | `p := &x` followed by `*p = 2` | Borrow with `&mut x` at the original binding if writing is necessary. |
 | `E203` | Permissions | Plain value or shared reference passed to a mutable parameter | Pass `&mut x` or an existing exclusive reference. |

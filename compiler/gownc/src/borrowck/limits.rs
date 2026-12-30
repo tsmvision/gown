@@ -2126,6 +2126,12 @@ impl State {
                     Op::Add => x.wrapping_add(y),
                     Op::Sub => x.wrapping_sub(y),
                     Op::Mul => x.wrapping_mul(y),
+                    Op::BitAnd => x & y,
+                    Op::BitOr => x | y,
+                    Op::BitXor => x ^ y,
+                    Op::BitClear => x & !y,
+                    Op::Shl | Op::Shr if y < 0 => return,
+                    Op::Shl | Op::Shr => op.shifted(x, y, ty),
                     // A later loop iteration can invalidate the initial zero.
                     // Diagnose it only after the data flow has converged.
                     Op::Div | Op::Rem if y == 0 => return,
@@ -2144,9 +2150,17 @@ impl State {
                     n
                 };
                 let source = match op {
-                    Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem => {
-                        self.arithmetic_source(left, right)
-                    }
+                    Op::Add
+                    | Op::Sub
+                    | Op::Mul
+                    | Op::Div
+                    | Op::Rem
+                    | Op::BitAnd
+                    | Op::BitOr
+                    | Op::BitXor
+                    | Op::BitClear
+                    | Op::Shl
+                    | Op::Shr => self.arithmetic_source(left, right),
                     _ => None,
                 };
                 (
@@ -2643,6 +2657,10 @@ impl State {
                         }
                     }
                 }
+            }
+            Action::Compute(_, Op::Shl | Op::Shr, _, y, _) if matches!(self.number(y), Some(n) if n < 0) =>
+            {
+                return Err(self.explain(f, y, Op::negative_shift(at)));
             }
             Action::Compute(_, op @ (Op::Div | Op::Rem), _, y, _) if self.number(y) == Some(0) => {
                 return Err(self.explain(f, y, op.zero_divisor(at)));

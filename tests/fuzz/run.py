@@ -15,6 +15,7 @@ WORK = ROOT / "target" / "fuzz"
 RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
+    "examples/bits.gown", "tests/fail/negative-shift.gown",
     "tests/pass/group-generic.gown",
     "tests/pass/defer-loop.gown", "tests/fail/defer-nested.gown",
     "examples/wait-group.gown", "tests/fail/group-writer.gown", "tests/fail/group-copy.gown",

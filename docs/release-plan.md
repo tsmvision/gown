@@ -24,6 +24,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.4.0](https://github.com/tsmvision/gown/tree/v0.4.0) | `1c87fc2` | [401 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52853035574) |
 | [v0.5.0](https://github.com/tsmvision/gown/tree/v0.5.0) | `5261fca` | [404 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52853113488) |
 | [v0.6.0](https://github.com/tsmvision/gown/tree/v0.6.0) | `37162f2` | [414 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52857247153) |
+| [v0.7.0](https://github.com/tsmvision/gown/tree/v0.7.0) | `b1340c8` | [417 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52862426693) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -60,6 +61,12 @@ The [0.5.0 revision f373f32](https://github.com/tsmvision/gown/actions/runs/5285
 At `37162f2`, [Windows](https://github.com/tsmvision/gown/actions/runs/52857247153/job/163629540567), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52857247153/job/163629540874) and [macOS](https://github.com/tsmvision/gown/actions/runs/52857247153/job/163629541089) passed 414 compiler tests, 16 run/build pairs and 23 rejections across four commands. Both Unix hosts passed 91 sanitizer cases and 512 mutations. At O0 and O2 the canceled pool released 11/11 allocations and [completion after cleanup](../tests/group.gown) released 6/6. The [generic worker](../tests/pass/group-generic.gown) exercises distinct specializations of deferred calls. Capturing a [borrowed writer](../tests/fail/group-writer.gown) fails on line 11 with `E207`. Reuse of a [captured owner](../tests/fail/capture-owner.gown) fails on line 8 with `E204`.
 
 **Migration and cost.** A worker captures scalars by value, shares channel handles and takes ownership of captured buffers. Waiting does not restore a moved owner. Outer defers store evaluated arguments. Each dynamic registration needs storage until return. Conditional borrowed arguments remain restricted. Workers still use native threads at this revision.
+
+### 0.7.0 scheduler tests
+
+At `b1340c8`, [Windows](https://github.com/tsmvision/gown/actions/runs/52862426693/job/163647085166), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52862426693/job/163647084811) and [macOS](https://github.com/tsmvision/gown/actions/runs/52862426693/job/163647085189) each passed 417 compiler tests, 16 native examples and 23 rejections. Each ran 10,000 Go relay tasks and a separate 10,000-task parking test on two ordinary workers. The [measurements](scheduler.md#release-measurements) compare both modes on the same runner. Both Unix hosts passed 91 sanitizer cases and 512 mutations.
+
+**Migration and cost.** Native builds with worker launches now use a bounded pool by default. Use `--tasks native` to compare against the previous implementation. A pooled task uses a guarded 256 KiB stack. [CPU-bound loops need explicit suspension points](scheduler.md#host-boundaries). Worker capture still moves owners. Reusing them fails with `E204`. External declarations cannot take the scheduler's reserved names. Sequential builds start no workers.
 
 ## Release sequence
 

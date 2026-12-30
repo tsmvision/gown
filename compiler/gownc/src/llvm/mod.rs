@@ -315,12 +315,65 @@ ok.div{t}:
     ir
 }
 
+fn shift(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
+    // LLVM makes an oversized shift poison. Always bound its actual operand,
+    // then select zero or the sign bit for a count at or beyond the width.
+    let width = ty(kind);
+    let bits = if kind == Ty::Uint32 { 32 } else { 64 };
+    let signed_right = matches!(op, Op::Shr) && kind == Ty::Int;
+    let operation = if matches!(op, Op::Shl) {
+        "shl"
+    } else if signed_right {
+        "ashr"
+    } else {
+        "lshr"
+    };
+    let arg = value(x);
+    let count = value(y);
+    let mut ir = format!(
+        "%negative.shift{t} = icmp slt i64 {count}, 0
+  br i1 %negative.shift{t}, label %bad.shift{t}, label %ok.shift{t}
+bad.shift{t}:
+  call void @llvm.trap()
+  unreachable
+ok.shift{t}:
+  %fits.shift{t} = icmp ult i64 {count}, {bits}
+  %safe.shift{t} = select i1 %fits.shift{t}, i64 {count}, i64 {}\n  ",
+        bits - 1
+    );
+    let n = if kind == Ty::Uint32 {
+        write!(ir, "%small.shift{t} = trunc i64 %safe.shift{t} to i32\n  ").unwrap();
+        format!("%small.shift{t}")
+    } else {
+        format!("%safe.shift{t}")
+    };
+    if signed_right {
+        write!(ir, "%t{t} = {operation} {width} {arg}, {n}").unwrap();
+    } else {
+        write!(ir, "%raw.shift{t} = {operation} {width} {arg}, {n}\n  %t{t} = select i1 %fits.shift{t}, {width} %raw.shift{t}, {width} 0").unwrap();
+    }
+    ir
+}
+
 fn compute(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
     let args = format!("{} {}, {}", ty(kind), value(x), value(y));
     let cmp = match op {
         Op::Add => return format!("%t{t} = add {args}"),
         Op::Sub => return format!("%t{t} = sub {args}"),
         Op::Mul => return format!("%t{t} = mul {args}"),
+        Op::BitOr => return format!("%t{t} = or {args}"),
+        Op::BitXor => return format!("%t{t} = xor {args}"),
+        Op::BitAnd => return format!("%t{t} = and {args}"),
+        Op::BitClear => {
+            return format!(
+                "%mask{t} = xor {} {}, -1\n  %t{t} = and {} {}, %mask{t}",
+                ty(kind),
+                value(y),
+                ty(kind),
+                value(x)
+            )
+        }
+        Op::Shl | Op::Shr => return shift(t, op, x, y, kind),
         Op::Div | Op::Rem => return divide(t, op, x, y, kind),
         Op::Eq => "eq",
         Op::Ne => "ne",

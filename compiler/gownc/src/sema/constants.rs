@@ -8,8 +8,35 @@ pub(super) struct Constant {
     pub(super) at: Span,
 }
 
+pub(super) fn mask(ty: Ty, at: Span) -> Result<i64> {
+    match ty {
+        Ty::Int => Ok(-1),
+        Ty::Uint32 => Ok(i64::from(u32::MAX)),
+        _ => Err(at.error("E102", "bitwise complement requires an integer")),
+    }
+}
+
+pub(super) fn shift(op: Op, x: i64, count: i64, ty: Ty, at: Span) -> Result<i64> {
+    if count < 0 {
+        return Err(Op::negative_shift(at));
+    }
+    let bits = if ty == Ty::Uint32 { 32 } else { 64 };
+    let n = op.shifted(x, count, ty);
+    if matches!(op, Op::Shl)
+        && x != 0
+        && (count >= bits || (n >> count) != x || (ty == Ty::Uint32 && u32::try_from(n).is_err()))
+    {
+        return Err(at.error("E106", "constant left shift exceeds the operand type"));
+    }
+    Ok(n)
+}
+
 pub(super) fn arithmetic(op: Op, l: i64, r: i64, at: Span) -> Result<i64> {
     let (value, symbol) = match op {
+        Op::BitAnd => (Some(l & r), "&"),
+        Op::BitOr => (Some(l | r), "|"),
+        Op::BitXor => (Some(l ^ r), "^"),
+        Op::BitClear => (Some(l & !r), "&^"),
         Op::Add => (l.checked_add(r), "+"),
         Op::Sub => (l.checked_sub(r), "-"),
         Op::Mul => (l.checked_mul(r), "*"),
@@ -38,6 +65,10 @@ pub(super) fn check_word(n: i64, at: Span) -> Result<()> {
 
 pub(super) fn word_arithmetic(op: Op, l: i64, r: i64, at: Span) -> Result<i64> {
     let value = match op {
+        Op::BitAnd => Some((l & r) as u32),
+        Op::BitOr => Some((l | r) as u32),
+        Op::BitXor => Some((l ^ r) as u32),
+        Op::BitClear => Some((l & !r) as u32),
         Op::Add => (l as u32).checked_add(r as u32),
         Op::Sub => (l as u32).checked_sub(r as u32),
         Op::Mul => (l as u32).checked_mul(r as u32),
@@ -52,6 +83,16 @@ pub(super) fn word_arithmetic(op: Op, l: i64, r: i64, at: Span) -> Result<i64> {
 }
 
 fn binary(op: Op, a: Constant, b: Constant, at: Span) -> Result<Constant> {
+    if matches!(op, Op::Shl | Op::Shr) {
+        if !a.ty.is_integer() || !b.ty.is_integer() {
+            return Err(at.error("E102", "shift operands must be integers"));
+        }
+        return Ok(Constant {
+            value: shift(op, a.value, b.value, a.ty, at)?,
+            ty: a.ty,
+            at,
+        });
+    }
     let word = a.ty == Ty::Uint32 || b.ty == Ty::Uint32;
     if word && a.ty.is_integer() && b.ty.is_integer() {
         check_word(a.value, at)?;
@@ -67,7 +108,7 @@ fn binary(op: Op, a: Constant, b: Constant, at: Span) -> Result<Constant> {
         Op::Le => l <= r,
         Op::Gt => l > r,
         Op::Ge => l >= r,
-        Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem => {
+        _ => {
             return Ok(Constant {
                 value: if word {
                     word_arithmetic(op, l, r, at)?
@@ -92,6 +133,7 @@ enum Step<'a> {
     Binary(Op, Span),
     Logical(Logic, usize, Span),
     Not(Span),
+    Complement(Span),
     Convert(Integer, Span),
 }
 
@@ -179,7 +221,7 @@ impl<'a> Evaluator<'a> {
                             work.extend(terms.iter().rev().map(Step::Visit));
                         }
                         Value::Binary(op, left, right) => {
-                            let pos = if matches!(op, Op::Div | Op::Rem)
+                            let pos = if matches!(op, Op::Div | Op::Rem | Op::Shl | Op::Shr)
                                 && !matches!(current, Some(decl) if decl.repeated)
                             {
                                 right.at
@@ -192,6 +234,10 @@ impl<'a> Evaluator<'a> {
                         }
                         Value::Convert(kind, inner) => {
                             work.push(Step::Convert(*kind, at));
+                            work.push(Step::Visit(inner));
+                        }
+                        Value::Complement(inner) => {
+                            work.push(Step::Complement(at));
                             work.push(Step::Visit(inner));
                         }
                         Value::Not(inner) => {
@@ -266,6 +312,11 @@ impl<'a> Evaluator<'a> {
                     }
                     value.ty = kind.ty();
                     stack.push(value);
+                }
+                Step::Complement(at) => {
+                    let mut v = stack.pop().unwrap();
+                    v.value ^= mask(v.ty, at)?;
+                    stack.push(v);
                 }
                 Step::Not(at) => {
                     let mut value = stack.pop().unwrap();

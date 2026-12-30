@@ -1,3 +1,9 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// The binary precedence table adapts src/go/token/token.go from Go 1.27.5.
+// See ../llvm/scheduler/LICENSE and ../llvm/scheduler/PATENTS.
 mod lexer;
 use crate::{Callback, Direction, Element, Integer, Linkage, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
@@ -173,6 +179,7 @@ pub(crate) enum Value {
     Binary(Op, Box<Expr>, Box<Expr>),
     Logical(Logic, Vec<Expr>),
     Not(Box<Expr>),
+    Complement(Box<Expr>),
     Convert(Integer, Box<Expr>),
     Call(Option<Receiver>, String, Vec<Expr>),
     Function(String),
@@ -1529,6 +1536,8 @@ impl Parser {
                 }),
                 Box::new(self.binary(4, depth + 1)?),
             )
+        } else if self.eat("^") {
+            Value::Complement(Box::new(self.binary(4, depth + 1)?))
         } else if self.eat("!") {
             Value::Not(Box::new(self.binary(4, depth + 1)?))
         } else if self.eat("<-") {
@@ -1554,7 +1563,7 @@ impl Parser {
                 Ok(Value::Text(t))
             }
             Kind::Sym("[") => self.allocation(at, depth),
-            Kind::Sym("(" | "&" | "*" | "-" | "!" | "<-") => self.prefix(at, depth),
+            Kind::Sym("(" | "&" | "*" | "-" | "!" | "^" | "<-") => self.prefix(at, depth),
             Kind::Id(name) => match name.as_str() {
                 "int" | "int64" | "uint32" => self.prefix(at, depth),
                 "make" => self.allocation(at, depth),
@@ -1615,6 +1624,14 @@ impl Parser {
                 Kind::Sym("<=") => (Op::Le, 1),
                 Kind::Sym(">") => (Op::Gt, 1),
                 Kind::Sym(">=") => (Op::Ge, 1),
+                // Adapted from Go's token.Precedence. Gown parses the two
+                // short-circuit levels outside this binary expression parser.
+                Kind::Sym("|") => (Op::BitOr, 2),
+                Kind::Sym("^") => (Op::BitXor, 2),
+                Kind::Sym("&") => (Op::BitAnd, 3),
+                Kind::Sym("&^") => (Op::BitClear, 3),
+                Kind::Sym("<<") => (Op::Shl, 3),
+                Kind::Sym(">>") => (Op::Shr, 3),
                 Kind::Sym("+") => (Op::Add, 2),
                 Kind::Sym("-") => (Op::Sub, 2),
                 Kind::Sym("*") => (Op::Mul, 3),

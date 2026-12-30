@@ -47,6 +47,12 @@ A Go implementation may pass a slice descriptor with shared access to the same s
 
 The [Go channel relay](scheduler.md#upstream-channel-chain) demonstrates test reuse. A port of runtime code must also identify the actual upstream functions, what changed in their data structures and which checks cover the transferred logic. Count implementation reuse and test reuse separately.
 
+## Integer operations
+
+Gown 0.8.0 uses Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183`. The [parser](../compiler/gownc/src/frontend/mod.rs) adapts the operator groups in [Token.Precedence](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/go/token/token.go). Gown parses short-circuit operators separately. [Compiler tests](../compiler/gownc/tests/bits.rs) distinguish address-taking from masking and check constant overflow, negative counts and full-width shifts.
+
+The [binary package](../library/encoding/binary/binary.gown) ports the little- and big-endian `Uint32`, `PutUint32` and `AppendUint32` functions from [binary.go](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/encoding/binary/binary.go). Each byte is selected with the upstream shift and an explicit mask to keep checked narrowing safe. The first store touches the last required index, so short input fails before any mutation. The reader borrows, the writer borrows exclusively and append consumes the buffer. See the [byte-order tests](../compiler/gownc/tests/byte_order.rs), [license](../library/encoding/binary/LICENSE) and [patent notice](../library/encoding/binary/PATENTS).
+
 ## Provenance and updates
 
 For each imported unit, record the upstream repository, path, tag, full commit, local path, modifications and verification method. Keep the applicable copyright headers, license, notices and any separate file terms. Review the [Go license](https://go.dev/LICENSE), [patent grant](https://go.dev/PATENTS) and the selected files at that revision. Vendored third-party sources and generated inputs can carry different terms. Preserve required notices in distributed sources and include applicable license text and disclaimers in binary release materials. Avoid implying endorsement.

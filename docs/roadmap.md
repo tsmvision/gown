@@ -525,7 +525,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.6.0` match their verified remote revisions.
 
-[0.6.0 worker completion](release-plan.md#060-completion-tests) passed on all three hosts and is merged and tagged. Work on `release/0.7.0`. The [native relay and measurement](https://github.com/tsmvision/gown/actions/runs/52859702962) passed at `0365ae0`. Check the [scheduler matrix](scheduler.md#acceptance), single-worker [early wakeup](../tests/scheduler/early.gown) and [nested waits](../tests/scheduler/nested.gown). Compare measurements and resolve missing evidence before merging. After tagging 0.7.0, start [0.8.0 integer widths and binary data](release-plan.md#080-integer-widths-and-binary-data) with boundary values and the existing byte-order operations.
+[0.7.0 scheduling](release-plan.md#070-scheduler-tests) passed on all three hosts and is merged and tagged. Continue [0.8.0 integer widths and binary data](release-plan.md#080-integer-widths-and-binary-data) on `release/0.8.0`. Verify [bit operations](../examples/bits.gown) and the first [binary package port](go-reuse.md#integer-operations). Extend scalar widths, checked conversions and unsigned output. Then port the 16- and 64-bit operations and run unaligned packet and trap cases at both optimization levels.
 
 ## API case priorities
 

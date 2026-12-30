@@ -66,7 +66,8 @@ uint32  error     nil        string     int64
 Use spaces or tabs between tokens. The lexer accepts LF and CRLF. Outside a string, `//` consumes the rest of the line. Block comments are unsupported. These are all punctuation and operator tokens, with longer tokens recognized first.
 
 ```text
-:=  ++  --  ==  !=  <=  >=  &&  ||  <  >  !  =  +  -  *  /  %  &  |
+:=  ++  --  ==  !=  <=  >=  &&  ||  <-  <<  >>  &^
+<   >   !   =   +   -   *   /   %   &   |   ^
 (   )   [   ]   {   }   ;   ,   .   :   @
 ```
 
@@ -1204,16 +1205,20 @@ This prints `3`, `1`, `0` and `42`. Replacing an existing value leaves the key c
 From highest to lowest binding strength, the compiler recognizes these forms.
 
 1. **Primary forms** include decimal literals, names, `(expr)`, calls such as `f(x, y)`, and the restricted text literal. Fields, indexed elements, method calls, Boolean literals and composite literals are primary forms too. Prefix `*p` reads the value behind a reference. Use `&` or `&mut` on an addressable path.
-2. **Unary operators** negate an integer with `-` or invert a Boolean with `!`. For example, `-x * y` groups as `(-x) * y`.
-3. **Multiplication, division and remainder** use `*`, `/` and `%` between integers of the same width.
-4. **Addition and subtraction** use `+` and `-`.
+2. **Unary operators** include negation `-`, bitwise complement `^`, Boolean inversion `!` and channel receive `<-`.
+3. **Multiplication, division and remainder** share a level with shifts, AND and bit clear. The operators are `*`, `/`, `%`, `<<`, `>>`, `&` and `&^`.
+4. **Addition and subtraction** share a level with OR and XOR. The operators are `+`, `-`, `|` and `^`.
 5. **Comparisons** produce a Boolean. Integers support `==`, `!=`, `<`, `<=`, `>` and `>=`. Booleans support `==` and `!=`.
 6. **Logical AND** uses `&&` between Booleans.
 7. **Logical OR** uses `||` between Booleans.
 
 Binary operators at the same level associate to the left. Operands are evaluated from left to right. `2 + 3 * 4` gives 14, `(2 + 3) * 4` gives 20, and `8 - 3 - 1` gives 4. Parentheses can group expressions. The parser limits recursive expression depth to 60, each operator chain to 128 and nested block depth to 40.
 
-Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Bitwise operations, unary plus and compound assignment have no grammar in 0.7.0.
+Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Unary plus and compound assignment remain unsupported.
+
+In the [bit operations example](../examples/bits.gown), `1<<8 - 1` is 255. Prefix `^x` inverts each bit. Infix `&`, `|` and `^` compute AND, OR and XOR. `x &^ y` clears each bit of `x` selected by `y`. The expression `*p & mask` reads through a reference before masking the value. Prefix `&x` still borrows `x`.
+
+A shift keeps the type of its left operand. The count may have a different integer type. `>>` propagates the sign bit for signed values and shifts in zeros for unsigned values. `<<` shifts in zeros. A nonconstant result keeps the low bits of its type. At or beyond the width, only a right shift of a negative signed value produces `-1`. Other such shifts produce zero. An unrepresentable constant left shift fails with `E106`. A [known negative count](../tests/fail/negative-shift.gown) fails with `E108` before code generation. A negative count detected only at runtime traps.
 
 `&&` stops at the first false operand. `||` stops at the first true operand. Each evaluated operand runs once, from left to right. Comparisons bind more tightly than `&&`, and `&&` binds more tightly than `||`. Thus `a || b && c` means `a || (b && c)`.
 
@@ -1752,9 +1757,9 @@ Binding    = Name | "_" .
 Expr       = AndExpr { "||" AndExpr } .
 AndExpr    = Comparison { "&&" Comparison } .
 Comparison = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
-Sum        = Product { ( "+" | "-" ) Product } .
-Product    = Prefix { ( "*" | "/" | "%" ) Prefix } .
-Prefix     = ( "-" | "!" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" Name
+Sum        = Product { ( "+" | "-" | "|" | "^" ) Product } .
+Product    = Prefix { ( "*" | "/" | "%" | "&" | "&^" | "<<" | ">>" ) Prefix } .
+Prefix     = ( "-" | "!" | "^" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | "func" Signature Block
            | Call [ "." Name Arguments ]
@@ -1874,7 +1879,7 @@ The checker permits simultaneous writes to separate fields such as `Swap(&mut p.
 
 ### Proposed operators
 
-The [implemented operators](#expressions-and-precedence) cover Boolean logic and scalar comparisons. Other Go-style operator families under consideration include bit operations (`&`, `|`, `^`, `&^`, `<<`, `>>`) and compound assignment such as `+=`. Their exact precedence, error rules and supported types remain open. The compiler reserves `goto` and rejects `fallthrough`.
+The [implemented operators](#expressions-and-precedence) cover integer arithmetic, shifts, bit operations, Boolean logic and scalar comparisons. Compound assignment such as `+=` remains a proposal. The compiler reserves `goto` and rejects `fallthrough`.
 
 ### Error inspection and callbacks
 

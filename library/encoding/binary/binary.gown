@@ -1,38 +1,47 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from Go 1.27.5 src/encoding/binary/binary.go. Gown readers borrow,
+// writers require exclusive access and append transfers ownership. Write the
+// last index first to check length before touching earlier bytes. Mask each
+// extracted byte explicitly because Gown checks narrowing conversions.
 package binary
 
-// Build the word from individual bytes. The largest intermediate fits in int.
-func LittleEndianUint32(data &[]byte) uint32 {
-	return uint32(data[0] + 256 * (data[1] + 256 * (data[2] + 256 * data[3])))
+func LittleEndianUint32(b &[]byte) uint32 {
+	return uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16 | uint32(b[3])<<24
 }
 
-func BigEndianUint32(data &[]byte) uint32 {
-	return uint32(data[3] + 256 * (data[2] + 256 * (data[1] + 256 * data[0])))
+func LittleEndianPutUint32(b &mut []byte, v uint32) {
+	b[3] = int((v >> 24) & 255)
+	b[0] = int(v & 255)
+	b[1] = int((v >> 8) & 255)
+	b[2] = int((v >> 16) & 255)
 }
 
-// Store index 3 first so every length failure precedes the first write.
-func LittleEndianPutUint32(data &mut []byte, value uint32) {
-	word := int(value)
-	data[3] = word / 16777216
-	data[2] = word / 65536 % 256
-	data[1] = word / 256 % 256
-	data[0] = word % 256
+func LittleEndianAppendUint32(b []byte, v uint32) []byte {
+	return append(b,
+		int(v & 255),
+		int((v>>8) & 255),
+		int((v>>16) & 255),
+		int((v>>24) & 255))
 }
 
-func BigEndianPutUint32(data &mut []byte, value uint32) {
-	word := int(value)
-	data[3] = word % 256
-	data[2] = word / 256 % 256
-	data[1] = word / 65536 % 256
-	data[0] = word / 16777216
+func BigEndianUint32(b &[]byte) uint32 {
+	return uint32(b[3]) | uint32(b[2])<<8 | uint32(b[1])<<16 | uint32(b[0])<<24
 }
 
-// Transfer the owner once. Each append can reuse the existing capacity.
-func LittleEndianAppendUint32(data []byte, value uint32) []byte {
-	word := int(value)
-	return append(data, word % 256, word / 256 % 256, word / 65536 % 256, word / 16777216)
+func BigEndianPutUint32(b &mut []byte, v uint32) {
+	b[3] = int(v & 255)
+	b[0] = int((v >> 24) & 255)
+	b[1] = int((v >> 16) & 255)
+	b[2] = int((v >> 8) & 255)
 }
 
-func BigEndianAppendUint32(data []byte, value uint32) []byte {
-	word := int(value)
-	return append(data, word / 16777216, word / 65536 % 256, word / 256 % 256, word % 256)
+func BigEndianAppendUint32(b []byte, v uint32) []byte {
+	return append(b,
+		int((v>>24) & 255),
+		int((v>>16) & 255),
+		int((v>>8) & 255),
+		int(v & 255))
 }

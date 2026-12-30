@@ -102,9 +102,9 @@ Binding    = Name | "_" .
 Expr       = AndExpr { "||" AndExpr } .
 AndExpr    = Comparison { "&&" Comparison } .
 Comparison = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
-Sum        = Product { ( "+" | "-" ) Product } .
-Product    = Prefix { ( "*" | "/" | "%" ) Prefix } .
-Prefix     = ( "-" | "!" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" Name
+Sum        = Product { ( "+" | "-" | "|" | "^" ) Product } .
+Product    = Prefix { ( "*" | "/" | "%" | "&" | "&^" | "<<" | ">>" ) Prefix } .
+Prefix     = ( "-" | "!" | "^" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | "func" Signature Block
            | Call [ "." Name Arguments ]
@@ -218,7 +218,11 @@ Use `int(word)` or `int64(word)` to widen a `uint32` without changing its value.
 
 A constant such as `uint32(-1)` fails with `E102`. If the compiler can prove a local value out of range, the conversion fails with `E105`. Other signed inputs pass through a runtime range check before narrowing. An invalid input traps. Check the range first to handle a possible error in the program.
 
-Unary `-` and `!` bind most tightly, followed by `*`, `/` and `%` at one level, then `+` and `-`, then comparisons, then `&&` and finally `||`. Binary operators at the same precedence associate to the left. Two adjacent minus signs form `--`. Integers support all six comparisons. A `bool` is `true` or `false` and supports negation, logical operations and equality comparisons. The parser limits recursive expression depth to 60, each operator chain to 128 and nested blocks to depth 40.
+In the [bit operations example](../examples/bits.gown), `1<<8 - 1` is 255. Prefix `^x` inverts each bit. Infix `&`, `|` and `^` compute AND, OR and XOR. `x &^ y` clears each bit of `x` selected by `y`. The expression `*p & mask` reads through a reference before masking the value. Prefix `&x` still borrows `x`.
+
+A shift keeps the type of its left operand. The count may have a different integer type. `>>` propagates the sign bit for signed values and shifts in zeros for unsigned values. `<<` shifts in zeros. A nonconstant result keeps the low bits of its type. At or beyond the width, only a right shift of a negative signed value produces `-1`. Other such shifts produce zero. An unrepresentable constant left shift fails with `E106`. A [known negative count](../tests/fail/negative-shift.gown) fails with `E108` before code generation. A negative count detected only at runtime traps.
+
+Unary `-`, `!`, `^` and `<-` bind most tightly. The next level contains `*`, `/`, `%`, `&`, `&^`, `<<` and `>>`. Then come `+`, `-`, `|` and `^`, followed by comparisons, `&&` and finally `||`. Binary operators at the same precedence associate to the left. Two adjacent minus signs form `--`. Integers support all six comparisons. A `bool` is `true` or `false` and supports negation, logical operations and equality comparisons. The parser limits recursive expression depth to 60, each operator chain to 128 and nested blocks to depth 40.
 
 `&&` stops at the first false operand. `||` stops at the first true operand. Each evaluated operand runs once, from left to right. Comparisons bind more tightly than `&&`, and `&&` binds more tightly than `||`. Thus `a || b && c` means `a || (b && c)`.
 

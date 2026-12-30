@@ -343,6 +343,12 @@ pub(crate) enum Op {
     Mul,
     Div,
     Rem,
+    BitAnd,
+    BitOr,
+    BitXor,
+    BitClear,
+    Shl,
+    Shr,
     Eq,
     Ne,
     Lt,
@@ -352,6 +358,24 @@ pub(crate) enum Op {
 }
 
 impl Op {
+    fn negative_shift(at: Span) -> Diagnostic {
+        at.error("E108", "shift count cannot be negative")
+            .help("check the shift count before shifting")
+    }
+
+    // The count is always widened to int before it enters MIR. Oversized
+    // shifts discard all bits and never wrap the count modulo the width.
+    fn shifted(self, x: i64, n: i64, ty: Ty) -> i64 {
+        let bits = if ty == Ty::Uint32 { 32 } else { 64 };
+        match self {
+            Op::Shl if n >= bits => 0,
+            Op::Shl => x << n,
+            Op::Shr if n >= bits && ty == Ty::Uint32 => 0,
+            Op::Shr => x >> n.min(bits - 1),
+            _ => unreachable!(),
+        }
+    }
+
     fn zero_divisor(self, at: Span) -> Diagnostic {
         let message = match self {
             Self::Div => "integer division by zero",

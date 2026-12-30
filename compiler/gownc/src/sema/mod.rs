@@ -1447,6 +1447,15 @@ impl Builder<'_> {
             }
             Value::Int(v) => (Operand::Literal(v), Ty::Int),
             Value::Bool(v) => (Operand::Literal(i64::from(v)), Ty::Bool),
+            Value::Complement(e) => {
+                let (x, ty) = self.value(*e)?;
+                let mask = constants::mask(ty, at)?;
+                let v = match x {
+                    Operand::Literal(n) => Operand::Literal(n ^ mask),
+                    _ => self.compute(at, Op::BitXor, x, Operand::Literal(mask), ty),
+                };
+                (v, ty)
+            }
             Value::Not(e) => {
                 let v = self.expected(*e, Ty::Bool)?;
                 (
@@ -1520,6 +1529,19 @@ impl Builder<'_> {
                 }
             }
             Value::Logical(op, terms) => (self.logical(at, op, terms)?, Ty::Bool),
+            Value::Binary(op @ (Op::Shl | Op::Shr), a, b) => {
+                let (x, ty) = self.value(*a)?;
+                if !ty.is_integer() {
+                    return Err(at.error("E102", "only integers can be shifted"));
+                }
+                let pos = b.at;
+                let count = self.wide_integer(*b)?;
+                if let (Operand::Literal(l), Operand::Literal(r)) = (x, count) {
+                    let n = constants::shift(op, l, r, ty, pos)?;
+                    return Ok((Operand::Literal(n), ty));
+                }
+                (self.compute(pos, op, x, count, ty), ty)
+            }
             Value::Binary(op, a, b) => {
                 if matches!(op, Op::Eq | Op::Ne) {
                     if let (Some(x), Some(y)) = (self.string_arg(&a), self.string_arg(&b)) {
@@ -1566,7 +1588,7 @@ impl Builder<'_> {
                 {
                     return Err(at.error("E102", "unsupported operands for binary operator"));
                 }
-                let result = if matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem) {
+                let result = if !matches!(op, Op::Eq | Op::Ne | Op::Lt | Op::Le | Op::Gt | Op::Ge) {
                     ty
                 } else {
                     Ty::Bool

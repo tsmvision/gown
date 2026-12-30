@@ -247,7 +247,7 @@ impl Free {
             Logical(_, args) | Make(_, args) | Buffer(_, args) | Array(_, _, args) => {
                 self.exprs(args)
             }
-            Not(inner) | Convert(_, inner) | Receive(inner) => self.expr(inner),
+            Not(inner) | Complement(inner) | Convert(_, inner) | Receive(inner) => self.expr(inner),
             Call(recv, n, args) => {
                 match recv {
                     None => self.use_name(n, e.at),

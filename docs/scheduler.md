@@ -54,16 +54,25 @@ Run the common population three times per mode on each host. The separate pooled
 
 Preserve raw timings, thread counts, memory and completions per second in the hosted log. Shared runner loads and host clock resolution vary. Compare modes within a job. Never turn one timing difference into a general language performance claim.
 
-### Initial measurements
+### Release measurements
 
-The following measurements use `331aa96`. Each cell shows the native baseline followed by the pooled scheduler. Both programs ran in the same job on each host. Times and counters are independent medians of three 64-task runs. The first batch has eight sends. The peak includes the whole process up to the readiness barrier. The runner's previous peak can obscure small changes.
+The following jobs used `b1340c8`. Each cell shows the native baseline followed by the pooled scheduler. Both programs ran in the same job on each host. Times and counters are independent medians of three 64-task runs. The first batch has eight sends. The peak includes the whole process up to the readiness barrier. The runner's previous peak can obscure small changes.
 
 | Job | Process threads | Peak bytes | First completion (ns) | Through group cleanup (ns) | Completions/s |
 |---|---|---|---|---|---|
-| [Windows](https://github.com/tsmvision/gown/actions/runs/52861509498/job/163643942556) | 65 → 3 | 4,501,504 → 3,948,544 | 229,200 → 24,100 | 2,324,500 → 463,700 | 27,533 → 138,020 |
-| [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52861509498/job/163643942470) | 65 → 3 | 17,170,432 → 17,170,432 | 178,546 → 15,479 | 2,031,887 → 616,518 | 31,498 → 103,809 |
+| [Windows](https://github.com/tsmvision/gown/actions/runs/52862426693/job/163647085166) | 65 → 3 | 4,501,504 → 3,928,064 | 112,700 → 25,300 | 2,214,500 → 449,700 | 28,900 → 142,317 |
+| [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52862426693/job/163647084811) | 65 → 3 | 17,166,336 → 17,166,336 | 271,305 → 15,859 | 2,009,591 → 550,715 | 31,847 → 116,213 |
+| [macOS](https://github.com/tsmvision/gown/actions/runs/52862426693/job/163647085189) | 65 → 3 | 2,244,608 → 18,104,320 | 97,000 → 31,000 | 798,000 → 301,000 | 80,201 → 212,625 |
 
-Both jobs confirmed 10,000 waiting tasks before the first batch, three process threads including the main caller, one completion per ID and zero live tasks at the end. The separate [single-worker test](../tests/scheduler/nested.gown) requires suspension inside a group wait and timer. Ubuntu also passed the [early handoff](../tests/scheduler/early.gown) with four allocations and four releases at both O0 and O2.
+Each job also ran a single trial with 10,000 tasks parked on two workers. These results describe this workload and runner only.
+
+| Host | Process threads | Peak bytes | First completion (ns) | Through group cleanup (ns) | Completions/s |
+|---|---|---|---|---|---|
+| Windows | 3 | 60,809,216 | 352,800 | 1,318,249,300 | 7,586 |
+| Ubuntu | 3 | 53,653,504 | 397,249 | 2,045,938,147 | 4,888 |
+| macOS | 3 | 1,970,061,312 | 11,159,000 | 4,038,378,000 | 2,476 |
+
+All three jobs confirmed 10,000 waiting tasks before the first batch, one completion per ID and zero live tasks at the end. The separate [single-worker test](../tests/scheduler/nested.gown) requires suspension inside a group wait and timer. Both Unix jobs passed the [early handoff](../tests/scheduler/early.gown) with four allocations and four releases at both O0 and O2.
 
 ## Upstream channel chain
 

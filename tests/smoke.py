@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/bits.gown": "255\n240\n4294967295\n-1\n3\n6\n-1\n0\n-4294967296\n0\n-1\n0\n0\n0\n239\n3\n6\n",
     "tests/pass/group-generic.gown": "42\n70\n4294967295\n70\n",
     "tests/pass/defer-loop.gown": "3\n1\n5\n4\n3\n2\n1\n9\n7\n6\n5\n4\n3\n2\n1\n42\n",
     "examples/defer.gown": "1\n3\n2\n42\n11\n13\n7\n1\n4\n2\n42\n11\n14\n7\n",
@@ -163,6 +164,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "select-default": (6, "E002"), "select-moved": (11, "E204"),
         "select-closed": (10, "E208"),
         "defer-nested": (8, "E206"),
+        "negative-shift": (7, "E108"),
         "defer-owner": (8, "E204"), "defer-loan": (8, "E201"),
         "capture-owner": (8, "E204"), "capture-borrow": (6, "E207"),
         "group-writer": (11, "E207"), "group-copy": (8, "E205"),
@@ -276,6 +278,9 @@ def main():
             assert "define i32 @main()" in ir
             if path in ("tests/pass/defer-loop.gown", "tests/pass/group-generic.gown"):
                 assert "call ptr @defer.push(" in ir and "call void @defer.drain(" in ir
+            elif path == "examples/bits.gown":
+                for op in ("ashr i64", "lshr i32", "shl i32", "shl i64", "%safe.shift"):
+                    assert op in ir, op
             elif path == "examples/closure.gown":
                 assert "call void @task.launch.literal." in ir
             elif path == "examples/wait-group.gown":
