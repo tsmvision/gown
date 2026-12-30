@@ -316,9 +316,11 @@ Phase 5 [`strings.TrimSpace`](../examples/trim-space.gown) uses a shared UTF-8 s
 
 Phase 5 [`bytes.TrimSpace`](../examples/trim-bytes.gown) preserves malformed UTF-8 in a read-only view. [The trimming suite](../tests/trim.py) compares 66,880 byte lengths, capacities and contents at each optimization level with one allocation and one release.
 
+Phase 3 [known byte literals](../compiler/gownc/tests/byte_literals.rs) retain trimmed lengths, capacities and contents through shared subranges, moves and independent clones. [Mutable updates](../tests/pass/trim-bytes-update.gown) discard stale values. LLVM uses one checked allocation and one copy for a nonempty literal of in-range bytes.
+
 ## Next implementation unit
 
-Extend phase 3 static checks to trimmed byte literals. Reject the first invalid result index when the original bytes are known, including after moves, clones and slicing. Invalidate byte information on writes, mutable calls and disagreeing control flow paths. Preserve runtime checks for dynamic contents.
+Use known text and byte contents for phase 3 scalar safety checks. Reject out-of-bounds indices, invalid byte values and zero divisors obtained by reading literal bytes or their views. Test unsigned reads, nested views, invalidation after writes and the runtime fallback.
 
 ## API case priorities
 

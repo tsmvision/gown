@@ -1,0 +1,9 @@
+package main
+
+import "bytes"
+
+func main() {
+	data := []byte{9, 194, 160, 255, 226, 128, 128}
+	part := bytes.TrimSpace(data)
+	println(part[1])
+}

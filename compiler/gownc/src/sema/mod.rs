@@ -1455,6 +1455,21 @@ impl Builder<'_> {
                 self.table.require_alloc(at)?;
                 let n = Operand::Literal(items.len() as i64);
                 let t = self.temp();
+                // Only direct, in-range constants can bypass the individual
+                // value checks and left-to-right evaluation of a mixed literal.
+                if kind == Element::Byte && !items.is_empty() {
+                    let bytes: Option<Vec<_>> = items
+                        .iter()
+                        .map(|e| match e.kind {
+                            Value::Int(n) => u8::try_from(n).ok(),
+                            _ => None,
+                        })
+                        .collect();
+                    if let Some(bytes) = bytes {
+                        self.emit(at, Action::ByteLiteral(t, bytes));
+                        return Ok((Operand::Temp(t), Ty::Buffer(kind)));
+                    }
+                }
                 self.emit(at, Action::Make(t, kind, n, n));
                 let s = self.out.locals.len();
                 let ty = Ty::Buffer(kind);

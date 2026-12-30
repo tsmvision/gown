@@ -1,0 +1,24 @@
+package main
+
+import "bytes"
+
+func edit(data &mut []byte) { data[0] = 81 }
+
+func main() {
+	values := []byte{32, 65, 32}
+	original := bytes.Clone(values)
+	edit(&mut values[:1])
+	first := bytes.TrimSpace(values)
+	println(first[0])
+	println(first[1])
+	println(len(bytes.TrimSpace(original)))
+	println(cap(bytes.TrimSpace(original)))
+	values[2] = 66
+	next := bytes.TrimSpace(values)
+	println(next[2])
+
+	dest := []byte{32, 32}
+	copy(&mut dest, "λ")
+	part := bytes.TrimSpace(dest)
+	println(part[1])
+}

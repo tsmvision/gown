@@ -325,10 +325,14 @@ fn compute(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
 }
 
 fn text_constant(header: &mut String, text: &str, seq: &mut usize) -> String {
+    data_constant(header, text.as_bytes(), seq)
+}
+
+fn data_constant(header: &mut String, text: &[u8], seq: &mut usize) -> String {
     let name = format!("@.literal{}", *seq);
     *seq += 1;
     let mut bytes = String::new();
-    for b in text.bytes() {
+    for b in text {
         write!(bytes, "\\{b:02X}").unwrap();
     }
     writeln!(
@@ -425,8 +429,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             f.ret.iter().any(|t| t.needs_alloc())
                 || f.locals.iter().any(|l| l.ty.needs_alloc())
                 || f.code.iter().any(|i| {
-                    matches!(i.op, Action::Make(..) | Action::Append(..))
-                        || matches!(i.op, Action::Discard(_, kind) if kind.needs_alloc())
+                    matches!(
+                        i.op,
+                        Action::Make(..) | Action::ByteLiteral(..) | Action::Append(..)
+                    ) || matches!(i.op, Action::Discard(_, kind) if kind.needs_alloc())
                 })
         })
     {
@@ -606,6 +612,11 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Move(t,s) => {
                     let kind = ty(f.locals[*s].ty);
                     format!("%t{t} = load {kind}, ptr %s{s}, align 8\n  store {kind} zeroinitializer, ptr %s{s}, align 8")
+                }
+                Action::ByteLiteral(t,bytes) => {
+                    let name = data_constant(&mut header, bytes, &mut text_seq);
+                    let n = bytes.len();
+                    format!("%t{t} = call %buf @buf.make(i64 {n}, i64 {n}, i64 1)\n  %init{id} = extractvalue %buf %t{t}, 0\n  call void @llvm.memcpy.p0.p0.i64(ptr %init{id}, ptr {name}, i64 {n}, i1 false)")
                 }
                 Action::Make(t,e,n,c)=>format!("%t{t} = call %buf @buf.make(i64 {}, i64 {}, i64 {})",value(n),value(c),width(*e)),
                 Action::Slice(t, slot, (low, _), (high, _)) => {

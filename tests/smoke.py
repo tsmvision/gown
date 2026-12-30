@@ -77,6 +77,7 @@ PASS = {
     "examples/packages.gown": "2\n5\n7\n",
     "examples/copy-string.gown": "3\n231\n140\n171\n44\n4\n206\n187\n231\n140\n5\n2\n107\n2\n120\n0\n0\n121\n",
     "examples/range-arrays.gown": "43\n22\n4294967295\n-4294967297\n42\n",
+    "tests/pass/trim-bytes-update.gown": "81\n65\n1\n2\n66\n187\n",
     "examples/trim-bytes.gown": "3\n7\n65\n0\n255\n66\n65\n3\n114\n0\n",
     "examples/trim-space.gown": "λ 猫\n6\n206\nλ 猫\nreplaced\nstatic\n0\nGo\n",
     "examples/text-slices.gown": "λ猫\n5\nλ\n猫\n\ny\nxλ猫y\n1\n猫\ndone\n",
@@ -110,7 +111,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"trim-bytes-loan": (9, "E201"), "trim-bytes-write": (8, "E202"),
+FAIL = {"trim-bytes-end": (8, "E104"), "trim-bytes-loan": (9, "E201"), "trim-bytes-write": (8, "E202"),
         "trim-space-loan": (8, "E201"), "trim-space-end": (7, "E104"),
         "text-split": (6, "E104"), "text-slice-return": (6, "E104"),
         "text-slice-mutation": (5, "E202"), "text-view-local": (5, "E205"), "text-view-loan": (8, "E201"),
@@ -164,7 +165,7 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("examples/trim-bytes.gown", "examples/trim-space.gown", "examples/text-slices.gown", "tests/pass/text-path.gown", "examples/text-views.gown", "tests/pass/switch-cleanup.gown", "examples/short-circuit.gown", "tests/pass/short-cleanup.gown", "examples/compare-func.gown", "examples/predicate-search.gown", "tests/pass/clone-bounds.gown", "examples/string-clone.gown", "examples/string-search.gown", "examples/atoi.gown", "examples/if-results.gown", "examples/discard-results.gown", "examples/extrema.gown", "examples/stable-sort.gown", "examples/comparator.gown", "examples/binary-search.gown", "examples/deferred-cleanup.gown", "examples/fallible-cleanup.gown", "tests/pass/close-paths.gown",
+            if path not in ("tests/pass/trim-bytes-update.gown", "examples/trim-bytes.gown", "examples/trim-space.gown", "examples/text-slices.gown", "tests/pass/text-path.gown", "examples/text-views.gown", "tests/pass/switch-cleanup.gown", "examples/short-circuit.gown", "tests/pass/short-cleanup.gown", "examples/compare-func.gown", "examples/predicate-search.gown", "tests/pass/clone-bounds.gown", "examples/string-clone.gown", "examples/string-search.gown", "examples/atoi.gown", "examples/if-results.gown", "examples/discard-results.gown", "examples/extrema.gown", "examples/stable-sort.gown", "examples/comparator.gown", "examples/binary-search.gown", "examples/deferred-cleanup.gown", "examples/fallible-cleanup.gown", "tests/pass/close-paths.gown",
                             "examples/named-results.gown", "examples/bytes.gown", "tests/pass/drop-fields.gown", "examples/file-record.gown", "examples/imports.gown", "tests/pass/slices.gown",
                             "examples/sql.gown", "tests/pass/sql-rows.gown",
                             "examples/http.gown", "tests/pass/http-routes.gown",

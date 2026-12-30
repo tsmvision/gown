@@ -249,13 +249,31 @@ impl Sizes {
     }
 }
 
-// A literal's immutable bytes remain known through moves, explicit clones
-// and constant slices. Keep the original byte offset for nested slices.
+// Retain one snapshot through moves, clones and nested views. Mutable
+// access forgets a byte buffer's data without changing its dimensions.
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct KnownText {
-    bytes: Rc<str>,
+struct KnownBytes {
+    bytes: Rc<[u8]>,
+    is_text: bool,
     offset: usize,
     at: Span,
+}
+
+// No Unicode White_Space scalar needs more than three UTF-8 bytes.
+// Test only complete edge characters. A malformed byte stops that edge.
+fn trim_bounds(input: &[u8]) -> (usize, usize) {
+    fn space(bytes: &[u8]) -> bool {
+        matches!(std::str::from_utf8(bytes), Ok(s) if s.chars().all(char::is_whitespace))
+    }
+    let mut lo = 0;
+    let mut hi = input.len();
+    while let Some(n) = (1..=3.min(hi - lo)).find(|&n| space(&input[lo..lo + n])) {
+        lo += n;
+    }
+    while let Some(n) = (1..=3.min(hi - lo)).find(|&n| space(&input[hi - n..hi])) {
+        hi -= n;
+    }
+    (lo, hi)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -280,7 +298,7 @@ enum Fact {
         at: Span,
     },
     Buffer {
-        text: Option<Rc<KnownText>>,
+        contents: Option<Rc<KnownBytes>>,
         len: Option<i64>,
         cap: Option<i64>,
         source: Option<Extent>,
@@ -292,7 +310,7 @@ enum Fact {
 impl Fact {
     fn buffer(len: Option<i64>, cap: Option<i64>) -> Self {
         Self::Buffer {
-            text: None,
+            contents: None,
             len,
             cap,
             source: None,
@@ -302,14 +320,19 @@ impl Fact {
     }
 
     fn text(value: &str, at: Span) -> Self {
+        Self::literal(value.as_bytes(), true, at)
+    }
+
+    fn literal(value: &[u8], is_text: bool, at: Span) -> Self {
         Self::Buffer {
-            text: Some(Rc::new(KnownText {
+            contents: Some(Rc::new(KnownBytes {
                 bytes: Rc::from(value),
+                is_text,
                 offset: 0,
                 at,
             })),
             len: Some(value.len() as i64),
-            cap: None,
+            cap: (!is_text).then_some(value.len() as i64),
             source: None,
             cap_source: None,
             sizes: Sizes::default(),
@@ -690,33 +713,31 @@ impl State {
         (a == b).then(|| stop.checked_sub(start))?
     }
 
-    fn text_at(&self, owner: Slot, skip: i64) -> Option<Rc<KnownText>> {
-        let Fact::Buffer { text: Some(text), .. } = self.locals.get(&owner)? else { return None };
+    fn bytes_at(&self, owner: Slot, skip: i64) -> Option<Rc<KnownBytes>> {
+        let Fact::Buffer { contents: Some(text), .. } = self.locals.get(&owner)? else { return None };
         if skip == 0 {
             return Some(text.clone());
         }
         let offset = text.offset.checked_add(usize::try_from(skip).ok()?)?;
         (offset <= text.bytes.len()).then(|| {
-            Rc::new(KnownText {
+            Rc::new(KnownBytes {
                 offset,
                 ..(**text).clone()
             })
         })
     }
 
-    // The bundled function borrows its input and trims Unicode White_Space.
+    // Both TrimSpace functions borrow their input and trim Unicode White_Space.
     // Reuse the actual view's byte interval, including a nonzero base offset.
-    fn trimmed_text(&self, owner: Slot, at: Span) -> Option<Fact> {
+    fn trimmed_bytes(&self, owner: Slot, at: Span) -> Option<Fact> {
         let length = usize::try_from(self.buffer(owner).0?).ok()?;
         if length == 0 {
-            return Some(Fact::buffer(Some(0), None));
+            return Some(self.slice_fact(owner, Operand::Literal(0), Operand::Literal(0), at));
         }
-        let text = self.text_at(owner, 0)?;
+        let text = self.bytes_at(owner, 0)?;
         let end = text.offset.checked_add(length)?;
         let input = text.bytes.get(text.offset..end)?;
-        let rest = input.trim_start();
-        let low = input.len() - rest.len();
-        let high = low + rest.trim_end().len();
+        let (low, high) = trim_bounds(input);
         Some(self.slice_fact(
             owner,
             Operand::Literal(low as i64),
@@ -726,8 +747,8 @@ impl State {
     }
 
     fn check_boundary(&self, owner: Slot, index: i64, at: Span) -> Result<()> {
-        if let Some(text) = self.text_at(owner, index) {
-            if !text.bytes.is_char_boundary(text.offset) {
+        if let Some(text) = self.bytes_at(owner, index) {
+            if text.is_text && matches!(text.bytes.get(text.offset), Some(128..=191)) {
                 return Err(at
                     .error(
                         "E104",
@@ -775,7 +796,7 @@ impl State {
             _ => None,
         };
         Fact::Buffer {
-            text: self.text_at(owner, lo),
+            contents: self.bytes_at(owner, lo),
             len,
             cap,
             source,
@@ -865,7 +886,7 @@ impl State {
         };
         let sizes = self.sizes(owner);
         Fact::Buffer {
-            text: skip.and_then(|n| self.text_at(owner, n)),
+            contents: skip.and_then(|n| self.bytes_at(owner, n)),
             len,
             cap,
             source: reduction.map(|n| origin(n, false)),
@@ -1150,6 +1171,18 @@ impl State {
         }
     }
 
+    fn forget_bytes(&mut self, mut slot: Slot, loans: &[Option<Loan>]) {
+        // A write through a child also changes every containing view.
+        // Other aliases cannot be live across this exclusive access.
+        loop {
+            if let Some(Fact::Buffer { contents, .. }) = self.locals.get_mut(&slot) {
+                *contents = None;
+            }
+            let Some(loan) = loans[slot] else { break };
+            slot = loan.owner.slot;
+        }
+    }
+
     fn apply(
         &mut self,
         f: &Function,
@@ -1159,12 +1192,19 @@ impl State {
     ) {
         use Fact::{Buffer, Integer};
         if let Action::Call(out, name, args) = &inst.op {
-            if name == "strings.TrimSpace" {
+            for arg in args {
+                if let Argument::Borrow(p, true, _) = arg {
+                    if f.locals[p.slot].ty == Ty::Buffer(Element::Byte) {
+                        self.forget_bytes(p.slot, loans);
+                    }
+                }
+            }
+            if matches!(name.as_str(), "strings.TrimSpace" | "bytes.TrimSpace") {
                 if let ([(t, Ty::View(_))], [Argument::Borrow(p, false, _)]) =
                     (out.as_slice(), args.as_slice())
                 {
                     let owner = extent_owner(f, p.slot, loans);
-                    if let Some(fact) = self.trimmed_text(owner, inst.at) {
+                    if let Some(fact) = self.trimmed_bytes(owner, inst.at) {
                         self.extent_sources.extend(fact.dependencies());
                         self.temps.insert(*t, fact);
                     }
@@ -1229,6 +1269,9 @@ impl State {
             {
                 // A subrange index is relative to its own base. Updating
                 // an element leaves all buffer descriptors unchanged.
+                if f.locals[p.slot].ty == Ty::Buffer(Element::Byte) {
+                    self.forget_bytes(p.slot, loans);
+                }
                 return;
             }
             Action::Store(p, x) => {
@@ -1260,6 +1303,7 @@ impl State {
                 }
                 return;
             }
+            Action::ByteLiteral(t, ref bytes) => (t, Some(Fact::literal(bytes, false, inst.at))),
             Action::StaticText(slot, ref text) => {
                 self.locals.insert(slot, Fact::text(text, inst.at));
                 return;
@@ -1299,7 +1343,7 @@ impl State {
             Action::Make(t, _, n, c) => (
                 t,
                 Some(Buffer {
-                    text: None,
+                    contents: None,
                     len: self.number(n),
                     cap: self.number(c),
                     source: self.size_source(n),
@@ -1452,13 +1496,13 @@ impl State {
                         match self.buffer(owner).0 {
                             Some(n) => {
                                 let mut fact = known(n);
-                                if let Buffer { text, .. } = &mut fact {
-                                    *text = self.text_at(owner, 0);
+                                if let Buffer { contents, .. } = &mut fact {
+                                    *contents = self.bytes_at(owner, 0);
                                 }
                                 fact
                             }
                             None => Buffer {
-                                text: self.text_at(owner, 0),
+                                contents: self.bytes_at(owner, 0),
                                 len: None,
                                 cap: None,
                                 // A clone has exactly enough capacity for its length.
@@ -1997,7 +2041,7 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
         }
         if let (
             Fact::Buffer {
-                text,
+                contents,
                 len,
                 cap,
                 source,
@@ -2005,7 +2049,7 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
                 sizes,
             },
             Some(Fact::Buffer {
-                text: other_text,
+                contents: other_contents,
                 len: other_len,
                 cap: other_cap,
                 source: other_source,
@@ -2016,8 +2060,8 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
         {
             // Length, its origin and capacity can agree independently.
             changed |= sizes.intersect(*other_sizes);
-            if text.is_some() && text != other_text {
-                *text = None;
+            if contents.is_some() && contents != other_contents {
+                *contents = None;
                 changed = true;
             }
             if source.is_some() && source != other_source {

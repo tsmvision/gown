@@ -79,6 +79,7 @@ pub(crate) enum Action {
     MapLookup(Temp, Option<Temp>, Slot, String),
     MapSet(Slot, String, Option<Operand>), // None deletes a key.
     Make(Temp, Element, Operand, Operand),
+    ByteLiteral(Temp, Vec<u8>),
     Append(Temp, Element, Operand, Operand),
     ReserveClose(Slot),
     Reader(Slot, Place, String),
