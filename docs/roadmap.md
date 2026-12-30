@@ -204,9 +204,11 @@ Phase 5 [scalar generic results](../examples/generic-results.gown) preserve name
 
 Phase 5 [mixed generic inputs](../examples/generic-inputs.gown) select an instance from the first input that uses the type parameter. The [import tests](../tests/local_packages.py) check mixed-width callbacks, and [loan tests](../tests/fail/generic-input-alias.gown) cover conflicts between fixed and inferred borrows.
 
+Phase 6 [generated generic calls](../tests/generics.py) compare 2,916 outputs across 486 calls at O0 and O2. All four CLI actions agree on 90 rejected calls and emit no code.
+
 ## Next implementation unit
 
-Generate phase 6 tests for scalar generic calls across all three input modes, scalar types and inference positions. Compare explicit and inferred execution at O0 and O2, verify mutations and multiple results, and reject overlapping borrows and wrong operand types before output.
+Exercise phase 7 scalar generic helpers through integer-only C exports on the host and in the linked Cortex-M4 images. Cover a fixed control input, borrowed destinations, named multiple results, skipped writes and signed and unsigned edge values at O0 and O2. Keep the C ABI restrictions in place.
 
 ## API case priorities
 
