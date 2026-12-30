@@ -62,6 +62,7 @@ CASES = {
     "examples/json.gown": "42\n2\n",
     "tests/pass/map-keys.gown": "0\n-10\n2\n999\n0\n10\n0\n",
     "examples/views.gown": "2\n111\n1\n",
+    "examples/copy.gown": "2\n-17\n9\n42\n3\n8\n-17\n2\n255\n1\n3\n0\n0\n255\n",
     "examples/buffers.gown": "1\n42\n",
     "examples/packages.gown": "2\n5\n7\n",
     "tests/pass/cleanup.gown": "42\n42\n3\n255\n",

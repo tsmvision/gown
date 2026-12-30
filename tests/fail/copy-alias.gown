@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	data := []byte{1, 2}
+	view := data[:]
+	copy(&mut data, view)
+}

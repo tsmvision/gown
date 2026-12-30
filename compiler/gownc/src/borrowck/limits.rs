@@ -909,6 +909,20 @@ impl State {
                     })),
                 )
             }
+            // Copy overwrites elements without changing either descriptor.
+            Action::Call(ref results, ref name, ref args)
+                if matches!(name.as_str(), "internal.copyInt" | "internal.copyByte") =>
+            {
+                let [(t, _)] = results.as_slice() else { unreachable!() };
+                let [Argument::Borrow(dst, true, _), Argument::Borrow(src, false, _)] = args.as_slice() else { unreachable!() };
+                let len = |p: Place| self.buffer(extent_owner(f, p.slot, loans)).0;
+                let count = match (len(*dst), len(*src)) {
+                    (Some(d), Some(s)) => Some(Integer(d.min(s))),
+                    (Some(0), _) | (_, Some(0)) => Some(Integer(0)),
+                    _ => None,
+                };
+                (*t, count)
+            }
             Action::Call(_, ref name, ref args) if name == "maps.Copy" => {
                 let [Argument::Borrow(dst, true, _), Argument::Borrow(src, false, _)] = args.as_slice() else { unreachable!() };
                 let dst = root(*dst, loans).slot;

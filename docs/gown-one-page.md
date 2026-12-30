@@ -704,6 +704,26 @@ This prints **1** and **42**. The full view `v := a[:]` borrows `a` for reading 
 - Use `a[i]` to read or write. Byte reads produce an integer. Byte stores and appends require a value from 0 through 255 or they trap. A byte cannot be borrowed as an `&int`. A full view can bind a local, supply a shared argument or serve as a borrowed result. Subranges remain proposed.
 - Normal scope exits release remaining storage in reverse declaration order. Transfers clear the old owner. Reassignment releases the previous allocation, and discarding an owned function result releases it immediately. Traps end the program without unwinding.
 
+### Copying buffer elements
+
+`copy(&mut dst, src)` returns the smaller of the two lengths as an `int`. Both buffers must contain the same element type, either `int` or `byte`. The call overwrites that many elements at the start of `dst`. It preserves the remaining elements, both lengths and both capacities. An empty input gives zero. The operation needs no allocation.
+
+Use a separate owner for each input. Pass a shared view such as `src[:]` or `buf.Bytes()` directly. A destination that is already an exclusive reference needs no extra `&mut`. The compiler rejects a source that borrows the destination, even for an empty input. A declaration named `copy` takes precedence over the predeclared function.
+
+```gown
+package main
+
+func main() {
+	dst := []int{0, 0, 9}
+	src := []int{5, 7}
+	n := copy(&mut dst, src[:])
+	println(n)
+	println(dst[2])
+}
+```
+
+This prints **2** and **9**. The third element keeps its old value.
+
 ### Returning views and keeping a copy
 
 A function may return `&[]byte` or `&[]int` from exactly one borrowed input. For example, `func view(a &[]int) &[]int { return a[:] }` lends a read-only view. The caller cannot change, replace or move the original until the last use of that view, including uses through another call. Returning a view of a local or a by-value parameter fails with `E205`.

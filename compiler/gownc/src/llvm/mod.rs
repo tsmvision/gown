@@ -429,6 +429,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             header.push_str(runtime)
         }
     }
+    if calls("internal.copyInt") || calls("internal.copyByte") {
+        header.push_str(include_str!("copy.ll"));
+    }
     if fs
         .iter()
         .any(|f| f.locals.iter().any(|l| l.ty == Ty::ByteBuffer))

@@ -1845,12 +1845,37 @@ impl Builder<'_> {
         if name == "main" {
             return Err(at.error("E102", "main is the entry point"));
         }
-        let sig = self
-            .table
-            .functions
-            .get(&name)
-            .ok_or_else(|| at.error("E101", format!("unknown function '{name}'")))?
-            .clone();
+        let sig = if let Some(sig) = self.table.functions.get(&name) {
+            sig.clone()
+        } else if name == "copy"
+            && !self.vars.contains_key(&name)
+            && !self.table.types.contains_key(&name)
+            && !self.table.constants.contains_key(&name)
+            && !self.table.packages.contains_key(&name)
+        {
+            // A predeclared function can be shadowed. Infer the element type
+            // once from the destination, then check the source as a shared input.
+            self.table.require_alloc(at)?;
+            if args.len() != 2 {
+                return Err(at.error("E102", "'copy' expects 2 arguments"));
+            }
+            let dst = args.remove(0);
+            let pos = dst.at;
+            let (operand, ty) = self.borrow_argument(dst, Mode::Unique, None, false)?;
+            name = match ty {
+                Ty::Buffer(Element::Int) => "internal.copyInt",
+                Ty::Buffer(Element::Byte) => "internal.copyByte",
+                _ => return Err(pos.error("E102", "copy destination must be []int or []byte")),
+            }
+            .into();
+            operands.push(operand);
+            Signature {
+                args: vec![(Mode::Unique, ty), (Mode::Shared, ty)],
+                ret: vec![Ty::Int],
+            }
+        } else {
+            return Err(at.error("E101", format!("unknown function '{name}'")));
+        };
         if args.len() + operands.len() != sig.args.len() {
             let name = imported_name.as_deref().unwrap_or(&name);
             return Err(at.error(

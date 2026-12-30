@@ -256,9 +256,11 @@ Phase 4 [host record coverage](../tests/platform/record_layouts.py) checks 126 l
 
 Phase 7 [linked record layouts](platform-abi.md#freestanding-c-records) cover 252 calls through C and 1,284 field updates per optimization level on emulated Cortex-M4. The [negative suite](../tests/platform/layout_cases.py) includes 24 target diagnostics. Physical execution remains open.
 
+Phase 5 [buffer copy](language.md#copying-buffer-elements) accepts matching integer and byte buffers, including borrowed views. [Tests](../compiler/gownc/tests/copy.rs) cover disjoint access, profiles, result bounds and unchanged capacities. The allocation probe observes only the original four buffers.
+
 ## Next implementation unit
 
-Implement the phase 5 [explicit buffer copy](go-api.md#slices-maps-and-iteration) operation `copy(&mut dst, src)` for matching integer and byte buffers. Accept shared source views, preserve lengths and capacities, return the smaller length and reject overlapping or incompatible inputs before lowering to LLVM. Check empty inputs, allocation counts and data at O0 and O2.
+Extend phase 3 bounds checks to the returned count of `copy` with dynamic lengths. Detect a known shorter input or equal extents from `make` and clones. Preserve valid accesses into the longer input. Test changing lengths and control flow before relying on those facts.
 
 ## API case priorities
 

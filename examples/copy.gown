@@ -1,0 +1,30 @@
+package main
+
+func transfer(dst &mut []int, src &[]int) int {
+	return copy(dst, src)
+}
+
+func main() {
+	data := make([]int, 3, 8)
+	data[2] = 42
+	src := []int{-17, 9}
+	n := transfer(&mut data, src[:])
+	println(n)
+	println(data[0])
+	println(data[1])
+	println(data[2])
+	println(len(data))
+	println(cap(data))
+	println(src[0])
+
+	dst := []byte{0, 0}
+	b := []byte{255, 1, 3}
+	println(copy(&mut dst, b))
+	println(dst[0])
+	println(dst[1])
+	println(b[2])
+	var empty []byte
+	println(copy(&mut empty, b))
+	println(copy(&mut dst, empty))
+	println(dst[0])
+}

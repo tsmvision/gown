@@ -101,7 +101,7 @@ saved := slices.Clone(part)
 a = append(a, 5)
 ```
 
-The last `append` is valid because `part` has reached its last use. A later read of `part` makes the program invalid. Restrict `copy(&mut dst, src)` to copyable elements. Require a copy or explicit clone operation for `slices.Clone` and `maps.Clone`. Never clone a file handle implicitly.
+The last `append` is valid because `part` has reached its last use. A later read of `part` makes the program invalid. [`copy(&mut dst, src)`](language.md#copying-buffer-elements) supports `[]byte` and `[]int` with separate owners. Require a copy or explicit clone operation for `slices.Clone` and `maps.Clone`. Never clone a file handle implicitly.
 
 `v, ok := m[k]` and `for _, v := range xs` copy copyable elements and borrow the rest for reading. Take ownership of a noncopyable element with the proposed `maps.Take(&mut m, k)`. For types with no zero value, use the result only on a path that established presence. A live key or value borrow blocks structural changes to the map.
 
