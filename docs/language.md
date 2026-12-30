@@ -533,8 +533,12 @@ The [import example](../examples/imports.gown) uses aliases for `slices` and `cm
 | `list.Contains(a, x)` | Whether `x` occurs in `a` | Shared |
 | `list.Compare(a, b)` | Lexicographic comparison yielding `-1`, `0` or `1` | Both shared |
 | `list.Equal(a, b)` | Equal lengths and elements | Both shared |
+| `list.CompareFunc(a, b, cmp)` | First nonzero comparator result, then length order on a tie | Both shared |
+| `list.EqualFunc(a, b, eq)` | Equal lengths and all pairs satisfy `eq` | Both shared |
 | `list.IsSorted(a)` | Whether elements are in nondecreasing order | Shared |
 | `list.Reverse(&mut a)` | Reverse in place, with no result | Exclusive |
+
+The [pairwise example](../examples/compare-func.gown) compares `7, 8, 9` with `7, 3, 4`. The first differing pair produces `29`, which `CompareFunc` returns unchanged. If the common prefix compares equal, the shorter input comes first and the result is `-1`, `0` or `1`. `EqualFunc` takes a `func(int, int) bool`. It rejects different lengths without calling the predicate and stops at the first false result. Either operation accepts the same buffer twice.
 
 Supply a `func(int) bool` to search by condition. Both operations visit elements in order and stop at the first match. In the [predicate search example](../examples/predicate-search.gown), searching `8, 5, 5, 7` for a five visits only `8` and `5`. An empty buffer returns `-1` or `false` without calling the predicate.
 

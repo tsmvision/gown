@@ -15,6 +15,7 @@ WORK = ROOT / "target" / "fuzz"
 RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
+    "examples/compare-func.gown", "tests/fail/compare-func-loan.gown",
     "examples/predicate-search.gown", "tests/fail/predicate-loan.gown",
     "examples/predicates.gown", "tests/fail/predicate-result.gown",
     "tests/pass/clone-bounds.gown", "tests/fail/clone-bounds.gown",

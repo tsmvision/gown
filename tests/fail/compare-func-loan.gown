@@ -1,0 +1,11 @@
+package main
+
+import "slices"
+
+func main() {
+	a := []int{8}
+	b := []int{3}
+	view := b[:]
+	b[0] = 0
+	slices.EqualFunc(a, view, func(x, y int) bool { return x == y })
+}

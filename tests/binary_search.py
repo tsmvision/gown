@@ -54,6 +54,15 @@ func main() {
     keys := KEYS
     for i := 0; i < ROWS; i++ {
         values := row(i)
+        for j := 0; j < ROWS; j++ {
+            other := row(j)
+            println(s.CompareFunc(values[:], other, ascending))
+            if s.EqualFunc(values, other[:], func(x, y int) bool {
+                return sign(x) == sign(y)
+            }) { println(1) } else { println(0) }
+            println(s.Compare(values, other))
+            if s.Equal(values, other) { println(1) } else { println(0) }
+        }
         search(values, func(n int) bool { return n > 0 })
         search(values[:], func(n int) bool { return n % 2 != 0 })
         if s.IsSortedFunc(values, ascending) { println(1) } else { println(0) }
@@ -98,6 +107,13 @@ def main():
             for row in ROWS:
                 descending = sorted(row, reverse=True)
                 expected = []
+                for other in ROWS:
+                    order = next((-17 if x > y else 29 for x, y in zip(row, other) if x != y),
+                                 (len(row) > len(other)) - (len(row) < len(other)))
+                    same_signs = len(row) == len(other) and all(
+                        (x > 0) - (x < 0) == (y > 0) - (y < 0) for x, y in zip(row, other))
+                    expected.extend([order, int(same_signs), (row > other) - (row < other),
+                                     int(row == other)])
                 for test in (lambda n: n > 0, lambda n: n % 2 != 0):
                     first = next((i for i, n in enumerate(row) if test(n)), -1)
                     expected.extend([first, int(any(map(test, row)))])
@@ -111,12 +127,14 @@ def main():
                     expected.extend([sum(x < key for x in row), int(key in row),
                                      sum(x < rank for x in ranks), int(rank in ranks)])
                 actual = values[cursor:cursor + len(expected)]
-                assert actual == expected, (level, row, actual, expected)
+                for i, (got, want) in enumerate(zip(actual, expected)):
+                    assert got == want, (level, row, i, got, want)
+                assert len(actual) == len(expected), (level, row, len(actual), len(expected))
                 cursor += len(expected)
             assert cursor == len(values)
     print(f"binary search O0/O2: {len(ROWS)} sort round trips, "
           f"{3 * len(ROWS) * len(KEYS)} searches by value, reverse order and sign, "
-          f"{2 * len(ROWS)} predicate pairs")
+          f"{2 * len(ROWS)} predicate pairs, {len(ROWS)**2} pairwise comparisons")
 
 
 if __name__ == "__main__":

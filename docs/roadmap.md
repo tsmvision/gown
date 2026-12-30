@@ -158,9 +158,11 @@ Phase 5 [predicates](../examples/predicates.gown) accept a Boolean result on Gow
 
 Phase 5 [predicate searches](../examples/predicate-search.gown) stop at the first match or skip the callback entirely on empty input. The [runner](../tests/binary_search.py) checks 256 pairs of positions and membership results per optimization level. [Borrow diagnostics](../tests/fail/predicate-loan.gown) identify the write and both ends of the live view.
 
+Phase 5 [pairwise comparisons](../examples/compare-func.gown) accept two shared inputs and preserve the first nonzero comparator result. The [independent checks](../tests/binary_search.py) compare four operations on 16,384 ordered pairs at O0 and O2. Writes to either input through a live loan fail before code generation.
+
 ## Next implementation unit
 
-Add phase 5 `slices.EqualFunc` and `slices.CompareFunc` for two shared integer buffers. Compare full views, aliased inputs, unequal lengths and empty buffers. Test callback order and early returns, including a comparator whose result differs from ±1. Reject invalid callback signatures, moved arguments and writes through live loans.
+Generate phase 6 native predicate tests for all 31 integer signature combinations with zero through four inputs. Verify true and false results through direct calls and forwarding at both optimization levels, and require matching diagnostics when an argument width or result type changes.
 
 ## API case priorities
 

@@ -293,7 +293,16 @@ fn comparator_calls_preserve_borrows_and_private_package_symbols() {
     let src = include_str!("../../../examples/comparator.gown");
     let ir = emit_llvm(src).unwrap();
     assert_eq!(ir, emit_llvm(&rename(src, "slices", "seq")).unwrap());
-    assert_eq!(ir.matches("ptr @gown.slices.ascending)").count(), 3);
+    for op in [
+        "SortFunc",
+        "BinarySearchFunc",
+        "CompareFunc",
+        "IsSortedFunc",
+    ] {
+        let target = format!("@gown.slices.{op}(");
+        assert!(ir.lines().any(|line| line.contains(&target)
+            && line.ends_with("ptr @gown.slices.ascending)")), "{op}");
+    }
     assert!(!ir.contains("ptr @gown.ascending)"));
     let bad = include_str!("../../../tests/fail/comparator-loan.gown");
     rejects(bad, "E201");
@@ -441,6 +450,53 @@ func main() {{ a := []int{{7}}; {body} }}"#
                 "n := 7; s.OP(a, func(x int) bool { return x == n })",
                 "E101",
             ),
+        ] {
+            rejects(&program(body), code);
+        }
+    }
+}
+
+#[test]
+fn pairwise_comparisons_borrow_both_inputs_and_check_callback_results() {
+    let src = include_str!("../../../examples/compare-func.gown");
+    assert_eq!(
+        emit_llvm(src).unwrap(),
+        emit_llvm(&rename(src, "slices", "pairs")).unwrap()
+    );
+    let invalid = include_str!("../../../tests/fail/compare-func-loan.gown");
+    let d = check(invalid).unwrap_err();
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (9, 8, 10)
+    );
+    for (op, correct, wrong) in [
+        ("CompareFunc", "order", "same"),
+        ("EqualFunc", "same", "order"),
+    ] {
+        let program = |body: &str| {
+            format!(
+                r#"package main
+import s "slices"
+func same(x, y int) bool {{ return x == y }}
+func order(x, y int) int {{ return x - y }}
+func main() {{ a := []int{{1}}; b := []int{{2}}; {body} }}"#
+            )
+            .replace("OP", op)
+            .replace("GOOD", correct)
+            .replace("BAD", wrong)
+        };
+        check(&program(
+            "s.OP(a[:], a, GOOD); s.OP(a, b[:], GOOD); b[0] = 0; a[0] = 0",
+        ))
+        .unwrap();
+        for (body, code) in [
+            ("s.OP(a, b, BAD)", "E102"),
+            ("s.OP(a, &mut b, GOOD)", "E102"),
+            ("s.OP(a, b, func(n int) bool { return true })", "E102"),
+            ("v := a[:]; a[0] = 9; s.OP(v, b, GOOD)", "E201"),
+            ("v := b[:]; b[0] = 9; s.OP(a, v, GOOD)", "E201"),
+            ("m := a; s.OP(a, b, GOOD)", "E204"),
+            ("m := b; s.OP(a, b, GOOD)", "E204"),
         ] {
             rejects(&program(body), code);
         }

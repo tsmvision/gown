@@ -19,6 +19,7 @@ CASES = [
     ("examples/string-search.gown", "acquired=2 released=2 resized=0", False),
     ("examples/atoi.gown", "acquired=1 released=1 resized=0", False),
     ("examples/discard-results.gown", "acquired=4 released=4 resized=1", False),
+    ("examples/compare-func.gown", "acquired=2 released=2 resized=0", False),
     ("examples/predicate-search.gown", "acquired=1 released=1 resized=0", False),
     ("examples/comparator.gown", "acquired=1 released=1 resized=0", False),
     ("examples/binary-search.gown", "acquired=1 released=1 resized=0", False),
@@ -74,7 +75,7 @@ def run():
                 p = subprocess.run([exe], capture_output=True, text=True, env=env, timeout=10)
                 if p.returncode != (77 if fail else 0) or p.stdout.splitlines()[-1:] != [counts]:
                     raise SystemExit(f"{file} {opt}: expected {counts}, got {p}")
-        print("memory O0/O2: 8/8 releases, growth 1/1, snapshot 2/2, maps 2/2, byte search 2/2, binary search 1/1, comparator 1/1, predicate search 1/1, partial discard 4/4, Atoi 1/1, string searches 2/2, clones 3/3, "
+        print("memory O0/O2: 8/8 releases, growth 1/1, snapshot 2/2, maps 2/2, byte search 2/2, binary search 1/1, comparator 1/1, predicate search 1/1, pair comparisons 2/2, partial discard 4/4, Atoi 1/1, string searches 2/2, clones 3/3, "
               "JSON 1/1, results 6/6, named results 4/4, files 2/2, file records 7/7, custom cleanup 5/5, fallible cleanup 6/6, deferred cleanup 5/5, imported records 2/2, records 7/7, lines 3/3 and 9/9, HTTP 5/5 and 14/14, SQL 3/3 and 7/7, slices 1/1 and 2/2, failed allocation 0/0")
 
 

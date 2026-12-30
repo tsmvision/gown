@@ -107,6 +107,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [set-duplicate.gown](../tests/fail/set-duplicate.gown) | `3:32 E102` | Remove the repeated signed integer type. `int64` and `int` denote one type. |
 | [set-mismatch.gown](../tests/fail/set-mismatch.gown) | `8:2 E102` | Select a type in the declared set. Inference chose `bool` for an integer-only parameter. |
 | [generic-alias.gown](../tests/fail/generic-alias.gown) | `9:2 E201` | Supply disjoint destinations for `Swap`. |
+| [compare-func-loan.gown](../tests/fail/compare-func-loan.gown) | `9:2 E201` | The second argument still needs the view. Finish the comparison before writing to `b`. |
 | [predicate-loan.gown](../tests/fail/predicate-loan.gown) | `8:2 E201` | Move the write after the final search through the view on line 9. |
 | [predicate-result.gown](../tests/fail/predicate-result.gown) | `7:7 E102` | The function returns an integer. Supply a predicate returning `bool`. |
 | [generic-callback.gown](../tests/fail/generic-callback.gown) | Line 7, `E102` | The signed constraint excludes `uint32`. Pass a function that accepts and returns the requested width. |

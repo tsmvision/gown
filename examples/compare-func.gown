@@ -1,0 +1,28 @@
+package main
+
+import "slices"
+
+func order(x, y int) int {
+	println(x)
+	if x < y { return -17 }
+	if x > y { return 29 }
+	return 0
+}
+
+func same(x, y int) bool {
+	println(y)
+	return x == y
+}
+
+func main() {
+	a := []int{7, 8, 9}
+	b := []int{7, 3, 4}
+	view := a[:]
+	println(slices.CompareFunc(view, b, order))
+	if !slices.EqualFunc(view, b, same) { println(0) }
+	var empty []int
+	if !slices.EqualFunc(view, empty, same) { println(-1) }
+	println(slices.CompareFunc(empty, view, order))
+	if slices.EqualFunc(view, a, same) { println(1) }
+	a[0] = 0
+}
