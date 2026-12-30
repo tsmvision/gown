@@ -1,0 +1,9 @@
+package main
+
+func read(src &[]byte) int {
+	var table [4]int
+	index := len(src) + 4
+	return table[index]
+}
+
+func main() {}

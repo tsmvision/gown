@@ -389,6 +389,35 @@ impl State {
         })
     }
 
+    fn bound_offset(&self, value: Operand) -> Option<(&'static str, i64, Span)> {
+        let Operand::Temp(t) = value else { return None };
+        let &Fact::End { capacity, offset, at, .. } = self.temps.get(&t)? else { return None };
+        Some((if capacity { "capacity" } else { "length" }, offset, at))
+    }
+
+    fn check_access(
+        &self,
+        at: Span,
+        index: Operand,
+        len: Option<i64>,
+        cap: Option<i64>,
+    ) -> Result<()> {
+        check_index(at, self.number(index), len, cap)?;
+        let Some((kind, limit)) = len.map(|n| ("length", n)).or_else(|| cap.map(|n| ("capacity", n))) else {
+            return Ok(());
+        };
+        let Some((source, offset, read)) = self.bound_offset(index) else { return Ok(()) };
+        // The source may be unrelated to this target. Its size is nonnegative,
+        // so adding at least the target limit either reaches it or wraps below zero.
+        if offset >= limit {
+            return Err(at
+                .error("E104", format!("index adds {offset} to a nonnegative {source} and cannot fit within {kind} {limit}"))
+                .note(read, format!("this {source} is at least zero"))
+                .help("choose an index below the target length and check the source size first"));
+        }
+        Ok(())
+    }
+
     fn check_size_offset(
         &self,
         at: Span,
@@ -396,14 +425,10 @@ impl State {
         value: Operand,
         limit: i64,
     ) -> Result<()> {
-        let Operand::Temp(t) = value else { return Ok(()) };
-        let Some(&Fact::End { capacity, offset, at: read, .. }) = self.temps.get(&t) else {
-            return Ok(());
-        };
+        let Some((bound, offset, read)) = self.bound_offset(value) else { return Ok(()) };
         // Only live lengths and capacities are known to be nonnegative.
         // A plain integer may be negative and cancel a positive offset.
         if offset > limit {
-            let bound = if capacity { "capacity" } else { "length" };
             return Err(at.error(
                 "E105",
                 format!("buffer {dimension} cannot fit within {limit} elements after adding {offset} to a nonnegative {bound}"),
@@ -836,7 +861,7 @@ impl State {
             if let (Ty::Buffer(_) | Ty::String, Some(index)) = (f.locals[p.slot].ty, p.index) {
                 let s = extent_owner(f, p.slot, loans);
                 let (len, cap) = self.buffer(s);
-                check_index(at, self.number(index), len, cap)?;
+                self.check_access(at, index, len, cap)?;
                 if let Operand::Temp(t) = index {
                     if let Some(&Fact::Scalar(x)) = self.temps.get(&t) {
                         let sizes = self.sizes(s);
@@ -936,7 +961,7 @@ impl State {
                     }
                 }
             }
-            Action::Bounds(x, n) => check_index(at, self.number(x), Some(n as i64), None)?,
+            Action::Bounds(x, n) => self.check_access(at, x, Some(n as i64), None)?,
             Action::Make(_, _, x, y) => {
                 let (len, cap) = (self.number(x), self.number(y));
                 for (name, value) in [("length", len), ("capacity", cap)] {

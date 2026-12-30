@@ -248,6 +248,20 @@ def cases():
                 "\n    word--\n    if flag { dst[0] = 47 }\n    println(dst[word+1])")
         yield body, (47, 0), 0, "println("
 
+    for bound in ("len", "cap"):
+        for target, marker in (
+                ("a := [3]int{41, 42, 43}", "println(a["),
+                ("a := []int{41, 42, 43}", "println("),
+                ("owner := []byte{41, 42, 43}\n    a := owner[:]", "println("),
+                ('a := ")*+"', "println(")):
+            init = f"src := make([]byte, size)\n    {target}\n    n := {bound}(src)"
+            for delta in (3, 4, 2**63 - 1):
+                yield f"{init}\n    println(a[n+{delta}])", None, 0, marker
+            for size in (0, 1, 2):
+                yield f"{init}\n    println(a[n])", (41+size, 41+size), size, marker
+            yield f"{init}\n    println(a[n+2])", (43, 43), 0, marker
+            yield f"{init}\n    println(a[n-1])", (42, 42), 2, marker
+
     for body, outcomes, size in clone_cases():
         yield body, outcomes, size, "println("
 

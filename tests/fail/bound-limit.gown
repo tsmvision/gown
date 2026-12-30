@@ -1,0 +1,9 @@
+package main
+
+func read(src &[]byte, n int) int {
+	dst := make([]int, n, 4)
+	index := cap(src) + 4
+	return dst[index]
+}
+
+func main() {}

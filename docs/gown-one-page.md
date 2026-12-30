@@ -669,6 +669,8 @@ With caller-supplied `n` and `c`, `data := make([]byte, n, c)` followed by [`dat
 
 The third argument can come from another buffer. With `limit := cap(src)` and `dst := make([]int, n, limit)`, [`dst[limit]`](../tests/fail/capacity-source.gown) always fails the check. `dst[len(src)]` is valid when `len(src) < n`. The two buffers can grow independently.
 
+A bound can make an index invalid even when it comes from another buffer. For a [four-element array](../tests/fail/offset-array.gown), `len(src) + 4` is at least four or wraps below zero. A [buffer with capacity four](../tests/fail/bound-limit.gown) also rejects `cap(src) + 4`. The compiler points to the failed access and the source of the bound.
+
 Integer conversions preserve a bound when they preserve its value. Given `n uint32`, [`data := make([]byte, int(n))` followed by `data[n]`](../tests/fail/wide-size.gown) fails with `E104`. The same holds for [`data[uint32(len(data))]`](../tests/fail/narrow-end.gown). A successful conversion still gives the first invalid index. Unsigned arithmetic can wrap, so a later calculation on the converted value can require a runtime check.
 
 Subtraction changes the first invalid index. For `data := make([]int, n - 1)`, [`data[n - 1]`](../tests/fail/reduced-size.gown) fails with `E104`. The last element is at `n - 2` if the buffer is nonempty. Requesting [length `n` with capacity `n - 1`](../tests/fail/reduced-capacity.gown) fails at `make` with `E105`.

@@ -1001,3 +1001,46 @@ fn changed_unsigned_values_and_wrapping_operations_keep_dynamic_guards() {
         check_dynamic_access(body);
     }
 }
+
+#[test]
+fn offsets_from_other_buffers_can_exceed_an_independent_target_limit() {
+    for (src, kind, column) in [
+        (
+            include_str!("../../../tests/fail/offset-array.gown"),
+            "length 4",
+            15,
+        ),
+        (
+            include_str!("../../../tests/fail/bound-limit.gown"),
+            "capacity 4",
+            9,
+        ),
+    ] {
+        let d = rejection(src, "E104", kind);
+        assert_eq!((d.span.line, d.span.column), (6, column));
+        assert_eq!((d.related[0].0.line, d.related[0].0.column), (5, 11));
+        assert!(d.help.unwrap().contains("target length"));
+    }
+    for body in [
+        "var a [3]uint32; a[3 + len(input)] = 0",
+        "a := make([]int, 2, 9); a[cap(data)+2]++",
+        "a := make([]byte, i, 4); v := a[:]; println(v[len(text)+4])",
+        "a := \"λ\"; println(a[len(data)+2])",
+        "a := []int{1}; n := len(input); p := &a[n+1]; println(*p)",
+        "a := []int{1}; println(a[int(uint32(len(input)))+1])",
+        "a := []byte{1,2}; println(a[cap(data)+9223372036854775807])",
+    ] {
+        rejection(&size_program(body), "E104", "index adds");
+    }
+    for body in [
+        "var a [2]int; println(a[len(input)+1])",
+        "a := make([]byte, i, 4); a[cap(data)+3] = 1",
+        "a := []int{1}; println(a[len(input)-1])",
+        "a := []int{1}; println(a[i+1])",
+        "a := []int{1}; v := a[:]; println(v[len(data)+9223372036854775807+9223372036854775807])",
+        "a := []int{1}; n := len(data); if flag { n = -1 }; println(a[n+1])",
+        "a := []int{1}; a = append(a, 2); println(a[len(input)+1])",
+    ] {
+        emit_llvm(&size_program(body)).unwrap_or_else(|e| panic!("{body}: {e}"));
+    }
+}

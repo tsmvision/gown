@@ -220,9 +220,11 @@ Phase 3 [reduced lengths](../tests/fail/reduced-size.gown) and [capacities](../t
 
 Phase 3 [widened sizes](../tests/fail/wide-size.gown) and [narrowed ends](../tests/fail/narrow-end.gown) retain their identity after successful conversions. [Tests](../tests/bounds.py) also execute unsigned arithmetic that wraps to a valid index.
 
+Phase 3 [unrelated bounds](../tests/fail/offset-array.gown) reject offsets at or above an independent target’s length or capacity. The [test generator](../tests/bounds.py) covers arrays, buffers, strings and full views at O0 and O2.
+
 ## Next implementation unit
 
-Reject phase 3 accesses when an unrelated nonnegative length or capacity plus an offset cannot fit the target’s known length or capacity. Cover fixed arrays, buffers, strings and views with exact access and source locations, plus valid zero, negative and wrapping cases.
+Expand phase 4 native callback coverage to every integer input width combination through eight arguments. Check the two call directions with independent C expectations, signed and unsigned results, void callbacks and signature mismatches. Verify O0 and O2 separately.
 
 ## API case priorities
 
