@@ -89,6 +89,28 @@ def cases():
             else:
                 yield f"{init}\n    println(a[size])", None, 0, "println("
 
+    for ty, package in (("byte", "bytes"), ("int", "list")):
+        init = f"data := make([]{ty}, size, size + 2)"
+        for setup, access in (
+            ("", "data[size]"),
+            ("copy := size", "data[copy]"),
+            ("copy := size; size--", "data[copy]"),
+            ("v := data[:]", "v[size]"),
+            ("s := &size", "data[*s]"),
+            ("moved := data", "moved[size]"),
+            (f"dup := {package}.Clone(data); data = append(data, 7)", "dup[size]"),
+            (f"if flag {{ data = make([]{ty}, size) }}", "data[size]"),
+        ):
+            yield f"{init}\n    {setup}\n    println({access})", None, 0, "println("
+        for n in (0, 1, 2, 5, 9):
+            body = (f"{init}\n    if flag {{ data = append(data, 49) }}"
+                    f" else {{ data = make([]{ty}, size + 1) }}\n    println(data[size])")
+            yield body, (49, 0), n, "println("
+            if n:
+                body = (f"{init}\n    copy := size\n    size--\n    data[size] = 27"
+                        "\n    if flag { copy-- } else { copy = 0 }\n    println(data[copy])")
+                yield body, (27, 27 if n == 1 else 0), n, "println("
+
     for body, outcomes, size in clone_cases():
         yield body, outcomes, size, "println("
 

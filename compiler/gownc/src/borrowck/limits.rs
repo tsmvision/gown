@@ -53,6 +53,8 @@ enum Extent {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Fact {
     Integer(i64),
+    // The value is unknown, but equal to the current value of this integer.
+    Scalar(Slot),
     Aggregate(Rc<Members>),
     // An unknown length or capacity is still at least the length of that
     // same, unchanged buffer. Preserve the read site for diagnostics.
@@ -65,6 +67,9 @@ enum Fact {
         len: Option<i64>,
         cap: Option<i64>,
         source: Option<Extent>,
+        // Keep scalar equality separate from the relationship between two
+        // buffers. Changing n cannot change the length of a clone.
+        size: Option<(Slot, Span)>,
     },
 }
 
@@ -74,6 +79,17 @@ impl Fact {
             len,
             cap,
             source: None,
+            size: None,
+        }
+    }
+
+    fn scalar(&self) -> Option<Slot> {
+        match self {
+            Self::Scalar(s)
+            | Self::Buffer {
+                size: Some((s, _)), ..
+            } => Some(*s),
+            _ => None,
         }
     }
 
@@ -95,6 +111,7 @@ type Temps = BTreeMap<Temp, Fact>;
 #[derive(Default)]
 struct State {
     locals: Locals,
+    track_sizes: bool,
     // Avoid scanning every fact on stores to unrelated slots.
     extent_sources: BTreeSet<Slot>,
     // An operand evaluated before && or || can still be used after its join.
@@ -118,22 +135,44 @@ fn extent_owner(f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
 }
 
 impl State {
-    fn entry((locals, temps): (Locals, Temps)) -> Self {
+    fn entry((locals, temps): (Locals, Temps), track_sizes: bool) -> Self {
         let extent_sources = locals
             .values()
             .chain(temps.values())
-            .filter_map(Fact::dependency)
+            .flat_map(|fact| [fact.dependency(), fact.scalar()])
+            .flatten()
             .collect();
         Self {
             locals,
             temps,
+            track_sizes,
             extent_sources,
         }
     }
 
     fn forget_extent(&mut self, slot: Slot) {
         if self.extent_sources.remove(&slot) {
+            // If another local holds the original integer, it can still
+            // witness the equality after this assignment or mutable call.
+            let saved = self
+                .locals
+                .iter()
+                .find_map(|(&s, fact)| (s != slot && *fact == Fact::Scalar(slot)).then_some(s));
+            if let Some(s) = saved {
+                self.extent_sources.insert(s);
+            }
             let keep = |fact: &mut Fact| {
+                match fact {
+                    Fact::Scalar(s) if *s == slot => {
+                        let Some(copy) = saved else { return false };
+                        *s = copy;
+                    }
+                    Fact::Buffer { size, .. } if size.map(|x| x.0) == Some(slot) => {
+                        *size = size.and_then(|(_, at)| saved.map(|s| (s, at)));
+                    }
+                    _ => {}
+                }
+
                 if fact.dependency() != Some(slot) {
                     return true;
                 }
@@ -178,6 +217,26 @@ impl State {
         }
     }
 
+    fn scalar_size(&self, s: Slot) -> Option<(Slot, Span)> {
+        match self.locals.get(&s) {
+            Some(Fact::Buffer { size, .. }) => *size,
+            _ => None,
+        }
+    }
+
+    fn size_operand(&self, x: Operand, at: Span) -> Option<(Slot, Span)> {
+        let Operand::Temp(t) = x else { return None };
+        match *self.temps.get(&t)? {
+            Fact::Scalar(s) => Some((s, at)),
+            Fact::End {
+                owner,
+                capacity: false,
+                ..
+            } => self.scalar_size(owner),
+            _ => None,
+        }
+    }
+
     fn size_source(&self, size: Operand) -> Option<Extent> {
         let Operand::Temp(t) = size else { return None };
         let Fact::End { owner, capacity, .. } = *self.temps.get(&t)? else { return None };
@@ -200,9 +259,12 @@ impl State {
                 index: loan.owner.index.or(p.index),
             };
         }
-        let fact = self.locals.get(&p.slot)?;
-        let Some(index) = p.index else { return Some(fact.clone()) };
-        let Fact::Aggregate(members) = fact else { return None };
+        let Some(index) = p.index else {
+            return self.locals.get(&p.slot).cloned().or_else(|| {
+                (self.track_sizes && f.locals[p.slot].ty == Ty::Int).then_some(Fact::Scalar(p.slot))
+            });
+        };
+        let Fact::Aggregate(members) = self.locals.get(&p.slot)? else { return None };
         if !f.ty(p).is_integer() {
             return None;
         }
@@ -294,6 +356,7 @@ impl State {
                     len: self.number(n),
                     cap: self.number(c),
                     source: self.size_source(n),
+                    size: self.size_operand(n, inst.at),
                 }),
             ),
             Action::Append(t, _, Operand::Temp(src), _) => {
@@ -372,6 +435,7 @@ impl State {
                                 len: None,
                                 cap: None,
                                 source: Some(self.length_source(owner)),
+                                size: self.scalar_size(owner),
                             },
                         }
                     }
@@ -418,9 +482,8 @@ impl State {
             _ => return,
         };
         if let Some(fact) = fact {
-            if let Some(owner) = fact.dependency() {
-                self.extent_sources.insert(owner);
-            }
+            self.extent_sources.extend(fact.dependency());
+            self.extent_sources.extend(fact.scalar());
             self.temps.insert(t, fact);
         }
     }
@@ -491,6 +554,16 @@ impl State {
                 let (len, cap) = self.buffer(s);
                 check_index(at, self.number(index), len, cap)?;
                 if let Operand::Temp(t) = index {
+                    if let (Some(&Fact::Scalar(x)), Some((n, site))) =
+                        (self.temps.get(&t), self.scalar_size(s))
+                    {
+                        if x == n {
+                            return Err(at
+                                .error("E104", "index equals the length passed to make")
+                                .note(site, "this allocation used the same value as its length")
+                                .help("use an index strictly less than the length"));
+                        }
+                    }
                     if let Some(&Fact::End {
                         owner,
                         capacity,
@@ -643,15 +716,25 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
             return true;
         }
         if let (
-            Fact::Buffer { len, cap, source },
+            Fact::Buffer {
+                len,
+                cap,
+                source,
+                size,
+            },
             Some(Fact::Buffer {
                 len: other_len,
                 cap: other_cap,
                 source: other_source,
+                size: other_size,
             }),
         ) = (fact, other)
         {
             // Length, its origin and capacity can agree independently.
+            if size.is_some() && size.map(|x| x.0) != other_size.map(|x| x.0) {
+                *size = None;
+                changed = true;
+            }
             if source.is_some() && source != other_source {
                 *source = None;
                 changed = true;
@@ -730,13 +813,17 @@ pub(super) fn check(
             Action::Jump(_) | Action::Branch(..) | Action::Return(_) | Action::ReturnView(_)
         )
     };
+    let track_sizes = f
+        .code
+        .iter()
+        .any(|inst| matches!(inst.op, Action::Make(_, _, Operand::Temp(_), _)));
     let last = last_uses(f, access);
     let mut entries = BTreeMap::from([(0, (Locals::new(), Temps::new()))]);
     let mut pending = VecDeque::from([0]);
     // At a join keep only facts that all paths agree on. A loop can invalidate
     // the first trip's constants, so report errors only after convergence.
     while let Some(start) = pending.pop_front() {
-        let mut state = State::entry(entries[&start].clone());
+        let mut state = State::entry(entries[&start].clone(), track_sizes);
         let mut end = start;
         while falls_through(end) {
             state.apply(f, &f.code[end], loans);
@@ -759,10 +846,13 @@ pub(super) fn check(
         }
     }
 
-    let mut state = State::default();
+    let mut state = State {
+        track_sizes,
+        ..State::default()
+    };
     for (i, inst) in f.code.iter().enumerate() {
         if matches!(inst.op, Action::Label(_)) {
-            state = State::entry(entries.remove(&i).unwrap_or_default());
+            state = State::entry(entries.remove(&i).unwrap_or_default(), track_sizes);
         }
         state.validate(f, i, &access[i], loans)?;
         state.apply(f, inst, loans);

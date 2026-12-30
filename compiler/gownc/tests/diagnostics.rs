@@ -273,6 +273,7 @@ import "bytes"
 
 func Clone(src &[]int) []int {{ return []int{{5, 6}} }}
 func change(items &mut []int) {{}}
+func adjust(n &mut int) {{ *n = 0 }}
 func compare(a, b int) int {{ return a - b }}
 func probe(data, other []int, input &[]byte, text &string, flag bool, i int) {{
     {body}
@@ -490,6 +491,69 @@ fn known_capacity_limits_dynamic_lengths_without_promising_an_element() {
         "a := make([]int, i, 4); change(&mut a); println(a[4])",
         "a := make([]int, i, 4); if flag { a = make([]int, 5) }; println(a[4])",
         "a := make([]byte, i, 4); for flag { a = append(a, 1) }; println(a[4])",
+    ] {
+        check_dynamic_access(body);
+    }
+}
+
+#[test]
+fn unknown_integer_lengths_exclude_the_original_operand_and_its_copies() {
+    let d = rejection(
+        include_str!("../../../tests/fail/make-size.gown"),
+        "E104",
+        "index equals the length passed to make",
+    );
+    assert_eq!((d.span.line, d.span.column), (5, 9));
+    assert_eq!((d.related[0].0.line, d.related[0].0.column), (4, 10));
+    assert!(d.related[0].1.contains("allocation"));
+    for body in [
+        "a := make([]byte, i, i + 5); a[i] = 1",
+        "n := i; a := make([]int, n); a[i]++",
+        "n := i; a := make([]int, i); view := a[:]; println(view[n])",
+        "a := make([]byte, i); n := i; i--; println(a[n])",
+        "n := i; a := make([]int, n); n--; println(a[i])",
+        "n := i; a := make([]int, n); adjust(&mut i); println(a[n])",
+        "r := &i; a := make([]int, *r); println(a[i])",
+        "a := make([]byte, i); r := &i; println(a[*r])",
+        "a := make([]byte, i); b := a; println(b[i])",
+        "a := make([]int, i); list.Sort(&mut a); println(a[i])",
+        "a := make([]int, i); b := list.Clone(a); a = append(a, 1); println(b[i])",
+        "a := make([]byte, i); b := make([]int, len(a)); println(b[i])",
+        "a := make([]int, i); if flag { a = make([]int, i) }; println(a[i])",
+        "a := make([]byte, i); for flag { a = bytes.Clone(a) }; println(a[i])",
+        "n := i + 1; a := make([]byte, n); println(a[n])",
+    ] {
+        rejection(
+            &size_program(body),
+            "E104",
+            "index equals the length passed to make",
+        );
+    }
+    rejection(
+        &size_program("a := make([]int, i); b := list.Clone(a); i--; println(b[len(a)])"),
+        "E104",
+        "index equals the length",
+    );
+}
+
+#[test]
+fn integer_length_relations_end_at_changes_to_the_index_or_buffer() {
+    for body in [
+        "a := make([]byte, i); i--; println(a[i])",
+        "a := make([]byte, i); r := &mut i; *r = 0; println(a[i])",
+        "a := make([]int, i); adjust(&mut i); println(a[i])",
+        "n := i; a := make([]int, i); adjust(&mut i); println(a[i])",
+        "n := i; a := make([]int, i); n--; println(a[n])",
+        "a := make([]int, i); if flag { i-- }; println(a[i])",
+        "a := make([]byte, i); for i > 0 { i--; println(a[i]) }",
+        "a := make([]byte, i); a = append(a, 9); println(a[i])",
+        "a := make([]int, i); change(&mut a); println(a[i])",
+        "a := make([]int, i); if flag { a = append(a, 0) }; println(a[i])",
+        "a := make([]int, i); for flag { a = append(a, 0) }; println(a[i])",
+        "a := make([]int, i); b := list.Clone(a); b = append(b, 5); println(b[i])",
+        "a := make([]int, i); println(a[i-1])",
+        "a := make([]byte, i); println(a[len(data)])",
+        "a := make([]int, i, i+4); b := make([]int, cap(a)); println(b[i])",
     ] {
         check_dynamic_access(body);
     }
