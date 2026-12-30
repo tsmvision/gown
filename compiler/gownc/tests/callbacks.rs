@@ -237,6 +237,11 @@ fn generic_callbacks_match_the_full_expected_signature() {
         let d = check(&bad).unwrap_err();
         assert_eq!(d.span.line, 4);
         assert!(d.message.contains(signature));
+        let help = d.help.as_deref().unwrap();
+        assert!(
+            help.contains("add[int]") && help.contains("add[uint32]"),
+            "{help}"
+        );
         reject(&bad, "E102");
     }
     for (from, to) in [
@@ -611,6 +616,10 @@ fn explicit_callbacks_require_the_requested_instance_and_complete_signature() {
         (8, 10, 3)
     );
     assert!(d.message.contains("order.Less[uint32]"));
+    assert_eq!(
+        d.help.as_deref(),
+        Some("order.Less[uint32] callback input 1 requires 'int', found 'uint32'")
+    );
     assert!(d.message.contains("func(int, int) bool"));
     let d = check(&bad.replace("Less[uint32]", "Less[bool]")).unwrap_err();
     assert_eq!((d.span.line, d.span.column), (8, 21));
@@ -859,4 +868,60 @@ fn boolean_input_mismatches_identify_the_forwarded_argument_position() {
         .help
         .unwrap()
         .contains("input 2 requires 'bool', found 'int'"));
+}
+
+#[test]
+fn callback_errors_show_the_supplied_signature_and_first_difference() {
+    let app = |candidate: &str, arg: &str| {
+        format!(
+        "package main\nfunc run(f func(bool, uint32) int) {{}}\nfunc bad{candidate}\nfunc main() {{ run({arg}) }}"
+    )
+    };
+    for (candidate, found, help) in [
+        (
+            "(a bool) int { return 0 }",
+            "func(bool) int",
+            "2 scalar inputs, found 1",
+        ),
+        (
+            "(a int, b int) bool { return false }",
+            "func(int, int) bool",
+            "input 1 requires 'bool', found 'int'",
+        ),
+        (
+            "(a bool, b &uint32) int { return 0 }",
+            "func(bool, &uint32) int",
+            "input 2 requires 'uint32', found '&uint32'",
+        ),
+        (
+            "(a &mut bool, b uint32) int { return 0 }",
+            "func(&mut bool, uint32) int",
+            "input 1 requires 'bool', found '&mut bool'",
+        ),
+        (
+            "(a bool, b uint32) {}",
+            "func(bool, uint32)",
+            "result 'int', found 'none'",
+        ),
+        (
+            "(a bool, b uint32) (int, bool) { return 0, true }",
+            "func(bool, uint32) (int, bool)",
+            "result 'int', found '(int, bool)'",
+        ),
+    ] {
+        for arg in ["bad".to_owned(), format!("func{candidate}")] {
+            let src = app(candidate, &arg);
+            reject(&src, "E102");
+            let e = check(&src).unwrap_err();
+            assert_eq!((e.span.line, e.span.column), (4, 19));
+            assert!(!e.message.contains("literal."));
+            assert_eq!(e.related[0].0.line, if arg == "bad" { 3 } else { 4 });
+            assert_eq!(e.related[0].1, format!("declared here as {found}"));
+            assert!(e.help.as_deref().unwrap().contains(help), "{e:?}");
+        }
+    }
+    let good = "(a bool, b uint32) int { return int(b) }";
+    for arg in ["bad".to_owned(), format!("func{good}")] {
+        emit_llvm(&app(good, &arg)).unwrap();
+    }
 }

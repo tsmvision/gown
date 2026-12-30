@@ -263,6 +263,7 @@ pub(crate) fn lower(
         table.record_base = table.fields.len();
         table.packages.clear();
         table.local_imports.clear();
+        table.function_sites.clear();
         table
             .functions
             .retain(|name, _| name.starts_with("method."));
@@ -282,7 +283,10 @@ pub(crate) fn lower(
                         },
                     );
                 }
-                table.functions.extend(exported.functions.iter().cloned());
+                for (name, signature) in &exported.functions {
+                    table.function_sites.insert(name.clone(), import.at);
+                    table.functions.insert(name.clone(), signature.clone());
+                }
                 for (name, generic) in &exported.generics {
                     // Related locations must belong to the caller's source.
                     table.generics.insert(

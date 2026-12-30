@@ -46,6 +46,8 @@ struct Table {
     record_fields: RecordFields,
     cleanup_methods: HashMap<String, Span>,
     functions: HashMap<String, Signature>,
+    // A note in this file must never refer to another module's coordinates.
+    function_sites: HashMap<String, Span>,
 }
 impl Table {
     fn require_alloc(&self, at: Span) -> Result<()> {
@@ -346,6 +348,7 @@ fn lower_declarations(
         if f.linkage != Linkage::Internal {
             table.check_c_signature(f, &args, &ret)?;
         }
+        table.function_sites.insert(f.name.clone(), f.at);
         table
             .functions
             .insert(f.name.clone(), Signature { args, ret });

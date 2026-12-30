@@ -256,6 +256,11 @@ def main():
             assert len(set(reports)) == 1, reports
             if name in SEQUENCE_NOTES:
                 assert f"note: {path}:{SEQUENCE_NOTES[name]}" in reports[0], reports[0]
+            if name == "callback-width":
+                assert f"note: {path}:7:" in reports[0] and "declared here as func(int, int) int" in reports[0]
+                assert "callback input 2 requires 'uint32', found 'int'" in reports[0]
+            if name == "generic-predicate":
+                assert f"note: {path}:4:" in reports[0] and "expected callback result 'bool', found 'int'" in reports[0]
             if name == "search-nested":
                 assert "bytes.Compare returns 0 because the inputs compare equal" in reports[0]
             if name in ("generic-callback-input", "explicit-callback", "abi-predicate-result", "zero-count-end", "pattern-length", "search-split", "trim-bytes-loan", "trim-space-loan", "text-split", "text-slice-return", "text-view-local", "text-view-loan", "switch-default", "switch-case", "switch-move", "window-size", "interval-arguments", "returned-tail", "mutable-slice", "mutable-conflict", "slice-offset", "slice-borrow", "range-array", "range-loan", "copy-end", "copy-alias", "map-min-index", "map-min-length", "map-end", "map-predicate-result", "map-copy-alias", "map-equal-move", "map-clone-loan", "empty-min", "compare-constraint", "generic-forward", "offset-array", "bound-limit", "wide-size", "narrow-end", "reduced-size", "stable-loan", "make-offset", "generic-input-alias", "saved-allocation", "offset-size", "offset-end", "callback-eighth", "capacity-source", "make-capacity", "make-size", "short-move", "make-end", "compare-func-loan", "predicate-loan", "clone-end", "string-clone-loan", "comparator-loan", "saved-length", "generic-callback", "abi-array-alias", "close-reserved", "close-loan", "close-moved", "result-duplicate", "result-moved", "result-shadow", "const-repeat", "const-cycle", "const-write", "bytes-reset", "set-duplicate", "set-mismatch", "abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):

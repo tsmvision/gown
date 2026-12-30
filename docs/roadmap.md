@@ -398,9 +398,11 @@ Phase 7 [mixed Thumb callbacks](../tests/platform/core_calls.py) check 32 calls 
 
 Phase 6 [mixed predicate tests](../tests/predicates.py) cover all 502 nonempty flag placements, including eight Boolean inputs. Direct and forwarded results agree at O0 and O2. Both compiler paths reject 144 individual flag and integer substitutions at the expected locations.
 
+Phase 5 [callback diagnostics](../compiler/gownc/src/sema/services.rs) identify the first incompatible input mode, type, count or result. The [mapped package tests](../compiler/gownc/tests/local_packages.rs) keep notes in the caller's file. Generic diagnostics distinguish each eligible instance.
+
 ## Next implementation unit
 
-Improve phase 5 callback diagnostics for named functions, mapped exports and literals. Show the first mismatched input, borrowing mode, arity or result before generating IR. Keep declaration and import notes in the caller’s source and avoid internal symbol names.
+Extend phase 5 scalar inference to a type parameter used only in callback signatures among the inputs. Require a unique matching specialization, allow explicit selection and diagnose conflicting or ambiguous callbacks. Preserve the existing rule for direct scalar inputs and verify evaluation order and mapped imports.
 
 ## API case priorities
 

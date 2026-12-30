@@ -145,6 +145,82 @@ impl Table {
         }
         Ok((p.mode, self.resolve(&p.ty, p.at)?))
     }
+}
+
+impl From<crate::Callback> for Signature {
+    fn from(callback: crate::Callback) -> Self {
+        Self {
+            args: callback
+                .inputs()
+                .map(|input| (Mode::Value, input.ty()))
+                .collect(),
+            ret: callback
+                .output
+                .into_iter()
+                .map(crate::CallbackScalar::ty)
+                .collect(),
+        }
+    }
+}
+
+impl Builder<'_> {
+    fn callback_input(&self, (mode, ty): (Mode, Ty)) -> String {
+        let prefix = match mode {
+            Mode::Value => "",
+            Mode::Shared => "&",
+            Mode::Unique => "&mut ",
+        };
+        format!("{prefix}{}", self.type_name(ty))
+    }
+
+    fn callback_result(&self, results: &[Ty]) -> String {
+        match results {
+            [] => "none".into(),
+            [ty] => self.type_name(*ty),
+            many => format!(
+                "({})",
+                many.iter()
+                    .map(|&t| self.type_name(t))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        }
+    }
+
+    fn callback_help(&self, expected: &Signature, actual: &Signature) -> String {
+        let count = expected.args.len();
+        if count != actual.args.len() {
+            let noun = if count == 1 { "input" } else { "inputs" };
+            let scalar = if expected
+                .args
+                .iter()
+                .all(|(mode, ty)| *mode == Mode::Value && (ty.is_integer() || *ty == Ty::Bool))
+            {
+                "scalar "
+            } else {
+                ""
+            };
+            return format!(
+                "use a callback with {count} {scalar}{noun}, found {}",
+                actual.args.len()
+            );
+        }
+        for (i, (&want, &got)) in expected.args.iter().zip(&actual.args).enumerate() {
+            if want != got {
+                return format!(
+                    "callback input {} requires '{}', found '{}'",
+                    i + 1,
+                    self.callback_input(want),
+                    self.callback_input(got)
+                );
+            }
+        }
+        format!(
+            "expected callback result '{}', found '{}'",
+            self.callback_result(&expected.ret),
+            self.callback_result(&actual.ret)
+        )
+    }
 
     fn callback(&self, arg: Expr, kind: Ty, explicit: Option<(String, Span)>) -> Result<Argument> {
         let at = arg.at;
@@ -154,13 +230,14 @@ impl Table {
                 name: alias,
                 part: Part::Field(member),
             }) => {
-                let Some(package) = self.package(&alias) else {
+                let Some(package) = self.table.package(&alias) else {
                     return Err(at.error("E101", format!("unknown package qualifier '{alias}'"))
                         .help("use a function declared in this file or an imported package"));
                 };
                 let symbol = format!("{package}.{member}");
-                let exported = self.generics.contains_key(&symbol)
-                    || (package.starts_with("local.") && self.functions.contains_key(&symbol));
+                let exported = self.table.generics.contains_key(&symbol)
+                    || (package.starts_with("local.")
+                        && self.table.functions.contains_key(&symbol));
                 if !exported {
                     return Err(at
                         .error("E101", format!("no exported callback '{alias}.{member}'"))
@@ -169,8 +246,11 @@ impl Table {
                 source_name = Some(format!("{alias}.{member}"));
                 symbol
             }
-            Value::Function(n)
-            | Value::Read(Path {
+            Value::Function(n) => {
+                source_name = Some("function literal".to_owned());
+                n
+            }
+            Value::Read(Path {
                 name: n,
                 part: Part::Whole,
             }) => n,
@@ -190,20 +270,7 @@ impl Table {
         let (expected, message) = match kind {
             Ty::Callback(callback) => {
                 callback_signature = callback.to_string();
-                (
-                    Signature {
-                        args: callback
-                            .inputs()
-                            .map(|input| (Mode::Value, input.ty()))
-                            .collect(),
-                        ret: callback
-                            .output
-                            .into_iter()
-                            .map(crate::CallbackScalar::ty)
-                            .collect(),
-                    },
-                    callback_signature.as_str(),
-                )
+                (Signature::from(callback), callback_signature.as_str())
             }
             Ty::Driver => (
                 Signature {
@@ -232,7 +299,7 @@ impl Table {
                 format!("callback '{spelling}' must have signature {message}"),
             )
         };
-        if let Some(generic) = self.generics.get(&name) {
+        if let Some(generic) = self.table.generics.get(&name) {
             let spelling = if let Some((kind, type_at)) = &explicit {
                 if !generic.types.contains(&kind.as_str()) {
                     return Err(type_at
@@ -251,23 +318,36 @@ impl Table {
             };
             // Never fall back to a different instance after an explicit
             // choice. Both forms must match every input mode and result.
+            let mut candidates = Vec::new();
             for &kind in &generic.types {
                 if matches!(&explicit, Some((selected, _)) if selected != kind) {
                     continue;
                 }
                 let symbol = format!("{name}.{kind}");
-                if self.functions.get(&symbol) == Some(&expected) {
+                let sig = &self.table.functions[&symbol];
+                if sig == &expected {
                     return Ok(Argument::Function(symbol));
                 }
+                candidates.push((kind, sig));
             }
+            // Only format the differences after all eligible instances fail.
+            let reasons = candidates
+                .into_iter()
+                .map(|(kind, sig)| {
+                    let difference = self.callback_help(&expected, sig);
+                    format!("{display}[{kind}] {difference}")
+                })
+                .collect::<Vec<_>>();
+
             return Err(mismatch(&spelling)
                 .note(
                     generic.at,
                     format!("allowed types are {}", generic.types.join(" | ")),
                 )
-                .help("check argument count, borrowing, integer widths and the result type"));
+                .help(reasons.join(". ")));
         }
         let sig = self
+            .table
             .functions
             .get(&name)
             .ok_or_else(|| at.error("E101", format!("unknown callback '{display}'")))?;
@@ -275,13 +355,30 @@ impl Table {
             return Err(type_at.error("E102", format!("'{display}' has no type parameter")));
         }
         if sig != &expected {
-            return Err(mismatch(display));
+            let mut error = mismatch(display).help(self.callback_help(&expected, sig));
+            if let Some(&site) = self.table.function_sites.get(&name) {
+                let inputs = sig
+                    .args
+                    .iter()
+                    .map(|&arg| self.callback_input(arg))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let mut signature = format!("func({inputs})");
+                if !sig.ret.is_empty() {
+                    signature.push(' ');
+                    signature.push_str(&self.callback_result(&sig.ret));
+                }
+                let origin = if name.starts_with("local.") {
+                    "imported"
+                } else {
+                    "declared"
+                };
+                error = error.note(site, format!("{origin} here as {signature}"));
+            }
+            return Err(error);
         }
         Ok(Argument::Function(name))
     }
-}
-
-impl Builder<'_> {
     pub(super) fn callback_argument(&self, mut arg: Expr, ty: Ty) -> Result<Argument> {
         let explicit = match arg.kind {
             Value::Instance(path, kind, at) => {
@@ -332,7 +429,7 @@ impl Builder<'_> {
                             format!("callback '{name}' must have signature {expected}"),
                         )
                         .note(local.at, format!("declared here as {actual}"))
-                        .help(expected.mismatch_help(actual)));
+                        .help(self.callback_help(&expected.into(), &actual.into())));
                 }
                 return Err(arg
                     .at
@@ -340,7 +437,7 @@ impl Builder<'_> {
                     .note(local.at, "the parameter or local is declared here"));
             }
         }
-        self.table.callback(arg, ty, explicit)
+        self.callback(arg, ty, explicit)
     }
 
     pub(super) fn invoke(

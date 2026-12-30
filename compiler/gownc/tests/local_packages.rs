@@ -488,6 +488,18 @@ func main() { println(apply(ops.Add)) }"#;
         assert_eq!(e.diagnostic.span.line, 4);
         assert!(e.diagnostic.message.contains(&arg), "{e:?}");
         assert!(!e.diagnostic.message.contains("local."));
+        if code == "E102" && !source.contains("[T") {
+            assert_eq!(e.diagnostic.related[0].0.line, 2);
+            assert!(e.diagnostic.related[0]
+                .1
+                .starts_with("imported here as func("));
+            let help = e.diagnostic.help.unwrap();
+            if source.contains("&int") {
+                assert_eq!(help, "callback input 1 requires 'int', found '&int'");
+            } else {
+                assert!(help.contains("expected callback result 'int'"));
+            }
+        }
     }
     let a = Package {
         path: "x/math",

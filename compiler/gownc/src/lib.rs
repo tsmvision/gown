@@ -166,29 +166,6 @@ impl Callback {
     fn inputs(self) -> impl Iterator<Item = CallbackScalar> {
         self.parameters.into_iter().flatten()
     }
-
-    fn mismatch_help(self, actual: Self) -> String {
-        let count = self.inputs().count();
-        if count != actual.inputs().count() {
-            let noun = if count == 1 { "input" } else { "inputs" };
-            return format!("forward a callback with {count} scalar {noun}");
-        }
-        for (i, (expected, found)) in self.inputs().zip(actual.inputs()).enumerate() {
-            if expected != found {
-                return format!(
-                    "callback input {} requires '{}', found '{}'",
-                    i + 1,
-                    expected.name(),
-                    found.name()
-                );
-            }
-        }
-        format!(
-            "expected callback result '{}', found '{}'",
-            self.output.map_or("none", CallbackScalar::name),
-            actual.output.map_or("none", CallbackScalar::name)
-        )
-    }
 }
 
 impl fmt::Display for Callback {
