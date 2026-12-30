@@ -1,4 +1,4 @@
-# Gown 0.7.0 language specification
+# Gown 0.8.0 language specification
 
 This document covers the current bootstrap compiler. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
@@ -1015,17 +1015,19 @@ The [generic caller](../examples/local/generic.gown) imports [values](../example
 
 Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves nineteen bundled packages. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
-Import `"encoding/binary"` to [read a 32-bit word](../examples/byte-order.gown) from the start of a byte buffer or view. `binary.LittleEndian.Uint32(data)` treats the first byte as the least significant. `binary.BigEndian.Uint32(data)` treats it as the most significant. Both calls borrow `data` for reading and return a `uint32`. With bytes `1, 2, 3, 4`, the results are `67305985` and `16909060`. Use `int(word)` to widen the result for printing.
+Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 
-When the input length and the first four bytes are known, the compiler can check the decoded word before execution. For example, reading `[]byte{0, 0, 0, 128}` in little-endian order gives `2147483648`. Subtracting that number from the widened word and [dividing by the difference](../tests/fail/binary-value.gown) fails with `E107`, even if the original buffer has since changed.
+| Required initialized bytes | Shared read | Exclusive write | Consuming append |
+|---|---|---|---|
+| 2 | `Uint16` | `PutUint16` | `AppendUint16` |
+| 4 | `Uint32` | `PutUint32` | `AppendUint32` |
+| 8 | `Uint64` | `PutUint64` | `AppendUint64` |
 
-The input needs at least four initialized bytes. Extra capacity does not count. A known short input fails with `E104`. A dynamic short input traps, so test `len(data) >= 4` before decoding untrusted data. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. This two-period call form selects a method of a bundled byte order. The order cannot be stored as a value.
+The [packet example](../examples/packets.gown) reads and writes 16-, 32- and 64-bit fields at offsets 1, 3 and 7. All three widths accept unaligned views. A [reader](../examples/byte-order.gown) borrows the input and returns the specified unsigned type. With bytes `1, 2, 3, 4`, `Uint32` gives `67305985` in little-endian order and `16909060` in big-endian order. When the bytes are known, an invalid operation on the decoded result can fail [before execution](../tests/fail/binary-value.gown).
 
-Use [`binary.LittleEndian.PutUint32(&mut data, word)`](../examples/write-word.gown) or `binary.BigEndian.PutUint32(&mut data, word)` to replace the first four bytes of a writable buffer or view. The call takes a `uint32` and returns no value. For example, `binary.BigEndian.PutUint32(&mut data[1:5], 16909060)` writes bytes `1, 2, 3, 4` and leaves the surrounding bytes untouched. An existing writable reference goes directly into the call.
+A [writer](../examples/write-word.gown) such as `binary.BigEndian.PutUint32(&mut data[1:5], 16909060)` changes just those four bytes to `1, 2, 3, 4`. An existing writable reference goes directly into the call. A reader or writer needs enough initialized bytes. Spare capacity does not count. A [known short view](../tests/fail/packet-short.gown) fails with `E104`. A dynamic short view traps before any store. Test `len(data) >= 8` before reading an untrusted 64-bit word.
 
-The destination needs four initialized bytes. A known short destination fails with `E104`. A dynamic short destination traps before any byte changes. Use `uint32(n)` for a signed variable after checking its range.
-
-Use [`data = binary.LittleEndian.AppendUint32(data, word)`](../examples/append-word.gown) or `data = binary.BigEndian.AppendUint32(data, word)` to add four bytes after the existing contents. The first argument transfers ownership of a `[]byte`. The second is a `uint32`. The result owns the grown buffer. Finish using [views of the original](../tests/fail/binary-append-loan.gown) before the call, even if the capacity is sufficient. If the word depends on `data`, compute it first. Gown evaluates the first argument before the second.
+An [append](../examples/append-word.gown) such as `data = binary.LittleEndian.AppendUint64(data, word)` consumes the owner and returns the grown buffer. The value must fit the requested unsigned width. An outstanding loan prevents the transfer. The call preserves earlier bytes and may reallocate. Excessive known lengths fail with `E105`.
 
 Use `cmp.Compare(x, y)` to obtain `-1`, `0` or `1` when `x` is less than, equal to or greater than `y`. Use `cmp.Less(x, y)` for the Boolean test `x < y`. Both inputs must have the same integer type. The [comparison example](../examples/compare.gown) uses `order.Compare[uint32](4294967295, 4294967295)` and passes `order.Less` as a predicate. You can also pass `cmp.Compare` directly to `slices.SortFunc`.
 

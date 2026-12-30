@@ -514,3 +514,68 @@ fn saved_lengths_bound_the_grown_owner_and_expire_on_replacement() {
         .unwrap();
     }
 }
+
+#[test]
+fn every_unaligned_word_checks_the_correct_prefix_and_preserves_the_owner() {
+    let source = include_str!("../../../examples/packets.gown");
+    let ir = emit_llvm(source).unwrap();
+    for order in ["LittleEndian", "BigEndian"] {
+        for bits in [16, 32, 64] {
+            let n = bits / 8;
+            let short = n - 1;
+            let symbol = format!("order.{order}");
+            let max = (1u128 << bits) - 1;
+            let read = format!("{symbol}.Uint{bits}");
+            let put = format!("{symbol}.PutUint{bits}");
+            let append = format!("{symbol}.AppendUint{bits}");
+            for method in ["", "Put", "Append"] {
+                assert!(ir.contains(&format!("@gown.binary.{order}.{method}Uint{bits}(")));
+            }
+            for call in [
+                format!("{read}(data[1:{n}])"),
+                format!("{put}(&mut data[1:{n}], 0)"),
+            ] {
+                let src = program(&call);
+                let d = check(&src).unwrap_err();
+                assert_eq!("E104", d.code, "{src}: {d}");
+                assert!(
+                    d.message.contains(&format!("requires {n} bytes"))
+                        && d.message.contains(&format!("at most {short}"))
+                );
+                assert_eq!(d, emit_llvm(&src).unwrap_err());
+            }
+            reject(
+                &program(&format!("p:=data[:]; {put}(&mut data,0); println(p[0])")),
+                "E201",
+            );
+            reject(
+                &program(&format!("a:={append}(data,1); println(data[0])")),
+                "E204",
+            );
+            reject(&program(&format!("b:=make([]byte,9); {put}(&mut b[1:],{max}); x:={read}(b[1:]); println(1 / (x - {max}))")),"E107");
+            reject(
+                &program(&format!(
+                    "a:={append}(data,{max}); x:={read}(a[8:]); println(1 / (x - {max}))"
+                )),
+                "E107",
+            );
+            reject(
+                &program(&format!("a:={append}(data,0); println(a[{}])", 8 + n)),
+                "E104",
+            );
+        }
+    }
+}
+
+#[test]
+fn unsigned_word_diagnostics_preserve_the_high_bit() {
+    let src=program("order.BigEndian.PutUint64(&mut data,18446744073709551615); n:=order.BigEndian.Uint64(data); println(int(n))");
+    let err = check(&src).unwrap_err();
+    assert_eq!(err.code, "E105");
+    assert!(err.message.contains("18446744073709551615"));
+    assert!(err
+        .related
+        .iter()
+        .any(|(_, s)| s.contains("returns 18446744073709551615")));
+    assert_eq!(err, emit_llvm(&src).unwrap_err());
+}

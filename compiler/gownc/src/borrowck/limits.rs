@@ -10,62 +10,59 @@ use std::rc::Rc;
 // Matches the element count limit used by @buf.make and @buf.append.
 const MAX_CAP: i64 = i64::MAX / 8;
 
-enum ByteOrder {
-    Little,
-    Big,
+#[derive(Clone, Copy)]
+struct ByteOrder {
+    little: bool,
+    bytes: i64,
 }
 
 impl ByteOrder {
-    fn reader(name: &str) -> Option<Self> {
-        match name {
-            "binary.LittleEndian.Uint32" => Some(Self::Little),
-            "binary.BigEndian.Uint32" => Some(Self::Big),
-            _ => None,
-        }
-    }
-
-    fn writer(name: &str) -> Option<Self> {
-        match name {
-            "binary.LittleEndian.PutUint32" => Some(Self::Little),
-            "binary.BigEndian.PutUint32" => Some(Self::Big),
-            _ => None,
-        }
-    }
-
-    fn appender(name: &str) -> Option<Self> {
-        match name {
-            "binary.LittleEndian.AppendUint32" => Some(Self::Little),
-            "binary.BigEndian.AppendUint32" => Some(Self::Big),
-            _ => None,
-        }
-    }
-
-    fn encode(self, value: i64) -> Option<[u8; 4]> {
-        let value = u32::try_from(value).ok()?;
-        Some(match self {
-            Self::Little => value.to_le_bytes(),
-            Self::Big => value.to_be_bytes(),
-        })
-    }
-
-    fn decode(self, contents: &Contents) -> Option<i64> {
-        // Read exactly the first four bytes of the view. Unknown neighbors
-        // and the size of a sparse allocation cannot affect this result.
-        let bytes = match contents {
-            Contents::Zeroes => [0; 4],
-            Contents::Literal(data) => data.interval(4)?.try_into().ok()?,
-            Contents::Words { values, offset } => {
-                let mut bytes = [0; 4];
-                for (i, byte) in bytes.iter_mut().enumerate() {
-                    *byte = u8::try_from(values.get(offset.checked_add(i as i64)?)?).ok()?;
-                }
-                bytes
-            }
+    fn resolve(name: &str, op: &str) -> Option<Self> {
+        let (order, method) = name.strip_prefix("binary.")?.split_once('.')?;
+        let little = match order {
+            "LittleEndian" => true,
+            "BigEndian" => false,
+            _ => return None,
         };
-        Some(i64::from(match self {
-            Self::Little => u32::from_le_bytes(bytes),
-            Self::Big => u32::from_be_bytes(bytes),
-        }))
+        let bytes = match method.strip_prefix(op)? {
+            "16" => 2,
+            "32" => 4,
+            "64" => 8,
+            _ => return None,
+        };
+        Some(Self { little, bytes })
+    }
+    fn reader(name: &str) -> Option<Self> {
+        Self::resolve(name, "Uint")
+    }
+    fn writer(name: &str) -> Option<Self> {
+        Self::resolve(name, "PutUint")
+    }
+    fn appender(name: &str) -> Option<Self> {
+        Self::resolve(name, "AppendUint")
+    }
+
+    fn shift(self, i: i64) -> i64 {
+        8 * if self.little { i } else { self.bytes - 1 - i }
+    }
+    fn encode(self, value: Option<i64>, i: i64) -> Option<i64> {
+        Some((value? >> self.shift(i)) & 255)
+    }
+    fn decode(self, contents: &Contents) -> Option<i64> {
+        // Read just the requested prefix. Adjacent unknown bytes have no
+        // effect. Preserve the high bit of a uint64 in the MIR bit pattern.
+        let mut value = 0;
+        for i in 0..self.bytes {
+            let byte = match contents {
+                Contents::Zeroes => 0,
+                Contents::Literal(data) => data.byte(i)?,
+                Contents::Words { values, offset } => {
+                    u8::try_from(values.get(offset.checked_add(i)?)?).ok()?
+                }
+            };
+            value |= i64::from(byte) << self.shift(i);
+        }
+        Some(value)
     }
 }
 
@@ -922,7 +919,12 @@ impl State {
         } else {
             ""
         };
-        let mut cause = format!("{name} returns {result}{reason}");
+        let displayed = if matches!(ByteOrder::reader(name),Some(order) if order.bytes==8) {
+            (result as u64).to_string()
+        } else {
+            result.to_string()
+        };
+        let mut cause = format!("{name} returns {displayed}{reason}");
         if value != result {
             cause.push_str(&format!(
                 ". The expression at the error evaluates to {value}"
@@ -1832,11 +1834,11 @@ impl State {
             if let (
                 Some(order),
                 [(t, Ty::Buffer(Element::Byte))],
-                [Argument::Value(Operand::Temp(src), _, _), Argument::Value(x, Ty::UINT32, _)],
+                [Argument::Value(Operand::Temp(src), _, _), Argument::Value(x, Ty::Number(_), _)],
             ) = (ByteOrder::appender(name), out.as_slice(), args.as_slice())
             {
-                let bytes = self.number(*x).and_then(|v| order.encode(v));
-                let values = (0..4).map(|index| bytes.map(|b| i64::from(b[index])));
+                let word = self.number(*x);
+                let values = (0..order.bytes).map(|i| order.encode(word, i));
                 if let Some(fact) = self.append_elements(*src, inst.at, values) {
                     self.save_result(*t, fact, i);
                 }
@@ -1844,13 +1846,12 @@ impl State {
             }
             if let (
                 Some(order),
-                [Argument::Borrow(dst, true, _), Argument::Value(x, Ty::UINT32, _)],
+                [Argument::Borrow(dst, true, _), Argument::Value(x, Ty::Number(_), _)],
             ) = (ByteOrder::writer(name), args.as_slice())
             {
-                let bytes = self.number(*x).and_then(|v| order.encode(v));
-                for i in 0..4 {
-                    let value = bytes.map(|b| i64::from(b[i]));
-                    self.store_word(f, dst.slot, Some(i as i64), value, loans);
+                let word = self.number(*x);
+                for i in 0..order.bytes {
+                    self.store_word(f, dst.slot, Some(i), order.encode(word, i), loans);
                 }
                 return;
             }
@@ -1878,11 +1879,11 @@ impl State {
                     }
                 }
             }
-            if let (Some(order), [(t, Ty::UINT32)], [Argument::Borrow(p, false, _)]) =
+            if let (Some(order), [(t, Ty::Number(_))], [Argument::Borrow(p, false, _)]) =
                 (ByteOrder::reader(name), out.as_slice(), args.as_slice())
             {
                 let slot = extent_owner(f, p.slot, loans);
-                if matches!(self.buffer(slot).0, Some(n) if n >= 4) {
+                if matches!(self.buffer(slot).0, Some(n) if n >= order.bytes) {
                     if let Some(word) = self.contents(slot).and_then(|c| order.decode(c)) {
                         self.save_result(*t, Integer(word), i);
                     }
@@ -2636,7 +2637,11 @@ impl State {
                 if let Some(Argument::Borrow(p, write, pos)) = args.first() {
                     let slot = extent_owner(f, p.slot, loans);
                     let (len, cap) = self.buffer(slot);
-                    if let Some(limit) = len.or(cap).filter(|&n| n < 4) {
+                    let size = ByteOrder::reader(name)
+                        .or_else(|| ByteOrder::writer(name))
+                        .unwrap()
+                        .bytes;
+                    if let Some(limit) = len.or(cap).filter(|&n| n < size) {
                         let (buffer, operation) = if *write {
                             ("destination", "encoding")
                         } else {
@@ -2645,11 +2650,14 @@ impl State {
                         return Err(pos
                             .error(
                                 "E104",
-                                format!("{name} requires 4 bytes, {buffer} has at most {limit}"),
+                                format!(
+                                    "{name} requires {size} bytes, {buffer} has at most {limit}"
+                                ),
                             )
                             .note(f.locals[slot].at, format!("the {buffer} is bound here"))
                             .help(format!(
-                                "check the {buffer} length before {operation} a 32-bit word"
+                                "check the {buffer} length before {operation} a {}-bit word",
+                                size * 8
                             )));
                     }
                 }
@@ -2803,7 +2811,7 @@ impl State {
             }
             Action::Call(_, ref name, ref args) if ByteOrder::appender(name).is_some() => {
                 if let Some(Argument::Value(Operand::Temp(src), _, _)) = args.first() {
-                    self.check_growth(*src, 4, at)?;
+                    self.check_growth(*src, ByteOrder::appender(name).unwrap().bytes, at)?;
                 }
             }
             _ => {}

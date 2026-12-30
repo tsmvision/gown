@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/packets.gown": "16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n4370\n320083222\n1664107662228069662\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n16\n18\n17\n22\n21\n20\n19\n30\n29\n28\n27\n26\n25\n24\n23\n31\n4370\n320083222\n1664107662228069662\n16\n18\n17\n22\n21\n20\n19\n30\n29\n28\n27\n26\n25\n24\n23\n18446744073709551615\n281474976710655\n",
     "examples/widths.gown": "18446744073709551615\n-32768\n-1\n0\n-256\n-128\n0\n65535\n517\n-32768\n0\n9223372036854775807\n255\n1\n0\n0\n1\n18446744073709551615\n",
     "examples/bits.gown": "255\n240\n4294967295\n-1\n3\n6\n-1\n0\n-4294967296\n0\n-1\n0\n0\n0\n239\n3\n6\n",
     "tests/pass/group-generic.gown": "42\n70\n4294967295\n70\n",
@@ -165,6 +166,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "select-default": (6, "E002"), "select-moved": (11, "E204"),
         "select-closed": (10, "E208"),
         "defer-nested": (8, "E206"),
+        "packet-short": (7, "E104"),
         "byte-width": (4, "E102"), "signed-width": (5, "E105"),
         "negative-shift": (7, "E108"),
         "defer-owner": (8, "E204"), "defer-loan": (8, "E201"),
@@ -283,6 +285,16 @@ def main():
             elif path == "examples/bits.gown":
                 for op in ("ashr i64", "lshr i32", "shl i32", "shl i64", "%safe.shift"):
                     assert op in ir, op
+            elif path == "examples/widths.gown":
+                assert ir.count("call %buf @buf.make(") == 1
+                assert ir.count("call %buf @buf.append(") == 1
+                assert "udiv i64" in ir and "sdiv i16" in ir
+            elif path == "examples/packets.gown":
+                main = ir.split("define i32 @main()", 1)[1].split("\n}", 1)[0]
+                assert main.count("call %buf @buf.make(") == 3
+                for order in ("LittleEndian", "BigEndian"):
+                    for bits in (16, 32, 64):
+                        assert main.count(f"call %buf @gown.binary.{order}.AppendUint{bits}(") == 1
             elif path == "examples/closure.gown":
                 assert "call void @task.launch.literal." in ir
             elif path == "examples/wait-group.gown":
@@ -317,13 +329,13 @@ def main():
                             "tests/pass/clone-subranges.gown", "examples/mutable-slices.gown", "tests/pass/returned-bounds.gown", "examples/subranges.gown", "examples/range.gown", "tests/pass/range-cleanup.gown",
                             "examples/packages.gown", "examples/buffers.gown", "examples/copy.gown", "examples/copy-string.gown",
                             "tests/pass/view-results.gown", "examples/views.gown", "tests/pass/cleanup.gown"):
-                assert "@calloc" not in ir and "@malloc" not in ir
+                assert "@calloc" not in ir and "@malloc" not in ir, path
             assert invoke(cli,"run",path).stdout == stdout, path
             ll,exe = root/f"{i}.ll",root/f"{i}-native"
             ll.write_text(ir,encoding="utf8")
             invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
             assert invoke(exe).stdout == stdout,path
-            if path in ("examples/bits.gown", "examples/widths.gown"):
+            if path in ("examples/bits.gown", "examples/widths.gown", "examples/packets.gown"):
                 invoke(clang,"-O2","-Wno-override-module",ll,"-o",exe)
                 assert invoke(exe).stdout == stdout,path
         # A missing backend makes any attempt to invoke Clang observable.

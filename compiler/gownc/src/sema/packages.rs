@@ -281,14 +281,12 @@ impl Table {
             for f in &functions {
                 let target = match (package, f.name.as_str()) {
                     ("json", "unmarshalWord") => json::WORD.into(),
-                    ("binary", "LittleEndianUint32") => "binary.LittleEndian.Uint32".into(),
-                    ("binary", "BigEndianUint32") => "binary.BigEndian.Uint32".into(),
-                    ("binary", "LittleEndianPutUint32") => "binary.LittleEndian.PutUint32".into(),
-                    ("binary", "BigEndianPutUint32") => "binary.BigEndian.PutUint32".into(),
-                    ("binary", "LittleEndianAppendUint32") => {
-                        "binary.LittleEndian.AppendUint32".into()
-                    }
-                    ("binary", "BigEndianAppendUint32") => "binary.BigEndian.AppendUint32".into(),
+                    ("binary", name) => match name.split_once("Endian") {
+                        Some((order @ ("Little" | "Big"), method)) => {
+                            format!("binary.{order}Endian.{method}")
+                        }
+                        _ => format!("binary.{name}"),
+                    },
                     _ => format!("{package}.{}", f.name),
                 };
                 symbols.insert(f.name.clone(), target);

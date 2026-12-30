@@ -1,0 +1,8 @@
+package main
+
+import "encoding/binary"
+
+func main() {
+	data := make([]byte, 8)
+	binary.BigEndian.PutUint64(&mut data[1:], 1)
+}

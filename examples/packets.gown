@@ -1,0 +1,53 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Unsigned field values from Go 1.27.5 src/encoding/binary/binary_test.go.
+// See library/encoding/binary/LICENSE and library/encoding/binary/PATENTS.
+package main
+
+import "encoding/binary"
+
+const small = uint16(4370)
+const medium = uint32(320083222)
+const large = uint64(1664107662228069662)
+
+func show(b &[]byte) {
+	for _, x := range b { println(x) }
+}
+
+func main() {
+	packet := make([]byte, 16)
+	packet[0] = 16
+	packet[15] = 31
+	binary.BigEndian.PutUint16(&mut packet[1:3], small)
+	binary.BigEndian.PutUint32(&mut packet[3:7], medium)
+	binary.BigEndian.PutUint64(&mut packet[7:15], large)
+	show(packet)
+	println(binary.BigEndian.Uint16(packet[1:]))
+	println(binary.BigEndian.Uint32(packet[3:]))
+	println(binary.BigEndian.Uint64(packet[7:]))
+	big := []byte{16}
+	big = binary.BigEndian.AppendUint16(big, small)
+	big = binary.BigEndian.AppendUint32(big, medium)
+	big = binary.BigEndian.AppendUint64(big, large)
+	show(big)
+
+	binary.LittleEndian.PutUint16(&mut packet[1:3], small)
+	binary.LittleEndian.PutUint32(&mut packet[3:7], medium)
+	binary.LittleEndian.PutUint64(&mut packet[7:15], large)
+	show(packet)
+	println(binary.LittleEndian.Uint16(packet[1:]))
+	println(binary.LittleEndian.Uint32(packet[3:]))
+	println(binary.LittleEndian.Uint64(packet[7:]))
+	little := []byte{16}
+	little = binary.LittleEndian.AppendUint16(little, small)
+	little = binary.LittleEndian.AppendUint32(little, medium)
+	little = binary.LittleEndian.AppendUint64(little, large)
+	show(little)
+
+	binary.LittleEndian.PutUint64(&mut packet[1:], 18446744073709551615)
+	println(binary.BigEndian.Uint64(packet[1:9]))
+	binary.BigEndian.PutUint16(&mut packet[7:], 0)
+	println(binary.LittleEndian.Uint64(packet[1:9]))
+}
