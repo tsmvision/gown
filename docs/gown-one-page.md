@@ -342,6 +342,8 @@ func main() {
 
 The three lines are `λ猫`, `λ` and `猫`. The view shares the original storage. Use `strings.Clone` for an independent result. A known invalid interval or an endpoint inside a code point gives `E104`. For example, `text[:2]` would split `λ`. Unknown bounds are checked at runtime before the view becomes available. A writable string slice gives `E202`.
 
+When appending to a byte buffer, the compiler can track both previously written bytes and each new value. An [indexed write](../tests/fail/byte-neighbor.gown) leaves neighboring zeros intact. In this [clone example](../tests/fail/byte-append.gown), appending zero to a two-byte copy sets position 2 to zero even though the next byte in the source is 255. Dividing by the appended value fails with `E107`.
+
 Every initialized byte of `x := make([]byte, n)` starts at zero. Reading `x[i]` still requires a valid index. A division by an unchanged byte fails with `E107`, even through a shared slice or an independent clone. [This program](../tests/pass/zero-byte.gown) updates the original and the clone separately.
 
 A byte read produces an `int` from 0 through 255. When both the bytes and the index are known, the compiler uses the value to check later indices, arithmetic and byte stores. In [this example](../tests/pass/byte-values.gown) the two bytes of `λ` give 206 and 187. A saved byte retains its value after a write to the source.
@@ -836,7 +838,7 @@ This prints **1** and **42**. The full view `v := a[:]` borrows `a` for reading 
 
 - Assignment, value arguments and returns transfer buffer ownership. Read or update a moved variable only after fully initializing it again on every incoming path. Moving from a borrowed buffer is invalid.
 - Pass `a` to an `&[]int` parameter for reading or `&mut a` to an `&mut []int` parameter for element updates. Only the owner can replace the buffer. A live view or element borrow blocks movement, growth and replacement, even with spare capacity.
-- Use `a[i]` to read or write. Byte reads produce an integer. Byte stores and appends require a value from 0 through 255 or they trap. A byte cannot be borrowed as an `&int`. A full or partial view can bind a local, supply a shared argument or serve as a borrowed result.
+- Use `a[i]` to read or write. Byte reads produce an integer. Byte stores and appends require a value from 0 through 255. A known violation fails compilation with `E105`. A dynamic violation traps at runtime. A byte cannot be borrowed as an `&int`. A full or partial view can bind a local, supply a shared argument or serve as a borrowed result.
 - Normal scope exits release remaining storage in reverse declaration order. Transfers clear the old owner. Reassignment releases the previous allocation, and discarding an owned function result releases it immediately. Traps end the program without unwinding.
 
 ### Shared subranges

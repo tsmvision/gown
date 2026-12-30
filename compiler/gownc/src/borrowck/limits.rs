@@ -1746,7 +1746,7 @@ impl State {
                     },
                 }),
             ),
-            Action::Append(t, kind, Operand::Temp(src), x) => {
+            Action::Append(t, _, Operand::Temp(src), x) => {
                 // Append consumes the source. Move its sparse entries so a long
                 // list of appended values needs only one mutable snapshot.
                 let Some(Buffer { len, cap, mut contents, .. }) = self.temps.remove(&src) else { return };
@@ -1756,21 +1756,19 @@ impl State {
                     _ => None,
                 };
                 let mut result = Fact::buffer(len.and_then(|n| n.checked_add(1)), cap);
-                if kind == Element::Int {
-                    let value = self.number(x);
-                    if let Some(n) = len.filter(|n| (0..MAX_CAP).contains(n)) {
-                        if n == 0 {
-                            contents = Some(Contents::Zeroes);
-                        }
-                        // A snapshot may come from the middle of another buffer.
-                        // Always overwrite the new slot, even for an unknown value.
-                        Contents::write_word(&mut contents, n, value);
-                    } else if value != Some(0) || !matches!(contents, Some(Contents::Zeroes)) {
-                        contents = None;
+                let value = self.number(x);
+                if let Some(n) = len.filter(|n| (0..MAX_CAP).contains(n)) {
+                    if n == 0 {
+                        contents = Some(Contents::Zeroes);
                     }
-                    let Buffer { contents: destination, .. } = &mut result else { unreachable!() };
-                    *destination = contents;
+                    // A snapshot may come from the middle of another buffer.
+                    // Always overwrite the new slot, even for an unknown value.
+                    Contents::write_word(&mut contents, n, value);
+                } else if value != Some(0) || !matches!(contents, Some(Contents::Zeroes)) {
+                    contents = None;
                 }
+                let Buffer { contents: destination, .. } = &mut result else { unreachable!() };
+                *destination = contents;
                 (t, Some(result))
             }
 

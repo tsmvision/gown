@@ -414,9 +414,11 @@ Phase 6 [nested sort checks](../tests/sequence_results.py) test 280 intervals wi
 
 Phase 3 [indexed byte stores](../compiler/gownc/tests/byte_literals.rs) track individual writes over an implicit zero fill through nested views, branches and clones. An [untouched zero](../tests/fail/byte-neighbor.gown) fails as a divisor while its written neighbor remains valid.
 
+Phase 3 [byte appends](../compiler/gownc/tests/byte_literals.rs) preserve sparse initialized elements across growth and overwrite each new position, including the [end of a cloned window](../tests/fail/byte-append.gown). The CLI reports known invalid values before invoking the backend.
+
 ## Next implementation unit
 
-Extend phase 3 byte tracking to `append` on known sparse snapshots. Preserve initialized prefix values and overwrite any old position past a clone boundary. Test spare capacity, growth, unknown byte values, dynamic lengths and the byte range check before IR emission.
+Extend the phase 6 byte suite with an independent model for indexed writes, subrange clones and appends. Vary each position, include zero and high bytes, and compare both compiler diagnostics and native O0 and O2 outputs with the model.
 
 ## API case priorities
 

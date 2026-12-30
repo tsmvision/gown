@@ -266,3 +266,42 @@ fn sparse_byte_edits_track_each_view_and_mask_unknown_values() {
     );
     reject("x := make([]byte,2); x[0]=255; println(x[x[0]])", "E104");
 }
+
+#[test]
+fn appending_bytes_updates_the_snapshot_before_later_reads() {
+    let bad = include_str!("../../../tests/fail/byte-append.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(d, emit_llvm(bad).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E107", 9));
+    emit_llvm(&bad.replace("]), 0)", "]), 1)")).unwrap();
+    for body in [
+        "x := make([]byte,4,8); x=append(x,255); println(1/x[3])",
+        "x := make([]byte,4); x[2]=27; x=append(x,i); println(1/(x[2]-27))",
+        "x := make([]byte,2); x[1]=7; x=append(x,x[1],x[0]); println(1/(x[2]-7))",
+        "x := make([]byte,2); x[1]=7; x=append(x,x[1],x[0]); println(1/x[3])",
+        "x := make([]byte,3); x[1]=27; y:=append(b.Clone(x[1:2]),73); println(1/(y[0]-27))",
+        "x := make([]byte,3); x[1]=27; y:=append(b.Clone(x[1:2]),73); println(1/(y[1]-73))",
+        "x := make([]byte,i); x=append(x,0); println(1/x[0])",
+        "var x []byte; x=append(x,0,0); println(1/x[i])",
+        "x := make([]byte,1152921504606846974,1152921504606846975); x=append(x,31); println(1/(x[1152921504606846974]-31))",
+    ] {
+        reject(body, "E107");
+    }
+    reject(
+        "x := make([]byte,1); x=append(x,255); x=append(x,x[1]+1)",
+        "E105",
+    );
+    reject(
+        "x := make([]byte,1); x=append(x,255); println(x[x[1]])",
+        "E104",
+    );
+    for body in [
+        "x:=make([]byte,3); x[2]=7; y:=append(b.Clone(x[:2]),i); println(1/(y[2]-7))",
+        "x:=make([]byte,3); x[2]=7; y:=append(b.Clone(x[:2]),1); println(1/(y[2]-7))",
+        "x:=make([]byte,i); x=append(x,17); println(1/x[0])",
+        "x:=make([]byte,1); if flag { x=append(x,1) } else { x=append(x,0) }; println(1/x[1])",
+        "x:=make([]byte,1); for i>0 { x=append(x,1); i-- }; println(1/x[len(x)-1])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
