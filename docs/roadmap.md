@@ -6,6 +6,8 @@ The [language specification](language.md) describes executable features. The pla
 
 Follow the [continuous roadmap workflow](../AGENTS.md#continuous-roadmap-work). Begin with the next implementation unit below. Include evidence for the completed unit and the next actionable item in the same change. Once verification and publication succeed, begin that next item immediately in the same run. Repeat without a task count limit or a wait for the scheduler. A user instruction to pause or change scope takes precedence. Document unavailable prerequisites and keep working on independent items. When resuming an interrupted run, check the worktree and remote before editing.
 
+For requested hourly reports, show the estimated percentage for the whole seven-phase roadmap with a short progress bar. Give the local report time, verified changes since the previous update, the last confirmed remote commit and remaining checks. Report an unchanged estimate as well. Distinguish passing tests from the overall estimate and identify work still awaiting verification.
+
 ## Seven phases
 
 The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture, frontend, types, memory safety, LLVM, QA, platforms and runtime. Each phase pairs the lead with three specialists when parallel work is requested. Keep independent verification separate from implementation where needed.
