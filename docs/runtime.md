@@ -15,7 +15,9 @@ The implemented subset and longer-term contracts support the [Go-style API desig
 | `std` | Files, networking, clocks and host services | Platform APIs and `alloc` as needed | Error paths, partial success, close counts and offline tests |
 | Optional concurrency | Threads, channels and asynchronous execution | Explicitly selected runtime resources | Task completion, cancellation, ownership transfer and escaping borrows |
 
-The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits strings, maps, buffers and the bundled `bytes`, `encoding/json`, `io`, `bufio`, `slices`, `strconv` and `strings` packages. `std` adds host C imports, file reads and output. These settings check compiler-generated dependencies. Audit the final link separately.
+The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits strings, maps, buffers and the bundled `bytes`, `encoding/binary`, `encoding/json`, `io`, `bufio`, `slices`, `strconv` and `strings` packages. `std` adds host C imports, file reads and output. These settings check compiler-generated dependencies. Audit the final link separately.
+
+The [32-bit decoders](../library/encoding/binary/binary.gown) in `encoding/binary` accept an `&[]byte` and return a `uint32`. They combine four byte reads in a signed 64-bit integer before converting the result. This works at any byte offset and does not depend on the host byte order. They allocate nothing, retain no reference and require the `alloc` or `std` profile for the input buffer.
 
 ### External allocation hooks
 

@@ -1,0 +1,8 @@
+package main
+
+import "encoding/binary"
+
+func main() {
+	packet := make([]byte, 3, 8)
+	println(int(binary.LittleEndian.Uint32(packet)))
+}

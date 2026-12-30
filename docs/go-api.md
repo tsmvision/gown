@@ -143,7 +143,7 @@ Expose ordinary imports such as `import "bytes"`. Internally, `core` allows oper
 | `io` | `r.Read(&mut p)`, `w.Write(p)`, `io.Copy(&mut dst, &mut src)` | Process data when `n > 0` before checking `io.EOF` or another error. |
 | `os`, `io/fs`, `path/filepath` | `os.Open(path)`, `os.ReadFile(path)`, `filepath.Join(dir, name)` | Files are owned handles. Small interfaces such as `fs.FS` allow test substitutes. |
 | `encoding/json` | `json.Marshal(u)`, `json.Unmarshal(data, &mut u)` | Resolve exported fields and `json` tags at compile time. Decoded values are independent of input by default. |
-| `encoding/binary` | `binary.LittleEndian.Uint32(p)` | State the byte order. Check length before reading. |
+| `encoding/binary` | [`binary.LittleEndian.Uint32(p)`](../examples/byte-order.gown), `binary.BigEndian.Uint32(p)` | Read four bytes through a shared borrow and return a `uint32`. Check the input length. |
 | `slices`, `maps` | `slices.Sort(&mut xs)`, `maps.Clone(m)` | Make mutation and cloning visible at the call site. |
 | `time`, `context` | `ctx, cancel := context.WithTimeout(parent, 2*time.Second)` | Schedule `defer cancel()`. New service functions take `ctx` first. Store cancellation state in explicitly shared handles. |
 | `net/http` | `http.NewServeMux()`, `mux.HandleFunc(pattern, h)`, `r.PathValue("id")` | Keep the request, body and response writer within the handler lifetime. |

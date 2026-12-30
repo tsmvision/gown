@@ -108,7 +108,8 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
            | "make" "(" Map ")"
            | [ "&" "mut" ] Name "[" [ Expr ] ":" [ Expr ] "]" .
-Call       = Name [ "." Name ] [ "[" TypeArg "]" ] Arguments .
+Call       = Name [ "." Name ] [ "[" TypeArg "]" ] Arguments
+           | Name "." Name "." Name Arguments .
 TypeArg    = Scalar | Name .
 Arguments  = "(" [ Expr { "," Expr } ] ")" .
 Path       = Name [ "." Name | "[" Expr "]" ] .
@@ -777,7 +778,11 @@ The [generic caller](../examples/local/generic.gown) imports [values](../example
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves sixteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves seventeen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+
+Import `"encoding/binary"` to [read a 32-bit word](../examples/byte-order.gown) from the start of a byte buffer or view. `binary.LittleEndian.Uint32(data)` treats the first byte as the least significant. `binary.BigEndian.Uint32(data)` treats it as the most significant. Both calls borrow `data` for reading and return a `uint32`. With bytes `1, 2, 3, 4`, the results are `67305985` and `16909060`. Use `int(word)` to widen the result for printing.
+
+The input needs at least four initialized bytes. Extra capacity does not count. A known short input fails with `E104`. A dynamic short input traps, so test `len(data) >= 4` before decoding untrusted data. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. This two-period call form selects a method of a bundled byte order. The order cannot be stored as a value.
 
 Use `cmp.Compare(x, y)` to obtain `-1`, `0` or `1` when `x` is less than, equal to or greater than `y`. Use `cmp.Less(x, y)` for the Boolean test `x < y`. Both inputs must have the same integer type. The [comparison example](../examples/compare.gown) uses `order.Compare[uint32](4294967295, 4294967295)` and passes `order.Less` as a predicate. You can also pass `cmp.Compare` directly to `slices.SortFunc`.
 
@@ -1077,7 +1082,7 @@ export "C" func twice(n int) int {
 
 `check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
-- `--profile core` excludes owned strings, maps, buffers, arbitrary C imports and console output. `--profile alloc` enables owned strings, maps, buffer operations and the bundled `bytes`, `encoding/json`, `io`, `bufio`, `slices`, `strconv` and `strings` packages. `--profile std` adds console output, host file reads and C imports.
+- `--profile core` excludes owned strings, maps, buffers, arbitrary C imports and console output. `--profile alloc` enables owned strings, maps, buffer operations and the bundled `bytes`, `encoding/binary`, `encoding/json`, `io`, `bufio`, `slices`, `strconv` and `strings` packages. `--profile std` adds console output, host file reads and C imports.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
 - `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
 

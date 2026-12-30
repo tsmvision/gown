@@ -185,6 +185,9 @@ impl Table {
                     );
                     continue;
                 }
+                "encoding/binary" => {
+                    include_str!("../../../../library/encoding/binary/binary.gown")
+                }
                 "encoding/json" if objects => concat!(
                     include_str!("../../../../library/encoding/json/json.gown"),
                     "\n",
@@ -272,10 +275,11 @@ impl Table {
             // callback. Both references must stay in the defining package.
             let mut symbols = HashMap::new();
             for f in &functions {
-                let target = if package == "json" && f.name == "unmarshalWord" {
-                    json::WORD.into()
-                } else {
-                    format!("{package}.{}", f.name)
+                let target = match (package, f.name.as_str()) {
+                    ("json", "unmarshalWord") => json::WORD.into(),
+                    ("binary", "LittleEndianUint32") => "binary.LittleEndian.Uint32".into(),
+                    ("binary", "BigEndianUint32") => "binary.BigEndian.Uint32".into(),
+                    _ => format!("{package}.{}", f.name),
                 };
                 symbols.insert(f.name.clone(), target);
             }

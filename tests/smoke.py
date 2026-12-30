@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/byte-order.gown": "67305985\n16909060\n4278321924\n",
     "examples/callback-inference.gown": "-4294967297\n4294967295\n1\n2\n0\n0\n4294967295\n12\n",
     "examples/predicates.gown": "-7\n0\n42\n1\n",
     "tests/pass/clone-subranges.gown": "2\n2\n-4294967297\n43\n42\n0\n2\n2\n206\n255\n187\n0\n42\n",
@@ -136,7 +137,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"byte-pattern-count": (11, "E107"),
+FAIL = {"binary-short": (7, "E104"),
+        "byte-pattern-count": (11, "E107"),
         "byte-sparse-trim": (10, "E104"),
         "byte-sparse-search": (10, "E104"),
         "byte-copy-neighbor": (7, "E107"),
@@ -230,7 +232,11 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("tests/pass/zero-int.gown", "tests/pass/zero-byte.gown", "examples/index-byte.gown", "tests/pass/byte-values.gown", "tests/pass/trim-bytes-update.gown", "examples/trim-bytes.gown", "examples/trim-space.gown", "examples/text-slices.gown", "tests/pass/text-path.gown", "examples/text-views.gown", "tests/pass/switch-cleanup.gown", "examples/short-circuit.gown", "tests/pass/short-cleanup.gown", "examples/compare-func.gown", "examples/predicate-search.gown", "tests/pass/clone-bounds.gown", "examples/string-clone.gown", "examples/string-search.gown", "examples/atoi.gown", "examples/if-results.gown", "examples/discard-results.gown", "examples/extrema.gown", "examples/stable-sort.gown", "examples/comparator.gown", "examples/binary-search.gown", "examples/deferred-cleanup.gown", "examples/fallible-cleanup.gown", "tests/pass/close-paths.gown",
+            if path == "examples/byte-order.gown":
+                # The packet is the only allocation. Both readers borrow it.
+                assert ir.count("call %buf @buf.make(") == 1
+                assert ir.count("call void @buf.drop(") == 1
+            elif path not in ("tests/pass/zero-int.gown", "tests/pass/zero-byte.gown", "examples/index-byte.gown", "tests/pass/byte-values.gown", "tests/pass/trim-bytes-update.gown", "examples/trim-bytes.gown", "examples/trim-space.gown", "examples/text-slices.gown", "tests/pass/text-path.gown", "examples/text-views.gown", "tests/pass/switch-cleanup.gown", "examples/short-circuit.gown", "tests/pass/short-cleanup.gown", "examples/compare-func.gown", "examples/predicate-search.gown", "tests/pass/clone-bounds.gown", "examples/string-clone.gown", "examples/string-search.gown", "examples/atoi.gown", "examples/if-results.gown", "examples/discard-results.gown", "examples/extrema.gown", "examples/stable-sort.gown", "examples/comparator.gown", "examples/binary-search.gown", "examples/deferred-cleanup.gown", "examples/fallible-cleanup.gown", "tests/pass/close-paths.gown",
                             "examples/named-results.gown", "examples/bytes.gown", "tests/pass/drop-fields.gown", "examples/file-record.gown", "examples/imports.gown", "tests/pass/slices.gown",
                             "examples/sql.gown", "tests/pass/sql-rows.gown",
                             "examples/http.gown", "tests/pass/http-routes.gown",
@@ -271,6 +277,9 @@ def main():
             assert len(set(reports)) == 1, reports
             if name in SEQUENCE_NOTES:
                 assert f"note: {path}:{SEQUENCE_NOTES[name]}" in reports[0], reports[0]
+            if name == "binary-short":
+                assert reports[0].startswith(f"{path}:7:41: E104: binary.LittleEndian.Uint32 requires 4 bytes, input has at most 3")
+                assert f"note: {path}:6:2: the input is bound here" in reports[0]
             if name == "byte-pattern-count":
                 assert reports[0].startswith(f"{path}:11:15: E107: integer division by zero")
             if name == "byte-sparse-trim":

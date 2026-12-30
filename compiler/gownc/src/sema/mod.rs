@@ -1785,8 +1785,28 @@ impl Builder<'_> {
             }
         }
         let mut chain = None;
+        let mut imported_name = None;
         let recv = match recv {
             Some(Receiver::Name(n)) => Some(n),
+            Some(Receiver::Member(path)) => {
+                let (alias, member) = *path;
+                // Only declared package objects may use this form. In
+                // particular, a type name cannot replace a method receiver.
+                let display = format!("{alias}.{member}.{name}");
+                if self.table.package(&alias) != Some("binary")
+                    || !self
+                        .table
+                        .functions
+                        .contains_key(&format!("binary.{member}.{name}"))
+                {
+                    return Err(
+                        at.error("E101", format!("unknown package member call '{display}'"))
+                    );
+                }
+                imported_name = Some(display);
+                name = format!("{member}.{name}");
+                Some(alias)
+            }
             Some(Receiver::Result(inner)) => {
                 let n = self.chained(*inner)?;
                 chain = Some(n.clone());
@@ -1796,7 +1816,6 @@ impl Builder<'_> {
         };
         let mut method = false;
         let mut finish_owner = None;
-        let mut imported_name = None;
         let mut temporary_strings = Vec::new();
         let mut operands = vec![];
         if let Some((alias, package)) = recv

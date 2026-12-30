@@ -13,6 +13,7 @@ PACKAGE_FLAGS = {
     "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
 }
 CASES = {
+    "examples/byte-order.gown": "67305985\n16909060\n4278321924\n",
     "tests/pass/clone-subranges.gown": "2\n2\n-4294967297\n43\n42\n0\n2\n2\n206\n255\n187\n0\n42\n",
     "tests/pass/clone-bounds.gown": "2\n42\n7\n99\n187\n",
     "examples/string-clone.gown": "0\nλ猫\nλ猫\n5\nnew\n",

@@ -140,6 +140,8 @@ pub(crate) struct Expr {
 #[derive(Clone)]
 pub(crate) enum Receiver {
     Name(String),
+    // A package member followed by a method name, as in pkg.Order.Read(x).
+    Member(Box<(String, String)>),
     Result(Box<Expr>),
 }
 #[derive(Clone, Copy)]
@@ -1251,7 +1253,7 @@ impl Parser {
                     name,
                     part: Part::Whole,
                 },
-                Some(Receiver::Result(_)) => {
+                Some(Receiver::Member(..) | Receiver::Result(_)) => {
                     return Err(token.at.error("E002", "expected a function name"))
                 }
             };
@@ -1291,6 +1293,29 @@ impl Parser {
             at,
             kind: Value::Logical(op, terms),
         })
+    }
+
+    fn path_value(&mut self, name: String, at: Span, depth: usize) -> Result<Value> {
+        let path = self.path(name, depth)?;
+        let (recv, name) = match path.part {
+            Part::Field(member) if self.eat(".") => {
+                let recv = Receiver::Member(Box::new((path.name, member)));
+                let method = self.name()?;
+                self.expect("(")?;
+                return Ok(Value::Call(Some(recv), method, self.list(")", depth)?));
+            }
+            Part::Field(field) if self.is("(") || self.is("[") => {
+                (Some(Receiver::Name(path.name)), field)
+            }
+            Part::Whole if self.is("(") => (None, path.name),
+            _ if self.is("(") => return Err(at.error("E002", "invalid call target")),
+            _ => return Ok(Value::Read(path)),
+        };
+        if self.eat("(") {
+            Ok(Value::Call(recv, name, self.list(")", depth)?))
+        } else {
+            self.typed_target(recv, name, depth)
+        }
     }
 
     fn binary(&mut self, min: u8, depth: usize) -> Result<Expr> {
@@ -1403,21 +1428,7 @@ impl Parser {
                     } else if self.eat("[") {
                         self.indexed(name, depth, Mode::Shared)?
                     } else {
-                        let path = self.path(name, depth)?;
-                        if self.is("(") || (self.is("[") && matches!(path.part, Part::Field(_))) {
-                            let (recv, name) = match path.part {
-                                Part::Whole => (None, path.name),
-                                Part::Field(field) => (Some(Receiver::Name(path.name)), field),
-                                _ => return Err(at.error("E002", "invalid call target")),
-                            };
-                            if self.eat("(") {
-                                Value::Call(recv, name, self.list(")", depth)?)
-                            } else {
-                                self.typed_target(recv, name, depth)?
-                            }
-                        } else {
-                            Value::Read(path)
-                        }
+                        self.path_value(name, at, depth)?
                     }
                 }
                 _ => return Err(at.error("E002", "expected expression")),

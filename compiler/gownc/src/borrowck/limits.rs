@@ -2307,6 +2307,26 @@ impl State {
                     }
                 }
             }
+            Action::Call(_, ref name, ref args)
+                if matches!(
+                    name.as_str(),
+                    "binary.LittleEndian.Uint32" | "binary.BigEndian.Uint32"
+                ) =>
+            {
+                if let [Argument::Borrow(p, false, pos)] = args.as_slice() {
+                    let slot = extent_owner(f, p.slot, loans);
+                    let (len, cap) = self.buffer(slot);
+                    if let Some(limit) = len.or(cap).filter(|&n| n < 4) {
+                        return Err(pos
+                            .error(
+                                "E104",
+                                format!("{name} requires 4 bytes, input has at most {limit}"),
+                            )
+                            .note(f.locals[slot].at, "the input is bound here")
+                            .help("check the input length before decoding a 32-bit word"));
+                    }
+                }
+            }
             Action::Call(_, ref name, ref args) if name == "http.ResponseWriter.WriteHeader" => {
                 if let Some(Argument::Value(code, Ty::Int, _)) = args.last() {
                     if let Some(n) = self.number(*code) {

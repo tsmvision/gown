@@ -1,0 +1,10 @@
+package binary
+
+// Build the word from individual bytes. The largest intermediate fits in int.
+func LittleEndianUint32(data &[]byte) uint32 {
+	return uint32(data[0] + 256 * (data[1] + 256 * (data[2] + 256 * data[3])))
+}
+
+func BigEndianUint32(data &[]byte) uint32 {
+	return uint32(data[3] + 256 * (data[2] + 256 * (data[1] + 256 * data[0])))
+}

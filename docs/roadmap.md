@@ -450,9 +450,11 @@ Phase 3 [one-byte pattern diagnostics](../compiler/gownc/tests/sequence_results.
 
 Phase 6 [one-byte pattern comparisons](../tests/sequence_results.py) exercise nested pattern intervals, snapshots and modified owners. All 7,200 byte and pattern results agree at each optimization level and the 240 static batches have matching rejection locations.
 
+Phase 5 [32-bit byte order reads](../examples/byte-order.gown) use a shared input and return an independent unsigned word. Both orders support package aliases and subranges. The [short input](../tests/fail/binary-short.gown) fails before emission on all four CLI paths.
+
 ## Next implementation unit
 
-Implement the phase 5 [encoding/binary contract](go-api.md#4-standard-package-names-and-call-contracts) for `binary.LittleEndian.Uint32` and `binary.BigEndian.Uint32`. Read four bytes through a single shared input without allocation. Cover aliases and subranges, reject inputs known to be short before emission and retain checks for dynamic lengths. Update both manuals and verify the native results in both byte orders.
+Verify the phase 6 byte order readers against an independent unsigned conversion over boundary values, dynamic offsets and nested views. Compare O0 and O2 results in both orders, count allocations and confirm that dynamic short inputs trap while guarded calls skip them. Require matching source locations for statically short views.
 
 ## API case priorities
 

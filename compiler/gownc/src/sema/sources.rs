@@ -28,6 +28,7 @@ fn bundled(path: &str) -> bool {
             | "os"
             | "fmt"
             | "errors"
+            | "encoding/binary"
             | "encoding/json"
             | "bytes"
             | "maps"
