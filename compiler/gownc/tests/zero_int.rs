@@ -82,3 +82,53 @@ fn writes_through_elements_and_views_preserve_descriptor_bounds_only() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn known_updates_are_sparse_relative_and_independent() {
+    for body in [
+        "x := []int{42,0,7}; println(1/x[1])",
+        "x := []int{42,n,7}; println(1/(x[2]-7))",
+        "x := []int{1,2}; r := &x[1]; println(1/(*r-2))",
+        "data[1]=7; println(1/data[3])",
+        "data[1]=n; println(1/data[0])",
+        "data[1]=7; data[1]--; println(1/(data[1]-6))",
+        "data[1]=7; r := &mut data[1]; *r++; println(1/(data[1]-8))",
+        "data[1]=7; saved := data[1]; data[1]=8; println(1/(saved-7))",
+        "p := &mut data[1:]; q := &mut p[1:]; q[0]=7; println(1/(data[2]-7))",
+        "p := &mut data[1:]; q := &mut p[1:]; q[0]=7; println(1/(p[1]-7))",
+        "p := &mut data[1:]; q := &mut p[1:]; q[0]=7; println(1/data[1])",
+        "x := make([]int,n); x[0]=7; println(1/(x[0]-7))",
+        "x := make([]int,1152921504606846975); x[1152921504606846974]=7; println(1/x[1])",
+        "x := []int{0,7,7,0}; for _,v := range x[1:3] { println(1/(v-7)) }",
+        "x := []int{7,8}; y := slices.Clone(x[1:]); x[1]=9; println(1/(y[0]-8))",
+        "x := []int{7,8}; y := slices.Clone(x); y[0]=9; println(1/(x[0]-7))",
+        "x := []int{7,8}; y := make([]int,1); copy(&mut y,x[1:]); x[1]=9; println(1/(y[0]-8))",
+        "x := []int{7,8}; y := x; println(1/(y[1]-8))",
+        "if flag { data[0]=7 } else { data[0]=7 }; println(1/(data[0]-7))",
+    ] {
+        reject(body, "E107");
+    }
+    reject("x := []int{4}; println(data[x[0]])", "E104");
+    reject("x := []int{256}; y := []byte{x[0]}", "E105");
+    reject("x := []int{-1}; y := make([]int,x[0])", "E105");
+    reject("x := []int{4294967296}; y := uint32(x[0])", "E105");
+}
+
+#[test]
+fn reordering_and_unknown_stores_cannot_reuse_a_previous_value() {
+    for body in [
+        "x := []int{0,7}; slices.Reverse(&mut x); println(1/x[0])",
+        "x := []int{0,-7}; slices.Sort(&mut x); println(1/x[0])",
+        "x := []int{0,-7}; slices.Sort(&mut x[:]); println(1/x[0])",
+        "x := []int{0,7}; v := &mut x[:]; slices.Reverse(v); println(1/v[0])",
+        "x := []int{0,7}; x[n]=1; println(1/x[0])",
+        "x := []int{0,7}; v := &mut x[n:]; v[0]=1; println(1/x[0])",
+        "x := []int{0,7}; fill(&mut x[0]); println(1/x[0])",
+        "x := []int{0,7}; if flag { x[0]=7 }; println(1/x[0])",
+        "x := []int{0,7}; for n>0 { x[0]=1; n-- }; println(1/x[0])",
+        "x := []int{0,7}; v := &mut x[1:]; v[0]=0; println(1/(x[1]-7))",
+        "x := []int{0,7}; y := []int{7}; copy(&mut x,y); println(1/x[0])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

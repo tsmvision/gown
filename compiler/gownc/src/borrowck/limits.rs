@@ -31,20 +31,20 @@ impl Members {
         }
     }
 
-    fn uniform(&self, len: usize) -> Option<i64> {
-        if len == 0 {
+    fn uniform(&self, offset: i64, len: i64) -> Option<i64> {
+        if len <= 0 {
             return None;
         }
-        let first = self.get(0)?;
-        // An implicit default selects every position without an override.
-        // Check sparse edits only, even on a very large zeroed array.
-        if self.values.len() < len && self.default != Some(first) {
-            return None;
+        let first = self.get(offset)?;
+        // Entries outside a subrange belong to adjacent elements.
+        let mut written = 0;
+        for (_, value) in self.values.range(offset..offset.checked_add(len)?) {
+            if *value != Some(first) {
+                return None;
+            }
+            written += 1;
         }
-        self.values
-            .values()
-            .all(|v| *v == Some(first))
-            .then_some(first)
+        (written == len || self.default == Some(first)).then_some(first)
     }
 
     fn intersection(&self, other: &Self) -> Self {
@@ -288,6 +288,7 @@ impl KnownBytes {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Contents {
     Literal(Rc<KnownBytes>),
+    Words { values: Rc<Members>, offset: i64 },
     Zeroes,
 }
 
@@ -854,7 +855,16 @@ impl State {
     }
 
     fn contents_at(&self, owner: Slot, skip: Option<i64>) -> Option<Contents> {
-        let Contents::Literal(text) = self.contents(owner)? else {return Some(Contents::Zeroes)};
+        let text = match self.contents(owner)? {
+            Contents::Zeroes => return Some(Contents::Zeroes),
+            Contents::Words { values, offset } => {
+                return Some(Contents::Words {
+                    values: Rc::clone(values),
+                    offset: offset.checked_add(skip?)?,
+                })
+            }
+            Contents::Literal(text) => text,
+        };
         let skip = skip?;
         if skip == 0 {
             return Some(Contents::Literal(Rc::clone(text)));
@@ -1269,7 +1279,7 @@ impl State {
             Ty::Array(n, _) => {
                 let owner = root(Place::local(slot), loans);
                 let Fact::Aggregate(values) = self.locals.get(&owner.slot)? else {return None};
-                values.uniform(n)
+                values.uniform(0, n as i64)
             }
             Ty::Buffer(_) => {
                 let owner = extent_owner(f, slot, loans);
@@ -1279,6 +1289,7 @@ impl State {
                 }
                 match self.contents(owner)? {
                     Contents::Zeroes => Some(0),
+                    Contents::Words { values, offset } => values.uniform(*offset, len?),
                     Contents::Literal(data) => {
                         let bytes = data.interval(len?)?;
                         let (&first, rest) = bytes.split_first()?;
@@ -1301,6 +1312,9 @@ impl State {
                     return Some(Fact::Integer(0));
                 }
                 let n = self.number(index)?;
+                if let Some(Contents::Words { values, offset }) = self.contents(owner) {
+                    return values.get(offset.checked_add(n)?).map(Fact::Integer);
+                }
                 if !(0..self.buffer(owner).0?).contains(&n) {
                     return None;
                 }
@@ -1379,6 +1393,53 @@ impl State {
         }
     }
 
+    // Keep one sparse snapshot per independent value. A mutable view
+    // writes the same element in each parent, with a relative offset.
+    fn store_word(
+        &mut self,
+        f: &Function,
+        slot: Slot,
+        mut index: Option<i64>,
+        value: Option<i64>,
+        loans: &[Option<Loan>],
+    ) {
+        let mut current = extent_owner(f, slot, loans);
+        loop {
+            let Some(i) = index.filter(|i| (0..MAX_CAP).contains(i)) else {
+                self.forget_contents(current, loans);
+                return;
+            };
+            let fact = self
+                .locals
+                .entry(current)
+                .or_insert_with(|| Fact::buffer(None, None));
+            let Fact::Buffer {contents, start, ..} = fact else {return};
+            // A single override never expands the initialized length.
+            if !matches!(contents, Some(Contents::Words { .. })) {
+                let default = matches!(contents, Some(Contents::Zeroes)).then_some(0);
+                *contents = Some(Contents::Words {
+                    values: Rc::new(Members {
+                        default,
+                        ..Members::default()
+                    }),
+                    offset: 0,
+                });
+            }
+            let Some(Contents::Words {values,offset}) = contents else {unreachable!()};
+            if let Some(pos) = offset.checked_add(i) {
+                Rc::make_mut(values).write(pos, value);
+            } else {
+                *contents = None;
+            }
+            let Some(loan) = loans[current] else {return};
+            if loan.bounds.is_none() || loan.owner.index.is_some() {
+                return;
+            }
+            index = start.and_then(|skip| skip.checked_add(i));
+            current = extent_owner(f, loan.owner.slot, loans);
+        }
+    }
+
     fn forget_contents(&mut self, mut slot: Slot, loans: &[Option<Loan>]) {
         // A write through a child also changes every containing view.
         // Other aliases cannot be live across this exclusive access.
@@ -1414,8 +1475,13 @@ impl State {
             for arg in args {
                 if let Argument::Borrow(p, true, _) = arg {
                     let p = element_place(f, *p, loans);
-                    if matches!(f.locals[p.slot].ty, Ty::Buffer(_)) && !reorders_elements(name) {
-                        self.forget_contents(p.slot, loans);
+                    if matches!(f.locals[p.slot].ty, Ty::Buffer(_)) {
+                        let owner = extent_owner(f, p.slot, loans);
+                        if !reorders_elements(name)
+                            || !matches!(self.contents(owner), Some(Contents::Zeroes))
+                        {
+                            self.forget_contents(p.slot, loans);
+                        }
                     }
                 }
             }
@@ -1499,10 +1565,13 @@ impl State {
             Action::RangeLoad(t, p) => (t, self.uniform_element(f, p.slot, loans).map(Integer)),
             Action::Store(p, x) => {
                 let p = element_place(f, p, loans);
-                if p.index.is_some() && matches!(f.locals[p.slot].ty, Ty::Buffer(_)) {
-                    // Element writes leave descriptor bounds intact, even
-                    // through an exclusive reference into a subrange.
-                    self.forget_contents(p.slot, loans);
+                if let (Some(index), Ty::Buffer(kind)) = (p.index, f.locals[p.slot].ty) {
+                    // Element writes leave the length and capacity intact.
+                    if kind == Element::Int {
+                        self.store_word(f, p.slot, self.number(index), self.number(x), loans);
+                    } else {
+                        self.forget_contents(p.slot, loans);
+                    }
                     return;
                 }
                 let p = root(p, loans);

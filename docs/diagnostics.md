@@ -132,6 +132,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [generic-predicate.gown](../tests/fail/generic-predicate.gown) | `7:15 E102` | The first parameter of this generic function is a predicate. The supplied function returns an integer. |
 | [generic-callback-input.gown](../tests/fail/generic-callback-input.gown) | `3:30 E102` | The constraint includes bool. That instance would place a Boolean in a callback input, which requires an integer. |
 | [range-zero.gown](../tests/fail/range-zero.gown) | `6:16 E107` | Each iteration reads a zero from the new integer buffer, so the divisor is always zero. |
+| [int-slice-value.gown](../tests/fail/int-slice-value.gown) | `8:10 E104` | A nested writable view stores 4 in element 2. Using that value as an index reaches the end of a four-element buffer. |
 | [search-full.gown](../tests/fail/search-full.gown) | `8:9 E104` | The nested slices cover the whole input, so its last match starts at zero. |
 | [search-self.gown](../tests/fail/search-self.gown) | `8:9 E104` | The first occurrence of a view in itself starts at zero. Subtracting one gives an invalid index. |
 | [compare-self.gown](../tests/fail/compare-self.gown) | `9:13 E107` | The same record field compares equal to itself. Check the other operand before dividing. |

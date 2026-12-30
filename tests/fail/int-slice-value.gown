@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	data := []int{1, 2, 3, 4}
+	part := &mut data[1:]
+	tail := &mut part[1:]
+	tail[0] = 4
+	println(data[data[2]])
+}

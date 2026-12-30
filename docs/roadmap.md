@@ -370,9 +370,11 @@ Phase 6 [generic callback traces](../tests/generics.py) verify all 120 argument 
 
 Phase 3 [uniform range checks](../compiler/gownc/tests/range.rs) preserve element values through a changing cursor. A [known zero divisor](../tests/fail/range-zero.gown), invalid byte or invalid index fails at its use. Empty ranges and modified loop variables have separate acceptance cases.
 
+Phase 3 [integer slice facts](../compiler/gownc/tests/zero_int.rs) now follow literals, individual writes, nested references, full copies and clones. [Using a changed element as an invalid index](../tests/fail/int-slice-value.gown) fails with `E104`. Sparse entries keep the analysis independent of the size of a zero fill.
+
 ## Next implementation unit
 
-Extend phase 3 checks to integer buffer literals and writes at known positions. Use sparse entries for large zero fills, follow subrange offsets and independent copies, and discard stale values after unknown writes or reordering. Verify both direct element reads and uniform ranges.
+Preserve known integer elements across `append` in phase 3. Check growth with spare capacity and reallocation, unknown append positions and clone or copy boundaries. Ensure an append can never expose an adjacent element of the original source.
 
 ## API case priorities
 

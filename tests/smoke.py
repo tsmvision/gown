@@ -129,7 +129,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"range-zero": (6, "E107"),
+FAIL = {"int-slice-value": (8, "E104"),
+        "range-zero": (6, "E107"),
         "generic-callback-input": (3, "E102"),
         "generic-predicate": (7, "E102"),
         "explicit-callback": (8, "E102"),

@@ -20,6 +20,7 @@ impl State {
                 match contents.as_ref()? {
                     Contents::Zeroes => Some(Zeroes(len.filter(|n| (0..=MAX_CAP).contains(n)))),
                     Contents::Literal(data) => data.interval((*len)?).map(Bytes),
+                    Contents::Words { .. } => None,
                 }
             }
             _ => None,
