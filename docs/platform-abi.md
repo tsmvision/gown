@@ -4,7 +4,7 @@
 
 The current version targets Windows, Linux and macOS. Run the [desktop suite](testing.md#desktop-acceptance) with native tools on each OS. The [CLI](../cmd/gown/src/main.rs) uses the platform executable suffix for temporary programs and default build names. It preserves the exact path supplied with `-o`. Windows with MSVC uses `legacy_stdio_definitions.lib` for calls to C standard I/O from LLVM IR. File operations use `_errno` on Windows, `__errno_location` on Linux and `__error` on macOS.
 
-The rest of this document records host ABI tests and optional cross-target experiments. The desktop release has no hardware or embedded validation requirement.
+The [verified desktop revision](testing.md#verified-desktop-revision) records the host architectures, compilers and native test results. The rest of this document records host ABI tests and optional cross-target experiments. The desktop release has no hardware or embedded validation requirement.
 
 ## Current evidence
 

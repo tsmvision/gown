@@ -250,6 +250,8 @@ The string borrowed from `c.Param` reaches its last use at integer conversion. T
 
 ## 6. Systems programming under the same rules
 
+The [current release](roadmap.md#current-release) targets Windows, Linux and macOS. The embedded and device-specific examples below illustrate future package design.
+
 | Feature | Proposed call | Implementation boundary |
 |---|---|---|
 | Allocators and arenas | `a := arena.New()`, `defer a.Free()`, `arena.MakeSlice[byte](&mut a, n, n)` | New API. Prevent references from outliving the arena and prohibit implicit fallback to the general heap. |
@@ -276,7 +278,7 @@ Package names such as `json`, `sql` and `gin` have no special syntax. Describe r
 | 4. Memory safety | Check last uses, conditional moves, view invalidation, result lifetimes, cleanup reservations and escaping task references. |
 | 5. LLVM | Verify that receiver borrowing introduces no copies or allocations. Emit optimization facts only when proved. |
 | 6. Independent QA | Maintain Go comparisons, accepted and rejected examples and diagnostic locations. Measure time and allocation counts separately. |
-| 7. Platforms and ABI | Verify C calls, struct layout, `unsafe`, embedded builds and linking without an OS or heap. |
+| 7. Platforms and ABI | Check native execution and C calls on the release hosts. Keep low-level and embedded experiments separate. |
 | 8. Runtime and packages | Implement independent Go-style packages. Build examples inspired by Gin and GORM using only public APIs. |
 
 When four roles collaborate, role 1 manages public interfaces. Assign roles 1, 2, 3 and 4 to syntax and borrowing prototypes, 1, 4, 6 and 8 to package usability and 1, 5, 6 and 7 to low-level validation. Keep QA expectations independent of implementation failures.

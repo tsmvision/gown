@@ -4,7 +4,7 @@ The [language specification](language.md) describes executable features. The pla
 
 ## Current release
 
-The goal is to build and run Gown programs on **Windows, Linux and macOS**. The [desktop suite](../tests/desktop.py) uses the same compiler tests, native examples and expected failures on each host. Its [workflow](../.github/workflows/desktop.yml) runs on pushes to `main`. Record the tested revision and results for all three jobs. A workflow definition, a cross-compiled object or a result from another host does not establish a pass.
+The current goal is complete. Gown built and ran native programs on **Windows, Linux and macOS** at [`63952e0`](https://github.com/tsmvision/gown/commit/63952e00a87d00c7229b39e6b6563029027973ad). See the [test record](testing.md#verified-desktop-revision). The [desktop suite](../tests/desktop.py) uses the same compiler tests, native examples and expected failures on each host. Its [workflow](../.github/workflows/desktop.yml) runs on pushes to `main`. Record each host result and the tested revision. A workflow definition, a cross-compiled object or a result from another host does not establish a pass.
 
 Use phases 1 through 6 for the existing language and compiler baseline. Phase 7 covers native desktop execution. This version is complete when the baseline passes `make verify` and all three hosts pass the desktop checks on the same revision. Additional workloads, benchmark targets, embedded experiments, physical boards and interrupt measurements are future work. Earlier reports below preserve their original scope.
 
@@ -490,9 +490,11 @@ Phase 6 [word cleanup and growth failures](../tests/byte_order.py) cover early r
 
 Phase 3 [saved length checks](../tests/fail/append-saved-end.gown) retain the change in length across an owner move, ordinary appends and both word orders. Phase 7 now uses [native desktop checks](../tests/desktop.py) for Windows, Linux and macOS. The CLI selects the executable suffix for its host and uses the Windows C runtime for file errors on Windows.
 
+The [desktop baseline](testing.md#verified-desktop-revision) passed the host suite on Windows x86-64, Linux x86-64 and macOS arm64 at the same revision. The full development checks passed on macOS.
+
 ## Next implementation unit
 
-Verify the [desktop jobs](../.github/workflows/desktop.yml) on the same published revision. Inspect each result, reproduce any host-specific failure and rerun affected checks. When the shared suite and baseline pass, preserve the tested revision and continue the requested periodic repository checks. Keep hardware work outside this release.
+The current release scope is complete. Continue the requested periodic Git checks, including verification of any pending changes and confirmation of published revisions. Investigate regressions against the [desktop baseline](testing.md#verified-desktop-revision). Leave additional features and hardware targets for a future scope change.
 
 ## API case priorities
 

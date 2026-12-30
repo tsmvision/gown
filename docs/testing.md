@@ -14,6 +14,19 @@ The runner builds the workspace and runs the Rust suite. Eight programs cover co
 
 Six invalid programs cover moved values, live borrows, escaping views, out-of-bounds indexing and capacity overflow. All four CLI commands must return the same diagnostic for each program with a missing Clang executable. Failure must leave stdout empty and produce no executable. Desktop acceptance requires no cross-compiler, emulator, hardware access or timing target.
 
+### Verified desktop revision
+
+The [desktop suite](../tests/desktop.py) passed on all three systems at [`63952e0`](https://github.com/tsmvision/gown/commit/63952e00a87d00c7229b39e6b6563029027973ad). Each native run passed 387 Rust tests, eight pairs of CLI and executable runs, local package imports, default naming, output protection and six invalid programs across all four commands. The [workflow](https://github.com/tsmvision/gown/actions/runs/52835960040) records the hosted jobs.
+
+| Host | Architecture | Rust | Clang | Evidence |
+|---|---|---|---|---|
+| Windows Server 2025 | x86-64, MSVC | 1.100.1 | 20.1.8 | [Windows run](https://github.com/tsmvision/gown/actions/runs/52835960040/job/163557242285) |
+| Ubuntu 24.04 | x86-64 | 1.100.1 | 18.1.3 | [Linux run](https://github.com/tsmvision/gown/actions/runs/52835960040/job/163557242133) |
+| macOS 15.8.3 | arm64 | 1.100.1 | Apple 17.0.0 | [macOS run](https://github.com/tsmvision/gown/actions/runs/52835960040/job/163557241614) |
+| macOS | arm64 | 1.68.0 | Apple 21.0.0 | Local `make desktop` with the checked-out revision unchanged before and after execution |
+
+The local macOS baseline also passed `make verify` with 113 native cases and 215 diagnostic checks. Separate runs covered 75 AddressSanitizer cases and 512 compiler mutations. The table records the configurations tested. It makes no claim about other CPU architectures, OS versions or graphical applications.
+
 ## Choosing a check
 
 Follow the [environment setup](../CONTRIBUTING.md) and run commands at the project root. `make verify` includes `test`, `smoke`, `bounds`, `memory`, `api`, `contracts` and `lint`. Use `make desktop` to launch the shared runner from Make. The optional `make platform` and `make embedded` checks cover separate experiments.

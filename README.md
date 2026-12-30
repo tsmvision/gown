@@ -4,7 +4,7 @@
 
 Gown is an experimental systems language that combines Go-style declarations with Rust-style borrowing. The compiler is written in Rust. It checks borrows, emits LLVM IR, and uses Clang to produce a native executable. Gown programs run without a garbage collector.
 
-This version targets **Windows, Linux and macOS**. Build the compiler on each host and use it to create programs for that host. The [desktop checks](docs/testing.md#desktop-acceptance) run the same programs and compile-time errors on all three systems.
+This version targets **Windows, Linux and macOS**. All three ran the [same programs at `63952e0`](docs/testing.md#verified-desktop-revision). Build the compiler on each host and use it to create programs for that host. The [desktop checks](docs/testing.md#desktop-acceptance) run the same programs and compile-time errors on all three systems.
 
 ## A first program
 
