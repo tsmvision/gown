@@ -434,9 +434,11 @@ Phase 6 [sparse window checks](../tests/buffer_copy.py) compare 225 transfers ag
 
 Phase 3 [single-byte searches after sparse writes](../compiler/gownc/tests/byte_literals.rs) skip implicit runs regardless of length. Earlier unknown bytes block a proof in the selected direction. An [out-of-view match](../tests/fail/byte-sparse-search.gown) leaves a negative index and a related note at the search.
 
+Phase 6 [sparse search comparisons](../tests/sequence_results.py) cover all intervals of 16 four-byte buffers with matching guards. Clones and edited sources match the byte array model on 2,880 results at each optimization level. Both compiler paths reject all 240 zero divisors at the expected position.
+
 ## Next implementation unit
 
-Compare phase 6 sparse first and last byte searches against a byte array model across every subrange of small buffers. Include missing values, repeated values, edits after cloning and nonzero view offsets. Require matching diagnostic locations and native O0 and O2 results.
+Expand the phase 4 host [callback signature runner](../tests/platform/callback_widths.py) to cover Boolean inputs at every nonempty set of positions through arity eight, interleaved with both integer widths. Check C and Gown callers, the two flag polarities, ordered argument values, results and located rejections for mismatched types.
 
 ## API case priorities
 

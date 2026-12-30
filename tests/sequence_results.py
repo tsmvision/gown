@@ -77,6 +77,47 @@ def run_native(path, ir, exe, answers):
             assert actual == case[-1], (level, case, actual)
 
 
+def sparse_searches(path, ir, exe):
+    """Compare each edited window with an independently saved subrange."""
+    header = ["package main", 'import b "bytes"']
+    needles = (0, 17, 255)
+
+    def setup(values, lo, hi):
+        lines = ["data := make([]byte, 6)", "data[0] = 255", "data[5] = 255"]
+        lines.extend(f"data[{i}] = {v}" for i, v in enumerate(values, 1) if v)
+        return [*lines, "mid := &mut data[1:5]", f"saved := b.Clone(mid[{lo}:{hi}])",
+                "mid[2] = 17", f"now := mid[{lo}:{hi}]"]
+
+    expressions = [f"b.{op}({name}, {value})" for name in ("saved", "now")
+                   for value in needles for op in ("IndexByte", "LastIndexByte")]
+    functions = [*header, "func probe(p,q,r,s,lo,hi int) {", *setup(("p", "q", "r", "s"), "lo", "hi"),
+                 *(f"println({expr})" for expr in expressions), "}", "func main() {"]
+    answers = []
+    intervals = list(combinations_with_replacement(range(5), 2))
+    for values, (lo, hi) in product(product((0, 255), repeat=4), intervals):
+        data = bytearray(values)
+        saved = data[lo:hi]
+        data[2] = 17
+        expected = [pos for window in (saved, data[lo:hi]) for value in needles
+                    for pos in (window.find(value), window.rfind(value))]
+        call = "probe(" + ",".join(map(str, (*values, lo, hi))) + ")"
+        functions.append(call)
+        lines = [*header, "func main() {", *setup(values, lo, hi), "var diff int", "var total int"]
+        for expr, want in zip(expressions, expected, strict=True):
+            answers.append((call, expr, want))
+            lines.extend([f"diff = {expr} - ({want})", "total = total + diff*diff"])
+        lines.extend(["println(1 / total)", "}"])
+        path.write_text("\n".join(lines))
+        reject(path, call, len(lines) - 1, 13)
+        lines[-2] = "println(1 / (total + 1))"
+        path.write_text("\n".join(lines))
+        subprocess.run([CLI, "check", path], check=True, timeout=15)
+    path.write_text("\n".join([*functions, "}"]))
+    run_native(path, ir, exe, answers)
+    print(f"sparse searches O0/O2: {len(answers) // len(expressions)} matching diagnostics "
+          f"and controls, {len(answers)} results")
+
+
 def edited_bytes(path, ir, exe):
     header = ["package main", 'import b "bytes"']
     values = (0, 32, 128, 160, 194, 255)
@@ -351,6 +392,7 @@ def main():
         path.write_text("\n".join(header + calls + ["}"]), encoding="utf-8")
         run_native(path, ir, exe, expected)
         edited_bytes(path, ir, exe)
+        sparse_searches(path, ir, exe)
         nested_checks(path, ir, exe)
         integer_checks(path, ir, exe)
         permutation_checks(path, ir, exe, "Reverse", (-7, 3, 11, -2), reversed)
