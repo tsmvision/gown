@@ -56,7 +56,7 @@ Arithmetic can change a saved result. In [search-self.gown](../tests/fail/search
 | `E001` | Lexer | Invalid UTF-8, `1 ^ 2`, unterminated text or oversized integer | Check supported operators, escapes and literal range. |
 | `E002` | Parser | Wrong executable package, reserved name, missing bracket or excessive nesting | Check the [grammar](language.md). Split complex expressions into locals. |
 | `E101` | Names and signatures | Missing entry point, duplicate declaration, unknown local or call | Declare names first. Use `=` to update an existing value. |
-| `E102` | Types and calls | Wrong arity, `println(p)` for a reference, nested reference or incompatible argument | Read an integer through `*p` and match the signature. |
+| `E102` | Types and calls | Wrong arity, `println(p)` for a reference, nested reference or incompatible argument | Read an integer through `*p` and match the signature. For Boolean operands use `&&` or `\|\|`. |
 | `E103` | Control flow | Missing or mismatched return, unreachable code or misplaced `break` or `continue` | Check the result type and all exits. |
 | `E104` | Bounds | Provably invalid index or slice bound, or too many initializers | Use an index from zero through length minus one. |
 | `E105` | Value limits | Invalid length, capacity, growth, byte value, narrowing conversion or HTTP status | Keep `uint32` inputs within `0..=4294967295`. Use HTTP status 100 through 599. Ensure `0 <= length <= capacity <= 1152921504606846975` and bytes fit in `0..=255`. |

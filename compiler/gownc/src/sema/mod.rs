@@ -1586,6 +1586,11 @@ impl Builder<'_> {
                         Ty::Bool | Ty::Error | Ty::Channel(_) | Ty::Signal | Ty::Instant
                     ) && matches!(op, Op::Eq | Op::Ne))
                 {
+                    if ty == Ty::Bool {
+                        if let Some(d) = op.bool_bit_error(at) {
+                            return Err(d);
+                        }
+                    }
                     return Err(at.error("E102", "unsupported operands for binary operator"));
                 }
                 let result = if !matches!(op, Op::Eq | Op::Ne | Op::Lt | Op::Le | Op::Gt | Op::Ge) {

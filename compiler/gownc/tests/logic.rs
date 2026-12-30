@@ -45,7 +45,8 @@ fn constants_obey_precedence_and_every_operand_is_checked() {
         ("false && 1 / 0 > 0", "E107"),
         ("false ||", "E002"),
         ("true & &false", "E002"),
-        ("false | true", "E002"),
+        ("false | true", "E102"),
+        ("true & false", "E102"),
     ] {
         reject(
             &format!("package main\nfunc main() {{ x := {expr} }}"),
@@ -55,6 +56,15 @@ fn constants_obey_precedence_and_every_operand_is_checked() {
             &format!("package main\nconst X = {expr}\nfunc main() {{}}"),
             code,
         );
+    }
+    for (op, logic) in [("|", "||"), ("&", "&&")] {
+        for stmt in [
+            format!("const X = false {op} true\nfunc main() {{}}"),
+            format!("func main() {{ x := true {op} false }}"),
+        ] {
+            let d = reject(&format!("package main\n{stmt}"), "E102");
+            assert!(d.help.as_deref().unwrap().contains(logic));
+        }
     }
     let d = reject("package main\nfunc main() { x := true ||\n    1 }", "E102");
     assert_eq!((d.span.line, d.span.column), (3, 5));

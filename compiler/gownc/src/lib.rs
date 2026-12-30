@@ -358,6 +358,18 @@ pub(crate) enum Op {
 }
 
 impl Op {
+    fn bool_bit_error(self, at: Span) -> Option<Diagnostic> {
+        let (op, logic) = match self {
+            Self::BitOr => ("|", "||"),
+            Self::BitAnd => ("&", "&&"),
+            _ => return None,
+        };
+        Some(
+            at.error("E102", format!("bitwise '{op}' requires integer operands"))
+                .help(format!("use '{logic}' for Boolean operands")),
+        )
+    }
+
     fn negative_shift(at: Span) -> Diagnostic {
         at.error("E108", "shift count cannot be negative")
             .help("check the shift count before shifting")

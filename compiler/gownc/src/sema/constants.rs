@@ -98,6 +98,11 @@ fn binary(op: Op, a: Constant, b: Constant, at: Span) -> Result<Constant> {
         check_word(a.value, at)?;
         check_word(b.value, at)?;
     } else if a.ty != b.ty || (a.ty == Ty::Bool && !matches!(op, Op::Eq | Op::Ne)) {
+        if a.ty == Ty::Bool && b.ty == Ty::Bool {
+            if let Some(d) = op.bool_bit_error(at) {
+                return Err(d);
+            }
+        }
         return Err(at.error("E102", "incompatible operands in a constant expression"));
     }
     let (l, r) = (a.value, b.value);
