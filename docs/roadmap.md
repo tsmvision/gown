@@ -462,9 +462,11 @@ Phase 6 [byte order measurements](testing.md#word-encoding-and-decoding) compare
 
 Phase 3 [unknown literal stores](../compiler/gownc/tests/byte_literals.rs) retain unaffected values through nested views, independent clones and appends. The [word neighbor](../tests/fail/binary-neighbor.gown) fails before emission because a write to offsets 1 through 4 leaves offset 5 equal to 88.
 
+Phase 6 [literal word checks](../tests/byte_order.py) compare the owner and two independent snapshots for 28 overlapping writes. The two compiler actions agree on each zero divisor. Each native build returns 2,072 expected values across 56 controls and releases 168 allocations.
+
 ## Next implementation unit
 
-Check phase 6 dynamic stores across overlapping byte literal views. Compare both byte orders, the original owner, an independent clone and every untouched neighbor against an independent byte model. Confirm identical zero-divisor locations and retain dynamic checks inside each written range.
+Preserve phase 3 byte values across partial copies with both literal and sparse storage. Copying a three-byte source with an unknown middle byte into offsets 1 through 3 of a five-byte literal currently hides the known outer bytes and the two known copied values. Keep those values, invalidate the unknown byte and test nested offsets, independent snapshots and zero fills.
 
 ## API case priorities
 

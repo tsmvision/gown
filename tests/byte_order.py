@@ -19,9 +19,9 @@ extern "C" { func external_bound(n int) int }
 """
 
 
-def execute(directory, source, expected, trap=False, allocations=1, watch=0):
+def execute(directory, source, expected, trap=False, allocations=1, watch=0, header=HEADER):
     path, ir, exe = [directory / name for name in ("word.gown", "word.ll", "word")]
-    path.write_text(HEADER + source)
+    path.write_text(header + source)
     subprocess.run([CLI, "check", path], check=True, timeout=20)
     code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
                                    text=True, timeout=20)
@@ -97,6 +97,19 @@ func main() {
     return len(words)
 
 
+def reject(path, line, column, message, detail=""):
+    prefix = f"{path}:{line}:{column}: {message}"
+    reports = []
+    for action in ("check", "emit-llvm"):
+        run = subprocess.run([CLI, action, path], capture_output=True, text=True, timeout=10)
+        if (run.returncode != 1 or run.stdout or
+                not run.stderr.startswith(prefix) or detail not in run.stderr):
+            raise SystemExit(f"{action} expected {prefix} {detail}, got {run}")
+        reports.append(run.stderr)
+    if reports[0] != reports[1]:
+        raise SystemExit(f"compiler diagnostics differ for {path.read_text()}")
+
+
 def short_inputs(directory):
     path = directory / "short.gown"
     for order, size in product(ORDERS, range(4)):
@@ -116,16 +129,8 @@ def short_inputs(directory):
         line = static[:static.index(call)].count("\n") + 1
         column = static.splitlines()[line - 1].index("view") + 1
         path.write_text(static)
-        reports = []
-        for action in ("check", "emit-llvm"):
-            run = subprocess.run([CLI, action, path], capture_output=True, text=True, timeout=10)
-            if (run.returncode != 1 or run.stdout or
-                    not run.stderr.startswith(f"{path}:{line}:{column}: E104:") or
-                    f"requires 4 bytes, input has at most {size}" not in run.stderr):
-                raise SystemExit(f"{action} {order} size {size}: {run}")
-            reports.append(run.stderr)
-        if reports[0] != reports[1]:
-            raise SystemExit(f"{order} size {size}: compiler diagnostics differ")
+        reject(path, line, column, "E104:",
+               f"requires 4 bytes, input has at most {size}")
         path.write_text(static.replace(f"outer[1:1+{size}]", "outer[1:5]"))
         subprocess.run([CLI, "check", path], check=True, timeout=10)
 
@@ -160,16 +165,8 @@ def known_words(directory):
         line, col = lines.index(bad) + 1, bad.index("(int") + 1
         origin = f"{path}:{lines.index(read)+1}:{read.index('wire')+1}"
         path.write_text("\n".join(lines))
-        reports = []
-        for action in ("check", "emit-llvm"):
-            run = subprocess.run([CLI, action, path], capture_output=True, text=True, timeout=10)
-            if (run.returncode != 1 or run.stdout or
-                    not run.stderr.startswith(f"{path}:{line}:{col}: E107: integer division by zero") or
-                    f"note: {origin}: binary.{order}.Uint32 returns {want}" not in run.stderr):
-                raise SystemExit(f"{kind} {order} {data!r}: {run}")
-            reports.append(run.stderr)
-        if reports[0] != reports[1]:
-            raise SystemExit(f"{kind} {order} {data!r}: compiler diagnostics differ")
+        reject(path, line, col, "E107: integer division by zero",
+               f"note: {origin}: binary.{order}.Uint32 returns {want}")
         name = f"case{len(calls)}"
         functions += [f"func {name}() {{", *body, f"println(42 / (int(word) - {want} + 1))", "}"]
         calls.append(f"{name}()")
@@ -227,6 +224,55 @@ func main() {
     return len(expected)
 
 
+def literal_stores(directory):
+    header = HEADER.replace('import wire "encoding/binary"',
+                            'import (wire "encoding/binary"; "bytes")')
+    path = directory / "neighbors.gown"
+    functions, calls, expected = [], [], []
+    originals = (bytes(range(12)), bytes.fromhex("ff0081ff807fff00ff0080fe"))
+    for raw, start, order in product(originals, range(7), ORDERS):
+        literal = "[]byte{" + ",".join(map(str, raw)) + "}"
+        name = f"probe{len(calls)}"
+        body = [f"func {name}(value uint32) {{", f"packet := {literal}",
+                "before := bytes.Clone(packet[1:11])", "outer := &mut packet[1:11]",
+                f"wire.{order}.PutUint32(&mut outer[{start}:{start+4}], value)",
+                "after := bytes.Clone(packet[1:11])", "total := 0", "var diff int"]
+        # A zero sum of squares proves every unmodified byte stayed known.
+        # Each difference fits in eight magnitude bits, so the sum cannot wrap.
+        for base, first, data in (("before", 0, raw[1:11]), ("after", 0, raw[1:11]),
+                                  ("packet", 1, raw)):
+            for i, byte in enumerate(data):
+                if base != "before" and start+first <= i < start+first+4:
+                    continue
+                body += [f"diff = {base}[{i}] - {byte}", "total = total + diff*diff"]
+        bad = "println(1 / total)"
+        lines = [*header.splitlines(), *body, bad, "}", "func main() {}"]
+        path.write_text("\n".join(lines))
+        reject(path, lines.index(bad)+1, bad.index("total")+1, "E107: integer division by zero")
+        functions += [*body, "println(1 / (total+1))"]
+        for i in range(start, start+4):
+            functions.append(f"println(256 / (after[{i}] - {raw[i+1]}))")
+        functions += [f"wire.{order}.PutUint32(&mut packet[{start+1}:], 0)",
+                      "for _, b := range packet { println(b) }",
+                      "for _, b := range before { println(b) }",
+                      "for _, b := range after { println(b) }", "}"]
+        for word in (0x11223344, 0xf1f2f3f4):
+            calls.append(f"{name}(uint32(external_bound({word})))")
+            patch = word.to_bytes(4, "little" if order == "LittleEndian" else "big")
+            saved = bytearray(raw[1:11])
+            saved[start:start+4] = patch
+            expected.append(1)
+            for i in range(start, start+4):
+                delta = saved[i] - raw[i+1]
+                expected.append((256 // abs(delta)) * (1 if delta > 0 else -1))
+            packet = bytearray(raw)
+            packet[start+1:start+5] = bytes(4)
+            expected.extend(packet + raw[1:11] + saved)
+    source = "\n".join([*functions, "func main() {", *calls, "}"])
+    execute(directory, source, expected, allocations=3*len(calls), header=header)
+    return len(calls), len(expected)
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="gown words ") as tmp:
         root = Path(tmp)
@@ -239,3 +285,6 @@ if __name__ == "__main__":
               f"{2*checks} results, {allocated} releases")
         results = write_words(root)
         print(f"word stores O0/O2: 2560 writes, {results} results, 8 traps before mutation")
+        calls, results = literal_stores(root)
+        print(f"literal word stores O0/O2: {calls//2} matching diagnostics, "
+              f"{calls} controls, {results} results and {3*calls} releases")
