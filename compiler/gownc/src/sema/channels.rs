@@ -36,10 +36,30 @@ impl Builder<'_> {
         Err(diag)
     }
 
+    // Report the escaping view before ordinary place resolution asks for
+    // a dereference. Dereferencing cannot give the caller ownership.
+    pub(super) fn transfer_value(&mut self, expr: Expr, ty: Ty) -> Result<Operand> {
+        if let Value::Read(Path {
+            name,
+            part: Part::Whole,
+        }) = &expr.kind
+        {
+            if let Some(&slot) = self.vars.get(name) {
+                let local = &self.out.locals[slot];
+                if local.mode != Mode::Value && local.ty == ty && ty.needs_release() {
+                    return Err(expr.at.error("E205", format!("cannot transfer borrowed value '{name}' to another task or channel"))
+                        .note(local.at, "this binding only borrows the value")
+                        .help("finish using the borrow and transfer the owner instead"));
+                }
+            }
+        }
+        self.expected(expr, ty)
+    }
+
     pub(super) fn send(&mut self, channel: Expr, arrow: Span, message: Expr) -> Result<()> {
         let (handle, channel) = self.channel_operand(channel, arrow, true)?;
         let ty = channel.message.ty();
-        let x = self.expected(message, ty)?;
+        let x = self.transfer_value(message, ty)?;
         self.emit(arrow, Action::Send(handle, x, ty));
         Ok(())
     }

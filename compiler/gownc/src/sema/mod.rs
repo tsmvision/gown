@@ -2195,7 +2195,12 @@ impl Builder<'_> {
             }
             if mode == Mode::Value {
                 let pos = arg.at;
-                operands.push(Argument::Value(self.expected(arg, ty)?, ty, pos));
+                let value = if detached.is_some() {
+                    self.transfer_value(arg, ty)?
+                } else {
+                    self.expected(arg, ty)?
+                };
+                operands.push(Argument::Value(value, ty, pos));
                 continue;
             }
             if mode == Mode::Shared && matches!(arg.kind, Value::Call(..) | Value::View(..)) {

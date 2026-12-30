@@ -115,6 +115,9 @@ fn arrow_is_distinct_from_comparison_and_negation() {
 
 #[test]
 fn owner_transfers_end_the_senders_access() {
+    let d = reject("package main\nfunc work(b []byte) {}\nfunc main(){ b := []byte{1}; v := b[:]; go work(v) }", "E205");
+    assert!(d.message.contains("borrowed value 'v'"));
+    assert_eq!(d.related[0].0.line, 3);
     let moved = reject(
         include_str!("../../../tests/fail/channel-moved.gown"),
         "E204",

@@ -70,6 +70,8 @@ For a read-only `r := &a`, an attempted write or mutable call points to the orig
 
 ## Limits of static checking
 
+When a send or a worker argument expects an owned buffer, a named borrowed view fails with `E205` at the argument. The note identifies the binding that only borrows storage. Finish using the view and move the owner, or create an explicit independent copy.
+
 The compiler tracks exact integers in scalars, fixed arrays, struct fields and literal-key maps, along with buffer lengths and capacities within a function. It discards a fact when control-flow paths disagree or a mutable call can change it. It checks every index and buffer dimension that it can prove invalid, including values reached through assignments and views. Unknown input, changes inside opaque calls and memory availability can still require runtime checks. Dynamic bounds violations and allocation failures trap. External C code must respect its declared signature.
 
 ## Reproducers
