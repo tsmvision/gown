@@ -717,6 +717,26 @@ impl State {
         }
     }
 
+    fn suffix_fact(&self, owner: Slot, low: Operand, at: Span) -> Fact {
+        if let Some(skip) = self.number(low).filter(|&n| n >= 0) {
+            return self.returned_view(owner, ViewBounds::suffix(skip), at);
+        }
+        // An expression such as len(a)-2 determines the length of a
+        // successful suffix without revealing the size of the allocation.
+        let len = match self.operand_fact(low) {
+            Some(Fact::End {
+                owner: src,
+                capacity: false,
+                offset,
+                ..
+            }) if offset <= 0 && self.length_source(owner) == self.length_source(src) => {
+                offset.checked_neg()
+            }
+            _ => None,
+        };
+        Fact::buffer(len, None)
+    }
+
     fn returned_view(&self, owner: Slot, bounds: ViewBounds, at: Span) -> Fact {
         use view_bounds::Length::*;
         let (len, cap) = self.buffer(owner);
@@ -764,14 +784,14 @@ impl State {
         &self,
         owner: Slot,
         lower: (Operand, Span),
-        upper: (Operand, Span),
+        upper: Option<(Operand, Span)>,
     ) -> Result<()> {
         let (low, start) = lower;
-        let (high, end) = upper;
         let (len, cap) = self.buffer(owner);
         let limit = len.or(cap).unwrap_or(MAX_CAP);
         let help = "use bounds satisfying 0 <= low <= high <= len(buffer)";
-        for (which, (value, at)) in [("lower", lower), ("upper", upper)] {
+        for (which, endpoint) in [("lower", Some(lower)), ("upper", upper)] {
+            let Some((value, at)) = endpoint else { continue };
             if let Some(n) = self.number(value) {
                 if n < 0 || n > limit {
                     return Err(at
@@ -802,6 +822,7 @@ impl State {
                 }
             }
         }
+        let Some((high, end)) = upper else { return Ok(()) };
         if matches!((self.number(low), self.number(high)), (Some(a), Some(b)) if a > b)
             || self.excess_length(low, high).is_some()
         {
@@ -982,10 +1003,13 @@ impl State {
     ) {
         use Fact::{Buffer, Integer};
         if let Action::Call(out, name, args) = &inst.op {
-            if let Some((owner, high)) = results.get(name).and_then(|b| b.prefix(args)) {
+            if let Some(range) = results.get(name).and_then(|b| b.interval(args, inst.at)) {
                 if let [(t, Ty::View(_))] = out.as_slice() {
-                    let owner = extent_owner(f, owner, loans);
-                    let fact = self.slice_fact(owner, Operand::Literal(0), high, inst.at);
+                    let owner = extent_owner(f, range.owner, loans);
+                    let fact = match range.high {
+                        Some((end, pos)) => self.slice_fact(owner, range.low.0, end, pos),
+                        None => self.suffix_fact(owner, range.low.0, range.low.1),
+                    };
                     self.extent_sources.extend(fact.dependencies());
                     self.temps.insert(*t, fact);
                 }
@@ -1451,10 +1475,6 @@ impl State {
         // An exclusive callee might grow its receiver before returning.
         if let Action::Call(_, name, args) = &inst.op {
             if let Some(bounds) = results.get(name) {
-                if let Some((owner, high)) = bounds.prefix(args) {
-                    let owner = extent_owner(f, owner, loans);
-                    self.check_slice(owner, (Operand::Literal(0), at), (high, at))?;
-                }
                 for arg in args {
                     let Argument::Borrow(p, false, pos) = arg else { continue };
                     let (len, cap) = self.buffer(extent_owner(f, p.slot, loans));
@@ -1464,6 +1484,10 @@ impl State {
                         return Err(pos.error("E104", format!("returned view requires at least {need} elements, input has at most {limit}"))
                             .help("pass a longer buffer or reduce the returned slice bounds"));
                     }
+                }
+                if let Some(range) = bounds.interval(args, at) {
+                    let owner = extent_owner(f, range.owner, loans);
+                    self.check_slice(owner, range.low, range.high)?;
                 }
             }
         }
@@ -1578,7 +1602,7 @@ impl State {
 
         match inst.op {
             Action::Slice(_, slot, lower, upper) => {
-                self.check_slice(extent_owner(f, slot, loans), lower, upper)?;
+                self.check_slice(extent_owner(f, slot, loans), lower, Some(upper))?;
             }
             Action::Call(_, ref name, ref args)
                 if matches!(
@@ -1598,7 +1622,7 @@ impl State {
                 }
             }
             Action::Call(_, ref name, ref args) if name == "http.ResponseWriter.WriteHeader" => {
-                if let Some(Argument::Value(code, Ty::Int)) = args.last() {
+                if let Some(Argument::Value(code, Ty::Int, _)) = args.last() {
                     if let Some(n) = self.number(*code) {
                         if !(100..=599).contains(&n) {
                             return Err(
@@ -1852,7 +1876,7 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>]) -> Vec<usize> {
             | Action::CheckedNarrow(_, x) => record(x),
             Action::Call(_, _, ref args) => {
                 for arg in args {
-                    if let Argument::Value(x, _) = arg {
+                    if let Argument::Value(x, ..) = arg {
                         record(*x);
                     }
                 }
@@ -1881,7 +1905,10 @@ pub(super) fn check(
     };
     let track_sizes = f.code.iter().any(|inst| {
         if let Action::Call(_, name, args) = &inst.op {
-            return results.get(name).and_then(|b| b.prefix(args)).is_some();
+            return results
+                .get(name)
+                .and_then(|b| b.interval(args, inst.at))
+                .is_some();
         }
         matches!(
             inst.op,

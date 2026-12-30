@@ -1,0 +1,10 @@
+package main
+
+func span(data &[]int, lo, hi int) &[]int {
+	return data[lo:hi]
+}
+
+func main() {
+	data := make([]int, 4, 9)
+	span(data, 3, 1)
+}

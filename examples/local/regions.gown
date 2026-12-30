@@ -19,4 +19,11 @@ func main() {
 	println(copy(&mut output[1:3], body))
 	input[1] = 0
 	for _, b := range output { println(b) }
+
+	view := r.Cut(3, output, 1)
+	println(len(view))
+	println(cap(view))
+	tail := r.Skip(view, 1)
+	println(tail[0])
+	println(cap(tail))
 }

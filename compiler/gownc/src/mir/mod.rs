@@ -115,7 +115,7 @@ pub(crate) enum Action {
     ReturnView(Slot),
 }
 pub(crate) enum Argument {
-    Value(Operand, Ty),
+    Value(Operand, Ty, Span),
     Borrow(Place, bool, Span),
     Text(String),
     StaticString(String),

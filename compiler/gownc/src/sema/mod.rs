@@ -1828,7 +1828,8 @@ impl Builder<'_> {
             // the call so no side effect or address calculation runs twice.
             for (arg, &(mode, ty)) in args.drain(..index).zip(&generic.prefix) {
                 operands.push(if mode == Mode::Value {
-                    Argument::Value(self.expected(arg, ty)?, ty)
+                    let pos = arg.at;
+                    Argument::Value(self.expected(arg, ty)?, ty, pos)
                 } else {
                     self.borrow_argument(arg, mode, Some(ty), false)?.0
                 });
@@ -1837,7 +1838,7 @@ impl Builder<'_> {
             let pos = inferred.at;
             let (argument, ty) = if mode == Mode::Value {
                 let (value, ty) = self.value(inferred)?;
-                (Argument::Value(value, ty), ty)
+                (Argument::Value(value, ty, pos), ty)
             } else {
                 self.borrow_argument(inferred, mode, None, false)?
             };
@@ -1953,7 +1954,8 @@ impl Builder<'_> {
                 continue;
             }
             if mode == Mode::Value {
-                operands.push(Argument::Value(self.expected(arg, ty)?, ty));
+                let pos = arg.at;
+                operands.push(Argument::Value(self.expected(arg, ty)?, ty, pos));
                 continue;
             }
             if mode == Mode::Shared && matches!(arg.kind, Value::Call(..) | Value::View(..)) {

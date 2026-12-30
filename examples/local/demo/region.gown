@@ -11,3 +11,11 @@ func Payload(data &[]byte) &[]byte {
 	head := w.Prefix(data)
 	return head[1:]
 }
+
+func Cut(end int, data &[]byte, start int) &[]byte {
+	return w.Select(data, start, end)
+}
+
+func Skip(data &[]byte, count uint32) &[]byte {
+	return data[count:]
+}

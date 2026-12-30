@@ -11,3 +11,7 @@ func Ordered(data &mut []int) &[]int {
 func Prefix(src &[]byte) &[]byte {
 	return src[:3]
 }
+
+func Select(src &[]byte, start, end int) &[]byte {
+	return src[start:end]
+}

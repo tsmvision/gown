@@ -294,9 +294,11 @@ Phase 6 [generated return chains](../tests/subranges.py) cover 196 returned view
 
 Phase 3 [shared prefix bounds](../tests/fail/prefix-argument.gown) now use the unchanged scalar argument in direct and imported calls. [The compiler tests](../compiler/gownc/tests/subranges.rs) exercise both element widths, reassignment, exclusive access and differing return paths.
 
+Phase 3 [scalar interval checks](../compiler/gownc/tests/interval_arguments.rs) now reject invalid bounds at the actual arguments and preserve both result dimensions. [Package forwarding](../examples/local/regions.gown) reorders arguments across two imports. A test-only C provider supplies unknown bounds for independent runtime trap checks.
+
 ## Next implementation unit
 
-Extend phase 3 scalar endpoint checks to `data[lo:hi]` and `data[lo:]`. Cover reversed and oversized arguments, reordered parameters, aliases, subrange capacities and forwarding across a local package. Keep dynamic runtime trap tests independent of compile-time rejection.
+Add a phase 6 sweep of scalar interval calls against an independent reference over small lengths. Verify location and code for both invalid endpoints, valid subranges, empty suffixes, capacities, signed and unsigned parameters, and forwarding with reordered arguments. Exercise both element widths at O0 and O2.
 
 ## API case priorities
 

@@ -661,7 +661,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                                 format!("ptr @{prefix}{name}")
                             }
                             Argument::Forward(slot, _) => format!("ptr {}", addr[*slot]),
-                            Argument::Value(x,t) => format!("{} {}",ty(*t), value(x)),
+                            Argument::Value(x,t,_) => format!("{} {}",ty(*t), value(x)),
                             Argument::Borrow(s, ..) => format!("ptr {}", ptr(*s)),
 Argument::Text(text) => {
                                 let name = text_constant(&mut header,text,&mut text_seq);

@@ -84,16 +84,17 @@ def instrument(ir):
 
 
 def check_slice_bounds(work):
-    # Pass the bounds through parameters so the callee must guard both
-    # comparisons before building the borrowed descriptor.
+    # Keep the runtime checks independent of the compiler's call-site
+    # diagnostics. The external provider is defined in memory.c.
     path, ir, exe = [work / name for name in ("slice.gown", "slice.ll", "slice")]
     for kind in ("byte", "int"):
         for lo, hi in ((-1, 0), (0, -1), (2, 1), (1, 4)):
             path.write_text(f"""package main
+extern "C" {{ func external_bound(n int) int }}
 func part(a &[]{kind}, lo, hi int) &[]{kind} {{ return a[lo:hi] }}
 func main() {{
     a := make([]{kind}, 3, 8)
-    println(len(part(a, {lo}, {hi})))
+    println(len(part(a, external_bound({lo}), external_bound({hi}))))
 }}
 """)
             source = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],

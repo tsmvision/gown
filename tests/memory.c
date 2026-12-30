@@ -6,6 +6,9 @@
 
 static int acquired, released, resized;
 
+/* Supply slice bounds at runtime even when a caller has constant arguments. */
+int64_t external_bound(int64_t n) { return n; }
+
 void *gown_alloc_zeroed(uint64_t n, uint64_t width) {
     if (getenv("GOWN_TEST_FAIL")) return NULL;
     void *p = calloc(n, width);

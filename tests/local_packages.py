@@ -49,7 +49,7 @@ def subrange_graph(work):
     flags = ["--package-root", root]
     mapped = [item for name in ("region", "window")
               for item in ("--package", f"demo/{name}={root}/demo/{name}.gown")]
-    expected = "2\n3\n9\n42\n91\n-4294967297\n10\n42\n92\n2\n3\n2\n4\n206\n187\n5\n"
+    expected = "2\n3\n9\n42\n91\n-4294967297\n10\n42\n92\n2\n3\n2\n4\n206\n187\n5\n2\n3\n187\n2\n"
     run(CLI, "check", entry, *flags)
     assert run(CLI, "run", entry, *flags).stdout == expected
     ir = run(CLI, "emit-llvm", entry, *flags).stdout
@@ -61,6 +61,9 @@ def subrange_graph(work):
         assert run(exe).stdout == expected, level
 
     for src, old, new, code in [
+        (entry, "r.Cut(3, output, 1)", "r.Cut(1, output, 3)", "E104"),
+        (entry, "r.Skip(view, 1)", "r.Skip(view, 3)", "E104"),
+        (entry, "println(tail[0])", "println(tail[1])", "E104"),
         (entry, "println(len(sorted))", "data[1]++", "E201"),
         (entry, "println(cap(sorted))", "println(sorted[2])", "E104"),
         (entry, "println(len(body))", "input[2]++", "E201"),
@@ -75,7 +78,7 @@ def subrange_graph(work):
         bad.write_text(original.replace(old, new))
         args = flags if src == entry else [*flags, "--package", f"demo/{src.stem}={bad}"]
         check_failure(work, bad, line, code, entry=bad if src == entry else entry, flags=args)
-    print("local subranges O0/O2: transitive integer and byte views, 7 located rejections")
+    print("local subranges O0/O2: transitive integer and byte views, 10 located rejections")
 
 
 def versions(work):
