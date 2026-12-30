@@ -692,6 +692,7 @@ The [byte operations](../examples/bytes.gown) below take two shared `&[]byte` pa
 - `bytes.Compare(a, b)` returns `-1`, `0` or `1` in unsigned lexicographic order. A shorter sequence sorts first when it matches the start of a longer one.
 - `bytes.HasPrefix(data, part)` and `bytes.HasSuffix(data, part)` test the beginning and end. An empty `part` matches both.
 - `bytes.Index(data, part)` returns the first byte offset or `-1` on a miss. An empty `part` returns `0`. `bytes.Contains(data, part)` returns whether that offset is nonnegative.
+- `bytes.LastIndex(data, part)` returns the last matching byte offset or `-1` on a miss. An empty pattern returns `len(data)`. In `[]byte{1, 1, 1}` the final match for `[]byte{1, 1}` starts at offset 1.
 
 Call `buf.Reset()` after the last use of `data := buf.Bytes()`. Resetting before a later search through `data` fails with `E201`.
 

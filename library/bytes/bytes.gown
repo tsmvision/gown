@@ -53,6 +53,15 @@ func Index(data, part &[]byte) int {
 	return -1
 }
 
+// LastIndex starts at the final position where the whole pattern fits.
+// The empty pattern matches at len(data), including when data is empty.
+func LastIndex(data, part &[]byte) int {
+	for i := len(data) - len(part); i >= 0; i-- {
+		if matchesAt(data, part, i) { return i }
+	}
+	return -1
+}
+
 func Contains(data, part &[]byte) bool {
 	return Index(data, part) >= 0
 }

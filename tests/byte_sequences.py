@@ -38,6 +38,7 @@ func report(a, b2 &[]byte) {
     println(bit(b.HasPrefix(a, b2)))
     println(bit(b.HasSuffix(a, b2)))
     println(b.Index(a, b2))
+    println(b.LastIndex(a, b2))
     println(bit(b.Contains(a, b2)))
 }
 
@@ -55,7 +56,7 @@ func main() {
 
 def expected(a, b):
     return [(a > b) - (a < b), int(a == b), int(a.startswith(b)), int(a.endswith(b)),
-            a.find(b), int(b in a)]
+            a.find(b), a.rfind(b), int(b in a)]
 
 
 def main():
@@ -67,11 +68,12 @@ def main():
             subprocess.run([CLANG, level, "-Wno-override-module", ir, "-o", exe],
                            timeout=45, check=True)
             values = list(map(int, subprocess.check_output([exe], timeout=15).splitlines()))
-            assert len(values) == 6 * len(DATA) ** 2
+            width = len(expected(b"", b""))
+            assert len(values) == width * len(DATA) ** 2
             for i, (a, b) in enumerate(product(DATA, repeat=2)):
-                actual = values[6*i:6*i+6]
+                actual = values[width*i:width*(i+1)]
                 assert actual == expected(a, b), (level, a, b, actual, expected(a, b))
-    print(f"byte sequences O0/O2: {len(DATA)**2} pairs, six operations each")
+    print(f"byte sequences O0/O2: {len(DATA)**2} pairs, seven operations each")
 
 
 if __name__ == "__main__":

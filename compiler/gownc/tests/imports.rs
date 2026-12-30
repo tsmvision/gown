@@ -129,6 +129,8 @@ fn byte_search_is_shared_and_does_not_extend_borrows_after_the_call() {
     );
     let invalid = include_str!("../../../tests/fail/bytes-reset.gown");
     rejects(invalid, "E201");
+    let reverse = invalid.replace("b.Index(view, view)", "b.LastIndex(view, view)");
+    rejects(&reverse, "E201");
     let d = check(invalid).unwrap_err();
     assert_eq!(
         (d.span.line, d.related[0].0.line, d.related[1].0.line),
@@ -141,6 +143,7 @@ fn byte_search_is_shared_and_does_not_extend_borrows_after_the_call() {
         "HasSuffix",
         "Contains",
         "Index",
+        "LastIndex",
     ] {
         let program = |body: &str| {
             format!(

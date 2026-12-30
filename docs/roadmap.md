@@ -152,9 +152,11 @@ Phase 6 [generated clone cases](../tests/bounds.py) add 110 valid functions and 
 
 Phase 3 [dynamic clone bounds](../tests/fail/clone-end.gown) reject a saved end used on an equal-length copy and identify the read site. [Regression tests](../compiler/gownc/tests/diagnostics.rs) cover full views, chains of copies, mutable calls and control-flow joins. Generated programs also exercise both owners after independent growth.
 
+Phase 5 [reverse byte search](../examples/bytes.gown) supports owners, full views and empty patterns. [Binary probes](../tests/byte_sequences.py) cover all 1,936 input pairs at both optimization levels. The example also checks fresh views after a reset.
+
 ## Next implementation unit
 
-Extend phase 5 shared byte searches with `bytes.LastIndex`. Exercise empty, overlapping and binary patterns against an independent reference. Check owners, views, moved inputs and conflicting loans, including scans after `bytes.Buffer.Reset`.
+Extend phase 5 function parameters to accept Gown predicates with integer inputs and one `bool` result. Test named functions, noncapturing literals, forwarding, imported functions and mismatched results. Keep the C boundary restricted to the established integer and void signatures. Then use predicates in `slices.IndexFunc` and `slices.ContainsFunc`.
 
 ## API case priorities
 

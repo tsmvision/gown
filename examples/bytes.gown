@@ -10,8 +10,11 @@ func main() {
 	if bytes.HasPrefix(data, key) { println(1) }
 	if bytes.HasSuffix(data, key) { println(2) }
 	if bytes.Contains(data, key) { println(bytes.Index(data, key)) }
+	println(bytes.LastIndex(data, key))
 	println(bytes.Compare(key, data))
 	if bytes.Equal(data, buf.Bytes()) { println(len(data)) }
 	buf.Reset()
 	println(len(buf.Bytes()))
+	println(bytes.LastIndex(buf.Bytes(), key))
+	println(bytes.LastIndex(buf.Bytes(), buf.Bytes()))
 }
