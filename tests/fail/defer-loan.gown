@@ -1,0 +1,9 @@
+package main
+
+func read(data &[]byte) { println(data[0]) }
+
+func main() {
+	data := []byte{42}
+	defer read(data)
+	data[0] = 0
+}

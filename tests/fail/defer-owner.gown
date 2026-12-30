@@ -1,0 +1,9 @@
+package main
+
+func save(data []byte) {}
+
+func main() {
+	data := []byte{42}
+	defer save(data)
+	println(data[0])
+}

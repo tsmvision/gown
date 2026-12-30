@@ -13,10 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
 PROGRAMS = ("hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
-            "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel")
+            "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer")
 ERRORS = ("moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
-          "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close")
+          "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close",
+          "defer-owner", "defer-loan")
 
 
 def invoke(*args, cwd=ROOT, reject=False, **settings):

@@ -28,6 +28,8 @@ Invalid programs cover moved values, live borrows, escaping views, out-of-bounds
 
 Run the [canceled producer](../examples/cancel.gown) and four trials of [deadline handling](../tests/pass/deadlines.gown) per desktop. Check rejection of [closing a signal](../tests/fail/cancel-close.gown) and [reusing a moved argument](../tests/fail/cancel-move.gown) across all four commands. The Unix [clock probe](../tests/clock.gown) controls monotonic time at ticks 0, 9, 10 and 11. A test hook stops the first waiter after registration and before retry. Cancel it while it is waiting and also exercise cancellation after successful delivery. Require exactly ten allocations and ten releases including the unused timer at O0 and O2.
 
+The [defer example](../examples/defer.gown) checks argument evaluation, return evaluation, reverse execution, discarded owned results and cancellation on both ordinary and early returns. Expect six releases for six allocations at O0 and O2. Run the [move](../tests/fail/defer-owner.gown) and [loan](../tests/fail/defer-loan.gown) cases on all hosts.
+
 ### Verified desktop revision
 
 The [desktop suite](../tests/desktop.py) passed on all three systems at [`63952e0`](https://github.com/tsmvision/gown/commit/63952e00a87d00c7229b39e6b6563029027973ad). Each native run passed 387 Rust tests, eight pairs of CLI and executable runs, local package imports, default naming, output protection and six invalid programs across all four commands. The [workflow](https://github.com/tsmvision/gown/actions/runs/52835960040) records the hosted jobs.

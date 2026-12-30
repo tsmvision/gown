@@ -226,6 +226,7 @@ A [reader adapter](../compiler/gownc/src/sema/resources.rs) pairs a checked meth
 | Ownership transfers | The new owner performs cleanup. |
 | An explicit close consumes the handle | Mark it inactive to prevent a second close. |
 | [`defer job.Finish()`](../examples/deferred-cleanup.gown) reserves a record | Keep individual fields accessible. Reject whole-record exclusive borrows, replacement, transfer and duplicate cleanup. |
+| [A deferred argument](../examples/defer.gown) is evaluated | Copy scalars, retain handles, move owners and keep loans live through the call. A later registration cannot invalidate an earlier loan. Discard each owned result once. |
 | `defer f.Close()` is registered | Allow temporary borrowing. Reject replacement, movement and duplicate registration. End dependent borrows before cleanup. |
 
 Follow the [runtime design](runtime.md) for reservations and destruction order. `DropBranch` requires one close attempt on each successful acquisition path and zero on failure. `DeferredMove` rejects transfers after reservation. Detached tasks must never keep a reference beyond its owner's lifetime.

@@ -152,6 +152,7 @@ pub(crate) enum Action {
     Return(Vec<Operand>),
     ReturnView(Slot),
 }
+#[derive(Clone)]
 pub(crate) enum Argument {
     Value(Operand, Ty, Span),
     Borrow(Place, bool, Span),

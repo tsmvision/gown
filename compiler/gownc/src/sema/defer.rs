@@ -1,0 +1,163 @@
+//! Capture arguments where the call is written. At each return, replay
+//! only the calls and discard their results, preserving cleanup order.
+use super::*;
+
+pub(super) enum CallSite {
+    Direct,
+    Go(Span),
+    Defer,
+}
+
+#[derive(Clone)]
+pub(super) enum Deferred {
+    Release(Slot),
+    Call(String, Vec<Argument>, Vec<Ty>),
+    Close(Operand),
+    Print(Operand),
+    Error(Operand),
+    Text(String),
+    String(Place),
+}
+
+impl Deferred {
+    pub(super) fn reserves(&self, slot: Slot) -> bool {
+        matches!(self, Self::Release(s) if *s == slot)
+    }
+}
+
+impl Builder<'_> {
+    pub(super) fn defer(&mut self, expr: Expr, at: Span) -> Result<()> {
+        // Designated cleanup reserves the original owner. Ordinary calls
+        // evaluate and transfer their arguments immediately.
+        if let Value::Call(Some(Receiver::Name(owner)), method, _) = &expr.kind {
+            if let Some(&s) = self.vars.get(owner) {
+                let ty = self.out.locals[s].ty;
+                if ty == Ty::File
+                    || method == "Close"
+                    || ty.record_id().is_some()
+                        && self
+                            .table
+                            .cleanup_methods
+                            .contains_key(&self.table.method(ty, method, at)?)
+                {
+                    return self.reserve(expr, at);
+                }
+            }
+        }
+        let Value::Call(recv,name,mut args) = expr.kind else {
+            return Err(at.error("E206", "defer requires a function or method call"));
+        };
+        let operation = if recv.is_none()
+            && name == "close"
+            && !self.vars.contains_key("close")
+            && !self.table.functions.contains_key("close")
+        {
+            if args.len() != 1 {
+                return Err(at.error("E102", "close requires one channel"));
+            }
+            let (handle, _) = self.channel_operand(args.pop().unwrap(), at, true)?;
+            Deferred::Close(handle)
+        } else if recv.is_none() && name == "println" {
+            if self.table.options.profile != Profile::Std {
+                return Err(at.error("E302", "println requires the std profile"));
+            }
+            if args.len() != 1 {
+                return Err(at.error("E102", "println takes one argument"));
+            }
+            let arg = args.pop().unwrap();
+            if let Value::Text(t) = arg.kind {
+                Deferred::Text(t)
+            } else if let Some(p) = self.string_place(&arg) {
+                Deferred::String(self.defer_borrow(p, false, arg.at)?)
+            } else {
+                let pos = arg.at;
+                let (x, ty) = self.value(arg)?;
+                match ty {
+                    Ty::Error => Deferred::Error(x),
+                    Ty::String => Deferred::String(self.defer_local(x, ty, pos)?),
+                    _ => Deferred::Print(self.widen(x, ty, pos)?),
+                }
+            }
+        } else {
+            self.lower_call(recv, name, args, at, CallSite::Defer)?;
+            return Ok(());
+        };
+        self.deferred.push((operation, at));
+        Ok(())
+    }
+
+    fn defer_local(&mut self, value: Operand, ty: Ty, at: Span) -> Result<Place> {
+        let name = format!("$defer{}", self.out.locals.len());
+        let slot = self.declare(name, ty, Mode::Value, at)?;
+        let place = Place::local(slot);
+        self.emit(at, Action::Store(place, value));
+        Ok(place)
+    }
+
+    pub(super) fn defer_cancel(&mut self, slot: Slot, at: Span) -> Result<()> {
+        let value = self.load(Place::local(slot), at);
+        let holder = self.defer_local(value, Ty::Cancel, at)?;
+        self.deferred.push((
+            Deferred::Call(
+                "context.cancel".into(),
+                vec![Argument::Borrow(holder, false, at)],
+                vec![],
+            ),
+            at,
+        ));
+        Ok(())
+    }
+
+    fn defer_borrow(&mut self, p: Place, write: bool, at: Span) -> Result<Place> {
+        let ty = self.out.ty(p);
+        if ty == Ty::Scanner {
+            return Err(at.error("E206", "finish scanner operations before deferred cleanup"));
+        }
+        let mode = if write { Mode::Unique } else { Mode::Shared };
+        let slot = self.inline_view(p, ty, None, mode, at);
+        Ok(Place::local(slot))
+    }
+
+    pub(super) fn defer_call(
+        &mut self,
+        name: String,
+        mut args: Vec<Argument>,
+        results: &[Ty],
+        at: Span,
+    ) -> Result<()> {
+        for arg in &mut args {
+            if let Argument::Borrow(place, write, pos) = arg {
+                *place = self.defer_borrow(*place, *write, *pos)?;
+            }
+        }
+        self.deferred
+            .push((Deferred::Call(name, args, results.to_vec()), at));
+        Ok(())
+    }
+
+    pub(super) fn run_deferred(&mut self) {
+        for i in (0..self.deferred.len()).rev() {
+            let (op, at) = self.deferred[i].clone();
+            match op {
+                Deferred::Release(slot) => self.emit(at, Action::Release(Place::local(slot))),
+                Deferred::Close(x) => self.emit(at, Action::CloseChannel(x)),
+                Deferred::Print(x) => self.emit(at, Action::Print(x)),
+                Deferred::Error(x) => self.emit(at, Action::PrintError(x)),
+                Deferred::Text(t) => self.emit(at, Action::Text(t)),
+                Deferred::String(p) => self.emit(at, Action::PrintString(p)),
+                Deferred::Call(name, args, results) => {
+                    let dest = results
+                        .into_iter()
+                        .map(|ty| (self.temp(), ty))
+                        .collect::<Vec<_>>();
+                    self.emit(at, Action::Call(dest.clone(), name, args));
+                    for (t, ty) in dest.into_iter().rev() {
+                        if ty.needs_release() {
+                            self.emit(at, Action::Discard(t, ty));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

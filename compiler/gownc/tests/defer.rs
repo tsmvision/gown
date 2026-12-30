@@ -1,0 +1,60 @@
+use gownc::{check, emit_llvm, Diagnostic};
+
+fn reject(src: &str, code: &str) -> Diagnostic {
+    let d = check(src).expect_err(src);
+    assert_eq!(d.code, code, "{src}: {d}");
+    assert_eq!(emit_llvm(src).unwrap_err(), d);
+    d
+}
+
+#[test]
+fn arguments_are_evaluated_once_results_and_retained_handles_are_released() {
+    let src = include_str!("../../../examples/defer.gown");
+    check(src).unwrap();
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir.matches("call i64 @gown.mark(").count(), 3);
+    assert_eq!(ir.matches("call %buf @gown.finish(").count(), 2);
+    assert_eq!(ir.matches("call void @gown.context.cancel(").count(), 2);
+    reject(&src.replace("defer cancel()", "defer cancel(1)"), "E102");
+    reject(&src.replace("defer println(n)", "defer n"), "E206");
+}
+
+#[test]
+fn deferred_arguments_hold_their_ownership_or_loan_until_return() {
+    for (source, code) in [
+        (include_str!("../../../tests/fail/defer-owner.gown"), "E204"),
+        (include_str!("../../../tests/fail/defer-loan.gown"), "E201"),
+    ] {
+        let d = reject(source, code);
+        assert_eq!((d.span.line, d.related[0].0.line), (8, 7));
+    }
+    let src = "package main\nfunc read(x &int) { println(*x) }\nfunc main() { x := 42; defer read(x); println(x) }";
+    check(src).unwrap();
+    reject(&src.replace("println(x)", "x++"), "E201");
+    reject(
+        "package main\nfunc main() { ch := make(chan int); defer close(ch); close(ch) }",
+        "E208",
+    );
+}
+
+#[test]
+fn registrations_are_ordered_with_existing_cleanup_reservations() {
+    let src = r#"package main
+@drop(Finish)
+type Job struct { Label string }
+func (j &Job) Finish() error { return nil }
+func inspect(j &Job) { println(j.Label) }
+func main() {
+    j := Job{Label: "ready"}
+    defer j.Finish()
+    defer inspect(j)
+}"#;
+    check(src).unwrap();
+    reject(
+        &src.replace(
+            "defer j.Finish()\n    defer inspect(j)",
+            "defer inspect(j)\n    defer j.Finish()",
+        ),
+        "E206",
+    );
+}

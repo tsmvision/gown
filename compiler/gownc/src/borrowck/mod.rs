@@ -233,9 +233,30 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                           .help("finish the exclusive borrow first or borrow just the field you need"));
                     }
                 }
-                reserved.insert(slot, inst.at);
             }
+            reserved.insert(slot, inst.at);
             continue;
+        }
+        // A later registration runs first. Never permit its cleanup to
+        // invalidate a borrowed argument of an earlier deferred call.
+        if let Action::Release(p) = inst.op {
+            if reserved.contains_key(&p.slot) || f.locals[p.slot].ty == crate::Ty::Scanner {
+                for (&r, &last) in &live[i] {
+                    let loan = loans[r].unwrap();
+                    if through(r, p.slot, &loans) {
+                        let name = &f.locals[p.slot].name;
+                        return Err(inst
+                            .at
+                            .error(
+                                "E206",
+                                format!("cleanup of '{name}' runs before a deferred borrow ends"),
+                            )
+                            .note(loan.start, "borrow registered here")
+                            .note(f.code[last].at, "this call runs after cleanup")
+                            .help("register cleanup first so that the borrower runs before it"));
+                    }
+                }
+            }
         }
         let mut pending = Vec::new();
         let mut arguments = match &inst.op {
@@ -252,7 +273,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
             let at = arguments.next().unwrap_or(inst.at);
 
             let name = &f.locals[owner.slot].name;
-            if write && owner.index.is_none() {
+            if write && owner.index.is_none() && f.locals[owner.slot].ty.record_id().is_some() {
                 if let Some(&registration) = reserved.get(&owner.slot) {
                     return Err(at
                         .error(

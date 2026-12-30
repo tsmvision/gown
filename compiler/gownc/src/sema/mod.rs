@@ -1,6 +1,8 @@
 mod abi;
 mod channels;
 mod constants;
+mod defer;
+use defer::{CallSite, Deferred};
 mod json;
 mod maps;
 mod packages;
@@ -432,7 +434,7 @@ struct Builder<'a> {
     next: Temp,
     labels: usize,
     controls: Vec<Control>,
-    deferred: Vec<(Slot, Span)>,
+    deferred: Vec<(Deferred, Span)>,
     named_results: Vec<Slot>,
 }
 fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
@@ -488,7 +490,7 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
                 ),
             ));
         }
-        b.release_from(0, f.at);
+        b.finish(f.at);
         b.emit(f.at, Action::Return(vec![]));
     }
     if sig
@@ -620,6 +622,12 @@ impl Builder<'_> {
     // Active owners are released in reverse declaration order. A moved slot
     // is zeroed by Move, so cleanup of a conditional move can be shared.
     fn release_from(&mut self, start: Slot, at: Span) {
+        self.cleanup(start, false, at);
+    }
+    fn finish(&mut self, at: Span) {
+        self.cleanup(0, true, at);
+    }
+    fn cleanup(&mut self, start: Slot, returning: bool, at: Span) {
         // Destroy dependent line storage before closing a borrowed file.
         for s in (start..self.out.locals.len()).rev() {
             let l = &self.out.locals[s];
@@ -627,16 +635,13 @@ impl Builder<'_> {
                 self.emit(at, Action::Release(Place::local(s)));
             }
         }
-        // Reservations are limited to the outer block. Nested exits release
-        // only their own locals, while a return visits all registrations.
-        for index in (0..self.deferred.len()).rev() {
-            let slot = self.deferred[index].0;
-            if slot >= start {
-                self.emit(at, Action::Release(Place::local(slot)));
-            }
+        // A nested scope can also start at slot zero. Only function exits
+        // run the registered calls, including ones with no local arguments.
+        if returning {
+            self.run_deferred();
         }
         for s in (start..self.out.locals.len()).rev() {
-            if self.deferred.iter().any(|(owner, _)| *owner == s) {
+            if self.deferred.iter().any(|(op, _)| op.reserves(s)) {
                 continue;
             }
             let l = &self.out.locals[s];
@@ -699,12 +704,12 @@ impl Builder<'_> {
                     self.emit(at, Action::Discard(value, ty));
                 }
             }
-            Statement::Defer(expr) => self.reserve(expr, at)?,
+            Statement::Defer(expr) => self.defer(expr, at)?,
             Statement::Go(expr) => {
                 let Value::Call(recv, name, args) = expr.kind else {
                     return Err(expr.at.error("E002", "expected a call after go"));
                 };
-                self.lower_call(recv, name, args, expr.at, Some(at))?;
+                self.lower_call(recv, name, args, expr.at, CallSite::Go(at))?;
             }
             Statement::Let(
                 name,
@@ -907,7 +912,7 @@ impl Builder<'_> {
                     }
                     results.push(value);
                 }
-                self.release_from(0, at);
+                self.finish(at);
                 self.emit(at, Action::Return(results));
                 return Ok(true);
             }
@@ -1790,7 +1795,7 @@ impl Builder<'_> {
         args: Vec<Expr>,
         at: Span,
     ) -> Result<CallResult> {
-        self.lower_call(recv, name, args, at, None)
+        self.lower_call(recv, name, args, at, CallSite::Direct)
     }
 
     fn borrow_argument(
@@ -1886,13 +1891,21 @@ impl Builder<'_> {
         mut name: String,
         mut args: Vec<Expr>,
         at: Span,
-        detached: Option<Span>,
+        site: CallSite,
     ) -> Result<CallResult> {
+        let detached = match site {
+            CallSite::Go(start) => Some(start),
+            _ => None,
+        };
         if recv.is_none() {
             if let Some(&slot) = self.vars.get(&name) {
                 if self.out.locals[slot].ty == Ty::Cancel {
                     if !args.is_empty() {
                         return Err(at.error("E102", "a cancellation function takes no arguments"));
+                    }
+                    if let CallSite::Defer = site {
+                        self.defer_cancel(slot, at)?;
+                        return Ok(CallResult::Void);
                     }
                     if let Some(start) = detached {
                         return Err(start.error(
@@ -1911,6 +1924,9 @@ impl Builder<'_> {
                     return Ok(CallResult::Void);
                 }
                 if matches!(self.out.locals[slot].ty, Ty::Callback(..)) {
+                    if let CallSite::Defer = site {
+                        return Err(at.error("E206", "defer requires a named function or method"));
+                    }
                     return self.invoke(slot, args, at, detached);
                 }
             }
@@ -2293,6 +2309,16 @@ impl Builder<'_> {
                 // point out the exact loan before a general task diagnostic.
                 self.emit(start, Action::Detached(name, operands));
             }
+            return Ok(CallResult::Void);
+        }
+        if let CallSite::Defer = site {
+            if !temporary_strings.is_empty() || chain.is_some() || finish_owner.is_some() {
+                return Err(at.error(
+                    "E206",
+                    "bind the deferred receiver and borrowed inputs to locals first",
+                ));
+            }
+            self.defer_call(name, operands, &sig.ret, at)?;
             return Ok(CallResult::Void);
         }
         let dest = sig

@@ -277,7 +277,7 @@ impl Builder<'_> {
         {
             return Err(at.error("E205", "a returned view needs exactly one borrowed input"));
         }
-        self.release_from(0, at);
+        self.finish(at);
         self.emit(at, Action::ReturnView(s));
         Ok(())
     }

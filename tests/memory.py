@@ -28,6 +28,7 @@ CASES = [
     ("examples/stable-sort.gown", "acquired=1 released=1 resized=0", False),
     ("examples/comparator.gown", "acquired=1 released=1 resized=0", False),
     ("examples/binary-search.gown", "acquired=1 released=1 resized=0", False),
+    ("examples/defer.gown", "acquired=6 released=6 resized=0", False),
     ("examples/deferred-cleanup.gown", "acquired=5 released=5 resized=0", False),
     ("tests/pass/close-paths.gown", "acquired=6 released=6 resized=0", False),
     ("examples/named-results.gown", "acquired=4 released=4 resized=0", False),

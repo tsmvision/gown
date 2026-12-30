@@ -116,7 +116,7 @@ fn read_signature(ty: Ty) -> Signature {
 
 impl Builder<'_> {
     pub(super) fn available(&self, s: Slot, at: Span) -> Result<()> {
-        if let Some((_, first)) = self.deferred.iter().find(|(slot, _)| *slot == s) {
+        if let Some((_, first)) = self.deferred.iter().find(|(op, _)| op.reserves(s)) {
             let name = &self.out.locals[s].name;
             return Err(at.error("E206", format!("'{name}' is reserved for a deferred close"))
                 .note(*first, "cleanup registered here")
@@ -146,7 +146,7 @@ impl Builder<'_> {
         }
         self.available(slot, at)?;
         self.emit(at, Action::ReserveClose(slot));
-        self.deferred.push((slot, at));
+        self.deferred.push((Deferred::Release(slot), at));
         Ok(())
     }
 
