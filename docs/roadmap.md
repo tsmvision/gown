@@ -170,9 +170,11 @@ Phase 3 [capacity bounds](../tests/fail/capacity-index.gown) reject guaranteed f
 
 [Short-circuit expressions](../examples/short-circuit.gown) support `&&` and `||` in conditions, values and constants. [Compiler checks](../compiler/gownc/tests/logic.rs) preserve bounds, loans and move diagnostics through expression joins. [Cleanup probes](../tests/pass/short-cleanup.gown) exercise skipped and executed calls.
 
+Phase 6 [Boolean truth tables](../tests/logic.py) cover 768 exact call traces at both optimization levels. Another 192 conditional moves fail before code generation. The runner compares both the use site and the earlier transfer.
+
 ## Next implementation unit
 
-Extend phase 6 coverage with independent truth tables and exact call traces for nested `&&` and `||`. Compare parenthesized and unparenthesized expressions, including side effects, across both optimization levels. Keep ownership diagnostics consistent on conditional paths.
+Exercise phase 7 short-circuit indexing across the C interface in a linked Cortex-M4 image. Cover negative and oversized indices, the final valid index, skipped writes and both Boolean operators. Verify exact array contents and guard words at O0 and O2, and require the existing unguarded probes to keep trapping.
 
 ## API case priorities
 
