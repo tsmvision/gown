@@ -14,6 +14,7 @@ smoke: build
 	$(PYTHON) tests/smoke.py "$(GOWN)"
 	$(PYTHON) tests/local_packages.py "$(GOWN)"
 	$(PYTHON) tests/byte_sequences.py "$(GOWN)"
+	$(PYTHON) tests/byte_order.py "$(GOWN)"
 	$(PYTHON) tests/buffer_copy.py "$(GOWN)"
 	$(PYTHON) tests/subranges.py "$(GOWN)"
 	$(PYTHON) tests/string_search.py "$(GOWN)"

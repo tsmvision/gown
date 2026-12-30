@@ -452,9 +452,11 @@ Phase 6 [one-byte pattern comparisons](../tests/sequence_results.py) exercise ne
 
 Phase 5 [32-bit byte order reads](../examples/byte-order.gown) use a shared input and return an independent unsigned word. Both orders support package aliases and subranges. The [short input](../tests/fail/binary-short.gown) fails before emission on all four CLI paths.
 
+Phase 6 [byte order comparisons](../tests/byte_order.py) match both orders across 2,320 nested views at O0 and O2. Four short views skip decoding, eight unguarded reads trap and eight known short views fail with matching source locations.
+
 ## Next implementation unit
 
-Verify the phase 6 byte order readers against an independent unsigned conversion over boundary values, dynamic offsets and nested views. Compare O0 and O2 results in both orders, count allocations and confirm that dynamic short inputs trap while guarded calls skip them. Require matching source locations for statically short views.
+Carry known phase 3 byte contents through 32-bit reads in both orders. Diagnose out-of-range indices and zero divisors derived from a decoded word before emission. Cover zero-filled, literal and sparse windows, preserve saved words after mutation and retain runtime checks for unknown bytes.
 
 ## API case priorities
 
