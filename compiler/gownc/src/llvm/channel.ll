@@ -161,6 +161,7 @@ entry:
   %open = icmp eq i64 %closed, 0
   call void @buf.check(i1 %open)
   store i64 1, ptr %flag, align 8
+  ; NOTIFY_WAITERS
   call void @chan.unlock(ptr %p)
   call void @chan.release(ptr %p)
   ret void

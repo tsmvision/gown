@@ -2,7 +2,7 @@
 ; one lock so testing readiness and committing a choice are indivisible.
 ; A waiting task owns its descriptor array until it removes its registration.
 %choice = type { ptr, ptr, i64, i64 } ; channel, slot, sending, received
-%waiter = type { ptr, ptr, i64, i64 } ; next, choices, length, winner (-1 pending)
+%waiter = type { ptr, ptr, i64, i64, ptr } ; next, choices, length, winner, parked task
 @choice.guard = internal global i64 0, align 8
 @choice.pending = internal global ptr null, align 8
 @choice.seed = internal global i64 1, align 8
@@ -133,6 +133,7 @@ transfer:
   call void @chan.transfer(ptr %p, ptr %dst, ptr %src)
   store i64 1, ptr %ok, align 8
   store i64 %i, ptr %chosen, align 8
+  ; READY_PEER
   br label %done
 done:
   ret i1 true
@@ -193,6 +194,7 @@ write:
   call void @chan.transfer(ptr %p, ptr %out, ptr %data)
   %plus = add i64 %count, 1
   store i64 %plus, ptr %count.ptr, align 8
+  ; NOTIFY_WAITERS
   br label %hit
 read:
   %in = call ptr @chan.slot(ptr %p, i64 %head)
@@ -202,6 +204,7 @@ read:
   store i64 %index, ptr %head.ptr, align 8
   %minus = sub i64 %count, 1
   store i64 %minus, ptr %count.ptr, align 8
+  ; NOTIFY_WAITERS
   %ok = getelementptr %choice, ptr %slot, i32 0, i32 3
   store i64 1, ptr %ok, align 8
   br label %hit
@@ -275,8 +278,9 @@ park:
   %request = insertvalue %waiter %init, ptr %head, 0
   store %waiter %request, ptr %w, align 8
   store ptr %w, ptr @choice.pending, align 8
+  ; PREPARE_WAIT
   call void @chan.unlock(ptr @choice.guard)
-  call i32 @HOST_YIELD()
+  ; WAIT_FOR_PEER
   call void @chan.lock(ptr @choice.guard)
   call void @choice.unlink(ptr %w)
   %completed = load i64, ptr %winner, align 8

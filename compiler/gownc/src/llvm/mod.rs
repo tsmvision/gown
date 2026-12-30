@@ -492,6 +492,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 .any(|ty| matches!(ty, Ty::Channel(_)))
         });
     let workers = tasks::targets(fs);
+    let pool = options.pool_tasks && !workers.is_empty();
     let dynamic = fs.iter().any(defer::needed);
     if strings
         || dynamic
@@ -524,7 +525,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         header.push_str(include_str!("defer.ll"));
     }
     if !workers.is_empty() {
-        tasks::runtime(&mut header, fs, &workers, &abi);
+        tasks::runtime(&mut header, fs, &workers, &abi, pool);
     }
     let yield_fn = if cfg!(windows) {
         "SwitchToThread"
@@ -535,10 +536,12 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         if !channels {
             writeln!(header, "declare i32 @{yield_fn}()").unwrap();
         }
-        header.push_str(&include_str!("group.ll").replace("HOST_YIELD", yield_fn));
+        let wait = if pool { "gown_task_pause" } else { yield_fn };
+        header.push_str(&include_str!("group.ll").replace("HOST_YIELD", wait));
     }
     if channels {
-        let operations = if timed
+        let operations = if pool
+            || timed
             || fs
                 .iter()
                 .flat_map(|f| &f.code)
@@ -548,12 +551,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         } else {
             include_str!("blocking.ll")
         };
-        header.push_str(
-            &include_str!("channel.ll")
-                .replace("HOST_YIELD", yield_fn)
-                .replace("MAX_CHANNEL_WORDS", &crate::Channel::MAX_WORDS.to_string()),
-        );
-        header.push_str(&operations.replace("HOST_YIELD", yield_fn));
+        let channel = include_str!("channel.ll")
+            .replace("MAX_CHANNEL_WORDS", &crate::Channel::MAX_WORDS.to_string());
+        header.push_str(&tasks::communication(&channel, pool, yield_fn));
+        header.push_str(&tasks::communication(operations, pool, yield_fn));
         if timed {
             header.push_str(include_str!("time.ll"));
             if cfg!(windows) {

@@ -9,11 +9,11 @@ use std::{
 const USAGE: &str = concat!("Gown ", env!("CARGO_PKG_VERSION"), " (bootstrap)
   gown check FILE [OPTIONS]
   gown emit-llvm FILE [OPTIONS]
-  gown build FILE [-o OUTPUT] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
-  gown run FILE [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
+  gown build FILE [-o OUTPUT] [--tasks pool|native] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
+  gown run FILE [--tasks pool|native] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
   gown --version
 OPTIONS: --lib  --profile core|alloc|std  --target host|thumbv7em-none-eabi
-  --allocator system|external  --package PATH=FILE (repeatable)  --package-root DIR
+  --tasks pool|native  --allocator system|external  --package PATH=FILE (repeatable)  --package-root DIR
   --package-version PATH=vX.Y.Z (repeatable, needs --package-root)
 Set GOWN_CLANG to the path of an LLVM Clang executable.");
 
@@ -58,6 +58,17 @@ fn compile(file: &Path, ir: &str, run: bool, output: Option<&str>) -> Result<u8,
         .arg(&input)
         .arg("-o")
         .arg(&exe);
+    if ir
+        .lines()
+        .any(|s| s == "declare void @gown_task_submit(ptr, ptr, i32)")
+    {
+        let pool = temp.0.join("scheduler.c");
+        fs::write(&pool, gownc::TASK_RUNTIME).map_err(|e| e.to_string())?;
+        linker.args(["-x", "c"]).arg(pool);
+        if cfg!(unix) {
+            linker.arg("-pthread");
+        }
+    }
     // The IR calls printf by name, bypassing the inline MSVC stdio headers.
     #[cfg(all(windows, target_env = "msvc"))]
     linker.args(["-Xlinker", "legacy_stdio_definitions.lib"]);
@@ -278,8 +289,19 @@ fn execute() -> Result<u8, String> {
             let mut output = None;
             let mut iter = flags.iter();
             let mut profile = None;
+            let mut tasks = None;
             while let Some(&flag) = iter.next() {
                 match flag {
+                    "--tasks" => {
+                        if tasks.is_some() {
+                            return Err("expected only one --tasks".into());
+                        }
+                        tasks = Some(match iter.next().copied() {
+                            Some("pool") => true,
+                            Some("native") => false,
+                            _ => return Err("expected --tasks pool|native".into()),
+                        });
+                    }
                     "--package-version" => {
                         let (path, version) = iter
                             .next()
@@ -347,6 +369,7 @@ fn execute() -> Result<u8, String> {
                 gownc::Target::Host => gownc::Profile::Std,
                 gownc::Target::CortexM4 => gownc::Profile::Core,
             });
+            options.pool_tasks = tasks.unwrap_or(!inspect);
             (*cmd, *f, output)
         }
         _ => return Err(USAGE.into()),

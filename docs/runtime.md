@@ -183,7 +183,7 @@ Under the selection lock, observation checks the earliest ancestor event or loca
 
 A checked [worker launch](../compiler/gownc/src/llvm/tasks.rs) transfers arguments to a typed packet. The compiler uses the host layout for its size and alignment. The caller retains channel arguments before launch. The worker reads the packet, frees it before calling the function and releases unused results on return. An empty packet needs no allocation. Borrowed arguments fail with `E207`. Unsupported launches fail with `E303`.
 
-Only modules with launches include `task.start`. It uses [POSIX threads](../compiler/gownc/src/llvm/threads-posix.ll) on Linux and macOS and [Win64 threads](../compiler/gownc/src/llvm/threads-windows.ll) on Windows. Each launch costs one detached native thread and at most one packet allocation. A custom allocator must support concurrent calls and releases from a different thread. Allocation, start or detach failure traps. Returning from `main` ends the process and can interrupt pending operations and worker cleanup.
+Only programs with launches need task support. Host builds use the [bounded scheduler](scheduler.md). Standalone IR and `--tasks native` use `task.start` with [POSIX threads](../compiler/gownc/src/llvm/threads-posix.ll) on Linux and macOS and [Win64 threads](../compiler/gownc/src/llvm/threads-windows.ll) on Windows. Each native launch costs one detached native thread and at most one packet allocation. A custom allocator must support concurrent calls and releases from a different thread. Allocation, start or detach failure traps. Returning from `main` ends the process and can interrupt pending operations and worker cleanup.
 
 ## Deferred calls
 
@@ -193,10 +193,10 @@ An unconditional registration keeps evaluated values in the current frame. For a
 
 The [wait group runtime](../compiler/gownc/src/llvm/group.ll) allocates one counter lazily on the first launch. The owner keeps one reference and each worker adds one before launch. A worker drops its reference after defers and other releases. The waiting owner uses an acquire load until only its own reference remains. An empty group uses no storage. The owner may leave without waiting. No worker retains a pointer to the owner's stack slot. The last reference frees the counter.
 
-The current implementation yields between checks and consumes one native thread per running worker. Group reuse keeps the counter. A bare `go` launch cannot extend the wait. Cancellation has no effect on the counter until a worker actually exits.
+A pooled worker parks between checks for up to one scheduler tick. A native caller yields between checks. Group reuse keeps the counter. A bare `go` launch cannot extend the wait. Cancellation has no effect on the counter until a worker actually exits.
 
-## Future concurrency
+## Scheduling and future I/O
 
 The [concurrency proposal](concurrency.md) separates shareable channel handles from transferable message owners. It defines send, receive, close and selection behavior and specifies which operations synchronize. Scoped borrows still need proof that the task ends before the owner. A cancellation request alone cannot release a pending I/O buffer.
 
-The [release sequence](release-plan.md#concurrency) starts with native threads in an optional `std` runtime. It introduces worker completion before moving to an M:N scheduler in 0.7.0. Keep scheduler startup out of sequential programs. The proposed [TCP and HTTP work](release-plan.md#networking-and-native-integration) reuses the same task and cancellation rules.
+The [host scheduler](../compiler/gownc/src/llvm/scheduler/runtime.c) starts workers lazily. Each live task reserves a fixed 256 KiB stack. A sequential program needs no scheduler. The proposed [TCP and HTTP work](release-plan.md#networking-and-native-integration) reuses the same task and cancellation rules.

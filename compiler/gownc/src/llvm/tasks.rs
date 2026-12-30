@@ -22,13 +22,84 @@ pub(super) fn launch(name: &str, args: &[(Operand, Ty)]) -> String {
     format!("call void @task.launch.{name}({params})")
 }
 
+// Follow synchronous calls only. Launching another task does not make the
+// caller block. Include deferred calls and potential file cleanup.
+fn blocking_targets(fs: &[Function]) -> HashSet<&str> {
+    let mut blocked = HashSet::new();
+    for f in fs {
+        let file = f
+            .ret
+            .iter()
+            .copied()
+            .chain(f.locals.iter().map(|l| l.ty))
+            .any(|ty| match ty {
+                Ty::File | Ty::Reader | Ty::Scanner => true,
+                Ty::OwnedRecord(_, layout) => layout.files != 0,
+                _ => false,
+            });
+        if f.linkage == Linkage::Import
+            || file
+            || f.code.iter().any(|i| {
+                matches!(
+                    i.op,
+                    Action::Invoke(..)
+                        | Action::Print(..)
+                        | Action::PrintString(..)
+                        | Action::PrintError(..)
+                        | Action::Text(..)
+                )
+            })
+        {
+            blocked.insert(f.name.as_str());
+        }
+    }
+    loop {
+        let old = blocked.len();
+        for f in fs {
+            if f.code.iter().any(|i| match &i.op {
+                Action::Call(_, name, _) | Action::PushDefer(_, name, _) => {
+                    name.starts_with("os.") || blocked.contains(name.as_str())
+                }
+                _ => false,
+            }) {
+                blocked.insert(f.name.as_str());
+            }
+        }
+        if old == blocked.len() {
+            return blocked;
+        }
+    }
+}
+
+pub(super) fn communication(template: &str, pool: bool, yield_fn: &str) -> String {
+    let native = format!("call i32 @{yield_fn}()");
+    template
+        .replace("HOST_YIELD", yield_fn)
+        .replace("; PREPARE_WAIT", if pool {
+            "%task = call ptr @gown_task_prepare(ptr %cases, i64 %n)\n  %task.slot = getelementptr %waiter, ptr %w, i32 0, i32 4\n  store ptr %task, ptr %task.slot, align 8"
+        } else { "" })
+        .replace("; WAIT_FOR_PEER", if pool {"call void @gown_task_suspend()"} else {&native})
+        .replace("; READY_PEER", if pool {
+            "%task.slot = getelementptr %waiter, ptr %w, i32 0, i32 4\n  %task = load ptr, ptr %task.slot, align 8\n  call void @gown_task_ready(ptr %task)"
+        } else {""})
+        .replace("; NOTIFY_WAITERS", if pool {"call void @gown_task_notify(ptr %p)"} else {""})
+}
+
 pub(super) fn runtime(
     out: &mut String,
     fs: &[Function],
     workers: &HashSet<&str>,
     abi: &BoolAbi<'_>,
+    pool: bool,
 ) {
-    out.push_str(if cfg!(windows) {
+    let blocking = if pool {
+        blocking_targets(fs)
+    } else {
+        HashSet::new()
+    };
+    out.push_str(if pool {
+        "declare void @gown_task_submit(ptr, ptr, i32)\ndeclare ptr @gown_task_prepare(ptr, i64)\ndeclare void @gown_task_suspend()\ndeclare void @gown_task_ready(ptr)\ndeclare void @gown_task_notify(ptr)\ndeclare i32 @gown_task_pause()\n"
+    } else if cfg!(windows) {
         include_str!("threads-windows.ll")
     } else {
         include_str!("threads-posix.ll")
@@ -67,13 +138,25 @@ pub(super) fn runtime(
         for (i, t) in fields.iter().enumerate() {
             writeln!(out, "{}\n  store {t} %a{i}, ptr %field{i}", field(i)).unwrap();
         }
-        writeln!(
-            out,
-            "  call void @task.start(ptr @task.entry.{name}, ptr %p)\n  ret void\n}}"
-        )
-        .unwrap();
+        if pool {
+            let mode = i32::from(blocking.contains(name.as_str()));
+            writeln!(
+                out,
+                "  call void @gown_task_submit(ptr @task.entry.{name}, ptr %p, i32 {mode})"
+            )
+            .unwrap();
+        } else {
+            writeln!(
+                out,
+                "  call void @task.start(ptr @task.entry.{name}, ptr %p)"
+            )
+            .unwrap();
+        }
+        out.push_str("  ret void\n}\n");
 
-        let (thread_ty, zero) = if cfg!(windows) {
+        let (thread_ty, zero) = if pool {
+            ("void", "")
+        } else if cfg!(windows) {
             ("i32", "0")
         } else {
             ("ptr", "null")

@@ -6,6 +6,8 @@ The [current release](roadmap.md#current-release) targets Windows, Linux and mac
 
 Follow the [Go reuse guide](go-reuse.md) when adapting the upstream compiler. Reuse existing Go code and tests. Gown controls the accepted syntax, memory model, diagnostics and native layout. Translate data structures at the AST, checked MIR and LLVM boundaries as required by Gown's lifetime and diagnostic contracts.
 
+The [task backend](../compiler/gownc/src/llvm/tasks.rs) classifies potential blocking calls after validation. A pooled launch passes the checked entry and packet to a [host scheduler](scheduler.md). Both scheduling choices share the same validation and result cleanup.
+
 ## Compilation pipeline
 
 ```mermaid

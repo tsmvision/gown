@@ -2,6 +2,14 @@
 
 The [0.7.0 milestone](release-plan.md#070-lightweight-tasks) keeps the source rules for channels, cancellation, deferred calls and group completion. Only a program that launches a worker needs the scheduler. Measure against the [native-thread implementation](../compiler/gownc/src/llvm/threads-posix.ll) on the same host and workload.
 
+## Source and integration
+
+The [runtime](../compiler/gownc/src/llvm/scheduler/runtime.c) adapts `gQueue`, `pushBack` and `pop` from [Go 1.27.5 src/runtime/proc.go](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/proc.go#L7802). It uses Gown task pointers in place of Go runtime pointers, keeps the intrusive FIFO and protects the links with the scheduler lock. The [license](../compiler/gownc/src/llvm/scheduler/LICENSE) and [patent grant](../compiler/gownc/src/llvm/scheduler/PATENTS) accompany the port. Include these notices with tools and programs distributing the compiled runtime.
+
+The CLI embeds the runtime source and writes it into the temporary build directory only for pooled task launches. `build` and `run` choose `--tasks pool` by default. `emit-llvm` keeps standalone IR using `--tasks native` by default. Explicit pooled IR needs the C source at link time when it references `gown_task_submit`. Add `-pthread` on Unix. The compiler library's `Options::pool_tasks` selects this ABI. Gown's packet and handle allocations use the normal allocator. Scheduler metadata and stacks use the host separately.
+
+Set `GOWN_WORKERS` to an integer from 1 to 64. The default is two ordinary workers. Up to two additional workers handle targets that can reach foreign code, indirect calls, file or console I/O. A synchronous edge propagates that classification to its caller. Launching another task alone does not. The compiler checks a deferred call as well. Pools create threads on demand. A bad worker count or a failed stack or thread allocation stops execution. Worker threads live to process exit.
+
 ## Ownership and execution
 
 A launch evaluates its arguments on the caller. It publishes the typed argument packet exactly once. The task owns the packet, its stack and the right to run its worker function. The worker first releases the packet, then calls the function with the transferred arguments. The task may yield inside a helper called by the worker. Keep the entire stack live, including worker locals, scratch slots, deferred call stacks and pending selections.
@@ -20,11 +28,11 @@ A worker thread runs one task at a time. A newly submitted task can go to any wo
 
 Acquire the communication lock before the scheduler lock when both are required. A failed selection installs its waiter before releasing the communication lock. The scheduler must accept a wake between registration and suspension. Never hold the scheduler lock across a context switch, user code or a call into the channel runtime. Matching a peer commits one case. On resumption, remove the registration before reusing its scratch slots. A wake only permits rechecking the predicate. Multiple cases or repeated cancellation may signal the same task.
 
-A timer uses monotonic time. Keep an idle pool asleep while no work is ready. A task waiting for a timer or group completion releases its worker until it can retry. A native caller outside a scheduled task can wait without a task context. A busy loop without a suspension point remains cooperative.
+A timer uses monotonic time. Tasks with a context or timer case recheck it on a one-millisecond schedule. Host timer resolution and ready work can delay observation. An ordinary unbuffered handoff wakes its exact peer. Buffered operations and close wake registered tasks for that channel. Keep an idle pool asleep while no work is ready. A task waiting for a timer or group completion releases its worker until it can retry. A native caller outside a scheduled task can wait without a task context. A busy loop without a suspension point remains cooperative.
 
 ## Host boundaries
 
-Use a separate guarded stack per live task. On Linux and macOS, create the context on its assigned worker and supply a zero-argument entry function. Pass no pointer through a variadic integer argument. The scheduler context must outlive the task. See the [Linux context interface](https://man7.org/linux/man-pages/man3/makecontext.3.html) and [Apple context interface](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/makecontext.3.html).
+Use a fixed 256 KiB guarded stack per started task. Recursion must fit this budget. There is no automatic stack growth. On Linux and macOS, create the context on its assigned worker and supply a zero-argument entry function. Pass no pointer through a variadic integer argument. The scheduler context must outlive the task. See the [Linux context interface](https://man7.org/linux/man-pages/man3/makecontext.3.html) and [Apple context interface](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/makecontext.3.html).
 
 On Windows, convert the worker into a scheduler fiber. Create a task fiber for each initial entry. Explicitly switch back to the scheduler before releasing the finished fiber. Reuse a fiber only from its assigned thread. See [Windows fibers](https://learn.microsoft.com/en-us/windows/win32/procthread/fibers).
 

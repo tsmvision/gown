@@ -186,7 +186,13 @@ def main():
         check_programs(work)
         check_workers(work)
         check_errors(work)
-        expect("native channel chain", invoke(CLI, "run", channel_chain(work, 64)).stdout, "1\n")
+        chain = channel_chain(work, 64)
+        expect("native channel chain", invoke(CLI, "run", chain, "--tasks", "native").stdout, "1\n")
+        expect("pooled channel chain", invoke(CLI, "run", chain, GOWN_WORKERS="1").stdout, "1\n")
+        for opts in (["--tasks", "unknown"], ["--tasks", "pool", "--tasks", "native"]):
+            bad = invoke(CLI, "run", chain, *opts, reject=True)
+            if "--tasks" not in bad.stderr:
+                raise SystemExit(f"unhelpful task option diagnostic: {bad.stderr}")
         measure_tasks(work)
     print(f"Desktop passed: {len(PROGRAMS)} run/build pairs, local imports, default output, "
           f"overwrite protection, {len(ERRORS)} rejections across all four commands, "

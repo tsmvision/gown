@@ -793,7 +793,7 @@ This prints `65`. Reading `data[0]` in `main` after the send would refer to a mo
 
 ### Launching a worker
 
-In the `std` profile, `go f(args)` starts a named Gown function on its own native thread. The caller evaluates the arguments once, including any nested calls. The worker receives independent `int`, `uint32` and `bool` values, moved owners, signals, timestamps, contexts, cancellation functions and retained channel handles with the declared directions. It releases unused results on return. Returning from `main` ends the process without waiting for workers.
+In the `std` profile, `go f(args)` schedules a named function as an independent task. Host builds share worker threads by default. A CPU loop without a blocking operation runs until it returns or reaches a suspension point. The caller evaluates the arguments once, including any nested calls. The worker receives independent `int`, `uint32` and `bool` values, moved owners, signals, timestamps, contexts, cancellation functions and retained channel handles with the declared directions. It releases unused results on return. Returning from `main` ends the process without waiting for workers.
 
 ```gown
 package main
@@ -1686,6 +1686,7 @@ export "C" func twice(n int) int {
 `check` and `emit-llvm` also accept build options after the filename. The release hosts are Windows, Linux and macOS. The host defaults to `std`. The optional `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
 - `--profile core` excludes owned strings, maps, buffers, arbitrary C imports and console output. `--profile alloc` enables owned strings, maps, buffer operations and the bundled `bytes`, `encoding/binary`, `encoding/json`, `io`, `bufio`, `slices`, `strconv` and `strings` packages. `--profile std` adds console output, host file reads and C imports.
+- `--tasks pool` shares worker threads and preserves a task's stack across blocked operations. `build` and `run` use it by default. `GOWN_WORKERS` selects 1 to 64 ordinary workers (default 2). Tasks that may call foreign functions or perform file or console I/O use up to two separate workers. `--tasks native` creates a thread per launch. Standalone `emit-llvm` uses native mode by default. To link explicit pooled IR containing `gown_task_submit`, include the [scheduler source](../compiler/gownc/src/llvm/scheduler/runtime.c) and pass `-pthread` on Unix.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
 - `build` and `run` produce host executables. The default output is `build/<stem>.exe` on Windows and `build/<stem>` on Linux and macOS. A path given with `-o` is used exactly as supplied. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
 

@@ -376,12 +376,17 @@ pub enum Profile {
     #[default]
     Std,
 }
+/// C source used to link pooled host programs. Sequential binaries never need it.
+pub const TASK_RUNTIME: &str = include_str!("llvm/scheduler/runtime.c");
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
     pub library: bool,
     pub target: Target,
     pub profile: Profile,
     pub external_allocator: bool,
+    /// Link TASK_RUNTIME for host task launches. Standalone IR defaults to native threads.
+    pub pool_tasks: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Linkage {
