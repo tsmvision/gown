@@ -25,7 +25,7 @@ Track each target with its own [release evidence](release-plan.md#release-eviden
 
 Follow the [continuous roadmap workflow](../AGENTS.md#continuous-roadmap-work). Begin with the next implementation unit below. Include evidence for the completed unit and the next actionable item in the same change. Once verification and publication succeed, begin that next item immediately in the same run. Repeat without a task count limit or a wait for the scheduler. A user instruction to pause or change scope takes precedence. Document unavailable prerequisites and keep working on independent items. When resuming an interrupted run, check the worktree and remote before editing.
 
-For requested hourly reports, show the estimated percentage for the whole seven-phase roadmap with a short progress bar. Give the local report time, verified changes since the previous update, the last confirmed remote commit and remaining checks. Include desktop passes out of three separately and exclude future hardware work. Report an unchanged estimate as well. Distinguish passing tests from the overall estimate and identify work still awaiting verification.
+For requested hourly reports, show the estimated percentage across the 26 planned releases through 1.0.0 with a short progress bar. The completed seven phases of 0.1.0 form the starting point. Give the local report time, verified changes since the previous update, the last confirmed remote commit and remaining checks. Include desktop passes out of three separately. Report an unchanged estimate as well. Distinguish passing tests from overall progress and identify work still awaiting verification.
 
 ## Seven phases
 
@@ -509,7 +509,7 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan.md) is active. Continue through its versions in order and check the [hosted results](testing.md#desktop-acceptance) for each pushed SHA. A version is complete only when its acceptance criteria pass on the required hosts.
 
-The 0.2.0 compiler work starts with [buffered scalar channels](../examples/channels.gown), [FIFO and range checks](../tests/pass/channel-queue.gown), direction errors and alias-aware detection of sends after close. Next, launch named workers on native threads and verify the [unbuffered handshake](concurrency.md#first-program) with capacities zero, one and eight. Preserve escaping-borrow diagnostics and verify cleanup after completion.
+The 0.2.0 work covers [scalar channels](../examples/channels.gown), [FIFO and range checks](../tests/pass/channel-queue.gown), [native worker launch](../examples/worker.gown) and [concurrent producers](../tests/pass/channel-workers.gown). Verify the unbuffered handshake, worker cleanup and dynamic traps. Then continue with [0.3.0](release-plan.md#030-owned-messages) by transferring a byte buffer to a worker and back. Check sender reuse and live loans before adding other owned payloads.
 
 ## API case priorities
 

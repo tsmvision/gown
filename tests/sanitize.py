@@ -14,6 +14,8 @@ PACKAGE_FLAGS = {
 }
 CASES = {
     "examples/channels.gown": "42\n0\n",
+    "examples/worker.gown": "42\n42\n42\n",
+    "tests/pass/channel-workers.gown": "128\n256\n" * 3 + "4294967295\n",
     "tests/pass/channel-queue.gown": "1\n2\n2\n4294967295\n0\n9\n7\n8\n0\n",
     "examples/append-word.gown": "9\n99\n67305985\n4278321924\n",
     "examples/write-word.gown": "67305985\n99\n255\n2\n3\n4\n88\n",

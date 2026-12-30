@@ -1,0 +1,20 @@
+package main
+
+func worker(out chan<- int, value int) {
+	out <- value
+	close(out)
+}
+
+func run(capacity int) {
+	ch := make(chan int, capacity)
+	go worker(ch, 42)
+	for value := range ch {
+		println(value)
+	}
+}
+
+func main() {
+	run(0)
+	run(1)
+	run(8)
+}

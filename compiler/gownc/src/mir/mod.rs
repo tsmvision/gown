@@ -125,6 +125,8 @@ pub(crate) enum Action {
     // The detached boundary applies only to the outer call. Argument
     // expressions finish synchronously before a task could be scheduled.
     Detached(String, Vec<Argument>),
+    // Only independent, checked values can enter a worker's argument packet.
+    Launch(String, Vec<(Operand, Ty)>),
     Print(Operand),
     PrintError(Operand),
     PrintString(Place),

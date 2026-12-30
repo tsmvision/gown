@@ -1,5 +1,6 @@
 //! LLVM IR using opaque pointers and the C ABI for console output.
 mod bool_abi;
+mod tasks;
 use crate::mir::*;
 use crate::{Element, Integer, Linkage, Mode, Op, Options, RecordLayout, Target, Ty};
 use bool_abi::BoolAbi;
@@ -464,7 +465,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             .chain(f.locals.iter().map(|l| &l.ty))
             .any(|ty| matches!(ty, Ty::Channel(_)))
     });
+    let workers = tasks::targets(fs);
     if strings
+        || !workers.is_empty()
         || channels
         || fs.iter().any(|f| {
             f.ret.iter().any(|t| t.needs_alloc())
@@ -488,6 +491,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         } else {
             header.push_str(runtime)
         }
+    }
+    if !workers.is_empty() {
+        tasks::runtime(&mut header, fs, &workers, &abi);
     }
     if channels {
         let yield_fn = if cfg!(windows) {
@@ -661,7 +667,8 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     && matches!(f.locals[p.slot].ty, Ty::Buffer(Element::Byte) | Ty::String)
             };
             let line = match &inst.op {
-                Action::Detached(..) => unreachable!("detached calls are rejected before emission"),
+                Action::Detached(..) => unreachable!("invalid task reached emission"),
+                Action::Launch(name, args) => tasks::launch(name, args),
                 Action::ReserveClose(_) => continue,
                 Action::MakeChannel(t, n) => format!("%t{t} = call ptr @chan.make(i64 {})", value(n)),
                 Action::Load(t,p) if matches!(f.ty(*p), Ty::Channel(_)) => format!(

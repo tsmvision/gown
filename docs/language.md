@@ -371,8 +371,6 @@ See the [file example](../examples/read-file.gown).
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
 
-Gown checks `go f(args)` for errors but cannot run detached calls yet. Argument types and borrow modes come from the ordinary signature. For example, `go io.WriteString(w, "too late")` could use the writer after the handler returns. The compiler reports `E207` at `go`, marks the writer and the argument, and suggests calling `io.WriteString(w, "too late")` synchronously. A well-typed detached call with only independent values or static literals fails with `E303` because there is no task runtime.
-
 A struct can own one or more files in the `std` profile. Move an open handle into the struct with `job := Input{File: file}`. Borrow its field directly with `bufio.NewScanner(&mut job.File)`. A live scanner prevents replacement of that file and transfer of the whole struct. Other fields remain available. Replacing an active file closes it. Cleanup closes the remaining files in reverse declaration order. An omitted handle starts inactive. A struct containing a file cannot cross the C interface or serve as a JSON destination. File fields cannot have JSON tags.
 
 ```gown
@@ -545,6 +543,29 @@ func main() {
 The example prints `42`. The queue preserves send order. `<-ch` receives one value. In `v, ok := <-ch`, `ok` distinguishes a sent zero from a closed and drained channel. After draining, reads return the element zero and false. A range over a named channel receives values until drained. `len(ch)` and `cap(ch)` report queued values and capacity. Only a send-capable handle can close a channel.
 
 A full queue or an empty open channel blocks until another operation makes progress. Capacity zero needs a simultaneous receiver. A nil channel blocks forever on send or receive. Do not use blocking paths in a single task. A known send after close, repeated close or close of nil fails with `E208`. Dynamic violations trap. Keep whitespace in `x < -1` because `<-` is a single token.
+
+### Launching a worker
+
+In the `std` profile, `go f(args)` starts a named Gown function on its own native thread. The caller evaluates the arguments once, including any nested calls. The worker receives independent `int`, `uint32` and `bool` values and retained channel handles with the declared directions. It releases unused results on return. Returning from `main` ends the process without waiting for workers.
+
+```go
+func worker(out chan<- int) {
+    out <- 42
+    close(out)
+}
+
+func main() {
+    ch := make(chan int)
+    go worker(ch)
+    for value := range ch {
+        println(value)
+    }
+}
+```
+
+The worker blocks until the receiver accepts `42`. Closing the channel ends the loop. Receiving the final value does not imply that the worker has returned.
+
+The ordinary signature determines argument types and borrow modes. For example, `go io.WriteString(w, "too late")` could use a writer after its handler returns. The compiler reports `E207` at `go` and marks the writer and the argument. Finish that call synchronously instead. Other unsupported launches, including C functions, borrowed literal parameters, unsupported result types and scalar workers outside `std`, fail with `E303`.
 
 ## Range loops
 

@@ -1,10 +1,10 @@
 # Go-style concurrency in Gown
 
-This design covers [0.2.0–0.7.0](release-plan.md#concurrency). The compiler supports [scalar channel operations](language.md#scalar-channels). Worker launch, owned payloads and selection are subsequent steps. The syntax follows the [Go specification](https://go.dev/ref/spec#Channel_types). Gown adds transfer and cleanup checks at task boundaries.
+This design covers [0.2.0–0.7.0](release-plan.md#concurrency). The compiler supports [scalar channel operations](language.md#scalar-channels) and [named workers](language.md#launching-a-worker). Owned payloads and selection follow in later versions. The syntax follows the [Go specification](https://go.dev/ref/spec#Channel_types). Gown adds transfer and cleanup checks at task boundaries.
 
 ## First program
 
-The first end-to-end test starts a producer on an unbuffered channel, prints `42` once and exits. An inline call to `worker` would block before the receiver starts. Repeat with capacities one and eight to check buffered delivery.
+The [first end-to-end test](../examples/worker.gown) starts a producer on an unbuffered channel, prints `42` once and exits. An inline call to `worker` would block before the receiver starts. Repeat with capacities one and eight to check buffered delivery.
 
 ```go
 package main
@@ -27,7 +27,7 @@ For the first smaller test, use `ch := make(chan int, 1)`, send `42` and close t
 
 ## Channel behavior
 
-| Operation | Proposed contract |
+| Operation | Contract |
 |---|---|
 | `make(chan T)`, `make(chan T, n)` | Capacity zero requires a rendezvous. Positive capacity allows up to `n` queued messages in FIFO order. Reject a known negative or overflowing capacity. Check dynamic sizes before allocation. |
 | `chan T`, `chan<- T`, `<-chan T` | A bidirectional handle can narrow to either direction. A send-only handle cannot receive. A receive-only handle cannot send or close. Passing a narrowed handle never restores permissions. |

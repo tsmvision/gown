@@ -16,6 +16,7 @@ RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
     "examples/channels.gown", "tests/pass/channel-queue.gown",
+    "examples/worker.gown", "tests/pass/channel-workers.gown",
     "tests/fail/channel-direction.gown", "tests/fail/channel-closed.gown",
     "tests/fail/byte-pattern-suffix.gown",
     "tests/fail/byte-prefix-order.gown",

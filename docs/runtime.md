@@ -165,7 +165,9 @@ A copy retains a handle. Operations retain the selected handle through argument 
 
 ## Detached calls
 
-The compiler checks `go` statements before code generation. Borrowed arguments fail the lifetime check (`E207`). Even when the arguments can travel independently, Gown has no scheduler or task ABI (`E303`). Neither case emits a synchronous fallback or launches a task.
+A checked [worker launch](../compiler/gownc/src/llvm/tasks.rs) transfers arguments to a typed packet. The compiler uses the host layout for its size and alignment. The caller retains channel arguments before launch. The worker reads the packet, frees it before calling the function and releases unused results on return. An empty packet needs no allocation. Borrowed arguments fail with `E207`. Unsupported launches fail with `E303`.
+
+Only modules with launches include `task.start`. It uses [POSIX threads](../compiler/gownc/src/llvm/threads-posix.ll) on Linux and macOS and [Win64 threads](../compiler/gownc/src/llvm/threads-windows.ll) on Windows. Each launch costs one detached native thread and at most one packet allocation. A custom allocator must support concurrent calls and releases from a different thread. Allocation, start or detach failure traps. Returning from `main` ends the process and can interrupt pending operations and worker cleanup.
 
 ## Future concurrency
 

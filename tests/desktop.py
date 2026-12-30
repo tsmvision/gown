@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import platform
+import signal
 import subprocess
 import tempfile
 
@@ -12,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
 PROGRAMS = ("hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
-            "json", "read-file", "channels")
+            "json", "read-file", "channels", "worker")
 ERRORS = ("moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
-          "channel-closed", "channel-direction")
+          "channel-closed", "channel-direction", "writer-escape")
 
 
 def invoke(*args, cwd=ROOT, reject=False, **settings):
@@ -63,6 +64,29 @@ def check_programs(work):
     expect(output, invoke(exe, cwd=work).stdout, PASS["examples/hello.gown"])
 
 
+def check_workers(work):
+    source = "tests/pass/channel-workers.gown"
+    exe = work / f"producers{EXT}"
+    invoke(CLI, "build", source, "-o", exe)
+    for trial in range(8):
+        expect(f"concurrent producers {trial}", invoke(exe, cwd=work).stdout, PASS[source])
+
+    # The first receive observes closure by a different task. The compiler
+    # cannot know that this receive always returns the synthetic zero.
+    traps = {0xC000001D, 0x80000003} if EXT else {-signal.SIGILL, -signal.SIGTRAP}
+    for name, action in (("send", "ch <- 1"), ("close", "close(ch)")):
+        source = work / f"closed-{name}.gown"
+        source.write_text("package main\nfunc stop(out chan<- int) { close(out) }\n"
+                          "func main() { ch := make(chan int, 1); go stop(ch); <-ch; "
+                          + action + " }\n", encoding="utf-8")
+        exe = work / f"closed-{name}{EXT}"
+        invoke(CLI, "build", source, "-o", exe)
+        failed = subprocess.run([exe], cwd=work, capture_output=True, timeout=10)
+        code = failed.returncode & 0xFFFFFFFF if EXT else failed.returncode
+        if code not in traps:
+            raise SystemExit(f"{name} after concurrent close: expected a trap, got {code}")
+
+
 def check_errors(work):
     for name in ERRORS:
         path = f"tests/fail/{name}.gown"
@@ -97,9 +121,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix="gown desktop ", dir=tmp) as folder:
         work = Path(folder)
         check_programs(work)
+        check_workers(work)
         check_errors(work)
     print(f"Desktop passed: {len(PROGRAMS)} run/build pairs, local imports, default output, "
-          f"overwrite protection, {len(ERRORS)} rejections across all four commands")
+          f"overwrite protection, {len(ERRORS)} rejections across all four commands, "
+          "8 producer trials, 2 concurrent close traps")
 
 
 if __name__ == "__main__":

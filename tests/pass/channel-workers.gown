@@ -1,0 +1,45 @@
+package main
+
+func producer(out chan<- int, start int) {
+	for i := 0; i < 128; i++ {
+		out <- start + i
+	}
+}
+
+func stream(size int) {
+	ch := make(chan int, size)
+	go producer(ch, 0)
+	go producer(ch, 128)
+	low := 0
+	high := 128
+	for i := 0; i < 256; i++ {
+		value := <-ch
+		if value < 128 {
+			if value != low { println(-1) }
+			low++
+		} else {
+			if value != high { println(-1) }
+			high++
+		}
+	}
+	close(ch)
+	println(low)
+	println(high)
+}
+
+func word(out chan uint32, enabled bool, number uint32) (chan uint32, bool) {
+	if enabled { out <- number }
+	close(out)
+	return out, enabled
+}
+
+func main() {
+	stream(0)
+	stream(1)
+	stream(8)
+	ch := make(chan uint32)
+	go word(ch, true, 4294967295)
+	for value := range ch {
+		println(value)
+	}
+}

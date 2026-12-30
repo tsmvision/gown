@@ -110,6 +110,9 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
             ));
         }
         for inst in &mut f.code {
+            if let Action::Launch(target, _) = &mut inst.op {
+                rename(target);
+            }
             if let Action::Call(_, target, args) = &mut inst.op {
                 rename(target);
                 for arg in args {
@@ -265,6 +268,7 @@ pub(crate) fn lower(
         table.packages.clear();
         table.local_imports.clear();
         table.function_sites.clear();
+        table.workers.clear();
         table
             .functions
             .retain(|name, _| name.starts_with("method."));
@@ -286,6 +290,7 @@ pub(crate) fn lower(
                 }
                 for (name, signature) in &exported.functions {
                     table.function_sites.insert(name.clone(), import.at);
+                    table.workers.insert(name.clone());
                     table.functions.insert(name.clone(), signature.clone());
                 }
                 for (name, generic) in &exported.generics {

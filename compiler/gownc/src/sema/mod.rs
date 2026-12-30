@@ -57,6 +57,7 @@ struct Table {
     functions: HashMap<String, Signature>,
     // A note in this file must never refer to another module's coordinates.
     function_sites: HashMap<String, Span>,
+    workers: HashSet<String>,
 }
 impl Table {
     fn require_alloc(&self, at: Span) -> Result<()> {
@@ -285,6 +286,10 @@ fn lower_declarations(
                         | "_errno"
                         | "sched_yield"
                         | "SwitchToThread"
+                        | "pthread_create"
+                        | "pthread_detach"
+                        | "CreateThread"
+                        | "CloseHandle"
                         | "calloc"
                         | "free"
                         | "realloc"
@@ -365,6 +370,8 @@ fn lower_declarations(
             .collect::<Result<Vec<_>>>()?;
         if f.linkage != Linkage::Internal {
             table.check_c_signature(f, &args, &ret)?;
+        } else if f.name != "main" {
+            table.workers.insert(f.name.clone());
         }
         table.function_sites.insert(f.name.clone(), f.at);
         table
@@ -2192,7 +2199,28 @@ impl Builder<'_> {
             }
         }
         if let Some(start) = detached {
-            self.emit(start, Action::Detached(name, operands));
+            let transferable =
+                |t: &Ty| matches!(t, Ty::Int | Ty::Uint32 | Ty::Bool | Ty::Channel(_));
+            let supported = self.table.options.profile == Profile::Std
+                && self.table.workers.contains(&name)
+                && sig.ret.iter().all(transferable)
+                && operands
+                    .iter()
+                    .all(|arg| matches!(arg, Argument::Value(_, t, _) if transferable(t)));
+            if supported {
+                let values = operands
+                    .into_iter()
+                    .map(|arg| match arg {
+                        Argument::Value(x, t, _) => (x, t),
+                        _ => unreachable!(),
+                    })
+                    .collect();
+                self.emit(start, Action::Launch(name, values));
+            } else {
+                // Give the borrow checker the original arguments so it can
+                // point out the exact loan before a general task diagnostic.
+                self.emit(start, Action::Detached(name, operands));
+            }
             return Ok(CallResult::Void);
         }
         let dest = sig

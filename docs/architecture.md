@@ -81,7 +81,8 @@ Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result t
 | `Bind(dst, src, result)` | Borrow a source place with an optional buffer descriptor or header pointer | Trace the borrow to the source owner and preserve the result bounds |
 | `Compute(t, op, a, b, ty)`, `ZeroExtend` | Arithmetic or comparison | Preserve integer width and normalize Boolean results |
 | `Invoke(dst, slot, args)` | Call an immutable function pointer directly from its parameter slot | Evaluate up to eight scalar arguments in order. Omit the destination for a call with no result. |
-| `Detached(name, args)` | Record the outer call of a `go` statement after checking the signature and evaluating nested arguments | Trace each borrow to its source. Reject escaping borrows with `E207` and other detached calls with `E303` before LLVM emission. |
+| `Detached(name, args)` | Preserve arguments of a launch that cannot transfer safely | Trace each borrow to its source. Reject escaping borrows with `E207` before reporting other unsupported launches with `E303`. |
+| `Launch(name, values)` | Transfer evaluated arguments to a named worker in `std` | Qualify local package targets and generate a typed entry point per worker. Release unused results on return. |
 | `Call(dst, name, args)` | Invoke a function and bind each result to a typed temporary | Distinguish computed values from call-only `Borrow(place, write)` arguments |
 | `Zero`, `Bounds` | Initialize storage or check a dynamic fixed-array index | Unsigned comparison rejects negative indices too |
 | `Label`, `Jump`, `Branch` | Mark blocks and control transfers | Route `continue` through the update and `break` to the nearest loop or switch exit |

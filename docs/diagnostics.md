@@ -62,7 +62,7 @@ Arithmetic can change a saved result. In [search-self.gown](../tests/fail/search
 | `E208` | Channels | A known closed channel receives a send or second close, or a nil channel is closed | Complete all sends before close. Follow aliases to the earlier close location. |
 | `E301` | C ABI | Invalid convention, reserved symbol or unsupported C signature | Use `"C"`, free functions, integer or Boolean values, integer borrows, borrowed nonempty fixed arrays, borrowed `@repr(C)` structs or synchronous callbacks and at most one integer or Boolean result. |
 | `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
-| `E303` | Runtime | A detached call needs an unavailable task runtime | Call the function synchronously. |
+| `E303` | Runtime | Unsupported task signature, callee or profile | Use a named Gown worker in `std` with transferable values or call it synchronously. |
 
 [Semantic analysis](../compiler/gownc/src/sema/mod.rs) diagnoses `E202` and `E203`. Explicitly passing `&n` to `&mut int` gives `E102`. The [borrow checker](../compiler/gownc/src/borrowck/mod.rs) determines `E201` from MIR access order and overlapping places.
 

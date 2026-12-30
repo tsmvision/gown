@@ -167,7 +167,7 @@ fn detached(
     }
     at.error(
         "E303",
-        "detached execution requires a task runtime, which is unavailable in this compiler",
+        "go requires a named Gown worker with scalar or channel values in the std profile",
     )
     .help("use a synchronous call")
 }

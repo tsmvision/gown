@@ -6,7 +6,7 @@
 
 **0.1.0** is the current [workspace version](../Cargo.toml). The [seven-phase desktop goal](roadmap.md#current-release) is complete. At [4255ce9](https://github.com/tsmvision/gown/actions/runs/52839886924), Windows, Ubuntu and macOS passed the same 387 Rust tests, eight native examples and six rejected programs. Ubuntu and macOS also passed the full regression suite, 75 AddressSanitizer cases and 512 compiler mutations each. The [25 original API cases](roadmap.md#api-case-priorities) remain a separate regression suite.
 
-The compiler already checks detached calls. Borrowed locals fail with `E207` and independent calls still fail with `E303` because there is no task runtime. HTTP and SQL run against offline fixtures. Local packages use source mappings. The [language specification](language.md) defines what works today.
+At the 0.1.0 baseline the compiler checked detached calls. Borrowed locals failed with `E207` and independent calls failed with `E303`. HTTP and SQL run against offline fixtures. Local packages use source mappings. The [language specification](language.md) defines what works today.
 
 ## Release sequence
 
