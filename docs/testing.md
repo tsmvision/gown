@@ -12,7 +12,7 @@ Follow the [environment setup](../CONTRIBUTING.md) and run commands at the proje
 | `make memory` | [Allocator probes](../tests/memory.py) and [result cleanup](../tests/result_cleanup.py) | Counts and ordered releases across normal and early exits |
 | `make api` | [Original API cases](../tests/api.py) | Fourteen native successes and eleven rejections at the expected anchors |
 | `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on 33 native programs |
-| `make bench` | [Arithmetic, sorting and matrix benchmarks](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
+| `make bench` | [Arithmetic, sorting, matrix and lookup benchmarks](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
 | `make fuzz` | [Coverage-guided compiler checks](../tests/fuzz/run.py) | Agreement on acceptance or the full diagnostic for every generated input |
 | `make embedded` | [Freestanding link and emulation](platform-abi.md) | O0 and O2 images, branch decoder checks, integers, pointer writes, fixed array updates and traps, callbacks and six simulated transfers with and without synthetic interrupts per image |
 | `make contracts` | [Project checker](../scripts/check-project.py) | Eight TOML definitions, links, 25 design cases, six Go comparisons and manual consistency |
@@ -142,7 +142,7 @@ The [test allocator](../tests/memory.c) counts acquisitions, releases and resize
 - Cross identical and distinct owners with uses before and after mutation, simultaneous and successive calls, branch joins and loops.
 - Extend failure injection to file doubles. Count opens and closes by path. Retain independent results from memory error detectors on supported hosts.
 
-## Arithmetic, sorting and matrix benchmarks
+## Arithmetic, sorting, matrix and lookup benchmarks
 
 `make bench` compares the same two-million-step signed 64-bit recurrence `x = 3*x + i` with wrapping arithmetic. A common native timer calls separately compiled Gown, C, C++ and Rust functions in randomized order at O2. The runner checks every result against Python integer arithmetic modulo 2⁶⁴. Three warmups per implementation precede 15 recorded runs. Each run starts at 42 and returns `2861036538996454506`. The timed loop has no allocation or I/O.
 
@@ -152,7 +152,7 @@ The [sorting observations](../tests/bench/sort-reference.json) record all 60 tim
 
 The [matrix kernel](../tests/bench/matrix.gown) multiplies 5,000 pairs of 8×8 matrices using signed 64-bit wrapping arithmetic and row-major storage. Each output cell contributes its value times its one-based row-major index to the checksum. The timer includes input generation and accumulation. The independent Python calculation transposes the second matrix, computes exact dot products and reduces the final weighted sum to a signed 64-bit value. For seed 42 all implementations returned `-4053430605867311104`.
 
-[Matrix observations](../tests/bench/matrix-reference.json) from one macOS arm64 host include 15 measured samples per implementation after three warmups. The runner writes new samples to `target/benchmark-matrix.json`. `make contracts` recomputes timing statistics and checks the recorded run orders across all three workloads.
+[Matrix observations](../tests/bench/matrix-reference.json) from one macOS arm64 host include 15 measured samples per implementation after three warmups. The runner writes new samples to `target/benchmark-matrix.json`. `make contracts` recomputes timing statistics and checks the recorded run orders across all four workloads.
 
 | Implementation | Median (ms) | Interquartile range (ms) | Gown time relative to baseline |
 |---|---:|---:|---:|
@@ -162,6 +162,21 @@ The [matrix kernel](../tests/bench/matrix.gown) multiplies 5,000 pairs of 8×8 m
 | Rust | 1.252 | 0.079 | −9.03% |
 
 The three absolute differences fall within the proposed 10% target for this run. Measurements on other hosts remain open. The emitted Gown module must have no allocator references. The optimized IR retained the input loop and integer products.
+
+### Sorted lookup
+
+The [lookup kernel](../tests/bench/lookup.gown) searches a fixed array containing four copies of each integer from −16 to 15. It derives 250,000 keys by taking the signed remainder of the wrapping recurrence modulo 19. Each search contributes twice the first possible insertion index plus one for a match, including the first position in each run of duplicates. The checksum multiplies the previous value by three before adding the contribution. Python counts smaller elements and tests membership independently. All four implementations returned `-475944711392454273` for seed 42.
+
+The [recorded samples](../tests/bench/lookup-reference.json) include array initialization and key generation. Local runs write `target/benchmark-lookup.json`. The optimized Gown IR retained the search loop, loads and bounds check. The Rust midpoint uses a checked lookup with a failure sentinel because the C timer links without the Rust panic runtime.
+
+| Implementation | Median (ms) | Interquartile range (ms) | Gown time relative to baseline |
+|---|---:|---:|---:|
+| Gown | 2.534 | 0.014 | — |
+| C | 2.880 | 0.009 | −12.01% |
+| C++ | 2.881 | 0.020 | −12.04% |
+| Rust | 2.551 | 0.006 | −0.67% |
+
+On this macOS arm64 host Gown took less time than both C and C++. Both absolute differences exceeded the proposed 10% limit. The difference from Rust was within the limit. These timings cover the fixed-array algorithm only.
 
 ## Benchmark plan
 

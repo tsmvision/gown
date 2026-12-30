@@ -95,7 +95,7 @@ def check_cases():
 
 
 def check_benchmarks():
-    records = ("reference.json", "sort-reference.json", "matrix-reference.json")
+    records = ("reference.json", "sort-reference.json", "matrix-reference.json", "lookup-reference.json")
     for file in records:
         record = json.loads((ROOT / "tests/bench" / file).read_bytes())
         names = record["index_order"]

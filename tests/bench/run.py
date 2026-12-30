@@ -46,6 +46,19 @@ def sort_checksum(x, n):
     return signed(total)
 
 
+def lookup_checksum(x, n):
+    # Count qualifying elements instead of replaying the binary search.
+    values = [k for k in range(-16, 16) for _ in range(4)]
+    expected = {k: 2 * sum(v < k for v in values) + int(k in values)
+                for k in range(-18, 19)}
+    total = 0
+    for i in range(n):
+        x = signed(3*x + i)
+        key = abs(x) % 19
+        total = signed(3*total + expected[-key if x < 0 else key])
+    return total
+
+
 def matrix_checksum(x, n):
     # Use explicit row/column sequences and exact Python arithmetic. Reducing
     # the final sum modulo 2**64 gives the same result as wrapping each step.
@@ -126,3 +139,5 @@ if __name__ == "__main__":
         10_000, sort_checksum, "benchmark-sort.json")
     run("matrix", "8x8 matrix multiplication with wrapping int64 elements and weighted sum",
         5_000, matrix_checksum, "benchmark-matrix.json")
+    run("lookup", "lower bound and membership in 128 sorted signed integers with duplicates",
+        250_000, lookup_checksum, "benchmark-lookup.json")

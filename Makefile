@@ -23,7 +23,7 @@ contracts:
 	$(PYTHON) scripts/render-manual.py --check
 lint:
 	$(CARGO) fmt --all -- --check
-	rustfmt --edition 2021 --check tests/bench/kernel.rs tests/bench/sort.rs tests/bench/matrix.rs tests/fuzz/driver.rs
+	rustfmt --edition 2021 --check tests/bench/kernel.rs tests/bench/sort.rs tests/bench/matrix.rs tests/bench/lookup.rs tests/fuzz/driver.rs
 	$(CARGO) clippy --workspace --all-targets --offline --locked -- -D warnings
 platform: build
 	$(PYTHON) tests/platform/check.py "$(GOWN)"
