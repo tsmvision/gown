@@ -1,0 +1,10 @@
+package main
+
+import "strings"
+
+func main() {
+	text := " value "
+	part := strings.TrimSpace(text)
+	next := text
+	println(part)
+}

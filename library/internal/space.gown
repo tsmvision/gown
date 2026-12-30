@@ -1,0 +1,24 @@
+// Return the UTF-8 width of a Unicode White_Space character, or zero.
+// Negative bytes mark the end of the input. No space needs four bytes.
+func spaceWidth(a, b, c int) int {
+	switch a {
+	case 9, 10, 11, 12, 13, 32:
+		return 1
+	case 194:
+		// U+0085, U+00A0
+		if b == 133 || b == 160 { return 2 }
+	case 225:
+		// U+1680
+		if b == 154 && c == 128 { return 3 }
+	case 226:
+		// U+2000..U+200A, U+2028, U+2029, U+202F and U+205F
+		if b == 128 && (c >= 128 && c <= 138 || c == 168 || c == 169 || c == 175) {
+			return 3
+		}
+		if b == 129 && c == 159 { return 3 }
+	case 227:
+		// U+3000
+		if b == 128 && c == 128 { return 3 }
+	}
+	return 0
+}

@@ -215,7 +215,11 @@ impl Table {
                     }
                     include_str!("../../../../library/bytes/bytes.gown")
                 }
-                "strings" => include_str!("../../../../library/strings/strings.gown"),
+                "strings" => concat!(
+                    include_str!("../../../../library/strings/strings.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/space.gown")
+                ),
                 "strconv" => include_str!("../../../../library/strconv/strconv.gown"),
                 "slices" => include_str!("../../../../library/slices/slices.gown"),
                 _ => return Err(at.error("E101", format!("unknown package '{path}'"))),

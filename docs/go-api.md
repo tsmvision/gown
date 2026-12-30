@@ -138,7 +138,7 @@ Expose ordinary imports such as `import "bytes"`. Internally, `core` allows oper
 |---|---|---|
 | `fmt` | `fmt.Println(u)`, `fmt.Sprintf("%d", id)` | Read arguments while formatting. Return an owned string. |
 | `errors` | `errors.Is(err, os.ErrNotExist)`, `errors.As(err, &mut e)` | Traverse wrapped errors. Any view produced by `As` is bounded by the source error lifetime. |
-| `strings`, `strconv` | `strings.TrimSpace(s)`, `strconv.Atoi(s)` | Tie substrings to their source. Return a value and an error from numeric conversions. |
+| `strings`, `strconv` | [`strings.TrimSpace(s)`](../examples/trim-space.gown), `strconv.Atoi(s)` | Tie substrings to their source. Return a value and an error from numeric conversions. |
 | `bytes`, `bufio` | `b.WriteString(s)`, `b.Bytes()`, `s.Scan()`, `s.Text()` | `Bytes` gives a borrowed view. `Text` returns an owned string that can be retained. |
 | `io` | `r.Read(&mut p)`, `w.Write(p)`, `io.Copy(&mut dst, &mut src)` | Process data when `n > 0` before checking `io.EOF` or another error. |
 | `os`, `io/fs`, `path/filepath` | `os.Open(path)`, `os.ReadFile(path)`, `filepath.Join(dir, name)` | Files are owned handles. Small interfaces such as `fs.FS` allow test substitutes. |

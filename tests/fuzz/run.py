@@ -15,6 +15,7 @@ WORK = ROOT / "target" / "fuzz"
 RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
+    "examples/trim-space.gown", "tests/fail/trim-space-loan.gown", "tests/fail/trim-space-end.gown",
     "examples/text-slices.gown", "tests/pass/text-path.gown",
     "tests/fail/text-split.gown", "tests/fail/text-slice-return.gown", "tests/fail/text-slice-mutation.gown",
     "examples/text-views.gown", "tests/fail/text-view-local.gown",

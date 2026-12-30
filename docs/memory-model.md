@@ -140,6 +140,8 @@ The compiler rejects provably invalid indices, byte values and buffer dimensions
 
 The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar values, lengths and capacities through moves and aliases. Mutable calls invalidate affected facts. The analysis runs to a fixed point before diagnosing a loop. See [diagnostic tests](../compiler/gownc/tests/diagnostics.rs).
 
+[`strings.TrimSpace`](../examples/trim-space.gown) lends a subrange even if nothing remains. With a known literal and interval the compiler also checks indices against the trimmed byte length and rejects slices through partial characters. A replacement after the last read is valid.
+
 A [string subrange](../examples/text-slices.gown) is an immutable loan. Its start and end are byte positions between UTF-8 code points. An empty subrange still borrows the owner. The reference can outlive the call that created it when the original owner survives. The caller releases only owned storage.
 
 [Text results](../examples/text-views.gown) borrow exactly one parameter. A field passed as the argument lends only that field. A function returning a field of its record parameter keeps the record borrowed at the caller. A returned descriptor holds no cleanup obligation. Moving the owner or replacing the borrowed field before the last read fails with `E201`. An owned call result must be bound before lending it to a function that returns a text view.

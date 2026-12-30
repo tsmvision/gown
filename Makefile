@@ -17,6 +17,7 @@ smoke: build
 	$(PYTHON) tests/buffer_copy.py "$(GOWN)"
 	$(PYTHON) tests/subranges.py "$(GOWN)"
 	$(PYTHON) tests/string_search.py "$(GOWN)"
+	$(PYTHON) tests/trim.py "$(GOWN)"
 	$(PYTHON) tests/maps.py "$(GOWN)"
 	$(PYTHON) tests/binary_search.py "$(GOWN)"
 	$(PYTHON) tests/sort_inputs.py "$(GOWN)"

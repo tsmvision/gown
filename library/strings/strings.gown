@@ -81,3 +81,31 @@ func Count(text, part &string) int {
 	}
 	return count
 }
+
+func spaceAt(text &string, i, end int) int {
+	b := -1
+	c := -1
+	if i+1 < end { b = text[i+1] }
+	if i+2 < end { c = text[i+2] }
+	return spaceWidth(text[i], b, c)
+}
+
+// TrimSpace lends the interval between the first and last non-space characters.
+func TrimSpace(text &string) &string {
+	start := 0
+	end := len(text)
+	for start < end {
+		width := spaceAt(text, start, end)
+		if width == 0 { break }
+		start = start + width
+	}
+	for end > start {
+		i := end - 1
+		for i > start && end-i < 3 && text[i] >= 128 && text[i] < 192 {
+			i--
+		}
+		if spaceAt(text, i, end) != end-i { break }
+		end = i
+	}
+	return text[start:end]
+}

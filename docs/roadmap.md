@@ -312,9 +312,11 @@ Phase 3 [borrowed string results](../examples/text-views.gown) support a single 
 
 Phase 3 [UTF-8 subranges](../examples/text-slices.gown) check ordered endpoints and code point boundaries. [The compiler suite](../compiler/gownc/tests/text_slices.rs) compares direct and returned intervals. Six dynamic traps and [bounded C paths](../tests/pass/text-path.gown) cover runtime behavior.
 
+Phase 5 [`strings.TrimSpace`](../examples/trim-space.gown) uses a shared UTF-8 subrange. [The independent runner](../tests/trim.py) checks 1,330 inputs and all 25 white space characters with no allocations. Known input bytes supply static result bounds and code point positions.
+
 ## Next implementation unit
 
-Implement [`strings.TrimSpace`](go-api.md) as a zero-copy shared text result. Recognize Unicode white space, preserve interior bytes, verify owner lifetime and compare leading, trailing and all-space inputs with an independent reference at both optimization levels.
+Extend phase 5 with `bytes.TrimSpace`. Reuse the Unicode white space rules for arbitrary byte buffers. Preserve malformed UTF-8 and interior bytes, check loan conflicts and measure result length, capacity and allocations at O0 and O2.
 
 ## API case priorities
 

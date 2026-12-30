@@ -758,6 +758,8 @@ Use `cmp.Compare(x, y)` to obtain `-1`, `0` or `1` when `x` is less than, equal 
 
 Use `import "strings"` to search borrowed strings. The [string search example](../examples/string-search.gown) finds `"abc"` at byte offsets 2 and 7 in `"λabcλabc"`. Both arguments accept literals, owners or shared references. The functions compare UTF-8 bytes exactly. They perform no case folding or normalization.
 
+[`strings.TrimSpace(text &string) &string`](../examples/trim-space.gown) returns a shared view without leading or trailing Unicode white space. It preserves the bytes between the first and last non-space characters. An empty or all-space input gives an empty view. For example, `v := strings.TrimSpace("  λ 猫  ")` gives `len(v) == 6`. Finish reading the view before replacing or moving its owner. Use `strings.Clone(v)` to keep an independent copy.
+
 `strings.Compare(a, b)` returns `-1`, `0` or `1` in unsigned UTF-8 byte order. If one input is a prefix of the other, the shorter string sorts first. For example, `strings.Compare("λabc", "λabcλabc")` returns `-1`. Passing the same owner twice returns `0`. The comparison takes two shared inputs and allocates nothing.
 
 | Call | Result | Empty pattern |

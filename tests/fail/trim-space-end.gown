@@ -1,0 +1,8 @@
+package main
+
+import "strings"
+
+func main() {
+	part := strings.TrimSpace("　λ ")
+	println(part[2])
+}

@@ -1,0 +1,24 @@
+package main
+
+import "strings"
+
+func clean(input &string) &string {
+	return strings.TrimSpace(input)
+}
+
+func main() {
+	text := " \tλ 猫　\n"
+	part := clean(text)
+	println(part)
+	println(len(part))
+	println(part[0])
+	saved := strings.Clone(part)
+	text = "replaced"
+	println(saved)
+	println(text)
+
+	println(strings.TrimSpace("　static　"))
+	println(len(strings.TrimSpace(" \n\r\t")))
+	path := "x  Go  y"
+	println(strings.TrimSpace(path[1:7]))
+}

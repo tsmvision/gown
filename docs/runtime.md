@@ -84,6 +84,10 @@ The [file adapter](../compiler/gownc/src/llvm/file.ll) passes terminated paths d
 
 [`strings.Clone(text &string) string`](../library/strings/strings.gown) returns the zero string for an empty input. Otherwise the runtime copies the input bytes into one new allocation with a trailing zero. The caller owns the result, and the call retains no borrow. Allocation failure follows the buffer trap path. The private helper in this package accepts only a shared string. Users cannot call it or pass unvalidated bytes.
 
+### Unicode white space
+
+[`strings.TrimSpace`](../library/strings/strings.gown) reads from both ends, skipping the 25 code points in Unicode `White_Space`. The [width helper](../library/internal/space.gown) checks at most three bytes per candidate. A four-byte character always ends the scan on its side. The result is a shared string slice. The implementation uses constant space and examines only the edges up to the first non-space character on each side.
+
 ### Shared string searches
 
 Search functions in the [`strings` package](../library/strings/strings.gown) accept two `&string` arguments in `alloc` and `std`. Either argument can refer to the same owner. First and last search return an `int` byte offset. Containment, prefix and suffix checks return a `bool`. Calls keep no reference and use constant extra space. The substring searches compare each candidate byte window and may examine the full pattern at each position. Empty patterns match both ends.

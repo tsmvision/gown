@@ -704,6 +704,27 @@ impl State {
         })
     }
 
+    // The bundled function borrows its input and trims Unicode White_Space.
+    // Reuse the actual view's byte interval, including a nonzero base offset.
+    fn trimmed_text(&self, owner: Slot, at: Span) -> Option<Fact> {
+        let length = usize::try_from(self.buffer(owner).0?).ok()?;
+        if length == 0 {
+            return Some(Fact::buffer(Some(0), None));
+        }
+        let text = self.text_at(owner, 0)?;
+        let end = text.offset.checked_add(length)?;
+        let input = text.bytes.get(text.offset..end)?;
+        let rest = input.trim_start();
+        let low = input.len() - rest.len();
+        let high = low + rest.trim_end().len();
+        Some(self.slice_fact(
+            owner,
+            Operand::Literal(low as i64),
+            Operand::Literal(high as i64),
+            at,
+        ))
+    }
+
     fn check_boundary(&self, owner: Slot, index: i64, at: Span) -> Result<()> {
         if let Some(text) = self.text_at(owner, index) {
             if !text.bytes.is_char_boundary(text.offset) {
@@ -1138,6 +1159,18 @@ impl State {
     ) {
         use Fact::{Buffer, Integer};
         if let Action::Call(out, name, args) = &inst.op {
+            if name == "strings.TrimSpace" {
+                if let ([(t, Ty::View(_))], [Argument::Borrow(p, false, _)]) =
+                    (out.as_slice(), args.as_slice())
+                {
+                    let owner = extent_owner(f, p.slot, loans);
+                    if let Some(fact) = self.trimmed_text(owner, inst.at) {
+                        self.extent_sources.extend(fact.dependencies());
+                        self.temps.insert(*t, fact);
+                    }
+                }
+                return;
+            }
             if let Some(range) = results.get(name).and_then(|b| b.interval(args, inst.at)) {
                 if let [(t, Ty::View(_))] = out.as_slice() {
                     let owner = extent_owner(f, range.owner, loans);

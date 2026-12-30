@@ -66,6 +66,7 @@ CASES = {
     "examples/views.gown": "2\n111\n1\n",
     "examples/copy-string.gown": "3\n231\n140\n171\n44\n4\n206\n187\n231\n140\n5\n2\n107\n2\n120\n0\n0\n121\n",
     "examples/range-arrays.gown": "43\n22\n4294967295\n-4294967297\n42\n",
+    "examples/trim-space.gown": "λ 猫\n6\n206\nλ 猫\nreplaced\nstatic\n0\nGo\n",
     "examples/text-slices.gown": "λ猫\n5\nλ\n猫\n\ny\nxλ猫y\n1\n猫\ndone\n",
     "tests/pass/text-path.gown": "1\n0\n0\n0\n1\n0\n0\n1\n",
     "examples/text-views.gown": "aλb\n4\n206\n1\naλb\nnew\nlabel\nstatic\n2\n2\n98\n",
