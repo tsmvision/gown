@@ -330,9 +330,11 @@ Phase 3 [counts and comparisons](../compiler/gownc/tests/sequence_results.rs) su
 
 Phase 3 [search dimensions](../compiler/gownc/tests/sequence_results.rs) use empty patterns, known lengths, capacities and relative sizes to detect invalid accesses. A [saved match](../tests/fail/pattern-length.gown) preserves the end of its view through element writes. Replacing the owner invalidates the relationship.
 
+Phase 6 [sequence result checks](../tests/sequence_results.py) compare 5,600 known results with Python and dynamic calls at O0 and O2. The suite checks 56 rejected programs and 56 accepted variants, including overlapping views and incomplete UTF-8 sequences.
+
 ## Next implementation unit
 
-Cross-check phase 3 sequence results against independent phase 6 expectations. Generate known and dynamic calls on the same inputs, including malformed byte sequences, multibyte text, repeated patterns and overlapping views. Compare first and last positions, counts and ordering signs, and verify rejection locations before emission.
+Handle phase 3 searches and comparisons when both arguments refer to the same descriptor. Cover unknown inputs, shared aliases, subranges and independent owners with equal lengths. Diagnose impossible arithmetic and indexing without assuming that equal lengths imply equal contents.
 
 ## API case priorities
 
