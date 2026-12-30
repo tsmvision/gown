@@ -388,9 +388,11 @@ Phase 3 [integer slice joins](../compiler/gownc/tests/zero_int.rs) preserve agre
 
 Phase 3 [exclusive scalar calls](../compiler/gownc/tests/zero_int.rs) invalidate a single integer at a known position. The [saved reference check](../tests/fail/element-call.gown) preserves the captured index across a branch and diagnoses division by an untouched zero.
 
+Phase 3 [partial integer copies](../compiler/gownc/tests/copy.rs) preserve unaffected elements and update each enclosing view. A [copied zero divisor](../tests/fail/copy-int-prefix.gown) fails at the read through the owner. Sparse transfers stay bounded even near the largest permitted size.
+
 ## Next implementation unit
 
-Track partial integer copies in phase 3. Preserve a known source prefix and untouched destination elements when the transfer length is known. Account for independent offsets in nested views and later mutations. Keep memory use independent of the size of a zero fill.
+In phase 6, independently verify integer transfers between every pair of small subranges. Confirm known copied values, unchanged neighbors, copy counts and independence after source writes in both the checker and native code.
 
 ## API case priorities
 

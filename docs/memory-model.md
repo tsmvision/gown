@@ -102,7 +102,7 @@ A function returning `data[1:3]` lends exactly two elements. The [forwarding exa
 
 For `part := data[n:n+3]`, a successful slice has length 3 even when `n` is a parameter. The compiler rejects `part[3]` and accepts `part[2]`. In the [tail example](../tests/fail/slice-offset.gown), `len(data) - 1` is already one past the last element of `data[1:]`.
 
-When the destination fits in the source, `copy` can transfer known zero fills and literal bytes. Source edits do not affect the copied values. A full view covers its parent. A write to a shorter view discards the parent's old contents while keeping its length and capacity. A zero-length transfer or a copy between two all-zero buffers preserves every value.
+When the destination fits in the source, `copy` can transfer known zero fills and literal bytes. Source edits do not affect the copied values. A full view covers its parent. For an integer transfer of known size, the checker replaces exactly that interval in the destination and its enclosing views. A large transfer between known and unknown fills keeps only explicit known positions when the two defaults cannot be represented together. Byte writes to shorter views and transfers with unknown coverage can discard the parent's old contents without changing its length or capacity. A zero-length transfer or a copy between two all-zero buffers preserves every value.
 
 For `n := copy(&mut dst, src)`, `n` is the first invalid index of the shorter input. When `dst` is a fresh clone of `src`, both lengths equal `n`. The [copy count example](../tests/fail/copy-end.gown) fails at `dst[n]` with `E104` even if the input length comes from the caller. A longer destination can still contain an untouched element at `n`.
 

@@ -320,6 +320,10 @@ impl Contents {
         let common = self
             .relative_words(len)?
             .intersection(&other.relative_words(len)?);
+        Self::from_words(common, limit)
+    }
+
+    fn from_words(common: Members, limit: usize) -> Option<Self> {
         // A loop can repeatedly shift a single edit across a huge buffer.
         // Bound the number of tracked positions by the function size.
         if common.values.len() > limit {
@@ -1468,9 +1472,22 @@ impl State {
         &mut self,
         f: &Function,
         slot: Slot,
-        mut index: Option<i64>,
+        index: Option<i64>,
         value: Option<i64>,
         loans: &[Option<Loan>],
+    ) {
+        self.update_words(f, slot, index, loans, |contents, _, i| {
+            Contents::write_word(contents, i, value);
+        });
+    }
+
+    fn update_words(
+        &mut self,
+        f: &Function,
+        slot: Slot,
+        mut index: Option<i64>,
+        loans: &[Option<Loan>],
+        update: impl Fn(&mut Option<Contents>, Option<i64>, i64),
     ) {
         let mut current = extent_owner(f, slot, loans);
         loop {
@@ -1482,8 +1499,8 @@ impl State {
                 .locals
                 .entry(current)
                 .or_insert_with(|| Fact::buffer(None, None));
-            let Fact::Buffer {contents, start, ..} = fact else {return};
-            Contents::write_word(contents, i, value);
+            let Fact::Buffer {contents, start, len, ..} = fact else {return};
+            update(contents, *len, i);
             let Some(loan) = loans[current] else {return};
             if loan.bounds.is_none() || loan.owner.index.is_some() {
                 return;

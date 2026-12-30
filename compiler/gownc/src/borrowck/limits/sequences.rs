@@ -1,6 +1,48 @@
 //! Propagate bundled sequence operation results into the bounds analysis.
 use super::*;
 
+impl Contents {
+    fn replace_words(
+        dest: Option<&Self>,
+        len: Option<i64>,
+        start: i64,
+        source: Option<&Self>,
+        count: i64,
+        limit: usize,
+    ) -> Option<Self> {
+        if start == 0 && len == Some(count) {
+            return source.cloned();
+        }
+        let end = start.checked_add(count)?;
+        if count <= 0 || end > len.unwrap_or(MAX_CAP) {
+            return None;
+        }
+        let mut words = dest.and_then(|d| d.relative_words(len)).unwrap_or_default();
+        let input = source
+            .and_then(|s| s.relative_words(Some(count)))
+            .unwrap_or_default();
+        // Remove every stale position in the written interval, including
+        // edits that a default zero in the source will overwrite.
+        words.values.retain(|i, _| !(start..end).contains(i));
+        if words.default != input.default {
+            // A small transfer can mask the destination default explicitly.
+            // For huge mixed regions keep only individually proven elements.
+            if matches!(usize::try_from(count), Ok(n) if n <= limit) {
+                for i in 0..count {
+                    words.write(start + i, input.get(i));
+                }
+                return Self::from_words(words, limit);
+            }
+            words.default = None;
+            words.values.retain(|_, value| value.is_some());
+        }
+        for (i, value) in input.values {
+            words.write(start + i, value);
+        }
+        Self::from_words(words, limit)
+    }
+}
+
 impl State {
     fn known_bytes<'a>(
         &'a self,
@@ -65,6 +107,22 @@ impl State {
             Some(Fact::End { owner, .. }) => *owner == dst,
             _ => false,
         };
+        if let (Some(Fact::Integer(n)), Ty::Buffer(Element::Int), Argument::Borrow(p, false, _)) =
+            (&count, f.locals[dst].ty, source)
+        {
+            let input = self.contents(extent_owner(f, p.slot, loans)).cloned();
+            self.update_words(f, dst, Some(0), loans, |contents, len, offset| {
+                *contents = Contents::replace_words(
+                    contents.as_ref(),
+                    len,
+                    offset,
+                    input.as_ref(),
+                    *n,
+                    f.code.len(),
+                );
+            });
+            return count;
+        }
         let copied = match source {
             Argument::StaticString(text) if full => Some(Contents::Literal(Rc::new(KnownBytes {
                 bytes: Rc::from(text.as_bytes()),

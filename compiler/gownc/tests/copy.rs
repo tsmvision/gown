@@ -398,3 +398,55 @@ func main() {{}}"
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn partial_integer_transfers_preserve_known_prefixes_and_neighbors() {
+    for body in [
+        "copy(&mut b,a); println(1/b[1])",
+        "copy(&mut b,a); println(1/(b[2]-5))",
+        "copy(&mut b[1:],a); println(1/b[2])",
+        "copy(&mut b[1:],a); println(1/(b[0]-3))",
+        "copy(&mut b[1:2],a); println(1/(b[2]-5))",
+        "copy(&mut b[1:2],a); println(1/b[1])",
+        "copy(&mut a,b[1:2]); b[1]=9; println(1/(a[0]-4))",
+        "copy(&mut a,b[1:2]); a=append(a,4); println(1/a[1])",
+        "x:=[]int{1,2,3,4}; v:=&mut x[1:]; w:=&mut v[1:]; copy(w,b[2:]); println(1/(v[1]-5))",
+        "x:=[]int{1,2,3,4}; v:=&mut x[1:]; w:=&mut v[1:]; copy(w,b[2:]); println(1/(x[2]-5))",
+        "x:=[]int{1,2,3,4}; v:=&mut x[1:]; w:=&mut v[1:]; copy(w,b[2:]); println(1/(x[3]-4))",
+        "x:=make([]int,1152921504606846975); y:=make([]int,1152921504606846974); x[3]=7; copy(&mut x,y); println(1/x[3])",
+        "x:=make([]int,1152921504606846975); y:=make([]int,1152921504606846974); y[3]=7; copy(&mut x[1:],y); println(1/(x[4]-7))",
+    ] {
+        reject(body,"E107");
+    }
+    reject("copy(&mut a,b[1:2]); println(b[a[0]])", "E104");
+    reject("b[1]=256; copy(&mut a,b[1:2]); c:=[]byte{a[0]}", "E105");
+}
+
+#[test]
+fn unknown_prefixes_do_not_reuse_stale_entries_or_change_the_tail() {
+    let program = |s: &str| {
+        format!("package main\nfunc f(input &[]int,n int) {{ a:=[]int{{0,0,7}}; {s} }}\nfunc main() {{}}")
+    };
+    for body in [
+        "copy(&mut a,input[:2]); println(1/a[1])",
+        "a[1]=0; copy(&mut a[1:],input[:1]); println(1/a[1])",
+        "copy(&mut a,input); println(1/a[0])",
+        "x:=[]int{2}; copy(&mut a[n:],x); println(1/a[1])",
+        "x:=[]int{2}; copy(&mut a,x); println(1/a[0])",
+        "x:=[]int{n,2}; copy(&mut a,x); println(1/a[0])",
+        "x:=[]int{2}; copy(&mut a[1:2],x); println(1/a[1])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+    for body in [
+        "copy(&mut a,input[:2]); println(1/(a[2]-7))",
+        "copy(&mut a[1:],input[:1]); println(1/a[0])",
+        "x:=[]int{n,2}; copy(&mut a,x); println(1/(a[1]-2))",
+        "x:=[]int{n,2}; copy(&mut a,x); println(1/(a[2]-7))",
+    ] {
+        let src = program(body);
+        let d = check(&src).expect_err(body);
+        assert_eq!(d.code, "E107", "{body}: {d}");
+        assert_eq!(d, emit_llvm(&src).unwrap_err());
+    }
+}

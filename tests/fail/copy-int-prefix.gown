@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	dst := []int{3, 4, 5}
+	src := []int{9, 0}
+	part := &mut dst[1:]
+	copy(part, src[1:])
+	println(42 / dst[1])
+}
