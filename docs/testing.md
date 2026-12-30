@@ -244,6 +244,25 @@ The kernel multiplies the first field by three and adds the last, wrapping at 32
 
 All three absolute differences were within the 10% target on this host. The inputs remain owned by the C caller throughout the run.
 
+### Peak resident memory
+
+On macOS and Linux, `make bench` measures peak resident set size in five fresh processes for each implementation and workload. Each process runs one variant and checks its result through the Python runner. The [native harness](../tests/bench/measure.c) rejects multiple variants with `--peak-rss`, reads `getrusage(RUSAGE_SELF)` after execution and reports bytes. It uses the macOS value directly and multiplies the Linux value by 1,024. Timing samples come from separate runs.
+
+The [160 observations](../tests/bench/rss-reference.json) on one macOS arm64 host include process startup, linked code, the harness and inputs. The median peaks below are in KiB. These process totals cannot isolate the cost of an individual allocation. The [buffer probe](#buffer-allocation-and-release) measures allocation calls separately.
+
+| Workload | Gown | C | C++ | Rust |
+|---|---:|---:|---:|---:|
+| Arithmetic | 1,408 | 1,408 | 1,408 | 1,408 |
+| Sorting | 1,392 | 1,392 | 1,392 | 1,392 |
+| Matrix | 1,408 | 1,408 | 1,408 | 1,408 |
+| Lookup | 1,408 | 1,408 | 1,408 | 1,408 |
+| Array sum | 1,408 | 1,408 | 1,408 | 1,408 |
+| Text | 1,408 | 1,408 | 1,408 | 1,408 |
+| Allocation | 1,456 | 1,456 | 1,456 | 1,472 |
+| Record | 1,408 | 1,408 | 1,408 | 1,408 |
+
+Local reruns write `target/benchmark-rss.json` on supported hosts. `make contracts` checks each recorded input, checksum, sample count and median. Linux measurements and an independent second host remain open.
+
 ## Benchmark plan
 
 The small examples check correctness. Avoid timing constant expressions or console output as a language comparison.

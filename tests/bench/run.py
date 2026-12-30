@@ -159,6 +159,21 @@ def allocation_probe(work, sources, rust_ir, symbol, runtime, flags, iterations,
     print(f"allocation probe: {iterations} allocations and releases per implementation")
 
 
+def peak_memory(exe, iterations, expected, orders):
+    # One fresh process per implementation and sample. Keep the high-water
+    # marks separate from the randomized timing runs in the shared process.
+    samples = {name: [] for name in NAMES}
+    for order in orders:
+        for k in order:
+            line = output(exe, str(iterations), str(SEED), k, "--peak-rss")
+            index, value, peak = map(int, line.split(","))
+            if index != int(k) or value != expected or peak <= 0:
+                raise SystemExit(f"bad peak memory sample: {line}")
+            samples[NAMES[index]].append(peak)
+    return dict(iterations=iterations, checksum=expected, peak_rss_bytes=samples,
+                median_bytes={name: statistics.median(v) for name, v in samples.items()})
+
+
 def run(stem, workload, iterations, expected, filename, *, profile="core", extra_cases=()):
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="bench-") as tmp:
         work = Path(tmp)
@@ -241,24 +256,40 @@ def run(stem, workload, iterations, expected, filename, *, profile="core", extra
         dest.write_text(json.dumps(result, indent=2)+"\n")
         print(f"{stem}: verified {x}, median ns {medians}, difference % {result['gown_difference_pct']}")
         print(f"raw observations: target/{filename}")
+        if sys.platform in ("darwin", "linux"):
+            return stem, peak_memory(exe, iterations, x, orders[:5])
+        return stem, None
+
+
+def suite():
+    yield run("kernel", "x = 3*x + i, signed 64-bit wrapping", 2_000_000, recurrence, "benchmark.json")
+    yield run("sort", "32-element insertion sort with signed 64-bit inputs and weighted sum",
+              10_000, sort_checksum, "benchmark-sort.json")
+    yield run("matrix", "8x8 matrix multiplication with wrapping int64 elements and weighted sum",
+              5_000, matrix_checksum, "benchmark-matrix.json")
+    yield run("lookup", "lower bound and membership in 128 sorted signed integers with duplicates",
+              250_000, lookup_checksum, "benchmark-lookup.json")
+    yield run("sum", "repeated sum of a borrowed 4096-element signed 64-bit array",
+              4096, sum_checksum, "benchmark-sum.json")
+    # Multiplication by 3 permutes all 91 possible initial byte positions.
+    yield run("text", "first UTF-8 byte match from a variable start in a 90-byte string",
+              100_000, text_checksum, "benchmark-text.json", profile="alloc",
+              extra_cases=[(i, 1) for i in range(len(TEXT) + 1)])
+    yield run("allocate", "allocate, update, read and release a zeroed buffer of 128 signed integers",
+              100_000, allocate_checksum, "benchmark-allocate.json", profile="alloc")
+    yield run("record", "borrow a mixed-width C record and combine three fields with wrapping arithmetic",
+              1_000_000, record_checksum, "benchmark-record.json",
+              extra_cases=[(-1, 1), (1 << 32, 1), (-(1 << 63), 257)])
 
 
 if __name__ == "__main__":
-    run("kernel", "x = 3*x + i, signed 64-bit wrapping", 2_000_000, recurrence, "benchmark.json")
-    run("sort", "32-element insertion sort with signed 64-bit inputs and weighted sum",
-        10_000, sort_checksum, "benchmark-sort.json")
-    run("matrix", "8x8 matrix multiplication with wrapping int64 elements and weighted sum",
-        5_000, matrix_checksum, "benchmark-matrix.json")
-    run("lookup", "lower bound and membership in 128 sorted signed integers with duplicates",
-        250_000, lookup_checksum, "benchmark-lookup.json")
-    run("sum", "repeated sum of a borrowed 4096-element signed 64-bit array",
-        4096, sum_checksum, "benchmark-sum.json")
-    # Multiplication by 3 permutes all 91 possible initial byte positions.
-    run("text", "first UTF-8 byte match from a variable start in a 90-byte string",
-        100_000, text_checksum, "benchmark-text.json", profile="alloc",
-        extra_cases=[(i, 1) for i in range(len(TEXT) + 1)])
-    run("allocate", "allocate, update, read and release a zeroed buffer of 128 signed integers",
-        100_000, allocate_checksum, "benchmark-allocate.json", profile="alloc")
-    run("record", "borrow a mixed-width C record and combine three fields with wrapping arithmetic",
-        1_000_000, record_checksum, "benchmark-record.json",
-        extra_cases=[(-1, 1), (1 << 32, 1), (-(1 << 63), 257)])
+    workloads = dict(suite())
+    if all(workloads.values()):
+        report = dict(os=platform.system()+" "+platform.release(), machine=platform.machine(),
+                      clang=output(CLANG, "--version").splitlines()[0],
+                      rust=output(RUSTC, "--version").strip(), gown=output(CLI, "--version").strip(),
+                      seed=SEED, scope="process", optimization="O2", workloads=workloads)
+        (ROOT/"target/benchmark-rss.json").write_text(json.dumps(report, indent=2)+"\n")
+        print("process peak RSS: target/benchmark-rss.json")
+    else:
+        print("process peak RSS unavailable on this platform")

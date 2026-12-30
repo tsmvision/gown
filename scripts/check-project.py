@@ -105,6 +105,11 @@ def check_benchmarks():
         "allocate-reference.json": (100_000, -41085871570218318),
         "record-reference.json": (1_000_000, -6810760605019663011),
     }
+    memory = json.loads((ROOT / "tests/bench/rss-reference.json").read_bytes())
+    require(memory["seed"] == 42 and memory["scope"] == "process" and memory["optimization"] == "O2",
+            "wrong memory measurement inputs")
+    peaks = memory["workloads"]
+    require(len(peaks) == len(records), "wrong peak memory workload count")
     for file, (iterations, checksum) in records.items():
         record = json.loads((ROOT / "tests/bench" / file).read_bytes())
         require(record["seed"] == 42 and record["iterations"] == iterations,
@@ -116,6 +121,15 @@ def check_benchmarks():
                                         "bytes_per_buffer": 1024},
                     f"{file}: wrong allocation or release counts")
         names = record["index_order"]
+        stem = file.removesuffix("-reference.json") if file != "reference.json" else "kernel"
+        peak = peaks[stem]
+        require(peak["iterations"] == iterations and peak["checksum"] == checksum,
+                f"{stem}: wrong memory measurement result")
+        rss = peak["peak_rss_bytes"]
+        require(set(rss) == set(names) and all(len(v) == 5 and all(type(n) is int and n > 0 for n in v)
+                                               for v in rss.values()), f"{stem}: bad peak memory samples")
+        require({k: statistics.median(v) for k, v in rss.items()} == peak["median_bytes"],
+                f"{stem}: bad peak memory medians")
         samples = record["nanoseconds"]
         orders = record["orders"]
         require(names == ["Gown", "C", "C++", "Rust"], f"{file}: wrong implementation order")
@@ -133,7 +147,7 @@ def check_benchmarks():
         relative = {name: round(100 * (medians["Gown"] / medians[name] - 1), 2)
                     for name in names[1:]}
         require(relative == record["gown_difference_pct"], f"{file}: invalid comparison")
-    print(f"benchmarks: verified recorded samples and statistics for {len(records)} workloads")
+    print(f"benchmarks: verified timing and peak memory statistics for {len(records)} workloads")
 
 
 if __name__ == "__main__":

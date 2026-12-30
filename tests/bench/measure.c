@@ -1,7 +1,13 @@
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE
+#else
 #define _POSIX_C_SOURCE 200809L
+#endif
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
 #include <time.h>
 
 #ifdef ARRAY_SUM
@@ -21,7 +27,9 @@ static int64_t nanos(void) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 4) return 2;
+    int report_peak = argc == 5 && strcmp(argv[4], "--peak-rss") == 0;
+    if (argc != 4 && !report_peak) return 2;
+    if (report_peak && strlen(argv[3]) != 1) return 2;
     int64_t n = strtoll(argv[1], NULL, 10);
     int64_t x = strtoll(argv[2], NULL, 10);
 #ifdef ARRAY_SUM
@@ -56,8 +64,20 @@ int main(int argc, char **argv) {
 #else
         int64_t result = variants[k](x, n);
 #endif
-        int64_t elapsed = nanos() - begin;
-        printf("%d,%" PRId64 ",%" PRId64 "\n", k, result, elapsed);
+        int64_t sample = nanos() - begin;
+        if (report_peak) {
+            struct rusage usage;
+            if (getrusage(RUSAGE_SELF, &usage) != 0) return 2;
+#if defined(__APPLE__)
+            sample = usage.ru_maxrss;
+#elif defined(__linux__)
+            sample = (int64_t)usage.ru_maxrss * 1024;
+#else
+            return 2;
+#endif
+            if (sample <= 0) return 2;
+        }
+        printf("%d,%" PRId64 ",%" PRId64 "\n", k, result, sample);
     }
     return 0;
 }

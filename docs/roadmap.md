@@ -134,9 +134,11 @@ Phase 6 [buffer allocation](../tests/bench/allocate.gown) checks 100,000 acquisi
 
 Phase 6 [borrowed records](../tests/bench/record.gown) combine three mixed-width fields in one million C ABI calls per sample. All three [median differences](testing.md#borrowed-c-records) were below 0.2% on one host.
 
+Phase 6 [peak resident memory](testing.md#peak-resident-memory) records five fresh processes per implementation and workload. The [160 observations](../tests/bench/rss-reference.json) cover one macOS arm64 host. Independent-host timing, Linux memory measurements and physical board checks remain open.
+
 ## Next implementation unit
 
-Measure peak resident memory separately from [benchmark timings](testing.md#benchmark-plan). Run each implementation in a fresh process, verify its checksum and report the units and scope of the observation. Keep independent-host results separate from local reruns.
+Exercise exact package versions across generated dependency graphs. Compare direct and transitive selection with explicit file mappings. Verify that missing or invalid versions report the correct source and stop code generation before creating output files.
 
 ## API case priorities
 
