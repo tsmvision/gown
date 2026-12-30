@@ -166,43 +166,44 @@ def integer_checks(path, ir, exe):
     print(f"integer sequences O0/O2: {len(answers)} results, {batches} matching rejections and controls")
 
 
-def reversal_checks(path, ir, exe):
+def permutation_checks(path, ir, exe, operation, sample, reorder):
     header = ["package main", 'import seq "slices"']
     functions, calls, answers = [], ["func main() {"], []
     moved = 0
-    for zero in range(4):
-        values = [-7, 3, 11, -2]
+    for zero in range(len(sample)):
+        values = list(sample)
         values[zero] = 0
-        setup = ["x := []int{" + ",".join(map(str, values)) + "}", "saved := seq.Clone(x)"]
-        functions.extend([f"func reverse{zero}(a,b,c,d int) {{", *setup,
-                          "outer := &mut x[a:d]", "inner := &mut outer[b:c]",
-                          "seq.Reverse(inner)"])
+        literals = ["-9223372036854775807 - 1" if n == -(2**63) else str(n) for n in values]
+        setup = ["x := []int{" + ",".join(literals) + "}", "saved := seq.Clone(x)"]
+        mutate = f"seq.{operation}(inner)"
+        functions.extend([f"func probe{zero}(a,b,c,d int) {{", *setup,
+                          "outer := &mut x[a:d]", "inner := &mut outer[b:c]", mutate])
         for view in ("inner", "outer", "x", "saved"):
             functions.append(f"for i := 0; i < len({view}); i++ {{ println({view}[i]) }}")
         functions.append("}")
-        for a, b, c, d in combinations_with_replacement(range(5), 4):
+        for a, b, c, d in combinations_with_replacement(range(len(values) + 1), 4):
             # Compute the expected owner in absolute positions. Only Gown
             # receives the child interval relative to its parent.
             result = values.copy()
-            result[b:c] = reversed(result[b:c])
+            result[b:c] = reorder(result[b:c])
             new = result.index(0)
-            call = f"reverse{zero}({a},{b-a},{c-a},{d})"
+            call = f"probe{zero}({a},{b-a},{c-a},{d})"
             calls.append(call)
             answers.extend((call, n) for n in result[b:c] + result[a:d] + result + values)
             lines = [*header, "func main() {", *setup, f"outer := &mut x[{a}:{d}]",
-                     f"inner := &mut outer[{b-a}:{c-a}]", "seq.Reverse(inner)"]
+                     f"inner := &mut outer[{b-a}:{c-a}]", mutate]
             if new != zero:
                 lines.append(f"println(1 / x[{zero}])")
                 moved += 1
             lines.append(f"println(1 / x[{new}])")
             path.write_text("\n".join([*lines, "}"]))
             reject(path, call, len(lines), 13)
-            lines[-1] = f"println(1 / x[{(new+1) % 4}])"
+            lines[-1] = f"println(1 / x[{(new + 1) % len(values)}])"
             path.write_text("\n".join([*lines, "}"]))
             subprocess.run([CLI, "check", path], check=True, timeout=15)
     path.write_text("\n".join(header + functions + calls + ["}"]))
     run_native(path, ir, exe, answers)
-    print(f"reversals O0/O2: {len(calls) - 1} windows, {moved} relocated zeros, "
+    print(f"{operation} O0/O2: {len(calls) - 1} windows, {moved} relocated zeros, "
           f"{len(answers)} results and matching diagnostics")
 
 
@@ -303,7 +304,9 @@ def main():
         run_native(path, ir, exe, expected)
         nested_checks(path, ir, exe)
         integer_checks(path, ir, exe)
-        reversal_checks(path, ir, exe)
+        permutation_checks(path, ir, exe, "Reverse", (-7, 3, 11, -2), reversed)
+        high = 2**63 - 1
+        permutation_checks(path, ir, exe, "Sort", (high, high, -(2**63), -11), sorted)
         insertion_checks(path, ir, exe)
 
     print(f"sequence results O0/O2: {len(expected)} static and dynamic results, "

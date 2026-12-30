@@ -410,9 +410,11 @@ Phase 6 [reversal checks](../tests/sequence_results.py) compare 280 nested inter
 
 Phase 3 [sorted integer contents](../compiler/gownc/src/borrowck/limits/sequences.rs) order the known entries around a sparse default run. [Unknown values and custom comparators](../compiler/gownc/tests/zero_int.rs) invalidate the affected interval. A zero divisor in a [nested sort](../tests/fail/sort-zero.gown) fails before LLVM emission.
 
+Phase 6 [nested sort checks](../tests/sequence_results.py) test 280 intervals with duplicate keys and signed limits. Both optimization levels agree on 3,136 elements. Every zero divisor is rejected at the position computed independently from the sorted input.
+
 ## Next implementation unit
 
-Extend the phase 6 integer sequence tests to cover `slices.Sort` inside every small nested interval. Check the sorted position of zero, unaffected neighbors, the original clone and dynamic execution against an independent signed ordering. Exercise duplicate elements and boundary integers.
+Extend phase 3 byte tracking across indexed writes to a zero-filled buffer. Retain known neighbors through nested writable views, invalidate unknown offsets and preserve clone independence. Verify that out-of-range writes fail before their values can influence later diagnostics.
 
 ## API case priorities
 
