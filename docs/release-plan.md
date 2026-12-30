@@ -2,6 +2,8 @@
 
 **1.0.0 should let a developer install Gown on Windows, Linux or macOS, build and test a multi-package application, and run concurrent programs with documented ownership rules.** The developer should be able to upgrade to a compatible 1.x compiler without rewriting that application.
 
+**Implementation boundary.** Follow the [Go reuse guide](go-reuse.md) throughout development. End implementation after the final 1.0.0 checks, integration and tag. The [later Go plan](go-language-plan.md) and [numbered release index](go-release-index.md) are proposals. They require a separate decision and do not extend this queue.
+
 ## Starting point
 
 **0.1.0** is the baseline for the [workspace](../Cargo.toml). The [seven-phase desktop goal](roadmap.md#current-release) is complete. At [4255ce9](https://github.com/tsmvision/gown/actions/runs/52839886924), Windows, Ubuntu and macOS passed the same 387 Rust tests, eight native examples and six rejected programs. Ubuntu and macOS also passed the full regression suite, 75 AddressSanitizer cases and 512 compiler mutations each. The [25 original API cases](roadmap.md#api-case-priorities) remain a separate regression suite.
@@ -17,6 +19,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.3.0](https://github.com/tsmvision/gown/tree/v0.3.0) | `9220678` | [401 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52850854539) |
 | [v0.4.0](https://github.com/tsmvision/gown/tree/v0.4.0) | `1c87fc2` | [401 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52853035574) |
 | [v0.5.0](https://github.com/tsmvision/gown/tree/v0.5.0) | `5261fca` | [404 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52853113488) |
+| [v0.6.0](https://github.com/tsmvision/gown/tree/v0.6.0) | `37162f2` | [414 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52857247153) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -47,6 +50,12 @@ At [d291a7a](https://github.com/tsmvision/gown/actions/runs/52850367605) [Window
 The [0.5.0 revision f373f32](https://github.com/tsmvision/gown/actions/runs/52853908849) includes deferred calls. [Windows](https://github.com/tsmvision/gown/actions/runs/52853908849/job/163618164481), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52853908849/job/163618165063) and [macOS](https://github.com/tsmvision/gown/actions/runs/52853908849/job/163618164895) passed 407 Rust tests, 14 run/build pairs, 18 rejected programs and four timer trials. Each Unix host passed 87 sanitizer cases and 512 mutations with seed 713. The canceled producer released 5/5 allocations, deadline cases 6/6 and the [controlled clock](../tests/clock.gown) 10/10 at O0 and O2. [Reusing a moved argument](../tests/fail/cancel-move.gown) fails with `E204` on line 12. [Closing a signal](../tests/fail/cancel-close.gown) fails with `E102` on line 8.
 
 **Migration and cost.** Root contexts require no allocation. Derived contexts and one-shot timers use one allocation each. Shared handles retain the state. A canceled worker still owns its inputs. The current duration alias measures nanoseconds. Windows uses millisecond clock ticks. Waiting uses native thread yields.
+
+### 0.6.0 completion tests
+
+At `37162f2`, [Windows](https://github.com/tsmvision/gown/actions/runs/52857247153/job/163629540567), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52857247153/job/163629540874) and [macOS](https://github.com/tsmvision/gown/actions/runs/52857247153/job/163629541089) passed 414 compiler tests, 16 run/build pairs and 23 rejections across four commands. Both Unix hosts passed 91 sanitizer cases and 512 mutations. At O0 and O2 the canceled pool released 11/11 allocations and [completion after cleanup](../tests/group.gown) released 6/6. The [generic worker](../tests/pass/group-generic.gown) exercises distinct specializations of deferred calls. Capturing a [borrowed writer](../tests/fail/group-writer.gown) fails on line 11 with `E207`. Reuse of a [captured owner](../tests/fail/capture-owner.gown) fails on line 8 with `E204`.
+
+**Migration and cost.** A worker captures scalars by value, shares channel handles and takes ownership of captured buffers. Waiting does not restore a moved owner. Outer defers store evaluated arguments. Each dynamic registration needs storage until return. Conditional borrowed arguments remain restricted. Workers still use native threads at this revision.
 
 ## Release sequence
 

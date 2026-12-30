@@ -5,7 +5,7 @@
 ## User goals
 
 - The project is called Gown. Run all builds and checks from the repository root.
-- Keep the syntax, names, package layout, call order and error handling familiar to Go developers. Use Go's standard and popular libraries as design references. Implement Gown independently.
+- Keep the syntax, names, package layout, call order and error handling familiar to Go developers. Prefer [reusing compatible Go code and tests](docs/go-reuse.md). Adapt the parts that conflict with Gown and document each reason.
 - Adopt Rust-style ownership and borrowing to manage memory without a garbage collector. Use LLVM where possible to reduce the amount of custom code generation.
 - Target performance comparable to Rust, C and C++. Consider the systems programming workloads these languages serve.
 - For this version, build and run Gown on Windows, Linux and macOS. Verify the same source programs, native outputs and compile-time failures on each host. Physical boards, peripherals and interrupts are outside the current release scope.
@@ -16,11 +16,13 @@
 
 The [release plan](docs/release-plan.md) is active through 1.0.0. Track the current implementation unit in the [roadmap](docs/roadmap.md#next-implementation-unit) separately from the completed 0.1.0 baseline. It covers concurrency, types, libraries, project tools, networking, native integration and installation. The [worker example](examples/worker.gown) sends integers through buffered and unbuffered channels. Use the [language specification](docs/language.md) for implemented behavior.
 
+The [Go language plan](docs/go-language-plan.md) and [release index](docs/go-release-index.md) are proposals for after 1.0.0. Preserve the current numbers through 1.0.0. Subsequent releases would use confirmed Go numbers and their corresponding source and behavior. Complete and save 1.0.0 before ending development. Only a new owner decision can activate later work.
+
 ## Continuing development
 
 From 0.6.0 onward, develop on a separate [release branch](CONTRIBUTING.md#release-branches) for each version. Merge a completed, verified release into `main` and push its annotated Git tag. Preserve branch and verification details across pauses.
 
-Use the [continuous workflow](AGENTS.md#continuous-roadmap-work) and the [next implementation unit](docs/roadmap.md#next-implementation-unit) whenever work resumes. After reviewing local changes and the remote branch, continue through successive units in the same run. A clean checkout, a completed phase or a progress report still leaves the next open item to do. Follow any new user direction immediately.
+Use the [continuous workflow](AGENTS.md#continuous-roadmap-work) and the [next implementation unit](docs/roadmap.md#next-implementation-unit) whenever work resumes. After reviewing local changes and the remote branch, continue through successive units in the same run up to 1.0.0. A clean checkout, a completed phase or a progress report still leaves the next open item to do. Follow any new user direction immediately.
 
 ## Implementation
 

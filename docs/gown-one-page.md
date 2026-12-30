@@ -1842,7 +1842,7 @@ value, ok := table[key]
 _, err := LoadUser(path)
 ```
 
-The blank identifier `_` discards a result. Qualified names such as `json.Unmarshal` refer to exported package members. Use `UserID` and `ServeHTTP` to preserve common initialisms. The proposed libraries follow Go naming conventions and have independent implementations.
+The blank identifier `_` discards a result. Qualified names such as `json.Unmarshal` refer to exported package members. Use `UserID` and `ServeHTTP` to preserve common initialisms. The proposed libraries follow Go naming conventions and can reuse Go code where it fits Gown's ownership and runtime requirements.
 
 ### Types and methods
 

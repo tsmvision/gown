@@ -6,6 +6,8 @@ The [host backend](../compiler/gownc/src/llvm/mod.rs) uses the C functions `prin
 
 The implemented subset and longer-term contracts support the [Go-style API design](go-api.md). Users should see ordinary package paths such as `import "bytes"` while build settings determine available dependencies.
 
+Use [pinned Go implementations and tests](go-reuse.md) wherever their dependencies and behavior fit the target layer. Document changes to allocation, ownership, blocking, error propagation and cleanup.
+
 ## Runtime layers
 
 | Layer | Features | Allowed dependencies | Evidence |

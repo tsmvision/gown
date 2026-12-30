@@ -7,7 +7,7 @@ Use one `release/<version>` branch for each release, including patches and prere
 1. **Start or resume.** Check the worktree, index, upstreams, remote URL and remote heads. When the branch exists, continue there. Otherwise create it from the verified, up-to-date `main`. Keep local edits and unrelated staging intact. Save the release branch, its head, the base on `main`, pending checks and next step when pausing.
 2. **Develop and verify.** Commit implementation, examples, diagnostics, English documentation and release metadata on the release branch. Review explicit paths and run `git diff --cached --check` before each commit. Push only that branch, confirm its remote SHA and follow [hosted verification](#hosted-verification). Fix failures on the same branch. Keep `main` at its last integrated revision while any release requirement is open.
 3. **Integrate.** Confirm all [release evidence](docs/release-plan.md#release-evidence) for the exact remote branch tip. Recheck both remote heads. If `main` advanced independently, integrate it into the release branch first, resolve any conflicts without discarding others' work and verify the resulting revision again. Fast-forward `main` to the verified tip and confirm the remote after pushing. A changed tip requires a fresh check.
-4. **Tag and continue.** Create and push the annotated `v<version>` tag only after the verified revision is on remote `main`. Compare the dereferenced remote tag with the tested SHA. Preserve existing tags and release branches. Start the next release from the merged `main`.
+4. **Tag and continue.** Create and push the annotated `v<version>` tag only after the verified revision is on remote `main`. Compare the dereferenced remote tag with the tested SHA. Preserve existing tags and release branches. Start the next active release from the merged `main` through 1.0.0. After the final `v1.0.0` verification, save the result and end implementation. The [later numbering and maintenance proposal](docs/go-language-plan.md#version-policy) requires a new decision.
 
 The ordinary path for a new branch uses these commands after checking that local `main` agrees with the remote.
 
@@ -29,6 +29,10 @@ git tag -a v0.6.0 -m "Gown 0.6.0" HEAD
 git push origin refs/tags/v0.6.0
 git ls-remote --tags origin 'refs/tags/v0.6.0^{}'
 ```
+
+## Reusing Go code
+
+Use the [Go reuse guide](docs/go-reuse.md) before implementing a new feature or porting a fix. Prefer a pinned original, with a narrow adaptation when necessary. Include the source revision, actual changes, required notices, regression case and comparison results in the review. Keep upstream code separate from build caches and personal files.
 
 ## Hosted verification
 

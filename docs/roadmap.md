@@ -21,9 +21,11 @@ Use phases 1 through 6 for the existing language and compiler baseline. Phase 7 
 
 Track each target with its own [release evidence](release-plan.md#release-evidence). The 0.1.0 completion figure applies only to the seven phases below. Advance each version only after its own tests pass.
 
+The [Go language plan](go-language-plan.md) maps later versions to [confirmed releases](go-release-index.md). This is planning only. End implementation after verifying, merging and tagging 1.0.0. Save that result and wait for the project owner's decision on later releases. Keep the 26-version denominator unchanged.
+
 ## How to continue
 
-Follow the [continuous roadmap workflow](../AGENTS.md#continuous-roadmap-work). Create or resume the [branch for the target version](../CONTRIBUTING.md#release-branches) and begin with the next implementation unit below. Commit and push each unit there. Merge and tag once the entire release passes. Include evidence for the completed unit and the next actionable item in the same change. Once verification and publication succeed, begin that next item immediately in the same run. Repeat without a task count limit or a wait for the scheduler. A user instruction to pause or change scope takes precedence. Document unavailable prerequisites and keep working on independent items. When resuming an interrupted run, check the worktree and remote before editing.
+Follow the [continuous roadmap workflow](../AGENTS.md#continuous-roadmap-work). Create or resume the [branch for the target version](../CONTRIBUTING.md#release-branches) and begin with the next implementation unit below. Commit and push each unit there. Merge and tag once the entire release passes. Include evidence for the completed unit and the next actionable item in the same change. Once verification and publication succeed, begin that next item immediately in the same run. Repeat through 1.0.0 without a task count limit or a wait for the scheduler. [Reuse Go code and tests](go-reuse.md) where possible. A user instruction to pause or change scope takes precedence. Document unavailable prerequisites and keep working on independent items. When resuming an interrupted run, check the worktree and remote before editing.
 
 Send the hourly update in Korean at the start of every local hour, including during an edit, build, push or hosted check. Use the last available evidence immediately. Include unchanged hours. An on-demand preview does not replace the scheduled report. Check the last delivered hour in the conversation and the saved progress on startup and resume. Prevent duplicates, report a missed hour immediately and keep developing after the update.
 
@@ -521,9 +523,9 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.2.0 native workers](release-plan.md#020-native-workers) and [0.3.0 owned messages](release-plan.md#030-transfer-tests) passed the desktop criteria. The [verified parser fix](https://github.com/tsmvision/gown/actions/runs/52849038718) includes the original overflow input and a nested-block variant. Keep the existing expression limit and default test stack.
 
-[0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.5.0` match their verified remote revisions.
+[0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.6.0` match their verified remote revisions.
 
-Work on `release/0.6.0`. Verify [deferred calls](../examples/defer.gown), [nested registrations](../tests/pass/defer-loop.gown), [generic workers](../tests/pass/group-generic.gown), [capturing workers](../examples/closure.gown), the [worker pool](../examples/wait-group.gown), [cleanup at Wait](../tests/group.gown) and the [writer diagnostic](../tests/fail/group-writer.gown). Merge and tag once the entire release passes on the same revision. For [0.7.0](release-plan.md#070-lightweight-tasks) start with the suspension model, stack lifetime, platform transitions and a native-thread measurement at a common load.
+[0.6.0 worker completion](release-plan.md#060-completion-tests) passed on all three hosts and is merged and tagged. Work on `release/0.7.0`. Define the [lightweight scheduler](release-plan.md#070-lightweight-tasks) suspension points, stack lifetime and host transitions. Compare with the native-thread baseline. Reuse the Go channel chain to check handoff, then exercise the existing corpus and the parked-task stress case.
 
 ## API case priorities
 

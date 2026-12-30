@@ -8,6 +8,8 @@ This version targets **Windows, Linux and macOS**. All three ran the [same progr
 
 The [release plan from 0.1.0 to 1.0.0](docs/release-plan.md) starts with [Go-style tasks and channels](docs/concurrency.md). The [worker example](examples/worker.gown) sends `42` with channel capacities zero, one and eight.
 
+Development is scoped through **1.0.0**. The [proposed Go language plan](docs/go-language-plan.md) maps later versions to [official Go releases and source](docs/go-release-index.md). These targets remain outside active work.
+
 ## A first program
 
 Pass a small integer by value when a function only needs the number. Use `&mut` when the function needs to change the caller's variable. This program prints `42`.
@@ -83,7 +85,7 @@ The [local package example](examples/local/main.gown) prints `42`. All four CLI 
 
 A source error stops `check`, `emit-llvm`, `build` and `run` before code generation. [Diagnostics](docs/diagnostics.md) show the offending expression and related ownership locations. Runtime guards handle bounds and allocation failures that depend on execution.
 
-Gown follows Go naming and calling conventions. It does not import Go packages or link the Go runtime. The [roadmap](docs/roadmap.md) tracks language features and performance goals.
+Gown follows Go naming and calling conventions. Contributors [reuse compatible Go code and tests](docs/go-reuse.md). Native Gown builds run without a Go toolchain or linked Go runtime. The [roadmap](docs/roadmap.md) tracks language features and performance goals.
 
 ## Verification
 
