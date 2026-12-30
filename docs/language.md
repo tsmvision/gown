@@ -83,7 +83,8 @@ Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr 
            | "go" Call [ "." Name Arguments ] .
 If         = "if" [ IfInit ";" ] Expr Block [ "else" ( If | Block ) ] .
 IfInit     = ( Name | Binding "," Binding { "," Binding } ) ":=" Expr .
-For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
+For        = "for" [ Range | Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
+Range      = [ Binding [ "," Binding ] ":=" ] "range" Expr .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
            | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
            | Binding "," Binding { "," Binding } ":=" Expr .
@@ -433,6 +434,36 @@ See the [driver example](../examples/sql.gown) and [row cleanup fixture](../test
 - The [struct example](../examples/fields.gown) uses integer fields in declaration order. Keyed literals zero omitted fields. Keep keyed literals outside `if` and `for` headers. A method receiver is copied, moved or borrowed according to its type and declared permission.
 - The [array example](../examples/arrays.gown) uses `[N]int` and `len(a)`. Fixed lengths range from 0 through 65536. An out-of-range literal index gives `E104`. Check computed indices before calculating their addresses and trap on failure.
 - Conditions require `bool`. Place `else` on the line of the preceding closing brace. A missing loop condition means repeat indefinitely. `continue` runs the update before testing again. `break` ends the nearest loop. Updates cannot introduce names.
+
+## Range loops
+
+`range` visits a named `[]int` or `[]byte` buffer or a shared view in ascending index order. A call that returns a view, such as `buf.Bytes()`, runs once. Empty inputs take no iterations.
+
+```gown
+package main
+
+func main() {
+	data := []int{40, 8, 2}
+	var total int
+	for i, v := range data {
+		if i == 1 { continue }
+		total = total + v
+	}
+	println(total)
+}
+```
+
+This prints **42**. Each iteration binds copies of the index and element. Both have type `int`, including a byte read as a value from 0 to 255. Changing a copy leaves the source and the next index unchanged. Names are local to the loop and must be new.
+
+| Form | Values available in the body |
+|---|---|
+| `for range data { ... }` | No binding |
+| `for i := range data { ... }` | Index only |
+| `for i, _ := range data { ... }` | Index only |
+| `for _, v := range data { ... }` | Value only |
+| `for i, v := range data { ... }` | Index and value |
+
+The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. `continue` advances the internal cursor. `break` exits the nearest loop. The borrow ends after its last reachable use. A declaration containing only `_` fails with `E101`. Use `for range data` to ignore both results.
 
 ## Owned storage
 

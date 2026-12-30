@@ -264,9 +264,11 @@ Phase 5 [string to byte copying](../examples/copy-string.gown) supports literals
 
 Phase 6 [copy comparisons](../tests/buffer_copy.py) cover 4,788 transfers and 547,422 outputs at each optimization level, plus 24 pre-emission diagnostics for incompatible or overlapping inputs and missing permissions.
 
+Phase 2 and 3 [range loops](language.md#range-loops) accept named buffers, full views and borrowed call results. [The native example](../examples/range.gown) checks index copies, bytes and empty inputs. [Cleanup checks](../tests/pass/range-cleanup.gown) cover nested loops and all exit paths.
+
 ## Next implementation unit
 
-Implement phase 2 and 3 [range loops](go-api.md#slices-maps-and-iteration) over integer and byte buffers and borrowed views. Support a loop with no bindings, an index, or an index and copied value including `_`. Check lifetime conflicts, empty inputs, copied iteration variables, scope, cleanup and control flow. Update the grammar and both manuals.
+Extend `range` to fixed `[N]int` and `[N]uint32` arrays, including shared and exclusive parameters. Preserve element widths, static lengths, zero trips and read loans. Exercise the core profile, C array pointers and the linked Cortex-M4 image.
 
 ## API case priorities
 

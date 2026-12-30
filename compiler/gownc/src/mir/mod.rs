@@ -68,6 +68,8 @@ pub(crate) struct Instruction {
 }
 pub(crate) enum Action {
     Load(Temp, Place),
+    // Generated only for the body of a loop guarded by index < len.
+    RangeLoad(Temp, Place),
     Store(Place, Operand),
     Zero(Slot),
     Move(Temp, Slot),

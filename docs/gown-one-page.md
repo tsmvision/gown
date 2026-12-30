@@ -643,6 +643,36 @@ This prints **42**. The loop skips negative entries and stops at the first zero.
 
 Use `for { ... }` to repeat indefinitely or `for flag { ... }` to test a condition before every iteration. In `for init; test; post { ... }` each clause can be empty. The initial statement runs once. The post statement cannot declare a name. `continue` goes to the post statement, then the next test. `break` exits the nearest loop. A name declared by the initial statement is visible through the loop only.
 
+### Range loops
+
+`range` visits a named `[]int` or `[]byte` buffer or a shared view in ascending index order. A call that returns a view, such as `buf.Bytes()`, runs once. Empty inputs take no iterations.
+
+```gown
+package main
+
+func main() {
+	data := []int{40, 8, 2}
+	var total int
+	for i, v := range data {
+		if i == 1 { continue }
+		total = total + v
+	}
+	println(total)
+}
+```
+
+This prints **42**. Each iteration binds copies of the index and element. Both have type `int`, including a byte read as a value from 0 to 255. Changing a copy leaves the source and the next index unchanged. Names are local to the loop and must be new.
+
+| Form | Values available in the body |
+|---|---|
+| `for range data { ... }` | No binding |
+| `for i := range data { ... }` | Index only |
+| `for i, _ := range data { ... }` | Index only |
+| `for _, v := range data { ... }` | Value only |
+| `for i, v := range data { ... }` | Index and value |
+
+The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. `continue` advances the internal cursor. `break` exits the nearest loop. The borrow ends after its last reachable use. A declaration containing only `_` fails with `E101`. Use `for range data` to ignore both results.
+
 ### Owned buffers and views
 
 Use `[]int` for signed integers and `[]byte` for bytes. A buffer owns its allocation. `var a []int` and `[]int{}` start empty. `make([]int, n)` gives you `n` zeroes. `make([]int, n, c)` reserves capacity `c`. Use `len(a)` for the initialized length and `cap(a)` for capacity. Length and capacity must satisfy `0 <= n <= c`. Allocation failure traps.
@@ -1299,7 +1329,8 @@ Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr 
            | "go" Call [ "." Name Arguments ] .
 If         = "if" [ IfInit ";" ] Expr Block [ "else" ( If | Block ) ] .
 IfInit     = ( Name | Binding "," Binding { "," Binding } ) ":=" Expr .
-For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
+For        = "for" [ Range | Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
+Range      = [ Binding [ "," Binding ] ":=" ] "range" Expr .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
            | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
            | Binding "," Binding { "," Binding } ":=" Expr .

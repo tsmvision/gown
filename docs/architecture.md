@@ -81,6 +81,7 @@ Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result t
 | `Call(dst, name, args)` | Invoke a function and bind each result to a typed temporary | Distinguish computed values from call-only `Borrow(place, write)` arguments |
 | `Zero`, `Bounds` | Initialize storage or check a dynamic fixed-array index | Unsigned comparison rejects negative indices too |
 | `Label`, `Jump`, `Branch` | Mark blocks and control transfers | Route `continue` through the update and `break` to the loop exit |
+| `RangeLoad` | Copy one element under a generated index check | Preserve the shared loan, use the ordinary checked address and allow zero trips |
 | `Make`, `Append`, `Length` | Create, grow or inspect a buffer | Keep allocation sizes, byte ranges and dynamic bounds checked |
 | `Reader`, `Scanner` | Bind a checked Read method or a dependent scanner | Track exclusive loans back to their original places |
 | `ReserveClose` | Require an available owner at registration | Check subsequent transfers and emit cleanup on return |
@@ -108,6 +109,8 @@ For a record destination, the [JSON adapter](../compiler/gownc/src/sema/json.rs)
 `OwnedText` creates a string owner. A shared string literal argument uses a read-only static descriptor. The host-only `os.ReadFile` helper returns an owned buffer and an error status. See [runtime contracts](runtime.md).
 
 The [value analysis](../compiler/gownc/src/borrowck/limits.rs) represents fixed arrays and records with an optional default integer and a sparse table of overrides. Zero initialization has constant storage cost. Snapshots share the table until a write. A store or mutable argument updates just the affected field or known element. A join retains a value only where both incoming states agree. The analysis follows references to storage and distinguishes them from the lifetime dependency of a scanner on its reader.
+
+The [range builder](../compiler/gownc/src/sema/range.rs) evaluates the view once, then checks a private cursor against the length at every loop header. This read keeps the shared borrow live through a back edge even if the body requests only indices. Only a successful test reaches `RangeLoad`. The implicit load can never execute for an empty buffer. Explicit user indices in the body still go through all static checks. The post block increments the cursor independently of either visible binding.
 
 The frontend represents a chain of `&&` or `||` operands as a flat list. Each chain lowers to branches with a common exit and a private Boolean local. Only a path that reaches the final operand can overwrite the early result. The constant evaluator checks every operand. In MIR an operand from an earlier argument or assignment destination can remain live across the branches. Bounds analysis carries temporary facts to their last use and intersects them at each join, including the effects of mutations in a conditional call.
 

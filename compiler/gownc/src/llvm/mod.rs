@@ -597,13 +597,13 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 }
                 Action::Discard(t,kind)=>drop_value(*kind,&format!("%t{t}"),id),
                 Action::ReleaseFields(t,kind)=>drop_fields(*kind,&format!("%t{t}"),id),
-                Action::Load(t,p) if byte(p)=>format!("%byte{id} = load i8, ptr {}, align 1\n  %t{t} = zext i8 %byte{id} to i64",ptr(*p)),
+                Action::Load(t,p) | Action::RangeLoad(t,p) if byte(p)=>format!("%byte{id} = load i8, ptr {}, align 1\n  %t{t} = zext i8 %byte{id} to i64",ptr(*p)),
                 Action::Store(p,x) if byte(p)=>format!("call void @buf.byte(ptr {}, i64 {})",ptr(*p),value(x)),
                 Action::Bind(dst,src,pointer)=>{
                     addr[*dst]=match pointer{Some(t)=>format!("%t{t}"),None=>ptr(*src)};
                     continue;
                 }
-                Action::Load(t, s) => format!("%t{t} = load {}, ptr {}, align {}",ty(f.ty(*s)), ptr(*s),alignment(f.ty(*s))),
+                Action::Load(t, s) | Action::RangeLoad(t, s) => format!("%t{t} = load {}, ptr {}, align {}",ty(f.ty(*s)), ptr(*s),alignment(f.ty(*s))),
                 Action::Store(s, x) => format!("store {} {}, ptr {}, align {}", ty(f.ty(*s)),value(x), ptr(*s),alignment(f.ty(*s))),
                 Action::Zero(s)=>initialize(f.locals[*s].ty, &addr[*s], id),
                 Action::Bounds(v,n)=>format!("%ok{id} = icmp ult i64 {}, {n}\n  br i1 %ok{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:",value(v)),

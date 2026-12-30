@@ -1,0 +1,45 @@
+package main
+
+import "bytes"
+
+func sum(data &[]int) int {
+	var total int
+	for i, value := range data {
+		if i == 1 {
+			continue
+		}
+		total = total + value
+		i = 99
+		value++
+	}
+	return total
+}
+
+func main() {
+	data := []int{40, -7, 2}
+	println(sum(data))
+	println(data[0])
+	for i := range data[:] {
+		println(i)
+	}
+	data = append(data, 9)
+	var count int
+	for range data {
+		count++
+	}
+	println(count)
+
+	var text bytes.Buffer
+	text.WriteString("λZ")
+	for _, b := range text.Bytes() {
+		if b == 90 {
+			break
+		}
+		println(b)
+	}
+	text.Reset()
+	var empty []byte
+	for _, v := range empty {
+		println(v)
+	}
+}

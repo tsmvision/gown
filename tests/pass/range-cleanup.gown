@@ -1,0 +1,42 @@
+package main
+
+func observe(data &[]byte) &[]byte {
+	println(91)
+	return data[:]
+}
+
+func walk(data &[]byte, stop bool) int {
+	var total int
+	for i, ch := range observe(data) {
+		tmp := []int{ch}
+		if i == 0 {
+			continue
+		}
+		if i == 2 {
+			if stop {
+				return total
+			}
+			break
+		}
+		total = total + tmp[0]
+	}
+	return total
+}
+
+func main() {
+	data := []byte{0, 255, 1, 2}
+	println(walk(data, true))
+	println(walk(data, false))
+	var n int
+	for i, _ := range data {
+		for j := range data[:] {
+			if j == i {
+				continue
+			}
+			n++
+		}
+	}
+	println(n)
+	data[0]++
+	println(data[0])
+}

@@ -1175,6 +1175,11 @@ impl State {
     ) -> Result<()> {
         let inst = &f.code[i];
         let at = inst.at;
+        // The compiler emits this access only after a successful range
+        // test. For a known empty buffer its body is unreachable.
+        if matches!(inst.op, Action::RangeLoad(..)) {
+            return Ok(());
+        }
         let check_byte = |x| {
             if let Some(n) = self.number(x) {
                 if !(0..=255).contains(&n) {

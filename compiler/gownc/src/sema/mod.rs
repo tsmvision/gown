@@ -3,6 +3,7 @@ mod constants;
 mod json;
 mod maps;
 mod packages;
+mod range;
 mod resources;
 mod services;
 mod sources;
@@ -917,6 +918,7 @@ impl Builder<'_> {
                 self.vars.extend(outer);
                 return Ok(a && b);
             }
+            Statement::Range(names, source, body) => self.range_loop(at, names, source, body)?,
             Statement::For(init, cond, step, body) => {
                 let start = self.out.locals.len();
                 if let Some(s) = init {

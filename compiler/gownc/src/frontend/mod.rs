@@ -97,6 +97,7 @@ pub(crate) enum Statement {
         Option<Box<Stmt>>,
         Vec<Stmt>,
     ),
+    Range(Vec<(Span, String)>, Expr, Vec<Stmt>),
     Defer(Expr),
     Go(Expr),
     Break,
@@ -827,6 +828,36 @@ impl Parser {
         }
         Ok(body)
     }
+    fn starts_range(&self) -> bool {
+        self.is("range") || [1, 3].into_iter().any(|n| {
+            matches!(self.tokens.get(self.idx + n).map(|t| &t.kind), Some(Kind::Sym(":=")))
+                && matches!(self.tokens.get(self.idx + n + 1).map(|t| &t.kind), Some(Kind::Id(id)) if id == "range")
+        })
+    }
+
+    fn range_loop(&mut self, depth: usize) -> Result<Statement> {
+        let mut names = Vec::new();
+        if !self.is("range") {
+            loop {
+                let at = self.peek().at;
+                let name = if self.eat("_") {
+                    "_".into()
+                } else {
+                    self.name()?
+                };
+                names.push((at, name));
+                if names.len() == 2 || !self.eat(",") {
+                    break;
+                }
+            }
+            self.expect(":=")?;
+        }
+        self.expect("range")?;
+        let source = self.expr(0)?;
+        self.in_header = false;
+        Ok(Statement::Range(names, source, self.block(depth + 1)?))
+    }
+
     fn statement(&mut self, depth: usize) -> Result<Stmt> {
         let at = self.peek().at;
         let kind = if self.eat("if") {
@@ -854,6 +885,12 @@ impl Parser {
             Statement::If(init, cond, yes, no)
         } else if self.eat("for") {
             self.in_header = true;
+            if self.starts_range() {
+                return Ok(Stmt {
+                    at,
+                    kind: self.range_loop(depth)?,
+                });
+            }
             let first = if self.is("{") || self.is(";") {
                 None
             } else {

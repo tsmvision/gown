@@ -26,7 +26,7 @@ fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
             vec![(Place::local(*s), false)]
         }
         Action::MapSet(s, ..) => vec![(Place::local(*s), true)],
-        Action::Load(_, s) => vec![(*s, false)],
+        Action::Load(_, s) | Action::RangeLoad(_, s) => vec![(*s, false)],
         Action::Store(s, _) => vec![(*s, true)],
         Action::Call(_, _, args) | Action::Detached(_, args) => args
             .iter()

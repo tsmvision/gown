@@ -62,7 +62,7 @@ impl Builder<'_> {
         Ok(self.inline_view(source, kind, pointer, at))
     }
 
-    fn inline_view(
+    pub(super) fn inline_view(
         &mut self,
         source: Place,
         kind: Element,
