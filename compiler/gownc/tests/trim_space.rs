@@ -110,3 +110,69 @@ fn imported_body_returns_a_descriptor_without_copying_the_input() {
         !body.contains("@string.own") && !body.contains("@buf.make") && !body.contains("@buf.drop")
     );
 }
+
+#[test]
+fn trim_bytes_accepts_binary_data_without_turning_it_into_text() {
+    let src = include_str!("../../../examples/trim-bytes.gown");
+    let ir = emit_llvm(src).unwrap();
+    let body = ir
+        .split_once("define internal %buf @gown.bytes.TrimSpace(")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    assert!(body.contains("call %buf @buf.slice"));
+    assert!(
+        !body.contains("@string.") && !body.contains("@buf.make") && !body.contains("@buf.drop")
+    );
+    let src = |body: &str| {
+        format!(
+            r#"package main
+import b "bytes"
+func relay(data &[]byte) &[]byte {{ return b.TrimSpace(data) }}
+func main() {{ data := []byte{{0,32,255,32,0}}; {body} }}"#
+        )
+    };
+    for body in [
+        "v := b.TrimSpace(data[1:4]); n := len(v); data[2] = 0",
+        "v := b.TrimSpace(data); copy := b.Clone(v); data = append(data, 20)",
+        "v := relay(data); n := cap(v); moved := data",
+        "var empty []byte; n := len(b.TrimSpace(empty))",
+    ] {
+        check_with(
+            &src(body),
+            Options {
+                profile: Profile::Alloc,
+                ..Options::default()
+            },
+        )
+        .unwrap();
+    }
+    for (body, code) in [
+        (
+            "v := relay(data); data = append(data,1); println(v[0])",
+            "E201",
+        ),
+        (
+            "v := b.TrimSpace(data[1:4]); data[2] = 1; println(len(v))",
+            "E201",
+        ),
+        ("v := b.TrimSpace(data); c := data; println(cap(v))", "E201"),
+        ("v := b.TrimSpace(data); v[0] = 1", "E202"),
+        ("var c []byte = b.TrimSpace(data)", "E205"),
+        ("v := b.TrimSpace(\"a\")", "E102"),
+        ("var ints []int; v := b.TrimSpace(ints)", "E102"),
+    ] {
+        reject(&src(body), code);
+    }
+    let loan = check(include_str!("../../../tests/fail/trim-bytes-loan.gown")).unwrap_err();
+    assert_eq!(
+        (loan.code, loan.span.line, loan.related[0].0.line),
+        ("E201", 9, 8)
+    );
+    reject(
+        include_str!("../../../tests/fail/trim-bytes-write.gown"),
+        "E202",
+    );
+}

@@ -110,3 +110,31 @@ func Count(data, part &[]byte) int {
 	}
 	return count
 }
+
+func spaceAt(data &[]byte, i, end int) int {
+	b := -1
+	c := -1
+	if i+1 < end { b = data[i+1] }
+	if i+2 < end { c = data[i+2] }
+	return spaceWidth(data[i], b, c)
+}
+
+// TrimSpace preserves malformed bytes. A partial sequence is never a space.
+func TrimSpace(data &[]byte) &[]byte {
+	start := 0
+	end := len(data)
+	for start < end {
+		width := spaceAt(data, start, end)
+		if width == 0 { break }
+		start = start + width
+	}
+	for end > start {
+		i := end - 1
+		for i > start && end-i < 3 && data[i] >= 128 && data[i] < 192 {
+			i--
+		}
+		if spaceAt(data, i, end) != end-i { break }
+		end = i
+	}
+	return data[start:end]
+}

@@ -1,0 +1,24 @@
+package main
+
+import "bytes"
+
+func main() {
+	data := []byte{9, 194, 160, 65, 0, 255, 226, 128, 128, 32}
+	part := bytes.TrimSpace(data)
+	println(len(part))
+	println(cap(part))
+	for _, value := range part { println(value) }
+
+	saved := bytes.Clone(part)
+	data[3] = 66
+	println(data[3])
+	println(saved[0])
+
+	var buf bytes.Buffer
+	buf.WriteString("　raw \t")
+	view := bytes.TrimSpace(buf.Bytes())
+	println(len(view))
+	println(view[0])
+	buf.Reset()
+	println(len(buf.Bytes()))
+}

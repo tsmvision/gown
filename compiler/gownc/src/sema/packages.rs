@@ -213,7 +213,11 @@ impl Table {
                         self.functions
                             .insert(format!("bytes.Buffer.{name}"), Signature { args, ret });
                     }
-                    include_str!("../../../../library/bytes/bytes.gown")
+                    concat!(
+                        include_str!("../../../../library/bytes/bytes.gown"),
+                        "\n",
+                        include_str!("../../../../library/internal/space.gown")
+                    )
                 }
                 "strings" => concat!(
                     include_str!("../../../../library/strings/strings.gown"),

@@ -314,9 +314,11 @@ Phase 3 [UTF-8 subranges](../examples/text-slices.gown) check ordered endpoints 
 
 Phase 5 [`strings.TrimSpace`](../examples/trim-space.gown) uses a shared UTF-8 subrange. [The independent runner](../tests/trim.py) checks 1,330 inputs and all 25 white space characters with no allocations. Known input bytes supply static result bounds and code point positions.
 
+Phase 5 [`bytes.TrimSpace`](../examples/trim-bytes.gown) preserves malformed UTF-8 in a read-only view. [The trimming suite](../tests/trim.py) compares 66,880 byte lengths, capacities and contents at each optimization level with one allocation and one release.
+
 ## Next implementation unit
 
-Extend phase 5 with `bytes.TrimSpace`. Reuse the Unicode white space rules for arbitrary byte buffers. Preserve malformed UTF-8 and interior bytes, check loan conflicts and measure result length, capacity and allocations at O0 and O2.
+Extend phase 3 static checks to trimmed byte literals. Reject the first invalid result index when the original bytes are known, including after moves, clones and slicing. Invalidate byte information on writes, mutable calls and disagreeing control flow paths. Preserve runtime checks for dynamic contents.
 
 ## API case priorities
 

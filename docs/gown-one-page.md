@@ -904,6 +904,7 @@ The [byte operations](../examples/bytes.gown) below take two shared `&[]byte` pa
 - `bytes.Equal(a, b)` returns whether the lengths and contents match.
 - `bytes.Compare(a, b)` returns `-1`, `0` or `1` in unsigned lexicographic order. A shorter sequence sorts first when it matches the start of a longer one.
 - `bytes.HasPrefix(data, part)` and `bytes.HasSuffix(data, part)` test the beginning and end. An empty `part` matches both.
+- [`bytes.TrimSpace(data &[]byte) &[]byte`](../examples/trim-bytes.gown) removes leading and trailing Unicode white space from the returned view. Malformed UTF-8 and NUL are ordinary non-space bytes. The source stays unchanged. If `n` leading bytes were skipped, the view has capacity `cap(data)-n`. Finish using it before changing the source, or save an independent `bytes.Clone`.
 - `bytes.Index(data, part)` returns the first byte offset or `-1` on a miss. An empty `part` returns `0`. `bytes.Contains(data, part)` returns whether that offset is nonnegative.
 - `bytes.LastIndex(data, part)` returns the last matching byte offset or `-1` on a miss. An empty pattern returns `len(data)`. In `[]byte{1, 1, 1}` the final match for `[]byte{1, 1}` starts at offset 1.
 - `bytes.Count(data, part)` counts non-overlapping byte matches. For an empty pattern the result is one plus the number of UTF-8 code points. Each malformed byte counts separately. For example, `[]byte{194, 128, 255}` contains one valid two-byte sequence and one invalid byte, so the empty pattern matches three times.

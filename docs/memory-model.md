@@ -140,6 +140,8 @@ The compiler rejects provably invalid indices, byte values and buffer dimensions
 
 The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar values, lengths and capacities through moves and aliases. Mutable calls invalidate affected facts. The analysis runs to a fixed point before diagnosing a loop. See [diagnostic tests](../compiler/gownc/tests/diagnostics.rs).
 
+[`bytes.TrimSpace`](../examples/trim-bytes.gown) borrows the original byte storage. This includes nested views of `bytes.Buffer.Bytes()`. The buffer cannot reset while a subsequent use of the trimmed result is reachable. A clone has independent storage.
+
 [`strings.TrimSpace`](../examples/trim-space.gown) lends a subrange even if nothing remains. With a known literal and interval the compiler also checks indices against the trimmed byte length and rejects slices through partial characters. A replacement after the last read is valid.
 
 A [string subrange](../examples/text-slices.gown) is an immutable loan. Its start and end are byte positions between UTF-8 code points. An empty subrange still borrows the owner. The reference can outlive the call that created it when the original owner survives. The caller releases only owned storage.

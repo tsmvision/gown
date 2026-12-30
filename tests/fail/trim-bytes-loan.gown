@@ -1,0 +1,11 @@
+package main
+
+import "bytes"
+
+func main() {
+	var buf bytes.Buffer
+	buf.WriteString(" value ")
+	part := bytes.TrimSpace(buf.Bytes())
+	buf.Reset()
+	println(part[0])
+}
