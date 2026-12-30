@@ -338,9 +338,11 @@ Phase 3 [full slices](../compiler/gownc/tests/sequence_results.rs) retain identi
 
 Phase 3 [nested ranges](../tests/fail/search-nested.gown) retain known offsets relative to a common source. This also works for children of a shared view with a dynamic start. [Tests](../compiler/gownc/tests/sequence_results.rs) distinguish shifted intervals, variable starts, unequal lengths and changed clones.
 
+Phase 6 [nested comparisons](../tests/sequence_results.py) cover all 252 nonempty child ranges across the chosen binary and UTF-8 inputs. Both entry points reject division by the comparison result. Moving the comparison window in either direction gives 420 valid native results per optimization level.
+
 ## Next implementation unit
 
-Generate phase 6 cases for nested shared ranges. Compare each pair of equivalent slices with independently calculated offsets. Verify that invalid divisions fail at their source locations and shifted equal-length windows compile and run at both optimization levels.
+Improve phase 3 diagnostics for known results of byte and string operations. When an index or divisor comes from a saved search, comparison or count, show the source call and its result alongside the failing use. Keep numeric facts at control-flow joins without attributing them to a single path unless all paths agree.
 
 ## API case priorities
 
