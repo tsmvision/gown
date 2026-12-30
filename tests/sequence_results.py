@@ -166,6 +166,76 @@ def integer_checks(path, ir, exe):
     print(f"integer sequences O0/O2: {len(answers)} results, {batches} matching rejections and controls")
 
 
+def verify_positions(path, literal, rows):
+    lines = ['package main', 'import seq "slices"', "func main() {",
+             f"x := {literal}", "var total int", "var diff int"]
+    for i, (a, b, target, pos) in enumerate(rows):
+        lines.append(f"p{i}, _ := seq.BinarySearch(x[{a}:{b}], {target})")
+        lines.extend([f"diff = p{i} - {pos}", "total = total + diff*diff"])
+    line = len(lines) + 1
+    lines.extend(["println(1 / total)", "}"])
+    path.write_text("\n".join(lines), encoding="utf-8")
+    reject(path, literal, line, 13)
+    # Make the final difference nonzero.
+    lines[line - 3] += " + 1"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    subprocess.run([CLI, "check", path], check=True, timeout=20)
+
+
+def verify_end(path, literal):
+    # Every sample is below 4. A saved position is valid after extending the clone.
+    lines = ['package main', 'import seq "slices"', "func main() {", f"x := {literal}",
+             "a := seq.Clone(x[1:3])", "pos, _ := seq.BinarySearch(a, 4)", "println(a[pos])", "}"]
+    path.write_text("\n".join(lines), encoding="utf-8")
+    errors = []
+    output = path.with_suffix(".out")
+    env = dict(os.environ, GOWN_CLANG=str(path.with_suffix(".missing")))
+    for action in ("check", "emit-llvm", "build", "run"):
+        flags = ["-o", output] if action == "build" else []
+        result = subprocess.run([CLI, action, path, *flags], text=True, capture_output=True,
+                                timeout=20, env=env)
+        assert not output.exists()
+        assert result.returncode == 1 and not result.stdout, (literal, result)
+        assert result.stderr.startswith(f"{path}:7:9: E104:"), (literal, result.stderr)
+        assert f"{path}:6:11: slices.BinarySearch returns 2" in result.stderr, result.stderr
+        errors.append(result.stderr)
+    assert len(set(errors)) == 1, errors
+    lines.insert(-2, "a = append(a, 4)")
+    path.write_text("\n".join(lines), encoding="utf-8")
+    subprocess.run([CLI, "check", path], check=True, timeout=20)
+
+
+def insertion_checks(path, ir, exe):
+    lines = ['package main', 'import seq "slices"', "func probe(x &[]int, a,b,v int) {",
+             "pos, found := seq.BinarySearch(x[a:b], v)", "println(pos)",
+             "if found { println(1) } else { println(0) }", "}", "func main() {"]
+    answers = []
+    searches = 0
+    samples = list(combinations_with_replacement((-2, 0, 2), 4))
+    for i, values in enumerate(samples):
+        literal = "[]int{" + ",".join(map(str, values)) + "}"
+        lines.append(f"x{i} := {literal}")
+        rows = []
+        for a, b in combinations_with_replacement(range(5), 2):
+            view = values[a:b]
+            for target in range(-3, 4):
+                pos = next((j for j, value in enumerate(view) if value >= target), len(view))
+                present = int(target in view)
+                rows.append((a, b, target, pos))
+                lines.append(f"probe(x{i},{a},{b},{target})")
+                answers.extend([(view, target, "position", pos), (view, target, "found", present)])
+        searches += len(rows)
+        verify_positions(path, literal, rows)
+        verify_end(path, literal)
+        lines.extend([f"y{i} := seq.Clone(x{i}[1:3])", f"end{i}, _ := seq.BinarySearch(y{i},4)",
+                      f"y{i} = append(y{i},4)", f"println(y{i}[end{i}])"])
+        answers.append((values, "appended element", 4))
+    path.write_text("\n".join(lines + ["}"]), encoding="utf-8")
+    run_native(path, ir, exe, answers)
+    print(f"insertion positions O0/O2: {searches} searches, {len(samples)} appends, "
+          f"{2 * len(samples)} matching diagnostics and accepted controls")
+
+
 def main():
     header = ['package main', 'import (strings "strings"; bytes "bytes")']
     for package, typ in (("strings", "string"), ("bytes", "[]byte")):
@@ -193,6 +263,7 @@ def main():
         run_native(path, ir, exe, expected)
         nested_checks(path, ir, exe)
         integer_checks(path, ir, exe)
+        insertion_checks(path, ir, exe)
 
     print(f"sequence results O0/O2: {len(expected)} static and dynamic results, "
           f"{batches} matching diagnostics and accepted controls")

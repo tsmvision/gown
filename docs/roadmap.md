@@ -382,9 +382,11 @@ Phase 6 [integer sequence coverage](../tests/sequence_results.py) pairs 48 stati
 
 Phase 3 [binary search checks](../compiler/gownc/tests/int_sequences.rs) now verify the insertion position for ordered views and sparse zero fills. An [invalid index after a miss](../tests/fail/binary-end.gown) reports the call and computed position before code generation.
 
+Phase 6 [insertion checks](../tests/sequence_results.py) confirm 1,575 positions and presence flags per optimization level. The runner pairs 15 static arithmetic failures and 15 invalid indices with accepted controls, including a read after growing a cloned view.
+
 ## Next implementation unit
 
-In phase 6, compare `slices.BinarySearch` against an independent lower bound for sorted integer tuples with duplicates. Check every subrange and a range of signed targets. Verify compile-time positions, native positions and presence flags. Pair invalid direct indices with valid accesses after append.
+Preserve individual integer elements at phase 3 control-flow joins. Reject a known bad use when all incoming paths agree on that position, even if a different element changed. Exercise offset views, sparse zero fills, unknown writes and loop convergence.
 
 ## API case priorities
 
