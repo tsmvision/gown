@@ -62,6 +62,8 @@ The [C export tests](platform-abi.md#generic-helpers-behind-c-exports) use the s
 
 The [generic callback tests](../compiler/gownc/tests/callbacks.rs) check both widths, arity, results and the emitted instance set. An [imported callback test](../tests/local_packages.py) checks unsigned execution and requires a borrowed signature mismatch to point to the argument and import.
 
+The [host record generator](../tests/platform/record_layouts.py) runs as part of `make platform`. At O0 and O2 it compares alignment, stride and 642 field offsets across 126 layouts against a C11 compiler. Each layout takes two call paths. A separate set of 12 `E301` and six `E201` inputs must produce identical diagnostics and no IR through `check` and `emit-llvm`.
+
 The [freestanding C record test](platform-abi.md#freestanding-c-records) shares its C layout assertions with the host test. At each optimization level it checks four borrowed records, four stack-local records and two copies in the Thumb emulator.
 
 The [event callbacks](../tests/platform/events.gown) run under the [C caller](../tests/platform/callbacks.c) at O0 and O2. The host checks arguments and ordering for callbacks with zero through four inputs, with and without results. An [eight-input callback](../tests/platform/multi.gown) also checks alternating widths in both directions. The [Cortex-M4 probe](platform-abi.md#emulated-event-callbacks) also checks four three-call sequences per optimization level in the linked image.

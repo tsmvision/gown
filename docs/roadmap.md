@@ -252,9 +252,11 @@ Phase 3 [minimum map lengths](../tests/pass/map-min.gown) count distinct keys gu
 
 Phase 3 [counts at joins](../tests/pass/map-join.gown) preserve lower bounds and exact counts independently of key identity. The [compiler tests](../compiler/gownc/tests/maps.rs) cover all 64 pairs of three-key sets and updates after branches and loops.
 
+Phase 4 [host record coverage](../tests/platform/record_layouts.py) checks 126 layouts and 642 field offsets, including calls through C and Gown locals. Eighteen invalid programs fail before emission.
+
 ## Next implementation unit
 
-Extend phase 4 host ABI checks to every ordering of one through six `int64` and `uint32` fields in a borrowed `@repr(C)` struct. Exercise both call directions, field offsets, alignment, stride and untouched surrounding data. Verify invalid layout and alias cases before emission.
+Extend phase 7 linked Cortex-M4 checks to the same 126 integer record layouts. Exercise C array strides, field updates, padding and neighboring data in emulation at O0 and O2. Keep physical board validation separate.
 
 ## API case priorities
 

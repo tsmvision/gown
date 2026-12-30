@@ -73,6 +73,10 @@ The [C harness](../tests/platform/layout.c) checks size 16, alignment 8 and offs
 
 [Mixed records](../tests/platform/mixed.gown) use the target's natural C layout. The [C harness](../tests/platform/mixed.c) checks `Packet` offsets 0, 8 and 16, alignment 8 and size 24. It exercises both a Gown local and the middle element of a C array. A second array supplies `Words` at addresses divisible by four but not eight. Gown copies a whole record and wraps one `uint32` field without changing its neighbors. Two test-only LLVM functions in the [platform runner](../tests/platform/check.py) step forward one element using the actual emitted types. The harness compares these addresses with C array indexing for both 24-byte and 12-byte strides.
 
+The [record generator](../tests/platform/record_layouts.py) checks every field sequence of length one through six over `uint32` and `int64`. Across the 126 layouts, C supplies 642 expected field addresses, each record’s alignment and the address of the next element. Test-only LLVM instructions compute these addresses using the exact emitted record types. A leading byte in a wrapper exposes the alignment.
+
+The executable path calls a Gown export with two distinct records. Gown copies the shared source into the middle element of a three-record C array and increments every field. A C function checks the values, replaces them and returns control to Gown. The returned sum, shared source and bytes of both neighboring records must match. An independent call starts from a Gown local. Every all-`uint32` destination supplied by C is four-byte aligned at an address indivisible by eight.
+
 ### Synchronous callbacks
 
 A [Gown predicate](../examples/predicates.gown) can run inside a function called from C. Declaring a callback that returns `bool` on either side of a C import or export fails with `E301`. Use an integer status in the C interface and compare it inside Gown.
