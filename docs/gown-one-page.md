@@ -1156,6 +1156,8 @@ For `Index` and `LastIndex` in both packages, the compiler checks uses of the re
 
 Even with unknown bytes, a pattern longer than the input cannot match. The compiler can also use `strings.LastIndex(s, "")` as `len(s)`. Using this offset to index `s` fails at compile time. The same rule applies to `bytes.LastIndex` with an empty byte view.
 
+When both arguments are the same sequence, `Index` and `LastIndex` return zero, `Count` returns one and `Compare` returns zero. This holds for empty inputs too. The compiler uses these results even when the bytes are unknown.
+
 Known inputs also determine `Count` and `Compare` in both packages. For example, `strings.Compare("λ", "λ")` returns zero. Dividing by that result gives `E107` at compile time. A later change to either input leaves the saved result intact.
 
 `strings.Count("aaaaa", "aa")` returns `2`. Each match consumes the entire pattern. The empty pattern also matches at both ends, so `strings.Count("λ猫", "")` returns `3` even though `len("λ猫")` is `5`. An empty string has one such boundary.

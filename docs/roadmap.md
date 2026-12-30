@@ -332,9 +332,11 @@ Phase 3 [search dimensions](../compiler/gownc/tests/sequence_results.rs) use emp
 
 Phase 6 [sequence result checks](../tests/sequence_results.py) compare 5,600 known results with Python and dynamic calls at O0 and O2. The suite checks 56 rejected programs and 56 accepted variants, including overlapping views and incomplete UTF-8 sequences.
 
+Phase 3 [identity checks](../compiler/gownc/tests/sequence_results.rs) recognize a repeated descriptor or record field, including a shared alias and a named subrange. Different fields, equal-length slices and modified clones keep independent values. [Subtracting one](../tests/fail/search-self.gown) from an initial match fails before emission.
+
 ## Next implementation unit
 
-Handle phase 3 searches and comparisons when both arguments refer to the same descriptor. Cover unknown inputs, shared aliases, subranges and independent owners with equal lengths. Diagnose impossible arithmetic and indexing without assuming that equal lengths imply equal contents.
+Extend phase 3 sequence identity to a full slice of an unchanged input, including nested full slices and forwarding through a shared result. Check explicit and omitted bounds. Keep distinct ranges, replaced inputs and independent copies separate, even if their lengths agree.
 
 ## API case priorities
 

@@ -1,0 +1,12 @@
+package main
+
+import "strings"
+
+type Entry struct { Key string; Value string }
+
+func test(e &Entry) int {
+	sign := strings.Compare(e.Key, e.Key)
+	return 1 / sign
+}
+
+func main() {}

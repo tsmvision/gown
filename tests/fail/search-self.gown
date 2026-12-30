@@ -1,0 +1,11 @@
+package main
+
+import "bytes"
+
+func previous(input &[]byte) int {
+	view := input[1:]
+	pos := bytes.Index(view, view)
+	return input[pos-1]
+}
+
+func main() {}

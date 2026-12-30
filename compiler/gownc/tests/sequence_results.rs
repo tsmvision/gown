@@ -209,3 +209,41 @@ fn empty_and_oversized_patterns_only_need_dimensions() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn searching_the_same_descriptor_preserves_identity_without_conflating_views() {
+    for body in [
+        "println(1/raw.Index(other,other))",
+        "println(1/text.LastIndex(dynamic,dynamic))",
+        "println(1/(text.Count(dynamic,dynamic)-1))",
+        "println(1/raw.Compare(other,other))",
+        "v := other[n:]; println(1/(raw.Count(v,v)-1))",
+        "v := dynamic[n:]; println(1/text.Compare(v,v))",
+        "x := raw.Clone(other); v := &x; println(1/raw.LastIndex(v,x))",
+        "x := text.Clone(dynamic); v := &x; println(1/text.Index(x,v))",
+    ] {
+        reject(&program(body), "E107");
+    }
+    reject(
+        &program("v := other[n:]; println(data[raw.Index(v,v)-1])"),
+        "E104",
+    );
+    for body in [
+        "v := other[:1]; w := other[1:2]; println(1/raw.Compare(v,w))",
+        "v := dynamic[:1]; w := dynamic[1:2]; println(1/text.Index(v,w))",
+        "x := raw.Clone(other); x[0]=3; println(1/raw.Compare(x,other))",
+        "println(1/text.LastIndex(dynamic,dynamic[n:]))",
+        "x := raw.Clone(other); y := raw.Clone(other); y[0]=4; println(1/raw.Index(x,y))",
+        "println(data[raw.LastIndex(other,other)])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+
+    let fields = r#"package main
+import "strings"
+type Pair struct { A string; B string }
+func test(p &Pair) { println(1/strings.Compare(p.A,p.B)) }
+func main() {}"#;
+    emit_llvm(fields).unwrap();
+    reject(&fields.replace("p.B", "p.A"), "E107");
+}

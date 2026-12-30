@@ -1223,6 +1223,22 @@ impl State {
         ) {
             return Some(Fact::Integer(op.evaluate(bytes, pattern)));
         }
+        // Searching a sequence for itself has one match at zero,
+        // including when both are empty. Keep the descriptor of a
+        // subrange distinct and preserve field numbers within records.
+        if let (Argument::Borrow(a, false, _), Argument::Borrow(b, false, _)) = (data, part) {
+            let same = match (a.index, b.index) {
+                (None, None) => extent_owner(f, a.slot, loans) == extent_owner(f, b.slot, loans),
+                (Some(Operand::Literal(i)), Some(Operand::Literal(j))) => {
+                    a.slot == b.slot && i == j
+                }
+                _ => false,
+            };
+            if same {
+                return Some(Fact::Integer(i64::from(matches!(op, Count))));
+            }
+        }
+
         // Shared fields in the same record may have different lengths.
         let dimensions = |arg: &Argument| match arg {
             Argument::StaticString(text) => Some((None, Some(text.len() as i64), None)),
