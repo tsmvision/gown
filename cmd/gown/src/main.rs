@@ -6,7 +6,7 @@ use std::{
     process::{Command, ExitCode},
 };
 
-const USAGE: &str = "Gown 0.1.0 (bootstrap)
+const USAGE: &str = concat!("Gown ", env!("CARGO_PKG_VERSION"), " (bootstrap)
   gown check FILE [OPTIONS]
   gown emit-llvm FILE [OPTIONS]
   gown build FILE [-o OUTPUT] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
@@ -15,7 +15,7 @@ const USAGE: &str = "Gown 0.1.0 (bootstrap)
 OPTIONS: --lib  --profile core|alloc|std  --target host|thumbv7em-none-eabi
   --allocator system|external  --package PATH=FILE (repeatable)  --package-root DIR
   --package-version PATH=vX.Y.Z (repeatable, needs --package-root)
-Set GOWN_CLANG to the path of an LLVM Clang executable.";
+Set GOWN_CLANG to the path of an LLVM Clang executable.");
 
 struct Scratch(PathBuf);
 impl Scratch {

@@ -4,9 +4,19 @@
 
 ## Starting point
 
-**0.1.0** is the current [workspace version](../Cargo.toml). The [seven-phase desktop goal](roadmap.md#current-release) is complete. At [4255ce9](https://github.com/tsmvision/gown/actions/runs/52839886924), Windows, Ubuntu and macOS passed the same 387 Rust tests, eight native examples and six rejected programs. Ubuntu and macOS also passed the full regression suite, 75 AddressSanitizer cases and 512 compiler mutations each. The [25 original API cases](roadmap.md#api-case-priorities) remain a separate regression suite.
+**0.1.0** is the baseline for the [workspace](../Cargo.toml). The [seven-phase desktop goal](roadmap.md#current-release) is complete. At [4255ce9](https://github.com/tsmvision/gown/actions/runs/52839886924), Windows, Ubuntu and macOS passed the same 387 Rust tests, eight native examples and six rejected programs. Ubuntu and macOS also passed the full regression suite, 75 AddressSanitizer cases and 512 compiler mutations each. The [25 original API cases](roadmap.md#api-case-priorities) remain a separate regression suite.
 
 At the 0.1.0 baseline the compiler checked detached calls. Borrowed locals failed with `E207` and independent calls failed with `E303`. HTTP and SQL run against offline fixtures. Local packages use source mappings. The [language specification](language.md) defines what works today.
+
+## Verified milestones
+
+### 0.2.0 native workers
+
+The [scalar queue](../examples/channels.gown) passed on [04bd8b5](https://github.com/tsmvision/gown/actions/runs/52845628884). At [6932b04](https://github.com/tsmvision/gown/actions/runs/52846682143) the [worker](../examples/worker.gown) printed `42` at capacities zero, one and eight. [Windows](https://github.com/tsmvision/gown/actions/runs/52846682143/job/163593687610), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52846682143/job/163593688029) and [macOS](https://github.com/tsmvision/gown/actions/runs/52846682143/job/163593688160) passed 393 compiler tests, ten native examples, nine rejected programs, eight producer trials and two dynamic close traps. Ubuntu and macOS each passed 79 sanitizer cases and 512 mutations with seed 713.
+
+The first error in [channel-direction.gown](../tests/fail/channel-direction.gown) is `4:5 E102` at the send. In [channel-closed.gown](../tests/fail/channel-closed.gown) it is `7:5 E208` after closure through an alias. [WriterEscape](../tests/fail/writer-escape.gown) retains `9:5 E207`. The [additional checks](https://github.com/tsmvision/gown/actions/runs/52847054455) cover nil operations, startup failures and release counts. The Ubuntu probe counted six releases for six allocations in the worker example and eleven for eleven in the producer case at O0 and O2.
+
+**Migration and cost.** Write `x < -1` with whitespace because `<-` now forms a token. A valid `go` call can execute on another thread. Use a channel to observe a result before returning from `main`. Each launch uses a native thread, blocked operations yield and queue storage scales with capacity. This milestone supports scalar messages and named workers in `std`. It has no task groups, cancellation or lightweight scheduler.
 
 ## Release sequence
 

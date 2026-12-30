@@ -509,7 +509,7 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan.md) is active. Continue through its versions in order and check the [hosted results](testing.md#desktop-acceptance) for each pushed SHA. A version is complete only when its acceptance criteria pass on the required hosts.
 
-The 0.2.0 work covers [scalar channels](../examples/channels.gown), [FIFO and range checks](../tests/pass/channel-queue.gown), [native worker launch](../examples/worker.gown) and [concurrent producers](../tests/pass/channel-workers.gown). Verify the unbuffered handshake, [worker cleanup](../tests/task_memory.c), blocked nil operations, startup failure and dynamic traps. Then continue with [0.3.0](release-plan.md#030-owned-messages) by transferring a byte buffer to a worker and back. Check sender reuse and live loans before adding other owned payloads.
+[0.2.0 native workers](release-plan.md#020-native-workers) passed the desktop criteria at [6932b04](https://github.com/tsmvision/gown/actions/runs/52846682143). Track the [additional worker probes](https://github.com/tsmvision/gown/actions/runs/52847054455) separately. Continue with [0.3.0](release-plan.md#030-owned-messages) by transferring a byte buffer to a worker and back. Check sender reuse and live loans before adding other owned payloads.
 
 ## API case priorities
 
