@@ -75,6 +75,8 @@ The [C harness](../tests/platform/layout.c) checks size 16, alignment 8 and offs
 
 ### Synchronous callbacks
 
+A [Gown predicate](../examples/predicates.gown) can run inside a function called from C. Declaring a callback that returns `bool` on either side of a C import or export fails with `E301`. Use an integer status in the C interface and compare it inside Gown.
+
 The [callback module](../tests/platform/callbacks.gown) passes an internal function, an exported function, a C import and a noncapturing literal to `host_apply`. The [C caller](../tests/platform/callbacks.c) checks the result and exact call count. It also forwards a C function through Gown and checks conversion functions with different argument and return widths. A callback takes up to four integers and returns at most one integer. For example, `func(uint32) int` corresponds to `int64_t (*)(uint32_t)`.
 
 The [event example](../tests/platform/events.gown) receives `read func() uint32`, `report func(int, uint32)` and `done func()`. Their C types are `uint32_t (*)(void)`, `void (*)(int64_t, uint32_t)` and `void (*)(void)`. The host checks the order and count of all three calls, then invokes Gown literals through a C function. The entry point has a special ABI and cannot be passed as `func()`.

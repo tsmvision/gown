@@ -153,7 +153,11 @@ impl Table {
                             .inputs()
                             .map(|input| (Mode::Value, input.ty()))
                             .collect(),
-                        ret: callback.output.into_iter().map(Integer::ty).collect(),
+                        ret: callback
+                            .output
+                            .into_iter()
+                            .map(crate::CallbackResult::ty)
+                            .collect(),
                     },
                     callback_signature.as_str(),
                 )

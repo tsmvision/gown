@@ -37,7 +37,16 @@ impl Table {
                 .error("E301", "C functions return one integer or nothing"));
         }
         for (param, &(mode, ty)) in f.args.iter().zip(args) {
-            if ty.is_integer() || matches!(ty, Ty::Callback(..)) {
+            if let Ty::Callback(sig) = ty {
+                if sig.output == Some(crate::CallbackResult::Bool) {
+                    return Err(param
+                        .at
+                        .error("E301", "C callbacks return one integer or nothing")
+                        .help("use an integer status and convert it to bool inside Gown"));
+                }
+                continue;
+            }
+            if ty.is_integer() {
                 continue;
             }
             if let Ty::Array(n, _) = ty {

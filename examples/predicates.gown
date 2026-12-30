@@ -1,0 +1,25 @@
+package main
+
+func negative(n int) bool { return n < 0 }
+
+func pick(n int, test func(int) bool) int {
+	if test(n) { return n }
+	return 0
+}
+
+func forward(n int, test func(int) bool) int {
+	return pick(n, test)
+}
+
+func equal[T comparable](x, y T) bool { return x == y }
+
+func same(test func(uint32, uint32) bool) bool {
+	return test(4294967295, 4294967295)
+}
+
+func main() {
+	println(forward(-7, negative))
+	println(forward(3, negative))
+	println(pick(42, func(n int) bool { return n == 42 }))
+	if same(equal) { println(1) }
+}

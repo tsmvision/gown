@@ -1,0 +1,8 @@
+package main
+
+func identity(n int) int { return n }
+func test(f func(int) bool) bool { return f(42) }
+
+func main() {
+	test(identity)
+}

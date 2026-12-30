@@ -154,9 +154,11 @@ Phase 3 [dynamic clone bounds](../tests/fail/clone-end.gown) reject a saved end 
 
 Phase 5 [reverse byte search](../examples/bytes.gown) supports owners, full views and empty patterns. [Binary probes](../tests/byte_sequences.py) cover all 1,936 input pairs at both optimization levels. The example also checks fresh views after a reset.
 
+Phase 5 [predicates](../examples/predicates.gown) accept a Boolean result on Gown callbacks. [Tests](../compiler/gownc/tests/callbacks.rs) cover forwarding, generic selection, mixed input widths and rejection on the C boundary. Mapped packages preserve the result type under import aliases.
+
 ## Next implementation unit
 
-Extend phase 5 function parameters to accept Gown predicates with integer inputs and one `bool` result. Test named functions, noncapturing literals, forwarding, imported functions and mismatched results. Keep the C boundary restricted to the established integer and void signatures. Then use predicates in `slices.IndexFunc` and `slices.ContainsFunc`.
+Use predicates in `slices.IndexFunc` and `slices.ContainsFunc`. Exercise owners and views, the first match, short-circuit evaluation, misses and empty buffers. Verify the predicate result type, conflicting loans and moved inputs before code generation.
 
 ## API case priorities
 

@@ -206,7 +206,7 @@ fn empty_callback_positions_check_results_captures_and_escapes() {
     for sig in [
         "func(,int)",
         "func(int,)",
-        "func() bool",
+        "func() string",
         "func(bool)",
         "func(int,int,int,int,int)",
     ] {
@@ -275,7 +275,12 @@ fn three_and_four_inputs_preserve_every_width_and_result() {
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
-            for (result, width) in [("", "void"), (" int", "i64"), (" uint32", "i32")] {
+            for (result, width) in [
+                ("", "void"),
+                (" int", "i64"),
+                (" uint32", "i32"),
+                (" bool", "i64"),
+            ] {
                 let src = format!("package main\nfunc use(f func({types}){result}) {{ f({args}) }}\nfunc main() {{}}");
                 let ir = emit_llvm(&src).unwrap();
                 assert!(ir.contains(&format!("call {width} %a0({params})")), "{src}");
@@ -331,4 +336,69 @@ fn wide_callback_errors_point_to_the_argument_or_signature() {
         (2, src.lines().nth(1).unwrap().rfind("int").unwrap() + 1)
     );
     assert!(d.message.contains("at most 4"));
+}
+
+#[test]
+fn predicates_match_gown_results_and_never_cross_the_c_boundary() {
+    let src = include_str!("../../../examples/predicates.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert!(ir.contains("call i64 %a1(i64"));
+    assert!(ir.contains("call i64 %a0(i32 4294967295, i32 4294967295)"));
+    assert!(ir.contains("ptr @gown.equal.uint32"));
+    let invalid = include_str!("../../../tests/fail/predicate-result.gown");
+    reject(invalid, "E102");
+    let d = check(invalid).unwrap_err();
+    assert_eq!((d.span.line, d.span.column), (7, 7));
+    assert!(d.message.contains("func(int) bool"));
+    for decl in [
+        r#"extern "C" { func apply(f func(int) bool) }"#,
+        r#"export "C" func apply(f func() bool) {}"#,
+    ] {
+        let src = format!("package main\n{decl}\nfunc main() {{}}");
+        reject(&src, "E301");
+        let d = check(&src).unwrap_err();
+        assert_eq!(d.span.line, 2);
+        assert!(d.help.unwrap().contains("integer status"));
+    }
+    let local = r#"package demo
+func accept(f func() bool) bool { return f() }
+export "C" func probe() int {
+    if accept(func() bool { return true }) { return 42 }
+    return 0
+}"#;
+    let opts = Options {
+        library: true,
+        profile: Profile::Core,
+        target: Target::CortexM4,
+        ..Options::default()
+    };
+    let ir = emit_llvm_with(local, opts).unwrap();
+    assert!(ir.contains("call i64 %a0()") && !ir.contains("@calloc"));
+}
+
+#[test]
+fn predicate_modes_result_types_and_borrows_are_distinct() {
+    let source = |body: &str| {
+        format!(
+            r#"package main
+func use(test func(int) bool) bool {{ return test(1) }}
+func borrowed(n &int) bool {{ return *n > 0 }}
+func run(status func(int) int, test func(int) bool) {{ {body} }}
+func main() {{}}"#
+        )
+    };
+    for (body, code) in [
+        ("use(status)", "E102"),
+        ("use(borrowed)", "E102"),
+        ("use(func(x uint32) bool { return x > 0 })", "E102"),
+        ("use(func(x int) int { return x })", "E102"),
+        ("n := 1; use(func(x int) bool { return x > n })", "E101"),
+        ("var n int = test(1)", "E102"),
+        ("saved := test", "E205"),
+        ("go use(test)", "E207"),
+    ] {
+        reject(&source(body), code);
+    }
+    let d = check(&source("use(status)")).unwrap_err();
+    assert!(d.message.contains("func(int) bool") && d.related[0].1.contains("func(int) int"));
 }

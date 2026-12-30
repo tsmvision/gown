@@ -126,9 +126,24 @@ impl Integer {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum CallbackResult {
+    Integer(Integer),
+    Bool,
+}
+
+impl CallbackResult {
+    fn ty(self) -> Ty {
+        match self {
+            Self::Integer(width) => width.ty(),
+            Self::Bool => Ty::Bool,
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Callback {
     parameters: [Option<Integer>; Callback::MAX_INPUTS],
-    output: Option<Integer>,
+    output: Option<CallbackResult>,
 }
 
 impl Callback {
@@ -154,7 +169,11 @@ impl fmt::Display for Callback {
         }
         f.write_str(")")?;
         if let Some(out) = self.output {
-            write!(f, " {}", name(out))?;
+            let result = match out {
+                CallbackResult::Integer(width) => name(width),
+                CallbackResult::Bool => "bool",
+            };
+            write!(f, " {result}")?;
         }
         Ok(())
     }

@@ -644,3 +644,22 @@ fn discovered_diagnostics_use_the_correct_file_and_block_emission() {
         }
     }
 }
+
+#[test]
+fn package_predicate_results_survive_qualification_and_forwarding() {
+    let rules = Package {
+        path: "demo/rules",
+        source: r#"package rules
+func Even(x int) bool { return x % 2 == 0 }
+func Number(x int) int { return x }
+func Apply(test func(int) bool) bool { return test(6) }"#,
+    };
+    let src = r#"package main
+import r "demo/rules"
+func pass(f func(int) bool) bool { return r.Apply(f) }
+func main() { if pass(r.Even) { println(1) } }"#;
+    let ir = emit_llvm_with_packages(src, Options::default(), &[rules]).unwrap();
+    assert!(ir.contains("ptr @gown.local.0.Even") && ir.contains("@gown.local.0.Apply(ptr %a0)"));
+    let d = reject(&src.replace("r.Even", "r.Number"), &[rules], None, "E102");
+    assert!(d.diagnostic.message.contains("func(int) bool"));
+}

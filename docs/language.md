@@ -67,7 +67,7 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
 Constraint = Name [ "." Name ] | Scalar { "|" Scalar } .
 Scalar     = Integer | "bool" .
 Group      = Names ( Mode Type | Callback ) .
-Callback   = "func" "(" [ Integer [ "," Integer [ "," Integer [ "," Integer ] ] ] ] ")" [ Integer ] .
+Callback   = "func" "(" [ Integer [ "," Integer [ "," Integer [ "," Integer ] ] ] ] ")" [ Integer | "bool" ] .
 Mode       = [ "&" [ "mut" ] ] .
 Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map .
 Map        = "map" "[" "string" "]" Signed .
@@ -651,7 +651,11 @@ func main() {
 }
 ```
 
-A callback parameter accepts zero through four integer arguments and returns either one integer or no value. Each position can independently use `int`, `int64` or `uint32`. The C declaration for `f func(int) int` is `int64_t (*f)(int64_t)`. For `f func(int, uint32) int`, use `int64_t (*f)(int64_t, uint32_t)`. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.
+A callback accepts zero through four integer arguments. Each argument can independently use `int`, `int64` or `uint32`. A Gown callback can return one integer, one `bool` or no value.
+
+In the [predicate example](../examples/predicates.gown), `pick(n int, test func(int) bool)` calls `test(n)` in a condition. `forward(-7, negative)` returns `-7` and `forward(3, negative)` returns `0`. A named function, a matching generic instance or a noncapturing literal can supply the predicate. An integer result cannot stand in for `bool`.
+
+Callbacks in `extern "C"` and `export "C"` signatures return one integer or no value. A predicate in either declaration fails with `E301`. The C declaration for `f func(int) int` is `int64_t (*f)(int64_t)`. For `f func(int, uint32) int`, use `int64_t (*f)(int64_t, uint32_t)`. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.
 
 ```gown
 package main

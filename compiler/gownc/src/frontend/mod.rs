@@ -1,5 +1,5 @@
 mod lexer;
-use crate::{Callback, Element, Integer, Linkage, Mode, Op, Result, Span};
+use crate::{Callback, CallbackResult, Element, Integer, Linkage, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
 
 pub(crate) struct Module {
@@ -665,8 +665,10 @@ impl Parser {
         self.expect(")")?;
         let output = if self.is(")") || self.is(",") {
             None
+        } else if self.eat("bool") {
+            Some(CallbackResult::Bool)
         } else {
-            Some(self.integer_type()?)
+            Some(CallbackResult::Integer(self.integer_type()?))
         };
         Ok(Type::Callback(Callback { parameters, output }))
     }

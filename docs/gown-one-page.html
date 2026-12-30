@@ -1035,7 +1035,9 @@ func main() {
 	println(snapshot.Count)
 	println(p.Count)
 }</code></pre></figure>
-<p>A callback parameter accepts zero through four integer arguments and returns either one integer or no value. Each position can independently use <code>int</code>, <code>int64</code> or <code>uint32</code>. The C declaration for <code>f func(int) int</code> is <code>int64_t (*f)(int64_t)</code>. For <code>f func(int, uint32) int</code>, use <code>int64_t (*f)(int64_t, uint32_t)</code>. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.</p>
+<p>A callback accepts zero through four integer arguments. Each argument can independently use <code>int</code>, <code>int64</code> or <code>uint32</code>. A Gown callback can return one integer, one <code>bool</code> or no value.</p>
+<p>In the <a href="../examples/predicates.gown">predicate example</a>, <code>pick(n int, test func(int) bool)</code> calls <code>test(n)</code> in a condition. <code>forward(-7, negative)</code> returns <code>-7</code> and <code>forward(3, negative)</code> returns <code>0</code>. A named function, a matching generic instance or a noncapturing literal can supply the predicate. An integer result cannot stand in for <code>bool</code>.</p>
+<p>Callbacks in <code>extern &quot;C&quot;</code> and <code>export &quot;C&quot;</code> signatures return one integer or no value. A predicate in either declaration fails with <code>E301</code>. The C declaration for <code>f func(int) int</code> is <code>int64_t (*f)(int64_t)</code>. For <code>f func(int, uint32) int</code>, use <code>int64_t (*f)(int64_t, uint32_t)</code>. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex35">Copy</button></figcaption><pre><code id="ex35">package main
 
 func twice(n int, f func(int) int) int {
@@ -1114,7 +1116,7 @@ Function   = [ &quot;export&quot; Text ] &quot;func&quot; [ &quot;(&quot; Name M
 Constraint = Name [ &quot;.&quot; Name ] | Scalar { &quot;|&quot; Scalar } .
 Scalar     = Integer | &quot;bool&quot; .
 Group      = Names ( Mode Type | Callback ) .
-Callback   = &quot;func&quot; &quot;(&quot; [ Integer [ &quot;,&quot; Integer [ &quot;,&quot; Integer [ &quot;,&quot; Integer ] ] ] ] &quot;)&quot; [ Integer ] .
+Callback   = &quot;func&quot; &quot;(&quot; [ Integer [ &quot;,&quot; Integer [ &quot;,&quot; Integer [ &quot;,&quot; Integer ] ] ] ] &quot;)&quot; [ Integer | &quot;bool&quot; ] .
 Mode       = [ &quot;&amp;&quot; [ &quot;mut&quot; ] ] .
 Type       = Integer | &quot;bool&quot; | &quot;error&quot; | &quot;string&quot; | Name [ &quot;.&quot; Name ] | Array | Buffer | Map .
 Map        = &quot;map&quot; &quot;[&quot; &quot;string&quot; &quot;]&quot; Signed .
