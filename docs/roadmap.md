@@ -444,9 +444,11 @@ Phase 3 [sparse trimming](../compiler/gownc/tests/byte_literals.rs) retains boun
 
 Phase 6 [sparse trimming checks](../tests/trim.py) compare 828 nested windows against independently trimmed byte arrays. Both compiler paths agree on 30 zero divisors and accept the controls. Each native build matches 2,796 values with one allocation and one release per input.
 
+Phase 3 [one-byte pattern diagnostics](../compiler/gownc/tests/sequence_results.rs) track offsets and counts on sparsely edited buffers. The [saved count](../tests/fail/byte-pattern-count.gown) causes a zero divisor before emission. Unknown positions outside the view cannot affect the result.
+
 ## Next implementation unit
 
-Extend phase 3 diagnostics for `bytes.Index`, `bytes.LastIndex` and `bytes.Count` to one-byte patterns on sparsely edited buffers. Reuse byte search order, count implicit zeros without traversing them and keep unknown values conservative. Check nonzero pattern offsets, missing matches, direct indexing and saved counts.
+Extend the phase 6 sparse search runner with one-byte patterns selected from nested slices. Compare first and last offsets and counts with byte array results before and after editing the owner. Check matching diagnostics and both optimization levels.
 
 ## API case priorities
 

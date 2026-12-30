@@ -592,3 +592,56 @@ fn zero_filled_lengths_remain_symbolic_until_storage_changes() {
         emit_llvm(&src(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn one_byte_patterns_respect_sparse_offsets_edits_and_unknown_values() {
+    let bad = include_str!("../../../tests/fail/byte-pattern-count.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(d, emit_llvm(bad).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E107", 11));
+    assert!(d
+        .related
+        .iter()
+        .any(|(at, note)| at.line == 10 && note.contains("bytes.Count returns 1")));
+    emit_llvm(&bad.replace("n - 1", "n + 1")).unwrap();
+    let src = |body: &str| {
+        program(&format!("x:=make([]byte,7); x[0]=255; x[2]=255; x[5]=255; unit:=make([]byte,3); unit[1]=255; {body}"))
+    };
+    for (expr, want) in [
+        ("raw.Index(x[1:6],unit[1:2])", 1),
+        ("raw.LastIndex(x[1:6],pat[1:2])", 4),
+        ("raw.Count(x[1:6],unit[1:2])", 2),
+        ("raw.Count(x[1:6],unit[2:])", 3),
+        ("raw.Count(x[1:6],pat[:1])", 3),
+        ("raw.Count(x[1:6],pat[1:2])", 2),
+        ("raw.Count(x[:0],unit[1:2])", 0),
+        ("raw.LastIndex(x[1:2],unit[1:2])", -1),
+        ("raw.Index(data,unit[1:2])", 1),
+        ("raw.Count(data,unit[1:2])", 2),
+    ] {
+        reject(&src(&format!("println(1/({expr}-({want})))")), "E107");
+        emit_llvm(&src(&format!("println(1/({expr}-({want})+1))"))).unwrap();
+    }
+    reject(&src("println(x[raw.Index(x[3:5],unit[1:2])])"), "E104");
+    for body in [
+        "x[3]=n; println(1/(raw.Index(x[1:],unit[1:2])-1))",
+        "x[3]=n; println(1/(raw.LastIndex(x,unit[1:2])-5))",
+        "x[3]=n; println(1/(raw.Count(x[:3],unit[1:2])-2))",
+        "hits:=raw.Count(x,unit[1:2]); x[2]=1; unit[1]=7; println(1/(hits-3))",
+        "z:=make([]byte,1152921504606846975); z[4]=7; println(1/(raw.Count(z,pat[:1])-1152921504606846974))",
+        "z:=make([]byte,1); println(1/(raw.Count(x,z)-4))",
+    ] {
+        reject(&src(body), "E107");
+    }
+    for body in [
+        "x[3]=n; println(1/(raw.Count(x,unit[1:2])-3))",
+        "x[1]=n; println(1/(raw.Index(x[1:],unit[1:2])-1))",
+        "x[6]=n; println(1/(raw.LastIndex(x,unit[1:2])-5))",
+        "unit[1]=n; println(1/(raw.Count(x,unit[1:2])-3))",
+        "unit[1]=7; println(1/(raw.Count(x,unit[1:2])-3))",
+        "println(1/(raw.Count(x,unit[n:n+1])-3))",
+        "println(1/(raw.Count(x,unit[1:])-3))",
+    ] {
+        emit_llvm(&src(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

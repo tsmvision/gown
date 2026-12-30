@@ -2,6 +2,25 @@
 use super::*;
 
 impl Members {
+    // A one-byte match cannot overlap another one. The uncovered
+    // positions count as a single run, including on very large buffers.
+    fn count_byte(&self, offset: i64, len: i64, needle: u8) -> Option<i64> {
+        if offset < 0 || !(0..=MAX_CAP).contains(&len) {
+            return None;
+        }
+        let mut remaining = len;
+        let mut hits = 0;
+        let needle = i64::from(needle);
+        for (_, &value) in self.values.range(offset..offset.checked_add(len)?) {
+            remaining -= 1;
+            hits += i64::from(value? == needle);
+        }
+        if remaining != 0 && self.default? == needle {
+            hits += remaining;
+        }
+        Some(hits)
+    }
+
     // Search in the requested order. A gap between edits represents a
     // single run of the default, whatever its length. Stop at the first
     // unknown byte only if it could change the answer.
@@ -213,6 +232,21 @@ impl State {
                 f.code.len(),
             );
         });
+    }
+
+    fn sparse_bytes(
+        &self,
+        input: &Argument,
+        f: &Function,
+        loans: &[Option<Loan>],
+    ) -> Option<(&Members, i64, i64)> {
+        let Argument::Borrow(p, false, _) = input else { return None };
+        if p.index.is_some() {
+            return None;
+        }
+        let owner = extent_owner(f, p.slot, loans);
+        let Contents::Words { values, offset } = self.contents(owner)? else { return None };
+        Some((values, *offset, self.buffer(owner).0?))
     }
 
     fn known_bytes<'a>(
@@ -604,9 +638,36 @@ impl State {
         let op = search::Operation::resolve(name)?;
         let [data, part] = args else { return None };
         let input = self.known_bytes(data, f, loans);
-        let needle = self.known_bytes(part, f, loans);
+        // Expose a one-byte sparse pattern to the ordinary literal and
+        // zero-fill paths as well, without expanding its backing buffer.
+        let unit = match self.sparse_bytes(part, f, loans) {
+            Some((values, offset, 1)) => values.get(offset).and_then(|v| u8::try_from(v).ok()),
+            _ => None,
+        };
+        let needle = match &unit {
+            Some(value) => Some(Bytes(std::slice::from_ref(value))),
+            None => self.known_bytes(part, f, loans),
+        };
         if let (Some(bytes), Some(pattern)) = (input, needle) {
             if let Some(value) = op.known(bytes, pattern) {
+                return Some(Fact::Integer(value));
+            }
+        }
+        let single = match needle {
+            Some(Bytes([value])) => Some(*value),
+            Some(Zeroes(Some(1))) => Some(0),
+            _ => None,
+        };
+        if let (Some(needle), Some((values, offset, len))) =
+            (single, self.sparse_bytes(data, f, loans))
+        {
+            let result = match op {
+                Index => values.find_byte(offset, len, ByteSearch::First, needle),
+                LastIndex => values.find_byte(offset, len, ByteSearch::Last, needle),
+                Count => values.count_byte(offset, len, needle),
+                Compare => None,
+            };
+            if let Some(value) = result {
                 return Some(Fact::Integer(value));
             }
         }
@@ -700,15 +761,8 @@ impl State {
         let [input, Argument::Value(value, Ty::Int, _)] = args else { return None };
         let needle = self.number(*value).and_then(|n| u8::try_from(n).ok());
         let Some(bytes) = self.known_bytes(input, f, loans) else {
-            let Argument::Borrow(p, false, _) = input else { return None };
-            if p.index.is_some() {
-                return None;
-            }
-            let owner = extent_owner(f, p.slot, loans);
-            let Contents::Words { values, offset } = self.contents(owner)? else { return None };
-            return values
-                .find_byte(*offset, self.buffer(owner).0?, search, needle?)
-                .map(Fact::Integer);
+            let (values, offset, len) = self.sparse_bytes(input, f, loans)?;
+            return values.find_byte(offset, len, search, needle?).map(Fact::Integer);
         };
         if let Some(n) = bytes.find_byte(search, needle) {
             return Some(Fact::Integer(n));

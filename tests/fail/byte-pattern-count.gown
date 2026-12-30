@@ -1,0 +1,12 @@
+package main
+
+import "bytes"
+
+func main() {
+	data := make([]byte, 5)
+	data[1] = 255
+	data[3] = 255
+	unit := []byte{0}
+	n := bytes.Count(data[1:4], unit)
+	println(42 / (n - 1))
+}
