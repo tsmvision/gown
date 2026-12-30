@@ -1,4 +1,4 @@
-"""Generate independent array, buffer and view bounds expectations."""
+"""Generate independent array, buffer, view and clone bounds expectations."""
 from pathlib import Path
 import os
 import subprocess
@@ -8,6 +8,13 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
+
+
+HEADER = """package main
+import list "slices"
+import "strings"
+import "bytes"
+"""
 
 
 def cases():
@@ -34,7 +41,9 @@ def cases():
                 body = f"{init}\n    {offset}\n    {select}\n    println({name}[i])"
                 expected = values[index] if 0 <= index < n else None
                 outcomes = (expected, expected) if expected is not None else None
-                yield body, outcomes, n
+                # Arrays check the index expression. Buffer loads check
+                # the indexed access starting at the container name.
+                yield body, outcomes, n, "println(data[" if fixed else "println("
 
     for n in (0, 1, 4, 16):
         for mutate, value in (("data = append(data, 171)", 171),
@@ -42,23 +51,58 @@ def cases():
             start = f"data := make([]byte, size)\n    end := len(data)"
             body = (f"{start}\n    if flag {{ {mutate} }} else {{ data = append(data, 19) }}"
                     "\n    v := data[:]\n    println(v[end])")
-            yield body, (value, 19), n
+            yield body, (value, 19), n, "println("
 
     for bound in ("len", "cap"):
         for variant in ("data", "v"):
             yield (f"data := make([]byte, size)\n    v := data[:]\n    end := {bound}(v)"
-                   f"\n    println({variant}[end])"), None, 0
+                   f"\n    println({variant}[end])"), None, 0, "println("
+
+    for body, outcomes, size in clone_cases():
+        yield body, outcomes, size, "println("
 
 
-def check_rejection(path, source):
+def clone_cases():
+    for n in (0, 1, 2, 5, 9):
+        for ty, package in (("int", "list"), ("byte", "bytes")):
+            values = [(-10 - i if ty == "int" else 100 + i) for i in range(n)]
+            lines = [f"data := make([]{ty}, {n}, {n + 4})"]
+            lines.extend(f"data[{i}] = {value}" for i, value in enumerate(values))
+            for source in ("data", "data[:]"):
+                init = "\n    ".join([*lines, f"dup := {package}.Clone({source})"])
+                # Spare capacity belongs only to the original.
+                yield f"{init}\n    println(cap(dup))", (n, n), n
+                for grow, keep in (("data", "dup"), ("dup", "data")):
+                    update = (f"{init}\n    if flag {{ {grow} = append({grow}, 42) }}"
+                              f" else {{ {grow} = make([]{ty}, {n + 1}) }}")
+                    yield f"{update}\n    println({grow}[{n}])", (42, 0), n
+                    yield f"{update}\n    println({keep}[{n}])", None, n
+                    if n:
+                        update += f"\n    {grow}[{n - 1}] = 77"
+                        want = values[-1]
+                        yield f"{update}\n    println({keep}[{n - 1}])", (want, want), n
+
+    for text in ("", "z", "λ", "猫λ", "😎π猫"):
+        encoded = text.encode("utf-8")
+        n = len(encoded)
+        for source in ("original", f'"{text}"'):
+            init = (f'original := "{text}"\n    dup := strings.Clone({source})'
+                    '\n    if flag { original = "longer string" } else { original = "" }')
+            for i in sorted({0, n // 2, n - 1, n, n + 1}):
+                expected = (encoded[i], encoded[i]) if 0 <= i < n else None
+                yield f"{init}\n    println(dup[{i}])", expected, n
+
+
+def check_rejection(path, source, marker):
     path.write_text(source)
     line = next(i for i, row in enumerate(source.splitlines(), 1) if "println(" in row)
+    column = source.splitlines()[line - 1].index(marker) + len(marker) + 1
     messages = []
     for action in ("check", "emit-llvm"):
         p = subprocess.run([CLI, action, path], text=True, capture_output=True, timeout=10)
-        if (p.returncode != 1 or p.stdout or not p.stderr.startswith(f"{path}:{line}:")
+        if (p.returncode != 1 or p.stdout or not p.stderr.startswith(f"{path}:{line}:{column}:")
                 or "E104:" not in p.stderr):
-            raise SystemExit(f"{action} expected E104 at line {line}\n{source}\n{p.stderr}")
+            raise SystemExit(f"{action} expected E104 at {line}:{column}\n{source}\n{p.stderr}")
         messages.append(p.stderr)
     if messages[0] != messages[1]:
         raise SystemExit(f"diagnostics differ\n{source}\n{messages}")
@@ -70,17 +114,17 @@ def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="bounds-") as tmp:
         work = Path(tmp)
         path, module, exe = work / "input.gown", work / "app.ll", work / "native"
-        for number, (body, outcomes, size) in enumerate(cases()):
+        for number, (body, outcomes, size, marker) in enumerate(cases()):
             function = f"func probe{number}(flag bool, size int) {{\n    {body}\n}}\n"
             if outcomes is None:
-                check_rejection(path, "package main\n" + function + "func main() {}\n")
+                check_rejection(path, HEADER + function + "func main() {}\n", marker)
                 rejected += 1
                 continue
             sources.append(function)
             for flag, value in zip(("true", "false"), outcomes):
                 calls.append(f"probe{number}({flag}, {size})")
                 expected.append(str(value))
-        path.write_text("package main\n" + "".join(sources) + "func main() {\n"
+        path.write_text(HEADER + "".join(sources) + "func main() {\n"
                         + "\n".join(calls) + "\n}\n")
         subprocess.run([CLI, "check", path], check=True, timeout=20)
         module.write_bytes(subprocess.check_output([CLI, "emit-llvm", path], timeout=20))

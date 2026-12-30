@@ -94,7 +94,7 @@ Phase 5 [generic callback selection](../examples/generic-callbacks.gown) checks 
 
 The [saved length regression](../tests/fail/saved-length.gown) now fails at the index with a note at the original length read. [Boundary tests](../compiler/gownc/tests/diagnostics.rs) cover aliases, capacity, branches, loops and invalidation on growth. Different string fields retain independent bounds.
 
-Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers and views. At each optimization level, 44 functions produce 88 checked results. All 64 invalid programs must fail at the expected line without emitting IR. Run `make bounds` directly or as part of `make verify`.
+Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers, views and clones. At each optimization level, 154 functions produce 308 checked results. All 126 invalid programs must fail at the expected line and column without emitting IR. Run `make bounds` directly or as part of `make verify`.
 
 Phase 7 [array emulation](platform-abi.md#emulated-array-access) exercises the actual linked Gown exports with four successful updates and four invalid indices at each optimization level. The test checks guard values, register preservation and the trap instruction. It does not test a physical fault handler.
 
@@ -148,9 +148,11 @@ Phase 5 [`strings.Clone`](../examples/string-clone.gown) returns independent UTF
 
 Phase 3 [clone bounds](../tests/pass/clone-bounds.gown) preserve known lengths across copies and in-place permutations. A [two-byte string access](../tests/fail/clone-bounds.gown) outside that length fails with `E104` before code generation. Unknown lengths retain runtime checks.
 
+Phase 6 [generated clone cases](../tests/bounds.py) add 110 valid functions and 62 invalid programs. Integer and byte copies keep their contents across independent growth and replacement. String checks use the UTF-8 byte length.
+
 ## Next implementation unit
 
-Extend the phase 6 generated bounds checks to independent copies of integer buffers, bytes and UTF-8 strings. Compare native results after growing or replacing one owner. Require matching errors for invalid indices into the other owner, including spare-capacity and full-view inputs.
+Extend phase 3 bounds analysis to a dynamic source and its clone. Reject `copy[len(source)]` and `source[len(copy)]` while both lengths agree, including saved lengths and full views. Keep the original read location and invalidate the relationship when an owner changes length.
 
 ## API case priorities
 
