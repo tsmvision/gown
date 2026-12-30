@@ -655,6 +655,8 @@ An index must be strictly below the current length. The [saved length example](.
 
 Even with an unknown input length, `dup := bytes.Clone(input)` followed by [`dup[len(input)]`](../tests/fail/clone-end.gown) fails with `E104`. The index is one past the final byte for every nonempty input, and an empty input has no valid index. The same rule applies in the other direction. After `dup = append(dup, 77)`, `dup[len(input)]` reads the new byte.
 
+The length passed to `make` determines the first invalid index. With `end := len(src)` and `data := make([]byte, end)`, [`data[end]`](../tests/fail/make-end.gown) fails with `E104` even when the size is unknown. With `data := make([]byte, cap(src))`, the same index is valid if `src` has spare capacity. The new buffer owns its storage in either case.
+
 The compiler rejects provably invalid indices, byte values and buffer dimensions. For example, `make([]int, 3, 2)` fails because the requested length exceeds capacity. The compiler preserves a known value at a branch or loop join only when the incoming paths agree. Dynamic access and allocation checks remain in the generated program. A failed runtime check traps.
 
 ```gown

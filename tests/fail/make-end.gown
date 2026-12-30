@@ -1,0 +1,9 @@
+package main
+
+func copyByte(src &[]byte) int {
+	end := len(src)
+	data := make([]byte, end)
+	return data[end]
+}
+
+func main() {}

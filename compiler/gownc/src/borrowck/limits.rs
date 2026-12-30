@@ -42,6 +42,14 @@ impl Members {
     }
 }
 
+// Equal lengths do not imply equal spare capacity. Keep the origin
+// of a dynamic size separate from both storage identity and numeric facts.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Extent {
+    Length(Slot),
+    Capacity(Slot),
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Fact {
     Integer(i64),
@@ -53,19 +61,29 @@ enum Fact {
         capacity: bool,
         at: Span,
     },
-    // A clone has the current length of this slot, but owns its storage.
-    // Keep a direct link to the source even for a chain of clones.
-    SameLength(Slot),
     Buffer {
         len: Option<i64>,
         cap: Option<i64>,
+        source: Option<Extent>,
     },
 }
 
 impl Fact {
+    fn buffer(len: Option<i64>, cap: Option<i64>) -> Self {
+        Self::Buffer {
+            len,
+            cap,
+            source: None,
+        }
+    }
+
     fn dependency(&self) -> Option<Slot> {
         match self {
-            Self::End { owner, .. } | Self::SameLength(owner) => Some(*owner),
+            Self::End { owner, .. }
+            | Self::Buffer {
+                source: Some(Extent::Length(owner) | Extent::Capacity(owner)),
+                ..
+            } => Some(*owner),
             _ => None,
         }
     }
@@ -110,9 +128,20 @@ impl State {
 
     fn forget_extent(&mut self, slot: Slot) {
         if self.extent_sources.remove(&slot) {
-            let depends = |fact: &Fact| fact.dependency() == Some(slot);
-            self.locals.retain(|_, fact| !depends(fact));
-            self.temps.retain(|_, fact| !depends(fact));
+            let keep = |fact: &mut Fact| {
+                if fact.dependency() != Some(slot) {
+                    return true;
+                }
+                // Replacement drops the equality, but an explicitly
+                // requested capacity is independent of the source.
+                if let Fact::Buffer { source, .. } = fact {
+                    *source = None;
+                    return true;
+                }
+                false
+            };
+            self.locals.retain(|_, fact| keep(fact));
+            self.temps.retain(|_, fact| keep(fact));
         }
     }
 
@@ -129,16 +158,29 @@ impl State {
 
     fn buffer(&self, s: Slot) -> (Option<i64>, Option<i64>) {
         match self.locals.get(&s) {
-            Some(Fact::Buffer { len, cap }) => (*len, *cap),
+            Some(Fact::Buffer { len, cap, .. }) => (*len, *cap),
             _ => (None, None),
         }
     }
 
-    fn length_source(&self, s: Slot) -> Slot {
+    fn length_source(&self, s: Slot) -> Extent {
         match self.locals.get(&s) {
-            Some(Fact::SameLength(owner)) => *owner,
-            _ => s,
+            Some(Fact::Buffer {
+                source: Some(origin),
+                ..
+            }) => *origin,
+            _ => Extent::Length(s),
         }
+    }
+
+    fn size_source(&self, size: Operand) -> Option<Extent> {
+        let Operand::Temp(t) = size else { return None };
+        let Fact::End { owner, capacity, .. } = *self.temps.get(&t)? else { return None };
+        Some(if capacity {
+            Extent::Capacity(owner)
+        } else {
+            self.length_source(owner)
+        })
     }
 
     fn load(&self, f: &Function, mut p: Place, loans: &[Option<Loan>]) -> Option<Fact> {
@@ -202,10 +244,9 @@ impl State {
                             ..Members::default()
                         }))
                     }
-                    Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => Buffer {
-                        len: Some(0),
-                        cap: Some(0),
-                    },
+                    Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => {
+                        Fact::buffer(Some(0), Some(0))
+                    }
                     _ => return,
                 };
                 self.locals.insert(s, fact);
@@ -231,13 +272,9 @@ impl State {
                 }
                 return;
             }
-            Action::OwnedText(t, ref text) => (
-                t,
-                Some(Buffer {
-                    len: Some(text.len() as i64),
-                    cap: None,
-                }),
-            ),
+            Action::OwnedText(t, ref text) => {
+                (t, Some(Fact::buffer(Some(text.len() as i64), None)))
+            }
             Action::Move(t, s) => {
                 self.forget_extent(s);
                 (t, self.locals.remove(&s))
@@ -251,10 +288,11 @@ impl State {
                 Some(Buffer {
                     len: self.number(n),
                     cap: self.number(c),
+                    source: self.size_source(n),
                 }),
             ),
             Action::Append(t, _, Operand::Temp(src), _) => {
-                let Some(&Buffer {len, cap}) = self.temps.get(&src) else { return };
+                let Some(&Buffer {len, cap, ..}) = self.temps.get(&src) else { return };
                 let cap = match (len, cap) {
                     (Some(n), Some(c)) if n == c => c.checked_mul(2).and_then(|x| x.checked_add(1)),
                     (Some(_), c) => c,
@@ -262,10 +300,7 @@ impl State {
                 };
                 (
                     t,
-                    Some(Buffer {
-                        len: len.and_then(|n| n.checked_add(1)),
-                        cap,
-                    }),
+                    Some(Fact::buffer(len.and_then(|n| n.checked_add(1)), cap)),
                 )
             }
             Action::Length(t, s, capacity) => {
@@ -321,17 +356,18 @@ impl State {
                 ) =>
             {
                 let [(dst, ty)] = results.as_slice() else { return };
-                let known = |len| Buffer {
-                    len: Some(len),
-                    cap: (*ty != Ty::String).then_some(len),
-                };
+                let known = |len| Fact::buffer(Some(len), (*ty != Ty::String).then_some(len));
                 let fact = match args.as_slice() {
                     [Argument::StaticString(text)] => known(text.len() as i64),
                     [Argument::Borrow(p, false, _)] if p.index.is_none() => {
                         let owner = extent_owner(f, p.slot, loans);
                         match self.buffer(owner).0 {
                             Some(n) => known(n),
-                            None => Fact::SameLength(self.length_source(owner)),
+                            None => Buffer {
+                                len: None,
+                                cap: None,
+                                source: Some(self.length_source(owner)),
+                            },
                         }
                     }
                     _ => return,
@@ -363,11 +399,11 @@ impl State {
                     self.locals.remove(&s);
                     match (name.as_str(), args.last()) {
                         ("bytes.Buffer.Reset", _) => {
-                            self.locals.insert(s, Buffer { len: Some(0), cap });
+                            self.locals.insert(s, Fact::buffer(Some(0), cap));
                         }
                         ("bytes.Buffer.WriteString", Some(Argument::Text(text))) => {
                             let len = len.and_then(|n| n.checked_add(text.len() as i64));
-                            self.locals.insert(s, Buffer { len, cap: None });
+                            self.locals.insert(s, Fact::buffer(len, None));
                         }
                         _ => {}
                     }
@@ -382,6 +418,47 @@ impl State {
             }
             self.temps.insert(t, fact);
         }
+    }
+
+    fn invalid_end(
+        &self,
+        target: Slot,
+        owner: Slot,
+        capacity: bool,
+    ) -> Option<(&'static str, String)> {
+        // Compare the actual owners at the access, after any intervening
+        // transfer, append or replacement has invalidated its dependents.
+        let length = self.length_source(target);
+        let origin = self.length_source(owner);
+        let what = if capacity { "capacity" } else { "length" };
+        if length == origin {
+            let reason = if capacity {
+                "index equals capacity, which is at least the length"
+            } else {
+                "index equals the length"
+            };
+            let note = if owner == target {
+                format!("{what} of this value read here")
+            } else {
+                format!("{what} read here from a value with the same length")
+            };
+            return Some((reason, note));
+        }
+        if capacity && length == Extent::Capacity(owner) {
+            return Some((
+                "index equals the length",
+                "capacity used as the buffer length read here".into(),
+            ));
+        }
+        if let Extent::Capacity(s) = origin {
+            if self.length_source(s) == length {
+                return Some((
+                    "index is at least the length",
+                    format!("{what} read here from a buffer sized to the source capacity"),
+                ));
+            }
+        }
+        None
     }
 
     fn validate(
@@ -415,20 +492,7 @@ impl State {
                         at: read,
                     }) = self.temps.get(&t)
                     {
-                        // Keep the read tied to its actual owner. A later
-                        // replacement can break equality in either direction.
-                        if self.length_source(owner) == self.length_source(s) {
-                            let reason = if capacity {
-                                "index equals capacity, which is at least the length"
-                            } else {
-                                "index equals the length"
-                            };
-                            let source = if capacity { "capacity" } else { "length" };
-                            let note = if owner == s {
-                                format!("{source} of this value read here")
-                            } else {
-                                format!("{source} read here from a value with the same length")
-                            };
+                        if let Some((reason, note)) = self.invalid_end(s, owner, capacity) {
                             return Err(at
                                 .error("E104", reason)
                                 .note(read, note)
@@ -438,6 +502,7 @@ impl State {
                 }
             }
         }
+
         match inst.op {
             Action::Call(_, ref name, ref args) if name == "http.ResponseWriter.WriteHeader" => {
                 if let Some(Argument::Value(code, Ty::Int)) = args.last() {
@@ -498,6 +563,7 @@ impl State {
                 if let Some(&Fact::Buffer {
                     len: Some(n),
                     cap: Some(c),
+                    ..
                 }) = self.temps.get(&src)
                 {
                     if n == c && c > MAX_CAP / 2 {
@@ -568,14 +634,19 @@ fn intersect(known: &mut Locals, incoming: &Locals) -> bool {
             return true;
         }
         if let (
-            Fact::Buffer { len, cap },
+            Fact::Buffer { len, cap, source },
             Some(Fact::Buffer {
                 len: other_len,
                 cap: other_cap,
+                source: other_source,
             }),
         ) = (fact, other)
         {
-            // Length and capacity can agree independently.
+            // Length, its origin and capacity can agree independently.
+            if source.is_some() && source != other_source {
+                *source = None;
+                changed = true;
+            }
             if len.is_some() && len != other_len {
                 *len = None;
                 changed = true;

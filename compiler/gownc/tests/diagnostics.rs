@@ -264,7 +264,7 @@ fn a_saved_bound_does_not_describe_unrelated_or_changed_storage() {
     }
 }
 
-fn clone_program(body: &str) -> String {
+fn size_program(body: &str) -> String {
     format!(
         r#"package main
 import list "slices"
@@ -302,15 +302,15 @@ fn known_clone_bounds_reject_indices_before_emission() {
         "a := []int{1, 2}; b := list.Clone(a); list.SortFunc(&mut b, compare); b[2]++",
         "a := []int{1, 2}; list.Reverse(&mut a); println(a[2])",
     ] {
-        rejection(&clone_program(body), "E104", "index 2 is out of bounds for length 2");
+        rejection(&size_program(body), "E104", "index 2 is out of bounds for length 2");
     }
     rejection(
-        &clone_program("var a []int; b := list.Clone(a); println(b[i])"),
+        &size_program("var a []int; b := list.Clone(a); println(b[i])"),
         "E104",
         "empty",
     );
     rejection(
-        &clone_program("n := len(data); list.Sort(&mut data); println(data[n])"),
+        &size_program("n := len(data); list.Sort(&mut data); println(data[n])"),
         "E104",
         "index equals the length",
     );
@@ -329,12 +329,12 @@ fn clone_bounds_keep_independent_storage_and_dynamic_checks() {
         "b := list.Clone(data); println(b[i])",
         "b := list.Clone(data); end := len(b); b = append(b, 4); println(b[end])",
     ] {
-        check_clone_access(body);
+        check_dynamic_access(body);
     }
 }
 
-fn check_clone_access(body: &str) {
-    let ir = emit_llvm(&clone_program(body)).unwrap_or_else(|d| panic!("{d}: {body}"));
+fn check_dynamic_access(body: &str) {
+    let ir = emit_llvm(&size_program(body)).unwrap_or_else(|d| panic!("{d}: {body}"));
     let (_, probe) = ir.split_once("define internal void @gown.probe(").unwrap();
     assert!(
         probe
@@ -372,7 +372,7 @@ fn a_saved_end_also_excludes_the_same_index_in_a_clone() {
         "a := txt.Clone(text); println(a[len(text)])",
         "a := txt.Clone(txt.Clone(text)); n := len(a); println(text[n])",
     ] {
-        let d = rejection(&clone_program(body), "E104", "index equals");
+        let d = rejection(&size_program(body), "E104", "index equals");
         assert!(d.related[0].1.contains("same length"), "{body}");
     }
 }
@@ -395,6 +395,61 @@ fn a_clone_does_not_link_unrelated_or_changed_lengths() {
         "a := bytes.Clone(input); b := bytes.Clone(a); a = append(a, 1); println(a[len(b)])",
         r#"a := txt.Clone(text); a = "longer"; println(a[len(text)])"#,
     ] {
-        check_clone_access(body);
+        check_dynamic_access(body);
+    }
+}
+
+#[test]
+fn make_uses_the_actual_length_operand_including_saved_ends() {
+    let d = rejection(
+        include_str!("../../../tests/fail/make-end.gown"),
+        "E104",
+        "index equals the length",
+    );
+    assert_eq!((d.span.line, d.span.column), (6, 9));
+    assert_eq!((d.related[0].0.line, d.related[0].0.column), (4, 9));
+    for body in [
+        "a := make([]int, len(input)); a[len(input)] = 0",
+        "a := make([]byte, len(data), 20); view := a[:]; println(view[len(data)])",
+        "v := data[:]; a := make([]byte, len(v)); println(data[len(a)])",
+        "a := make([]int, len(text)); a[len(text)]++",
+        "n := len(input); r := &n; a := make([]byte, *r); println(a[n])",
+        "n := len(data); a := make([]int, n); a[0]++; println(a[cap(data)])",
+        "a := make([]int, len(data)); b := list.Clone(a); println(b[len(data)])",
+        "a := bytes.Clone(input); b := make([]byte, len(a)); println(input[len(b)])",
+        "a := make([]int, len(data)); b := make([]int, len(a)); println(b[len(data)])",
+        "a := make([]int, len(data)); if flag { a = list.Clone(data) }; println(a[len(data)])",
+        "a := make([]int, len(data)); for flag { a = make([]int, len(data)) }; println(a[len(data)])",
+        "a := make([]int, cap(data)); println(a[cap(data)])",
+        "a := make([]int, cap(data)); println(data[len(a)])",
+        "a := make([]int, cap(data)); b := list.Clone(data); println(b[cap(a)])",
+        "a := make([]int, cap(data)); b := make([]byte, cap(data)); println(b[len(a)])",
+    ] {
+        let d = rejection(&size_program(body), "E104", "index");
+        assert_eq!(d.related.len(), 1, "{body}");
+    }
+    // The length link can expire while the numeric capacity remains known.
+    rejection(&size_program("a := make([]int, len(data), 5); data = append(data, 1); var x [5]int; println(x[cap(a)])"),
+              "E104", "index 5");
+}
+
+#[test]
+fn make_keeps_capacity_distinct_and_invalidates_stale_sizes() {
+    for body in [
+        "a := make([]int, cap(data)); println(a[len(data)])",
+        "a := make([]byte, cap(input)); b := bytes.Clone(input); println(a[cap(b)])",
+        "a := make([]int, len(data), cap(other)); println(a[len(other)])",
+        "a := make([]int, len(data)); n := len(data); a = append(a, 9); println(a[n])",
+        "a := make([]int, len(data)); data = append(data, 5); println(data[len(a)])",
+        "a := make([]int, len(data)); data = make([]int, i); println(data[len(a)])",
+        "a := make([]int, len(data)); change(&mut data); println(data[len(a)])",
+        "n := len(data); data = append(data, 9); a := make([]int, n); println(data[len(a)])",
+        "n := len(data); n++; a := make([]int, n); println(a[len(data)])",
+        "a := make([]int, len(data)); if flag { a = make([]int, len(other)) }; println(a[len(data)])",
+        "a := make([]int, len(data)); if flag { a = make([]int, cap(data)) }; println(a[len(data)])",
+        "a := make([]int, len(data)); for flag { a = append(a, 1) }; println(a[len(data)])",
+        "a := make([]int, cap(data)); a = append(a, 1); println(a[cap(data)])",
+    ] {
+        check_dynamic_access(body);
     }
 }

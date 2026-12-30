@@ -58,6 +58,23 @@ def cases():
             yield (f"data := make([]byte, size)\n    v := data[:]\n    end := {bound}(v)"
                    f"\n    println({variant}[end])"), None, 0, "println("
 
+    for ty in ("byte", "int"):
+        init = (f"data := make([]{ty}, size, size + 4)\n    view := data[:]"
+                "\n    end := len(view)\n    limit := cap(view)")
+        for size in (0, 1, 2, 5, 9):
+            spare = (f"{init}\n    a := make([]{ty}, limit)"
+                     "\n    if flag { a[end] = 63 }\n    println(a[end])")
+            yield spare, (63, 0), size, "println("
+            for change, keep in (("data", "a"), ("a", "data")):
+                grow = (f"{init}\n    a := make([]{ty}, end, limit)"
+                        f"\n    if flag {{ {change} = append({change}, 19) }}"
+                        f" else {{ {change} = make([]{ty}, end + 1) }}"
+                        f"\n    println({change}[len({keep})])")
+                yield grow, (19, 0), size, "println("
+        for bound, index in (("end", "a[end]"), ("end", "a[limit]"), ("end", "data[len(a)]"),
+                             ("limit", "a[limit]"), ("limit", "data[len(a)]")):
+            yield f"{init}\n    a := make([]{ty}, {bound})\n    println({index})", None, 0, "println("
+
     for body, outcomes, size in clone_cases():
         yield body, outcomes, size, "println("
 

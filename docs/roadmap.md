@@ -94,7 +94,7 @@ Phase 5 [generic callback selection](../examples/generic-callbacks.gown) checks 
 
 The [saved length regression](../tests/fail/saved-length.gown) now fails at the index with a note at the original length read. [Boundary tests](../compiler/gownc/tests/diagnostics.rs) cover aliases, capacity, branches, loops and invalidation on growth. Different string fields retain independent bounds.
 
-Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers, views and clones. At each optimization level, 174 functions produce 348 checked results. All 134 invalid programs must fail at the expected line and column without emitting IR. Run `make bounds` directly or as part of `make verify`.
+Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers, views and clones. At each optimization level, 204 functions produce 408 checked results. All 144 invalid programs must fail at the expected line and column without emitting IR. Run `make bounds` directly or as part of `make verify`.
 
 Phase 7 [array emulation](platform-abi.md#emulated-array-access) exercises the actual linked Gown exports with four successful updates and four invalid indices at each optimization level. The test checks guard values, register preservation and the trap instruction. It does not test a physical fault handler.
 
@@ -164,9 +164,11 @@ Phase 6 [predicate generation](../tests/predicates.py) executes 31 signatures wi
 
 Phase 7 [internal predicates](platform-abi.md#internal-predicates) preserve the integer-only C interface. Five host cases and 20 emulated Cortex-M4 cases check both outcomes at O0 and O2. Physical board execution remains open.
 
+Phase 3 [dynamic allocation sizes](../tests/fail/make-end.gown) preserve a saved length or capacity through `make`. The checker distinguishes equal lengths from a larger capacity and retains runtime checks after independent growth. The [generator](../tests/bounds.py) covers both integer and byte buffers.
+
 ## Next implementation unit
 
-Extend phase 3 bounds analysis to `make([]byte, len(input))` and `make([]int, len(input))` with a dynamic input length. Reject the unchanged input's end as an index of the new buffer. Preserve independence after growth and replacement, and distinguish a length from a capacity used as the requested size.
+Use a known capacity as an upper bound when the exact buffer length is unknown. Reject indices at or above that capacity and all accesses at zero capacity. Test branches with different lengths, explicit allocation sizes, views and post-append accesses.
 
 ## API case priorities
 
