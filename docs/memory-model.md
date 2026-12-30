@@ -76,6 +76,8 @@ The compiler tracks known integers in local variables, fixed arrays and struct f
 
 For a local `map[string]int` the compiler tracks literal keys and integer values separately. An unknown integer still counts as an entry. Overwriting a key preserves the length and deleting it restores the missing value of zero. Moves transfer these facts. A clone starts with the same facts and later writes affect only the modified owner. The [snapshot index](../tests/fail/map-index.gown) is invalid even though the original map now holds a valid index.
 
+For `maps.Copy` the checker combines the two known sets of keys, taking the source value on overlap. A later update to the source leaves the destination unchanged. The [invalid size](../tests/fail/map-copy-size.gown) is still negative when the program tries to allocate a buffer. If the source keys are unknown, any destination value could have changed.
+
 When two paths contain the same keys, a disagreement about a value discards only that integer. Different key sets or an unknown mutable call can invalidate the map information. The [branch and loop example](../tests/pass/map-bounds.gown) keeps its dynamic bounds checks.
 
 An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte.

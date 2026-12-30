@@ -242,9 +242,11 @@ Phase 5 [map predicates](../examples/map-predicate.gown) use the existing callba
 
 Phase 3 [map facts](memory-model.md#static-bounds-and-dimensions) feed the existing index, size, byte and divisor checks. [Regressions](../compiler/gownc/tests/maps.rs) cover moved and cloned maps, overwrites, deleted keys, branches, loops and unknown writers.
 
+Phase 3 [map merges](../compiler/gownc/tests/maps.rs) preserve known keys and apply overwrites. An independent model checks 243 rejected accesses and 243 legal neighbors. A [negative allocation](../tests/fail/map-copy-size.gown) fails with `E105`.
+
 ## Next implementation unit
 
-Extend phase 3 map analysis through `maps.Copy`. Preserve destination-only entries, apply source overwrites and check snapshot independence. Verify merges against a dictionary model and keep uncertain values dynamic.
+Extend phase 3 map checks to partially known inputs. Track specific writes and deletions after an opaque call or through a borrowed argument, keep facts common to both branches and avoid assuming a length or a default value for unknown keys.
 
 ## API case priorities
 

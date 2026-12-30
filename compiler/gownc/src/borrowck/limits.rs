@@ -723,6 +723,21 @@ impl State {
                     })),
                 )
             }
+            Action::Call(_, ref name, ref args) if name == "maps.Copy" => {
+                let [Argument::Borrow(dst, true, _), Argument::Borrow(src, false, _)] = args.as_slice() else { unreachable!() };
+                let dst = root(*dst, loans).slot;
+                let src = root(*src, loans).slot;
+                // The source may overwrite any destination entry unless its
+                // key set is known. The borrow checker guarantees disjoint owners.
+                if let Some(Fact::Map(source)) = self.locals.get(&src).cloned() {
+                    if let Some(Fact::Map(dest)) = self.locals.get_mut(&dst) {
+                        Rc::make_mut(dest).extend(source.iter().map(|(k, v)| (k.clone(), *v)));
+                    }
+                } else {
+                    self.locals.remove(&dst);
+                }
+                return;
+            }
             Action::Call(ref results, ref name, ref args) if name == "maps.Clone" => {
                 let [(dst, _)] = results.as_slice() else { return };
                 let [Argument::Borrow(p, false, _)] = args.as_slice() else { return };

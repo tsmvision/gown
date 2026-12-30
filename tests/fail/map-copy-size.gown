@@ -1,0 +1,14 @@
+package main
+
+import "maps"
+
+func main() {
+	var src map[string]int
+	var dst map[string]int
+	src["size"] = -1
+	dst["size"] = 3
+	maps.Copy(&mut dst, src)
+	src["size"] = 1
+	data := make([]int, dst["size"])
+	println(len(data))
+}

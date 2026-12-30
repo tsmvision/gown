@@ -304,3 +304,70 @@ fn map_checks_drop_uncertain_values_after_joins_and_external_writes() {
         emit_llvm(&bounds(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn merged_lengths_and_reads_match_an_independent_dictionary() {
+    use std::collections::HashMap;
+    // Each of two keys can be absent, zero, or one in either input.
+    for mut pattern in 0..81 {
+        let mut body = String::from("var src map[string]int; ");
+        let mut expected = HashMap::new();
+        for owner in ["m", "src"] {
+            for key in ["x", "y"] {
+                let choice = pattern % 3;
+                pattern /= 3;
+                if choice > 0 {
+                    let value = choice - 1;
+                    body.push_str(&format!(r#"{owner}["{key}"] = {value}; "#));
+                    expected.insert(key, value);
+                }
+            }
+        }
+        // A later update to src must never change m, including via references.
+        body.push_str(r#"dst := &mut m; r := &src; maps.Copy(dst, r); src["x"] = 9; "#);
+        for (expr, value) in [
+            ("len(m)", expected.len()),
+            (r#"m["x"]"#, *expected.get("x").unwrap_or(&0)),
+            (r#"m["y"]"#, *expected.get("y").unwrap_or(&0)),
+        ] {
+            // The predicted value is exactly one past the end. One extra
+            // element makes the same access legal.
+            let s = bounds(&format!(
+                "{body} data := make([]byte, {value}); println(data[{expr}])"
+            ));
+            let d = check(&s).expect_err(&s);
+            assert_eq!(d.code, "E104", "{s}: {d}");
+            assert!(d.message.contains(&format!(
+                "index {value} is out of bounds for length {value}"
+            )));
+            assert_eq!(emit_llvm(&s).unwrap_err(), d);
+            let valid = bounds(&format!(
+                "{body} data := make([]byte, {}); println(data[{expr}])",
+                value + 1
+            ));
+            emit_llvm(&valid).unwrap_or_else(|d| panic!("{valid}: {d}"));
+        }
+    }
+}
+
+#[test]
+fn map_copy_handles_unknown_sources_and_independent_snapshots() {
+    for body in [
+        r#"var src map[string]int; change(&mut src); maps.Copy(&mut m, src); println(1 / m["k"])"#,
+        r#"var src map[string]int; m["k"] = 2; src["k"] = n; maps.Copy(&mut m, src); println(a[m["k"]])"#,
+        r#"var src map[string]int; src["k"] = 1; m["k"] = 2; maps.Copy(&mut m, src); println(a[m["k"]])"#,
+        r#"m["k"] = 1; src := maps.Clone(m); src["k"] = 2; maps.Copy(&mut m, src); println(a[m["k"] - 1])"#,
+    ] {
+        emit_llvm(&bounds(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+    for body in [
+        r#"var src map[string]int; m["k"] = 2; src["v"] = n; maps.Copy(&mut m, src); println(a[m["k"]])"#,
+        r#"m["k"] = 1; src := maps.Clone(m); src["k"] = 2; maps.Copy(&mut m, src); println(a[m["k"]])"#,
+        r#"var src map[string]int; src["k"] = 2; maps.Copy(&mut m, src); m["k"]--; println(a[src["k"]])"#,
+    ] {
+        let s = bounds(body);
+        let d = check(&s).expect_err(body);
+        assert_eq!(d.code, "E104", "{body}: {d}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), d);
+    }
+}
