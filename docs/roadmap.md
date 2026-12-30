@@ -304,9 +304,11 @@ Phase 3 [counted intervals](../compiler/gownc/src/borrowck/interval.rs) follow a
 
 Phase 2 [switch statements](language.md#switch-statements) evaluate scalar tags once and stop at the first matching alternative. [Control flow tests](../compiler/gownc/tests/switch.rs) cover expressionless switches, nested exits, clause scopes and duplicate values. The [cleanup program](../tests/pass/switch-cleanup.gown) exercises 12 owners across four exit paths.
 
+Phase 6 [switch dispatch](../tests/switch.py) compares 1,280 generated call traces, 64 combinations of nested exits and 36 located diagnostics. All 64 hit patterns run at each tag type and default position.
+
 ## Next implementation unit
 
-Extend phase 6 control flow coverage. Generate ordered switch traces for each possible match and miss across default positions, signed and unsigned tags and Boolean conditions. Check nested loop transfers and compare independent expectations at both optimization levels. Check rejected programs and their diagnostic positions.
+Extend phase 7 with exported `core` switches on the host and the linked Cortex-M4 image. Verify signed and unsigned boundaries, order of side effects and exclusion of unmatched writes. Compare O0 and O2, including a guarded invalid access.
 
 ## API case priorities
 
