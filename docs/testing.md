@@ -12,7 +12,7 @@ Follow the [environment setup](../CONTRIBUTING.md) and run commands at the proje
 | `make memory` | [Allocator probes](../tests/memory.py) and [result cleanup](../tests/result_cleanup.py) | Counts and ordered releases across normal and early exits |
 | `make api` | [Original API cases](../tests/api.py) | Fourteen native successes and eleven rejections at the expected anchors |
 | `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on 33 native programs |
-| `make bench` | [Arithmetic, sorting, matrix and lookup benchmarks](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
+| `make bench` | [Cross-language benchmarks](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
 | `make fuzz` | [Coverage-guided compiler checks](../tests/fuzz/run.py) | Agreement on acceptance or the full diagnostic for every generated input |
 | `make embedded` | [Freestanding link and emulation](platform-abi.md) | O0 and O2 images, branch decoder checks, integers, pointer writes, fixed array updates and traps, callbacks and six simulated transfers with and without synthetic interrupts per image |
 | `make contracts` | [Project checker](../scripts/check-project.py) | Eight TOML definitions, links, 25 design cases, six Go comparisons and manual consistency |
@@ -142,7 +142,7 @@ The [test allocator](../tests/memory.c) counts acquisitions, releases and resize
 - Cross identical and distinct owners with uses before and after mutation, simultaneous and successive calls, branch joins and loops.
 - Extend failure injection to file doubles. Count opens and closes by path. Retain independent results from memory error detectors on supported hosts.
 
-## Arithmetic, sorting, matrix and lookup benchmarks
+## Cross-language benchmarks
 
 `make bench` compares the same two-million-step signed 64-bit recurrence `x = 3*x + i` with wrapping arithmetic. A common native timer calls separately compiled Gown, C, C++ and Rust functions in randomized order at O2. The runner checks every result against Python integer arithmetic modulo 2⁶⁴. Three warmups per implementation precede 15 recorded runs. Each run starts at 42 and returns `2861036538996454506`. The timed loop has no allocation or I/O.
 
@@ -152,7 +152,7 @@ The [sorting observations](../tests/bench/sort-reference.json) record all 60 tim
 
 The [matrix kernel](../tests/bench/matrix.gown) multiplies 5,000 pairs of 8×8 matrices using signed 64-bit wrapping arithmetic and row-major storage. Each output cell contributes its value times its one-based row-major index to the checksum. The timer includes input generation and accumulation. The independent Python calculation transposes the second matrix, computes exact dot products and reduces the final weighted sum to a signed 64-bit value. For seed 42 all implementations returned `-4053430605867311104`.
 
-[Matrix observations](../tests/bench/matrix-reference.json) from one macOS arm64 host include 15 measured samples per implementation after three warmups. The runner writes new samples to `target/benchmark-matrix.json`. `make contracts` recomputes timing statistics and checks the recorded run orders across all four workloads.
+[Matrix observations](../tests/bench/matrix-reference.json) from one macOS arm64 host include 15 measured samples per implementation after three warmups. The runner writes new samples to `target/benchmark-matrix.json`. `make contracts` checks the input, checksum and run orders and recomputes timing statistics for all five workloads.
 
 | Implementation | Median (ms) | Interquartile range (ms) | Gown time relative to baseline |
 |---|---:|---:|---:|
@@ -178,11 +178,26 @@ The [recorded samples](../tests/bench/lookup-reference.json) include array initi
 
 On this macOS arm64 host Gown took less time than both C and C++. Both absolute differences exceeded the proposed 10% limit. The difference from Rust was within the limit. These timings cover the fixed-array algorithm only.
 
+### Fixed-array sum
+
+The common timer fills a 4,096-element array with the wrapping recurrence before starting the clock. Each of 4,096 calls to the [sum kernel](../tests/bench/sum.gown) borrows that array and returns its signed 64-bit wrapping sum. The timer accumulates the results with `-fwrapv`. The Python reference sums the array once with exact integers, multiplies by the number of calls and reduces the product to 64 bits. All implementations returned `-7981377345502052352` for seed 42.
+
+[Recorded samples](../tests/bench/sum-reference.json) cover a repeated traversal of the same 32 KiB input on one macOS arm64 host. Local runs write `target/benchmark-sum.json`.
+
+| Implementation | Median (ms) | Interquartile range (ms) | Gown time relative to baseline |
+|---|---:|---:|---:|
+| Gown | 1.287 | 0.053 | — |
+| C | 1.292 | 0.091 | −0.39% |
+| C++ | 1.289 | 0.041 | −0.16% |
+| Rust | 2.516 | 0.167 | −48.85% |
+
+The absolute differences from C and C++ were within 10%. The difference from Rust exceeded that limit. The optimized assembly retained the array loads in each kernel. Apple Clang 21 processed eight elements per loop iteration in Gown, C and C++. Rust 1.68 with LLVM 15 processed four. The comparison depends on this host and the selected toolchains.
+
 ## Benchmark plan
 
 The small examples check correctness. Avoid timing constant expressions or console output as a language comparison.
 
-1. Add array sums, text processing, allocation and release, and struct passing as features become available. Match algorithms, widths, sizes, initial data and errors with C, C++ and Rust. Keep Go as a separate reference.
+1. Add text processing, allocation and release, and struct passing as features become available. Match algorithms, widths, sizes, initial data and errors with C, C++ and Rust. Keep Go as a separate reference.
 2. Compare results or checksums first. Exclude setup, output and compilation from the timed work. Check generated code for constant folding that removes the workload.
 3. Record the host, OS, compiler versions, optimization levels, CPU options, linking and repetition count. Warm up, vary run order and repeat. Record medians, dispersion, peak memory and allocations separately.
 4. Report `100 × (Gown median / baseline median − 1)` for each baseline. A positive value means Gown took longer. Judge the proposed 10% goal by absolute differences per workload and baseline. Preserve signed values and raw data even for faster runs.

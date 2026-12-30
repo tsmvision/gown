@@ -46,6 +46,15 @@ def sort_checksum(x, n):
     return signed(total)
 
 
+def sum_checksum(x, n):
+    # Reduce the exact sum once, independently of the repeated native calls.
+    values = []
+    for i in range(4096):
+        x = signed(3*x + i)
+        values.append(x)
+    return signed(sum(values) * n)
+
+
 def lookup_checksum(x, n):
     # Count qualifying elements instead of replaying the binary search.
     values = [k for k in range(-16, 16) for _ in range(4)]
@@ -96,7 +105,8 @@ def run(stem, workload, iterations, expected, filename):
         if len(symbols) != 1:
             raise SystemExit("expected one Rust kernel symbol")
         exe = work / "measure"
-        output(CLANG, "-O2", "-Drust_kernel="+symbols[0], HERE/"measure.c", *objects, "-o", exe)
+        timer_flags = ["-DARRAY_SUM", "-fwrapv"] if stem == "sum" else []
+        output(CLANG, "-O2", *timer_flags, "-Drust_kernel="+symbols[0], HERE/"measure.c", *objects, "-o", exe)
         for seed, count in [(0, 0), (17, 1), (-42, 5), ((1 << 63) - 1, 17)]:
             answers = [int(line.split(",")[1]) for line in
                        output(exe, str(count), str(seed), "0123").splitlines()]
@@ -141,3 +151,5 @@ if __name__ == "__main__":
         5_000, matrix_checksum, "benchmark-matrix.json")
     run("lookup", "lower bound and membership in 128 sorted signed integers with duplicates",
         250_000, lookup_checksum, "benchmark-lookup.json")
+    run("sum", "repeated sum of a borrowed 4096-element signed 64-bit array",
+        4096, sum_checksum, "benchmark-sum.json")

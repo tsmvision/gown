@@ -4,7 +4,11 @@
 #include <stdlib.h>
 #include <time.h>
 
+#ifdef ARRAY_SUM
+typedef int64_t kernel(const int64_t (*)[4096]);
+#else
 typedef int64_t kernel(int64_t, int64_t);
+#endif
 extern kernel gown_kernel, c_kernel, cpp_kernel, rust_kernel;
 
 static int64_t nanos(void) {
@@ -17,12 +21,26 @@ int main(int argc, char **argv) {
     if (argc != 4) return 2;
     int64_t n = strtoll(argv[1], NULL, 10);
     int64_t x = strtoll(argv[2], NULL, 10);
+#ifdef ARRAY_SUM
+    // Generate the common input once, outside the timer. Compile with -fwrapv.
+    int64_t values[4096];
+    for (int i = 0; i < 4096; ++i) {
+        x = 3 * x + i;
+        values[i] = x;
+    }
+#endif
     kernel *variants[] = {gown_kernel, c_kernel, cpp_kernel, rust_kernel};
     for (const char *p = argv[3]; *p; ++p) {
         int k = *p - '0';
         if (k < 0 || k > 3) return 2;
         int64_t begin = nanos();
+#ifdef ARRAY_SUM
+        int64_t result = 0;
+        for (int64_t i = 0; i < n; ++i)
+            result += variants[k](&values);
+#else
         int64_t result = variants[k](x, n);
+#endif
         int64_t elapsed = nanos() - begin;
         printf("%d,%" PRId64 ",%" PRId64 "\n", k, result, elapsed);
     }

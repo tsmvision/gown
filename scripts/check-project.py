@@ -95,9 +95,18 @@ def check_cases():
 
 
 def check_benchmarks():
-    records = ("reference.json", "sort-reference.json", "matrix-reference.json", "lookup-reference.json")
-    for file in records:
+    records = {
+        "reference.json": (2_000_000, 2861036538996454506),
+        "sort-reference.json": (10_000, 684431162646172940),
+        "matrix-reference.json": (5_000, -4053430605867311104),
+        "lookup-reference.json": (250_000, -475944711392454273),
+        "sum-reference.json": (4096, -7981377345502052352),
+    }
+    for file, (iterations, checksum) in records.items():
         record = json.loads((ROOT / "tests/bench" / file).read_bytes())
+        require(record["seed"] == 42 and record["iterations"] == iterations,
+                f"{file}: wrong benchmark input")
+        require(record["checksum"] == checksum, f"{file}: unexpected benchmark result")
         names = record["index_order"]
         samples = record["nanoseconds"]
         orders = record["orders"]

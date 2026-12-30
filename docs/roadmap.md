@@ -17,7 +17,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 | 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. Read-only files support deferred closes and [record ownership](../examples/file-record.gown). [User-defined cleanup](../examples/cleanup.gown) runs before field release. [Fallible cleanup](../examples/fallible-cleanup.gown) returns its error on a direct call. |
 | 4. LLVM and platforms | 1, 5, 7, 8 | [Integer and pointer C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, [explicit record layouts](../tests/platform/layout.gown) and [typed callbacks](../tests/platform/callbacks.gown) | Integer values, fixed array borrows, mixed-width borrowed structs and synchronous callbacks with up to two inputs and an optional integer result are covered. Additional layouts and callback signatures remain open. |
 | 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | [Explicit scalar type sets](../examples/type-sets.gown) are supported. Explicit mappings, directory lookup and exact version selection support offline resolution. Extend cross-package signatures and library coverage. |
-| 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [four measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
+| 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [five measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
 | 7. Embedded and external integration | 1, 5, 6, 7 | [Gown-generated Cortex-M4 image](platform-abi.md) linked without system libraries, with [simulated device transfers](../tests/platform/device.gown) at O0 and O2 | Synthetic interruptions cover each transaction boundary. Verify a board-specific adapter and physical interrupt behavior on hardware. |
 
 [Field borrowing tests](../compiler/gownc/tests/aggregates.rs) distinguish separate fields, repeated access to one field and whole-struct access. The [API runner](../tests/api.py) also checks the original `TwoFields` and `TwoMutable` sources with simultaneous assignment.
@@ -64,7 +64,7 @@ The [bytes package](../library/bytes/bytes.gown) supports equality, unsigned com
 
 Phase 6 [coverage testing](../tests/fuzz/run.py) now mutates entry files and dependencies independently. The [driver](../tests/fuzz/driver.rs) compares complete diagnostics, validates primary and related locations against the selected source and checks both imported and single-file programs. Saved cases preserve the original source bytes and ordered path mappings for replay.
 
-The phase 6 [matrix benchmark](../tests/bench/matrix.gown) checks 5,000 products against an independent reference. [Raw observations](../tests/bench/matrix-reference.json) and [measurement notes](testing.md#arithmetic-sorting-matrix-and-lookup-benchmarks) cover one arm64 host. A second host still needs an independent run.
+The phase 6 [matrix benchmark](../tests/bench/matrix.gown) checks 5,000 products against an independent reference. [Raw observations](../tests/bench/matrix-reference.json) and [measurement notes](testing.md#cross-language-benchmarks) cover one arm64 host. A second host still needs an independent run.
 
 Phase 7 [synthetic interrupt delivery](platform-abi.md#synthetic-interrupt-delivery) executes the linked Gown handler after 23 peripheral transactions per optimization level. The harness checks the interrupted transfer against its baseline and validates the suspended state. No physical board or vendor adapter is configured in this project. Board execution and timing remain open.
 
@@ -126,9 +126,11 @@ Phase 5 [exact local versions](../examples/local/versioned.gown) select one sour
 
 Phase 6 [sorted lookup](../tests/bench/lookup.gown) checks 250,000 first positions and membership results against an independent checksum. The [measurements](testing.md#sorted-lookup) fall within the absolute 10% target for Rust and outside it for C and C++ on one host.
 
+Phase 6 [fixed-array sums](../tests/bench/sum.gown) traverse the same 32 KiB input through four separately compiled kernels. The [measurements](testing.md#fixed-array-sum) meet the absolute 10% target for C and C++ on this host. The difference from Rust exceeds the target.
+
 ## Next implementation unit
 
-Measure fixed-array sums from the [phase 6 benchmark plan](testing.md#benchmark-plan). Preserve signed wrapping across the four implementations, verify with an independent sum and check that optimization retains the array traversal. Independent-host validation remains open.
+Extend the [phase 6 benchmarks](testing.md#benchmark-plan) to text processing. Use common input bytes, include partial matches and non-ASCII data, check offsets against an independent reference and keep input setup outside the timer. Independent-host validation remains open.
 
 ## API case priorities
 
@@ -147,6 +149,6 @@ The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independentl
 - **Safety.** Pair valid and invalid programs for borrowing and moves. Measure leaks and duplicate releases on success, failure and early return after introducing owned structures.
 - **Execution.** Produce native programs without GC. Specify the conditions safe callers must satisfy around raw pointers and external calls.
 - **Portability.** Demonstrate bidirectional C calls and OS-free, heap-free MCU code generation from Gown. Distinguish compilation from execution on an actual board.
-- **Performance.** The proposed initial target is a runtime difference within 10% of each of C, C++ and Rust on equivalent algorithms. Follow the [measurement procedure](testing.md). Arithmetic, sorting, matrix multiplication and sorted lookup on one host do not establish a general performance result.
+- **Performance.** The proposed initial target is a runtime difference within 10% of each of C, C++ and Rust on equivalent algorithms. Follow the [measurement procedure](testing.md). Measurements on one host do not establish a general performance result.
 
 General multithreading, async executors, direct SIMD control, stable C++ interoperability and GPU kernels are later goals. Operating systems, real-time control, game and inference engines and servers each need separate workload validation.
