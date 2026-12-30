@@ -60,7 +60,7 @@ The [local package example](../examples/local/main.gown) uses explicit sources a
 
 [Local struct types](../examples/local/records.gown) preserve identity, field visibility, methods and automatic cleanup across package boundaries. [The C harness](../tests/platform/layout.c) tests both a direct and an imported `@repr(C)` type. Allocation probes check both transferred labels and the CLI checks invalid reuse before code generation.
 
-The [bytes package](../library/bytes/bytes.gown) supports equality, unsigned comparison, prefix and suffix matching, search and containment. The [byte sequence tests](../tests/byte_sequences.py) compare 1,936 input pairs at both optimization levels. The [borrow regression](../tests/fail/bytes-reset.gown) rejects a reset before the final search.
+The [bytes package](../library/bytes/bytes.gown) supports equality, unsigned comparison, prefix and suffix matching, search and containment. The [byte sequence tests](../tests/byte_sequences.py) compare 4,096 input pairs at both optimization levels. The [borrow regression](../tests/fail/bytes-reset.gown) rejects a reset before the final search.
 
 Phase 6 [coverage testing](../tests/fuzz/run.py) now mutates entry files and dependencies independently. The [driver](../tests/fuzz/driver.rs) compares complete diagnostics, validates primary and related locations against the selected source and checks both imported and single-file programs. Saved cases preserve the original source bytes and ordered path mappings for replay.
 
@@ -152,7 +152,7 @@ Phase 6 [generated clone cases](../tests/bounds.py) add 110 valid functions and 
 
 Phase 3 [dynamic clone bounds](../tests/fail/clone-end.gown) reject a saved end used on an equal-length copy and identify the read site. [Regression tests](../compiler/gownc/tests/diagnostics.rs) cover full views, chains of copies, mutable calls and control-flow joins. Generated programs also exercise both owners after independent growth.
 
-Phase 5 [reverse byte search](../examples/bytes.gown) supports owners, full views and empty patterns. [Binary probes](../tests/byte_sequences.py) cover all 1,936 input pairs at both optimization levels. The example also checks fresh views after a reset.
+Phase 5 [reverse byte search](../examples/bytes.gown) supports owners, full views and empty patterns. [Binary probes](../tests/byte_sequences.py) cover all 4,096 input pairs at both optimization levels. The example also checks fresh views after a reset.
 
 Phase 5 [predicates](../examples/predicates.gown) accept a Boolean result on Gown callbacks. [Tests](../compiler/gownc/tests/callbacks.rs) cover forwarding, generic selection, mixed input widths and rejection on the C boundary. Mapped packages preserve the result type under import aliases.
 
@@ -178,9 +178,11 @@ Phase 6 [guarded writes](testing.md#guarded-writes) exercise 193 possible starti
 
 Phase 5 [string counting](../library/strings/strings.gown) handles non-overlapping matches and empty patterns at Unicode code point boundaries. The [runner](../tests/string_search.py) compares 2,500 input pairs at O0 and O2. The [example](../examples/string-search.gown) retains its two allocations and two releases.
 
+Phase 5 [byte counting](../library/bytes/bytes.gown) accepts owners and full views. The [binary runner](../tests/byte_sequences.py) checks 4,096 pairs and 65,536 UTF-8 prefixes at each optimization level. Malformed sequences advance one byte. Resetting a borrowed buffer before its last count fails with `E201`.
+
 ## Next implementation unit
 
-Add phase 5 `bytes.Count` on borrowed binary inputs. Match bytes exactly and count Unicode boundaries for an empty pattern, treating each malformed byte as a separate code point. Exercise invalid encodings, overlap, byte views, aliasing, allocation counts and rejected mutations.
+Extend phase 3 bounds diagnostics to reject `a := make([]int, n)` followed by `a[n]` even when the caller chooses `n`. Check byte buffers, saved copies, aliases, changes to the length argument and independent growth. Preserve runtime checks when the relation no longer holds.
 
 ## API case priorities
 

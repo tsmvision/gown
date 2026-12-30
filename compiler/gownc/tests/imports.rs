@@ -128,14 +128,15 @@ fn byte_search_is_shared_and_does_not_extend_borrows_after_the_call() {
         emit_llvm(&rename(src, "bytes", "dataops")).unwrap()
     );
     let invalid = include_str!("../../../tests/fail/bytes-reset.gown");
-    rejects(invalid, "E201");
-    let reverse = invalid.replace("b.Index(view, view)", "b.LastIndex(view, view)");
-    rejects(&reverse, "E201");
-    let d = check(invalid).unwrap_err();
-    assert_eq!(
-        (d.span.line, d.related[0].0.line, d.related[1].0.line),
-        (9, 8, 10)
-    );
+    for op in ["Index", "LastIndex", "Count"] {
+        let bad = invalid.replace("b.Index", &format!("b.{op}"));
+        rejects(&bad, "E201");
+        let d = check(&bad).unwrap_err();
+        assert_eq!(
+            (d.span.line, d.related[0].0.line, d.related[1].0.line),
+            (9, 8, 10)
+        );
+    }
     for operation in [
         "Equal",
         "Compare",
@@ -144,6 +145,7 @@ fn byte_search_is_shared_and_does_not_extend_borrows_after_the_call() {
         "Contains",
         "Index",
         "LastIndex",
+        "Count",
     ] {
         let program = |body: &str| {
             format!(
@@ -163,8 +165,13 @@ fn byte_search_is_shared_and_does_not_extend_borrows_after_the_call() {
         rejects(&program("b.OP(&mut a, a)"), "E102");
         rejects(&program("other := []int{0}; b.OP(a, other)"), "E102");
         rejects(&program("other := a; b.OP(other, a)"), "E204");
+        rejects(&program("other := a; b.OP(a, other)"), "E204");
         rejects(&program("v := a[:]; a[0] = 0; b.OP(a, v)"), "E201");
     }
+    rejects(
+        &src.replace("bytes.Count(data, key)", "bytes.runeWidth(data, 0)"),
+        "E101",
+    );
     rejects(
         &src.replace("bytes.Compare(key, data)", "bytes.matchesAt(key, data, 0)"),
         "E101",

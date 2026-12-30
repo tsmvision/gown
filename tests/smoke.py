@@ -31,7 +31,7 @@ PASS = {
     "examples/named-results.gown": "0\n42\n42\n7\nnegative code\n0\n",
     "examples/constant-groups.gown": "10\n20\n40\n40\n42\n44\n0\n",
     "examples/constants.gown": "42\n12\n4294967295\n",
-    "examples/bytes.gown": "1\n2\n0\n3\n-1\n6\n0\n-1\n0\n",
+    "examples/bytes.gown": "1\n2\n0\n3\n-1\n2\n6\n0\n-1\n0\n1\n",
     "examples/type-sets.gown": "42\n4294967295\n1\n",
     "examples/multi-callbacks.gown": "1234\n4\n42\n",
     "examples/binary-callbacks.gown": "42\n42\n",

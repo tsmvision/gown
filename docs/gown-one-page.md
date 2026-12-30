@@ -697,6 +697,7 @@ The [byte operations](../examples/bytes.gown) below take two shared `&[]byte` pa
 - `bytes.HasPrefix(data, part)` and `bytes.HasSuffix(data, part)` test the beginning and end. An empty `part` matches both.
 - `bytes.Index(data, part)` returns the first byte offset or `-1` on a miss. An empty `part` returns `0`. `bytes.Contains(data, part)` returns whether that offset is nonnegative.
 - `bytes.LastIndex(data, part)` returns the last matching byte offset or `-1` on a miss. An empty pattern returns `len(data)`. In `[]byte{1, 1, 1}` the final match for `[]byte{1, 1}` starts at offset 1.
+- `bytes.Count(data, part)` counts non-overlapping byte matches. For an empty pattern the result is one plus the number of UTF-8 code points. Each malformed byte counts separately. For example, `[]byte{194, 128, 255}` contains one valid two-byte sequence and one invalid byte, so the empty pattern matches three times.
 
 Call `buf.Reset()` after the last use of `data := buf.Bytes()`. Resetting before a later search through `data` fails with `E201`.
 

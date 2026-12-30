@@ -12,6 +12,14 @@ CLANG = os.getenv("GOWN_CLANG", "clang")
 # Include overlap, interior zeroes, high bytes and a longer near miss.
 DATA = [bytes(seq) for n in range(4) for seq in product((0, 128, 255), repeat=n)]
 DATA.extend([b"aaaaab", b"aaab", bytes(range(256)), b"\xfe\xff"])
+# Valid extremes, overlong encodings, surrogates, bad continuation bytes,
+# a truncated sequence, resynchronization and binary overlap.
+DATA.extend(bytes.fromhex(row) for row in (
+    "c2 80", "df bf", "e0 a0 80", "ed 9f bf", "ee 80 80", "ef bf bf",
+    "f0 90 80 80", "f4 8f bf bf", "c1 bf", "e0 9f bf", "ed a0 80",
+    "f0 8f bf bf", "f4 90 80 80", "f5 80 80 80", "f0 90 80", "f0 90 80 41",
+    "e0 a0 c2 80", "f0 c2 80 00", "61 61", "ce bb e7 8c ab f0 9f 98 80",
+))
 
 
 def program():
@@ -40,6 +48,7 @@ func report(a, b2 &[]byte) {
     println(b.Index(a, b2))
     println(b.LastIndex(a, b2))
     println(bit(b.Contains(a, b2)))
+    println(b.Count(a, b2))
 }
 
 func main() {
@@ -50,13 +59,24 @@ func main() {
             report(a[:], needle)
         }
     }
+    var empty []byte
+    prefix := []byte{0, 0, 128, 128}
+    for i := 0; i < 256; i++ {
+        prefix[0] = i
+        for j := 0; j < 256; j++ {
+            prefix[1] = j
+            println(b.Count(prefix, empty))
+        }
+    }
 }
 """.replace("COUNT", str(len(DATA)))
 
 
 def expected(a, b):
+    # surrogateescape gives every undecodable byte its own code point.
+    count = a.count(b) if b else len(a.decode("utf-8", errors="surrogateescape")) + 1
     return [(a > b) - (a < b), int(a == b), int(a.startswith(b)), int(a.endswith(b)),
-            a.find(b), a.rfind(b), int(b in a)]
+            a.find(b), a.rfind(b), int(b in a), count]
 
 
 def main():
@@ -69,11 +89,16 @@ def main():
                            timeout=45, check=True)
             values = list(map(int, subprocess.check_output([exe], timeout=15).splitlines()))
             width = len(expected(b"", b""))
-            assert len(values) == width * len(DATA) ** 2
+            start = width * len(DATA) ** 2
+            assert len(values) == start + 256**2
+            for i, (first, second) in enumerate(product(range(256), repeat=2)):
+                prefix = bytes((first, second, 128, 128))
+                count = len(prefix.decode("utf-8", errors="surrogateescape")) + 1
+                assert values[start + i] == count, (level, prefix, values[start + i], count)
             for i, (a, b) in enumerate(product(DATA, repeat=2)):
                 actual = values[width*i:width*(i+1)]
                 assert actual == expected(a, b), (level, a, b, actual, expected(a, b))
-    print(f"byte sequences O0/O2: {len(DATA)**2} pairs, seven operations each")
+    print(f"byte sequences O0/O2: {len(DATA)**2} pairs, eight operations each, 65536 UTF-8 prefixes")
 
 
 if __name__ == "__main__":
