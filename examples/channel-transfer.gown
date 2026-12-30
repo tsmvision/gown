@@ -1,0 +1,20 @@
+package main
+
+func increment(in <-chan []byte, out chan<- []byte) {
+	data := <-in
+	data[0] = data[0] + 1
+	out <- data
+	close(out)
+}
+
+func main() {
+	jobs := make(chan []byte)
+	results := make(chan []byte)
+	go increment(jobs, results)
+	data := []byte{64}
+	jobs <- data
+	received := <-results
+	println(received[0])
+	empty, ok := <-results
+	if !ok { println(len(empty)) }
+}

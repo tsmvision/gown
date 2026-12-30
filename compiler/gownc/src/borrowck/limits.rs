@@ -1971,7 +1971,7 @@ impl State {
                 self.locals.insert(s, fact);
                 return;
             }
-            Action::MakeChannel(t, _) => {
+            Action::MakeChannel(t, ..) => {
                 self.fresh_channel(t);
                 return;
             }
@@ -2660,18 +2660,16 @@ impl State {
                     }
                 }
             }
-            Action::MakeChannel(_, cap) => {
+            Action::MakeChannel(_, cap, message) => {
+                let max = crate::Channel::MAX_WORDS / message.words(&f.record_fields);
                 if let Some(n) = self.number(cap) {
-                    if !(0..=crate::Channel::MAX_CAPACITY).contains(&n) {
+                    if !(0..=max).contains(&n) {
                         return Err(self.explain(
                             f,
                             cap,
                             at.error(
                                 "E105",
-                                format!(
-                                    "invalid channel capacity {n}, expected 0..={}",
-                                    crate::Channel::MAX_CAPACITY
-                                ),
+                                format!("invalid channel capacity {n}, expected 0..={}", max),
                             ),
                         ));
                     }
@@ -2972,7 +2970,7 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>]
                 record(x);
                 record(y);
             }
-            Action::MakeChannel(_, x)
+            Action::MakeChannel(_, x, _)
             | Action::CloseChannel(x)
             | Action::Send(x, ..)
             | Action::CheckByte(x)

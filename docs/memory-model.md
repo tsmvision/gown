@@ -6,7 +6,7 @@ The router owns its registration table and stores static patterns and function p
 
 A detached call has no join that limits the lifetime of a borrow. In [this handler](../tests/fail/writer-escape.gown), a write could race with the end of the request. The checker follows aliases and views to their original storage and rejects borrowed arguments at `go`. A synchronous call used to compute a value argument finishes within the caller. Only the arguments to the outer call cross the task boundary.
 
-The [proposed task and channel rules](concurrency.md#ownership-transfer) extend this check to message transfers and captured variables. The [selection example](concurrency.md#selection) shows when an owned value remains available on a branch.
+A [send](../examples/channel-transfer.gown) consumes a buffer, string or owning record. The worker argument packet, a blocked sender, the queue, the receiver and cleanup each have a distinct lifetime. Exactly one of them owns the payload at a time. The [moved sender](../tests/fail/channel-moved.gown) fails with `E204` at its next use and the [live view](../tests/fail/channel-loan.gown) fails with `E201` at transfer. Channel handles can be shared. References, channels and files cannot be enqueued. The [selection example](concurrency.md#selection) shows when an owned value remains available on a branch.
 
 ## Current guarantees
 

@@ -114,7 +114,7 @@ impl Table {
     }
 
     pub(super) fn parameter(&self, p: &frontend::Param) -> Result<(Mode, Ty)> {
-        if matches!(p.ty, Type::Channel(_)) && p.mode != Mode::Value {
+        if matches!(p.ty, Type::Channel(..)) && p.mode != Mode::Value {
             return Err(p.at.error(
                 "E102",
                 "pass a channel by value and restrict its direction in the type",

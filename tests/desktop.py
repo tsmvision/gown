@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
 PROGRAMS = ("hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
-            "json", "read-file", "channels", "worker")
+            "json", "read-file", "channels", "worker", "channel-transfer")
 ERRORS = ("moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
-          "channel-closed", "channel-direction", "writer-escape")
+          "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan")
 
 
 def invoke(*args, cwd=ROOT, reject=False, **settings):
@@ -65,6 +65,8 @@ def check_programs(work):
 
 
 def check_workers(work):
+    payloads = "tests/pass/channel-payloads.gown"
+    expect(payloads, invoke(CLI, "run", payloads).stdout, PASS[payloads])
     source = "tests/pass/channel-workers.gown"
     exe = work / f"producers{EXT}"
     invoke(CLI, "build", source, "-o", exe)

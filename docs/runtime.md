@@ -157,9 +157,11 @@ Record each API review with its acceptance and rejection tests. If a live servic
 | What runtime is required? | Prohibit implicit heap fallback in `core`. |
 | Can work outlive a request? | Reject lending a local response writer to detached work in `WriterEscape`. |
 
-## Scalar channel storage
+## Channel storage
 
-[Scalar channels](../compiler/gownc/src/llvm/channel.ll) share a reference-counted queue. The six header words hold the reference count, lock, capacity, head, count and closed flag. Each message occupies one word. Capacity zero uses one handoff slot. The sender waits for receiver acknowledgement before returning. The initial implementation yields the host thread while blocked. It does not park lightweight tasks yet.
+A [channel](../compiler/gownc/src/llvm/channel.ll) has eight header words for the reference count, lock, capacity, head, count, closed flag, stride and optional cleanup function. Scalar slots use one word. A string or buffer occupies three words. A struct reserves one per integer field, three per string field and one for a custom cleanup flag when needed. Queue slots store descriptors directly, so transfer never duplicates a string or buffer allocation. The compiler and runtime check capacity against the slot width.
+
+The sender and receiver use one aligned scratch slot per active function. Capacity zero uses one handoff slot and requires an acknowledgement. Blocked tasks yield the host thread. Releasing the last handle walks only the occupied slots from the current head, including wraparound. Previously received slots hold no live owners. A drained receive starts with an inactive zero value.
 
 A copy retains a handle. Operations retain the selected handle through argument evaluation. A close preserves queued values. The final release frees the queue through the selected allocator. The compiler emits these helpers only in modules that use channels.
 

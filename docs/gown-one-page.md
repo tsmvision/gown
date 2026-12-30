@@ -722,7 +722,7 @@ Each clause has its own scope. Even an empty matching clause exits the switch. U
 
 ### Scalar channels
 
-In the `std` profile, `make(chan int, 1)` creates a shared channel with one queue slot. The element types are `int` (also spelled `int64`), `uint32` and `bool`. Pass handles by value. A bidirectional handle can narrow to `chan<- T` for sending or `<-chan T` for receiving. Giving another function a handle leaves the original usable.
+In the `std` profile, `make(chan int, 1)` creates a shared channel with one queue slot. The scalar element types are `int` (also spelled `int64`), `uint32` and `bool`. Pass handles by value. A bidirectional handle can narrow to `chan<- T` for sending or `<-chan T` for receiving. Giving another function a handle leaves the original usable.
 
 ```gown
 package main
@@ -745,11 +745,40 @@ The example prints `42`. The queue preserves send order. `<-ch` receives one val
 
 A full queue or an empty open channel blocks until another operation makes progress. Capacity zero needs a simultaneous receiver. A nil channel blocks forever on send or receive. Do not use blocking paths in a single task. A known send after close, repeated close or close of nil fails with `E208`. Dynamic violations trap. Keep whitespace in `x < -1` because `<-` is a single token.
 
+### Owned messages
+
+Channels can also carry `string`, `[]byte`, `[]int` and structs containing only integer and string fields. Sending transfers ownership of the backing storage. The same rule applies when passing an owner to a worker. A live borrow prevents the move (`E201`). After the move, the next use of the old owner fails with `E204` unless the variable has been reinitialized. Borrowed fields fail with `E205`. Channels, file handles and references cannot be messages.
+
+```gown
+package main
+
+func increment(in <-chan []byte, out chan<- []byte) {
+    data := <-in
+    data[0] = data[0] + 1
+    out <- data
+    close(out)
+}
+
+func main() {
+    jobs := make(chan []byte)
+    results := make(chan []byte)
+    go increment(jobs, results)
+    data := []byte{64}
+    jobs <- data
+    received := <-results
+    println(received[0])
+}
+```
+
+This prints `65`. Reading `data[0]` in `main` after the send would refer to a moved buffer. The receiver owns the value. A discarded receive releases it immediately. An iteration releases any remaining loop value when it ends, including on `break` and `continue`. The last channel handle releases queued values in FIFO order. A drained receive yields the zero value and no cleanup obligation.
+
 ### Launching a worker
 
-In the `std` profile, `go f(args)` starts a named Gown function on its own native thread. The caller evaluates the arguments once, including any nested calls. The worker receives independent `int`, `uint32` and `bool` values and retained channel handles with the declared directions. It releases unused results on return. Returning from `main` ends the process without waiting for workers.
+In the `std` profile, `go f(args)` starts a named Gown function on its own native thread. The caller evaluates the arguments once, including any nested calls. The worker receives independent `int`, `uint32` and `bool` values, moved owners and retained channel handles with the declared directions. It releases unused results on return. Returning from `main` ends the process without waiting for workers.
 
-```go
+```gown
+package main
+
 func worker(out chan<- int) {
     out <- 42
     close(out)
@@ -1573,7 +1602,8 @@ Inputs     = OneToFour | InputType "," InputType "," InputType "," InputType ","
 OneToFour  = InputType [ "," InputType [ "," InputType [ "," InputType ] ] ] .
 Mode       = [ "&" [ "mut" ] ] .
 Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map | Channel .
-Channel    = ( "chan" [ "<-" ] | "<-" "chan" ) ( Integer | "bool" ) .
+Channel    = ( "chan" [ "<-" ] | "<-" "chan" ) Message .
+Message    = Integer | "bool" | "string" | Buffer | Name [ "." Name ] .
 Map        = "map" "[" "string" "]" Signed .
 Signed     = "int" | "int64" .
 Integer    = Signed | "uint32" .
@@ -1803,7 +1833,7 @@ A bracketed parameter list binds a type name to a constraint. Calls may use `Min
 
 ### Tasks and channels
 
-The [release plan](./release-plan.md#concurrency) builds on the [working scalar example](../examples/worker.gown). The following record messages, selection and cancellation remain proposals.
+The [release plan](./release-plan.md#concurrency) builds on the [working scalar example](../examples/worker.gown). The following selection and cancellation constructs remain proposals.
 
 ```go
 jobs := make(chan Job, 8)

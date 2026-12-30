@@ -83,15 +83,20 @@ impl Builder<'_> {
         self.emit(at, Action::Receive(value, ok, input, ty));
         self.emit(at, Action::Branch(Operand::Temp(ok), run, end));
         self.emit(at, Action::Label(run));
+        let iteration = self.out.locals.len();
+        self.push_control(Some(test), end);
         if let Some((pos, name)) = names.into_iter().next() {
             let dst = self.declare(name, ty, Mode::Value, pos)?;
             self.emit(pos, Action::Store(Place::local(dst), Operand::Temp(value)));
+        } else if ty.needs_release() {
+            self.emit(at, Action::Discard(value, ty));
         }
-        self.push_control(Some(test), end);
         if !self.block(body)? {
+            self.release_from(iteration, at);
             self.emit(at, Action::Jump(test));
         }
         self.controls.pop();
+        self.vars.retain(|_, s| *s < iteration);
         self.emit(at, Action::Label(end));
         self.release_from(start, at);
         self.vars.retain(|_, s| *s < start);

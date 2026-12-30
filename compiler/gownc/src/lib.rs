@@ -147,25 +147,64 @@ pub(crate) enum Direction {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Message {
+    Scalar(Scalar),
+    Buffer(Element),
+    String,
+    Record(usize, Integer),
+    OwnedRecord(usize, RecordLayout),
+}
+
+impl Message {
+    pub(crate) fn from_ty(ty: Ty) -> Option<Self> {
+        Some(match ty {
+            Ty::Int => Self::Scalar(Scalar::Integer(Integer::Int)),
+            Ty::Uint32 => Self::Scalar(Scalar::Integer(Integer::Uint32)),
+            Ty::Bool => Self::Scalar(Scalar::Bool),
+            Ty::Buffer(e) => Self::Buffer(e),
+            Ty::String => Self::String,
+            Ty::Record(id, width) => Self::Record(id, width),
+            // Record fields currently consist of integers, strings and files.
+            // No view, file or nested channel may enter a queue.
+            Ty::OwnedRecord(id, layout) if layout.files == 0 => Self::OwnedRecord(id, layout),
+            _ => return None,
+        })
+    }
+
+    pub(crate) fn ty(self) -> Ty {
+        match self {
+            Self::Scalar(s) => s.ty(),
+            Self::Buffer(e) => Ty::Buffer(e),
+            Self::String => Ty::String,
+            Self::Record(id, w) => Ty::Record(id, w),
+            Self::OwnedRecord(id, layout) => Ty::OwnedRecord(id, layout),
+        }
+    }
+
+    // Reserve a full aligned word for each integer field, including uint32.
+    // Payload bytes stay in their original allocation across every handoff.
+    pub(crate) fn words(self, fields: &[Vec<Integer>]) -> i64 {
+        let words = match self {
+            Self::Scalar(_) => 1,
+            Self::Buffer(_) | Self::String => 3,
+            Self::Record(id, _) => fields[id].len(),
+            Self::OwnedRecord(_, layout) => {
+                layout.integers + 3 * layout.strings + usize::from(layout.custom_drop)
+            }
+        };
+        words.max(1) as i64
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Channel {
-    pub(crate) message: Scalar,
+    pub(crate) message: Message,
     pub(crate) direction: Direction,
 }
 
 impl Channel {
-    // The host runtime stores six header words before the message slots.
-    pub(crate) const MAX_CAPACITY: i64 = i64::MAX / 8 - 6;
-}
-
-impl fmt::Display for Channel {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let prefix = match self.direction {
-            Direction::Both => "chan",
-            Direction::Send => "chan<-",
-            Direction::Receive => "<-chan",
-        };
-        write!(f, "{prefix} {}", self.message.name())
-    }
+    // Two more words describe the slot stride and the optional destructor.
+    pub(crate) const MAX_WORDS: i64 = i64::MAX / 8 - 8;
 }
 
 impl Scalar {

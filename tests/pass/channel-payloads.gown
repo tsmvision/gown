@@ -1,0 +1,61 @@
+package main
+
+@drop(Release)
+type Parcel struct {
+	ID int
+	Name string
+}
+
+func (p &Parcel) Release() {
+	println(p.ID)
+}
+
+func abandon() {
+	queue := make(chan Parcel, 2)
+	alias := queue
+	queue <- Parcel{ID: 1, Name: "one"}
+	queue <- Parcel{ID: 2, Name: "two"}
+	<-alias
+	alias <- Parcel{ID: 3, Name: "three"}
+	close(queue)
+}
+
+func lines() {
+	queue := make(chan string, 3)
+	queue <- "skip"
+	queue <- "read"
+	queue <- "pending"
+	close(queue)
+	for text := range queue {
+		if len(text) == 4 && text == "skip" { continue }
+		println(text)
+		break
+	}
+}
+
+func discard() {
+	queue := make(chan []int, 2)
+	queue <- []int{9, 8}
+	queue <- []int{7}
+	close(queue)
+	_, ok := <-queue
+	if ok { println(7) }
+	for range queue {}
+}
+
+func deliver(out chan<- string, text string, unused []byte) []byte {
+	out <- text
+	close(out)
+	return unused
+}
+
+func main() {
+	abandon()
+	lines()
+	discard()
+	out := make(chan string)
+	go deliver(out, "sent", []byte{1})
+	for message := range out {
+		println(message)
+	}
+}

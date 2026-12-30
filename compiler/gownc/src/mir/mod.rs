@@ -94,7 +94,7 @@ pub(crate) enum Action {
     // Map entries are copied out and never produce addressable places.
     MapLookup(Temp, Option<Temp>, Slot, String),
     // Each communication consumes one retained handle, never the caller's binding.
-    MakeChannel(Temp, Operand),
+    MakeChannel(Temp, Operand, crate::Message),
     Send(Operand, Operand, Ty),
     Receive(Temp, Temp, Operand, Ty),
     CloseChannel(Operand),

@@ -179,6 +179,8 @@ def check_workers(work):
         (empty, 1, 0),
         (ROOT / "examples/worker.gown", 3, 6),
         (ROOT / "tests/pass/channel-workers.gown", 7, 11),
+        (ROOT / "examples/channel-transfer.gown", 1, 4),
+        (ROOT / "tests/pass/channel-payloads.gown", 1, 15),
     ):
         code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
                                        text=True, timeout=20)
@@ -194,11 +196,13 @@ def check_workers(work):
                             ROOT / "tests/task_memory.c", "-o", exe], check=True, timeout=30)
             for fail, start, status, launched, acquired, released in cases:
                 expected = f"workers={launched} acquired={acquired} released={released}"
-                p = subprocess.run([exe, str(fail), str(start)], capture_output=True,
+                watch = "1" if path.name == "channel-transfer.gown" else "0"
+                p = subprocess.run([exe, str(fail), str(start), watch], capture_output=True,
                                    text=True, timeout=10)
                 if p.returncode != status or p.stdout.splitlines()[-1:] != [expected]:
                     raise SystemExit(f"{path} {opt}: expected {expected}, got {p}")
     print("workers O0/O2: empty 0/0, rendezvous 6/6, producers 11/11, three startup traps")
+    print("owned channels O0/O2: round trip 4/4 including one byte allocation, payloads 15/15")
 
 
 def run():

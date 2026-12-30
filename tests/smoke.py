@@ -9,6 +9,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
     "examples/channels.gown": "42\n0\n",
+    "examples/channel-transfer.gown": "65\n0\n",
+    "tests/pass/channel-payloads.gown": "1\n2\n3\nread\n7\nsent\n",
     "examples/worker.gown": "42\n42\n42\n",
     "tests/pass/channel-workers.gown": "128\n256\n" * 3 + "4294967295\n",
     "tests/pass/channel-queue.gown": "1\n2\n2\n4294967295\n0\n9\n7\n8\n0\n",
@@ -148,6 +150,7 @@ SEQUENCE_NOTES = {
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
 FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
+        "channel-moved": (7, "E204"), "channel-loan": (7, "E201"),
         "byte-pattern-suffix": (10, "E107"),
         "byte-prefix-order": (10, "E107"),
         "byte-known-suffix": (9, "E107"),
@@ -255,9 +258,10 @@ def main():
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
             if path in ("examples/channels.gown", "tests/pass/channel-queue.gown",
+                        "examples/channel-transfer.gown", "tests/pass/channel-payloads.gown",
                         "examples/worker.gown", "tests/pass/channel-workers.gown"):
                 assert "call void @chan.send(" in ir and "call void @chan.close(" in ir
-                assert "call { i64, i64 } @chan.receive(" in ir
+                assert "call i64 @chan.receive(" in ir
             elif path in ("examples/byte-order.gown", "examples/write-word.gown", "examples/append-word.gown"):
                 # Only main acquires storage. Unused append helpers also have cleanup blocks.
                 main = ir.split("define i32 @main()", 1)[1].split("\n}", 1)[0]

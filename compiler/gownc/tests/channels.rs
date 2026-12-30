@@ -112,3 +112,73 @@ fn arrow_is_distinct_from_comparison_and_negation() {
     check(include_str!("../../../tests/pass/channel-queue.gown")).unwrap();
     check(include_str!("../../../examples/channels.gown")).unwrap();
 }
+
+#[test]
+fn owner_transfers_end_the_senders_access() {
+    let moved = reject(
+        include_str!("../../../tests/fail/channel-moved.gown"),
+        "E204",
+    );
+    assert_eq!((moved.span.line, moved.related[0].0.line), (7, 6));
+    assert!(moved.message.contains("data"));
+    let loan = reject(
+        include_str!("../../../tests/fail/channel-loan.gown"),
+        "E201",
+    );
+    assert_eq!(
+        (
+            loan.span.line,
+            loan.related[0].0.line,
+            loan.related[1].0.line
+        ),
+        (7, 6, 8)
+    );
+    assert!(loan.message.contains("move"));
+    reject("package main\nfunc use(b []byte) {}\nfunc main(){ b := []byte{1}; go use(b); println(len(b)) }", "E204");
+    reject("package main\nfunc use(b []byte) {}\nfunc main(){ b := []byte{1}; v := b[:]; go use(b); println(v[0]) }", "E201");
+    reject(
+        &program("s := \"a\"; q := make(chan string, 1); q <- s; println(s)"),
+        "E204",
+    );
+    reject(
+        &program("data := []byte{1}; view := data[:]; q := make(chan []byte, 1); q <- view"),
+        "E205",
+    );
+    check(&program("data := []byte{1}; view := data[:]; println(view[0]); q := make(chan []byte, 1); q <- data; data = <-q; println(data[0])")).unwrap();
+}
+
+#[test]
+fn nontransferable_fields_and_cycles_are_rejected() {
+    for body in [
+        "q := make(chan chan int)",
+        "q := make(chan &int)",
+        "q := make(chan map[string]int)",
+        "q := make(chan error)",
+    ] {
+        reject(&program(body), "E102");
+    }
+    reject("package main\nimport \"os\"\ntype Job struct { file os.File }\nfunc main(){ q := make(chan Job) }", "E102");
+    let field = reject(
+        "package main\ntype Job struct { ref &int }\nfunc main(){ q := make(chan Job) }",
+        "E205",
+    );
+    assert_eq!(field.span.line, 2);
+    assert!(field.message.contains("borrowed field"));
+    reject(
+        &program("q := make(chan []byte, 400000000000000000)"),
+        "E105",
+    );
+}
+
+#[test]
+fn queues_transfer_descriptors_and_drop_abandoned_owners() {
+    for source in [
+        include_str!("../../../examples/channel-transfer.gown"),
+        include_str!("../../../tests/pass/channel-payloads.gown"),
+    ] {
+        check(source).unwrap();
+        let ir = emit_llvm(source).unwrap();
+        assert!(ir.contains("define internal void @chan.drop."));
+        assert!(ir.contains("call void %drop(ptr %slot)"));
+    }
+}

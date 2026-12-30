@@ -1,6 +1,6 @@
 # Go-style concurrency in Gown
 
-This design covers [0.2.0–0.7.0](release-plan.md#concurrency). The compiler supports [scalar channel operations](language.md#scalar-channels) and [named workers](language.md#launching-a-worker). Owned payloads and selection follow in later versions. The syntax follows the [Go specification](https://go.dev/ref/spec#Channel_types). Gown adds transfer and cleanup checks at task boundaries.
+This design covers [0.2.0–0.7.0](release-plan.md#concurrency). The compiler supports [scalar channel operations](language.md#scalar-channels) and [named workers](language.md#launching-a-worker). The [owned message example](../examples/channel-transfer.gown) moves a byte buffer to a worker and back. Selection follows in 0.4.0. The syntax follows the [Go specification](https://go.dev/ref/spec#Channel_types). Gown adds transfer and cleanup checks at task boundaries.
 
 ## First program
 

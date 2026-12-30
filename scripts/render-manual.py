@@ -49,6 +49,14 @@ def example(lang, code, number):
 
 
 def render(page, source):
+    version = re.search(r"^\*\*Version ([0-9A-Za-z.-]+)\*\*", source, re.M)
+    manifest = (DOCS.parent / "Cargo.toml").read_text(encoding="utf-8")
+    if not version or f'version = "{version[1]}"' not in manifest.splitlines():
+        raise SystemExit("Match the manual version to the workspace version")
+    page, labels = re.subn(r'(Gown language manual · |<span class="version">v)[0-9A-Za-z.-]+(?=<)',
+                            lambda match: match[1] + version[1], page)
+    if labels != 3:
+        raise SystemExit("Expected a version in the title, navigation and footer")
     source = source[source.index("## Implemented syntax"):]
     nav, body = [], []
     section = topic = False

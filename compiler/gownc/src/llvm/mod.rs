@@ -1,5 +1,6 @@
 //! LLVM IR using opaque pointers and the C ABI for console output.
 mod bool_abi;
+mod channels;
 mod tasks;
 use crate::mir::*;
 use crate::{Element, Integer, Linkage, Mode, Op, Options, RecordLayout, Target, Ty};
@@ -396,8 +397,20 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     let mut records = std::collections::BTreeMap::new();
     for f in fs {
         for kind in f.ret.iter().copied().chain(f.locals.iter().map(|l| l.ty)) {
+            let kind = if let Ty::Channel(c) = kind {
+                c.message.ty()
+            } else {
+                kind
+            };
             if let Some(id) = kind.record_id() {
                 records.entry(id).or_insert(&f.record_fields[id]);
+            }
+        }
+        for inst in &f.code {
+            if let Action::MakeChannel(_, _, m) = inst.op {
+                if let Some(id) = m.ty().record_id() {
+                    records.entry(id).or_insert(&f.record_fields[id]);
+                }
             }
         }
     }
@@ -504,10 +517,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         header.push_str(
             &include_str!("channel.ll")
                 .replace("HOST_YIELD", yield_fn)
-                .replace(
-                    "MAX_CHANNEL_CAPACITY",
-                    &crate::Channel::MAX_CAPACITY.to_string(),
-                ),
+                .replace("MAX_CHANNEL_WORDS", &crate::Channel::MAX_WORDS.to_string()),
         );
     }
     if fs
@@ -650,6 +660,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 addr.push(format!("%a{i}"))
             }
         }
+        channels::reserve(&mut out, f);
         // A returned view contains a borrowed data pointer and its bounds.
         // Reserve its descriptor in the caller once, even for a call in a loop.
         for inst in &f.code {
@@ -670,24 +681,14 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Detached(..) => unreachable!("invalid task reached emission"),
                 Action::Launch(name, args) => tasks::launch(name, args),
                 Action::ReserveClose(_) => continue,
-                Action::MakeChannel(t, n) => format!("%t{t} = call ptr @chan.make(i64 {})", value(n)),
+                Action::MakeChannel(t, n, kind) => channels::make(&mut header, f, *t, n, *kind),
                 Action::Load(t,p) if matches!(f.ty(*p), Ty::Channel(_)) => format!(
                     "%handle{id} = load ptr, ptr {}, align 8\n  %t{t} = call ptr @chan.retain(ptr %handle{id})", ptr(*p)),
                 Action::Length(t,s,capacity) if matches!(f.locals[*s].ty, Ty::Channel(_)) => format!(
                     "%handle{id} = load ptr, ptr {}, align 8\n  %t{t} = call i64 @chan.size(ptr %handle{id}, i1 {capacity})", addr[*s]),
-                Action::Send(handle, x, Ty::Uint32) => format!(
-                    "%word{id} = zext i32 {} to i64\n  call void @chan.send(ptr {}, i64 %word{id})",value(x),value(handle)),
-                Action::Send(handle, x, _) => format!("call void @chan.send(ptr {}, i64 {})",value(handle),value(x)),
+                Action::Send(handle, x, kind) => channels::send(handle, x, *kind),
                 Action::CloseChannel(handle) => format!("call void @chan.close(ptr {})", value(handle)),
-                Action::Receive(t, ok, handle, kind) => {
-                    let mut ir=format!("%pair{id} = call {{ i64, i64 }} @chan.receive(ptr {})\n  %t{ok} = extractvalue {{ i64, i64 }} %pair{id}, 1",value(handle));
-                    let val=if *kind == Ty::Uint32 {format!("%word{id}")} else {format!("%t{t}")};
-                    write!(ir, "\n  {val} = extractvalue {{ i64, i64 }} %pair{id}, 0").unwrap();
-                    if *kind == Ty::Uint32 {
-                        write!(ir, "\n  %t{t} = trunc i64 {val} to i32").unwrap();
-                    }
-                    ir
-                }
+                Action::Receive(t, ok, handle, kind) => channels::receive(*t, *ok, handle, *kind),
                 Action::Scanner(dst, _, temp) => format!("store %scanner %t{temp}, ptr %s{dst}, align 8"),
                 Action::Reader(dst, source, method) => {
                     let owner = ptr(*source);

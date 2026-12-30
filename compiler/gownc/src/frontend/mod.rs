@@ -1,7 +1,5 @@
 mod lexer;
-use crate::{
-    Callback, Channel, Direction, Element, Integer, Linkage, Mode, Op, Result, Scalar, Span,
-};
+use crate::{Callback, Direction, Element, Integer, Linkage, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
 
 pub(crate) struct Module {
@@ -56,7 +54,7 @@ pub(crate) enum Type {
     Callback(CallbackType),
     Named(String),
     StringIntMap,
-    Channel(Channel),
+    Channel(Direction, Box<Type>),
     Array(Box<Expr>, Integer),
     Buffer(Element),
 }
@@ -176,7 +174,7 @@ pub(crate) enum Value {
     Buffer(Element, Vec<Expr>),
     Make(Element, Vec<Expr>),
     MakeMap,
-    MakeChannel(Channel, Option<Box<Expr>>),
+    MakeChannel(Type, Option<Box<Expr>>),
     Receive(Box<Expr>),
 }
 struct Signature {
@@ -392,6 +390,14 @@ impl Parser {
                     break;
                 }
             }
+            if self.is("&") {
+                return Err(self
+                    .peek()
+                    .at
+                    .error("E205", "a struct cannot retain a borrowed field")
+                    .note(at, "this struct could outlive the borrowed value")
+                    .help("store an owned value and borrow the field when needed"));
+            }
             let kind = if self.eat("string") {
                 FieldKind::String
             } else if matches!(self.peek().kind, Kind::Id(_))
@@ -549,17 +555,13 @@ impl Parser {
                     Direction::Both
                 }
             };
-            let message = if self.eat("bool") {
-                Scalar::Bool
-            } else if self.is("int") || self.is("int64") || self.is("uint32") {
-                Scalar::Integer(self.integer_type()?)
-            } else {
+            if self.is("chan") || self.is("<-") || self.is("&") {
                 return Err(self
                     .peek()
                     .at
-                    .error("E102", "channel elements must be int, uint32 or bool"));
-            };
-            return Ok(Type::Channel(Channel { message, direction }));
+                    .error("E102", "channels and references cannot be channel elements"));
+            }
+            return Ok(Type::Channel(direction, Box::new(self.type_name()?)));
         }
         if self.eat("map") {
             self.expect("[")?;
@@ -1415,7 +1417,7 @@ impl Parser {
         } else if self.eat("make") {
             self.expect("(")?;
             match self.type_name()? {
-                Type::Channel(channel) => {
+                channel @ Type::Channel(..) => {
                     let capacity = if self.eat(",") {
                         Some(Box::new(self.expr(depth + 1)?))
                     } else {

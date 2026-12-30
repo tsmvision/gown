@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	ch := make(chan []byte, 1)
+	data := []byte{65}
+	ch <- data
+	println(data[0])
+}

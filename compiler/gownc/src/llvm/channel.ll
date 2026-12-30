@@ -1,21 +1,48 @@
-; A scalar channel is a shared allocation of machine words. Each pending
+; A channel is a shared allocation of machine words. Each pending
 ; operation owns a reference. Queue metadata and payload use the same lock.
-; [references, lock, capacity, head, count, closed, payload...]
+; [references, lock, capacity, head, count, closed, stride, drop, payload...]
 declare i32 @HOST_YIELD()
 
-define internal ptr @chan.make(i64 %capacity) {
+define internal ptr @chan.make(i64 %capacity, i64 %stride, ptr %drop) {
 entry:
-  %fits = icmp ule i64 %capacity, MAX_CHANNEL_CAPACITY
+  %max = udiv i64 MAX_CHANNEL_WORDS, %stride
+  %fits = icmp ule i64 %capacity, %max
   call void @buf.check(i1 %fits)
   %sync = icmp eq i64 %capacity, 0
   %slots = select i1 %sync, i64 1, i64 %capacity
-  %words = add i64 %slots, 6
+  %payload = mul i64 %slots, %stride
+  %words = add i64 %payload, 8
   %allocation = call %buf @buf.make(i64 %words, i64 %words, i64 8)
   %p = extractvalue %buf %allocation, 0
   store i64 1, ptr %p, align 8
   %cap = getelementptr i64, ptr %p, i64 2
   store i64 %capacity, ptr %cap, align 8
+  %width = getelementptr i64, ptr %p, i64 6
+  store i64 %stride, ptr %width, align 8
+  %cleanup = getelementptr i64, ptr %p, i64 7
+  store ptr %drop, ptr %cleanup, align 8
   ret ptr %p
+}
+
+define internal ptr @chan.slot(ptr %p, i64 %index) {
+entry:
+  %width = getelementptr i64, ptr %p, i64 6
+  %stride = load i64, ptr %width, align 8
+  %data = getelementptr i64, ptr %p, i64 8
+  %offset = mul i64 %stride, %index
+  %slot = getelementptr i64, ptr %data, i64 %offset
+  ret ptr %slot
+}
+
+; Only descriptors move. The previous slot becomes inactive when count or
+; head changes. No copy of the backing allocation or second owner exists.
+define internal void @chan.transfer(ptr %p, ptr %destination, ptr %source) {
+entry:
+  %width = getelementptr i64, ptr %p, i64 6
+  %stride = load i64, ptr %width, align 8
+  %bytes = mul i64 %stride, 8
+  call void @llvm.memcpy.p0.p0.i64(ptr %destination, ptr %source, i64 %bytes, i1 false)
+  ret void
 }
 
 define internal ptr @chan.retain(ptr %p) {
@@ -38,7 +65,35 @@ entry:
 release:
   %refs = atomicrmw sub ptr %p, i64 1 acq_rel
   %last = icmp eq i64 %refs, 1
-  br i1 %last, label %free, label %done
+  br i1 %last, label %check, label %done
+check:
+  ; No pending operation can remain on the last release. Only the active
+  ; segment of a buffered ring can still own unread messages.
+  %cleanup = getelementptr i64, ptr %p, i64 7
+  %drop = load ptr, ptr %cleanup, align 8
+  %owns = icmp ne ptr %drop, null
+  %cap.ptr = getelementptr i64, ptr %p, i64 2
+  %cap = load i64, ptr %cap.ptr, align 8
+  %buffered = icmp ne i64 %cap, 0
+  %drain = and i1 %owns, %buffered
+  br i1 %drain, label %queue, label %free
+queue:
+  %head.ptr = getelementptr i64, ptr %p, i64 3
+  %head = load i64, ptr %head.ptr, align 8
+  %count.ptr = getelementptr i64, ptr %p, i64 4
+  %count = load i64, ptr %count.ptr, align 8
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %queue ], [ %next, %discard ]
+  %more = icmp ult i64 %i, %count
+  br i1 %more, label %discard, label %free
+discard:
+  %index = add i64 %head, %i
+  %offset = urem i64 %index, %cap
+  %slot = call ptr @chan.slot(ptr %p, i64 %offset)
+  call void %drop(ptr %slot)
+  %next = add i64 %i, 1
+  br label %loop
 free:
   %allocation = insertvalue %buf zeroinitializer, ptr %p, 0
   call void @buf.drop(%buf %allocation)
@@ -108,12 +163,11 @@ entry:
 
 ; For capacity zero, count is a handshake: 0 vacant, 1 offered, 2 received.
 ; Only the sender that made the offer can reset it after the acknowledgement.
-define internal void @chan.send(ptr %p, i64 %value) {
+define internal void @chan.send(ptr %p, ptr %value) {
 entry:
   %flag = getelementptr i64, ptr %p, i64 5
   %count.ptr = getelementptr i64, ptr %p, i64 4
   %cap.ptr = getelementptr i64, ptr %p, i64 2
-  %data = getelementptr i64, ptr %p, i64 6
   br label %try
 try:
   call void @chan.lock(ptr %p)
@@ -135,8 +189,8 @@ write:
   %head = load i64, ptr %head.ptr, align 8
   %tail = add i64 %head, %count
   %offset = urem i64 %tail, %limit
-  %slot = getelementptr i64, ptr %data, i64 %offset
-  store i64 %value, ptr %slot, align 8
+  %slot = call ptr @chan.slot(ptr %p, i64 %offset)
+  call void @chan.transfer(ptr %p, ptr %slot, ptr %value)
   %next = add i64 %count, 1
   store i64 %next, ptr %count.ptr, align 8
   br i1 %sync, label %wait.ack, label %done
@@ -161,7 +215,7 @@ done:
   ret void
 }
 
-define internal { i64, i64 } @chan.receive(ptr %p) {
+define internal i64 @chan.receive(ptr %p, ptr %value) {
 entry:
   %cap.ptr = getelementptr i64, ptr %p, i64 2
   %count.ptr = getelementptr i64, ptr %p, i64 4
@@ -189,9 +243,8 @@ wait:
 read:
   %head.ptr = getelementptr i64, ptr %p, i64 3
   %head = load i64, ptr %head.ptr, align 8
-  %data = getelementptr i64, ptr %p, i64 6
-  %slot = getelementptr i64, ptr %data, i64 %head
-  %value = load i64, ptr %slot, align 8
+  %slot = call ptr @chan.slot(ptr %p, i64 %head)
+  call void @chan.transfer(ptr %p, ptr %value, ptr %slot)
   %next = add i64 %head, 1
   %limit = select i1 %sync, i64 1, i64 %cap
   %offset = urem i64 %next, %limit
@@ -199,12 +252,10 @@ read:
   %left = sub i64 %count, 1
   %state = select i1 %sync, i64 2, i64 %left
   store i64 %state, ptr %count.ptr, align 8
-  %first = insertvalue { i64, i64 } zeroinitializer, i64 %value, 0
-  %pair = insertvalue { i64, i64 } %first, i64 1, 1
   br label %done
 done:
-  %result = phi { i64, i64 } [ zeroinitializer, %empty ], [ %pair, %read ]
+  %result = phi i64 [ 0, %empty ], [ 1, %read ]
   call void @chan.unlock(ptr %p)
   call void @chan.release(ptr %p)
-  ret { i64, i64 } %result
+  ret i64 %result
 }

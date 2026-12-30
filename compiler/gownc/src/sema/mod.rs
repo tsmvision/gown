@@ -86,11 +86,19 @@ impl Table {
                 .copied()
                 .ok_or_else(|| at.error("E101", format!("unknown type '{n}'"))),
             Type::Array(len, kind) => Ok(Ty::Array(self.dimension(len)?, *kind)),
-            Type::Channel(channel) => {
+            Type::Channel(direction, message) => {
                 if self.options.profile != Profile::Std {
                     return Err(at.error("E302", "channels require the std profile"));
                 }
-                Ok(Ty::Channel(*channel))
+                let ty = self.resolve(message, at)?;
+                let message = crate::Message::from_ty(ty).ok_or_else(|| {
+                    at.error("E102", "channel elements must be transferable values")
+                        .help("send a scalar, string, buffer or record without files")
+                })?;
+                Ok(Ty::Channel(crate::Channel {
+                    direction: *direction,
+                    message,
+                }))
             }
             Type::StringIntMap => {
                 self.require_alloc(at)?;
@@ -557,7 +565,14 @@ impl Builder<'_> {
             Ty::Request => "http.Request".into(),
             Ty::Header => "http.Header".into(),
             Ty::Row => "sql.Row".into(),
-            Ty::Channel(channel) => channel.to_string(),
+            Ty::Channel(channel) => {
+                let prefix = match channel.direction {
+                    crate::Direction::Both => "chan",
+                    crate::Direction::Receive => "<-chan",
+                    crate::Direction::Send => "chan<-",
+                };
+                format!("{prefix} {}", self.type_name(channel.message.ty()))
+            }
             Ty::StringIntMap => "map[string]int".into(),
             Ty::String => "string".into(),
             Ty::Array(n, Integer::Int) => format!("[{n}]int"),
@@ -664,7 +679,10 @@ impl Builder<'_> {
                 kind: Value::Receive(channel),
                 at,
             }) => {
-                self.receive(*channel, at)?;
+                let (value, _, ty) = self.receive(*channel, at)?;
+                if ty.needs_release() {
+                    self.emit(at, Action::Discard(value, ty));
+                }
             }
             Statement::Defer(expr) => self.reserve(expr, at)?,
             Statement::Go(expr) => {
@@ -1568,14 +1586,15 @@ impl Builder<'_> {
                 (Operand::Temp(result), ty)
             }
             Value::MakeChannel(channel, capacity) => {
-                let ty = self.table.resolve(&Type::Channel(channel), at)?;
+                let ty = self.table.resolve(&channel, at)?;
+                let Ty::Channel(channel) = ty else { unreachable!() };
                 let pos = capacity.as_ref().map_or(at, |e| e.at);
                 let n = match capacity {
                     Some(e) => self.wide_integer(*e)?,
                     None => Operand::Literal(0),
                 };
                 let t = self.temp();
-                self.emit(pos, Action::MakeChannel(t, n));
+                self.emit(pos, Action::MakeChannel(t, n, channel.message));
                 (Operand::Temp(t), ty)
             }
             Value::Receive(channel) => {
@@ -2200,7 +2219,7 @@ impl Builder<'_> {
         }
         if let Some(start) = detached {
             let transferable =
-                |t: &Ty| matches!(t, Ty::Int | Ty::Uint32 | Ty::Bool | Ty::Channel(_));
+                |t: &Ty| matches!(t, Ty::Channel(_)) || crate::Message::from_ty(*t).is_some();
             let supported = self.table.options.profile == Profile::Std
                 && self.table.workers.contains(&name)
                 && sig.ret.iter().all(transferable)
