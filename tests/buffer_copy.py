@@ -113,15 +113,27 @@ def value_cases(path, cases):
     return functions, calls, rejected
 
 
-def window_cases(path, cases):
+def window_cases(path, cases, kind):
     """Verify a transferred prefix and untouched neighbors through the owner."""
-    dst = [17, 1, 0, -4, 3, 23]
-    src = [29, 7, -1, 0, 9, 31]
+    if kind == "byte":
+        dst = bytearray([32, 32, 0, 97, 32, 32])
+        src = bytearray([29, 194, 160, 255, 0, 31])
+    else:
+        dst = [17, 1, 0, -4, 3, 23]
+        src = [29, 7, -1, 0, 9, 31]
     intervals = list(combinations_with_replacement(range(5), 2))
     calls = []
-    setup = ["dst := []int{" + ",".join(map(str, dst)) + "}",
-             "src := []int{" + ",".join(map(str, src)) + "}",
-             "outer := &mut dst[1:5]", "input := src[1:5]"]
+    header = ["package main"]
+    setup = [f"dst := []{kind}{{" + ",".join(map(str, dst)) + "}",
+             f"src := []{kind}{{" + ",".join(map(str, src)) + "}"]
+    reads = ["n", *(f"dst[{i}]" for i in range(len(dst)))]
+    if kind == "byte":
+        header.append('import "bytes"')
+        setup.append("saved := bytes.Clone(dst)")
+        reads.extend(f"saved[{i}]" for i in range(len(dst)))
+        reads.extend(["bytes.IndexByte(dst,255)", "bytes.LastIndexByte(dst,0)",
+                      "len(bytes.TrimSpace(dst))"])
+    setup.extend(["outer := &mut dst[1:5]", "input := src[1:5]"])
 
     def steps(a, b, c, d):
         return setup + [f"n := copy(&mut outer[{a}:{b}], input[{c}:{d}])", f"src[1+{c}] = 53"]
@@ -130,14 +142,20 @@ def window_cases(path, cases):
         values = dst.copy()
         prefix = src[1 + c:1 + d][:b - a]
         values[1 + a:1 + a + len(prefix)] = prefix
-        call = f"window({a},{b},{c},{d})"
+        call = f"window{kind}({a},{b},{c},{d})"
         calls.append(call)
-        cases.append((call, [len(prefix), *values]))
+        wanted = [len(prefix), *values]
+        if kind == "byte":
+            # A transfer can copy just one byte of the nonbreaking space.
+            text = values.decode("utf-8", errors="surrogateescape")
+            trimmed = text.strip().encode("utf-8", errors="surrogateescape")
+            wanted.extend([*dst, values.find(255), values.rfind(0), len(trimmed)])
+        assert len(wanted) == len(reads)
+        cases.append((call, wanted))
 
-        lines = ["package main", "func main() {", *steps(a, b, c, d),
-                 f"diff := n - {len(prefix)}", "total := diff*diff"]
-        for i, expected in enumerate(values):
-            lines.extend([f"diff = dst[{i}] - ({expected})", "total = total + diff*diff"])
+        lines = [*header, "func main() {", *steps(a, b, c, d), "var diff int", "var total int"]
+        for expr, expected in zip(reads, wanted):
+            lines.extend([f"diff = {expr} - ({expected})", "total = total + diff*diff"])
         pos = len(lines) + 1
         lines.extend(["println(1 / total)", "}"])
         path.write_text("\n".join(lines), encoding="utf-8")
@@ -152,8 +170,8 @@ def window_cases(path, cases):
         path.write_text("\n".join(lines), encoding="utf-8")
         subprocess.run([CLI, "check", path], check=True, timeout=15)
 
-    function = ["func window(a,b,c,d int) {", *steps("a", "b", "c", "d"),
-                "println(n)", "for _,v := range dst { println(v) }", "}"]
+    function = [f"func window{kind}(a,b,c,d int) {{", *steps("a", "b", "c", "d"),
+                *(f"println({expr})" for expr in reads), "}"]
     return "\n".join(function), calls
 
 
@@ -196,9 +214,11 @@ func {name}(n int) {{
                 k = min(n, len(src))
                 cases.append((call, [k, n, n + 2, *src[:k], *([249] * (n - k)), len(src), *src]))
     functions, checks, rejected = value_cases(path, cases)
-    window, ranges = window_cases(path, cases)
-    source.extend([*functions, window, "func main() {", *calls, *checks, *ranges, "}"])
-    return "\n".join(source), cases, rejected + len(ranges)
+    window, ranges = window_cases(path, cases, "int")
+    byte_window, byte_ranges = window_cases(path, cases, "byte")
+    source.extend([*functions, window, byte_window, "func main() {", *calls, *checks,
+                   *ranges, *byte_ranges, "}"])
+    return "\n".join(source), cases, rejected + len(ranges) + len(byte_ranges)
 
 
 def rejections(path):

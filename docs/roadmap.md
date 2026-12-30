@@ -426,9 +426,11 @@ Phase 6 [edited byte tests](../tests/sequence_results.py) compare first and last
 
 Phase 3 [partial literal copies](../compiler/gownc/tests/byte_literals.rs) update each enclosing byte window and preserve its unaffected neighbors. A [nested copy](../tests/fail/byte-copy-search.gown) changes the search position in the owner. Invalid arithmetic fails before LLVM emission.
 
+Phase 6 [byte window checks](../tests/buffer_copy.py) cover 225 source and destination interval pairs. The modified bytes, original clone, search positions and trimmed lengths agree with a Python model. Native builds match all 3,600 additional results at each optimization level.
+
 ## Next implementation unit
 
-Extend the phase 6 copy runner to compare every small source and destination byte window with a reference byte array. Check the changed search and trim results, unaffected neighbors, earlier clones and truncated UTF-8 transfers at O0 and O2. Compare the compile-time errors with the same model.
+Extend phase 3 partial byte transfer analysis to zero-filled and sparsely edited destinations. Keep known neighbors outside the written range and replace stale positions on each containing view. Keep large transfers bounded and preserve runtime checks where offsets or overwritten bytes remain unknown.
 
 ## API case priorities
 
