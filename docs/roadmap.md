@@ -324,9 +324,11 @@ Phase 5 [single-byte searches](../examples/index-byte.gown) work on strings, buf
 
 Phase 3 [single-byte search results](../compiler/gownc/tests/index_byte.rs) preserve relative offsets through nested views, trimming and cloning. The suite checks 1,024 results, including misses. A known [invalid UTF-8 boundary](../tests/fail/search-split.gown) fails at the slice endpoint.
 
+Phase 3 [pattern searches](../compiler/gownc/src/borrowck/search.rs) check first and last offsets against 65,025 pairs, including overlapping matches. Using a [miss from a shorter view](../tests/fail/pattern-miss.gown) or the [final empty match](../tests/fail/pattern-end.gown) as a byte index now fails before emission.
+
 ## Next implementation unit
 
-Extend phase 3 checks to `Index` and `LastIndex` on known strings and byte sequences. Cover overlapping matches, byte offsets, empty and longer patterns, differing views and missed searches. Preserve dynamic checks after input changes.
+Extend phase 3 to `Count` and `Compare` for known strings and byte sequences. Check non-overlapping matches, Unicode boundaries, malformed bytes and unsigned lexicographic order. Keep runtime checks when either input changes.
 
 ## API case priorities
 

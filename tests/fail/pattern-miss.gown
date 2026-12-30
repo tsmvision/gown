@@ -1,0 +1,10 @@
+package main
+
+import "bytes"
+
+func main() {
+	data := []byte{0, 255, 0}
+	part := []byte{255, 0}
+	pos := bytes.Index(data[:2], part)
+	println(data[pos])
+}

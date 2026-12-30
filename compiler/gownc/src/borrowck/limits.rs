@@ -1263,6 +1263,18 @@ impl State {
                 }
                 return;
             }
+            if let Some(op) = search::Operation::resolve(name) {
+                if let ([(t, Ty::Int)], [left, right]) = (out.as_slice(), args.as_slice()) {
+                    if let (Some(data), Some(part)) = (
+                        self.known_bytes(left, f, loans),
+                        self.known_bytes(right, f, loans),
+                    ) {
+                        let value = op.evaluate(data, part);
+                        self.temps.insert(*t, Integer(value));
+                    }
+                }
+                return;
+            }
             if matches!(name.as_str(), "strings.TrimSpace" | "bytes.TrimSpace") {
                 if let ([(t, Ty::View(_))], [Argument::Borrow(p, false, _)]) =
                     (out.as_slice(), args.as_slice())

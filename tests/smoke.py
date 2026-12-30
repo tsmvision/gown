@@ -113,7 +113,8 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"search-miss": (8, "E104"), "search-split": (8, "E104"),
+FAIL = {"pattern-miss": (9, "E104"), "pattern-end": (8, "E104"),
+        "search-miss": (8, "E104"), "search-split": (8, "E104"),
         "index-byte-high": (7, "E105"), "index-byte-low": (6, "E105"),
         "byte-index-value": (9, "E104"), "byte-divisor": (6, "E107"),
         "text-byte-value": (7, "E105"), "trim-bytes-end": (8, "E104"), "trim-bytes-loan": (9, "E201"), "trim-bytes-write": (8, "E202"),

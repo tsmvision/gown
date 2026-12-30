@@ -2,6 +2,7 @@
 mod interval;
 mod limits;
 mod moves;
+mod search;
 mod view_bounds;
 use crate::mir::*;
 use crate::{Mode, Result, Span};
