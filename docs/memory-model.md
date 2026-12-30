@@ -6,6 +6,8 @@ The router owns its registration table and stores static patterns and function p
 
 A detached call has no join that limits the lifetime of a borrow. In [this handler](../tests/fail/writer-escape.gown), a write could race with the end of the request. The checker follows aliases and views to their original storage and rejects borrowed arguments at `go`. A synchronous call used to compute a value argument finishes within the caller. Only the arguments to the outer call cross the task boundary.
 
+The [proposed task and channel rules](concurrency.md#ownership-transfer) extend this check to message transfers and captured variables. The [selection example](concurrency.md#selection) shows when an owned value remains available on a branch.
+
 ## Current guarantees
 
 Integers, Booleans, fixed arrays and integer-field structs without `@drop` copy by value. A copied integer changes independently. `r := &a` and `p := &mut a` borrow the same storage with different permissions. The following table applies to overlapping locations.

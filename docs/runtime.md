@@ -163,4 +163,6 @@ The compiler checks `go` statements before code generation. Borrowed arguments f
 
 ## Future concurrency
 
-Distinguish types that can move between threads from types that can be shared. Specify ownership transfer for `go` and channels. A scoped borrow requires evidence that the task ends before the owner. Cancellation requests and actual task completion are separate events. Prevent reuse and release of asynchronous I/O or GPU buffers until completion is confirmed. Executor selection and memory ordering are open questions.
+The [concurrency proposal](concurrency.md) separates shareable channel handles from transferable message owners. It defines send, receive, close and selection behavior and specifies which operations synchronize. Scoped borrows still need proof that the task ends before the owner. A cancellation request alone cannot release a pending I/O buffer.
+
+The [release sequence](release-plan.md#concurrency) starts with native threads in an optional `std` runtime. It introduces worker completion before moving to an M:N scheduler in 0.7.0. Keep scheduler startup out of sequential programs. The proposed [TCP and HTTP work](release-plan.md#networking-and-native-integration) reuses the same task and cancellation rules.

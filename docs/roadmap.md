@@ -1,12 +1,25 @@
 # Development roadmap and proof-of-concept criteria
 
-The [language specification](language.md) describes executable features. The plan below connects [project goals](../CONTEXT.md) with evidence and acceptance criteria. Release dates and version assignments remain open.
+The [language specification](language.md) describes executable features. This roadmap records the seven phases of 0.1.0. The [release plan through 1.0.0](release-plan.md) sets out proposed versions, dependencies and acceptance tests. Dates remain open.
 
 ## Current release
 
 The current goal is complete. Gown built and ran native programs on **Windows, Linux and macOS** at [`63952e0`](https://github.com/tsmvision/gown/commit/63952e00a87d00c7229b39e6b6563029027973ad). See the [test record](testing.md#verified-desktop-revision). The [desktop suite](../tests/desktop.py) uses the same compiler tests, native examples and expected failures on each host. Its [workflow](../.github/workflows/desktop.yml) runs on pushes to `main`. Record each host result and the tested revision. A workflow definition, a cross-compiled object or a result from another host does not establish a pass.
 
 Use phases 1 through 6 for the existing language and compiler baseline. Phase 7 covers native desktop execution. This version is complete when the baseline passes `make verify` and all three hosts pass the desktop checks on the same revision. Additional workloads, benchmark targets, embedded experiments, physical boards and interrupt measurements are future work. Earlier reports below preserve their original scope.
+
+## Path to 1.0.0
+
+| Proposed versions | Deliverable |
+|---|---|
+| [0.2.0–0.7.0](release-plan.md#concurrency) | [Go-style channels and tasks](concurrency.md), owned messages, `select`, cancellation, completion and lightweight scheduling |
+| [0.8.0–0.13.0](release-plan.md#types-and-collections) | Numeric types, owned collections, dynamic keys, generic types and user-defined interfaces |
+| [0.14.0–0.17.0](release-plan.md#projects-and-data) | Local modules, formatting, package tests, writable files, JSON and typed errors |
+| [0.18.0–0.20.0](release-plan.md#networking-and-native-integration) | TCP, a loopback HTTP service and a documented desktop C interface |
+| [0.21.0–0.23.0](release-plan.md#developer-and-release-tools) | Diagnostic tools, workload testing and installable archives |
+| [1.0.0 prereleases and stable](release-plan.md#stabilization) | Compatibility, migration, candidate verification and publication criteria |
+
+Track each target with its own [release evidence](release-plan.md#release-evidence). The 0.1.0 completion figure applies only to the seven phases below. The proposal does not change the current compiler version or count future tests as passing.
 
 ## How to continue
 
@@ -494,7 +507,9 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 ## Next implementation unit
 
-The current release scope is complete. Continue the requested periodic Git checks and confirm the [GitHub Actions results](testing.md#desktop-acceptance) for each new revision. Use the hosted Windows, Ubuntu and macOS jobs by default. Ubuntu and macOS include regression, sanitizer and fuzz tests. Investigate regressions against the [desktop baseline](testing.md#verified-desktop-revision). Leave additional features and hardware targets for a future scope change.
+The current 0.1.0 release scope is complete. Continue the requested periodic Git checks and confirm the [GitHub Actions results](testing.md#desktop-acceptance) for each new revision. Investigate regressions against the [desktop baseline](testing.md#verified-desktop-revision).
+
+The first proposed 0.2.0 unit is a [capacity-one integer channel](concurrency.md#first-program). Check the direction and element type, send 42, close the channel and receive twice. Require `(42, true)` then `(0, false)`. Reject a send through a receive-only parameter before emitting IR. The [release sequence](release-plan.md#concurrency) then adds unbuffered rendezvous and worker launch.
 
 ## API case priorities
 
@@ -515,4 +530,4 @@ The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independentl
 - **Portability.** Build the compiler and run its native outputs on Windows, Linux and macOS. Use the same [release checks](testing.md#desktop-acceptance) on each OS.
 - **Performance research.** Keep the [measurement procedure](testing.md) and the proposed 10% comparison with C, C++ and Rust as longer-term research. The current release is evaluated on functional execution.
 
-A board-specific adapter, physical interrupt tests and hardware timing belong to a future embedded effort. General multithreading, async executors, direct SIMD control, stable C++ interoperability and GPU kernels are later goals. Operating systems, real-time control, game and inference engines and servers each need separate workload validation.
+A board-specific adapter, physical interrupt tests and hardware timing belong to a future embedded effort. The [plan to 1.0](release-plan.md#scope-boundaries) covers task scheduling and loopback services. Direct SIMD control, stable C++ interoperability, GPU kernels and additional application workloads remain separate research topics.

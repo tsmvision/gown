@@ -1098,4 +1098,4 @@ export "C" func twice(n int) int {
 
 ## Further work
 
-The [roadmap](roadmap.md) tracks module resolution, general `defer` and generic methods. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).
+The [release plan](release-plan.md) tracks [Go-style concurrency](concurrency.md), general `defer`, generic types and methods, local modules and the path to 1.0.0. Unsupported constructs may trigger general lexer or parser errors. See the [diagnostic guide](diagnostics.md) and [CLI tests](../tests/smoke.py).

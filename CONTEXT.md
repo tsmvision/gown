@@ -10,6 +10,11 @@
 - Target performance comparable to Rust, C and C++. Consider the systems programming workloads these languages serve.
 - For this version, build and run Gown on Windows, Linux and macOS. Verify the same source programs, native outputs and compile-time failures on each host. Physical boards, peripherals and interrupts are outside the current release scope.
 - Prefer [GitHub Actions](.github/workflows/desktop.yml) for Windows, Ubuntu and macOS. Use the hosted results for the exact revision and avoid duplicate local runs on macOS or in OrbStack.
+- Preserve Go's concurrency model and familiar `go`, `chan`, `<-`, `close`, `range` and `select` syntax. The [concurrency proposal](docs/concurrency.md) applies Gown's compile-time ownership checks at task and message boundaries.
+
+## Plan to 1.0
+
+The [release plan](docs/release-plan.md) separates the completed 0.1.0 desktop goal from proposed development versions, stabilization and 1.0.0. It covers concurrency, types, libraries, project tools, networking, native integration and installation. The first proposed target is a worker sending an integer through a channel. Use the [language specification](docs/language.md) for implemented behavior.
 
 ## Continuing development
 

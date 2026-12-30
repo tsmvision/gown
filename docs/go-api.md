@@ -264,6 +264,8 @@ The [current release](roadmap.md#current-release) targets Windows, Linux and mac
 
 The proposed systems APIs include `arena`, `machine` and GPU extensions. Keep `core` free of mandatory schedulers, GC, networking and heap storage. `go` and channels require optional concurrency support. Check cross-thread transfer and sharing independently for each type. Reserve reference counting for explicitly shared handles.
 
+The [channel proposal](concurrency.md) gives the planned direction, close, selection and transfer rules. The [release plan](release-plan.md#concurrency) assigns channel operations to 0.2.0–0.4.0, cancellation and task groups to 0.5.0–0.6.0 and lightweight scheduling to 0.7.0.
+
 ## 7. Compiler and agent responsibilities
 
 Parse Go-style calls, receivers and tags. Classify moves, shared borrows and mutable borrows during type checking. Record these decisions and source locations in MIR. Calculate last uses across branches and loops. Determine `defer` and destruction order before emitting LLVM IR for checked code.
@@ -284,6 +286,8 @@ Package names such as `json`, `sql` and `gin` have no special syntax. Describe r
 When four roles collaborate, role 1 manages public interfaces. Assign roles 1, 2, 3 and 4 to syntax and borrowing prototypes, 1, 4, 6 and 8 to package usability and 1, 5, 6 and 7 to low-level validation. Keep QA expectations independent of implementation failures.
 
 ## 8. Validation and implementation order
+
+P0 through P2 identify the original 25 contracts. Track future package work in the [versioned release plan](release-plan.md#release-sequence). The later ecosystem examples below are design ideas outside the 1.0 acceptance criteria.
 
 | Stage | First examples | Scope |
 |---|---|---|

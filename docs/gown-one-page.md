@@ -1754,7 +1754,7 @@ A bracketed parameter list binds a type name to a constraint. Calls may use `Min
 
 ### Tasks and channels
 
-The draft makes concurrency optional. A send transfers an owned value. A detached task must not keep access to a local or request that may end before the task does.
+The [release plan](./release-plan.md#concurrency) proposes optional Go-style concurrency. The 0.1.0 compiler checks detached calls and cannot run them yet. The examples below use proposed features.
 
 ```go
 jobs := make(chan Job, 8)
@@ -1772,7 +1772,7 @@ default:
 }
 ```
 
-The example assumes a channel handle that may be shared safely. The ownership rules for channel handles, cancellation and task joins still need a specification. A borrowed buffer must outlive all uses, including asynchronous I/O. The spelling and semantics of async functions and suspension are open.
+The [channel proposal](./concurrency.md) shares channel handles, copies scalar messages and transfers owned buffers on send. A detached task cannot retain a local borrow. Use `select` to choose a ready operation. Call `cancel()` to request cancellation, observe it through `ctx.Done()` and wait for grouped workers with `group.Wait()`. The proposal requires no `async` or `await` keywords.
 
 ### Low-level code and C
 

@@ -212,6 +212,7 @@ The host backend emits one `alloca i64, align 8` for `n`. Both bindings update t
 | Nested fields | Paths for subobjects and partial moves | Accept `TwoFields` and reject `TwoMutable` |
 | Ownership at joins | Definite initialization across incoming paths | Conditional moves and borrows across loop iterations |
 | Owned resources | Move and cleanup operations on success and error exits | Reject reuse and count releases per path |
+| [Proposed tasks and channels](concurrency.md#compiler-and-runtime-boundaries) | Channel direction, task arguments, pending sends and ownership on each selection path | Reject escaping loans, verify one delivery and release each payload once |
 | Generics | Parameters, constraints, concrete signatures and instance IDs | Reuse identical instances and preserve permissions |
 | External ABI | Target layouts, public symbols and calling conventions | Calls in both directions and alignment |
 

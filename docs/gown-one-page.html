@@ -1522,7 +1522,7 @@ func Unmarshal[T any](data &amp;[]byte, dst &amp;mut T) error</code></pre></figu
 <p>A bracketed parameter list binds a type name to a constraint. Calls may use <code>Min[int](a, b)</code> or infer <code>T</code> from <code>Min(a, b)</code>. Declarations without bodies in these excerpts describe package interfaces. Their syntax as standalone source declarations is still open.</p>
 </div>
 <div class="topic" id="tasks-and-channels"><h3><span class="num">39</span>Tasks and channels</h3>
-<p>The draft makes concurrency optional. A send transfers an owned value. A detached task must not keep access to a local or request that may end before the task does.</p>
+<p>The <a href="./release-plan.md#concurrency">release plan</a> proposes optional Go-style concurrency. The 0.1.0 compiler checks detached calls and cannot run them yet. The examples below use proposed features.</p>
 <figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex57">Copy</button></figcaption><pre><code id="ex57">jobs := make(chan Job, 8)
 go work(jobs)
 jobs &lt;- item
@@ -1536,7 +1536,7 @@ case &lt;-ctx.Done():
 default:
     poll()
 }</code></pre></figure>
-<p>The example assumes a channel handle that may be shared safely. The ownership rules for channel handles, cancellation and task joins still need a specification. A borrowed buffer must outlive all uses, including asynchronous I/O. The spelling and semantics of async functions and suspension are open.</p>
+<p>The <a href="./concurrency.md">channel proposal</a> shares channel handles, copies scalar messages and transfers owned buffers on send. A detached task cannot retain a local borrow. Use <code>select</code> to choose a ready operation. Call <code>cancel()</code> to request cancellation, observe it through <code>ctx.Done()</code> and wait for grouped workers with <code>group.Wait()</code>. The proposal requires no <code>async</code> or <code>await</code> keywords.</p>
 </div>
 <div class="topic" id="low-level-code-and-c"><h3><span class="num">40</span>Low-level code and C</h3>
 <p>The design separates ordinary references from raw pointers. A raw pointer such as <code>*uint32</code> would require an explicit safety boundary for dereferencing. The following declarations illustrate candidate C ABI syntax.</p>

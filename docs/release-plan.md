@@ -1,0 +1,198 @@
+# Gown release plan from 0.1.0 to 1.0.0
+
+**1.0.0 should let a developer install Gown on Windows, Linux or macOS, build and test a multi-package application, and run concurrent programs with documented ownership rules.** The developer should be able to upgrade to a compatible 1.x compiler without rewriting that application.
+
+## Starting point
+
+**0.1.0** is the current [workspace version](../Cargo.toml). The [seven-phase desktop goal](roadmap.md#current-release) is complete. At [4255ce9](https://github.com/tsmvision/gown/actions/runs/52839886924), Windows, Ubuntu and macOS passed the same 387 Rust tests, eight native examples and six rejected programs. Ubuntu and macOS also passed the full regression suite, 75 AddressSanitizer cases and 512 compiler mutations each. The [25 original API cases](roadmap.md#api-case-priorities) remain a separate regression suite.
+
+The compiler already checks detached calls. Borrowed locals fail with `E207` and independent calls still fail with `E303` because there is no task runtime. HTTP and SQL run against offline fixtures. Local packages use source mappings. The [language specification](language.md) defines what works today.
+
+## Release sequence
+
+This proposal allocates **22 development releases, three prereleases and one stable release** after 0.1.0. The first group delivers useful concurrency before optimizing scheduling. The second establishes the type and ownership rules needed by reusable libraries. Projects and test tools follow before live networking. The last group tests what developers will actually install.
+
+| Targets | Developer outcome | Evidence to carry forward | Lead [roles](../AGENTS.md#choosing-a-role) |
+|---|---|---|---|
+| [0.2.0–0.7.0](#concurrency) | Run a cancellable worker pool | A transfer and shutdown test that runs on both schedulers | Frontend, memory, runtime |
+| [0.8.0–0.13.0](#types-and-collections) | Process binary and numeric data in reusable collections | One package with owned elements, generic methods and borrowed interfaces | Types, memory, LLVM |
+| [0.14.0–0.17.0](#projects-and-data) | Build and test an offline file conversion tool | A multi-file project with deterministic dependencies and error handling | Architecture, frontend, runtime |
+| [0.18.0–0.20.0](#networking-and-native-integration) | Serve requests and call a native library | A loopback service and a separate two-way C example | Platforms, runtime, LLVM |
+| [0.21.0–0.23.0](#developer-and-release-tools) | Diagnose failures, measure resource use and install a release | Native archives tested on clean hosts | Architecture, QA, platforms |
+| [1.0.0-alpha.1–1.0.0](#stabilization) | Upgrade an application under a stated compatibility policy | Frozen contracts, migration results, candidate checks and published support boundaries | Architecture, QA, all affected roles |
+
+Each version has one main result. Work in small verified changes within that version. Architecture coordinates shared contracts. QA derives expected results from those contracts. Where a release changes ownership, memory review precedes LLVM optimization. The sequence sets dependencies and scope, with dates left open. Patch releases address regressions in an existing version.
+
+## Concurrency
+
+### 0.2.0 Scalar channels
+
+Introduce `go f(args)` for named functions, `chan T`, `chan<- T`, `<-chan T`, `make`, sends, receives, `v, ok := <-ch`, `close`, `len`, `cap` and `for v := range ch`. Start with `int`, `uint32` and `bool`. Build a portable implementation with native threads behind an optional runtime in the `std` profile. Keep the task interface independent of the thread implementation.
+
+1. Parse `<-` and preserve its location. Check direction, element type, capacity and profile before generating IR. Keep [existing task diagnostics](../compiler/gownc/tests/tasks.rs) for escaping borrows and unavailable runtime support.
+2. Implement a capacity-one `chan int` with send, close and two receives. Expect `42, true` followed by `0, false`. Reject a send through a receive-only parameter at the arrow. This is the first implementation unit.
+3. Add unbuffered rendezvous, worker launch and channel iteration. Run the [worker example](concurrency.md#first-program) with capacities zero, one and eight. Check ordered delivery from one sender and termination after draining.
+
+Reject negative constant capacities, incompatible sends, closing a receive-only channel and a provable second close. Test a close discovered only at runtime in a separate process. A synchronous replacement for `go` would block the unbuffered example and must fail the test.
+
+### 0.3.0 Owned messages
+
+Extend sends and task arguments to owned strings, `[]byte`, `[]int` and records whose fields can all transfer safely. Track the owner through a pending send, a queue slot, a receiver and an unused result. Keep ordinary channel handles shareable. Apply the [transfer rules](concurrency.md#ownership-transfer) recursively.
+
+Send a buffer to a worker, modify one byte there and receive the buffer back. Verify one backing allocation and one release, including when a queued message is abandoned. Reject sender reuse at the next use with a note on the move. Reject a live borrowed view at transfer and a local reference that escapes through a field. Keep [MoveReuse](../tests/contracts/go-api.json) and [WriterEscape](../tests/fail/writer-escape.gown) as regression cases.
+
+### 0.4.0 Select
+
+Add send and receive clauses, two-result receives, `default`, `break` and nil-channel behavior in `select`. Lower the [selection rules](concurrency.md#selection) into distinct control-flow paths. Commit one communication and remove every losing registration before releasing temporary storage.
+
+Force each branch of a two-input merge. Cover a full output queue, a closed input, a disabled input and two simultaneously ready cases. Verify one delivery per selection and one evaluation of each send expression. Reject duplicate defaults, invalid directions and use of a possibly moved buffer after the branches rejoin.
+
+### 0.5.0 Cancellation and deadlines
+
+Build on selection and the inert [context value](language.md#single-row-sql-queries). Implement `time.Duration`, `time.Time`, `time.After`, `context.WithCancel`, `context.WithTimeout`, `Done` and `Err`. Include empty-struct signals and callable cancellation handles. Let a blocked producer select between sending and cancellation.
+
+Use a controllable clock. Cancel before registration, during a wait and after delivery. Verify repeated cancellation is safe, descendants observe cancellation and unused timers release their registrations. A cancellation request alone must never permit reuse of a worker's resources.
+
+### 0.6.0 Task completion and cleanup
+
+Add `go func() { ... }()`, `sync.WaitGroup.Go`, `Wait` and general `defer` for checked calls, including `defer cancel()`. Start captures with copied scalars, shared handles and moved owners. Evaluate deferred arguments at registration and execute calls in reverse order on normal and early exits. Preserve the existing [cleanup reservations](memory-model.md#cleanup-paths).
+
+Run a worker pool, cancel it and verify that `Wait` returns after all worker cleanup. Reject a captured request writer even when the caller immediately waits. Reject reuse of an owner moved into a closure or reserved for deferred cleanup. Exercise both a direct call reporting a close error and a deferred call that discards its result.
+
+### 0.7.0 Lightweight tasks
+
+Replace one native thread per task with an M:N scheduler, where many tasks share a bounded set of worker threads. Park tasks waiting on channels and timers. Keep blocking calls from exhausting the workers. Define safe suspension points, stack lifetimes, thread-local state and platform transitions before changing the backend.
+
+Replay the 0.2–0.6 cases with one and several workers. As a proposed stress test, park 10,000 tasks on two workers and wake them in batches. Record thread counts, peak memory, wake latency and throughput against the native-thread implementation at a common load. Fail on lost wakeups, duplicate completions or a parked task occupying a worker. Sequential programs must still start without a scheduler.
+
+## Types and collections
+
+### 0.8.0 Integer widths and binary data
+
+Add standalone `byte` and `uint8`, signed 8-, 16- and 32-bit integers, `uint16`, `uint64`, bitwise operators and shifts. Specify literal ranges, widening, checked narrowing and interaction with existing [byte indexing](language.md#strings-and-host-files). Keep current `int` and `uint32` programs working.
+
+Read and write packets at unaligned offsets in both byte orders. Compare exact bytes and boundary values at O0 and O2. Reject an out-of-range constant and a negative constant shift. Guard invalid dynamic conversions and test shift counts at and beyond the type width.
+
+### 0.9.0 Floating-point numbers
+
+Add `float32` and `float64`, decimal and exponent literals, conversions, comparisons and decimal parsing and formatting. Define rounding, signed zero, infinities and NaN behavior before permitting optimizations. Keep integer-only operations restricted to integers.
+
+Round-trip a table of finite values through text. Compare edge cases at both optimization levels. Reject bitwise operations on floats and invalid constant conversions. Exercise runtime checks for out-of-range float-to-integer conversion.
+
+### 0.10.0 Collections of owners
+
+Generalize arrays, slices and nested records beyond the current fixed layouts. Support records containing strings and buffers. Define initialization, whole-element moves, borrowed iteration, replacement and cleanup during growth. Require an explicit operation for a deep copy.
+
+Append records through several reallocations, replace an element and exit early. Count exactly one release per initialized owner. Reject growth during a live element borrow, reading an uninitialized element and implicit copying of a move-only field. Inject allocation failure before committing a replacement.
+
+### 0.11.0 Dynamic maps
+
+Extend [literal-key maps](runtime.md#literal-key-maps) to runtime strings, scalar keys and owned values from 0.10. Lookup borrows a string key. Insertion takes an owned key or an explicit copy. Define iteration, replacement, deletion and `maps.Take` for moving out a value.
+
+Count names read from a file, then group byte buffers by name. Check membership and values independently of iteration order. Exercise collisions, growth and replacement. Reject mutation while an entry is borrowed and reuse of a key moved into the map.
+
+### 0.12.0 Generic types and methods
+
+Extend scalar generic functions to parameterized records and methods on those records. Use constraints to distinguish copying, comparison and ownership transfer. Carry method permissions, field layouts and cleanup through [imported type metadata](architecture.md#packages-and-profiles).
+
+Build a `Queue[T]` package and use it with both integers and owned buffers. Reuse a specialization imported twice. Reject incompatible type arguments, comparing an unconstrained element and retaining a borrowed element across queue growth.
+
+### 0.13.0 User-defined interfaces
+
+Generalize the [reader contract](runtime.md#resources-and-errors) into small user-defined interfaces with implicit method matching. Start with borrowed receivers. Check shared and exclusive permissions, result lifetimes and method signatures across packages. Use `io.Reader` and `io.Writer` as the first public examples.
+
+Pass two independent stream implementations through one consumer, including a short read with an error. Verify dispatch introduces no hidden clone. Reject a missing method, a mutable call through a read-only interface and an interface escaping its receiver.
+
+## Projects and data
+
+### 0.14.0 Packages and local modules
+
+Add multi-file packages and a local `gown.mod` manifest with exact dependency versions. Preserve [explicit package mappings](../CONTRIBUTING.md#local-source-packages), define precedence and retain offline resolution. Specify which declarations are exported and how package-level initialization is ordered.
+
+Build the same graph from two clean checkouts in different paths. Compare selected inputs and observable output. Reject duplicate declarations, cycles, paths escaping the declared package root and conflicting versions before linking.
+
+### 0.15.0 Formatting and tests
+
+Add `gown fmt` and `gown test` for files and packages. Preserve comments and semicolon-sensitive line breaks. Define test discovery, a small `testing` package, selection by name, per-test diagnostics and process exit status. Run the earlier worker and collection examples as ordinary user tests.
+
+Format a multi-file project twice. The second pass must produce no diff. Compile and run before and after formatting. A malformed file must remain unchanged. A failing assertion must report its test and location and return a nonzero status. A blocked test must time out with a useful diagnostic.
+
+### 0.16.0 File output and streams
+
+Extend the current read-only file API with `os.Create`, `os.WriteFile`, writer methods, `io.Copy` and portable path operations. Define partial writes, error propagation, explicit close results and automatic cleanup through the interfaces from 0.13.
+
+Copy binary and UTF-8 fixtures through short reads and writes, including an empty file and a path containing spaces. Compare complete bytes. Inject open, write and close failures, count closes and reject use of a transferred or closed handle.
+
+### 0.17.0 Structured data and errors
+
+Extend [flat JSON decoding](runtime.md#error-values-and-json-decoding) to nested records, arrays and string-key maps. Add `json.Marshal`, typed error inspection with `errors.As` and formatting for contextual failures. Define how decoded fields own their storage and how to roll back partial construction.
+
+Build a multi-package command that validates and converts a file. Round-trip supported data, distinguish a missing field from an invalid value and report the failing path. Reject an immutable decode destination. Verify truncated input leaves the previous destination intact and frees temporary owners.
+
+## Networking and native integration
+
+### 0.18.0 TCP streams
+
+Add `net.Listen`, `Accept`, `net.Dial`, reads, writes, deadlines and close for TCP. A connection has one owner and may move to a worker. Define how outstanding I/O retains its buffers until completion. Integrate readiness or completion notifications with the 0.7 scheduler and the 0.13 stream interfaces on each desktop host.
+
+Use an ephemeral loopback port and exchange length-prefixed messages. Exercise partial reads, short writes, peer disconnects, deadlines and cancellation during I/O. Require exact payloads, bounded completion and one close per socket. Reject use after connection transfer and buffer mutation while an operation still holds a borrow.
+
+### 0.19.0 HTTP services
+
+Connect the [offline HTTP router](runtime.md#offline-http-dispatch) to a bounded HTTP/1.1 server and client over 0.18 TCP. Start with request parsing, response writing, explicit size and time limits, request cancellation and graceful shutdown. Reuse the [Register handler](../examples/http.gown) and expose `http.Server.Serve` and `Shutdown`.
+
+Run the same route through the recorder and a real loopback client. Compare status, content type and body. Send concurrent requests, cancel one and drain the rest during shutdown. Check malformed and oversized requests, leaked tasks and unclosed sockets. Keep `WriterEscape` a compile-time failure. Publish the tested protocol subset and limits with the results.
+
+### 0.20.0 Native library boundaries
+
+Define the supported [C interface](platform-abi.md#release-hosts) for all three desktop hosts. Generate headers for supported declarations. Specify integer widths, record layout, symbol names, allocator pairing and the lifetime of borrowed parameters and callbacks. Use the existing pointer-based record interface as the baseline.
+
+Compile a C caller and a Gown caller from the same declarations. Compare field offsets, results and release counts with native C at O0 and O2. Reject Gown code that retains a borrowed callback or uses an unsupported layout before linking. Document the corresponding lifetime obligations for C callers. Keep by-value aggregate passing experimental until each host has matching evidence.
+
+## Developer and release tools
+
+### 0.21.0 Diagnostics and documentation
+
+Add structured diagnostics for editors and CI, source locations for native debugging and `gown doc` for exported declarations. Preserve stable diagnostic identifiers, primary spans, related ownership locations and suggested repairs. Include parameter permissions and borrowed result origins in generated documentation.
+
+Use a multi-file move error to compare terminal and machine-readable results, including UTF-8 and CRLF inputs. Trace a native call back to its Gown source line. Check that private declarations stay private and malformed source never yields a successful build.
+
+### 0.22.0 Robustness and performance
+
+Combine earlier per-feature tests into long-running workloads. Exercise the worker pool, a large file conversion and the loopback service with forced allocation failures, cancellation and shutdown. Extend [compiler fuzzing](testing.md) and record reproducible scheduling traces. Compare CPU time, memory, allocation counts and executable size on matched inputs.
+
+Require zero unexplained crashes, hangs, double releases, leaked tasks or diagnostic disagreements in the release corpus. Reduce each failure to a regression test. Record changes against the last verified baseline with tool versions and repeated samples. The [long-term performance comparison](roadmap.md#proof-of-concept-criteria) remains a research target.
+
+### 0.23.0 Installable toolchain
+
+Produce a versioned archive for each supported host, including the CLI, bundled packages, runtime, notices and offline manual. Document the supported OS and CPU combinations, required Clang and linker versions and the package search rules. Record checksums and the source revision for each archive.
+
+Install under a fresh hosted job's workspace without checking out the compiler sources. From a path with spaces, run `gown --version`, format and test a project, build a native executable and run it separately. A missing linker or incompatible package set must yield an actionable error without damaging an existing install. Exercise side-by-side install and rollback.
+
+## Stabilization
+
+A prerelease starts only after the preceding evidence is available. Keep implementation fixes traceable to a failing case. If a candidate fails, fix the cause, issue the next numbered candidate and repeat the affected tests plus the full hosted suite.
+
+| Target | Work | Exit condition |
+|---|---|---|
+| **1.0.0-alpha.1** | Freeze the feature list. Review the grammar, ownership model, standard APIs, CLI, package format and hosts. Classify every remaining draft feature as supported, experimental or deferred. | Every supported construct has a specification, a valid example and a failure case where applicable. The compiler and both manuals agree. Unsupported examples carry a clear label. |
+| **1.0.0-beta.1** | Freeze the public interfaces. Publish a migration guide covering changed syntax, ownership checks, package paths and build options since 0.1.0. Exercise independent consumer projects from earlier releases. | Build the worker pool, generic library, file converter, HTTP service and C bridge from installed tools on every host. Record each required source edit and a regression test for it. |
+| **1.0.0-rc.1** | Build the proposed release archives from a single revision. Run the complete compatibility, memory, concurrency, installation, upgrade and rollback checks. Restrict subsequent candidates to fixes for release blockers. | All required jobs pass on the candidate SHA. No unresolved safety, wrong-code, data-loss, compatibility or installation blocker remains. Test the rollback procedure for a rejected candidate. |
+| **1.0.0** | Finalize version metadata, repeat the release checks on the final SHA, and verify the exact archives intended for distribution. Publish the support matrix, compatibility policy, migration guide, release notes, checksums and known limitations with the release. | A clean installation on each supported host builds and runs the reference applications. Archived results identify the source, tools and artifacts. The 1.x compatibility tests become mandatory for subsequent releases. |
+
+### Compatibility after 1.0.0
+
+The proposed contract covers documented source behavior, ownership and cleanup rules, public package signatures, stable CLI flags, exit status, machine-readable diagnostics and the supported C boundary on each named target. Rebuilding may be necessary. Compiler internals, MIR, emitted IR, exact diagnostic wording, scheduler order and experimental APIs remain outside the contract.
+
+Use patch releases for compatible fixes and minor releases for compatible additions. Reserve incompatible public changes for the next major version. When correcting unsound acceptance of invalid code, explain the affected rule and publish migration examples. Keep a corpus of supported 1.0 programs to check later compilers. This policy draws on [Semantic Versioning](https://semver.org/) and [Go's source compatibility policy](https://go.dev/doc/go1compat).
+
+## Release evidence
+
+- Track these versions separately from the [seven completed phases](roadmap.md#seven-phases). For each change record the target version, accepted and rejected examples, first diagnostic location, tested SHA, hosted job links, resource counts and remaining limits. Keep new tests separate from the original 25 [API cases](roadmap.md#api-case-priorities).
+- Require the same first source error across `check`, `emit-llvm`, `build` and `run`. Check both the cause and the relevant earlier use. Failed compilation must produce no IR or executable and preserve existing output files.
+- Use [GitHub Actions](testing.md#desktop-acceptance) for Windows, Ubuntu and macOS on the same SHA. Extend the shared suite with each release's native examples. Run `make verify`, `make sanitize` and `make fuzz` on Ubuntu and macOS. Compare behavior at O0 and O2, including cleanup counts. Use bounded waits and record the schedule or seed for concurrency failures.
+- Update the language specification, diagnostic guide and English Markdown and HTML manuals when features ship. Document costs, known limits and breaking changes in every 0.x release. Keep a failure open until its reproducer passes on the fixed revision.
+
+## Scope boundaries
+
+Keep the release focused on native desktop programs. Hardware boards, interrupts, GPU kernels, direct C++ interoperation, remote dependency downloads, live database drivers and a production TLS stack are outside the 1.0 criteria. The HTTP milestone exercises loopback. The language keeps explicit ownership, automatic cleanup and Go-style concurrency throughout, with no mandatory GC or `async`/`await` syntax.
