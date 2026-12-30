@@ -160,9 +160,11 @@ Phase 5 [predicate searches](../examples/predicate-search.gown) stop at the firs
 
 Phase 5 [pairwise comparisons](../examples/compare-func.gown) accept two shared inputs and preserve the first nonzero comparator result. The [independent checks](../tests/binary_search.py) compare four operations on 16,384 ordered pairs at O0 and O2. Writes to either input through a live loan fail before code generation.
 
+Phase 6 [predicate generation](../tests/predicates.py) executes 31 signatures with direct and forwarded callbacks. Each optimization level produces 124 checked results. Another 129 invalid signatures fail at the expected source locations before emission.
+
 ## Next implementation unit
 
-Generate phase 6 native predicate tests for all 31 integer signature combinations with zero through four inputs. Verify true and false results through direct calls and forwarding at both optimization levels, and require matching diagnostics when an argument width or result type changes.
+Check phase 7 internal Gown predicates in the linked Cortex-M4 image. Keep all C-facing arguments and results integer-only. Exercise high-bit unsigned inputs, signed values outside 32 bits and both Boolean outcomes at O0 and O2. Verify return registers and the caller's state in the emulator.
 
 ## API case priorities
 
