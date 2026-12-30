@@ -97,6 +97,12 @@ int main(int argc, char **argv) {
     fail_start = atoi(argv[2]);
     check_payload = atoi(argv[3]);
     int result = gown_test();
+#ifdef GOWN_TASK_PROBE
+    // Detached pool threads persist. Wait for all stacks and task records,
+    // including epilogues after an unbuffered send, before checking values.
+    extern int64_t gown_test_live(void);
+    while (gown_test_live()) sched_yield();
+#endif
     for (size_t i = 0; ; i++) {
         pthread_mutex_lock(&lock);
         if (i == count) {

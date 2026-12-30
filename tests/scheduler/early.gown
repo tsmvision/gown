@@ -1,0 +1,21 @@
+package main
+
+extern "C" {
+	func wait_registered()
+	func resume_waiter()
+}
+
+func receive(in <-chan []byte, out chan<- int) {
+	data := <-in
+	out <- data[0]
+}
+
+func main() {
+	input := make(chan []byte)
+	result := make(chan int)
+	go receive(input, result)
+	wait_registered()
+	input <- []byte{42}
+	resume_waiter()
+	println(<-result)
+}

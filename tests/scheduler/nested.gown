@@ -1,0 +1,23 @@
+package main
+
+import (
+	"sync"
+	"time"
+)
+
+func parent(out chan<- int) {
+	var group sync.WaitGroup
+	values := make(chan int, 1)
+	group.Go(func() {
+		<-time.After(time.Millisecond)
+		values <- 42
+	})
+	group.Wait()
+	out <- <-values
+}
+
+func main() {
+	out := make(chan int)
+	go parent(out)
+	println(<-out)
+}

@@ -172,6 +172,40 @@ func main() {{ var a []int; println(read(a)) }}
                 raise SystemExit(f"{name} {level} expected a bounds trap, got {p}")
 
 
+def check_parked_cleanup(work):
+    # Count Gown storage independently of the host scheduler's task records.
+    ir, exe = work / "pooled.ll", work / "pooled"
+    for name, allocations, output in (
+        ("tests/scheduler/early.gown", 4, ["42"]),
+        ("tests/clock.gown", 10, ["7", "9", "10", "1", "11", "42", "8"]),
+        ("examples/channel-transfer.gown", 4, ["65", "0"]),
+        ("examples/wait-group.gown", 11, ["4", "48", "1"]),
+    ):
+        code = subprocess.check_output([CLI, "emit-llvm", ROOT / name, "--tasks", "pool",
+                                        "--allocator", "external"], text=True, timeout=20)
+        if name in ("tests/scheduler/early.gown", "tests/clock.gown"):
+            # Force a peer to commit or cancel after registration but before switching.
+            park = "call void @gown_task_suspend()"
+            assert code.count(park) == 1
+            code = code.replace(park, "call void @test_park()\n  " + park)
+            code += "\ndeclare void @test_park()\n"
+        if name == "tests/clock.gown":
+            code = code.replace("call i64 @clock.now()", "call i64 @test_clock()")
+            code += "declare i64 @test_clock()\n"
+        ir.write_text(instrument(code))
+        for opt in ("-O0", "-O2"):
+            subprocess.run([CLANG, opt, "-pthread", "-DGOWN_TASK_PROBE", "-Wno-override-module", ir,
+                            ROOT / "compiler/gownc/src/llvm/scheduler/runtime.c",
+                            ROOT / "tests/task_memory.c", "-o", exe], check=True, timeout=30)
+            watch = "1" if name.endswith("channel-transfer.gown") else "0"
+            p = subprocess.run([exe, "0", "0", watch], capture_output=True, text=True, timeout=15,
+                               env=dict(os.environ, GOWN_WORKERS="1"))
+            expected = output + [f"workers=0 acquired={allocations} released={allocations}"]
+            if p.returncode or p.stdout.splitlines() != expected:
+                raise SystemExit(f"pooled {name} {opt}: expected {expected}, got {p}")
+    print("pool O0/O2: early handoff 4/4, controlled clock 10/10, owner 4/4, canceled group 11/11")
+
+
 def check_workers(work):
     ir, exe = work / "worker.ll", work / "worker"
     empty = work / "empty.gown"
@@ -233,6 +267,7 @@ def run():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="memory-") as tmp:
         path = Path(tmp)
         check_workers(path)
+        check_parked_cleanup(path)
         check_byte_search(path)
         check_slice_bounds(path)
         check_empty_input(path)

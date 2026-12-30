@@ -166,6 +166,8 @@ def measure_tasks(work):
 
 
 def check_pool(work):
+    expect("nested wait and timer", invoke(CLI, "run", "tests/scheduler/nested.gown",
+                                            GOWN_WORKERS="1").stdout, "42\n")
     for name in ("channels", "worker", "channel-transfer", "select", "cancel", "defer",
                  "wait-group", "closure"):
         source = f"examples/{name}.gown"
