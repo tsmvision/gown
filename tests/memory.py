@@ -170,9 +170,41 @@ func main() {{ var a []int; println(read(a)) }}
                 raise SystemExit(f"{name} {level} expected a bounds trap, got {p}")
 
 
+def check_workers(work):
+    ir, exe = work / "worker.ll", work / "worker"
+    empty = work / "empty.gown"
+    empty.write_text("package main\nfunc noop() {}\nfunc main() { go noop() }\n")
+    # One queue per channel and one packet per nonempty argument list.
+    for path, workers, allocations in (
+        (empty, 1, 0),
+        (ROOT / "examples/worker.gown", 3, 6),
+        (ROOT / "tests/pass/channel-workers.gown", 7, 11),
+    ):
+        code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
+                                       text=True, timeout=20)
+        ir.write_text(instrument(code).replace("@pthread_create(", "@test_create(")
+                      .replace("@pthread_detach(", "@test_detach("))
+        # No unwinding after a trap. Fail the first queue, first packet and
+        # first thread before any work has been published.
+        cases = [(0, 0, 0, workers, allocations, allocations)]
+        if path.name == "worker.gown":
+            cases += [(1, 0, 77, 0, 0, 0), (2, 0, 77, 0, 1, 0), (0, 1, 77, 0, 2, 0)]
+        for opt in ("-O0", "-O2"):
+            subprocess.run([CLANG, opt, "-pthread", "-Wno-override-module", ir,
+                            ROOT / "tests/task_memory.c", "-o", exe], check=True, timeout=30)
+            for fail, start, status, launched, acquired, released in cases:
+                expected = f"workers={launched} acquired={acquired} released={released}"
+                p = subprocess.run([exe, str(fail), str(start)], capture_output=True,
+                                   text=True, timeout=10)
+                if p.returncode != status or p.stdout.splitlines()[-1:] != [expected]:
+                    raise SystemExit(f"{path} {opt}: expected {expected}, got {p}")
+    print("workers O0/O2: empty 0/0, rendezvous 6/6, producers 11/11, three startup traps")
+
+
 def run():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="memory-") as tmp:
         path = Path(tmp)
+        check_workers(path)
         check_byte_search(path)
         check_slice_bounds(path)
         check_empty_input(path)

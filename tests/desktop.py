@@ -86,6 +86,18 @@ def check_workers(work):
         if code not in traps:
             raise SystemExit(f"{name} after concurrent close: expected a trap, got {code}")
 
+    for name, action in (("send", "ch <- 1"), ("receive", "<-ch")):
+        source = work / f"nil-{name}.gown"
+        source.write_text("package main\nfunc main() { var ch chan int; " + action + " }\n",
+                          encoding="utf-8")
+        exe = work / f"nil-{name}{EXT}"
+        invoke(CLI, "build", source, "-o", exe)
+        try:
+            result = subprocess.run([exe], cwd=work, capture_output=True, timeout=0.5)
+        except subprocess.TimeoutExpired:
+            continue
+        raise SystemExit(f"nil channel {name} returned early: {result}")
+
 
 def check_errors(work):
     for name in ERRORS:
@@ -125,7 +137,7 @@ def main():
         check_errors(work)
     print(f"Desktop passed: {len(PROGRAMS)} run/build pairs, local imports, default output, "
           f"overwrite protection, {len(ERRORS)} rejections across all four commands, "
-          "8 producer trials, 2 concurrent close traps")
+          "8 producer trials, 2 concurrent close traps, 2 blocked nil operations")
 
 
 if __name__ == "__main__":
