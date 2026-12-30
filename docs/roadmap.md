@@ -468,9 +468,11 @@ Phase 3 [mixed byte copies](../compiler/gownc/tests/byte_literals.rs) retain kno
 
 Phase 3 [literal joins](../compiler/gownc/tests/byte_literals.rs) retain agreed bytes at relative view offsets across literal and sparse storage. Phase 6 [branch checks](../tests/byte_order.py) cover all 64 disagreement patterns across six bytes. Every native build checks 1,536 results and 384 releases.
 
+Phase 6 [mixed joins](../tests/byte_order.py) verify the four agreed positions and two potentially different bytes in 36 pairs of windows. Each native build checks 108 paths, 936 results and 324 releases.
+
 ## Next implementation unit
 
-Verify phase 6 mixed byte joins with independent native controls. Use sparse and literal inputs in either order, varied backing offsets and unknown writes. Require agreement on established bytes, no stale constants on the other paths and one release per allocation at O0 and O2.
+Extend phase 3 first and last byte searches to partially known literals. A match before the first unknown byte in search order determines the result. Keep checks dynamic when the unknown byte comes first. Test both scalar needles and one-byte views, branch joins, nested offsets and independent clones.
 
 ## API case priorities
 

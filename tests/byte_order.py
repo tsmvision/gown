@@ -316,6 +316,59 @@ def joined_packets(directory):
     return len(calls), len(expected)
 
 
+def mixed_joins(directory):
+    header = HEADER.replace('import wire "encoding/binary"',
+                            'import (wire "encoding/binary"; "bytes")')
+    path = directory / "mixed.gown"
+    functions, calls, expected = [], [], []
+    raw = bytes([1, 2, 127, 128, 254, 255])
+    for hole, start, flip in product(range(6), range(3), (False, True)):
+        other = 3 - start
+        changed = (hole+1) % 6
+        name = f"mixed{len(calls)}"
+        left = bytes([77])*start + raw + bytes([88])
+        body = [f"func {name}(takeFirst bool, value int) {{",
+                "lhs := []byte{" + ",".join(map(str, left)) + "}",
+                "rhs := make([]byte, 10)"]
+        body.extend(f"rhs[{other+i}] = {v}" for i, v in enumerate(raw) if i != changed)
+        body += [f"rhs[{other+hole}] = value", "var dst []byte"]
+        a = f"bytes.Clone(lhs[{start}:{start+6}])"
+        b = f"bytes.Clone(rhs[{other}:{other+6}])"
+        if flip:
+            a, b = b, a
+        body += [f"if takeFirst {{ dst = {a} }} else {{ dst = {b} }}",
+                 f"lhs[{start+hole}] = 71", f"rhs[{other+hole}] = 72",
+                 "total := 0", "var diff int"]
+        for i, v in enumerate(raw):
+            if i != hole and i != changed:
+                body += [f"diff = dst[{i}] - {v}", "total = total + diff*diff"]
+        bad = "println(1 / total)"
+        lines = [*header.splitlines(), *body, bad, "}", "func main() {}"]
+        path.write_text("\n".join(lines))
+        reject(path, lines.index(bad)+1, bad.index("total")+1, "E107: integer division by zero")
+        take_sparse = "takeFirst" if flip else "!takeFirst"
+        functions += [*body, "println(1 / (total+1))",
+                      f"if {take_sparse} {{ println(512/(dst[{hole}]-{raw[hole]})) }}",
+                      "for _, b := range dst { println(b) }",
+                      "println(int(wire.LittleEndian.Uint32(dst[1:])))", "}"]
+        for value in (None, 17, 93):
+            sparse = value is not None
+            first = "true" if sparse == flip else "false"
+            calls.append(f"{name}({first}, external_bound({value or 0}))")
+            result = bytearray(raw)
+            expected.append(1)
+            if sparse:
+                result[hole] = value
+                result[changed] = 0
+                delta = value - raw[hole]
+                expected.append((512 // abs(delta)) * (1 if delta > 0 else -1))
+            expected.extend(result)
+            expected.append(int.from_bytes(result[1:5], "little"))
+    execute(directory, "\n".join([*functions, "func main() {", *calls, "}"]), expected,
+            allocations=3*len(calls), header=header)
+    return len(calls), len(expected)
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="gown words ") as tmp:
         root = Path(tmp)
@@ -333,4 +386,7 @@ if __name__ == "__main__":
               f"{calls} controls, {results} results and {3*calls} releases")
         calls, results = joined_packets(root)
         print(f"joined packets O0/O2: 63 matching diagnostics, {calls} branches, "
+              f"{results} results and {3*calls} releases")
+        calls, results = mixed_joins(root)
+        print(f"mixed joins O0/O2: {calls//3} matching diagnostics, {calls} branches, "
               f"{results} results and {3*calls} releases")
