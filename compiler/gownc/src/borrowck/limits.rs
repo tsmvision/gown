@@ -973,8 +973,25 @@ impl State {
         }
     }
 
-    fn apply(&mut self, f: &Function, inst: &Instruction, loans: &[Option<Loan>]) {
+    fn apply(
+        &mut self,
+        f: &Function,
+        inst: &Instruction,
+        loans: &[Option<Loan>],
+        results: &view_bounds::Results,
+    ) {
         use Fact::{Buffer, Integer};
+        if let Action::Call(out, name, args) = &inst.op {
+            if let Some((owner, high)) = results.get(name).and_then(|b| b.prefix(args)) {
+                if let [(t, Ty::View(_))] = out.as_slice() {
+                    let owner = extent_owner(f, owner, loans);
+                    let fact = self.slice_fact(owner, Operand::Literal(0), high, inst.at);
+                    self.extent_sources.extend(fact.dependencies());
+                    self.temps.insert(*t, fact);
+                }
+                return;
+            }
+        }
         let (t, fact) = match inst.op {
             Action::Bind(s, source, descriptor) => {
                 // A loop can bind a fresh token, field or subrange to the same slot.
@@ -1434,6 +1451,10 @@ impl State {
         // An exclusive callee might grow its receiver before returning.
         if let Action::Call(_, name, args) = &inst.op {
             if let Some(bounds) = results.get(name) {
+                if let Some((owner, high)) = bounds.prefix(args) {
+                    let owner = extent_owner(f, owner, loans);
+                    self.check_slice(owner, (Operand::Literal(0), at), (high, at))?;
+                }
                 for arg in args {
                     let Argument::Borrow(p, false, pos) = arg else { continue };
                     let (len, cap) = self.buffer(extent_owner(f, p.slot, loans));
@@ -1859,6 +1880,9 @@ pub(super) fn check(
         )
     };
     let track_sizes = f.code.iter().any(|inst| {
+        if let Action::Call(_, name, args) = &inst.op {
+            return results.get(name).and_then(|b| b.prefix(args)).is_some();
+        }
         matches!(
             inst.op,
             Action::Slice(..)
@@ -1875,7 +1899,7 @@ pub(super) fn check(
         let mut state = State::entry(entries[&start].clone(), track_sizes);
         let mut end = start;
         while falls_through(end) {
-            state.apply(f, &f.code[end], loans);
+            state.apply(f, &f.code[end], loans, results);
             end += 1;
         }
         state
@@ -1904,7 +1928,7 @@ pub(super) fn check(
             state = State::entry(entries.remove(&i).unwrap_or_default(), track_sizes);
         }
         state.validate(f, i, &access[i], loans, results)?;
-        state.apply(f, inst, loans);
+        state.apply(f, inst, loans, results);
     }
     Ok(())
 }

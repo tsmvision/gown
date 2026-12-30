@@ -28,6 +28,10 @@ func ending(data &[]int) &[]int {
 	return data[len(data)-2:]
 }
 
+func prefix(data &[]int, n int) &[]int {
+	return data[:n]
+}
+
 func main() {
 	data := []int{11, -22, 33, 44, 55}
 	visit(data, false)
@@ -42,4 +46,9 @@ func main() {
 	println(cap(last))
 	println(last[0])
 	println(last[1])
+
+	head := prefix(data, 2)
+	println(len(head))
+	println(cap(head))
+	println(head[1])
 }

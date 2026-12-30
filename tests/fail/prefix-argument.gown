@@ -1,0 +1,11 @@
+package main
+
+func head(data &[]int, n int) &[]int {
+	return data[:n]
+}
+
+func main() {
+	data := make([]int, 4, 8)
+	prefix := head(data, 2)
+	println(prefix[2])
+}

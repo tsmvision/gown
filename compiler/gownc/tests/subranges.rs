@@ -406,3 +406,65 @@ func main() { a := make([]int, 4, 10); TEST }"#;
         check(&base.replace("TEST", call)).unwrap();
     }
 }
+
+#[test]
+fn shared_prefix_uses_the_original_integer_argument() {
+    for ty in ["int", "byte"] {
+        let source = |body: &str| {
+            format!(
+                "package main
+func prefix(n int, a &[]{ty}) &[]{ty} {{ return a[:n] }}
+func change(n &mut int) {{ *n++ }}
+func bumped(a &[]{ty}, n int) &[]{ty} {{ n++; return a[:n] }}
+func indirect(a &[]{ty}, n int) &[]{ty} {{ change(&mut n); return a[:n] }}
+func choose(a &[]{ty}, n, m int, yes bool) &[]{ty} {{ if yes {{ return a[:n] }}; return a[:m] }}
+func test(n int, a &[]{ty}) {{ {body} }}
+func main() {{}}"
+            )
+        };
+        for body in [
+            "prefix(-1,a)",
+            "prefix(len(a)+1,a)",
+            "prefix(3,a[:2])",
+            "k := 3; p := prefix(k,a); println(p[3])",
+            "p := prefix(0,a); println(p[0])",
+            "p := prefix(n,a); println(p[n])",
+            "p := prefix(n+1,a); println(p[n+1])",
+            "p := prefix(2,a); prefix(3,p)",
+        ] {
+            let s = source(body);
+            let err = check(&s).expect_err(body);
+            assert_eq!(err.code, "E104", "{body}: {err}");
+            assert_eq!(err.span.line, 7, "{body}: {err}");
+            assert_eq!(err.to_string(), emit_llvm(&s).unwrap_err().to_string());
+        }
+        for body in [
+            "p := prefix(n,a); println(p[n-1])",
+            "p := prefix(n,a); n--; println(p[n])",
+            "p := prefix(2,a); println(p[1])",
+            "p := prefix(2,a); println(a[len(p)])",
+            "p := bumped(a,2); println(p[2])",
+            "p := indirect(a,2); println(p[2])",
+            "p := choose(a,2,3,false); println(p[2])",
+        ] {
+            check(&source(body)).unwrap_or_else(|e| panic!("{body}: {e}"));
+        }
+    }
+}
+
+#[test]
+fn imported_prefix_retains_the_bound_in_its_own_signature() {
+    let pkg = Package {
+        path: "demo/view",
+        source: "package view\nfunc Head(a &[]byte, n int) &[]byte { return a[:n] }",
+    };
+    let s = "package main\nimport v \"demo/view\"\nfunc main() { a := make([]byte,3,9); p := v.Head(a,2); println(p[1]) }";
+    let opts = Options::default();
+    check_with_packages(s, opts, &[pkg]).unwrap();
+    for bad in [s.replace("p[1]", "p[2]"), s.replace("a,2", "a,4")] {
+        let e = check_with_packages(&bad, opts, &[pkg]).unwrap_err();
+        assert_eq!(e.package, None);
+        assert_eq!(e.diagnostic.code, "E104");
+        assert_eq!(e, emit_llvm_with_packages(&bad, opts, &[pkg]).unwrap_err());
+    }
+}

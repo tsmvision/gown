@@ -292,9 +292,11 @@ Phase 3 [minimum input checks](../tests/fail/returned-minimum.gown) retain the r
 
 Phase 6 [generated return chains](../tests/subranges.py) cover 196 returned views. The expanded suite compares 186,826 values, 9,304 releases and 540 located diagnostics. A Python range retains the original starting position even for an empty result.
 
+Phase 3 [shared prefix bounds](../tests/fail/prefix-argument.gown) now use the unchanged scalar argument in direct and imported calls. [The compiler tests](../compiler/gownc/tests/subranges.rs) exercise both element widths, reassignment, exclusive access and differing return paths.
+
 ## Next implementation unit
 
-Extend phase 3 returned bounds to direct scalar arguments such as `func Head(a &[]int, n int) &[]int { return a[:n] }`. Check known negative or oversized bounds at calls, carry the result length when safe and preserve runtime checks for unknown or reassigned inputs. Cover both widths and local package calls.
+Extend phase 3 scalar endpoint checks to `data[lo:hi]` and `data[lo:]`. Cover reversed and oversized arguments, reordered parameters, aliases, subrange capacities and forwarding across a local package. Keep dynamic runtime trap tests independent of compile-time rejection.
 
 ## API case priorities
 

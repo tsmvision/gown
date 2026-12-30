@@ -34,6 +34,8 @@ pub(crate) struct ViewBounds {
     // None marks an unresolved call, including recursive cycles. Do not
     // feed ever larger minimums back into a cycle on the worklist.
     minimum: Option<i64>,
+    // Parameter positions belong to this signature only.
+    prefix: Option<Slot>,
 }
 
 impl ViewBounds {
@@ -41,6 +43,7 @@ impl ViewBounds {
         start: Some(Start::Front(0)),
         length: Some(Length::ShorterBy(0)),
         minimum: Some(0),
+        prefix: None,
     };
 
     pub(super) fn skip(self, len: Option<i64>) -> Option<i64> {
@@ -48,6 +51,14 @@ impl ViewBounds {
             Start::Front(n) => Some(n),
             Start::Back(n) => len?.checked_sub(n).filter(|&x| x >= 0),
         }
+    }
+
+    pub(super) fn prefix(self, args: &[Argument]) -> Option<(Slot, Operand)> {
+        let Argument::Value(high, Ty::Int) = args.get(self.prefix?)? else { return None };
+        args.iter().find_map(|arg| match arg {
+            Argument::Borrow(p, false, _) => Some((p.slot, *high)),
+            _ => None,
+        })
     }
 
     pub(super) fn required(self) -> i64 {
@@ -108,6 +119,7 @@ impl ViewBounds {
             start,
             length,
             minimum,
+            prefix: None,
         }
     }
 
@@ -117,6 +129,7 @@ impl ViewBounds {
             length: self.length.filter(|_| self.length == other.length),
             // A call is impossible only when every exit requires more input.
             minimum: self.minimum.zip(other.minimum).map(|(a, b)| a.min(b)),
+            prefix: self.prefix.filter(|_| self.prefix == other.prefix),
         }
     }
 }
@@ -131,10 +144,27 @@ fn result(f: &Function, known: &Results) -> ViewBounds {
         *slot = ViewBounds::FULL;
     }
     let mut views: HashMap<Temp, ViewBounds> = HashMap::new();
+    // Only an unmodified value parameter can stand for the caller's
+    // original argument. Include indirect writes and loop back edges.
+    let mut stable: Vec<_> = f.locals[..f.params]
+        .iter()
+        .map(|p| p.ty == Ty::Int && p.mode == Mode::Value)
+        .collect();
+    for inst in &f.code {
+        for (place, write) in accesses(f, &inst.op) {
+            if write && place.slot < f.params {
+                stable[place.slot] = false;
+            }
+        }
+    }
+    let mut parameters = HashMap::new();
     let mut lengths = HashMap::new();
     let mut answer: Option<ViewBounds> = None;
     for inst in &f.code {
         match &inst.op {
+            Action::Load(t, p) if stable.get(p.slot) == Some(&true) => {
+                parameters.insert(*t, p.slot);
+            }
             Action::Length(t, s, false) => {
                 lengths.insert(*t, (*s, 0_i64));
             }
@@ -174,6 +204,7 @@ fn result(f: &Function, known: &Results) -> ViewBounds {
                     start,
                     length,
                     minimum: None,
+                    prefix: None,
                 };
                 // A fixed upper index and an upper index measured from
                 // the end both impose a minimum, even with a dynamic low.
@@ -182,7 +213,16 @@ fn result(f: &Function, known: &Results) -> ViewBounds {
                     None => 0,
                 };
                 slice.minimum = Some(slice.required().max(upper));
-                views.insert(*t, slots[*s].compose(slice));
+                let mut view = slots[*s].compose(slice);
+                if *s < f.params
+                    && f.locals[*s].mode == Mode::Shared
+                    && start == Some(Start::Front(0))
+                {
+                    if let Operand::Temp(t) = hi {
+                        view.prefix = parameters.get(t).copied();
+                    }
+                }
+                views.insert(*t, view);
             }
             Action::Call(out, name, args) => {
                 let [(t, Ty::View(_))] = out.as_slice() else {continue};
@@ -252,12 +292,14 @@ mod tests {
             start: Some(Start::Front(i64::MAX)),
             length: Some(Length::ShorterBy(i64::MAX)),
             minimum: None,
+            prefix: None,
         };
         assert_eq!(large.compose(large), ViewBounds::default());
         let suffix = ViewBounds {
             start: Some(Start::Back(1)),
             length: Some(Length::Fixed(1)),
             minimum: None,
+            prefix: None,
         };
         let prefix = ViewBounds {
             start: Some(Start::Front(0)),
