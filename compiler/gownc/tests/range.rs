@@ -117,3 +117,53 @@ func main() { if last(true) { println(last(2)) } }",
     )
     .unwrap();
 }
+
+#[test]
+fn range_preserves_fixed_element_width_and_needs_no_runtime() {
+    use gownc::{check_with, emit_llvm_with, Options, Profile};
+    check(include_str!("../../../examples/range-arrays.gown")).unwrap();
+    let opts = Options {
+        profile: Profile::Core,
+        library: true,
+        ..Options::default()
+    };
+    let s = include_str!("../../../tests/platform/arrays.gown");
+    check_with(s, opts).unwrap();
+    let ir = emit_llvm_with(s, opts).unwrap();
+    assert!(ir.contains("define i32 @range_words("));
+    assert!(ir.contains("define i64 @range_signed("));
+    assert!(!ir.contains("%buf"));
+    assert!(!ir.contains("@calloc"));
+    for body in [
+        "var a [0]uint32; for _, v := range a { var w uint32 = v }",
+        "var a [2]uint32; for i, v := range a { var x int = i; var y uint32 = v }",
+        "var a [3]int; r := &a; for _, v := range r { println(v) }; a[0]++",
+        "var a [1]int; p := &mut a; for range p { break }; p[0]++",
+        "var a [4]int; b := a; for i, v := range a { b[i] = v }",
+        "var a [4]int; for i := range a { a[i]++; break }",
+    ] {
+        check(&program(body)).unwrap();
+    }
+    reject(
+        "var a [2]uint32; for _, v := range a { var x int = v }",
+        "E102",
+    );
+    reject(
+        "var a [2]int; for i := range a { var x uint32 = i }",
+        "E102",
+    );
+}
+
+#[test]
+fn range_array_loans_cover_index_only_and_zero_binding_loops() {
+    for body in [
+        "var a [2]int; for i := range a { a[i]++ }",
+        "var a [2]int; for range a { a[0]++ }",
+        "var a [2]int; for _, v := range a { a = [2]int{v, 3} }",
+        "var a [2]int; r := &mut a[1]; for range a { println(*r) }",
+        "var a [2]int; p := &mut a; for range p { p[0]++ }",
+    ] {
+        reject(body, "E201");
+    }
+    reject("var a [1]int; for range a { println(a[1]) }", "E104");
+}

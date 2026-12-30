@@ -10,14 +10,18 @@ impl Builder<'_> {
                 part: Part::Whole,
             }) => {
                 let slot = self.slot(&name, at)?;
-                let Ty::Buffer(kind) = self.out.locals[slot].ty else {
-                    return Err(at.error("E102", "range expects an integer or byte buffer"));
-                };
-                Ok(self.inline_view(Place::local(slot), kind, None, at))
+                let ty = self.out.locals[slot].ty;
+                if !matches!(ty, Ty::Buffer(_) | Ty::Array(..)) {
+                    return Err(at.error("E102", "range expects a fixed integer array or a buffer"));
+                }
+                Ok(self.inline_view(Place::local(slot), ty, None, at))
             }
             Value::View(_) | Value::Call(..) => self.view_slot(expr, at),
             _ => Err(at
-                .error("E102", "range expects a buffer name or a shared view")
+                .error(
+                    "E102",
+                    "range expects an array or buffer name or a shared view",
+                )
                 .help("bind an owned buffer to a local before iterating")),
         }
     }
@@ -61,14 +65,15 @@ impl Builder<'_> {
             if name == "_" {
                 continue;
             }
-            let dst = self.declare(name, Ty::Int, Mode::Value, pos)?;
-            let value = if i == 0 {
-                index
+            let (value, ty) = if i == 0 {
+                (index, Ty::Int)
             } else {
                 let tmp = self.temp();
-                self.emit(at, Action::RangeLoad(tmp, Place::element(view, index)));
-                Operand::Temp(tmp)
+                let element = Place::element(view, index);
+                self.emit(at, Action::RangeLoad(tmp, element));
+                (Operand::Temp(tmp), self.out.ty(element))
             };
+            let dst = self.declare(name, ty, Mode::Value, pos)?;
             self.emit(pos, Action::Store(Place::local(dst), value));
         }
         self.loops.push((post, end, self.out.locals.len()));

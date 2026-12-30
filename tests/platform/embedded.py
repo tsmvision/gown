@@ -63,7 +63,7 @@ def load_flash(elf):
     expected = {
         "Reset_Handler", "add_one", "increment_word", "update", "transfer",
         "record_irq", "copy_words", "update_signed", "guarded_and", "guarded_or",
-        "narrow_input", "widen_input",
+        "range_words", "range_signed", "narrow_input", "widen_input",
         "notify", "probe_read", "probe_report", "probe_done", "alter_packet",
         "copy_record", "probe_packet", "probe_local", "probe_words",
         "packet_event", "wide_event", "probe_wide", "probe_combine",

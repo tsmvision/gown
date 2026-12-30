@@ -46,6 +46,7 @@ SEEDS = [
     "tests/pass/map-bounds.gown", "tests/fail/map-index.gown", "tests/fail/map-divisor.gown",
     "examples/map-predicate.gown", "tests/fail/map-predicate-result.gown",
     "examples/copy-string.gown", "tests/fail/copy-string.gown",
+    "examples/range-arrays.gown", "tests/fail/range-array.gown",
     "examples/range.gown", "tests/pass/range-cleanup.gown", "tests/fail/range-loan.gown",
     "examples/copy.gown", "tests/fail/copy-alias.gown", "tests/fail/copy-end.gown",
     "examples/map-copy.gown", "tests/fail/map-copy-alias.gown",

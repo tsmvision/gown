@@ -645,7 +645,7 @@ Use `for { ... }` to repeat indefinitely or `for flag { ... }` to test a conditi
 
 ### Range loops
 
-`range` visits a named `[]int` or `[]byte` buffer or a shared view in ascending index order. A call that returns a view, such as `buf.Bytes()`, runs once. Empty inputs take no iterations.
+`range` visits the elements of a named fixed integer array, a `[]int` or `[]byte` buffer, or a shared view in ascending index order. A call that returns a view, such as `buf.Bytes()`, runs once. Empty inputs take no iterations.
 
 ```gown
 package main
@@ -661,7 +661,7 @@ func main() {
 }
 ```
 
-This prints **42**. Each iteration binds copies of the index and element. Both have type `int`, including a byte read as a value from 0 to 255. Changing a copy leaves the source and the next index unchanged. Names are local to the loop and must be new.
+This prints **42**. Each iteration binds copies of the index and element. The index has type `int`. A value from `[N]uint32` keeps its unsigned width. Other elements produce `int`, including a byte read as a value from 0 to 255. Changing a copy leaves the source and the next index unchanged. Names are local to the loop and must be new.
 
 | Form | Values available in the body |
 |---|---|
@@ -671,7 +671,7 @@ This prints **42**. Each iteration binds copies of the index and element. Both h
 | `for _, v := range data { ... }` | Value only |
 | `for i, v := range data { ... }` | Index and value |
 
-The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. `continue` advances the internal cursor. `break` exits the nearest loop. The borrow ends after its last reachable use. A declaration containing only `_` fails with `E101`. Use `for range data` to ignore both results.
+A [fixed array loop](../examples/range-arrays.gown) accepts an owner or a reference and uses the declared length. It needs no allocation and works in `core`. The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. `continue` advances the internal cursor. `break` exits the nearest loop. The borrow ends after its last reachable use. A declaration containing only `_` fails with `E101`. Use `for range data` to ignore both results.
 
 ### Owned buffers and views
 

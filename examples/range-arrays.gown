@@ -1,0 +1,31 @@
+package main
+
+func add(words &mut [3]uint32) uint32 {
+	var total uint32
+	for i, v := range words {
+		total = total + v
+		if i == 1 {
+			v++
+		}
+	}
+	words[0]++
+	return total
+}
+
+func main() {
+	words := [3]uint32{21, 4294967295, 23}
+	println(add(&mut words))
+	println(words[0])
+	println(words[1])
+	values := [3]int{-4294967297, 9, 42}
+	for i, v := range values {
+		if i == 1 {
+			continue
+		}
+		println(v)
+	}
+	var empty [0]int
+	for _, v := range empty {
+		println(v)
+	}
+}

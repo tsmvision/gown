@@ -27,3 +27,19 @@ export "C" func guarded_or(values &mut [2]int64, index int) int {
 	if index < 0 || index >= len(values) || bump(values, index) { return 1 }
 	return 0
 }
+
+export "C" func range_words(src &[Width]uint32) uint32 {
+	var total uint32
+	for _, v := range src {
+		total = total + v
+	}
+	return total
+}
+
+export "C" func range_signed(src &[2]int64) int64 {
+	var total int64
+	for i, v := range src {
+		total = total + v * (i + 1)
+	}
+	return total
+}

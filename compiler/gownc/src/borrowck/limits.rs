@@ -898,6 +898,10 @@ impl State {
                     Some(Fact::buffer(len.and_then(|n| n.checked_add(1)), cap)),
                 )
             }
+            Action::Length(t, s, _) if matches!(f.locals[s].ty, Ty::Array(..)) => {
+                let Ty::Array(n, _) = f.locals[s].ty else { unreachable!() };
+                (t, Some(Integer(n as i64)))
+            }
             Action::Length(t, s, capacity) => {
                 let owner = extent_owner(f, s, loans);
                 (t, Some(self.bound_fact(owner, capacity, inst.at)))

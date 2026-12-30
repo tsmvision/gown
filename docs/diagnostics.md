@@ -113,6 +113,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [bytes-reset.gown](../tests/fail/bytes-reset.gown) | Line 9, `E201` | Search the view before resetting its buffer or keep an explicit clone. |
 | [copy-end.gown](../tests/fail/copy-end.gown) | Line 8, `E104` | The clone has exactly as many bytes as the input. Check that the count is positive and subtract one to read the last byte. |
 | [copy-string.gown](../tests/fail/copy-string.gown) | Line 5, `E102` | Use a `[]byte` destination to receive the UTF-8 bytes of a string. |
+| [range-array.gown](../tests/fail/range-array.gown) | Line 6, `E201` | Even an index-only range loop borrows the fixed array. Use an ordinary counted loop for in-place writes. |
 | [range-loan.gown](../tests/fail/range-loan.gown) | Line 6, `E201` | The next iteration still needs the view. Write to a separate destination or use an indexed loop for in-place updates. |
 | [copy-alias.gown](../tests/fail/copy-alias.gown) | Line 6, `E201` | Use separate owners for the destination and the source view. |
 | [view.gown](../tests/fail/view.gown) | Line 5, `E201` | Finish reading `first` before appending. |

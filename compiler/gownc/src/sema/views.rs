@@ -59,13 +59,13 @@ impl Builder<'_> {
             }
             _ => return Err(at.error("E205", "expected a shared buffer view")),
         };
-        Ok(self.inline_view(source, kind, pointer, at))
+        Ok(self.inline_view(source, Ty::Buffer(kind), pointer, at))
     }
 
     pub(super) fn inline_view(
         &mut self,
         source: Place,
-        kind: Element,
+        ty: Ty,
         pointer: Option<Temp>,
         at: Span,
     ) -> Slot {
@@ -73,7 +73,7 @@ impl Builder<'_> {
         self.out.locals.push(Local {
             at,
             name: String::new(),
-            ty: Ty::Buffer(kind),
+            ty,
             mode: Mode::Shared,
         });
         self.emit(at, Action::Bind(s, source, pointer));
@@ -103,7 +103,7 @@ impl Builder<'_> {
                     kind,
                     pointer,
                 } => {
-                    let slot = self.inline_view(source, kind, Some(pointer), at);
+                    let slot = self.inline_view(source, Ty::Buffer(kind), Some(pointer), at);
                     (borrowed(slot), Ty::Buffer(kind))
                 }
                 _ => {

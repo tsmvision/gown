@@ -266,9 +266,11 @@ Phase 6 [copy comparisons](../tests/buffer_copy.py) cover 4,788 transfers and 54
 
 Phase 2 and 3 [range loops](language.md#range-loops) accept named buffers, full views and borrowed call results. [The native example](../examples/range.gown) checks index copies, bytes and empty inputs. [Cleanup checks](../tests/pass/range-cleanup.gown) cover nested loops and all exit paths.
 
+Phase 2, 4 and 7 [fixed array loops](../examples/range-arrays.gown) preserve signed and unsigned elements, including zero-length arrays in Gown. Host C and linked Cortex-M4 tests verify both widths, alignment and unmodified inputs through borrowed array pointers.
+
 ## Next implementation unit
 
-Extend `range` to fixed `[N]int` and `[N]uint32` arrays, including shared and exclusive parameters. Preserve element widths, static lengths, zero trips and read loans. Exercise the core profile, C array pointers and the linked Cortex-M4 image.
+Implement phase 3 shared [buffer subranges](go-api.md#slices-maps-and-iteration). Accept `data[lo:hi]` with omitted bounds, compare against the current length and diagnose invalid constant bounds before emission. Preserve the owner through nested views, calls, range loops, clones and copies. Ensure returned views cannot refer to a dead local descriptor.
 
 ## API case priorities
 

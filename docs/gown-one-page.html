@@ -753,7 +753,7 @@ func main() {
 <p>Use <code>for { ... }</code> to repeat indefinitely or <code>for flag { ... }</code> to test a condition before every iteration. In <code>for init; test; post { ... }</code> each clause can be empty. The initial statement runs once. The post statement cannot declare a name. <code>continue</code> goes to the post statement, then the next test. <code>break</code> exits the nearest loop. A name declared by the initial statement is visible through the loop only.</p>
 </div>
 <div class="topic" id="range-loops"><h3><span class="num">16</span>Range loops</h3>
-<p><code>range</code> visits a named <code>[]int</code> or <code>[]byte</code> buffer or a shared view in ascending index order. A call that returns a view, such as <code>buf.Bytes()</code>, runs once. Empty inputs take no iterations.</p>
+<p><code>range</code> visits the elements of a named fixed integer array, a <code>[]int</code> or <code>[]byte</code> buffer, or a shared view in ascending index order. A call that returns a view, such as <code>buf.Bytes()</code>, runs once. Empty inputs take no iterations.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex19">Copy</button></figcaption><pre><code id="ex19">package main
 
 func main() {
@@ -765,7 +765,7 @@ func main() {
 	}
 	println(total)
 }</code></pre></figure>
-<p>This prints <strong>42</strong>. Each iteration binds copies of the index and element. Both have type <code>int</code>, including a byte read as a value from 0 to 255. Changing a copy leaves the source and the next index unchanged. Names are local to the loop and must be new.</p>
+<p>This prints <strong>42</strong>. Each iteration binds copies of the index and element. The index has type <code>int</code>. A value from <code>[N]uint32</code> keeps its unsigned width. Other elements produce <code>int</code>, including a byte read as a value from 0 to 255. Changing a copy leaves the source and the next index unchanged. Names are local to the loop and must be new.</p>
 <p>| Form | Values available in the body |
 |---|---|
 | <code>for range data { ... }</code> | No binding |
@@ -773,7 +773,7 @@ func main() {
 | <code>for i, _ := range data { ... }</code> | Index only |
 | <code>for _, v := range data { ... }</code> | Value only |
 | <code>for i, v := range data { ... }</code> | Index and value |</p>
-<p>The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. <code>continue</code> advances the internal cursor. <code>break</code> exits the nearest loop. The borrow ends after its last reachable use. A declaration containing only <code>_</code> fails with <code>E101</code>. Use <code>for range data</code> to ignore both results.</p>
+<p>A <a href="../examples/range-arrays.gown">fixed array loop</a> accepts an owner or a reference and uses the declared length. It needs no allocation and works in <code>core</code>. The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. <code>continue</code> advances the internal cursor. <code>break</code> exits the nearest loop. The borrow ends after its last reachable use. A declaration containing only <code>_</code> fails with <code>E101</code>. Use <code>for range data</code> to ignore both results.</p>
 </div>
 <div class="topic" id="owned-buffers-and-views"><h3><span class="num">17</span>Owned buffers and views</h3>
 <p>Use <code>[]int</code> for signed integers and <code>[]byte</code> for bytes. A buffer owns its allocation. <code>var a []int</code> and <code>[]int{}</code> start empty. <code>make([]int, n)</code> gives you <code>n</code> zeroes. <code>make([]int, n, c)</code> reserves capacity <code>c</code>. Use <code>len(a)</code> for the initialized length and <code>cap(a)</code> for capacity. Length and capacity must satisfy <code>0 &lt;= n &lt;= c</code>. Allocation failure traps.</p>

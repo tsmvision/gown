@@ -120,7 +120,13 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
         before = struct.pack("<9I", 11, 21, middle, 23, 12, 0, 0, 0, 13)
         value = (middle + 1) & 0xffffffff
         after = struct.pack("<9I", 11, 21, middle, 23, 12, 21, value, 23, 13)
+        invoke("range_words", (ram_base + 4,), before, before, (44 + middle) & 0xffffffff)
         invoke("copy_words", (ram_base + 4, ram_base + 20), before, after, value)
+
+    for a, b in ((-9, 2**32), (-4294967297, -23), (2**63 - 1, 0)):
+        block = struct.pack("<4q", 99, a, b, 100)
+        invoke("range_signed", (ram_base + 8,), block, block, a + 2 * b, wide=True)
+    print(f"Cortex-M4 {level}: five read-only array range calls passed")
 
     # r1 is padding. The signed index occupies r2:r3. Delta is on the stack.
     for index in (0, 1, -1, 2, 2**32, -(2**63)):

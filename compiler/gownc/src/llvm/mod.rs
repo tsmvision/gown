@@ -569,6 +569,12 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 }
                 Action::Make(t,e,n,c)=>format!("%t{t} = call %buf @buf.make(i64 {}, i64 {}, i64 {})",value(n),value(c),width(*e)),
                 Action::Append(t,e,buf,x)=>format!("%t{t} = call %buf @buf.append(%buf {}, i64 {}, i64 {})",value(buf),value(x),width(*e)),
+                // Fixed array lengths are static. The MIR read keeps the
+                // array loan live without loading any bytes through the pointer.
+                Action::Length(t,s,_) if matches!(f.locals[*s].ty, Ty::Array(..)) => {
+                    let Ty::Array(n, _) = f.locals[*s].ty else { unreachable!() };
+                    format!("%t{t} = add i64 0, {n}")
+                }
                 Action::Length(t,s,_) if f.locals[*s].ty == Ty::StringIntMap => format!(
                     "%desc{id} = load %buf, ptr {}, align 8\n  %words{id} = extractvalue %buf %desc{id}, 1\n  %t{t} = lshr i64 %words{id}, 1", addr[*s]),
                 Action::Length(t,s,cap)=>format!("%desc{id} = load %buf, ptr {}, align 8\n  %t{t} = extractvalue %buf %desc{id}, {}",addr[*s],if *cap{2}else{1}),
