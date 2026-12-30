@@ -1,0 +1,15 @@
+package main
+
+func header(data &[]byte) &[]byte {
+	return data[:4]
+}
+
+func marker(data &[]byte) &[]byte {
+	part := header(data)
+	return part[:0]
+}
+
+func main() {
+	data := make([]byte, 3, 9)
+	marker(data)
+}

@@ -288,9 +288,11 @@ Phase 5 [transitive subranges](../examples/local/regions.gown) run through both 
 
 Phase 3 [returned suffixes](../compiler/gownc/src/borrowck/view_bounds.rs) track constant offsets from either end, including nested results. [The double trim](../tests/fail/returned-tail.gown) fails at the first invalid index relative to an unknown original length.
 
+Phase 3 [minimum input checks](../tests/fail/returned-minimum.gown) retain the requirements of intermediate views. Tests cover shorter results, dynamic lower endpoints, common requirements across distinct exits, nested reductions and recursion.
+
 ## Next implementation unit
 
-Strengthen phase 3 minimum input checks for shared calls that return a narrower view of an intermediate slice. Preserve the input requirements of earlier steps, even when a later slice hides the discarded elements. Cover multiple exits, recursion, forwarding and capacity distinct from length.
+Extend phase 6 [subrange checks](../tests/subranges.py) with generated chains of front- and end-relative returns. Use an independent length model to check the shortest valid input, failure one element below it, the last valid and first invalid index, capacity and owner cleanup at both widths.
 
 ## API case priorities
 

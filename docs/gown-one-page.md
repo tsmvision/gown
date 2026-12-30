@@ -681,7 +681,7 @@ The compiler tracks known integers in local variables, fixed arrays and struct f
 
 A returned suffix such as `data[len(data)-2:]` has two elements. Its capacity includes any unused space after the end of the input. Returning `data[1:len(data)-1]` removes two elements from the length but only one from the capacity. After two such calls, [indexing the result at `len(data)-4`](../tests/fail/returned-tail.gown) fails with `E104`.
 
-A function returning `data[1:3]` lends exactly two elements. The [forwarding example](../tests/fail/returned-bounds.gown) fails at `part[2]` even though the owner has four elements. The compiler checks the input length at the call when a shared result requires more elements than the caller can supply. If branches return views of different lengths, the runtime still checks the actual result.
+A function returning `data[1:3]` lends exactly two elements. The [forwarding example](../tests/fail/returned-bounds.gown) fails at `part[2]` even though the owner has four elements. The compiler checks the input length at the call when a shared result requires more elements than the caller can supply. For example, [taking four bytes and returning an empty prefix](../tests/fail/returned-minimum.gown) still requires four initialized bytes. A capacity of nine cannot make a three-byte input valid. If branches return views of different lengths, the runtime still checks the actual result.
 
 For `part := data[n:n+3]`, a successful slice has length 3 even when `n` is a parameter. The compiler rejects `part[3]` and accepts `part[2]`. In the [tail example](../tests/fail/slice-offset.gown), `len(data) - 1` is already one past the last element of `data[1:]`.
 

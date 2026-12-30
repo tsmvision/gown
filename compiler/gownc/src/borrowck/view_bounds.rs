@@ -31,12 +31,16 @@ enum Start {
 pub(crate) struct ViewBounds {
     start: Option<Start>,
     pub(super) length: Option<Length>,
+    // None marks an unresolved call, including recursive cycles. Do not
+    // feed ever larger minimums back into a cycle on the worklist.
+    minimum: Option<i64>,
 }
 
 impl ViewBounds {
     pub(super) const FULL: Self = Self {
         start: Some(Start::Front(0)),
         length: Some(Length::ShorterBy(0)),
+        minimum: Some(0),
     };
 
     pub(super) fn skip(self, len: Option<i64>) -> Option<i64> {
@@ -52,6 +56,7 @@ impl ViewBounds {
             Some(Start::Back(n)) => (0, n),
             None => (0, 0),
         };
+        let minimum = minimum.max(self.minimum.unwrap_or(0));
         match self.length {
             Some(Length::Fixed(n)) => minimum.max(skip.saturating_add(n)),
             Some(Length::ShorterBy(n)) => minimum.max(n),
@@ -89,13 +94,29 @@ impl ViewBounds {
             Some(Length::ShorterBy(n)) => self.length.and_then(|m| m.shorten(n)),
             other => other,
         };
-        Self { start, length }
+        // The child may use only part of the parent, but producing the
+        // parent must still have succeeded. Translate its child's minimum
+        // back into the original input's coordinate system.
+        let minimum = self.minimum.zip(relative.minimum).map(|(parent, child)| {
+            let removed = match self.length {
+                Some(Length::ShorterBy(n)) => n,
+                _ => self.skip(None).unwrap_or(0),
+            };
+            parent.max(removed.saturating_add(child))
+        });
+        Self {
+            start,
+            length,
+            minimum,
+        }
     }
 
     fn common(self, other: Self) -> Self {
         Self {
             start: self.start.filter(|_| self.start == other.start),
             length: self.length.filter(|_| self.length == other.length),
+            // A call is impossible only when every exit requires more input.
+            minimum: self.minimum.zip(other.minimum).map(|(a, b)| a.min(b)),
         }
     }
 }
@@ -136,7 +157,8 @@ fn result(f: &Function, known: &Results) -> ViewBounds {
                     _ => None,
                 };
                 let start = endpoint(*lo);
-                let length = match (start, endpoint(*hi)) {
+                let end = endpoint(*hi);
+                let length = match (start, end) {
                     (Some(Start::Front(a)), Some(Start::Front(b))) if a <= b => {
                         Some(Length::Fixed(b - a))
                     }
@@ -148,7 +170,19 @@ fn result(f: &Function, known: &Results) -> ViewBounds {
                     }
                     _ => None,
                 };
-                views.insert(*t, slots[*s].compose(ViewBounds { start, length }));
+                let mut slice = ViewBounds {
+                    start,
+                    length,
+                    minimum: None,
+                };
+                // A fixed upper index and an upper index measured from
+                // the end both impose a minimum, even with a dynamic low.
+                let upper = match end {
+                    Some(Start::Front(n) | Start::Back(n)) => n,
+                    None => 0,
+                };
+                slice.minimum = Some(slice.required().max(upper));
+                views.insert(*t, slots[*s].compose(slice));
             }
             Action::Call(out, name, args) => {
                 let [(t, Ty::View(_))] = out.as_slice() else {continue};
@@ -217,11 +251,13 @@ mod tests {
         let large = ViewBounds {
             start: Some(Start::Front(i64::MAX)),
             length: Some(Length::ShorterBy(i64::MAX)),
+            minimum: None,
         };
         assert_eq!(large.compose(large), ViewBounds::default());
         let suffix = ViewBounds {
             start: Some(Start::Back(1)),
             length: Some(Length::Fixed(1)),
+            minimum: None,
         };
         let prefix = ViewBounds {
             start: Some(Start::Front(0)),

@@ -341,3 +341,68 @@ fn different_return_paths_and_unknown_endpoints_keep_dynamic_checks() {
         }
     }
 }
+
+#[test]
+fn returned_views_require_enough_input_for_intermediate_steps() {
+    for ty in ["int", "byte"] {
+        for (body, required) in [
+            ("inner(v[:4])", 5),
+            ("final(v[:2])", 3),
+            ("inner(v[2:])", 5),
+            ("alternate(v[:1],flag)", 2),
+        ] {
+            let src = end_relative(ty, body);
+            let err = check(&src).expect_err(body);
+            assert_eq!(err.code, "E104");
+            assert_eq!(err.span.line, 12);
+            assert!(
+                err.message
+                    .contains(&format!("at least {required} elements")),
+                "{err}"
+            );
+            assert_eq!(err.to_string(), emit_llvm(&src).unwrap_err().to_string());
+        }
+        for body in [
+            "inner(v[:5])",
+            "final(v[:3])",
+            "alternate(v[:2],flag)",
+            "maybe(v[:1],flag)",
+            "suffix(v,n)",
+        ] {
+            check(&end_relative(ty, body)).unwrap_or_else(|e| panic!("{body}: {e}"));
+        }
+    }
+}
+
+#[test]
+fn prefixes_empty_results_and_cycles_do_not_overstate_their_needs() {
+    let base = r#"package main
+func head(a &[]int) &[]int { return a[:4] }
+func none(a &[]int) &[]int { v := head(a); return v[:0] }
+func maybe(a &[]int, b bool) &[]int { if b { return none(a) }; return a[:2] }
+func bounded(a &[]int, n int) &[]int { return a[n:3] }
+func recurse(a &[]int, n int) &[]int { if n == 0 { return a[:] }; return recurse(a[1:], n-1) }
+func main() { a := make([]int, 4, 10); TEST }"#;
+    for (n, call) in [
+        (4, "none(a[:3])"),
+        (2, "maybe(a[:1],false)"),
+        (3, "bounded(a[:2],1)"),
+    ] {
+        let src = base.replace("TEST", call);
+        let err = check(&src).expect_err(call);
+        assert_eq!(err.code, "E104");
+        assert!(
+            err.message.contains(&format!("at least {n} elements")),
+            "{err}"
+        );
+        assert_eq!(err.to_string(), emit_llvm(&src).unwrap_err().to_string());
+    }
+    for call in [
+        "none(a)",
+        "maybe(a[:2],false)",
+        "bounded(a[:3],3)",
+        "recurse(a[:0],0)",
+    ] {
+        check(&base.replace("TEST", call)).unwrap();
+    }
+}
