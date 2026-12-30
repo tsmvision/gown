@@ -1,0 +1,13 @@
+package main
+
+import "bytes"
+
+func divide(n int) int {
+	data := []byte{0, 128, 0}
+	data[2] = n
+	other := []byte{0, 127, 255}
+	order := bytes.Compare(data, other)
+	return 42 / (order - 1)
+}
+
+func main() {}

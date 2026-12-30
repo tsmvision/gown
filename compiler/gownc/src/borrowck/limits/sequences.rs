@@ -290,6 +290,48 @@ impl State {
         Some((values, *offset, self.buffer(owner).0?))
     }
 
+    fn partial_byte_position(
+        &self,
+        input: &Argument,
+        direction: ByteSearch,
+        needle: u8,
+        f: &Function,
+        loans: &[Option<Loan>],
+    ) -> Option<i64> {
+        let Argument::Borrow(p, false, _) = input else { return None };
+        if p.index.is_some() {
+            return None;
+        }
+        let owner = extent_owner(f, p.slot, loans);
+        let len = self.buffer(owner).0?;
+        match self.contents(owner)? {
+            Contents::Words { values, offset } => values.find_byte(*offset, len, direction, needle),
+            Contents::Zeroes => None,
+            Contents::Literal(data) => {
+                // Search only the proven prefix or suffix. A miss there is
+                // inconclusive because an unknown byte may match the needle.
+                let start = data.offset;
+                let end = start.checked_add(usize::try_from(len).ok()?)?;
+                let mut holes = data.unknown.range(start..end);
+                let position = match direction {
+                    ByteSearch::First => {
+                        let &stop = holes.next()?;
+                        data.bytes
+                            .get(start..stop)?
+                            .iter()
+                            .position(|&v| v == needle)?
+                    }
+                    ByteSearch::Last => {
+                        let begin = *holes.next_back()? + 1;
+                        let suffix = data.bytes.get(begin..end)?;
+                        begin - start + suffix.iter().rposition(|&v| v == needle)?
+                    }
+                };
+                i64::try_from(position).ok()
+            }
+        }
+    }
+
     fn known_bytes<'a>(
         &'a self,
         input: &'a Argument,
@@ -486,7 +528,7 @@ impl State {
 
     // Yield an exclusive end and element value per run. Even a zero fill
     // with the largest legal length costs one step per gap between edits.
-    fn integer_runs(
+    fn element_runs(
         &self,
         owner: Slot,
         len: i64,
@@ -494,7 +536,8 @@ impl State {
         if !(0..=MAX_CAP).contains(&len) {
             return None;
         }
-        let (offset, default, edits) = match self.contents(owner) {
+        let contents = self.contents(owner);
+        let (offset, default, edits) = match contents {
             Some(Contents::Words { values, offset }) => {
                 let end = offset.checked_add(len)?;
                 (
@@ -511,6 +554,13 @@ impl State {
         Some(std::iter::from_fn(move || {
             if cursor >= len {
                 return None;
+            }
+            // A literal supplies one byte per step. Only the shared
+            // prefix is visited, so a huge sparse peer stays compact.
+            if let Some(Contents::Literal(data)) = contents {
+                let value = data.byte(cursor).map(i64::from);
+                cursor += 1;
+                return Some((cursor, value));
             }
             let next = edits.peek().map_or(len, |(i, _)| **i - offset);
             if cursor < next {
@@ -550,7 +600,7 @@ impl State {
         let mut pos = 0;
         let mut found = false;
         let mut previous = i64::MIN;
-        for (end, value) in self.integer_runs(owner, len?)? {
+        for (end, value) in self.element_runs(owner, len?)? {
             let current = value?;
             if current < previous {
                 return None;
@@ -565,7 +615,7 @@ impl State {
         Some((Fact::Integer(pos), Some(found)))
     }
 
-    fn compare_integers(
+    fn compare_elements(
         &self,
         a: Slot,
         b: Slot,
@@ -587,8 +637,8 @@ impl State {
         }
         let (n, m) = lengths?;
         let common = n.min(m);
-        let mut left = self.integer_runs(a, common)?.peekable();
-        let mut right = self.integer_runs(b, common)?.peekable();
+        let mut left = self.element_runs(a, common)?.peekable();
+        let mut right = self.element_runs(b, common)?.peekable();
         // Stop at the first unequal element. Consume only the run that
         // ended, so a sparse update cannot skip an earlier edit on the other side.
         while let (Some(&(i, x)), Some(&(j, y))) = (left.peek(), right.peek()) {
@@ -620,7 +670,7 @@ impl State {
         match name {
             "slices.Compare" => {
                 let Argument::Borrow(q, false, _) = args.get(1)? else {return None};
-                self.compare_integers(owner, extent_owner(f, q.slot, loans), f, loans)
+                self.compare_elements(owner, extent_owner(f, q.slot, loans), f, loans)
             }
             "slices.Index" | "slices.IndexFunc" => {
                 if len == Some(0) || cap == Some(0) {
@@ -632,7 +682,7 @@ impl State {
                     return Some(-1);
                 }
                 let mut start = 0;
-                for (end, value) in self.integer_runs(owner, len?)? {
+                for (end, value) in self.element_runs(owner, len?)? {
                     // An earlier unknown element could be the first match.
                     if value? == target {
                         return Some(start);
@@ -646,7 +696,7 @@ impl State {
                 if zeroes {
                     return Some(0);
                 }
-                let mut runs = self.integer_runs(owner, len?)?;
+                let mut runs = self.element_runs(owner, len?)?;
                 let mut best = runs.next()?.1?;
                 for (_, value) in runs {
                     best = if name == "slices.Min" {
@@ -700,13 +750,13 @@ impl State {
             Some(Zeroes(Some(1))) => Some(0),
             _ => None,
         };
-        if let (Some(needle), Some((values, offset, len))) =
-            (single, self.sparse_bytes(data, f, loans))
-        {
+        if let Some(needle) = single {
             let result = match op {
-                Index => values.find_byte(offset, len, ByteSearch::First, needle),
-                LastIndex => values.find_byte(offset, len, ByteSearch::Last, needle),
-                Count => values.count_byte(offset, len, needle),
+                Index => self.partial_byte_position(data, ByteSearch::First, needle, f, loans),
+                LastIndex => self.partial_byte_position(data, ByteSearch::Last, needle, f, loans),
+                Count => self
+                    .sparse_bytes(data, f, loans)
+                    .and_then(|(values, offset, len)| values.count_byte(offset, len, needle)),
                 Compare => None,
             };
             if let Some(value) = result {
@@ -772,6 +822,9 @@ impl State {
         // Compare depends on the first unequal byte. Equal lengths alone
         // cannot prove the order or the number of UTF-8 boundaries.
         if matches!(op, Compare) {
+            if let ("bytes.Compare", Some(a), Some(b)) = (name, source, pattern) {
+                return self.compare_elements(a, b, f, loans).map(Fact::Integer);
+            }
             return match (len, size) {
                 (Some(0), Some(n)) if n > 0 => Some(Fact::Integer(-1)),
                 (Some(n), Some(0)) if n > 0 => Some(Fact::Integer(1)),
@@ -803,8 +856,7 @@ impl State {
         let [input, Argument::Value(value, Ty::Int, _)] = args else { return None };
         let needle = self.number(*value).and_then(|n| u8::try_from(n).ok());
         let Some(bytes) = self.known_bytes(input, f, loans) else {
-            let (values, offset, len) = self.sparse_bytes(input, f, loans)?;
-            return values.find_byte(offset, len, search, needle?).map(Fact::Integer);
+            return self.partial_byte_position(input, search, needle?, f, loans).map(Fact::Integer);
         };
         if let Some(n) = bytes.find_byte(search, needle) {
             return Some(Fact::Integer(n));

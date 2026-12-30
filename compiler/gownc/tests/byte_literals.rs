@@ -667,3 +667,87 @@ fn mixed_joins_align_sparse_and_literal_bytes_in_either_branch_order() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn directional_searches_stop_at_the_first_unknown_in_the_selected_order() {
+    let bad = include_str!("../../../tests/fail/byte-known-suffix.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(emit_llvm(bad).unwrap_err(), d);
+    assert_eq!((d.code, d.span.line), ("E107", 9));
+    assert!(d.related[0].1.contains("bytes.LastIndexByte returns 2"));
+    emit_llvm(&bad.replace("LastIndexByte", "IndexByte")).unwrap();
+    for (first, last, needle) in [
+        ("IndexByte", "LastIndexByte", "42"),
+        ("Index", "LastIndex", "needle"),
+        ("Index", "LastIndex", "one[1:2]"),
+    ] {
+        let setup =
+            "x:=[]byte{42,1,42,3,4,42,6,42}; needle:=[]byte{42}; one:=make([]byte,3); one[1]=42;";
+        for mutation in [
+            "x[3]=i; x[4]=i",
+            "if flag {x[3]=i} else {x[4]=i}",
+            "x[4]=i; p:=b.Clone(x); x[4]=42; x=p",
+        ] {
+            for (name, want) in [(first, 1), (last, 4)] {
+                let body=format!("{setup} {mutation}; outer:=x[1:]; sub:=outer[:6]; pos:=b.{name}(sub,{needle}); println(42/(pos-{want}))");
+                reject(&body, "E107");
+                emit_llvm(&program(&body.replace("42/(pos-", "42/(pos+"))).unwrap();
+            }
+        }
+        for (name, unknown, want) in [(first, 1, 1), (first, 2, 1), (last, 5, 4), (last, 6, 4)] {
+            let body = format!(
+                "{setup} x[{unknown}]=i; pos:=b.{name}(x[1:7],{needle}); println(42/(pos-{want}))"
+            );
+            emit_llvm(&program(&body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+        }
+    }
+    for body in [
+        "data[1]=i; println(42/(b.IndexByte(data,77)+1))",
+        "data[1]=i; println(42/(b.LastIndexByte(data,77)+1))",
+        "data[1]=i; println(42/(b.Count(data,data[:1])-2))",
+        "data[1]=i; println(42/b.Index(data,data[1:2]))",
+        "data[1]=i; println(42/b.IndexByte(data,i))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
+
+#[test]
+fn byte_comparisons_stop_at_the_first_difference_or_unknown_element() {
+    let bad = include_str!("../../../tests/fail/byte-prefix-order.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(emit_llvm(bad).unwrap_err(), d);
+    assert_eq!((d.code, d.span.line), ("E107", 10));
+    assert!(d.related[0].1.contains("bytes.Compare returns 1"));
+    emit_llvm(&bad.replace("data[2]", "data[0]")).unwrap();
+    for init in [
+        "x:=[]byte{99,0,128,0}; x[3]=i; y:=[]byte{0,127,255}",
+        "x:=[]byte{99,0,128,0}; x[3]=i; y:=make([]byte,3); y[1]=127; y[2]=i",
+        "x:=make([]byte,4); x[2]=128; x[3]=i; y:=[]byte{0,127,255}",
+        "x:=make([]byte,4); x[2]=128; x[3]=i; y:=make([]byte,3); y[1]=127; y[2]=i",
+    ] {
+        let setup = format!("{init}; a:=x[1:]; child:=a[:3]; ");
+        reject(
+            &format!("{setup} println(1/(b.Compare(child,y)-1))"),
+            "E107",
+        );
+        reject(
+            &format!("{setup} println(1/(b.Compare(y,child)+1))"),
+            "E107",
+        );
+        emit_llvm(&program(&format!("{setup} println(1/b.Compare(child,y))"))).unwrap();
+    }
+    for body in [
+        "x:=make([]byte,1000000000); y:=make([]byte,1000000000); x[999999999]=1; println(1/(b.Compare(x,y)-1))",
+        "x:=make([]byte,8); y:=[]byte{0,0,1}; x[2]=1; x[3]=i; println(1/(b.Compare(x,y)-1))",
+        "x:=[]byte{0,0}; x[1]=i; println(1/(b.Compare(x[:1],x)+1))",
+        "x:=make([]byte,3); x[2]=2; y:=[]byte{0,0,2}; println(1/b.Compare(x,y))",
+    ] { reject(body,"E107"); }
+    for body in [
+        "x:=make([]byte,4); x[0]=i; x[2]=3; y:=make([]byte,4); println(1/(b.Compare(x,y)-1))",
+        "x:=[]byte{0,2,3}; y:=b.Clone(x); x[0]=i; println(1/b.Compare(x,y))",
+        "x:=make([]byte,4); x[0]=i; y:=[]byte{0,0,1}; println(1/(b.Compare(x,y)+1))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

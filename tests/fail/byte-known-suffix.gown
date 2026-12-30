@@ -1,0 +1,12 @@
+package main
+
+import "bytes"
+
+func divide(value int) int {
+	packet := []byte{99, 1, 2, 3, 4, 88}
+	packet[1] = value
+	at := bytes.LastIndexByte(packet[1:5], 3)
+	return 42 / (at - 2)
+}
+
+func main() {}

@@ -129,6 +129,115 @@ def sparse_searches(path, ir, exe):
           f"and controls, {len(answers)} results")
 
 
+def partial_searches(path, ir, exe):
+    """Prove only positions that no dynamic byte can precede in search order."""
+    raw = bytes([0, 255, 17, 0, 255, 17])
+    needles = (0, 17, 255)
+    header = ["package main", 'import b "bytes"']
+    functions, calls, answers = [*header], [], []
+    rejected = 0
+    for mask in range(1, 63):
+        holes = [i for i in range(len(raw)) if mask & (1 << i)]
+        name = f"partial{mask}"
+        body = [f"func {name}(v int) {{", "x := []byte{17,0,255,17,0,255,17,0}",
+                "outer := &mut x[1:7]"]
+        body.extend(f"outer[{i}] = v" for i in holes)
+        body += ["snapshot := b.Clone(x)", "x[2] = 93", "inner := snapshot[1:]",
+                 "view := inner[:6]", "keys := []byte{31,0,17,255,32}"]
+        checks, expressions = [], []
+        for j, needle in enumerate(needles, 1):
+            for reverse in (False, True):
+                method = "LastIndex" if reverse else "Index"
+                pos = raw.rfind(needle) if reverse else raw.find(needle)
+                known = pos > holes[-1] if reverse else pos < holes[0]
+                for expr in (f"b.{method}Byte(view,{needle})",
+                             f"b.{method}(view,keys[{j}:{j+1}])"):
+                    expressions.append((expr, needle, reverse))
+                    if known:
+                        checks.extend([f"diff = {expr} - {pos}", "total = total + diff*diff"])
+        if checks:
+            lines = [*header, "func main() {}", *body, "var total int", "var diff int",
+                     *checks, "println(1 / total)", "}"]
+            path.write_text("\n".join(lines))
+            reject(path, name, len(lines)-1, 13)
+            lines[-2] = "println(1 / (total + 1))"
+            path.write_text("\n".join(lines))
+            subprocess.run([CLI, "check", path], check=True, timeout=15)
+            rejected += 1
+        functions.extend([*body, *(f"println({expr})" for expr, _, _ in expressions), "}"])
+        for value in (*needles, 93):
+            current = bytearray(raw)
+            for i in holes:
+                current[i] = value
+            call = f"{name}({value})"
+            calls.append(call)
+            for expr, needle, reverse in expressions:
+                pos = current.rfind(needle) if reverse else current.find(needle)
+                answers.append((call, expr, pos))
+    path.write_text("\n".join([*functions, "func main() {", *calls, "}"]))
+    run_native(path, ir, exe, answers)
+    print(f"partial searches O0/O2: {rejected} matching diagnostics and controls, "
+          f"{len(calls)} calls, {len(answers)} results")
+
+
+def partial_comparisons(path, ir, exe):
+    """Compare views with a dynamic byte before or after a known difference."""
+    header = ["package main", 'import b "bytes"']
+    raw = bytes([0, 128, 127, 254, 17, 0])
+    functions, calls, answers = [*header], [], []
+    rejected = 0
+    for first, second, diff, hole in product(("raw", "sparse"), ("raw", "sparse"),
+                                             range(4), range(4)):
+        if diff == hole:
+            continue
+        a = bytearray(raw)
+        b = bytearray(raw)
+        b[1+diff] ^= 1
+        name = f"compare{len(calls)}"
+        lines = [f"func {name}(v int) {{"]
+        for kind, var, contents in ((first, "a", a), (second, "b2", b)):
+            if kind == "raw":
+                lines.append(f"{var} := []byte{{" + ",".join(map(str, contents)) + "}")
+            else:
+                lines.append(f"{var} := make([]byte, 6)")
+                lines.extend(f"{var}[{i}] = {n}" for i, n in enumerate(contents) if n)
+        lines += [f"a[{1+hole}] = v", "left := a[1:]", "right := b2[:5]",
+                  "av := left[:4]", "bv := right[1:]", "forward := b.Compare(av,bv)",
+                  "reverse := b.Compare(bv,av)"]
+        sign = int(a > b) - int(a < b)
+        if diff < hole:
+            for var, want in (("forward", sign), ("reverse", -sign)):
+                bad = f"println(42 / ({var} - ({want})))"
+                check = [*header, "func main() {}", *lines, bad, "}"]
+                path.write_text("\n".join(check))
+                reject(path, name, check.index(bad)+1, bad.index("("+var)+1)
+                check[-2] = f"println(42 / ({var} - ({want}) + 1))"
+                path.write_text("\n".join(check))
+                subprocess.run([CLI, "check", path], check=True, timeout=15)
+                rejected += 1
+        else:
+            # On the guarded path the earlier byte reverses the comparison.
+            # Treating the old value as constant would reject the division.
+            op = "<" if sign > 0 else ">"
+            lines += [f"if v {op} {a[1+hole]} {{ println(42 / (forward - ({sign}))) }} "
+                      "else { println(forward) }"]
+        functions += [*lines, "println(forward)", "println(reverse)", "}"]
+        for value in (0, raw[1+hole], 255):
+            left = bytearray(a)
+            left[1+hole] = value
+            order = int(left > b) - int(left < b)
+            call = f"{name}({value})"
+            calls.append(call)
+            if hole < diff:
+                extra = order if order == sign else 42 // (order - sign)
+                answers.append((call, "dynamic prefix", extra))
+            answers += [(call, "forward", order), (call, "reverse", -order)]
+    path.write_text("\n".join([*functions, "func main() {", *calls, "}"]))
+    run_native(path, ir, exe, answers)
+    print(f"partial comparisons O0/O2: {rejected} matching diagnostics and controls, "
+          f"{len(calls)} calls, {len(answers)} results")
+
+
 def edited_bytes(path, ir, exe):
     header = ["package main", 'import b "bytes"']
     values = (0, 32, 128, 160, 194, 255)
@@ -404,6 +513,8 @@ def main():
         run_native(path, ir, exe, expected)
         edited_bytes(path, ir, exe)
         sparse_searches(path, ir, exe)
+        partial_searches(path, ir, exe)
+        partial_comparisons(path, ir, exe)
         nested_checks(path, ir, exe)
         integer_checks(path, ir, exe)
         permutation_checks(path, ir, exe, "Reverse", (-7, 3, 11, -2), reversed)

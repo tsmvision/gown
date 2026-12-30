@@ -470,9 +470,13 @@ Phase 3 [literal joins](../compiler/gownc/tests/byte_literals.rs) retain agreed 
 
 Phase 6 [mixed joins](../tests/byte_order.py) verify the four agreed positions and two potentially different bytes in 36 pairs of windows. Each native build checks 108 paths, 936 results and 324 releases.
 
+Phase 3 [directional searches](../tests/fail/byte-known-suffix.gown) prove a match before the first unknown position in search order. Phase 6 [byte and pattern checks](../tests/sequence_results.py) verify 47 static locations and 2,976 results on independent clones.
+
+Phase 3 [byte comparisons](../tests/fail/byte-prefix-order.gown) use the earliest known difference before any unresolved byte. Phase 6 [comparisons in both directions](../tests/sequence_results.py) verify 48 static locations and 360 native results, including mixed storage.
+
 ## Next implementation unit
 
-Extend phase 3 first and last byte searches to partially known literals. A match before the first unknown byte in search order determines the result. Keep checks dynamic when the unknown byte comes first. Test both scalar needles and one-byte views, branch joins, nested offsets and independent clones.
+Check phase 3 multi-byte pattern searches in partially known literals. Prove an index only when the entire match lies inside the known prefix or suffix for that search order. Preserve dynamic checks across an unknown byte and verify overlapping patterns, subranges and independent snapshots.
 
 ## API case priorities
 

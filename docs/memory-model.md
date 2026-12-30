@@ -152,6 +152,8 @@ For [nested views](../tests/fail/search-nested.gown), the compiler adds known of
 
 For a zero-filled byte buffer with edits at known positions, `bytes.IndexByte` and `bytes.LastIndexByte` visit edits in search order inside the selected view. Each gap represents one run of the default value. A matching gap gives the first position reached from the relevant end. An unknown byte encountered before a match leaves the result unknown. An unknown byte beyond a proven match cannot change the result.
 
+A partially known literal has a known prefix before its first unknown byte and a known suffix after its last. A first match in the prefix or a [last match in the suffix](../tests/fail/byte-known-suffix.gown) determines the relative offset. When no such match exists the search can still succeed in the unknown part. Counting also requires the bytes in the middle.
+
 A known one-byte pattern gives `bytes.Index` and `bytes.LastIndex` the same search order as the byte operations. The pattern can come from a subrange of another edited buffer. For `bytes.Count` each match consumes one byte. The checker counts the explicitly stored matches, then adds the number of untouched positions if their default matches. An unknown byte anywhere inside the selected interval can change the count.
 
 An opaque call through an exclusive `&mut int` invalidates the selected integer at its original index in each enclosing view. A reference holds the index evaluated at binding, so reassigning the index variable does not redirect the write. An unknown position can alias any element. A whole-buffer argument can also change the descriptor.
@@ -161,6 +163,8 @@ At a branch or loop join, a byte literal view can agree with a literal, a zero-f
 When control flow merges, the checker aligns each integer snapshot to the start of its own view. A position retains a known value only when all incoming values agree. This includes implicit zeros. If a loop shifts sparse edits through more positions than there are instructions in the function, the checker discards the contents to bound analysis work. Length and capacity remain separate facts.
 
 For `slices.BinarySearch`, the checker verifies the complete nondecreasing order of a known view and counts elements strictly below the target. The first equal element gives the position even with duplicates. A positive target on an untouched zero fill gives the current length for any allocation size. Changing the length later can make that saved position valid. A custom comparator can define a different order.
+
+`bytes.Compare` checks unsigned byte values through the shorter input. A [known first difference](../tests/fail/byte-prefix-order.gown) decides the order even if a later byte is unknown. An earlier unknown byte keeps the comparison dynamic unless the two views start at the same position of the same buffer. Equal prefixes leave the lengths to decide the result. The checker can skip implicit zero runs in sparse buffers.
 
 Integer comparison advances to the next change on either side. A known difference decides the result before any later unknown values. Two views starting at the same position of the same live buffer share the shorter prefix, even if all elements are unknown. Equal lengths alone do not establish that two independent allocations have equal elements.
 
