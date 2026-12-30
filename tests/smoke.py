@@ -122,6 +122,7 @@ PASS = {
     "tests/pass/alias-end.gown": "40\n42\n",
 }
 SEQUENCE_NOTES = {
+    "binary-value": "8:10: binary.LittleEndian.Uint32 returns 2147483648. The expression at the error evaluates to 0",
     "byte-pattern-count": "10:7: bytes.Count returns 1",
     "byte-sparse-search": "9:7: bytes.IndexByte returns -1 because the search found no match",
     "binary-end": "7:12: slices.BinarySearch returns 4",
@@ -137,7 +138,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"binary-short": (7, "E104"),
+FAIL = {"binary-value": (10, "E107"),
+        "binary-short": (7, "E104"),
         "byte-pattern-count": (11, "E107"),
         "byte-sparse-trim": (10, "E104"),
         "byte-sparse-search": (10, "E104"),
@@ -277,6 +279,8 @@ def main():
             assert len(set(reports)) == 1, reports
             if name in SEQUENCE_NOTES:
                 assert f"note: {path}:{SEQUENCE_NOTES[name]}" in reports[0], reports[0]
+            if name == "binary-value":
+                assert reports[0].startswith(f"{path}:10:15: E107: integer division by zero")
             if name == "binary-short":
                 assert reports[0].startswith(f"{path}:7:41: E104: binary.LittleEndian.Uint32 requires 4 bytes, input has at most 3")
                 assert f"note: {path}:6:2: the input is bound here" in reports[0]

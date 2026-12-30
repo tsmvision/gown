@@ -10,6 +10,41 @@ use std::rc::Rc;
 // Matches the element count limit used by @buf.make and @buf.append.
 const MAX_CAP: i64 = i64::MAX / 8;
 
+enum ByteOrder {
+    Little,
+    Big,
+}
+
+impl ByteOrder {
+    fn reader(name: &str) -> Option<Self> {
+        match name {
+            "binary.LittleEndian.Uint32" => Some(Self::Little),
+            "binary.BigEndian.Uint32" => Some(Self::Big),
+            _ => None,
+        }
+    }
+
+    fn decode(self, contents: &Contents) -> Option<i64> {
+        // Read exactly the first four bytes of the view. Unknown neighbors
+        // and the size of a sparse allocation cannot affect this result.
+        let bytes = match contents {
+            Contents::Zeroes => [0; 4],
+            Contents::Literal(data) => data.interval(4)?.try_into().ok()?,
+            Contents::Words { values, offset } => {
+                let mut bytes = [0; 4];
+                for (i, byte) in bytes.iter_mut().enumerate() {
+                    *byte = u8::try_from(values.get(offset.checked_add(i as i64)?)?).ok()?;
+                }
+                bytes
+            }
+        };
+        Some(i64::from(match self {
+            Self::Little => u32::from_le_bytes(bytes),
+            Self::Big => u32::from_be_bytes(bytes),
+        }))
+    }
+}
+
 // A zeroed array needs one default regardless of its length. Explicit
 // overrides include unknown writes, which hide an earlier default zero.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -1632,6 +1667,17 @@ impl State {
                     }
                 }
             }
+            if let (Some(order), [(t, Ty::Uint32)], [Argument::Borrow(p, false, _)]) =
+                (ByteOrder::reader(name), out.as_slice(), args.as_slice())
+            {
+                let slot = extent_owner(f, p.slot, loans);
+                if matches!(self.buffer(slot).0, Some(n) if n >= 4) {
+                    if let Some(word) = self.contents(slot).and_then(|c| order.decode(c)) {
+                        self.save_result(*t, Integer(word), i);
+                    }
+                }
+                return;
+            }
             if name == "slices.BinarySearch" {
                 let [(t, Ty::Int), (ok, Ty::Bool)] = out.as_slice() else {return};
                 if let Some((index, found)) = self.insertion_position(args, inst.at, f, loans) {
@@ -2307,12 +2353,7 @@ impl State {
                     }
                 }
             }
-            Action::Call(_, ref name, ref args)
-                if matches!(
-                    name.as_str(),
-                    "binary.LittleEndian.Uint32" | "binary.BigEndian.Uint32"
-                ) =>
-            {
+            Action::Call(_, ref name, ref args) if ByteOrder::reader(name).is_some() => {
                 if let [Argument::Borrow(p, false, pos)] = args.as_slice() {
                     let slot = extent_owner(f, p.slot, loans);
                     let (len, cap) = self.buffer(slot);

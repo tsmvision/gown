@@ -1151,6 +1151,8 @@ Use `import "slices"` or a parenthesized group after the package clause. The com
 
 Import `"encoding/binary"` to [read a 32-bit word](../examples/byte-order.gown) from the start of a byte buffer or view. `binary.LittleEndian.Uint32(data)` treats the first byte as the least significant. `binary.BigEndian.Uint32(data)` treats it as the most significant. Both calls borrow `data` for reading and return a `uint32`. With bytes `1, 2, 3, 4`, the results are `67305985` and `16909060`. Use `int(word)` to widen the result for printing.
 
+When the input length and the first four bytes are known, the compiler can check the decoded word before execution. For example, reading `[]byte{0, 0, 0, 128}` in little-endian order gives `2147483648`. Subtracting that number from the widened word and [dividing by the difference](../tests/fail/binary-value.gown) fails with `E107`, even if the original buffer has since changed.
+
 The input needs at least four initialized bytes. Extra capacity does not count. A known short input fails with `E104`. A dynamic short input traps, so test `len(data) >= 4` before decoding untrusted data. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. This two-period call form selects a method of a bundled byte order. The order cannot be stored as a value.
 
 Use `cmp.Compare(x, y)` to obtain `-1`, `0` or `1` when `x` is less than, equal to or greater than `y`. Use `cmp.Less(x, y)` for the Boolean test `x < y`. Both inputs must have the same integer type. The [comparison example](../examples/compare.gown) uses `order.Compare[uint32](4294967295, 4294967295)` and passes `order.Less` as a predicate. You can also pass `cmp.Compare` directly to `slices.SortFunc`.

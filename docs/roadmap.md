@@ -454,9 +454,11 @@ Phase 5 [32-bit byte order reads](../examples/byte-order.gown) use a shared inpu
 
 Phase 6 [byte order comparisons](../tests/byte_order.py) match both orders across 2,320 nested views at O0 and O2. Four short views skip decoding, eight unguarded reads trap and eight known short views fail with matching source locations.
 
+Phase 3 [decoded words](../compiler/gownc/tests/byte_order.rs) retain the first four known bytes in the selected order. The [saved word](../tests/fail/binary-value.gown) explains a zero divisor after the packet changes. Unknown data inside a word retains runtime checks. Phase 6 [reference comparisons](../tests/byte_order.py) cover 84 matching rejection locations and 168 native results.
+
 ## Next implementation unit
 
-Carry known phase 3 byte contents through 32-bit reads in both orders. Diagnose out-of-range indices and zero divisors derived from a decoded word before emission. Cover zero-filled, literal and sparse windows, preserve saved words after mutation and retain runtime checks for unknown bytes.
+Extend the phase 5 [byte order API](go-api.md#4-standard-package-names-and-call-contracts) with `LittleEndian.PutUint32` and `BigEndian.PutUint32`. Require a mutable four-byte destination, check its full extent before changing the first byte and update known contents through nested views. Test both successful writes and compile-time rejections.
 
 ## API case priorities
 

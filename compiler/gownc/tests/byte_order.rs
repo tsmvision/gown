@@ -152,3 +152,67 @@ func main() {
         1
     );
 }
+
+#[test]
+fn decoded_words_explain_invalid_arithmetic_and_indices() {
+    let src = include_str!("../../../tests/fail/binary-value.gown");
+    let d = check(src).unwrap_err();
+    assert_eq!(emit_llvm(src).unwrap_err(), d);
+    assert_eq!((d.code, d.span.line), ("E107", 10));
+    assert_eq!(d.related[0].0.line, 8);
+    assert!(d.related[0]
+        .1
+        .contains("binary.LittleEndian.Uint32 returns 2147483648"));
+    for (order, value) in [("LittleEndian", 67_305_985i64), ("BigEndian", 16_909_060)] {
+        let call = format!("order.{order}.Uint32");
+        for init in [
+            "a:=[]byte{19,1,2,3,4,17}; part:=a[1:]; word:=part[:4]",
+            "data[1]=1; data[2]=2; data[3]=3; data[4]=4; word:=data[1:5]",
+            "data[0]=n; data[7]=n; data[1]=1; data[2]=2; data[3]=3; data[4]=4; word:=data[1:]",
+        ] {
+            let prefix = format!("{init}; v:=int({call}(word));");
+            reject(
+                &program(&format!("{prefix} println(1/(v-{value}))")),
+                "E107",
+            );
+            reject(&program(&format!("{prefix} println(data[v])")), "E104");
+            emit_llvm(&program(&format!("{prefix} println(1/(v-{}))", value - 1))).unwrap();
+        }
+        reject(&program(&format!("println(1/int({call}(data)))")), "E107");
+        reject(
+            &program(&format!(
+                "a:=[]byte{{255,255,255,255}}; println(1/(int({call}(a))-4294967295))"
+            )),
+            "E107",
+        );
+        reject(&program(&format!("a:=make([]byte,1000000000); a[999999996]=1; println(1/(int({call}(a[999999996:]))-{}))", if order=="LittleEndian" {1} else {16777216})), "E107");
+    }
+}
+
+#[test]
+fn decoded_words_follow_only_proven_bytes_across_writes_and_joins() {
+    for order in ["LittleEndian", "BigEndian"] {
+        let call = format!("order.{order}.Uint32(data[2:6])");
+        for update in [
+            "data[2]=n",
+            "data[5]=n",
+            "data[n]=1",
+            "if n>0 {data[3]=1}",
+            "for n>0 {data[2]=1; n--}",
+            "part:=&mut data[1:7]; sub:=&mut part[1:]; sub[0]=n",
+        ] {
+            let src = program(&format!("{update}; println(1/int({call}))"));
+            emit_llvm(&src).unwrap_or_else(|d| panic!("{src}: {d}"));
+        }
+        for update in [
+            "data[1]=n; data[6]=n",
+            "part:=&mut data[1:7]; part[1]=n; data[2]=0",
+            "if n>0 {data[2]=n; data[2]=0} else {data[7]=3}",
+        ] {
+            reject(
+                &program(&format!("{update}; println(1/int({call}))")),
+                "E107",
+            );
+        }
+    }
+}

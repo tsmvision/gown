@@ -19,14 +19,14 @@ extern "C" { func external_bound(n int) int }
 """
 
 
-def execute(directory, source, expected, trap=False):
+def execute(directory, source, expected, trap=False, allocations=1):
     path, ir, exe = [directory / name for name in ("word.gown", "word.ll", "word")]
     path.write_text(HEADER + source)
     subprocess.run([CLI, "check", path], check=True, timeout=20)
     code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
                                    text=True, timeout=20)
     ir.write_text(instrument(code))
-    counts = f"acquired=1 released={int(not trap)} resized=0"
+    counts = f"acquired={allocations} released={0 if trap else allocations} resized=0"
     for opt in ("-O0", "-O2"):
         subprocess.run([CLANG, opt, "-Wno-override-module", ir, ROOT / "tests/memory.c", "-o", exe],
                        check=True, timeout=30)
@@ -129,6 +129,55 @@ def short_inputs(directory):
         subprocess.run([CLI, "check", path], check=True, timeout=10)
 
 
+def known_words(directory):
+    path = directory / "known.gown"
+    functions, calls, expected = [], [], []
+    allocations = 0
+    packets = (bytes.fromhex("1800000000ffffffff040510"),
+               bytes.fromhex("7f018020fe1102ff03008108"))
+    for raw, kind, offset, order in product(packets, ("literal", "sparse", "copy"),
+                                             range(7), ORDERS):
+        literal = "[]byte{" + ",".join(map(str, raw)) + "}"
+        if kind == "literal":
+            body = [f"packet := {literal}"]
+        else:
+            body = [f"packet := make([]byte, {len(raw)})"]
+            if kind == "sparse":
+                body.extend(f"packet[{i}] = {v}" for i, v in enumerate(raw) if v)
+            else:
+                body += [f"src := {literal}", "copy(&mut packet[1:11], src[1:11])",
+                         f"src[{offset+1}] = 42"]
+                allocations += 1
+        allocations += 1
+        data = raw[1:11][offset:offset+4]
+        want = int.from_bytes(data, "little" if order == "LittleEndian" else "big")
+        read = f"word := wire.{order}.Uint32(view)"
+        bad = f"println(42 / (int(word) - {want}))"
+        body.extend(["outer := packet[1:11]", f"view := outer[{offset}:{offset+4}]",
+                     read, f"packet[{offset+1}] = 99", "println(int(word))"])
+        lines = [*HEADER.splitlines(), "func main() {", *body, bad, "}"]
+        line, col = lines.index(bad) + 1, bad.index("(int") + 1
+        origin = f"{path}:{lines.index(read)+1}:{read.index('wire')+1}"
+        path.write_text("\n".join(lines))
+        reports = []
+        for action in ("check", "emit-llvm"):
+            run = subprocess.run([CLI, action, path], capture_output=True, text=True, timeout=10)
+            if (run.returncode != 1 or run.stdout or
+                    not run.stderr.startswith(f"{path}:{line}:{col}: E107: integer division by zero") or
+                    f"note: {origin}: binary.{order}.Uint32 returns {want}" not in run.stderr):
+                raise SystemExit(f"{kind} {order} {data!r}: {run}")
+            reports.append(run.stderr)
+        if reports[0] != reports[1]:
+            raise SystemExit(f"{kind} {order} {data!r}: compiler diagnostics differ")
+        name = f"case{len(calls)}"
+        functions += [f"func {name}() {{", *body, f"println(42 / (int(word) - {want} + 1))", "}"]
+        calls.append(f"{name}()")
+        expected += [want, 42]
+    source = "\n".join([*functions, "func main() {", *calls, "}"])
+    execute(directory, source, expected, allocations=allocations)
+    return len(calls), allocations
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="gown words ") as tmp:
         root = Path(tmp)
@@ -136,3 +185,6 @@ if __name__ == "__main__":
         short_inputs(root)
         print(f"byte order O0/O2: {count} windows, {2*count} words, one release, "
               "4 guarded skips, 8 traps and 8 matching E104 diagnostics with controls")
+        checks, allocated = known_words(root)
+        print(f"known words O0/O2: {checks} E107 diagnostics and controls, "
+              f"{2*checks} results, {allocated} releases")
