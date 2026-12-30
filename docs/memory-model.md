@@ -172,6 +172,8 @@ A fresh allocation from `make([]byte, n, c)` starts with `n` initialized zero by
 
 Appending a known byte to a cloned literal first excludes the original bytes beyond the clone’s length. The source keeps its original contents. Searching or trimming the extended buffer sees the newly appended byte, even when it completes a multibyte character. An unknown appended value can require runtime checks.
 
+For a sparsely edited buffer, `bytes.TrimSpace` reads complete whitespace characters inward from the two edges of the selected interval. A zero or an invalid UTF-8 byte stops that edge. The remaining length excludes both trimmed ends. Capacity decreases only by the number of bytes removed from the front. Unknown bytes in the interior do not affect established boundaries. An unknown byte needed to decide a boundary leaves the check to runtime.
+
 For a known byte literal, [trimming checks](../compiler/gownc/tests/byte_literals.rs) retain the exact remaining length and capacity. A write with a known position and value updates the literal in the child and in each containing view. A mutable call or unknown write can invalidate the literal and its search results. A separate clone keeps its own contents. Paths with different values can still agree on length.
 
 [`bytes.TrimSpace`](../examples/trim-bytes.gown) borrows the original byte storage. This includes nested views of `bytes.Buffer.Bytes()`. The buffer cannot reset while a subsequent use of the trimmed result is reachable. A clone has independent storage.

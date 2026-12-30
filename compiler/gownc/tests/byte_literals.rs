@@ -482,3 +482,36 @@ fn sparse_byte_searches_follow_the_selected_window_in_search_order() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn trim_space_stops_at_implicit_zeroes_and_respects_window_edges() {
+    let bad = include_str!("../../../tests/fail/byte-sparse-trim.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(d, emit_llvm(bad).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E104", 10));
+    assert!(d.message.contains("length 1"));
+    emit_llvm(&bad.replace("mid[1]", "mid[0]")).unwrap();
+    for body in [
+        "x:=make([]byte,5,9); x[1]=32; x[3]=9; t:=b.TrimSpace(x[1:4]); println(1/(cap(t)-7))",
+        "x:=make([]byte,5); x[1]=32; x[3]=9; t:=b.TrimSpace(x[1:4]); println(1/t[0])",
+        "x:=make([]byte,5); x[0]=32; x[2]=i; x[4]=9; t:=b.TrimSpace(x); println(1/(len(t)-3))",
+        "x:=make([]byte,5); x[0]=194; x[1]=160; x[3]=194; x[4]=160; t:=b.TrimSpace(x); println(1/(len(t)-1))",
+        "x:=make([]byte,5); x[0]=194; x[1]=160; t:=b.TrimSpace(x[1:]); println(1/(len(t)-4))",
+        "x:=make([]byte,5); x[3]=194; x[4]=160; t:=b.TrimSpace(x[:4]); println(1/(len(t)-4))",
+        "x:=make([]byte,5); x[1]=226; x[2]=128; x[3]=128; t:=b.TrimSpace(x[1:4]); println(1/len(t))",
+        "x:=make([]byte,5); x[2]=226; x[3]=128; x[4]=128; t:=b.TrimSpace(x); println(1/(len(t)-2))",
+        "x:=make([]byte,5); x[1]=32; v:=b.Clone(x[1:4]); x[1]=255; t:=b.TrimSpace(v); println(1/(len(t)-2))",
+        "x:=make([]byte,1152921504606846975); x[0]=32; x[1152921504606846974]=9; t:=b.TrimSpace(x); println(1/(len(t)-1152921504606846973))",
+    ] {
+        reject(body, "E107");
+    }
+    for body in [
+        "x:=make([]byte,4); x[0]=i; t:=b.TrimSpace(x); println(1/(len(t)-4))",
+        "x:=make([]byte,4); x[3]=i; t:=b.TrimSpace(x); println(1/(len(t)-4))",
+        "x:=make([]byte,4); x[0]=194; x[1]=i; t:=b.TrimSpace(x); println(1/(len(t)-4))",
+        "x:=make([]byte,4); x[2]=i; x[3]=160; t:=b.TrimSpace(x); println(1/(len(t)-4))",
+        "x:=make([]byte,4); x[0]=32; t:=b.TrimSpace(x[i:]); println(1/(len(t)-3))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

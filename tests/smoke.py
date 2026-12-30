@@ -135,7 +135,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"byte-sparse-search": (10, "E104"),
+FAIL = {"byte-sparse-trim": (10, "E104"),
+        "byte-sparse-search": (10, "E104"),
         "byte-copy-neighbor": (7, "E107"),
         "byte-copy-search": (10, "E107"),
         "byte-append-search": (9, "E107"), "byte-append-range": (6, "E105"),
@@ -268,6 +269,8 @@ def main():
             assert len(set(reports)) == 1, reports
             if name in SEQUENCE_NOTES:
                 assert f"note: {path}:{SEQUENCE_NOTES[name]}" in reports[0], reports[0]
+            if name == "byte-sparse-trim":
+                assert reports[0].startswith(f"{path}:10:10: E104: index 1 is out of bounds for length 1")
             if name == "byte-sparse-search":
                 assert reports[0].startswith(f"{path}:10:10: E104: index -1 is out of bounds for length 6")
             if name == "byte-copy-neighbor":

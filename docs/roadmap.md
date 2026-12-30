@@ -440,9 +440,11 @@ Phase 4 [host callback checks](../tests/platform/callback_widths.py) cover every
 
 Phase 7 [eight-input flag callbacks](platform-abi.md#synchronous-callbacks) pass all 16 combinations in both directions in the linked Cortex-M4 emulator at O0 and O2. Sixteen [assembly checks](platform-abi.md#thumb-decoder-checks) cover a reproduced bit-field insertion error in Armulator. Physical board execution remains unverified.
 
+Phase 3 [sparse trimming](../compiler/gownc/tests/byte_literals.rs) retains bounds and capacity after trimming known whitespace on both sides of a view. A [one-byte result](../tests/fail/byte-sparse-trim.gown) rejects index 1 before emission. A long implicit run takes only the two edge reads to stop the scans.
+
 ## Next implementation unit
 
-Extend phase 3 `bytes.TrimSpace` diagnostics to sparsely edited zero-filled buffers. Check the boundaries of the selected view, retain exact offsets and capacity where provable, and account for incomplete UTF-8 and unknown bytes at either edge. Avoid scanning long implicit runs or allocating storage proportional to the declared length.
+Compare phase 6 sparse trimming with a byte array model for nested windows of zero-filled inputs. Vary Unicode and malformed boundaries, preserve original offsets and capacity, and check accepted controls, rejection locations and native O0 and O2 results.
 
 ## API case priorities
 

@@ -149,6 +149,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [byte-neighbor.gown](../tests/fail/byte-neighbor.gown) | `8:15 E107` | The nested write updates index 3 of the owner. Index 2 still holds its initial zero, making the divisor invalid. |
 | [byte-append.gown](../tests/fail/byte-append.gown) | `9:15 E107` | The owned clone ends before the source's final byte. Appending zero sets the divisor at index 2 of the new owner. |
 | [byte-edit-search.gown](../tests/fail/byte-edit-search.gown) | `11:14 E107` | The write puts 255 at index 2. The subsequent search finds it there, so subtracting 2 gives a zero divisor. |
+| [byte-sparse-trim.gown](../tests/fail/byte-sparse-trim.gown) | `10:10 E104` | A space and a tab leave one NUL in the view. Index 1 equals the remaining length. |
 | [byte-sparse-search.gown](../tests/fail/byte-sparse-search.gown) | `10:10 E104` | The only 255 bytes are outside the searched window. The note on line 9 explains why the result is −1. |
 | [byte-copy-neighbor.gown](../tests/fail/byte-copy-neighbor.gown) | `7:15 E107` | The transfer writes one byte at index 2. The adjacent byte at index 3 remains zero. |
 | [byte-copy-search.gown](../tests/fail/byte-copy-search.gown) | `10:14 E107` | Copying a single byte through the child view puts 90 at position 2 of the owner. Its search position minus 2 is zero. |

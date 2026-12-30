@@ -393,19 +393,44 @@ impl Contents {
 
 // No Unicode White_Space scalar needs more than three UTF-8 bytes.
 // Test only complete edge characters. A malformed byte stops that edge.
-fn trim_bounds(input: &[u8]) -> (usize, usize) {
-    fn space(bytes: &[u8]) -> bool {
-        matches!(std::str::from_utf8(bytes), Ok(s) if s.chars().all(char::is_whitespace))
-    }
+fn trim_bounds(len: i64, byte: impl Fn(i64) -> Option<u8>) -> Option<(i64, i64)> {
     let mut lo = 0;
-    let mut hi = input.len();
-    while let Some(n) = (1..=3.min(hi - lo)).find(|&n| space(&input[lo..lo + n])) {
-        lo += n;
+    let mut hi = len;
+    for reverse in [false, true] {
+        while lo < hi {
+            let mut buf = [0; 3];
+            let mut width = 0;
+            for n in 1..=3.min(hi - lo) {
+                let b = byte(if reverse { hi - n } else { lo + n - 1 })?;
+                let chunk = if reverse {
+                    buf[3 - n as usize] = b;
+                    // Continue toward the start of a possible scalar.
+                    if b & 0xc0 == 0x80 {
+                        continue;
+                    }
+                    &buf[3 - n as usize..]
+                } else {
+                    buf[n as usize - 1] = b;
+                    &buf[..n as usize]
+                };
+                match std::str::from_utf8(chunk) {
+                    Err(e) if !reverse && e.error_len().is_none() => continue,
+                    Ok(text) if text.chars().all(char::is_whitespace) => width = n,
+                    _ => {}
+                }
+                break;
+            }
+            if width == 0 {
+                break;
+            }
+            if reverse {
+                hi -= width;
+            } else {
+                lo += width;
+            }
+        }
     }
-    while let Some(n) = (1..=3.min(hi - lo)).find(|&n| space(&input[hi - n..hi])) {
-        hi -= n;
-    }
-    (lo, hi)
+    Some((lo, hi))
 }
 
 // Keep only the original result and instruction. A chain of arithmetic
@@ -991,23 +1016,26 @@ impl State {
     // Both TrimSpace functions borrow their input and trim Unicode White_Space.
     // Reuse the actual view's byte interval, including a nonzero base offset.
     fn trimmed_bytes(&self, owner: Slot, at: Span) -> Option<Fact> {
-        if matches!(self.contents(owner), Some(Contents::Zeroes)) {
-            return Some(self.returned_view(owner, ViewBounds::FULL, at));
-        }
-        let length = usize::try_from(self.buffer(owner).0?).ok()?;
-        if length == 0 {
-            return Some(self.slice_fact(owner, Operand::Literal(0), Operand::Literal(0), at));
-        }
-        let Contents::Literal(text) = self.contents(owner)? else { return None };
-        let end = text.offset.checked_add(length)?;
-        let input = text.bytes.get(text.offset..end)?;
-        let (low, high) = trim_bounds(input);
-        Some(self.slice_fact(
-            owner,
-            Operand::Literal(low as i64),
-            Operand::Literal(high as i64),
-            at,
-        ))
+        let len = self.buffer(owner).0.filter(|n| (0..=MAX_CAP).contains(n));
+        let (low, high) = match (len, self.contents(owner)) {
+            (_, Some(Contents::Zeroes)) => {
+                return Some(self.returned_view(owner, ViewBounds::FULL, at));
+            }
+            (Some(0), _) => (0, 0),
+            (Some(len), Some(Contents::Literal(text))) => {
+                let input = text.interval(len)?;
+                trim_bounds(len, |i| input.get(i as usize).copied())?
+            }
+            (Some(len), Some(Contents::Words { values, offset })) => {
+                // Implicit zeros end the scan immediately. Unknown interior
+                // positions do not matter once both edges are established.
+                trim_bounds(len, |i| {
+                    u8::try_from(values.get(offset.checked_add(i)?)?).ok()
+                })?
+            }
+            _ => return None,
+        };
+        Some(self.slice_fact(owner, Operand::Literal(low), Operand::Literal(high), at))
     }
 
     fn check_boundary(&self, owner: Slot, index: i64, at: Span) -> Result<()> {

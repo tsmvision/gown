@@ -1,0 +1,11 @@
+package main
+
+import "bytes"
+
+func main() {
+	data := make([]byte, 5)
+	data[1] = 32
+	data[3] = 9
+	mid := bytes.TrimSpace(data[1:4])
+	println(mid[1])
+}
