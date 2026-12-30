@@ -50,6 +50,14 @@ enum Extent {
     Capacity(Slot),
 }
 
+impl Extent {
+    fn owner(self) -> Slot {
+        match self {
+            Self::Length(slot) | Self::Capacity(slot) => slot,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct SizeArgument {
     slot: Slot,
@@ -107,6 +115,7 @@ enum Fact {
         len: Option<i64>,
         cap: Option<i64>,
         source: Option<Extent>,
+        cap_source: Option<Extent>,
         sizes: Sizes,
     },
 }
@@ -117,30 +126,28 @@ impl Fact {
             len,
             cap,
             source: None,
+            cap_source: None,
             sizes: Sizes::default(),
         }
     }
 
     fn dependencies(&self) -> impl Iterator<Item = Slot> {
-        let (length, capacity) = match self {
-            Self::Scalar(s) => (Some(*s), None),
-            Self::Buffer { sizes, .. } => {
-                (sizes.length.map(|x| x.slot), sizes.capacity.map(|x| x.slot))
-            }
-            _ => (None, None),
-        };
-        [self.dependency(), length, capacity].into_iter().flatten()
-    }
-
-    fn dependency(&self) -> Option<Slot> {
-        match self {
-            Self::End { owner, .. }
-            | Self::Buffer {
-                source: Some(Extent::Length(owner) | Extent::Capacity(owner)),
+        let sources = match self {
+            Self::Scalar(s) | Self::End { owner: s, .. } => [Some(*s), None, None, None],
+            Self::Buffer {
+                source,
+                cap_source,
+                sizes,
                 ..
-            } => Some(*owner),
-            _ => None,
-        }
+            } => [
+                source.map(Extent::owner),
+                cap_source.map(Extent::owner),
+                sizes.length.map(|x| x.slot),
+                sizes.capacity.map(|x| x.slot),
+            ],
+            _ => [None; 4],
+        };
+        sources.into_iter().flatten()
     }
 }
 
@@ -205,21 +212,26 @@ impl State {
                         let Some(copy) = saved else { return false };
                         *s = copy;
                     }
-                    Fact::Buffer { sizes, .. } => sizes.replace(slot, saved),
+                    Fact::End { owner, .. } if *owner == slot => return false,
+                    Fact::Buffer {
+                        sizes,
+                        source,
+                        cap_source,
+                        ..
+                    } => {
+                        sizes.replace(slot, saved);
+                        // Either bound can survive a change to the other source.
+                        for origin in [source, cap_source] {
+                            if origin.map(Extent::owner) == Some(slot) {
+                                *origin = None;
+                            }
+                        }
+                    }
                     _ => {}
                 }
-
-                if fact.dependency() != Some(slot) {
-                    return true;
-                }
-                // Replacement drops the equality, but an explicitly
-                // requested capacity is independent of the source.
-                if let Fact::Buffer { source, .. } = fact {
-                    *source = None;
-                    return true;
-                }
-                false
+                true
             };
+
             self.locals.retain(|_, fact| keep(fact));
             self.temps.retain(|_, fact| keep(fact));
         }
@@ -250,6 +262,16 @@ impl State {
                 ..
             }) => *origin,
             _ => Extent::Length(s),
+        }
+    }
+
+    fn capacity_source(&self, s: Slot) -> Extent {
+        match self.locals.get(&s) {
+            Some(Fact::Buffer {
+                cap_source: Some(origin),
+                ..
+            }) => *origin,
+            _ => Extent::Capacity(s),
         }
     }
 
@@ -284,7 +306,7 @@ impl State {
         let Operand::Temp(t) = size else { return None };
         let Fact::End { owner, capacity, .. } = *self.temps.get(&t)? else { return None };
         Some(if capacity {
-            Extent::Capacity(owner)
+            self.capacity_source(owner)
         } else {
             self.length_source(owner)
         })
@@ -399,6 +421,7 @@ impl State {
                     len: self.number(n),
                     cap: self.number(c),
                     source: self.size_source(n),
+                    cap_source: self.size_source(c),
                     sizes: Sizes {
                         length: self.size_operand(n, inst.at),
                         capacity: self.size_operand(c, inst.at),
@@ -480,8 +503,9 @@ impl State {
                             None => Buffer {
                                 len: None,
                                 cap: None,
-                                source: Some(self.length_source(owner)),
                                 // A clone has exactly enough capacity for its length.
+                                source: Some(self.length_source(owner)),
+                                cap_source: Some(self.length_source(owner)),
                                 sizes: Sizes {
                                     length: self.sizes(owner).length,
                                     capacity: self.sizes(owner).length,
@@ -561,7 +585,7 @@ impl State {
             };
             return Some((reason, note));
         }
-        if capacity && length == Extent::Capacity(owner) {
+        if capacity && length == self.capacity_source(owner) {
             return Some((
                 "index equals the length",
                 "capacity used as the buffer length read here".into(),
@@ -574,6 +598,18 @@ impl State {
                     format!("{what} read here from a buffer sized to the source capacity"),
                 ));
             }
+        }
+        let bound = self.capacity_source(target);
+        if bound == origin || (capacity && bound == self.capacity_source(owner)) {
+            let reason = if capacity && bound != self.capacity_source(owner) {
+                "index is at least the buffer capacity"
+            } else {
+                "index equals the buffer capacity"
+            };
+            return Some((
+                reason,
+                format!("{what} read here reaches the reserved capacity"),
+            ));
         }
         None
     }
@@ -774,12 +810,14 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
                 len,
                 cap,
                 source,
+                cap_source,
                 sizes,
             },
             Some(Fact::Buffer {
                 len: other_len,
                 cap: other_cap,
                 source: other_source,
+                cap_source: other_cap_source,
                 sizes: other_sizes,
             }),
         ) = (fact, other)
@@ -788,6 +826,10 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
             changed |= sizes.intersect(*other_sizes);
             if source.is_some() && source != other_source {
                 *source = None;
+                changed = true;
+            }
+            if cap_source.is_some() && cap_source != other_cap_source {
+                *cap_source = None;
                 changed = true;
             }
             if len.is_some() && len != other_len {

@@ -1,0 +1,9 @@
+package main
+
+func read(source &[]byte, n int) int {
+	limit := cap(source)
+	data := make([]int, n, limit)
+	return data[limit]
+}
+
+func main() {}

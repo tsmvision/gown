@@ -94,7 +94,7 @@ Phase 5 [generic callback selection](../examples/generic-callbacks.gown) checks 
 
 The [saved length regression](../tests/fail/saved-length.gown) now fails at the index with a note at the original length read. [Boundary tests](../compiler/gownc/tests/diagnostics.rs) cover aliases, capacity, branches, loops and invalidation on growth. Different string fields retain independent bounds.
 
-Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers, views and clones. At each optimization level, 252 functions produce 504 checked results. All 192 invalid programs must fail at the expected line and column without emitting IR. Run `make bounds` directly or as part of `make verify`.
+Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers, views and clones. At each optimization level, 268 functions produce 536 checked results. All 200 invalid programs must fail at the expected line and column without emitting IR. Run `make bounds` directly or as part of `make verify`.
 
 Phase 7 [array emulation](platform-abi.md#emulated-array-access) exercises the actual linked Gown exports with four successful updates and four invalid indices at each optimization level. The test checks guard values, register preservation and the trap instruction. It does not test a physical fault handler.
 
@@ -184,9 +184,11 @@ Phase 3 [caller-supplied lengths](../tests/fail/make-size.gown) now reject an in
 
 Phase 3 [caller-supplied capacities](../tests/fail/make-capacity.gown) reject access at a dynamic capacity argument without assuming the buffer is full. [Generated cases](../tests/bounds.py) verify that appending to a full buffer permits access at its previous capacity.
 
+Phase 3 [capacities from another buffer](../tests/fail/capacity-source.gown) track the original length or capacity through full views and saved values. [Tests](../tests/bounds.py) check independent growth, replacement and valid use of spare space on both integer and byte buffers.
+
 ## Next implementation unit
 
-Preserve the origin of a dynamic capacity supplied by `len` or `cap` of another buffer in phase 3. Reject indices guaranteed to reach that bound. Distinguish spare capacity from the initialized length and verify growth or replacement on either side.
+Extend phase 4 synchronous callbacks to eight integer inputs. Verify mixed-width forwarding, evaluation order and exact diagnostics through the eighth argument. Use a host C round trip and compile the same interface for Cortex-M4. Keep Boolean results internal and reject a ninth input before code generation.
 
 ## API case priorities
 

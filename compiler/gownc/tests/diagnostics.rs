@@ -617,3 +617,50 @@ fn changed_capacity_arguments_and_grown_buffers_keep_runtime_checks() {
         check_dynamic_access(body);
     }
 }
+
+#[test]
+fn a_buffer_can_use_a_different_owners_bound_as_its_capacity() {
+    let d = rejection(
+        include_str!("../../../tests/fail/capacity-source.gown"),
+        "E104",
+        "index equals the buffer capacity",
+    );
+    assert_eq!((d.span.line, d.span.column), (6, 9));
+    assert_eq!((d.related[0].0.line, d.related[0].0.column), (4, 11));
+    assert!(d.related[0].1.contains("capacity read here"));
+    for body in [
+        "a := make([]byte, i, cap(data)); a[cap(data)] = 1",
+        "a := make([]int, i, len(text)); a[len(text)]++",
+        "a := make([]byte, 1, len(data)); println(a[cap(data)])",
+        "v := data[:]; a := make([]int, 2, cap(v)); u := a[:]; println(u[cap(data)])",
+        "n := len(input); a := make([]int, i, n); b := a; println(b[n])",
+        "a := make([]int, len(other), cap(data)); change(&mut other); println(a[cap(data)])",
+        "a := make([]int, len(other), cap(data)); change(&mut data); println(a[len(other)])",
+        "a := make([]int, 1, len(data)); b := make([]byte, 1, cap(a)); println(b[len(data)])",
+        "a := make([]int, 1, cap(data)); b := make([]byte, 1, cap(a)); println(b[cap(data)])",
+        "a := make([]int, 1, len(data)); b := list.Clone(data); println(a[cap(b)])",
+        "a := make([]int, 1, cap(data)); if flag { a = make([]int, 2, cap(data)) }; println(a[cap(data)])",
+        "a := make([]int, 1, cap(data)); for flag { a = make([]int, 2, cap(data)) }; println(a[cap(data)])",
+        "a := make([]int, 1, len(data)); b := make([]int, 2, len(data)); println(a[cap(b)])",
+    ] {
+        rejection(&size_program(body), "E104", "index");
+    }
+}
+
+#[test]
+fn borrowed_capacity_keeps_spare_space_and_invalidates_only_affected_origins() {
+    for body in [
+        "a := make([]int, i, cap(data)); println(a[len(data)])",
+        "a := make([]int, 2, cap(data)); b := list.Clone(data); println(a[cap(b)])",
+        "a := make([]int, i, cap(data)); a = append(a, 1); println(a[cap(data)])",
+        "a := make([]int, i, cap(data)); change(&mut a); println(a[cap(data)])",
+        "a := make([]int, i, cap(data)); change(&mut data); println(a[cap(data)])",
+        "a := make([]int, i, len(data)); data = make([]int, 0); println(a[len(data)])",
+        "a := make([]int, i, len(data)); a = make([]int, len(data)+1); println(a[len(data)])",
+        "a := make([]int, i, len(data)); if flag { a = make([]int, i, cap(data)) }; println(a[len(data)])",
+        "a := make([]int, i, cap(data)); for flag { a = append(a, 1) }; println(a[cap(data)])",
+        "a := make([]int, i, len(data)); b := make([]int, cap(a)); a = make([]int, 0); println(b[cap(a)])",
+    ] {
+        check_dynamic_access(body);
+    }
+}

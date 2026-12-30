@@ -451,6 +451,8 @@ A known capacity limits the largest possible length. For `buf := make([]byte, n,
 
 With caller-supplied `n` and `c`, `data := make([]byte, n, c)` followed by [`data[c]`](../tests/fail/make-capacity.gown) also fails with `E104`. A successful allocation guarantees `n <= c`. A saved copy of `c` remains an invalid index even after assigning a new value to `c`. If the buffer was full, appending an element makes the old capacity a valid index.
 
+The third argument can come from another buffer. With `limit := cap(src)` and `dst := make([]int, n, limit)`, [`dst[limit]`](../tests/fail/capacity-source.gown) always fails the check. `dst[len(src)]` is valid when `len(src) < n`. The two buffers can grow independently.
+
 The compiler rejects provably invalid indices, byte values and buffer dimensions. For example, `make([]int, 3, 2)` fails because the requested length exceeds capacity. The compiler preserves a known value at a branch or loop join only when the incoming paths agree. Dynamic access and allocation checks remain in the generated program. A failed runtime check traps.
 
 See the [buffer example](../examples/buffers.gown). In `v := a[:]` the view borrows the entire owner. `a = append(a, x)` evaluates the element before transferring the named buffer to the operation. It returns a buffer with one extra element.
