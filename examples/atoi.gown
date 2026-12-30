@@ -1,0 +1,18 @@
+package main
+
+import "strconv"
+
+func main() {
+	text := "+0042"
+	if n, err := strconv.Atoi(text); err == nil {
+		println(n)
+	}
+	println(text)
+	if _, err := strconv.Atoi("4.2"); err != nil {
+		println(err)
+	}
+	if n, err := strconv.Atoi("-9223372036854775809"); err != nil {
+		println(n)
+		println(err)
+	}
+}

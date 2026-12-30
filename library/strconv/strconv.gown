@@ -1,0 +1,48 @@
+package strconv
+
+import "errors"
+
+func syntax() error {
+	return errors.New("invalid decimal syntax")
+}
+
+func outOfRange() error {
+	return errors.New("decimal integer out of range")
+}
+
+// Atoi reads an optional sign followed by one or more ASCII decimal digits.
+// Accumulate below zero to represent both endpoints without overflowing.
+func Atoi(text &string) (int, error) {
+	end := len(text)
+	if end == 0 { return 0, syntax() }
+	negative := text[0] == 45
+	i := 0
+	if negative {
+		i++
+	} else if text[0] == 43 {
+		i++
+	}
+	if i == end { return 0, syntax() }
+
+	last := 7
+	if negative { last = 8 }
+	n := 0
+	overflow := false
+	for i < end {
+		digit := text[i] - 48
+		if digit < 0 { return 0, syntax() }
+		if digit > 9 { return 0, syntax() }
+		if n < -922337203685477580 { overflow = true }
+		if n == -922337203685477580 {
+			if digit > last { overflow = true }
+		}
+		if !overflow { n = n * 10 - digit }
+		i++
+	}
+	if overflow {
+		if negative { return -9223372036854775807 - 1, outOfRange() }
+		return 9223372036854775807, outOfRange()
+	}
+	if negative { return n, nil }
+	return -n, nil
+}

@@ -34,6 +34,7 @@ memory: build
 api: build
 	$(PYTHON) tests/api.py "$(GOWN)"
 	$(PYTHON) tests/json_integers.py "$(GOWN)"
+	$(PYTHON) tests/atoi.py "$(GOWN)"
 	$(PYTHON) tests/json_objects.py "$(GOWN)"
 	$(PYTHON) tests/files.py "$(GOWN)"
 sanitize: build

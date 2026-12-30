@@ -42,7 +42,7 @@ P1 includes [integer decoding](../library/encoding/json/json.gown), multiple ret
 
 The [C bridge](platform-abi.md) accepts integer borrows in both directions. The host probe checks four-byte alignment and the Thumb image checks pointer writes with adjacent guard words. [Overlapping pointers](../tests/fail/abi-alias.gown) fail before linking. The [layout probe](../tests/platform/layout.c) checks two signed fields shared through `@repr(C)`. The [generated callback](../tests/platform/callback.gown) passes the original handwritten IR harness and runs in the Thumb emulator.
 
-In phase 5, [generic borrows](../examples/generic-borrows.gown) preserve permissions for `any`, `comparable` and `cmp.Ordered`. [Index tests](../tests/pass/generic-indices.gown) verify that inference evaluates each argument once. The [import tests](../compiler/gownc/tests/imports.rs) compare IR with and without aliases across all thirteen packages. [Slice operations](../tests/pass/slices.gown) add search, comparison, ordering checks and in-place reversal. Versioned dependencies remain open.
+In phase 5, [generic borrows](../examples/generic-borrows.gown) preserve permissions for `any`, `comparable` and `cmp.Ordered`. [Index tests](../tests/pass/generic-indices.gown) verify that inference evaluates each argument once. The [import tests](../compiler/gownc/tests/imports.rs) compare IR with and without aliases across all fourteen packages. [Slice operations](../tests/pass/slices.gown) add search, comparison, ordering checks and in-place reversal. Versioned dependencies remain open.
 
 In phase 6, [the coverage runner](../tests/fuzz/run.py) compares validation and emission on generated source. [The sorting benchmark](../tests/bench/sort-reference.json) adds a second workload. In phase 7, the [device model](../tests/platform/device.py) checks six transfer paths against the exact sequence of reads and writes.
 
@@ -118,9 +118,11 @@ Phase 5 [binary search](../examples/binary-search.gown) accepts shared sorted in
 
 Phase 6 [result cleanup generation](../tests/result_cleanup.py) runs in `make memory` and `make verify`. All eight subsets of three owned results follow early and normal exits. The test checks 48 ordered releases at each optimization level and 24 compile-time failures for moves and escaping views.
 
+Phase 5 [`strconv.Atoi`](../library/strconv/strconv.gown) reads a shared string and returns a signed integer and an error. [Independent expectations](../tests/atoi.py) cover 196 inputs at each optimization level. A [moved string](../tests/fail/atoi-moved.gown) fails before code generation.
+
 ## Next implementation unit
 
-Add the phase 5 [`strconv.Atoi` contract](go-api.md) for signed decimal input. Borrow the source string, distinguish invalid syntax from range failures, check both signed limits and preserve allocation and ownership guarantees. Include the package in offline resolution, the manuals and executable tests.
+Extend phase 5 shared string operations with prefix, suffix and substring tests. Report substring positions as UTF-8 byte offsets. Check aliases, empty patterns, overlapping inputs, non-ASCII data, moved strings and allocation counts at O0 and O2.
 
 ## API case priorities
 

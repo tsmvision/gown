@@ -16,6 +16,7 @@ fn rename(source: &str, path: &str, alias: &str) -> String {
 #[test]
 fn all_bundled_packages_keep_their_symbols_under_aliases() {
     let cases: &[(&str, &[&str])] = &[
+        (include_str!("../../../examples/atoi.gown"), &["strconv"]),
         (
             include_str!("../../../examples/packages.gown"),
             &["cmp", "slices"],
@@ -200,4 +201,37 @@ func position(data &[]int, x int) int {
     let d = check_with(library, core).unwrap_err();
     assert_eq!(d.code, "E302");
     assert_eq!(d, emit_llvm_with(library, core).unwrap_err());
+}
+
+#[test]
+fn decimal_conversion_uses_the_declared_shared_string_parameter() {
+    let src = include_str!("../../../examples/atoi.gown");
+    let bad = include_str!("../../../tests/fail/atoi-moved.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!((d.span.line, d.related[0].0.line), (8, 7));
+    rejects(bad, "E204");
+    rejects(&src.replace("Atoi(text)", "Atoi(42)"), "E102");
+    rejects(&src.replace("Atoi(text)", "Atoi(&mut text)"), "E102");
+    rejects(&src.replace("Atoi(text)", "Atoi(text, 10)"), "E102");
+    rejects(&src.replace("Atoi(text)", "syntax()"), "E101");
+    let library = r#"package parse
+import "strconv"
+func number(text &string) int {
+    value, _ := strconv.Atoi(text)
+    return value
+}"#;
+    let opts = Options {
+        library: true,
+        profile: Profile::Alloc,
+        ..Options::default()
+    };
+    let ir = emit_llvm_with(library, opts).unwrap();
+    assert!(ir.contains("call { i64, %error } @gown.strconv.Atoi(ptr"));
+    let core = Options {
+        profile: Profile::Core,
+        ..opts
+    };
+    let err = check_with(library, core).unwrap_err();
+    assert_eq!(err.code, "E302");
+    assert_eq!(err, emit_llvm_with(library, core).unwrap_err());
 }

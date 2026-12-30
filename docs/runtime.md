@@ -15,7 +15,7 @@ The implemented subset and longer-term contracts support the [Go-style API desig
 | `std` | Files, networking, clocks and host services | Platform APIs and `alloc` as needed | Error paths, partial success, close counts and offline tests |
 | Optional concurrency | Threads, channels and asynchronous execution | Explicitly selected runtime resources | Task completion, cancellation, ownership transfer and escaping borrows |
 
-The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits strings, maps, buffers and the bundled `bytes`, `encoding/json`, `io`, `bufio` and `slices` packages. `std` adds host C imports, file reads and output. These settings check compiler-generated dependencies. Audit the final link separately.
+The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits strings, maps, buffers and the bundled `bytes`, `encoding/json`, `io`, `bufio`, `slices` and `strconv` packages. `std` adds host C imports, file reads and output. These settings check compiler-generated dependencies. Audit the final link separately.
 
 ### External allocation hooks
 
@@ -52,6 +52,10 @@ An `error` is a copyable status with `nil` for success. `errors.New` accepts a l
 The bundled [integer decoder](../library/encoding/json/json.gown) is written in Gown. `json.Unmarshal(data, &mut n)` borrows the input and updates `n` after validating the entire token. It accepts the signed 64-bit minimum by accumulating a negative value. For [unsigned outputs](../examples/json-uint32.gown), the decoder rejects a leading minus before scanning and checks the upper bound before conversion. A negative sign on zero is an error for `uint32`. A malformed or out-of-range integer leaves the old destination untouched. The decoder uses no additional heap allocation.
 
 The [object scanner](../library/encoding/json/object.gown) accepts flat signed integer, `uint32` and string fields. It decodes JSON escapes, checks UTF-8 and rejects embedded NUL. Only this bundled module can use the private text conversion helper. Each string result receives its own storage. A failed decode releases temporary fields and preserves the caller’s record. On success the previous destination is released and replaced. See [LoadUser](../examples/load-user.gown).
+
+### Signed decimal conversion
+
+[`strconv.Atoi(text &string) (int, error)`](../library/strconv/strconv.gown) reads the complete input once, uses constant space and retains no borrow. Both failure paths use static error messages. The decoder accumulates a nonpositive integer, checks the next digit against the appropriate limit and stops arithmetic on overflow. It continues checking the remaining bytes so malformed syntax takes priority. Invalid syntax returns zero. A range failure returns the nearest signed 64-bit endpoint.
 
 ## Owned strings and host file reads
 

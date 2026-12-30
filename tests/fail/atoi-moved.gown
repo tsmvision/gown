@@ -1,0 +1,11 @@
+package main
+
+import "strconv"
+
+func main() {
+	text := "42"
+	next := text
+	n, err := strconv.Atoi(text)
+	if err == nil { println(n) }
+	println(next)
+}

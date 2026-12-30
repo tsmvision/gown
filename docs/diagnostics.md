@@ -133,6 +133,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [capacity.gown](../tests/fail/capacity.gown) | Line 5, `E105` | Reserve at least three elements. |
 | [view-bounds.gown](../tests/fail/view-bounds.gown) | Line 10, `E104` | Use `len(v) - 1` after checking the view is nonempty. |
 | [byte.gown](../tests/fail/byte.gown) | Line 5, `E105` | Store at most 255 or use `[]int`. |
+| [atoi-moved.gown](../tests/fail/atoi-moved.gown) | Line 8, `E204` | Borrow the string before moving it or pass the new owner to `strconv.Atoi`. |
 | [if-result-scope.gown](../tests/fail/if-result-scope.gown) | Line 8, `E101` | Use the result within the conditional or bind it before the `if`. |
 | [discard-all.gown](../tests/fail/discard-all.gown) | Line 6, `E101` | Bind at least one result or use the call as a statement. |
 | [divide-zero.gown](../tests/fail/divide-zero.gown) | Line 5, `E107` | The selected array element is zero. Use a nonzero divisor. |

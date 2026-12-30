@@ -31,6 +31,7 @@ fn bundled(path: &str) -> bool {
             | "encoding/json"
             | "bytes"
             | "slices"
+            | "strconv"
     )
 }
 

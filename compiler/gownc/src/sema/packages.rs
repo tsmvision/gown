@@ -171,6 +171,7 @@ impl Table {
                     }
                     include_str!("../../../../library/bytes/bytes.gown")
                 }
+                "strconv" => include_str!("../../../../library/strconv/strconv.gown"),
                 "slices" => include_str!("../../../../library/slices/slices.gown"),
                 _ => return Err(at.error("E101", format!("unknown package '{path}'"))),
             };
