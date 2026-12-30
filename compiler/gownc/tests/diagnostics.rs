@@ -889,3 +889,64 @@ fn nonnegative_bounds_and_offsets_must_fit_known_allocation_limits() {
         emit_llvm(&size_program(body)).unwrap_or_else(|e| panic!("{body}: {e}"));
     }
 }
+
+#[test]
+fn reduced_dimensions_reject_the_end_and_larger_indices() {
+    let d = rejection(
+        include_str!("../../../tests/fail/reduced-size.gown"),
+        "E104",
+        "equals the length passed to make",
+    );
+    assert_eq!((d.span.line, d.span.column), (5, 9));
+    assert_eq!(d.related[0].0.line, 4);
+    for body in [
+        "a := make([]int, i-1); println(a[i])",
+        "a := make([]byte, i-2); a[i-1] = 1",
+        "a := make([]byte, 0, i-1); println(a[i-1])",
+        "a := make([]byte, i+(-1)); a[i-1] = 1",
+        "n := i-2; a := make([]byte, n); m := i-1; adjust(&mut i); println(a[m])",
+        "a := make([]int, i-1); k := i-1; if flag { k = i+(-1) }; println(a[k])",
+        "a := make([]int, i-1); b := list.Clone(a); println(b[i-1])",
+        "a := make([]int, len(data)-1); println(a[len(data)-1])",
+        "v := data[:]; a := make([]byte, cap(v)-2); println(a[cap(data)-1])",
+        "a := make([]byte, i); a[i-1+1] = 7",
+    ] {
+        rejection(&size_program(body), "E104", "index");
+    }
+    let d = rejection(
+        include_str!("../../../tests/fail/reduced-capacity.gown"),
+        "E105",
+        "exceeds capacity",
+    );
+    assert_eq!((d.span.line, d.span.column), (4, 10));
+    for body in [
+        "a := make([]byte, i-1, i-2)",
+        "a := make([]int, i, i+(-1))",
+        "a := make([]int, i-(-1), i)",
+        "a := make([]int, len(input), len(input)-1)",
+        "a := make([]int, cap(data)-1, len(data)-2)",
+    ] {
+        rejection(&size_program(body), "E105", "exceeds capacity");
+    }
+}
+
+#[test]
+fn reduced_bounds_keep_possible_indices_and_wrapping_inputs_dynamic() {
+    for body in [
+        "a := make([]int, i-1); println(a[i-2])",
+        "a := make([]byte, i-1, i); println(a[i-2])",
+        "a := make([]int, i-1); a = append(a, 7); println(a[i-1])",
+        "a := make([]int, i-1); adjust(&mut i); println(a[i])",
+        "a := make([]int, i-1); if flag { i = 0 }; println(a[i])",
+        "a := make([]int, i-1); for flag { i-- }; println(a[i])",
+        "a := make([]int, len(data)-1); println(data[len(a)])",
+        "a := make([]int, len(data)-1); println(a[len(data)-2])",
+        "a := make([]int, len(other)-1); println(a[len(data)-1])",
+        "a := make([]int, 5-i); println(a[i])",
+        "a := make([]int, i-9223372036854775807); println(a[i+9223372036854775807])",
+        "a := make([]int, i); println(a[i-(-9223372036854775807-1)])",
+        "a := make([]int, i-9223372036854775807); n := i+9223372036854775807; adjust(&mut i); println(a[n])",
+    ] {
+        check_dynamic_access(body);
+    }
+}

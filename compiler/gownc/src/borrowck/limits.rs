@@ -78,12 +78,21 @@ struct Scalar {
 
 impl Scalar {
     fn rebase(self, saved: Option<Self>) -> Option<Self> {
-        // A copy holding x + k can represent x + j when j >= k.
-        let base = saved.filter(|other| other.offset <= self.offset)?;
+        // Express x + j relative to the surviving copy of x + k.
+        let base = saved?;
         Some(Self {
             slot: base.slot,
-            offset: self.offset - base.offset,
+            offset: self.offset.checked_sub(base.offset)?,
         })
+    }
+
+    fn excess(self, other: Self) -> Option<i64> {
+        if self.slot != other.slot {
+            return None;
+        }
+        self.offset
+            .checked_sub(other.offset)
+            .filter(|delta| *delta > 0)
     }
 }
 
@@ -133,7 +142,7 @@ impl Sizes {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Fact {
     Integer(i64),
-    // The value is a local integer plus a known nonnegative offset.
+    // The value is a local integer plus a known signed offset.
     Scalar(Scalar),
     Aggregate(Rc<Members>),
     // An unknown length or capacity is still at least the length of that
@@ -346,12 +355,10 @@ impl State {
         }
     }
 
-    // Adding a nonnegative offset to an end cannot produce an in-bounds
-    // index. The mathematical sum is at most twice i64::MAX, so a signed
-    // wrap makes it negative. Drop the fact if the offset itself overflows.
-    fn offset_end(&self, base: Operand, step: Operand) -> Option<Fact> {
+    // Keep signed offsets for comparing two sizes based on the same value.
+    // Drop the relation if the accumulated offset cannot be represented.
+    fn offset_by(&self, base: Operand, delta: i64) -> Option<Fact> {
         let Operand::Temp(t) = base else { return None };
-        let delta = self.number(step).filter(|n| *n >= 0)?;
         let fact = self.temps.get(&t)?;
         if let Fact::Scalar(value) = *fact {
             return Some(Fact::Scalar(Scalar {
@@ -406,8 +413,8 @@ impl State {
         let (Operand::Temp(n), Operand::Temp(c)) = (len, cap) else { return None };
         let (n, c) = (self.temps.get(&n)?, self.temps.get(&c)?);
         if let (Some(a), Some(b)) = (n.scalar(), c.scalar()) {
-            if a.slot == b.slot && a.offset > b.offset {
-                return Some(a.offset - b.offset);
+            if let Some(delta) = a.excess(b) {
+                return Some(delta);
             }
         }
         let bound = |fact: &Fact| match *fact {
@@ -430,7 +437,7 @@ impl State {
         let (_, capacity, b, y) = bound(c)?;
         // A buffer's capacity also bounds the length of a same-length clone.
         let at_least = a == b || (!capacity && self.length_source(owner) == b);
-        (at_least && x > y).then_some(x - y)
+        x.checked_sub(y).filter(|delta| at_least && *delta > 0)
     }
 
     fn size_operand(&self, x: Operand, at: Span) -> Option<SizeArgument> {
@@ -619,10 +626,16 @@ impl State {
             Action::ZeroExtend(t, x) | Action::CheckedNarrow(t, x) => {
                 (t, self.number(x).map(Integer))
             }
-            Action::Compute(t, Op::Add, x, y, Ty::Int)
+            Action::Compute(t, op @ (Op::Add | Op::Sub), x, y, Ty::Int)
                 if self.number(x).is_none() || self.number(y).is_none() =>
             {
-                (t, self.offset_end(x, y).or_else(|| self.offset_end(y, x)))
+                let fact = match (op, self.number(x), self.number(y)) {
+                    (Op::Add, Some(k), _) => self.offset_by(y, k),
+                    (Op::Add, _, Some(k)) => self.offset_by(x, k),
+                    (Op::Sub, _, Some(k)) => k.checked_neg().and_then(|d| self.offset_by(x, d)),
+                    _ => None,
+                };
+                (t, fact)
             }
             Action::Compute(t, op, x, y, ty) => {
                 let (Some(x),Some(y)) = (self.number(x),self.number(y)) else { return };
@@ -769,10 +782,12 @@ impl State {
         if let Extent::Offset {
             owner: s,
             capacity: cap,
-            ..
+            offset,
         } = origin
         {
-            if self.length_source(s) == length || (cap && self.capacity_source(s) == length) {
+            if offset > 0
+                && (self.length_source(s) == length || (cap && self.capacity_source(s) == length))
+            {
                 return Some((
                     "index exceeds the length",
                     format!("{what} read from a larger buffer here"),
@@ -821,18 +836,8 @@ impl State {
                 if let Operand::Temp(t) = index {
                     if let Some(&Fact::Scalar(x)) = self.temps.get(&t) {
                         let sizes = self.sizes(s);
-                        for (kind, argument) in
-                            [("length", sizes.length), ("capacity", sizes.capacity)]
-                        {
-                            let Some(arg) = argument else { continue };
-                            if x.slot == arg.value.slot && x.offset > arg.value.offset {
-                                let delta = x.offset - arg.value.offset;
-                                return Err(at
-                                    .error("E104", format!("index adds {delta} to the {kind} passed to make and cannot be in bounds"))
-                                    .note(arg.at, format!("the allocation sets the {kind} here"))
-                                    .help("use an index strictly less than the length"));
-                            }
-                        }
+                        // An exact match explains the failure more directly than
+                        // the difference from the other allocation argument.
                         if let Some(n) = sizes.length.filter(|n| n.value == x) {
                             return Err(at
                                 .error("E104", "index equals the length passed to make")
@@ -844,6 +849,17 @@ impl State {
                                 .error("E104", "index equals the capacity passed to make, which is at least the length")
                                 .note(c.at, "this allocation used the same value as its capacity")
                                 .help("use an index strictly less than the length"));
+                        }
+                        for (kind, argument) in
+                            [("length", sizes.length), ("capacity", sizes.capacity)]
+                        {
+                            let Some(arg) = argument else { continue };
+                            if let Some(delta) = x.excess(arg.value) {
+                                return Err(at
+                                    .error("E104", format!("index adds {delta} to the {kind} passed to make and cannot be in bounds"))
+                                    .note(arg.at, format!("the allocation sets the {kind} here"))
+                                    .help("use an index strictly less than the length"));
+                            }
                         }
                     }
                     if let Some(&Fact::End {
@@ -867,6 +883,11 @@ impl State {
                                     "this bound plus the offset reaches the allocation limit",
                                 )
                                 .help("use an index strictly less than the length"));
+                        }
+                        // A negative offset may point inside the original buffer.
+                        // Only a matching reduced extent above proves failure.
+                        if offset < 0 {
+                            continue;
                         }
                         if let Some((reason, note)) = self.invalid_end(s, owner, capacity) {
                             let message = if offset == 0 {

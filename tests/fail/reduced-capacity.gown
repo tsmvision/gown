@@ -1,0 +1,8 @@
+package main
+
+func reserve(n int) {
+	data := make([]byte, n, n - 1)
+	println(len(data))
+}
+
+func main() {}

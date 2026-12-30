@@ -214,6 +214,21 @@ def cases():
             body = f"dst := make([]{ty}, size + 4, 4)\n    println(len(dst))"
             yield body, (n + 4, n + 4), n, "println("
 
+    for ty in ("int", "byte"):
+        for base in ("size", "len(src)", "cap(src)"):
+            for minus in (1, 2):
+                init = (f"src := make([]{ty}, size)\n    dst := make([]{ty}, {base} - {minus})")
+                for index in (f"{base} - {minus}", base):
+                    yield f"{init}\n    println(dst[{index}])", None, 5, "println("
+                for n in (minus + 1, minus + 4):
+                    body = (f"{init}\n    i := {base} - {minus + 1}"
+                            "\n    if flag { dst[i] = 39 }\n    println(dst[i])")
+                    yield body, (39, 0), n, "println("
+        # The allocation length wraps to three and the index is one.
+        body = (f"dst := make([]{ty}, size - 9223372036854775807)"
+                "\n    if flag { dst[1] = 11 }\n    println(dst[size + 9223372036854775807])")
+        yield body, (11, 0), -(2**63) + 2, "println("
+
     for body, outcomes, size in clone_cases():
         yield body, outcomes, size, "println("
 
@@ -275,6 +290,10 @@ def impossible_dimensions():
                 body = f"dst := make([]{ty}, {dims})"
                 yield HEADER + f"func bad(src &[]{ty}) {{\n    {body}\n}}\nfunc main() {{}}\n"
         for base in ("size", "len(src)", "cap(src)"):
+            for minus in (0, 1):
+                body = (f"src := make([]{ty}, size)\n    "
+                        f"dst := make([]{ty}, {base} - {minus}, {base} - {minus + 1})")
+                yield HEADER + f"func bad(size int) {{\n    {body}\n}}\nfunc main() {{}}\n"
             for extra in (0, 1, 3):
                 for delta in (1, 2):
                     body = (f"src := make([]{ty}, size, size + 3)\n    saved := {base}"

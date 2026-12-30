@@ -216,9 +216,11 @@ Phase 5 [stable comparator sorting](../examples/stable-sort.gown) preserves the 
 
 Phase 6 [integer sorting](../library/slices/slices.gown) bounds ordinary sorts to O(n log n) work. The [runner](../tests/sort_inputs.py) checks 288 cases against `qsort`. On 4,097 reversed elements, heap sort uses 52,738 element writes at O0 and O2. Stable binary insertion preserves ties with 8,394,752 writes on that input.
 
+Phase 3 [reduced lengths](../tests/fail/reduced-size.gown) and [capacities](../tests/fail/reduced-capacity.gown) carry signed offsets. The [bounds generator](../tests/bounds.py) checks the first invalid index, the previous valid element and large offsets that wrap to a valid access.
+
 ## Next implementation unit
 
-Extend phase 3 scalar size relations to constant subtraction. Diagnose `make([]int, n, n - 1)` and indexes at a reduced allocation size. Preserve valid last-element reads, reassignment, joins, independent signed parameters and wrapping arithmetic.
+Preserve phase 3 allocation and index relationships through exact widening of `uint32` and successful checked narrowing. Cover saved sizes and buffer bounds, mixed signed and unsigned operands, mutation and arithmetic that wraps at 32 bits.
 
 ## API case priorities
 

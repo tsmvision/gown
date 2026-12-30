@@ -1,0 +1,8 @@
+package main
+
+func read(n int) int {
+	data := make([]int, n - 1)
+	return data[n - 1]
+}
+
+func main() {}
