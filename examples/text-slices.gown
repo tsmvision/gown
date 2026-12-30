@@ -1,0 +1,24 @@
+package main
+
+import "strings"
+
+func middle(text &string, start, end int) &string {
+	return text[start:end]
+}
+
+func main() {
+	owner := "xλ猫y"
+	part := middle(owner, 1, 6)
+	println(part)
+	println(len(part))
+	println(part[:2])
+	println(part[2:])
+	println(owner[6:6])
+	println(owner[6:])
+	println(owner[:])
+	if strings.HasPrefix(part, "λ") { println(1) }
+	saved := strings.Clone(part[2:])
+	owner = "done"
+	println(saved)
+	println(owner)
+}

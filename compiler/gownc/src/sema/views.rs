@@ -60,10 +60,17 @@ impl Builder<'_> {
         high: Option<Box<Expr>>,
         mode: Mode,
         at: Span,
-    ) -> Result<(Place, Element, Option<Temp>)> {
+    ) -> Result<(Place, ViewKind, Option<Temp>)> {
         let slot = self.slot(&name, at)?;
-        let Ty::Buffer(kind) = self.out.locals[slot].ty else {
-            return Err(at.error("E102", "a view needs an integer or byte buffer"));
+        let kind = match self.out.locals[slot].ty {
+            Ty::Buffer(element) => ViewKind::Buffer(element),
+            Ty::String if mode == Mode::Shared => ViewKind::Text,
+            Ty::String => {
+                return Err(at
+                    .error("E202", "string bytes are immutable")
+                    .help("omit '&mut' or copy the bytes into a writable []byte"))
+            }
+            _ => return Err(at.error("E102", "a view needs a buffer or a string")),
         };
         if mode == Mode::Unique && self.out.locals[slot].mode == Mode::Shared {
             return Err(at
@@ -113,8 +120,7 @@ impl Builder<'_> {
                 (source, kind, Some(descriptor))
             }
             Value::View(name, low, high, Mode::Shared) => {
-                let (source, element, desc) = self.slice(name, low, high, Mode::Shared, expr.at)?;
-                (source, ViewKind::Buffer(element), desc)
+                self.slice(name, low, high, Mode::Shared, expr.at)?
             }
             Value::View(..) => {
                 return Err(expr

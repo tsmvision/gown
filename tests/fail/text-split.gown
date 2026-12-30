@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	text := "xλ猫y"
+	part := text[1:6]
+	println(part[:3])
+}

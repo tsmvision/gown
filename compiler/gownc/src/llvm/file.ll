@@ -10,18 +10,36 @@ declare ptr @HOST_ERRNO()
 
 define internal { ptr, %error } @gown.os.Open(ptr %path) {
 entry:
-  %name = call ptr @string.data(ptr %path)
+  %s = load %buf, ptr %path, align 8
+  %len = extractvalue %buf %s, 1
+  %cap = extractvalue %buf %s, 2
+  %base = call ptr @string.data(ptr %path)
+  %empty = icmp eq i64 %len, 0
+  %direct = select i1 %empty, ptr @.empty, ptr %base
+  %terminated = icmp ugt i64 %cap, %len
+  %ready = or i1 %empty, %terminated
+  br i1 %ready, label %open, label %terminate
+terminate:
+  ; Only C requires a trailing zero. Never pass bytes past the view to fopen.
+  %copy = call %buf @string.own(ptr %base, i64 %len)
+  %cstr = extractvalue %buf %copy, 0
+  br label %open
+open:
+  %temporary = phi %buf [ zeroinitializer, %entry ], [ %copy, %terminate ]
+  %name = phi ptr [ %direct, %entry ], [ %cstr, %terminate ]
   %file = call ptr @fopen(ptr %name, ptr @.rb)
   %failed = icmp eq ptr %file, null
   br i1 %failed, label %open_error, label %success
 open_error:
   %ep = call ptr @HOST_ERRNO()
   %errno = load i32, ptr %ep, align 4
+  call void @buf.drop(%buf %temporary)
   %missing = icmp eq i32 %errno, 2
   %reason = select i1 %missing, ptr @.not_found, ptr @.read_error
   %failure = insertvalue { ptr, %error } zeroinitializer, ptr %reason, 1, 0
   ret { ptr, %error } %failure
 success:
+  call void @buf.drop(%buf %temporary)
   %result = insertvalue { ptr, %error } zeroinitializer, ptr %file, 0
   ret { ptr, %error } %result
 }

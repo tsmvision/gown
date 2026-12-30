@@ -2,7 +2,7 @@
 
 ## Current behavior
 
-The [host backend](../compiler/gownc/src/llvm/mod.rs) uses the C functions `printf` and `puts` for `println`. It includes a [buffer implementation](../compiler/gownc/src/llvm/buffer.ll) for owned `[]int` and `[]byte` storage when required. The [slices package](../library/slices/slices.gown) implements in-place integer sorting and independent cloning in Gown. The host also supports read-only files and line scanning. Scheduling and broader library coverage remain design work. The Rust compiler's internal `Vec` and `String` belong to the compiler process.
+The [host backend](../compiler/gownc/src/llvm/mod.rs) uses the C functions `printf`, `puts` and `putchar` for `println`. It includes a [buffer implementation](../compiler/gownc/src/llvm/buffer.ll) for owned `[]int` and `[]byte` storage when required. The [slices package](../library/slices/slices.gown) implements in-place integer sorting and independent cloning in Gown. The host also supports read-only files and line scanning. Scheduling and broader library coverage remain design work. The Rust compiler's internal `Vec` and `String` belong to the compiler process.
 
 The implemented subset and longer-term contracts support the [Go-style API design](go-api.md). Users should see ordinary package paths such as `import "bytes"` while build settings determine available dependencies.
 
@@ -73,6 +73,12 @@ The [object scanner](../library/encoding/json/object.gown) accepts flat signed i
 ### Signed decimal conversion
 
 [`strconv.Atoi(text &string) (int, error)`](../library/strconv/strconv.gown) reads the complete input once, uses constant space and retains no borrow. Both failure paths use static error messages. The decoder accumulates a nonpositive integer, checks the next digit against the appropriate limit and stops arithmetic on overflow. It continues checking the remaining bytes so malformed syntax takes priority. Invalid syntax returns zero. A range failure returns the nearest signed 64-bit endpoint.
+
+### Borrowed string subranges
+
+Every [UTF-8 slice](../examples/text-slices.gown) uses a borrowed descriptor. A capacity greater than the byte length means that a trailing zero is available. Only a slice ending at the source's end can inherit that property. The [print helper](../compiler/gownc/src/llvm/print_text.ll) uses `puts` for terminated strings and emits exactly the selected bytes followed by a newline otherwise.
+
+The [file adapter](../compiler/gownc/src/llvm/file.ll) passes terminated paths directly to `fopen`. For an empty path it passes a static empty C string. A nonempty path ending before the terminator needs a temporary NUL-terminated copy for this C call. The adapter saves the error number before releasing this storage on failure. It also releases the copy on success. Ordinary slice creation, comparison, printing and forwarding have no allocation cost.
 
 ### Explicit string copies
 

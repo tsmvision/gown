@@ -249,6 +249,15 @@ impl Sizes {
     }
 }
 
+// A literal's immutable bytes remain known through moves, explicit clones
+// and constant slices. Keep the original byte offset for nested slices.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct KnownText {
+    bytes: Rc<str>,
+    offset: usize,
+    at: Span,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Fact {
     Integer(i64),
@@ -271,6 +280,7 @@ enum Fact {
         at: Span,
     },
     Buffer {
+        text: Option<Rc<KnownText>>,
         len: Option<i64>,
         cap: Option<i64>,
         source: Option<Extent>,
@@ -282,8 +292,24 @@ enum Fact {
 impl Fact {
     fn buffer(len: Option<i64>, cap: Option<i64>) -> Self {
         Self::Buffer {
+            text: None,
             len,
             cap,
+            source: None,
+            cap_source: None,
+            sizes: Sizes::default(),
+        }
+    }
+
+    fn text(value: &str, at: Span) -> Self {
+        Self::Buffer {
+            text: Some(Rc::new(KnownText {
+                bytes: Rc::from(value),
+                offset: 0,
+                at,
+            })),
+            len: Some(value.len() as i64),
+            cap: None,
             source: None,
             cap_source: None,
             sizes: Sizes::default(),
@@ -664,6 +690,35 @@ impl State {
         (a == b).then(|| stop.checked_sub(start))?
     }
 
+    fn text_at(&self, owner: Slot, skip: i64) -> Option<Rc<KnownText>> {
+        let Fact::Buffer { text: Some(text), .. } = self.locals.get(&owner)? else { return None };
+        if skip == 0 {
+            return Some(text.clone());
+        }
+        let offset = text.offset.checked_add(usize::try_from(skip).ok()?)?;
+        (offset <= text.bytes.len()).then(|| {
+            Rc::new(KnownText {
+                offset,
+                ..(**text).clone()
+            })
+        })
+    }
+
+    fn check_boundary(&self, owner: Slot, index: i64, at: Span) -> Result<()> {
+        if let Some(text) = self.text_at(owner, index) {
+            if !text.bytes.is_char_boundary(text.offset) {
+                return Err(at
+                    .error(
+                        "E104",
+                        format!("string bound {index} splits a UTF-8 code point"),
+                    )
+                    .note(text.at, "the string literal is here")
+                    .help("start and end a string slice at UTF-8 code point boundaries"));
+            }
+        }
+        Ok(())
+    }
+
     fn slice_fact(&self, owner: Slot, low: Operand, high: Operand, pos: Span) -> Fact {
         let len = self.slice_length(low, high);
         let Some(lo) = self.number(low) else { return Fact::buffer(len, None) };
@@ -699,6 +754,7 @@ impl State {
             _ => None,
         };
         Fact::Buffer {
+            text: self.text_at(owner, lo),
             len,
             cap,
             source,
@@ -788,6 +844,7 @@ impl State {
         };
         let sizes = self.sizes(owner);
         Fact::Buffer {
+            text: skip.and_then(|n| self.text_at(owner, n)),
             len,
             cap,
             source: reduction.map(|n| origin(n, false)),
@@ -820,6 +877,7 @@ impl State {
                         )
                         .help(help));
                 }
+                self.check_boundary(owner, n, at)?;
             }
             if let Some((_, offset, read, source)) = self.bound_offset(value) {
                 let reaches_end = match self.operand_fact(value) {
@@ -879,6 +937,9 @@ impl State {
                     )
                     .note(low.1, "this argument selects the start of the slice")
                     .help(help));
+            }
+            if self.number(low.0).is_some() {
+                self.check_boundary(owner, start + size, count.1)?;
             }
         }
         for (value, extra) in [(count, self.number(low.0)), (low, self.number(count.0))] {
@@ -1167,13 +1228,10 @@ impl State {
                 return;
             }
             Action::StaticText(slot, ref text) => {
-                self.locals
-                    .insert(slot, Fact::buffer(Some(text.len() as i64), None));
+                self.locals.insert(slot, Fact::text(text, inst.at));
                 return;
             }
-            Action::OwnedText(t, ref text) => {
-                (t, Some(Fact::buffer(Some(text.len() as i64), None)))
-            }
+            Action::OwnedText(t, ref text) => (t, Some(Fact::text(text, inst.at))),
             Action::Move(t, s) => {
                 self.forget_extent(s);
                 (t, self.locals.remove(&s))
@@ -1208,6 +1266,7 @@ impl State {
             Action::Make(t, _, n, c) => (
                 t,
                 Some(Buffer {
+                    text: None,
                     len: self.number(n),
                     cap: self.number(c),
                     source: self.size_source(n),
@@ -1354,12 +1413,19 @@ impl State {
                 let [(dst, ty)] = results.as_slice() else { return };
                 let known = |len| Fact::buffer(Some(len), (*ty != Ty::String).then_some(len));
                 let fact = match args.as_slice() {
-                    [Argument::StaticString(text)] => known(text.len() as i64),
+                    [Argument::StaticString(text)] => Fact::text(text, inst.at),
                     [Argument::Borrow(p, false, _)] if p.index.is_none() => {
                         let owner = extent_owner(f, p.slot, loans);
                         match self.buffer(owner).0 {
-                            Some(n) => known(n),
+                            Some(n) => {
+                                let mut fact = known(n);
+                                if let Buffer { text, .. } = &mut fact {
+                                    *text = self.text_at(owner, 0);
+                                }
+                                fact
+                            }
                             None => Buffer {
+                                text: self.text_at(owner, 0),
                                 len: None,
                                 cap: None,
                                 // A clone has exactly enough capacity for its length.
@@ -1557,12 +1623,26 @@ impl State {
             if let Some(bounds) = results.get(name) {
                 for arg in args {
                     let Argument::Borrow(p, false, pos) = arg else { continue };
-                    let (len, cap) = self.buffer(extent_owner(f, p.slot, loans));
+                    let owner = extent_owner(f, p.slot, loans);
+                    let (len, cap) = self.buffer(owner);
                     let Some(limit) = len.or(cap) else { continue };
                     let need = bounds.required();
                     if need > limit {
                         return Err(pos.error("E104", format!("returned view requires at least {need} elements, input has at most {limit}"))
-                            .help("pass a longer buffer or reduce the returned slice bounds"));
+                            .help("pass a longer input or reduce the returned slice bounds"));
+                    }
+                    if let Some(start) = bounds.skip(len) {
+                        self.check_boundary(owner, start, *pos)?;
+                        let size = match bounds.length {
+                            Some(view_bounds::Length::Fixed(n)) => Some(n),
+                            Some(view_bounds::Length::ShorterBy(n)) => {
+                                len.and_then(|x| x.checked_sub(n))
+                            }
+                            None => None,
+                        };
+                        if let Some(end) = size.and_then(|n| start.checked_add(n)) {
+                            self.check_boundary(owner, end, *pos)?;
+                        }
                     }
                 }
                 if let Some(range) = bounds.interval(args, at) {
@@ -1884,6 +1964,7 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
         }
         if let (
             Fact::Buffer {
+                text,
                 len,
                 cap,
                 source,
@@ -1891,6 +1972,7 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
                 sizes,
             },
             Some(Fact::Buffer {
+                text: other_text,
                 len: other_len,
                 cap: other_cap,
                 source: other_source,
@@ -1901,6 +1983,10 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
         {
             // Length, its origin and capacity can agree independently.
             changed |= sizes.intersect(*other_sizes);
+            if text.is_some() && text != other_text {
+                *text = None;
+                changed = true;
+            }
             if source.is_some() && source != other_source {
                 *source = None;
                 changed = true;

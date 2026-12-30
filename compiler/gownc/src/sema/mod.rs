@@ -257,6 +257,7 @@ fn lower_declarations(
                     "main"
                         | "printf"
                         | "puts"
+                        | "putchar"
                         | "fopen"
                         | "fclose"
                         | "ferror"
@@ -640,7 +641,7 @@ impl Builder<'_> {
                 },
             ) => {
                 let (source, kind, descriptor) = self.slice(owner, low, high, mode, pos)?;
-                let dst = self.declare(name, Ty::Buffer(kind), mode, at)?;
+                let dst = self.declare(name, kind.ty(), mode, at)?;
                 self.emit(at, Action::Bind(dst, source, descriptor));
             }
             Statement::Let(
@@ -857,6 +858,17 @@ impl Builder<'_> {
                     } else {
                         let pos = arg.at;
                         let (x, ty) = match arg.kind {
+                            Value::View(..) => {
+                                let slot = self.view_slot(arg, pos)?;
+                                if self.out.locals[slot].ty != Ty::String {
+                                    return Err(pos.error(
+                                        "E102",
+                                        "println expects an integer, a string or an error",
+                                    ));
+                                }
+                                self.emit(pos, Action::PrintString(Place::local(slot)));
+                                return Ok(false);
+                            }
                             Value::Call(recv, func, args) if recv.is_some() || !builtin(&func) => {
                                 match self.call(recv, func, args, pos)? {
                                     CallResult::View {
@@ -1639,7 +1651,7 @@ impl Builder<'_> {
         let (path, explicit) = match arg.kind {
             Value::View(owner, low, high, Mode::Unique) if write => {
                 let (source, kind, descriptor) = self.slice(owner, low, high, mode, arg.at)?;
-                let ty = Ty::Buffer(kind);
+                let ty = kind.ty();
                 if matches!(expected, Some(want) if want != ty) {
                     return Err(arg
                         .at

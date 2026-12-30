@@ -114,6 +114,9 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [copy-end.gown](../tests/fail/copy-end.gown) | Line 8, `E104` | The clone has exactly as many bytes as the input. Check that the count is positive and subtract one to read the last byte. |
 | [copy-string.gown](../tests/fail/copy-string.gown) | Line 5, `E102` | Use a `[]byte` destination to receive the UTF-8 bytes of a string. |
 | [range-array.gown](../tests/fail/range-array.gown) | Line 6, `E201` | Even an index-only range loop borrows the fixed array. Use an ordinary counted loop for in-place writes. |
+| [text-split.gown](../tests/fail/text-split.gown) | `6:16 E104` | End the subrange at offset 2 or 5 to avoid splitting `猫`. |
+| [text-slice-return.gown](../tests/fail/text-slice-return.gown) | `6:16 E104` | The first byte alone cannot contain `λ`. Return both bytes. |
+| [text-slice-mutation.gown](../tests/fail/text-slice-mutation.gown) | `5:10 E202` | Use a shared string slice or copy the bytes to writable storage. |
 | [text-view-loan.gown](../tests/fail/text-view-loan.gown) | `8:2 E201` | Move the replacement after the last read of `view` or clone it first. |
 | [text-view-local.gown](../tests/fail/text-view-local.gown) | `5:2 E205` | Return a string by value or borrow from a surviving parameter. |
 | [text-view-temporary.gown](../tests/fail/text-view-temporary.gown) | `7:16 E205` | Bind the result of `makeText` before passing it to `relay`. |

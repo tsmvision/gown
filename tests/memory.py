@@ -61,6 +61,8 @@ CASES = [
     ("tests/pass/cleanup.gown", "acquired=8 released=8 resized=0", False),
     # One destination, one string, one record field and one returned clone.
     ("examples/copy-string.gown", "acquired=4 released=4 resized=0", False),
+    ("examples/text-slices.gown", "acquired=3 released=3 resized=0", False),
+    ("tests/pass/text-path.gown", "acquired=5 released=5 resized=0", False),
     ("examples/text-views.gown", "acquired=5 released=5 resized=0", False),
     ("tests/pass/switch-cleanup.gown", "acquired=12 released=12 resized=0", False),
     ("tests/pass/returned-bounds.gown", "acquired=1 released=1 resized=0", False),
@@ -89,13 +91,18 @@ def check_slice_bounds(work):
     # Keep the runtime checks independent of the compiler's call-site
     # diagnostics. The external provider is defined in memory.c.
     path, ir, exe = [work / name for name in ("slice.gown", "slice.ll", "slice")]
-    for kind in ("byte", "int"):
-        for lo, hi in ((-1, 0), (0, -1), (2, 1), (1, 4)):
+    for kind in ("[]byte", "[]int", "string"):
+        ranges = [(-1, 0), (0, -1), (2, 1), (1, 4)]
+        initial = f"make({kind}, 3, 8)"
+        if kind == "string":
+            initial = '"λa"'
+            ranges += [(1, 3), (0, 1)]
+        for lo, hi in ranges:
             path.write_text(f"""package main
 extern "C" {{ func external_bound(n int) int }}
-func part(a &[]{kind}, lo, hi int) &[]{kind} {{ return a[lo:hi] }}
+func part(a &{kind}, lo, hi int) &{kind} {{ return a[lo:hi] }}
 func main() {{
-    a := make([]{kind}, 3, 8)
+    a := {initial}
     println(len(part(a, external_bound({lo}), external_bound({hi}))))
 }}
 """)
@@ -153,7 +160,7 @@ def run():
                 p = subprocess.run([exe], capture_output=True, text=True, env=env, timeout=10)
                 if p.returncode != (77 if fail else 0) or p.stdout.splitlines()[-1:] != [counts]:
                     raise SystemExit(f"{file} {opt}: expected {counts}, got {p}")
-        print("memory O0/O2: 8/8 releases, growth 1/1, range 2/2 and 7/7, text views 5/5, switch 12/12, returned bounds 1/1, subrange clones 4/4, mutable slices 2/2, subranges 4/4 and eight bounds traps, buffer copy 4/4, string copy 4/4, view results 1/1, snapshot 2/2, maps 2/2, map predicates 2/2, copy 2/2 and resize trap, equality 2/2, map clones 3/3 and allocation trap, byte search 2/2, binary search 1/1, comparator 1/1, stable sort 1/1, extrema 1/1 and four empty input traps, predicate search 1/1, pair comparisons 2/2, short circuit 3/3, partial discard 4/4, Atoi 1/1, string searches 2/2, clones 3/3, "
+        print("memory O0/O2: 8/8 releases, growth 1/1, range 2/2 and 7/7, text slices 3/3, paths 5/5, six text traps, text views 5/5, switch 12/12, returned bounds 1/1, subrange clones 4/4, mutable slices 2/2, subranges 4/4 and eight bounds traps, buffer copy 4/4, string copy 4/4, view results 1/1, snapshot 2/2, maps 2/2, map predicates 2/2, copy 2/2 and resize trap, equality 2/2, map clones 3/3 and allocation trap, byte search 2/2, binary search 1/1, comparator 1/1, stable sort 1/1, extrema 1/1 and four empty input traps, predicate search 1/1, pair comparisons 2/2, short circuit 3/3, partial discard 4/4, Atoi 1/1, string searches 2/2, clones 3/3, "
               "JSON 1/1, results 6/6, named results 4/4, files 2/2, file records 7/7, custom cleanup 5/5, fallible cleanup 6/6, deferred cleanup 5/5, imported views 3/3, imported records 2/2, records 7/7, lines 3/3 and 9/9, HTTP 5/5 and 14/14, SQL 3/3 and 7/7, slices 1/1 and 2/2, failed allocation 0/0")
 
 

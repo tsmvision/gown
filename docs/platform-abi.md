@@ -18,7 +18,7 @@ The CLI builds for the host. The development reference is macOS arm64. Linux x86
 
 - `func main()` becomes `i32 @main()` and returns zero on success. Ordinary functions have internal linkage and the `@gown.` prefix. C imports and exports preserve their declared names.
 - `int` uses `i64`. `uint32` uses `i32` with unsigned comparisons. Local slots are aligned to eight bytes. A `uint32` array element or borrowed scalar requires four-byte alignment. References use `ptr` after permission checking. Host Clang supplies the pointer size, data layout and calling convention.
-- `printf` prints integers with a fixed `%lld` format and newline. `puts` receives NUL-terminated UTF-8 constants. User text never becomes a format string.
+- `printf` prints integers with a fixed `%lld` format and newline. `puts` receives NUL-terminated UTF-8 text. [Shorter views](runtime.md#borrowed-string-subranges) use `putchar` for exactly the selected bytes and a newline. User text never becomes a format string.
 - The [CLI](../cmd/gown/src/main.rs) invokes Clang with `-O2 -Wno-override-module -x ir`. The system linker resolves C runtime symbols. Owned buffers can use `calloc`, `realloc` and `free`. Even programs without explicit allocations may rely on allocation inside console output.
 
 ## Reproducing the platform experiments

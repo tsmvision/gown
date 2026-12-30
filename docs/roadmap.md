@@ -310,9 +310,11 @@ Phase 7 [core switches](platform-abi.md#switch-dispatch) now check nine results 
 
 Phase 3 [borrowed string results](../examples/text-views.gown) support a single surviving source, including a field of a borrowed record, a literal argument or a forwarded call. [Lifetime tests](../compiler/gownc/tests/text_views.rs) cover both orders of two imported packages. The probe counts five owners and no allocations for the views.
 
+Phase 3 [UTF-8 subranges](../examples/text-slices.gown) check ordered endpoints and code point boundaries. [The compiler suite](../compiler/gownc/tests/text_slices.rs) compares direct and returned intervals. Six dynamic traps and [bounded C paths](../tests/pass/text-path.gown) cover runtime behavior.
+
 ## Next implementation unit
 
-Add read-only UTF-8 string subranges for `strings.TrimSpace`. Preserve origin and byte length, reject known invalid bounds and split code points before emission and guard unknown endpoints at runtime. Make output and file paths honor the end of a nonterminated range. Cover ownership, cleanup and both English manuals.
+Implement [`strings.TrimSpace`](go-api.md) as a zero-copy shared text result. Recognize Unicode white space, preserve interior bytes, verify owner lifetime and compare leading, trailing and all-space inputs with an independent reference at both optimization levels.
 
 ## API case priorities
 

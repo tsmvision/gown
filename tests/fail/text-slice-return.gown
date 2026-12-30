@@ -1,0 +1,7 @@
+package main
+
+func first(text &string) &string { return text[:1] }
+
+func main() {
+	println(first("λ"))
+}

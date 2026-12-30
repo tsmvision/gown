@@ -324,6 +324,24 @@ This prints `4` and `aλb`. The view uses the original storage until its last us
 
 Use `copy := strings.Clone(s)` to get a separate owner. The signature is `func Clone(text &string) string`. A literal, an owner or a shared reference can supply the input. A nonempty result owns a UTF-8 copy. An empty result needs no allocation. In the [clone example](../examples/string-clone.gown), replacing the original leaves the copy of `λ猫` intact with a length of five bytes.
 
+Use `s[low:high]` to borrow [part of a string](../examples/text-slices.gown). The offsets count UTF-8 bytes. The lower bound defaults to zero and the exclusive upper bound defaults to `len(s)`. Both must be code point boundaries, including for an empty slice.
+
+```gown
+package main
+
+func part(s &string, lo, hi int) &string { return s[lo:hi] }
+
+func main() {
+    text := "xλ猫y"
+    middle := part(text, 1, 6)
+    println(middle)
+    println(middle[:2])
+    println(middle[2:])
+}
+```
+
+The three lines are `λ猫`, `λ` and `猫`. The view shares the original storage. Use `strings.Clone` for an independent result. A known invalid interval or an endpoint inside a code point gives `E104`. For example, `text[:2]` would split `λ`. Unknown bounds are checked at runtime before the view becomes available. A writable string slice gives `E202`.
+
 For a named string or string reference `s`, `len(s)` counts bytes and `s[i]` reads one byte as an `int`. `println(s)` borrows the string. Compare names and literals with `==` or `!=`. Strings have no `cap` and their individual bytes cannot be changed or borrowed. Use `[]byte` for mutable contents. Map keys, `WriteString` and `errors.New` still require literals.
 
 On macOS and Linux, `import "os"` provides `os.ReadFile(path)` in the `std` profile. It borrows the path and returns an owned `[]byte` and an `error`. An empty file succeeds with length zero. A failed read or close returns an empty buffer and a non-nil error. Import `"errors"` and use `errors.Is(err, os.ErrNotExist)` to distinguish a missing file.

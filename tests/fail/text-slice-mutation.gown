@@ -1,0 +1,7 @@
+package main
+
+func main() {
+	text := "abc"
+	part := &mut text[1:]
+	println(part)
+}

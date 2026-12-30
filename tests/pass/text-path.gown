@@ -1,0 +1,31 @@
+package main
+
+import (
+	"errors"
+	"os"
+)
+
+func open(path &string) {
+	file, err := os.Open(path)
+	if err == nil {
+		println(1)
+		file.Close()
+	} else if errors.Is(err, os.ErrNotExist) {
+		println(0)
+	}
+}
+
+func main() {
+	path := "!tests/data/answer.json.ignore"
+	open(path[1:23])
+	open(path[1:22])
+	open(path[1:1])
+	open(path[1:])
+	full := path[1:24]
+	open(full[:22])
+	var empty string
+	open(empty[:])
+	valid := "tests/data/answer.json"
+	open(valid[:0])
+	open(valid[:])
+}

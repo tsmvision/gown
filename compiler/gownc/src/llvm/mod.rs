@@ -448,6 +448,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         .any(|i| matches!(i.op, Action::Slice(..)))
     {
         header.push_str(include_str!("slice.ll"));
+        if strings {
+            header.push_str(include_str!("text_slice.ll"));
+        }
     }
     if calls("internal.copyInt") || calls("internal.copyByte") {
         header.push_str(include_str!("copy.ll"));
@@ -473,6 +476,13 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     }
     if strings {
         header.push_str(include_str!("string.ll"));
+        if fs
+            .iter()
+            .flat_map(|f| &f.code)
+            .any(|i| matches!(i.op, Action::PrintString(_)))
+        {
+            header.push_str(include_str!("print_text.ll"));
+        }
     }
     if files
         || fs
@@ -599,8 +609,11 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 }
                 Action::Make(t,e,n,c)=>format!("%t{t} = call %buf @buf.make(i64 {}, i64 {}, i64 {})",value(n),value(c),width(*e)),
                 Action::Slice(t, slot, (low, _), (high, _)) => {
-                    let Ty::Buffer(element) = f.locals[*slot].ty else { unreachable!() };
-                    format!("%t{t} = call %buf @buf.slice(ptr {}, i64 {}, i64 {}, i64 {})", addr[*slot], value(low), value(high), width(element))
+                    match f.locals[*slot].ty {
+                        Ty::String => format!("%t{t} = call %buf @string.slice(ptr {}, i64 {}, i64 {})", addr[*slot], value(low), value(high)),
+                        Ty::Buffer(element) => format!("%t{t} = call %buf @buf.slice(ptr {}, i64 {}, i64 {}, i64 {})", addr[*slot], value(low), value(high), width(element)),
+                        _ => unreachable!(),
+                    }
                 }
                 Action::Append(t,e,buf,x)=>format!("%t{t} = call %buf @buf.append(%buf {}, i64 {}, i64 {})",value(buf),value(x),width(*e)),
                 // Fixed array lengths are static. The MIR read keeps the
@@ -720,7 +733,7 @@ Action::Text(text) => {
                     format!("%t{t} = call %buf @string.own(ptr {name}, i64 {})",text.len())
                 }
                 Action::FileNotFound(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.not_found, 0"),
-                Action::PrintString(s) => format!("%str{id} = call ptr @string.data(ptr {})\n  call i32 @puts(ptr %str{id})", ptr(*s)),
+                Action::PrintString(s) => format!("call void @string.print(ptr {})", ptr(*s)),
 
                 Action::Label(label)=>format!("bb{label}:"),
                 Action::Jump(label)=> format!("br label %bb{label}"),
