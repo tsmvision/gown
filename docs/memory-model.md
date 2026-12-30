@@ -80,7 +80,7 @@ Adding a known nonnegative offset to an unchanged length or capacity also produc
 
 Even with an unknown input length, `dup := bytes.Clone(input)` followed by [`dup[len(input)]`](../tests/fail/clone-end.gown) fails with `E104`. The index is one past the final byte for every nonempty input, and an empty input has no valid index. The same rule applies in the other direction. After `dup = append(dup, 77)`, `dup[len(input)]` reads the new byte.
 
-The length passed to `make` determines the first invalid index. If `n` is a function parameter, `data := make([]int, n)` followed by [`data[n]`](../tests/fail/make-size.gown) fails with `E104`. The diagnostic points to the access and the allocation. An unchanged copy of `n` identifies the same invalid index. After `data = append(data, 7)`, `data[n]` refers to the new element.
+The length passed to `make` determines the first invalid index. If `n` is a function parameter, `data := make([]int, n)` followed by [`data[n]`](../tests/fail/make-size.gown) fails with `E104`. The diagnostic points to the access and the allocation. An unchanged copy of `n` identifies the same invalid index. A positive offset also fails, as in [`data[n+1]`](../tests/fail/offset-size.gown). For `make([]int, n + 2)`, the index `n + 1` is valid when `n` is nonnegative and the allocation succeeds. After `data = append(data, 7)`, `data[n]` refers to the new element.
 
 The checker also tracks sizes read from another buffer. With `end := len(src)` and `data := make([]byte, end)`, [`data[end]`](../tests/fail/make-end.gown) fails with `E104` even when the size is unknown. With `data := make([]byte, cap(src))`, the same index is valid if `src` has spare capacity. The new buffer owns its storage in either case.
 

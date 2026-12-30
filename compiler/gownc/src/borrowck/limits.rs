@@ -71,8 +71,25 @@ impl Extent {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct SizeArgument {
+struct Scalar {
     slot: Slot,
+    offset: i64,
+}
+
+impl Scalar {
+    fn rebase(self, saved: Option<Self>) -> Option<Self> {
+        // A copy holding x + k can represent x + j when j >= k.
+        let base = saved.filter(|other| other.offset <= self.offset)?;
+        Some(Self {
+            slot: base.slot,
+            offset: self.offset - base.offset,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct SizeArgument {
+    value: Scalar,
     at: Span,
 }
 
@@ -85,11 +102,14 @@ struct Sizes {
 }
 
 impl Sizes {
-    fn replace(&mut self, slot: Slot, saved: Option<Slot>) {
+    fn replace(&mut self, slot: Slot, saved: Option<Scalar>) {
         for arg in [&mut self.length, &mut self.capacity] {
             if let Some(old) = *arg {
-                if old.slot == slot {
-                    *arg = saved.map(|slot| SizeArgument { slot, ..old });
+                if old.value.slot == slot {
+                    *arg = old
+                        .value
+                        .rebase(saved)
+                        .map(|value| SizeArgument { value, ..old });
                 }
             }
         }
@@ -101,7 +121,7 @@ impl Sizes {
             (&mut self.length, other.length),
             (&mut self.capacity, other.capacity),
         ] {
-            if known.is_some() && known.map(|x| x.slot) != incoming.map(|x| x.slot) {
+            if known.is_some() && known.map(|x| x.value) != incoming.map(|x| x.value) {
                 *known = None;
                 changed = true;
             }
@@ -113,8 +133,8 @@ impl Sizes {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Fact {
     Integer(i64),
-    // The value is unknown, but equal to the current value of this integer.
-    Scalar(Slot),
+    // The value is a local integer plus a known nonnegative offset.
+    Scalar(Scalar),
     Aggregate(Rc<Members>),
     // An unknown length or capacity is still at least the length of that
     // same, unchanged buffer. Preserve the read site for diagnostics.
@@ -146,7 +166,9 @@ impl Fact {
 
     fn dependencies(&self) -> impl Iterator<Item = Slot> {
         let sources = match self {
-            Self::Scalar(s) | Self::End { owner: s, .. } => [Some(*s), None, None, None],
+            Self::Scalar(Scalar { slot: s, .. }) | Self::End { owner: s, .. } => {
+                [Some(*s), None, None, None]
+            }
             Self::Buffer {
                 source,
                 cap_source,
@@ -155,8 +177,8 @@ impl Fact {
             } => [
                 source.map(Extent::owner),
                 cap_source.map(Extent::owner),
-                sizes.length.map(|x| x.slot),
-                sizes.capacity.map(|x| x.slot),
+                sizes.length.map(|x| x.value.slot),
+                sizes.capacity.map(|x| x.value.slot),
             ],
             _ => [None; 4],
         };
@@ -215,14 +237,21 @@ impl State {
             let saved = self
                 .locals
                 .iter()
-                .find_map(|(&s, fact)| (s != slot && *fact == Fact::Scalar(slot)).then_some(s));
-            if let Some(s) = saved {
-                self.extent_sources.insert(s);
+                .filter_map(|(&s, fact)| {
+                    let Fact::Scalar(value) = fact else { return None };
+                    (s != slot && value.slot == slot).then_some(Scalar {
+                        slot: s,
+                        offset: value.offset,
+                    })
+                })
+                .min_by_key(|value| value.offset);
+            if let Some(copy) = saved {
+                self.extent_sources.insert(copy.slot);
             }
             let keep = |fact: &mut Fact| {
                 match fact {
-                    Fact::Scalar(s) if *s == slot => {
-                        let Some(copy) = saved else { return false };
+                    Fact::Scalar(s) if s.slot == slot => {
+                        let Some(copy) = s.rebase(saved) else { return false };
                         *s = copy;
                     }
                     Fact::End { owner, .. } if *owner == slot => return false,
@@ -300,8 +329,15 @@ impl State {
     // wrap makes it negative. Drop the fact if the offset itself overflows.
     fn offset_end(&self, base: Operand, step: Operand) -> Option<Fact> {
         let Operand::Temp(t) = base else { return None };
-        let Fact::End { owner, capacity, offset, at } = *self.temps.get(&t)? else { return None };
         let delta = self.number(step).filter(|n| *n >= 0)?;
+        let fact = self.temps.get(&t)?;
+        if let Fact::Scalar(value) = *fact {
+            return Some(Fact::Scalar(Scalar {
+                slot: value.slot,
+                offset: value.offset.checked_add(delta)?,
+            }));
+        }
+        let Fact::End { owner, capacity, offset, at } = *fact else { return None };
         Some(Fact::End {
             owner,
             capacity,
@@ -312,7 +348,7 @@ impl State {
 
     fn size_operand(&self, x: Operand, at: Span) -> Option<SizeArgument> {
         let Operand::Temp(t) = x else { return None };
-        let slot = match *self.temps.get(&t)? {
+        let value = match *self.temps.get(&t)? {
             Fact::Scalar(s) => s,
             Fact::End {
                 owner,
@@ -326,11 +362,11 @@ impl State {
                 } else {
                     sizes.length
                 })?
-                .slot
+                .value
             }
             _ => return None,
         };
-        Some(SizeArgument { slot, at })
+        Some(SizeArgument { value, at })
     }
 
     fn size_source(&self, size: Operand) -> Option<Extent> {
@@ -363,7 +399,7 @@ impl State {
         }
         let Some(index) = p.index else {
             return self.locals.get(&p.slot).cloned().or_else(|| {
-                (self.track_sizes && f.locals[p.slot].ty == Ty::Int).then_some(Fact::Scalar(p.slot))
+                (self.track_sizes && f.locals[p.slot].ty == Ty::Int).then_some(Fact::Scalar(Scalar { slot: p.slot, offset: 0 }))
             });
         };
         let Fact::Aggregate(members) = self.locals.get(&p.slot)? else { return None };
@@ -697,13 +733,25 @@ impl State {
                 if let Operand::Temp(t) = index {
                     if let Some(&Fact::Scalar(x)) = self.temps.get(&t) {
                         let sizes = self.sizes(s);
-                        if let Some(n) = sizes.length.filter(|n| n.slot == x) {
+                        for (kind, argument) in
+                            [("length", sizes.length), ("capacity", sizes.capacity)]
+                        {
+                            let Some(arg) = argument else { continue };
+                            if x.slot == arg.value.slot && x.offset > arg.value.offset {
+                                let delta = x.offset - arg.value.offset;
+                                return Err(at
+                                    .error("E104", format!("index adds {delta} to the {kind} passed to make and cannot be in bounds"))
+                                    .note(arg.at, format!("the allocation sets the {kind} here"))
+                                    .help("use an index strictly less than the length"));
+                            }
+                        }
+                        if let Some(n) = sizes.length.filter(|n| n.value == x) {
                             return Err(at
                                 .error("E104", "index equals the length passed to make")
                                 .note(n.at, "this allocation used the same value as its length")
                                 .help("use an index strictly less than the length"));
                         }
-                        if let Some(c) = sizes.capacity.filter(|c| c.slot == x) {
+                        if let Some(c) = sizes.capacity.filter(|c| c.value == x) {
                             return Err(at
                                 .error("E104", "index equals the capacity passed to make, which is at least the length")
                                 .note(c.at, "this allocation used the same value as its capacity")

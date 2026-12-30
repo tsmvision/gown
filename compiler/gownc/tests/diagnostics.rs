@@ -720,3 +720,39 @@ fn shifted_bounds_only_reject_proven_failures() {
         check_dynamic_access(body);
     }
 }
+
+#[test]
+fn scalar_size_offsets_exclude_indices_after_successful_allocation() {
+    let d = rejection(
+        include_str!("../../../tests/fail/offset-size.gown"),
+        "E104",
+        "index adds 1",
+    );
+    assert_eq!((d.span.line, d.span.column), (5, 9));
+    assert_eq!((d.related[0].0.line, d.related[0].0.column), (4, 10));
+    for body in [
+        "a := make([]int, i); a[i+1] = 0",
+        "a := make([]byte, 1, i); a[1+i] = 0",
+        "a := make([]byte, i); n := 1+i; println(a[n])",
+        "a := make([]int, i); n := 1+i; n++; println(a[n])",
+        "a := make([]int, i); n := i; i--; println(a[n+2])",
+        "a := make([]int, i); v := a[:]; println(v[i+9223372036854775807])",
+        "a := make([]int, i+1); b := list.Clone(a); println(b[i+2])",
+        "n := i+2; a := make([]int, n); adjust(&mut i); println(a[n+1])",
+        "a := make([]byte, i+1); j := i+2; if flag { j = 2+i }; println(a[j])",
+        "a := make([]byte, 1, i+1); b := make([]int, cap(a)); println(b[i+2])",
+    ] {
+        rejection(&size_program(body), "E104", "index adds");
+    }
+    for body in [
+        "a := make([]int, i+1); println(a[i])",
+        "a := make([]byte, i+2); println(a[1+i])",
+        "a := make([]byte, i); i = 0; println(a[i+1])",
+        "a := make([]int, i); adjust(&mut i); println(a[i+1])",
+        "a := make([]int, i); a = append(a, 8); a = append(a, 9); println(a[i+1])",
+        "a := make([]int, i); println(a[i+9223372036854775807+9223372036854775807])",
+        "a := make([]int, i+1); if flag { a = make([]int, i+3) }; println(a[i+2])",
+    ] {
+        check_dynamic_access(body);
+    }
+}

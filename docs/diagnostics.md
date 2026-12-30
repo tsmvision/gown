@@ -86,6 +86,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [make-size.gown](../tests/fail/make-size.gown) | `5:9 E104` | The index equals the length supplied on line 4. Use a smaller nonnegative index. |
 | [make-capacity.gown](../tests/fail/make-capacity.gown) | `5:9 E104` | The index equals the capacity. Check against the initialized length. |
 | [capacity-source.gown](../tests/fail/capacity-source.gown) | `6:9 E104` | The capacity read on line 4 sets the new buffer's upper bound. |
+| [offset-size.gown](../tests/fail/offset-size.gown) | `5:9 E104` | The index adds one to the allocated length. A signed wrap would produce a negative index. |
 | [offset-end.gown](../tests/fail/offset-end.gown) | `6:9 E104` | The index adds 2 to a saved length. Check for nonempty input before using the last element. |
 | [make-end.gown](../tests/fail/make-end.gown) | `6:9 E104` | The length read on line 4 sets the new buffer's size. Check for a nonempty buffer before using `end - 1`. |
 | [clone-end.gown](../tests/fail/clone-end.gown) | Line 8, `E104` | The note points to line 6. The saved source length is also the clone's length, so it cannot index the clone. |

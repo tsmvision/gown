@@ -163,6 +163,20 @@ def cases():
                     "\n    println(data[len(data) + (-1)])")
             yield body, (85, 73), n, "println("
 
+    for ty in ("int", "byte"):
+        for dims in ("size", "1, size"):
+            for index in ("1 + size", "size + 2", "size + 9223372036854775807"):
+                body = f"data := make([]{ty}, {dims})\n    j := {index}\n    println(data[j])"
+                yield body, None, 2, "println("
+        for n in (0, 1, 2, 5, 9):
+            body = (f"data := make([]{ty}, size + 2)\n    j := size + 1"
+                    "\n    if flag { data[j] = 17 }\n    println(data[j])")
+            yield body, (17, 0), n, "println("
+            body = (f"data := make([]{ty}, size)\n    data = append(data, 21)"
+                    "\n    data = append(data, 45)\n    if flag { data[size + 1] = 11 }"
+                    "\n    println(data[size + 1])")
+            yield body, (11, 45), n, "println("
+
     for body, outcomes, size in clone_cases():
         yield body, outcomes, size, "println("
 

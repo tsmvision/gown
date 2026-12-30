@@ -94,7 +94,7 @@ Phase 5 [generic callback selection](../examples/generic-callbacks.gown) checks 
 
 The [saved length regression](../tests/fail/saved-length.gown) now fails at the index with a note at the original length read. [Boundary tests](../compiler/gownc/tests/diagnostics.rs) cover aliases, capacity, branches, loops and invalidation on growth. Different string fields retain independent bounds.
 
-Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers, views and clones. At each optimization level, 296 functions produce 592 checked results. All 232 invalid programs must fail at the expected line and column without emitting IR. Run `make bounds` directly or as part of `make verify`.
+Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers, views and clones. At each optimization level, 316 functions produce 632 checked results. All 244 invalid programs must fail at the expected line and column without emitting IR. Run `make bounds` directly or as part of `make verify`.
 
 Phase 7 [array emulation](platform-abi.md#emulated-array-access) exercises the actual linked Gown exports with four successful updates and four invalid indices at each optimization level. The test checks guard values, register preservation and the trap instruction. It does not test a physical fault handler.
 
@@ -194,9 +194,11 @@ Phase 3 [offset indices](../tests/fail/offset-end.gown) reject nonnegative addit
 
 Phase 5 [string comparison](../examples/string-search.gown) returns a three-way ordering over unsigned UTF-8 bytes. The [independent runner](../tests/string_search.py) covers all 2,500 pairs at O0 and O2. The [allocation check](../tests/memory.py) still reports two acquisitions and two releases.
 
+Phase 3 [scalar offsets](../tests/fail/offset-size.gown) reject indices above an unchanged integer length or capacity. The [bounds generator](../tests/bounds.py) also tests two appends and larger allocations where the same expression becomes valid.
+
 ## Next implementation unit
 
-Extend phase 3 offset checks to unchanged scalar arguments of `make`. Reject `data[n + 1]` when `n` supplied the length or capacity. Test signed wrapping, saved operands, changes to the source integer, actual growth and valid larger allocations.
+Preserve the equality between a saved `len` or `cap` value and an independent allocation sized from that value after the original source changes. Distinguish reads of the saved integer from fresh reads of the modified source. Check moves, replacement, mutable calls, valid accesses after growth and both CLI diagnostics.
 
 ## API case priorities
 
