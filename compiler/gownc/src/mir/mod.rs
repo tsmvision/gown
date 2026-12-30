@@ -82,6 +82,12 @@ pub(crate) struct Instruction {
     pub(crate) at: Span,
     pub(crate) op: Action,
 }
+pub(crate) struct Choice {
+    pub(crate) handle: Operand,
+    pub(crate) ty: Ty,
+    pub(crate) send: Option<Operand>,
+}
+
 pub(crate) enum Action {
     Load(Temp, Place),
     // Generated only for the body of a loop guarded by index < len.
@@ -98,6 +104,10 @@ pub(crate) enum Action {
     Send(Operand, Operand, Ty),
     Receive(Temp, Temp, Operand, Ty),
     CloseChannel(Operand),
+    // Select commits exactly one operation (or returns -1 for default).
+    // A receive destination is evaluated only on the winning path.
+    Select(Temp, Vec<Choice>, bool),
+    Selected(Temp, Temp, usize, Ty),
     MapSet(Slot, String, Option<Operand>), // None deletes a key.
     Make(Temp, Element, Operand, Operand),
     ByteLiteral(Temp, Vec<u8>),

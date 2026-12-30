@@ -10,6 +10,7 @@ fn specialize_type(ty: &mut Type, param: &str, concrete: &str) {
     match ty {
         Type::Named(name) if name == param => concrete.clone_into(name),
         Type::Callback(sig) => sig.specialize(param, concrete),
+        Type::Channel(_, message) => specialize_type(message, param, concrete),
         _ => {}
     }
 }
@@ -23,6 +24,11 @@ fn specialize_locals(block: &mut [Stmt], param: &str, concrete: &str) {
             Statement::If(_, _, yes, no) => {
                 specialize_locals(yes, param, concrete);
                 specialize_locals(no, param, concrete);
+            }
+            Statement::Select(cases) => {
+                for case in cases {
+                    specialize_locals(&mut case.body, param, concrete);
+                }
             }
             Statement::Switch(_, _, cases) => {
                 for case in cases {

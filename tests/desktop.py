@@ -13,9 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
 PROGRAMS = ("hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
-            "json", "read-file", "channels", "worker", "channel-transfer")
+            "json", "read-file", "channels", "worker", "channel-transfer", "select")
 ERRORS = ("moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
-          "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan")
+          "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
+          "select-default", "select-moved")
 
 
 def invoke(*args, cwd=ROOT, reject=False, **settings):
@@ -65,6 +66,12 @@ def check_programs(work):
 
 
 def check_workers(work):
+    for name in ("select-workers", "select-owners"):
+        source = f"tests/pass/{name}.gown"
+        exe = work / f"{name}{EXT}"
+        invoke(CLI, "build", source, "-o", exe)
+        for trial in range(4):
+            expect(f"{name} {trial}", invoke(exe, cwd=work).stdout, PASS[source])
     payloads = "tests/pass/channel-payloads.gown"
     expect(payloads, invoke(CLI, "run", payloads).stdout, PASS[payloads])
     source = "tests/pass/channel-workers.gown"
@@ -76,7 +83,8 @@ def check_workers(work):
     # The first receive observes closure by a different task. The compiler
     # cannot know that this receive always returns the synthetic zero.
     traps = {0xC000001D, 0x80000003} if EXT else {-signal.SIGILL, -signal.SIGTRAP}
-    for name, action in (("send", "ch <- 1"), ("close", "close(ch)")):
+    for name, action in (("send", "ch <- 1"), ("close", "close(ch)"),
+                         ("select", "select { case ch <- 1: default: }")):
         source = work / f"closed-{name}.gown"
         source.write_text("package main\nfunc stop(out chan<- int) { close(out) }\n"
                           "func main() { ch := make(chan int, 1); go stop(ch); <-ch; "
@@ -88,7 +96,9 @@ def check_workers(work):
         if code not in traps:
             raise SystemExit(f"{name} after concurrent close: expected a trap, got {code}")
 
-    for name, action in (("send", "ch <- 1"), ("receive", "<-ch")):
+    for name, action in (("send", "ch <- 1"), ("receive", "<-ch"),
+                         ("select", "select { case <-ch: case ch <- 1: }"),
+                         ("empty", "select {}")):
         source = work / f"nil-{name}.gown"
         source.write_text("package main\nfunc main() { var ch chan int; " + action + " }\n",
                           encoding="utf-8")
@@ -139,7 +149,7 @@ def main():
         check_errors(work)
     print(f"Desktop passed: {len(PROGRAMS)} run/build pairs, local imports, default output, "
           f"overwrite protection, {len(ERRORS)} rejections across all four commands, "
-          "8 producer trials, 2 concurrent close traps, 2 blocked nil operations")
+          "8 producer trials, 8 select trials, 3 concurrent close traps, 4 blocked operations")
 
 
 if __name__ == "__main__":

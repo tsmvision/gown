@@ -81,6 +81,8 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [alias.gown](../tests/fail/alias.gown) | `6:2 E201` | Move the write after the last read. |
 | [argument.gown](../tests/fail/argument.gown) | `9:2 E201` | Compute `other := n` first and call `update(&mut n, other)`. |
 | [readonly.gown](../tests/fail/readonly.gown) | `6:2 E202` | Declare `p := &mut x`. |
+| [select-default.gown](../tests/fail/select-default.gown) | `6:2 E002` | Keep one default. The first occurs on line 5. |
+| [select-moved.gown](../tests/fail/select-moved.gown) | `11:10 E204` | Read `data` only in the default or reinitialize it on the send path. |
 | [channel-moved.gown](../tests/fail/channel-moved.gown) | `7:10 E204` | Use the received buffer. The send on line 6 consumed `data`. |
 | [channel-loan.gown](../tests/fail/channel-loan.gown) | `7:8 E201` | Finish using `view` before the send. Its last use is on line 8. |
 | [missing-mut.gown](../tests/fail/missing-mut.gown) | `9:9 E203` | Call `change(&mut n)`. |

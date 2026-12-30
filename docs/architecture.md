@@ -152,6 +152,8 @@ The [interval analysis](../compiler/gownc/src/borrowck/interval.rs) follows inte
 
 A writable subrange uses the same `Slice` instruction as a shared subrange. `Bind` creates an exclusive loan. An inline slice receives an anonymous local so a second argument can conflict with the first. A projected element store changes neither the length nor the capacity. Whole-owner calls retain their existing invalidation rules.
 
+The [select builder](../compiler/gownc/src/sema/select.rs) evaluates cases in order. It reserves a named owner with a shared loan until the last operand has been evaluated. `Select` chooses a communication. Each winning edge moves its reserved owner, drops unused temporary sends and reads any received value with `Selected`. Receive assignment targets run inside that edge. The ordinary move checker sees distinct paths at the join. `break` and `continue` use the same scope cleanup as loops and switches.
+
 The [switch builder](../compiler/gownc/src/sema/selection.rs) captures the tag operand once. A chain of equality tests branches directly to the first matching body. The last miss jumps to the default or the common exit. Each body has its own lexical scope. A control stack stores the first local to release and the break target. Only loops also have a continue target. If a default exists and every clause transfers control elsewhere, no join is needed.
 
 [Range analysis](../compiler/gownc/src/borrowck/limits.rs) can retain a uniform element across the loop header even when the cursor changes. Fixed arrays check the default and sparse assignments. Byte views inspect their own interval. Zero initialization requires no per-element scan. The guarded load yields no constant for a known empty range.

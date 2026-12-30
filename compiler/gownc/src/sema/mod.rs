@@ -6,6 +6,7 @@ mod maps;
 mod packages;
 mod range;
 mod resources;
+mod select;
 mod selection;
 use selection::Control;
 mod services;
@@ -984,6 +985,7 @@ impl Builder<'_> {
                 }
             }
             Statement::Switch(init, tag, cases) => return self.switch(at, init, tag, cases),
+            Statement::Select(cases) => return self.select(at, cases),
             Statement::If(init, cond, yes, no) => {
                 let start = self.out.locals.len();
                 let outer = self.header_bindings(init, "an if")?;

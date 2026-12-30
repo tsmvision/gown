@@ -6,7 +6,7 @@ pub(super) struct Control {
     post: Option<Label>,
     end: Label,
     start: Slot,
-    has_break: bool,
+    pub(super) has_break: bool,
 }
 
 impl Builder<'_> {
@@ -29,7 +29,7 @@ impl Builder<'_> {
                 at.error(
                     "E103",
                     if is_break {
-                        "break requires an enclosing loop or switch"
+                        "break requires an enclosing loop, switch or select"
                     } else {
                         "continue requires an enclosing loop"
                     },

@@ -181,6 +181,8 @@ def check_workers(work):
         (ROOT / "tests/pass/channel-workers.gown", 7, 11),
         (ROOT / "examples/channel-transfer.gown", 1, 4),
         (ROOT / "tests/pass/channel-payloads.gown", 1, 15),
+        (ROOT / "tests/pass/select-workers.gown", 1, 6),
+        (ROOT / "tests/pass/select-owners.gown", 0, 7),
     ):
         code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
                                        text=True, timeout=20)
@@ -203,6 +205,7 @@ def check_workers(work):
                     raise SystemExit(f"{path} {opt}: expected {expected}, got {p}")
     print("workers O0/O2: empty 0/0, rendezvous 6/6, producers 11/11, three startup traps")
     print("owned channels O0/O2: round trip 4/4 including one byte allocation, payloads 15/15")
+    print("select O0/O2: handoffs and ties 6/6, owner paths and discarded sends 7/7")
 
 
 def run():

@@ -1,0 +1,40 @@
+package main
+
+func build(value int) []byte {
+	println(value)
+	return []byte{value}
+}
+
+func full() {
+	jobs := make(chan []byte, 1)
+	jobs <- []byte{55}
+	data := []byte{65}
+	select {
+	case jobs <- data:
+		println(-1)
+	case jobs <- build(1):
+		println(-2)
+	default:
+		println(data[0])
+	}
+}
+
+func deliver() {
+	jobs := make(chan []byte, 1)
+	data := []byte{66}
+	var disabled chan []byte
+	select {
+	case disabled <- build(2):
+		println(-3)
+	case jobs <- data:
+		select {
+		case packet, ok := <-jobs:
+			if ok { println(packet[0]) }
+		}
+	}
+}
+
+func main() {
+	full()
+	deliver()
+}

@@ -165,6 +165,12 @@ The sender and receiver use one aligned scratch slot per active function. Capaci
 
 A copy retains a handle. Operations retain the selected handle through argument evaluation. A close preserves queued values. The final release frees the queue through the selected allocator. The compiler emits these helpers only in modules that use channels.
 
+## Selection
+
+A module without `select` uses [per-channel locking](../compiler/gownc/src/llvm/blocking.ll). A module with `select` uses the [selection runtime](../compiler/gownc/src/llvm/select.ll) for every send and receive so direct calls can rendezvous with waiting cases. One lock protects readiness tests, communication and registration. Blocked tasks yield with one stack registration covering all their cases. A matching task sets one winner, disabling the entire registration. The owner unlinks it under the lock before retrying or returning. Cleanup runs after unlocking. No references to an expired stack frame may remain in the list.
+
+The compiler reserves scratch slots in the function entry block. Their space depends on the largest selection in that function. A seeded pseudo-random draw chooses among ready cases using reservoir sampling. The initial native-thread implementation serializes selection and scans waiting tasks. It makes no starvation or throughput guarantee.
+
 ## Detached calls
 
 A checked [worker launch](../compiler/gownc/src/llvm/tasks.rs) transfers arguments to a typed packet. The compiler uses the host layout for its size and alignment. The caller retains channel arguments before launch. The worker reads the packet, frees it before calling the function and releases unused results on return. An empty packet needs no allocation. Borrowed arguments fail with `E207`. Unsupported launches fail with `E303`.

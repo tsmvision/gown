@@ -471,6 +471,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     | Action::Send(..)
                     | Action::Receive(..)
                     | Action::CloseChannel(_)
+                    | Action::Select(..)
             )
         }) || f
             .ret
@@ -509,6 +510,15 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         tasks::runtime(&mut header, fs, &workers, &abi);
     }
     if channels {
+        let operations = if fs
+            .iter()
+            .flat_map(|f| &f.code)
+            .any(|i| matches!(i.op, Action::Select(..)))
+        {
+            include_str!("select.ll")
+        } else {
+            include_str!("blocking.ll")
+        };
         let yield_fn = if cfg!(windows) {
             "SwitchToThread"
         } else {
@@ -519,6 +529,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 .replace("HOST_YIELD", yield_fn)
                 .replace("MAX_CHANNEL_WORDS", &crate::Channel::MAX_WORDS.to_string()),
         );
+        header.push_str(&operations.replace("HOST_YIELD", yield_fn));
     }
     if fs
         .iter()
@@ -688,6 +699,8 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     "%handle{id} = load ptr, ptr {}, align 8\n  %t{t} = call i64 @chan.size(ptr %handle{id}, i1 {capacity})", addr[*s]),
                 Action::Send(handle, x, kind) => channels::send(handle, x, *kind),
                 Action::CloseChannel(handle) => format!("call void @chan.close(ptr {})", value(handle)),
+                Action::Select(t, choices, default) => channels::select(*t, choices, *default),
+                Action::Selected(t, ok, i, kind) => channels::selected(*t, *ok, *i, *kind),
                 Action::Receive(t, ok, handle, kind) => channels::receive(*t, *ok, handle, *kind),
                 Action::Scanner(dst, _, temp) => format!("store %scanner %t{temp}, ptr %s{dst}, align 8"),
                 Action::Reader(dst, source, method) => {

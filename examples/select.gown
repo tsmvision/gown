@@ -1,0 +1,26 @@
+package main
+
+func poll(left <-chan int, right <-chan int) int {
+	select {
+	case v, ok := <-left:
+		if !ok { return 0 }
+		return v
+	case v := <-right:
+		return v
+	default:
+		return -1
+	}
+}
+
+func main() {
+	left := make(chan int, 1)
+	right := make(chan int, 1)
+	var disabled chan int
+	println(poll(left, right))
+	left <- 21
+	println(poll(left, right))
+	right <- 42
+	println(poll(disabled, right))
+	close(left)
+	println(poll(left, right))
+}

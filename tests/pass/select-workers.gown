@@ -1,0 +1,99 @@
+package main
+
+func relay(in <-chan int, out chan<- int) {
+	for i := 0; i < 64; i++ {
+		select {
+		case n := <-in:
+			select {
+			case out <- n + 1:
+			}
+		}
+	}
+	close(out)
+}
+
+func handshake() {
+	in := make(chan int)
+	out := make(chan int)
+	go relay(in, out)
+	sum := 0
+	for i := 0; i < 64; i++ {
+		select {
+		case in <- i:
+		}
+		sum = sum + <-out
+	}
+	_, ok := <-out
+	if !ok { println(sum) }
+}
+
+func ties() {
+	a := make(chan int, 1)
+	b := make(chan int, 1)
+	left := 0
+	right := 0
+	for i := 0; i < 64; i++ {
+		a <- 1
+		b <- 2
+		select {
+		case first := <-a:
+			left = left + first
+		case second := <-b:
+			right = right + second
+		default:
+			println(-1)
+		}
+		if len(a) + len(b) != 1 { println(-2) }
+		if len(a) > 0 { <-a }
+		if len(b) > 0 { <-b }
+	}
+	if left > 0 && right > 0 { println(left + right / 2) }
+}
+
+func mark(ch chan int, id int) chan int {
+	println(id)
+	return ch
+}
+
+func makeValue(id int) int {
+	println(id)
+	return id
+}
+
+func index() int {
+	println(5)
+	return 0
+}
+
+func expressions() {
+	q := make(chan int, 1)
+	var disabled chan int
+	values := [1]int{0}
+	select {
+	case mark(q, 1) <- makeValue(2):
+		break
+	default:
+		println(-3)
+	case values[index()] = <-mark(disabled, 3):
+		println(-4)
+	case mark(disabled, 4) <- makeValue(6):
+		println(-5)
+	}
+	select {
+	case values[index()] = <-q:
+		println(values[0])
+	}
+	var v int
+	var ok bool
+	close(q)
+	select {
+	case v, ok = <-q:
+		if !ok { println(v) }
+	}
+}
+
+func main() {
+	handshake()
+	ties()
+	expressions()
+}

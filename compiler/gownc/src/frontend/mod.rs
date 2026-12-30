@@ -98,6 +98,13 @@ pub(crate) struct Case {
 }
 
 #[derive(Clone)]
+pub(crate) struct SelectCase {
+    pub(crate) at: Span,
+    pub(crate) comm: Option<Stmt>,
+    pub(crate) body: Vec<Stmt>,
+}
+
+#[derive(Clone)]
 pub(crate) enum Statement {
     Let(String, Expr),
     Var(String, Type, Option<Expr>),
@@ -109,6 +116,7 @@ pub(crate) enum Statement {
     Return(Vec<Expr>),
     If(Option<Box<Stmt>>, Expr, Vec<Stmt>, Vec<Stmt>),
     Switch(Option<Box<Stmt>>, Option<Expr>, Vec<Case>),
+    Select(Vec<SelectCase>),
     For(
         Option<Box<Stmt>>,
         Option<Expr>,
@@ -987,6 +995,59 @@ impl Parser {
         Ok(Statement::Switch(init, tag, cases))
     }
 
+    fn select(&mut self, depth: usize) -> Result<Statement> {
+        if depth >= 40 {
+            return Err(self.peek().at.error("E002", "block nesting limit reached"));
+        }
+        self.expect("{")?;
+        let mut clauses = vec![];
+        let mut default = None;
+        while !self.eat("}") {
+            let at = self.peek().at;
+            let comm = if self.eat("case") {
+                let stmt = self.simple()?;
+                let receive = |e: &Expr| matches!(e.kind, Value::Receive(_));
+                let valid = match &stmt.kind {
+                    Statement::Send(..) => true,
+                    Statement::Let(_, e) | Statement::Assign(_, e) | Statement::Eval(e) => {
+                        receive(e)
+                    }
+                    Statement::Unpack(names, e) => names.len() == 2 && receive(e),
+                    Statement::Multi(paths, values) => {
+                        paths.len() == 2 && values.len() == 1 && receive(&values[0])
+                    }
+                    _ => false,
+                };
+                if !valid {
+                    return Err(stmt
+                        .at
+                        .error("E002", "expected one channel send or receive in select"));
+                }
+                Some(stmt)
+            } else if self.eat("default") {
+                if let Some(previous) = default.replace(at) {
+                    return Err(at
+                        .error("E002", "duplicate default clause")
+                        .note(previous, "first default clause here")
+                        .help("keep a single default clause in this select"));
+                }
+                None
+            } else {
+                return Err(at.error("E002", "expected 'case', 'default' or '}' in select"));
+            };
+            self.expect(":")?;
+            let mut body = Vec::new();
+            while !self.is("case") && !self.is("default") && !self.is("}") {
+                body.push(self.statement(depth + 1)?);
+                if !self.is("}") {
+                    self.expect(";")?;
+                }
+            }
+            clauses.push(SelectCase { at, comm, body });
+        }
+        Ok(Statement::Select(clauses))
+    }
+
     fn statement(&mut self, depth: usize) -> Result<Stmt> {
         let at = self.peek().at;
         let kind = if self.eat("if") {
@@ -1012,6 +1073,8 @@ impl Parser {
                 vec![]
             };
             Statement::If(init, cond, yes, no)
+        } else if self.eat("select") {
+            self.select(depth)?
         } else if self.eat("switch") {
             self.switch(depth)?
         } else if self.eat("fallthrough") {

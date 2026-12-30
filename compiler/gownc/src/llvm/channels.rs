@@ -15,9 +15,60 @@ pub(super) fn reserve(out: &mut String, f: &Function) {
             _ => None,
         })
         .max();
+    let mut slots = Vec::<i64>::new();
+    for inst in &f.code {
+        if let Action::Select(_, choices, _) = &inst.op {
+            slots.resize(slots.len().max(choices.len()).max(1), 1);
+            for (size, choice) in slots.iter_mut().zip(choices) {
+                let message = Message::from_ty(choice.ty).unwrap();
+                *size = (*size).max(message.words(&f.record_fields));
+            }
+        }
+    }
+    if !slots.is_empty() {
+        writeln!(
+            out,
+            "  %choices = alloca [{} x %choice], align 8",
+            slots.len()
+        )
+        .unwrap();
+        for (i, size) in slots.iter().enumerate() {
+            writeln!(out, "  %case{i} = alloca [{size} x i64], align 8").unwrap();
+        }
+    }
     if let Some(words) = words {
         writeln!(out, "  %message = alloca [{words} x i64], align 8").unwrap();
     }
+}
+
+pub(super) fn select(t: Temp, choices: &[Choice], default: bool) -> String {
+    let mut code = String::new();
+    for (i, c) in choices.iter().enumerate() {
+        let input = c
+            .send
+            .as_ref()
+            .map(value)
+            .unwrap_or_else(|| "zeroinitializer".into());
+        writeln!(code, "store {} {input}, ptr %case{i}, align 8", ty(c.ty)).unwrap();
+        write!(
+            code,
+            "  call void @choice.init(ptr %choices, i64 {i}, ptr {}, ptr %case{i}, i64 {})\n  ",
+            value(&c.handle),
+            u8::from(c.send.is_some())
+        )
+        .unwrap();
+    }
+    write!(
+        code,
+        "%t{t} = call i64 @choice.run(ptr %choices, i64 {}, i1 {default})",
+        choices.len()
+    )
+    .unwrap();
+    code
+}
+
+pub(super) fn selected(t: Temp, ok: Temp, i: usize, kind: Ty) -> String {
+    format!("%t{ok} = call i64 @choice.ok(ptr %choices, i64 {i})\n  %t{t} = load {}, ptr %case{i}, align 8", ty(kind))
 }
 
 pub(super) fn make(

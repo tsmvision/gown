@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	jobs := make(chan []byte, 1)
+	data := []byte{65}
+	select {
+	case jobs <- data:
+	default:
+		println(data[0])
+	}
+	println(data[0])
+}

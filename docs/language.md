@@ -82,10 +82,14 @@ Buffer     = "[" "]" ( Signed | "byte" ) .
 Array      = "[" Expr "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
-           | If | Switch | For | "break" | "continue" | "defer" Name "." Name "(" ")"
+           | If | Switch | Select | For | "break" | "continue" | "defer" Name "." Name "(" ")"
            | "go" Call [ "." Name Arguments ] .
 If         = "if" [ HeaderInit ";" ] Expr Block [ "else" ( If | Block ) ] .
 HeaderInit     = ( Name | Binding "," Binding { "," Binding } ) ":=" Expr .
+Select     = "select" "{" { CommClause } "}" .
+CommClause = ( "case" ( Expr "<-" Expr | Receive ) | "default" ) ":"
+             [ Stmt { ";" Stmt } [ ";" ] ] .
+Receive    = [ ( Name | Binding "," Binding ) ":=" | Expr [ "," Expr ] "=" ] "<-" Expr .
 Switch     = "switch" [ HeaderInit ";" ] [ Expr ] "{" { Clause } "}" .
 Clause     = ( "case" Expr { "," Expr } | "default" ) ":" [ Stmt { ";" Stmt } [ ";" ] ] .
 For        = "for" [ Range | Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
@@ -518,7 +522,7 @@ This prints `30`. Case expressions must match the tag type. Tests run from left 
 
 Each clause has its own scope. Even an empty matching clause exits the switch. Use commas for alternatives that share a body. Explicit `fallthrough` is unsupported. End the last statement before the next clause with a newline or a semicolon.
 
-`break` exits the nearest loop or switch. `continue` goes to the next iteration of the nearest enclosing loop. Both release the owners of every scope they leave. To finish a function with a switch that returns a value on every path, include a default and return in every clause. A `break` that reaches the switch exit requires a return after the switch.
+`break` exits the nearest loop, switch or select. `continue` goes to the next iteration of the nearest enclosing loop. Both release the owners of every scope they leave. To finish a function with a switch that returns a value on every path, include a default and return in every clause. A `break` that reaches the switch exit requires a return after the switch.
 
 ## Scalar channels
 
@@ -597,6 +601,30 @@ The worker blocks until the receiver accepts `42`. Closing the channel ends the 
 
 The ordinary signature determines argument types and borrow modes. For example, `go io.WriteString(w, "too late")` could use a writer after its handler returns. The compiler reports `E207` at `go` and marks the writer and the argument. Finish that call synchronously instead. Other unsupported launches, including C functions, borrowed literal parameters, unsupported result types and scalar workers outside `std`, fail with `E303`.
 
+### Selecting a channel
+
+Use `select` in `std` to wait for one ready communication. The [two-input example](../examples/select.gown) prints `-1`, `21`, `42` and `0`. Each clause has a separate scope. `break` exits the selection. `continue` targets the enclosing loop.
+
+```gown
+package main
+
+func main() {
+    jobs := make(chan []byte, 1)
+    jobs <- []byte{1}
+    data := []byte{65}
+    select {
+    case jobs <- data:
+        println(1)
+    default:
+        println(data[0])
+    }
+}
+```
+
+The queue is full, so the default prints `65`. A send of a named owner reserves it until a case wins. Only a winning send moves it. Using `data` after this selection would fail because one path moves it. If a send expression calls `build(data)`, that call moves `data` before selection even when a different case wins.
+
+Evaluate each channel operand and send value once in source order. Choose one ready case pseudo-randomly. A nil channel cannot win. An empty closed channel returns the element zero and false. A selected send to a closed channel traps. Only a winning receive evaluates its assignment destinations. Use `case <-ch:`, `case x := <-ch:`, `case x, ok := <-ch:` or assign to existing destinations with `=`. With no ready case, run the single optional `default` or wait. An empty `select {}` waits forever.
+
 ## Range loops
 
 `range` visits the elements of a named fixed integer array, a `[]int` or `[]byte` buffer, or a shared view in ascending index order. A call that returns a view, such as `buf.Bytes()`, runs once. Empty inputs take no iterations.
@@ -627,7 +655,7 @@ This prints **42**. Each iteration binds copies of the index and element. The in
 
 When every element has the same known value, each iteration starts with that value. For example, dividing by the [iteration value of a fresh buffer](../tests/fail/range-zero.gown) fails with `E107`. A known empty input supplies no iteration value. Changing the loop variable only changes the local copy.
 
-A [fixed array loop](../examples/range-arrays.gown) accepts an owner or a reference and uses the declared length. It needs no allocation and works in `core`. The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. `continue` advances the internal cursor. `break` exits the nearest loop or switch. The borrow ends after its last reachable use. A declaration containing only `_` fails with `E101`. Use `for range data` to ignore both results.
+A [fixed array loop](../examples/range-arrays.gown) accepts an owner or a reference and uses the declared length. It needs no allocation and works in `core`. The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. `continue` advances the internal cursor. `break` exits the nearest loop, switch or select. The borrow ends after its last reachable use. A declaration containing only `_` fails with `E101`. Use `for range data` to ignore both results.
 
 ## Owned storage
 
