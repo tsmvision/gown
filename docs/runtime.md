@@ -183,6 +183,10 @@ A checked [worker launch](../compiler/gownc/src/llvm/tasks.rs) transfers argumen
 
 Only modules with launches include `task.start`. It uses [POSIX threads](../compiler/gownc/src/llvm/threads-posix.ll) on Linux and macOS and [Win64 threads](../compiler/gownc/src/llvm/threads-windows.ll) on Windows. Each launch costs one detached native thread and at most one packet allocation. A custom allocator must support concurrent calls and releases from a different thread. Allocation, start or detach failure traps. Returning from `main` ends the process and can interrupt pending operations and worker cleanup.
 
+## Deferred calls
+
+An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
+
 ## Wait groups
 
 The [wait group runtime](../compiler/gownc/src/llvm/group.ll) allocates one counter lazily on the first launch. The owner keeps one reference and each worker adds one before launch. A worker drops its reference after defers and other releases. The waiting owner uses an acquire load until only its own reference remains. An empty group uses no storage. The owner may leave without waiting. No worker retains a pointer to the owner's stack slot. The last reference frees the counter.

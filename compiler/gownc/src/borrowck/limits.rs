@@ -2701,8 +2701,10 @@ impl State {
                     );
                 }
             }
-            Action::Send(handle, ..) | Action::CloseChannel(handle) => {
-                let closing = matches!(inst.op, Action::CloseChannel(_));
+            Action::Send(handle, ..)
+            | Action::CloseChannel(handle)
+            | Action::CheckClose(handle) => {
+                let closing = !matches!(inst.op, Action::Send(..));
                 match self.operand_fact(handle) {
                     Some(Fact::ClosedChannel(site)) => {
                         let message = if closing {

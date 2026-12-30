@@ -1,6 +1,7 @@
 //! Capture arguments where the call is written. At each return, replay
 //! only the calls and discard their results, preserving cleanup order.
 use super::*;
+mod queue;
 
 pub(super) enum CallSite {
     Direct,
@@ -12,7 +13,7 @@ pub(super) enum CallSite {
 pub(super) enum Deferred {
     Release(Slot),
     Call(String, Vec<Argument>, Vec<Ty>),
-    Close(Operand),
+    Close(Operand, Ty),
     Print(Operand),
     Error(Operand),
     Text(String),
@@ -55,8 +56,8 @@ impl Builder<'_> {
             if args.len() != 1 {
                 return Err(at.error("E102", "close requires one channel"));
             }
-            let (handle, _) = self.channel_operand(args.pop().unwrap(), at, true)?;
-            Deferred::Close(handle)
+            let (handle, channel) = self.channel_operand(args.pop().unwrap(), at, true)?;
+            Deferred::Close(handle, Ty::Channel(channel))
         } else if recv.is_none() && name == "println" {
             if self.table.options.profile != Profile::Std {
                 return Err(at.error("E302", "println requires the std profile"));
@@ -135,12 +136,13 @@ impl Builder<'_> {
         Ok(())
     }
 
-    pub(super) fn run_deferred(&mut self) {
+    pub(super) fn run_deferred(&mut self, exit: Span) {
+        self.emit(exit, Action::DrainDefers(self.deferred.len()));
         for i in (0..self.deferred.len()).rev() {
             let (op, at) = self.deferred[i].clone();
             match op {
                 Deferred::Release(slot) => self.emit(at, Action::Release(Place::local(slot))),
-                Deferred::Close(x) => self.emit(at, Action::CloseChannel(x)),
+                Deferred::Close(x, _) => self.emit(at, Action::CloseChannel(x)),
                 Deferred::Print(x) => self.emit(at, Action::Print(x)),
                 Deferred::Error(x) => self.emit(at, Action::PrintError(x)),
                 Deferred::Text(t) => self.emit(at, Action::Text(t)),
@@ -158,6 +160,7 @@ impl Builder<'_> {
                     }
                 }
             }
+            self.emit(exit, Action::DrainDefers(i));
         }
     }
 }

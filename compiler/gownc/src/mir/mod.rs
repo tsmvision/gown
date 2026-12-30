@@ -104,6 +104,7 @@ pub(crate) enum Action {
     MakeChannel(Temp, Operand, crate::Message),
     Send(Operand, Operand, Ty),
     Receive(Temp, Temp, Operand, Ty),
+    CheckClose(Operand),
     CloseChannel(Operand),
     // Select commits exactly one operation (or returns -1 for default).
     // A receive destination is evaluated only on the winning path.
@@ -139,6 +140,10 @@ pub(crate) enum Action {
     Detached(String, Vec<Argument>),
     // Only independent, checked values can enter a worker's argument packet.
     Launch(String, Vec<(Operand, Ty)>),
+    // Nested registrations need a runtime stack. The level is the number
+    // of earlier unconditional calls, so the two kinds interleave in LIFO order.
+    PushDefer(usize, String, Vec<(Operand, Ty)>),
+    DrainDefers(usize),
     Print(Operand),
     PrintError(Operand),
     PrintString(Place),

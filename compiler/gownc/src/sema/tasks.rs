@@ -316,7 +316,7 @@ impl Free {
                 self.exprs(values);
             }
             Step(p, _) => self.path(p, s.at),
-            Eval(e) | Defer(e) | Go(e) => self.expr(e),
+            Eval(e) | Defer(e, _) | Go(e) => self.expr(e),
             Return(es) => self.exprs(es),
             Send(ch, _, v) => {
                 self.expr(ch);

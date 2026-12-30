@@ -12,6 +12,14 @@ At the 0.1.0 baseline the compiler checked detached calls. Borrowed locals faile
 
 The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the desktop baseline at `4255ce9`. The [v0.2.0 tag](https://github.com/tsmvision/gown/tree/v0.2.0) uses the later [verified 0.2.0 revision](https://github.com/tsmvision/gown/actions/runs/52849038718) at `1f37106`, including the parser fix and initial owner transfers. The feature evidence below records when each behavior first passed. The version on a release tag always matches the workspace.
 
+| Tag | Verified revision | Desktop checks |
+|---|---|---|
+| [v0.3.0](https://github.com/tsmvision/gown/tree/v0.3.0) | `9220678` | [401 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52850854539) |
+| [v0.4.0](https://github.com/tsmvision/gown/tree/v0.4.0) | `1c87fc2` | [401 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52853035574) |
+| [v0.5.0](https://github.com/tsmvision/gown/tree/v0.5.0) | `5261fca` | [404 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52853113488) |
+
+For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
+
 ### 0.2.0 native workers
 
 The [scalar queue](../examples/channels.gown) passed on [04bd8b5](https://github.com/tsmvision/gown/actions/runs/52845628884). At [6932b04](https://github.com/tsmvision/gown/actions/runs/52846682143) the [worker](../examples/worker.gown) printed `42` at capacities zero, one and eight. [Windows](https://github.com/tsmvision/gown/actions/runs/52846682143/job/163593687610), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52846682143/job/163593688029) and [macOS](https://github.com/tsmvision/gown/actions/runs/52846682143/job/163593688160) passed 393 compiler tests, ten native examples, nine rejected programs, eight producer trials and two dynamic close traps. Ubuntu and macOS each passed 79 sanitizer cases and 512 mutations with seed 713.

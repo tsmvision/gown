@@ -125,7 +125,7 @@ pub(crate) enum Statement {
         Vec<Stmt>,
     ),
     Range(Vec<(Span, String)>, Expr, Vec<Stmt>),
-    Defer(Expr),
+    Defer(Expr, bool),
     Go(Expr),
     Send(Expr, Span, Expr),
     Break,
@@ -1155,15 +1155,7 @@ impl Parser {
             }
             Statement::Go(call)
         } else if self.eat("defer") {
-            if depth != 0 {
-                return Err(at
-                    .error(
-                        "E206",
-                        "register deferred cleanup in the outer function block",
-                    )
-                    .help("move conditional or repeated cleanup to a helper function"));
-            }
-            Statement::Defer(self.expr(0)?)
+            Statement::Defer(self.expr(0)?, depth != 0)
         } else if self.eat("break") {
             Statement::Break
         } else if self.eat("continue") {

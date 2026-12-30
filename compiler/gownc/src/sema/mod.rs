@@ -660,7 +660,7 @@ impl Builder<'_> {
         // A nested scope can also start at slot zero. Only function exits
         // run the registered calls, including ones with no local arguments.
         if returning {
-            self.run_deferred();
+            self.run_deferred(at);
         }
         for s in (start..self.out.locals.len()).rev() {
             if self.deferred.iter().any(|(op, _)| op.reserves(s)) {
@@ -726,7 +726,12 @@ impl Builder<'_> {
                     self.emit(at, Action::Discard(value, ty));
                 }
             }
-            Statement::Defer(expr) => self.defer(expr, at)?,
+            Statement::Defer(expr, nested) => {
+                self.defer(expr, at)?;
+                if nested {
+                    self.queue_deferred(at)?;
+                }
+            }
             Statement::Go(expr) => {
                 let Value::Call(recv, name, args) = expr.kind else {
                     return Err(expr.at.error("E002", "expected a call after go"));

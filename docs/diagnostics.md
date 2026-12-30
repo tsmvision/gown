@@ -29,6 +29,8 @@ A [grouped writer capture](../tests/fail/group-writer.gown) fails with `E207` on
 
 The [captured buffer](../tests/fail/capture-owner.gown) moves at the launch on line 5. Reading it on line 8 fails with `E204`. In the [borrowed capture](../tests/fail/capture-borrow.gown) the launch on line 6 fails with `E207`. The notes identify the reference on line 5 and the worker use on line 7.
 
+A [nested registration](../tests/fail/defer-nested.gown) cannot keep a reference to a block local until function exit. `E206` identifies the borrowed argument on line 8. Pass by value or place the registration alongside the owner in the outer function block.
+
 A [deferred owner](../tests/fail/defer-owner.gown) moves at registration on line 7. Reading it on line 8 fails with `E204`. With a [borrowed argument](../tests/fail/defer-loan.gown) the mutation on line 8 fails with `E201`. Register a resource close before a deferred call that borrows it. Otherwise `E206` reports that cleanup would run before the borrower.
 
 Closing the receive-only result of `ctx.Done()` fails with `E102` at [line 8](../tests/fail/cancel-close.gown#L8). Calling `cancel()` after sending an owner to a worker leaves that owner moved. The [attempted reuse](../tests/fail/cancel-move.gown#L12) fails with `E204` and points back to the launch on line 10.

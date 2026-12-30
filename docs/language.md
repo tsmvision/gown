@@ -417,7 +417,7 @@ func main() {
 
 The [file record example](../examples/file-record.gown) prints `first`, `input` and `2` when run from the project root.
 
-Use `defer` in the outer function block to register an ordinary named call, a method, `cancel()`, `close(ch)` or `println(x)`. The compiler checks the signature at registration. It evaluates arguments once, moves owned arguments immediately and retains copied handles. A borrowed argument stays live until the deferred call. The function prepares its return values, runs the calls in reverse order and discards their results, including owned values. This also applies to early returns. A trap does not unwind.
+Use `defer` to register an ordinary named call, a method, `cancel()`, `close(ch)` or `println(x)`. The compiler checks the signature at registration. It evaluates arguments once, moves owned arguments immediately and retains copied handles. A borrowed argument stays live until the deferred call. The function prepares its return values, runs the calls in reverse order and discards their results, including owned values. This also applies to early returns. A trap does not unwind.
 
 ```gown
 package main
@@ -432,7 +432,9 @@ func show(n int) {
 func main() { show(1) }
 ```
 
-This prints `2` then `1`. The [deferred call example](../examples/defer.gown) also closes a channel and cancels a context. A deferred `close(ch)` captures the current handle. A second provable close fails with `E208`. Put conditional registrations in a helper function. Use a local binding for a temporary borrowed input.
+This prints `2` then `1`. The [deferred call example](../examples/defer.gown) also closes a channel and cancels a context. A deferred `close(ch)` captures the current handle. A second provable close fails with `E208`. The [loop example](../tests/pass/defer-loop.gown) registers a separate call for each executed iteration. Calls wait until the function returns, including across `break` or `continue`. Unexecuted branches register nothing.
+
+In a nested block, use independent values or shared handles. Each registration needs a packet in `alloc` or `std`. An argument that would retain a local borrow fails with `E206`. Register a borrowed call or reserve resource cleanup in the outer function block. Use a local binding for a temporary borrowed input.
 
 Use `defer f.Close()` in the outer function block to reserve an owned file. Temporary borrows remain legal. Moving, replacing, explicitly closing or reserving it again fails with `E206`. On a normal return the function prepares its results, releases dependent scanners, runs the registered calls in reverse order and releases remaining owners. Deferred and automatic closes discard errors. Call `Close` explicitly when its result matters.
 

@@ -8,6 +8,27 @@ fn reject(src: &str, code: &str) -> Diagnostic {
 }
 
 #[test]
+fn nested_calls_live_until_the_function_exits() {
+    let src = include_str!("../../../tests/pass/defer-loop.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert!(ir.contains("call ptr @defer.push("));
+    assert!(ir.contains("call void @defer.drain("));
+    assert!(!emit_llvm(include_str!("../../../examples/defer.gown"))
+        .unwrap()
+        .contains("@defer.push("));
+    let d = reject(
+        include_str!("../../../tests/fail/defer-nested.gown"),
+        "E206",
+    );
+    assert_eq!(d.span.line, 8);
+    reject(
+        "package main\nfunc main(){var ch chan int; if true { defer close(ch) }}",
+        "E208",
+    );
+    reject("package main\nfunc save(b []byte) {}\nfunc main() { b := []byte{1}; if true { defer save(b) }; println(b[0]) }", "E204");
+}
+
+#[test]
 fn arguments_are_evaluated_once_results_and_retained_handles_are_released() {
     let src = include_str!("../../../examples/defer.gown");
     check(src).unwrap();

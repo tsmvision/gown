@@ -1,0 +1,37 @@
+package main
+
+import "context"
+
+func note(n int, data []byte) []byte {
+	println(n)
+	return data
+}
+
+func show(limit int) {
+	defer println(1)
+	if limit > 0 { defer println(2) }
+	defer println(3)
+	for i := 0; i < 4; i++ {
+		if i == limit { return }
+		defer note(i + 4, []byte{7})
+	}
+	defer println(9)
+}
+
+func clean(cancel context.CancelFunc, out chan int) {
+	if true {
+		defer cancel()
+		defer close(out)
+	}
+}
+
+func main() {
+	show(0)
+	show(2)
+	show(4)
+	ctx, cancel := context.WithCancel(context.Background())
+	out := make(chan int)
+	clean(cancel, out)
+	_, ok := <-out
+	if !ok && ctx.Err() == context.Canceled { println(42) }
+}

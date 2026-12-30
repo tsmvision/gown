@@ -1,0 +1,10 @@
+package main
+
+func read(x &int) { println(*x) }
+
+func main() {
+	if true {
+		n := 42
+		defer read(n)
+	}
+}

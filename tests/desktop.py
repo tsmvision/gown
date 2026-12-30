@@ -17,7 +17,7 @@ PROGRAMS = ("hello", "counter", "borrowing", "buffers", "append-word", "string-c
 ERRORS = ("moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
           "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close",
-          "defer-owner", "defer-loan", "group-writer", "group-copy", "capture-owner", "capture-borrow")
+          "defer-owner", "defer-loan", "defer-nested", "group-writer", "group-copy", "capture-owner", "capture-borrow")
 
 
 def invoke(*args, cwd=ROOT, reject=False, **settings):
@@ -73,6 +73,8 @@ def check_workers(work):
         invoke(CLI, "build", source, "-o", exe)
         for trial in range(4):
             expect(f"{name} {trial}", invoke(exe, cwd=work).stdout, PASS[source])
+    loops = "tests/pass/defer-loop.gown"
+    expect(loops, invoke(CLI, "run", loops).stdout, PASS[loops])
     payloads = "tests/pass/channel-payloads.gown"
     expect(payloads, invoke(CLI, "run", payloads).stdout, PASS[payloads])
     source = "tests/pass/channel-workers.gown"

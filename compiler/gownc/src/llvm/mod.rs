@@ -1,6 +1,7 @@
 //! LLVM IR using opaque pointers and the C ABI for console output.
 mod bool_abi;
 mod channels;
+mod defer;
 mod tasks;
 use crate::mir::*;
 use crate::{Element, Integer, Linkage, Mode, Op, Options, RecordLayout, Target, Ty};
@@ -491,7 +492,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 .any(|ty| matches!(ty, Ty::Channel(_)))
         });
     let workers = tasks::targets(fs);
+    let dynamic = fs.iter().any(defer::needed);
     if strings
+        || dynamic
         || !workers.is_empty()
         || channels
         || fs.iter().any(|f| {
@@ -516,6 +519,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         } else {
             header.push_str(runtime)
         }
+    }
+    if dynamic {
+        header.push_str(include_str!("defer.ll"));
     }
     if !workers.is_empty() {
         tasks::runtime(&mut header, fs, &workers, &abi);
@@ -698,6 +704,14 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 addr.push(format!("%a{i}"))
             }
         }
+        let stack = defer::needed(f);
+        if stack {
+            writeln!(
+                out,
+                "  %deferred = alloca ptr, align 8\n  store ptr null, ptr %deferred, align 8"
+            )
+            .unwrap();
+        }
         channels::reserve(&mut out, f);
         // A returned view contains a borrowed data pointer and its bounds.
         // Reserve its descriptor in the caller once, even for a call in a loop.
@@ -716,6 +730,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     && matches!(f.locals[p.slot].ty, Ty::Buffer(Element::Byte) | Ty::String)
             };
             let line = match &inst.op {
+                Action::PushDefer(level,name,args) => defer::push(&mut header,id,*level,name,args),
+                Action::DrainDefers(n) if stack => format!("call void @defer.drain(ptr %deferred, i64 {n})"),
+                Action::DrainDefers(_) | Action::CheckClose(_) => continue,
                 Action::Detached(..) => unreachable!("invalid task reached emission"),
                 Action::Launch(name, args) => tasks::launch(name, args),
                 Action::ReserveClose(_) => continue,
