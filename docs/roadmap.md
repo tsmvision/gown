@@ -290,9 +290,11 @@ Phase 3 [returned suffixes](../compiler/gownc/src/borrowck/view_bounds.rs) track
 
 Phase 3 [minimum input checks](../tests/fail/returned-minimum.gown) retain the requirements of intermediate views. Tests cover shorter results, dynamic lower endpoints, common requirements across distinct exits, nested reductions and recursion.
 
+Phase 6 [generated return chains](../tests/subranges.py) cover 196 returned views. The expanded suite compares 186,826 values, 9,304 releases and 540 located diagnostics. A Python range retains the original starting position even for an empty result.
+
 ## Next implementation unit
 
-Extend phase 6 [subrange checks](../tests/subranges.py) with generated chains of front- and end-relative returns. Use an independent length model to check the shortest valid input, failure one element below it, the last valid and first invalid index, capacity and owner cleanup at both widths.
+Extend phase 3 returned bounds to direct scalar arguments such as `func Head(a &[]int, n int) &[]int { return a[:n] }`. Check known negative or oversized bounds at calls, carry the result length when safe and preserve runtime checks for unknown or reassigned inputs. Cover both widths and local package calls.
 
 ## API case priorities
 

@@ -1,5 +1,5 @@
 """Compare nested half-open views with Python and count releases on loop exits."""
-from itertools import combinations_with_replacement
+from itertools import combinations_with_replacement, product
 import os
 from pathlib import Path
 import subprocess
@@ -95,14 +95,81 @@ func all{kind}(n int) {{
 """
 
 
-def generate():
+def endpoint(value):
+    if value is None:
+        return ""
+    return f"len(a){value}" if value < 0 else str(value)
+
+
+def apply_range(indices, bounds):
+    # Python slices clip bad indices. Gown must reject them instead.
+    lo, hi = (len(indices) if x is None else len(indices) + x if x < 0 else x
+              for x in bounds)
+    if 0 <= lo <= hi <= len(indices):
+        return indices[lo:hi]
+    return None
+
+
+def returned_cases(path):
+    bounds = [(0, None), (0, 4), (1, 4), (2, None), (1, -1), (-3, None), (-3, -1), (1, 1)]
+    for kind in ("int", "byte"):
+        for first, second in product(bounds, repeat=2):
+            # Search concrete inputs for the first one on which both
+            # operations are valid. Keep the original indices for capacity.
+            valid = []
+            for n in range(11):
+                outer = apply_range(range(n), first)
+                if outer is not None:
+                    sub = apply_range(outer, second)
+                    if sub is not None:
+                        valid.append((n, sub))
+            if not valid:
+                continue
+
+            def view(pair):
+                return f"a[{endpoint(pair[0])}:{endpoint(pair[1])}]"
+
+            number = 201 if kind == "byte" else -4294967297
+            functions = f"""func first(a &[]{kind}) &[]{kind} {{ return {view(first)} }}
+func both(input &[]{kind}) &[]{kind} {{
+    a := first(input)
+    return {view(second)}
+}}
+"""
+            minimum = valid[0][0]
+            too_short = int(minimum > 0)
+            if minimum:
+                reject(path, f"data := make([]{kind}, {minimum-1}, 16)\n    both(data)",
+                       "data)", "E104", functions)
+            for n, sub in (valid[0], valid[-1]):
+                start = f"data := make([]{kind}, {n}, {n+3})\n    "
+                invalid = f"part[{len(sub)}]"
+                reject(path, start + f"part := both(data)\n    println({invalid})",
+                       invalid, "E104", functions)
+                init = f"for j := 0; j < len(data); j++ {{ data[j] = j + ({number}) }}" if n else ""
+                last = f"println(part[{len(sub)-1}])" if sub else ""
+                program = f"""{functions}func probe() {{
+    {start}{init}
+    part := both(data)
+    println(len(part))
+    println(cap(part))
+    {last}
+}}
+"""
+                expected = [len(sub), n + 3 - sub.start]
+                if sub:
+                    expected.append(number + sub[-1])
+                yield (kind, first, second, n), program, expected, 1 + too_short
+                too_short = 0
+
+
+def generate(path):
     source = "package main\n" + functions("byte") + functions("int")
     source += f"""func main() {{
     for n := 0; n <= {LIMIT}; n++ {{
         allbyte(n)
         allint(n)
     }}
-}}
 """
     events = []
     allocations = 0
@@ -128,11 +195,22 @@ def generate():
                 values.extend(raw)
                 events.append(((kind, n, lo, left, right, hi), values))
             events.append(((kind, n), raw))
-    return source, events, allocations
+    helpers, calls = [], []
+    rejections = 0
+    for i, (case, program, expected, failures) in enumerate(returned_cases(path)):
+        for name in ("first", "both", "probe"):
+            program = program.replace(f"{name}(", f"{name}{i}(")
+        helpers.append(program)
+        calls.append(f"    probe{i}()\n")
+        events.append((case, expected))
+        allocations += 1
+        rejections += failures
+    source += "".join(calls) + "}\n" + "".join(helpers)
+    return source, events, allocations, len(calls), rejections
 
 
-def reject(path, body, marker, code):
-    source = "package main\nfunc main() {\n    " + body + "\n}\n"
+def reject(path, body, marker, code, functions=""):
+    source = "package main\n" + functions + "func main() {\n    " + body + "\n}\n"
     path.write_text(source)
     line = next(i for i, row in enumerate(source.splitlines(), 1) if marker in row)
     col = source.splitlines()[line - 1].index(marker) + 1
@@ -174,7 +252,8 @@ def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="slices-") as tmp:
         src, ir, exe = [Path(tmp) / name for name in ("cases.gown", "cases.ll", "native")]
         rejected = rejections(src)
-        source, events, count = generate()
+        source, events, count, returned, extra = generate(src)
+        rejected += extra
         src.write_text(source, encoding="utf-8")
         subprocess.run([CLI, "check", src], check=True, timeout=20)
         module = subprocess.check_output([CLI, "emit-llvm", src, "--allocator", "external"],
@@ -192,7 +271,8 @@ def main():
             if list(actual) != [f"acquired={count} released={count} resized=0"]:
                 raise SystemExit(f"{level} expected exactly {count} allocations and releases")
     pairs = sum(len(case) == 6 for case, _ in events)
-    print(f"slices O0/O2: {pairs} shared and {pairs} writable subranges, {sum(len(v) for _, v in events)} outputs, "
+    print(f"slices O0/O2: {pairs} shared and {pairs} writable subranges, "
+          f"{returned} returned views, {sum(len(v) for _, v in events)} outputs, "
           f"{count} releases and {rejected} matching diagnostics")
 
 
