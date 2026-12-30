@@ -1161,7 +1161,7 @@ For `data := make([]byte, n)` and `unit := []byte{0}`, `bytes.Count(data, unit)`
 
 A fresh `make([]byte, n)` cannot contain a nonzero byte. For example, `bytes.IndexByte(data, 1)` on such a buffer always returns `-1`, even when `n` is unknown. With five zero bytes the last occurrence of two zero bytes starts at 3 and the non-overlapping count is 2.
 
-For known bytes and a known needle, the compiler uses the exact result in index, slice and arithmetic checks. For example, `strings.IndexByte("abc", 120)` returns `-1`. Using this result as an index fails with `E104`. A saved offset stays unchanged after a write. New searches of modified data run with dynamic checks.
+For known bytes and a known needle, the compiler uses the exact result in index, slice and arithmetic checks. For example, `strings.IndexByte("abc", 120)` returns `-1`. Using this result as an index fails with `E104`. A saved offset stays unchanged after a write. For a byte literal, a new search can use the [updated value](../tests/fail/byte-edit-search.gown) at a known position. A write with an unknown value or index can require runtime checks.
 
 Use a needle from 0 through 255. Known violations give `E105` at the argument. Other values are checked once at runtime before searching. A match can be inside a UTF-8 code point. Only string slicing requires a code point boundary.
 

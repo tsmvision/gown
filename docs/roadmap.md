@@ -418,9 +418,11 @@ Phase 3 [byte appends](../compiler/gownc/tests/byte_literals.rs) preserve sparse
 
 Phase 6 [byte snapshots](../tests/byte_sequences.py) check 270 combinations of indexed writes, clone intervals and appends against Python byte arrays. Both compiler paths reject the predicted zero divisors, while 1,890 native results match at each optimization level.
 
+Phase 3 [literal byte writes](../compiler/gownc/tests/byte_literals.rs) refresh each enclosing view without changing earlier clones. [Search after a nested write](../tests/fail/byte-edit-search.gown) locates the edited byte. Trimming checks use the new UTF-8 boundaries.
+
 ## Next implementation unit
 
-Preserve literal byte values in phase 3 after a known indexed write. Respect nested offsets and clone independence, and make subsequent byte searches and trimming see the updated bytes. Unknown writes must invalidate any stale search result. Cover binary and malformed UTF-8 inputs.
+Extend phase 3 tracking to appending known bytes to literal-backed clones. Ensure that a subrange clone cannot expose the original suffix. Check search positions, trimming across a new multibyte boundary, saved results and invalid appended bytes at all compiler entry points.
 
 ## API case priorities
 

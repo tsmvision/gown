@@ -267,10 +267,11 @@ impl Sizes {
 }
 
 // Retain a literal snapshot through moves, clones and nested views.
-// Indexed writes can switch the modified buffer to sparse values.
+// A known write detaches the modified copy. Unknown bytes can switch it
+// to sparse values without retaining stale literal search results.
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct KnownBytes {
-    bytes: Rc<[u8]>,
+    bytes: Rc<Vec<u8>>,
     is_text: bool,
     offset: usize,
     at: Span,
@@ -336,6 +337,24 @@ impl Contents {
             values: Rc::new(common),
             offset: 0,
         })
+    }
+
+    fn store_element(contents: &mut Option<Self>, i: i64, value: Option<i64>) {
+        if let (Some(Self::Literal(data)), Some(byte)) =
+            (contents.as_mut(), value.and_then(|n| u8::try_from(n).ok()))
+        {
+            if !data.is_text {
+                let index = usize::try_from(i)
+                    .ok()
+                    .and_then(|i| data.offset.checked_add(i));
+                if let Some(pos) = index.filter(|&pos| pos < data.bytes.len()) {
+                    let literal = Rc::make_mut(data);
+                    Rc::make_mut(&mut literal.bytes)[pos] = byte;
+                    return;
+                }
+            }
+        }
+        Self::write_word(contents, i, value);
     }
 
     fn write_word(contents: &mut Option<Self>, i: i64, value: Option<i64>) {
@@ -487,7 +506,7 @@ impl Fact {
         Self::Buffer {
             start: None,
             contents: Some(Contents::Literal(Rc::new(KnownBytes {
-                bytes: Rc::from(value),
+                bytes: Rc::new(value.to_vec()),
                 is_text,
                 offset: 0,
                 at,
@@ -1477,7 +1496,7 @@ impl State {
         loans: &[Option<Loan>],
     ) {
         self.update_words(f, slot, index, loans, |contents, _, i| {
-            Contents::write_word(contents, i, value);
+            Contents::store_element(contents, i, value);
         });
     }
 

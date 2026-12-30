@@ -213,7 +213,7 @@ impl State {
         }
         let copied = match source {
             Argument::StaticString(text) if full => Some(Contents::Literal(Rc::new(KnownBytes {
-                bytes: Rc::from(text.as_bytes()),
+                bytes: Rc::new(text.as_bytes().to_vec()),
                 is_text: false,
                 offset: 0,
                 at,

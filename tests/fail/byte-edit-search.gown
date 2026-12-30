@@ -1,0 +1,12 @@
+package main
+
+import "bytes"
+
+func main() {
+	data := []byte{32, 97, 98, 32}
+	view := &mut data[1:]
+	window := &mut view[1:2]
+	window[0] = 255
+	at := bytes.IndexByte(data, 255)
+	println(1 / (at - 2))
+}

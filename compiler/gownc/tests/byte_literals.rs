@@ -305,3 +305,37 @@ fn appending_bytes_updates_the_snapshot_before_later_reads() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn known_literal_edits_reach_reads_searches_and_trimmed_views() {
+    let bad = include_str!("../../../tests/fail/byte-edit-search.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(d, emit_llvm(bad).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E107", 11));
+    emit_llvm(&bad.replace("at - 2", "at - 1")).unwrap();
+    for body in [
+        "data[0]=255; println(1/(data[1]-97))",
+        "data[0]=255; println(1/(b.LastIndexByte(data,255)-0))",
+        "data[1]=255; println(1/(b.IndexByte(data,97)+1))",
+        "data[1]=0; v:=b.TrimSpace(data); println(1/v[0])",
+        "v := &mut data[1:]; w:=&mut v[:1]; w[0]=255; println(1/b.IndexByte(v,255))",
+        "x := b.Clone(data[1:]); x[0]=255; println(1/(data[1]-97))",
+        "x := b.Clone(data[1:]); data[1]=0; println(1/(x[0]-97))",
+        "x := b.Clone(data[1:]); x[0]=255; println(1/b.IndexByte(x,255))",
+        "p := []byte{255}; data[1]=255; println(1/(b.Count(data,p)-1))",
+        "x:=[]byte{194,160,0}; x[0]=255; v:=b.TrimSpace(x); println(1/(len(v)-3))",
+        "x:=[]byte{255,160,0}; x[0]=194; v:=b.TrimSpace(x); println(1/(len(v)-1))",
+    ] {
+        reject(body, "E107");
+    }
+    reject("data[1]=32; v:=b.TrimSpace(data); println(v[0])", "E104");
+    for body in [
+        "data[1]=i; println(1/(b.IndexByte(data,97)-1))",
+        "data[i]=0; println(1/(b.IndexByte(data,97)-1))",
+        "data[1]=0; println(1/(b.IndexByte(data,97)-1))",
+        "if flag { data[1]=0 }; println(1/(b.IndexByte(data,97)-1))",
+        "data[1]=0; edit(&mut data); println(1/(b.IndexByte(data,0)-1))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
