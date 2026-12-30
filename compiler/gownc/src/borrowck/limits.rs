@@ -349,7 +349,7 @@ struct State {
 fn extent_owner(f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
     let mut owner = Place::local(slot);
     while let Some(loan) = loans[owner.slot] {
-        if loan.own_bounds {
+        if loan.bounds.is_some() {
             return owner.slot;
         }
         owner = Place {
@@ -722,6 +722,48 @@ impl State {
         }
     }
 
+    fn returned_view(&self, owner: Slot, bounds: ViewBounds, at: Span) -> Fact {
+        use view_bounds::Length::*;
+        let (len, cap) = self.buffer(owner);
+        let (len, reduction) = match bounds.length {
+            Some(Fixed(n)) => (Some(n), None),
+            Some(ShorterBy(n)) => (len.and_then(|size| size.checked_sub(n)), Some(n)),
+            None => (None, None),
+        };
+        let cap = cap
+            .zip(bounds.skip)
+            .and_then(|(size, skip)| size.checked_sub(skip));
+        let origin = |amount, capacity| match amount {
+            0 if capacity => self.capacity_source(owner),
+            0 => self.length_source(owner),
+            n => Extent::Offset {
+                owner,
+                capacity,
+                offset: -n,
+            },
+        };
+        let size = |(arg, n): (SizeArgument, i64)| {
+            let mut value = arg.value;
+            value.offset = value.offset.checked_sub(n)?;
+            Some(SizeArgument {
+                value,
+                at,
+                from_slice: true,
+            })
+        };
+        let sizes = self.sizes(owner);
+        Fact::Buffer {
+            len,
+            cap,
+            source: reduction.map(|n| origin(n, false)),
+            cap_source: bounds.skip.map(|n| origin(n, true)),
+            sizes: Sizes {
+                length: sizes.length.zip(reduction).and_then(size),
+                capacity: sizes.capacity.zip(bounds.skip).and_then(size),
+            },
+        }
+    }
+
     fn check_slice(
         &self,
         owner: Slot,
@@ -938,13 +980,18 @@ impl State {
     fn apply(&mut self, f: &Function, inst: &Instruction, loans: &[Option<Loan>]) {
         use Fact::{Buffer, Integer};
         let (t, fact) = match inst.op {
-            Action::Bind(s, _, descriptor) => {
+            Action::Bind(s, source, descriptor) => {
                 // A loop can bind a fresh token, field or subrange to the same slot.
                 self.forget_extent(s);
                 self.locals.remove(&s);
                 if let Some(t) = descriptor {
                     if let Some(fact @ Buffer { .. }) = self.temps.get(&t) {
                         self.locals.insert(s, fact.clone());
+                    } else if let Some(bounds) = loans[s].and_then(|loan| loan.bounds) {
+                        let owner = extent_owner(f, source.slot, loans);
+                        let fact = self.returned_view(owner, bounds, inst.at);
+                        self.extent_sources.extend(fact.dependencies());
+                        self.locals.insert(s, fact);
                     }
                 }
                 return;
@@ -1337,6 +1384,7 @@ impl State {
         i: usize,
         access: &[(Place, bool)],
         loans: &[Option<Loan>],
+        results: &view_bounds::Results,
     ) -> Result<()> {
         let inst = &f.code[i];
         let at = inst.at;
@@ -1344,6 +1392,27 @@ impl State {
         // test. For a known empty buffer its body is unreachable.
         if matches!(inst.op, Action::RangeLoad(..)) {
             return Ok(());
+        }
+        // Even a discarded result must fit inside the borrowed input.
+        // An exclusive callee might grow its receiver before returning.
+        if let Action::Call(_, name, args) = &inst.op {
+            if let Some(bounds) = results.get(name) {
+                for arg in args {
+                    let Argument::Borrow(p, false, pos) = arg else { continue };
+                    let (len, cap) = self.buffer(extent_owner(f, p.slot, loans));
+                    let Some(limit) = len.or(cap) else { continue };
+                    let skip = bounds.skip.unwrap_or(0);
+                    let need = match bounds.length {
+                        Some(view_bounds::Length::Fixed(n)) => skip.saturating_add(n),
+                        Some(view_bounds::Length::ShorterBy(n)) => skip.max(n),
+                        None => skip,
+                    };
+                    if need > limit {
+                        return Err(pos.error("E104", format!("returned view requires at least {need} elements, input has at most {limit}"))
+                            .help("pass a longer buffer or reduce the returned slice bounds"));
+                    }
+                }
+            }
         }
         let check_byte = |x| {
             if let Some(n) = self.number(x) {
@@ -1416,7 +1485,7 @@ impl State {
                             .into_iter()
                             .any(|bound| bound.reached_by(owner, capacity, offset))
                         {
-                            if matches!(loans[s], Some(loan) if loan.own_bounds) {
+                            if matches!(loans[s], Some(loan) if loan.bounds.is_some()) {
                                 return Err(at
                                     .error("E104", "index reaches or exceeds the slice bounds")
                                     .note(
@@ -1745,6 +1814,7 @@ pub(super) fn check(
     f: &Function,
     access: &[Vec<(Place, bool)>],
     loans: &[Option<Loan>],
+    results: &view_bounds::Results,
 ) -> Result<()> {
     if f.code.is_empty() {
         return Ok(());
@@ -1801,7 +1871,7 @@ pub(super) fn check(
         if matches!(inst.op, Action::Label(_)) {
             state = State::entry(entries.remove(&i).unwrap_or_default(), track_sizes);
         }
-        state.validate(f, i, &access[i], loans)?;
+        state.validate(f, i, &access[i], loans, results)?;
         state.apply(f, inst, loans);
     }
     Ok(())

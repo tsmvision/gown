@@ -123,6 +123,13 @@ func first(a &[]int) &[]int { return r.First(a) }
 func main() { a := []int{1,2}; part := first(a); println(a[len(part)]) }";
     let options = Options::default();
     check_with_packages(src, options, &[pkg]).unwrap();
+    let bad = src.replace("a[len(part)]", "part[1]");
+    let err = check_with_packages(&bad, options, &[pkg]).unwrap_err();
+    assert_eq!(err.diagnostic.code, "E104");
+    assert_eq!(
+        err,
+        emit_llvm_with_packages(&bad, options, &[pkg]).unwrap_err()
+    );
     let s = src.replace("println(a", "a[1]++; println(a");
     let err = check_with_packages(&s, options, &[pkg]).unwrap_err();
     assert_eq!(err.diagnostic.code, "E201");
@@ -178,4 +185,86 @@ fn slice_offsets_do_not_reject_valid_last_elements_or_changed_bases() {
     ] {
         check(&dynamic(body)).unwrap();
     }
+}
+
+fn forwarded(body: &str) -> String {
+    format!(
+        "package main
+func first(a &[]int) &[]int {{ return pair(a) }}
+func pair(a &[]int) &[]int {{ return a[1:3] }}
+func tail(a &[]int) &[]int {{ return a[1:] }}
+func right(a &[]int) &[]int {{ p := first(a); return p[1:] }}
+func either(a &[]int, b bool) &[]int {{ if b {{ return a[2:4] }}; return a[:2] }}
+func unknown(a &[]int, b bool) &[]int {{ if b {{ return a[1:] }}; return a[:2] }}
+func test(a &[]int, flag bool) {{
+    {body}
+}}
+func main() {{}}"
+    )
+}
+
+#[test]
+fn returned_extent_reaches_the_first_invalid_index() {
+    for body in [
+        "p := first(a); println(p[2])",
+        "p := first(a); println(p[cap(p)])",
+        "p := tail(a); println(p[len(a)-1])",
+        "p := right(a); println(p[1])",
+        "p := either(a,flag); println(p[2])",
+        "v := make([]int,5,9); p := tail(v); println(p[4])",
+        "v := make([]int,5,9); p := first(v); println(v[cap(p)-3])",
+        "v := make([]int,5,9); p := right(v); println(v[cap(p)-2])",
+        "v := make([]int,5,9); p := tail(tail(v)); println(p[3])",
+        "p := first(a[1:]); q := p[1:]; println(q[1])",
+        "v := make([]int,2,20); first(v)",
+        "v := make([]int,4); x := v[:2]; pair(x)",
+        "var empty []int; tail(empty)",
+    ] {
+        let src = forwarded(body);
+        let err = check(&src).expect_err(body);
+        assert_eq!(err.code, "E104", "{body}: {err}");
+        assert_eq!(err.to_string(), emit_llvm(&src).unwrap_err().to_string());
+    }
+    let s = include_str!("../../../tests/fail/returned-bounds.gown");
+    assert_eq!(check(s).unwrap_err().span.line, 14);
+}
+
+#[test]
+fn returned_view_dimensions_are_independent_across_paths() {
+    for body in [
+        "p := unknown(a,flag); println(p[2])",
+        "p := first(a); println(p[1])",
+        "p := tail(a); println(a[len(p)])",
+        "p := right(a); println(p[0])",
+        "p := either(a,flag); println(p[1])",
+        "v := make([]int,5,9); p := first(v); println(v[cap(p)-4])",
+        "v := make([]int,5); p := tail(tail(v)); println(p[2])",
+        "v := make([]int,5); p := either(v,flag); println(v[cap(p)])",
+        "v := make([]int,5); p := tail(v); k := len(p); v = make([]int,8); println(v[k])",
+    ] {
+        check(&forwarded(body)).unwrap();
+    }
+    check(include_str!("../../../tests/pass/returned-bounds.gown")).unwrap();
+}
+
+#[test]
+fn recursive_view_results_and_mutating_receivers_are_conservative() {
+    check(
+        "package main
+func f(a &[]int, n int) &[]int { if n == 0 { return a[:] }; return g(a, n-1) }
+func g(a &[]int, n int) &[]int { b := a[1:]; return f(b,n) }
+func main() { a := []int{4,5}; v := f(a,1); println(a[len(v)]) }",
+    )
+    .unwrap();
+    check(
+        r#"package main
+import "bytes"
+func push(b &mut bytes.Buffer) &[]byte {
+    b.WriteString("ok")
+    v := b.Bytes()
+    return v[1:2]
+}
+func main() { var b bytes.Buffer; v := push(&mut b); println(v[0]) }"#,
+    )
+    .unwrap();
 }

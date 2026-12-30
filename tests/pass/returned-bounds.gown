@@ -1,0 +1,31 @@
+package main
+
+func choose(data &[]int, second bool) &[]int {
+	if second {
+		return data[2:4]
+	}
+	return data[:2]
+}
+
+func trim(data &[]int) &[]int {
+	return data[1:]
+}
+
+func visit(data &[]int, flag bool) {
+	part := choose(data, flag)
+	println(len(part))
+	println(cap(part))
+	for _, n := range part {
+		println(n)
+	}
+}
+
+func main() {
+	data := []int{11, -22, 33, 44, 55}
+	visit(data, false)
+	visit(data, true)
+	tail := trim(trim(data))
+	println(tail[2])
+	println(cap(tail))
+	println(data[len(tail)])
+}

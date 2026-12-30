@@ -274,9 +274,11 @@ Phase 3 [shared subranges](language.md#shared-subranges) support half-open bound
 
 Phase 3 [symbolic slice lengths](../tests/fail/slice-offset.gown) account for offsets from the same scalar or buffer bound. The [generator](../tests/bounds.py) adds 48 invalid accesses and 80 valid results per build.
 
+Phase 3 [returned bounds](../compiler/gownc/src/borrowck/view_bounds.rs) preserve common lengths and remaining capacities through direct calls and imports. [Native tests](../tests/pass/returned-bounds.gown) select two different subranges and forward nested tails under one allocation.
+
 ## Next implementation unit
 
-Preserve known lengths and capacities for returned subranges through direct calls, branches, local forwarding functions and mapped packages. Reject the first invalid index of a known result. Keep different return lengths conservative and cover recursive dependencies.
+Extend phase 6 generated coverage of shared slices and range loops. Compare nested and empty slices, both element widths, dynamic bounds, UTF-8 bytes, borrowed results and cleanup against an independent model. Check identical rejection locations before code generation and include branch and loop paths.
 
 ## API case priorities
 

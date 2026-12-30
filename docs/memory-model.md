@@ -89,6 +89,8 @@ Each distinct key known to be present contributes one to the minimum length, eve
 
 The checker can relate a map count to a buffer size without knowing the count. After `data := make([]int, len(m))`, `data[len(m)]` is always out of bounds. The same applies to a [snapshot with the same number of keys](../tests/fail/map-end.gown). A known overwrite or a second deletion of an absent key preserves the count. A possible insertion, removal, replacement or opaque mutable call breaks the equality. An integer saved before the change keeps its original value.
 
+A function returning `data[1:3]` lends exactly two elements. The [forwarding example](../tests/fail/returned-bounds.gown) fails at `part[2]` even though the owner has four elements. The compiler checks the input length at the call when a shared result requires more elements than the caller can supply. If branches return views of different lengths, the runtime still checks the actual result.
+
 For `part := data[n:n+3]`, a successful slice has length 3 even when `n` is a parameter. The compiler rejects `part[3]` and accepts `part[2]`. In the [tail example](../tests/fail/slice-offset.gown), `len(data) - 1` is already one past the last element of `data[1:]`.
 
 For `n := copy(&mut dst, src)`, `n` is the first invalid index of the shorter input. When `dst` is a fresh clone of `src`, both lengths equal `n`. The [copy count example](../tests/fail/copy-end.gown) fails at `dst[n]` with `E104` even if the input length comes from the caller. A longer destination can still contain an untouched element at `n`.

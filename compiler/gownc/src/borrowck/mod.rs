@@ -1,15 +1,18 @@
 //! Loans of owned storage are live on paths to a use, up to their definition.
 mod limits;
 mod moves;
+mod view_bounds;
 use crate::mir::*;
 use crate::{Mode, Result, Span};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
+pub(crate) use view_bounds::collect as collect_subranges;
+use view_bounds::ViewBounds;
 
 #[derive(Clone, Copy)]
 struct Loan {
     owner: Place,
     unique: bool,
-    own_bounds: bool,
+    bounds: Option<ViewBounds>,
     start: Span,
 }
 
@@ -95,7 +98,7 @@ fn root(mut p: Place, loans: &[Option<Loan>]) -> Place {
             slot: loan.owner.slot,
             // An index in a subrange is relative to its new base. Treat
             // it as an access to the source unless disjointness is known.
-            index: if loan.own_bounds {
+            index: if loan.bounds.is_some() {
                 None
             } else {
                 loan.owner.index.or(p.index)
@@ -167,54 +170,26 @@ fn detached(
     .help("use a synchronous call")
 }
 
-// A view result may have a different length from its origin. Propagate
-// this property to forwarding functions including recursive call chains.
-pub(crate) fn collect_subranges(fs: &[Function], partial: &mut HashSet<String>) {
-    let mut callers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    let mut work = Vec::new();
-    for f in fs {
-        if !matches!(f.ret.as_slice(), [crate::Ty::View(_)]) {
-            continue;
-        }
-        for inst in &f.code {
-            match &inst.op {
-                Action::Slice(..) => work.push(f.name.as_str()),
-                Action::Call(results, name, _)
-                    if matches!(results.as_slice(), [(_, crate::Ty::View(_))]) =>
-                {
-                    if partial.contains(name) {
-                        work.push(f.name.as_str());
-                    } else {
-                        callers.entry(name).or_default().push(&f.name);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    while let Some(name) = work.pop() {
-        if partial.insert(name.to_owned()) {
-            work.extend(callers.remove(name).unwrap_or_default());
-        }
-    }
-}
-
-pub(crate) fn check(f: &Function, partial: &HashSet<String>) -> Result<()> {
+pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> {
     let mut loans = vec![None; f.locals.len()];
     let mut access = Vec::new();
-    let mut subranges = HashSet::new();
+    let mut subranges = BTreeMap::new();
     for inst in &f.code {
         match &inst.op {
             Action::Slice(t, ..) => {
-                subranges.insert(*t);
+                subranges.insert(*t, ViewBounds::default());
             }
-            Action::Call(results, name, _) if partial.contains(name) => {
-                if let [(t, _)] = results.as_slice() {
-                    subranges.insert(*t);
+            Action::Call(out, name, _) => {
+                if let [(t, crate::Ty::View(_))] = out.as_slice() {
+                    let bounds = results.get(name).copied().unwrap_or_default();
+                    if bounds != ViewBounds::FULL {
+                        subranges.insert(*t, bounds);
+                    }
                 }
             }
             _ => {}
         }
+
         access.push(accesses(f, &inst.op));
         if let Action::Bind(dst, owner, _)
         | Action::Reader(dst, owner, _)
@@ -222,7 +197,10 @@ pub(crate) fn check(f: &Function, partial: &HashSet<String>) -> Result<()> {
         {
             loans[dst] = Some(Loan {
                 owner,
-                own_bounds: matches!(inst.op, Action::Bind(_, _, Some(t)) if subranges.contains(&t)),
+                bounds: match inst.op {
+                    Action::Bind(_, _, Some(t)) => subranges.get(&t).copied(),
+                    _ => None,
+                },
                 unique: f.locals[dst].mode == Mode::Unique
                     || matches!(inst.op, Action::Scanner(..)),
                 start: inst.at,
@@ -336,5 +314,5 @@ pub(crate) fn check(f: &Function, partial: &HashSet<String>) -> Result<()> {
             pending.push((owner, write, at));
         }
     }
-    limits::check(f, &access, &loans)
+    limits::check(f, &access, &loans, results)
 }

@@ -1,0 +1,15 @@
+package main
+
+func pair(data &[]int) &[]int {
+	return data[1:3]
+}
+
+func forward(data &[]int) &[]int {
+	return pair(data)
+}
+
+func main() {
+	data := []int{1, 2, 3, 4}
+	part := forward(data)
+	println(part[2])
+}
