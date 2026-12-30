@@ -1,0 +1,100 @@
+//! Channel copies refer to one queue. Direction narrows at typed boundaries.
+use super::*;
+use crate::{Channel, Direction};
+
+impl Builder<'_> {
+    pub(super) fn channel_operand(
+        &mut self,
+        expr: Expr,
+        at: Span,
+        sending: bool,
+    ) -> Result<(Operand, Channel)> {
+        let site = if let Value::Read(path) = &expr.kind {
+            self.vars.get(&path.name).map(|&s| self.out.locals[s].at)
+        } else {
+            None
+        };
+        let (handle, ty) = self.value(expr)?;
+        let Ty::Channel(channel) = ty else {
+            return Err(at.error("E102", format!("expected a channel, got '{}'", self.type_name(ty))));
+        };
+        let error = match (sending, channel.direction) {
+            (true, Direction::Receive) => "cannot send to or close a receive-only channel",
+            (false, Direction::Send) => "cannot receive from a send-only channel",
+            _ => return Ok((handle, channel)),
+        };
+        let mut diag = at.error("E102", error);
+        if let Some(site) = site {
+            diag = diag.note(
+                site,
+                format!(
+                    "channel direction declared here as '{}'",
+                    self.type_name(ty)
+                ),
+            );
+        }
+        Err(diag)
+    }
+
+    pub(super) fn send(&mut self, channel: Expr, arrow: Span, message: Expr) -> Result<()> {
+        let (handle, channel) = self.channel_operand(channel, arrow, true)?;
+        let ty = channel.message.ty();
+        let x = self.expected(message, ty)?;
+        self.emit(arrow, Action::Send(handle, x, ty));
+        Ok(())
+    }
+
+    pub(super) fn receive(&mut self, channel: Expr, at: Span) -> Result<(Temp, Temp, Ty)> {
+        let (handle, channel) = self.channel_operand(channel, at, false)?;
+        let ty = channel.message.ty();
+        let (value, ok) = (self.temp(), self.temp());
+        self.emit(at, Action::Receive(value, ok, handle, ty));
+        Ok((value, ok, ty))
+    }
+
+    pub(super) fn channel_range(
+        &mut self,
+        at: Span,
+        names: Vec<(Span, String)>,
+        source: Expr,
+        body: Vec<Stmt>,
+    ) -> Result<()> {
+        if names.len() > 1 {
+            return Err(names[1]
+                .0
+                .error("E102", "a channel range yields only a value"));
+        }
+        let (handle, channel) = self.channel_operand(source, at, false)?;
+        let ty = channel.message.ty();
+        // Retain the original channel even if the source is reassigned in the body.
+        let start = self.out.locals.len();
+        let slot = self.declare(
+            format!(".range{start}"),
+            Ty::Channel(channel),
+            Mode::Value,
+            at,
+        )?;
+        self.emit(at, Action::Store(Place::local(slot), handle));
+        let (test, run, end) = (self.label(), self.label(), self.label());
+        self.emit(at, Action::Jump(test));
+        self.emit(at, Action::Label(test));
+        let input = self.load(Place::local(slot), at);
+        let (value, ok) = (self.temp(), self.temp());
+        self.emit(at, Action::Receive(value, ok, input, ty));
+        self.emit(at, Action::Branch(Operand::Temp(ok), run, end));
+        self.emit(at, Action::Label(run));
+        if let Some((pos, name)) = names.into_iter().next() {
+            let dst = self.declare(name, ty, Mode::Value, pos)?;
+            self.emit(pos, Action::Store(Place::local(dst), Operand::Temp(value)));
+        }
+        self.push_control(Some(test), end);
+        if !self.block(body)? {
+            self.emit(at, Action::Jump(test));
+        }
+        self.controls.pop();
+        self.emit(at, Action::Label(end));
+        self.release_from(start, at);
+        self.vars.retain(|_, s| *s < start);
+        Ok(())
+    }
+}

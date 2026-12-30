@@ -72,7 +72,8 @@ InputType  = Integer | "bool" | Name .
 Inputs     = OneToFour | InputType "," InputType "," InputType "," InputType "," OneToFour .
 OneToFour  = InputType [ "," InputType [ "," InputType [ "," InputType ] ] ] .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map .
+Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map | Channel .
+Channel    = ( "chan" [ "<-" ] | "<-" "chan" ) ( Integer | "bool" ) .
 Map        = "map" "[" "string" "]" Signed .
 Signed     = "int" | "int64" .
 Integer    = Signed | "uint32" .
@@ -88,7 +89,7 @@ Switch     = "switch" [ HeaderInit ";" ] [ Expr ] "{" { Clause } "}" .
 Clause     = ( "case" Expr { "," Expr } | "default" ) ":" [ Stmt { ";" Stmt } [ ";" ] ] .
 For        = "for" [ Range | Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Range      = [ Binding [ "," Binding ] ":=" ] "range" Expr .
-Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
+Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" | "<-" Expr ]
            | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
            | Binding "," Binding { "," Binding } ":=" Expr .
 Binding    = Name | "_" .
@@ -97,7 +98,7 @@ AndExpr    = Comparison { "&&" Comparison } .
 Comparison = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { ( "*" | "/" | "%" ) Prefix } .
-Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
+Prefix     = ( "-" | "!" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | "func" Signature Block
            | Call [ "." Name Arguments ]
@@ -107,6 +108,7 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
            | "make" "(" Map ")"
+           | "make" "(" Channel [ "," Expr ] ")"
            | [ "&" "mut" ] Name "[" [ Expr ] ":" [ Expr ] "]" .
 Call       = Name [ "." Name ] [ "[" TypeArg "]" ] Arguments
            | Name "." Name "." Name Arguments .
@@ -518,6 +520,31 @@ This prints `30`. Case expressions must match the tag type. Tests run from left 
 Each clause has its own scope. Even an empty matching clause exits the switch. Use commas for alternatives that share a body. Explicit `fallthrough` is unsupported. End the last statement before the next clause with a newline or a semicolon.
 
 `break` exits the nearest loop or switch. `continue` goes to the next iteration of the nearest enclosing loop. Both release the owners of every scope they leave. To finish a function with a switch that returns a value on every path, include a default and return in every clause. A `break` that reaches the switch exit requires a return after the switch.
+
+## Scalar channels
+
+In the `std` profile, `make(chan int, 1)` creates a shared channel with one queue slot. The element types are `int` (also spelled `int64`), `uint32` and `bool`. Pass handles by value. A bidirectional handle can narrow to `chan<- T` for sending or `<-chan T` for receiving. Giving another function a handle leaves the original usable.
+
+```gown
+package main
+
+func produce(out chan<- int) {
+	out <- 42
+	close(out)
+}
+
+func main() {
+	ch := make(chan int, 1)
+	produce(ch)
+	for value := range ch {
+		println(value)
+	}
+}
+```
+
+The example prints `42`. The queue preserves send order. `<-ch` receives one value. In `v, ok := <-ch`, `ok` distinguishes a sent zero from a closed and drained channel. After draining, reads return the element zero and false. A range over a named channel receives values until drained. `len(ch)` and `cap(ch)` report queued values and capacity. Only a send-capable handle can close a channel.
+
+A full queue or an empty open channel blocks until another operation makes progress. Capacity zero needs a simultaneous receiver. A nil channel blocks forever on send or receive. Do not use blocking paths in a single task. A known send after close, repeated close or close of nil fails with `E208`. Dynamic violations trap. Keep whitespace in `x < -1` because `<-` is a single token.
 
 ## Range loops
 

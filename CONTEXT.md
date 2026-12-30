@@ -14,7 +14,7 @@
 
 ## Plan to 1.0
 
-The [release plan](docs/release-plan.md) separates the completed 0.1.0 desktop goal from proposed development versions, stabilization and 1.0.0. It covers concurrency, types, libraries, project tools, networking, native integration and installation. The first proposed target is a worker sending an integer through a channel. Use the [language specification](docs/language.md) for implemented behavior.
+The [release plan](docs/release-plan.md) is active through 1.0.0. Track the current implementation unit in the [roadmap](docs/roadmap.md#next-implementation-unit) separately from the completed 0.1.0 baseline. It covers concurrency, types, libraries, project tools, networking, native integration and installation. The first proposed target is a worker sending an integer through a channel. Use the [language specification](docs/language.md) for implemented behavior.
 
 ## Continuing development
 

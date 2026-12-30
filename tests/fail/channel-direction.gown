@@ -1,0 +1,7 @@
+package main
+
+func bad(in <-chan int) {
+	in <- 42
+}
+
+func main() {}

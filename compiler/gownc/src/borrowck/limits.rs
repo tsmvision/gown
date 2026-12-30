@@ -573,6 +573,11 @@ enum ResultOrigin {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Fact {
     Integer(i64),
+    // A token represents aliases of a handle. Closure is permanent even
+    // when other tasks change the queue. Readiness is never a static fact.
+    Channel(Temp),
+    ClosedChannel(Option<Span>),
+    NilChannel,
     SequenceResult {
         value: i64,
         call: ResultOrigin,
@@ -858,6 +863,13 @@ impl State {
             self.locals.retain(|_, fact| keep(fact));
             self.temps.retain(|_, fact| keep(fact));
         }
+    }
+
+    fn fresh_channel(&mut self, t: Temp) {
+        // A loop can create a new handle at the same instruction. Forget
+        // previous aliases rather than conflating different iterations.
+        self.locals.retain(|_, fact| *fact != Fact::Channel(t));
+        self.temps.insert(t, Fact::Channel(t));
     }
 
     fn operand_fact(&self, x: Operand) -> Option<Fact> {
@@ -1804,7 +1816,7 @@ impl State {
         loans: &[Option<Loan>],
         results: &view_bounds::Results,
     ) {
-        use Fact::{Buffer, Integer};
+        use Fact::{Buffer, Channel, ClosedChannel, Integer, NilChannel};
         let inst = &f.code[i];
         if let Action::Call(out, name, args) = &inst.op {
             if matches!(name.as_str(), "internal.copyInt" | "internal.copyByte") {
@@ -1951,6 +1963,7 @@ impl State {
                             ..Members::default()
                         }))
                     }
+                    Ty::Channel(_) => NilChannel,
                     Ty::StringIntMap => Fact::empty_map(),
                     Ty::Buffer(_) | Ty::ByteBuffer | Ty::String => Fact::buffer(Some(0), Some(0)),
                     _ => return,
@@ -1958,6 +1971,34 @@ impl State {
                 self.locals.insert(s, fact);
                 return;
             }
+            Action::MakeChannel(t, _) => {
+                self.fresh_channel(t);
+                return;
+            }
+            Action::Load(t, p) if matches!(f.ty(p), Ty::Channel(_)) => {
+                if let Some(handle) = self.locals.get(&p.slot).cloned() {
+                    self.temps.insert(t, handle);
+                } else {
+                    self.fresh_channel(t);
+                    self.locals.insert(p.slot, Channel(t));
+                }
+                return;
+            }
+            Action::Store(p, Operand::Nil) if matches!(f.ty(p), Ty::Channel(_)) => {
+                self.locals.insert(p.slot, NilChannel);
+                return;
+            }
+            Action::CloseChannel(handle) => {
+                if let Some(Channel(token)) = self.operand_fact(handle) {
+                    for fact in self.locals.values_mut().chain(self.temps.values_mut()) {
+                        if *fact == Channel(token) {
+                            *fact = ClosedChannel(Some(inst.at));
+                        }
+                    }
+                }
+                return;
+            }
+            Action::Length(_, s, _) if matches!(f.locals[s].ty, Ty::Channel(_)) => return,
             Action::Load(t, p) => (t, self.load(f, p, loans)),
             Action::RangeLoad(t, p) => (t, self.uniform_element(f, p.slot, loans).map(Integer)),
             Action::Store(p, x) => {
@@ -2619,6 +2660,46 @@ impl State {
                     }
                 }
             }
+            Action::MakeChannel(_, cap) => {
+                if let Some(n) = self.number(cap) {
+                    if !(0..=crate::Channel::MAX_CAPACITY).contains(&n) {
+                        return Err(self.explain(
+                            f,
+                            cap,
+                            at.error(
+                                "E105",
+                                format!(
+                                    "invalid channel capacity {n}, expected 0..={}",
+                                    crate::Channel::MAX_CAPACITY
+                                ),
+                            ),
+                        ));
+                    }
+                }
+            }
+            Action::Send(handle, ..) | Action::CloseChannel(handle) => {
+                let closing = matches!(inst.op, Action::CloseChannel(_));
+                match self.operand_fact(handle) {
+                    Some(Fact::ClosedChannel(site)) => {
+                        let message = if closing {
+                            "cannot close an already closed channel"
+                        } else {
+                            "cannot send on a closed channel"
+                        };
+                        let mut error = at.error("E208", message);
+                        if let Some(pos) = site {
+                            error = error.note(pos, "channel closed here");
+                        }
+                        return Err(error.help("finish all sends before closing the channel once"));
+                    }
+                    Some(Fact::NilChannel) if closing => {
+                        return Err(at
+                            .error("E208", "cannot close a nil channel")
+                            .help("initialize the channel with make before closing it"));
+                    }
+                    _ => {}
+                }
+            }
             Action::CheckByte(x) => check_byte(x)?,
             Action::Bounds(x, n) => self
                 .check_access(at, x, Some(n as i64), None)
@@ -2707,6 +2788,13 @@ fn intersect<K: Ord>(
     known.retain(|s, fact| {
         let other = incoming.get(s);
         if other == Some(fact) {
+            return true;
+        }
+        if matches!(fact, Fact::ClosedChannel(_)) && matches!(other, Some(Fact::ClosedChannel(_))) {
+            if !matches!(fact, Fact::ClosedChannel(None)) {
+                *fact = Fact::ClosedChannel(None);
+                changed = true;
+            }
             return true;
         }
         // The value can agree across a join even when the calls differ.
@@ -2884,7 +2972,10 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>]
                 record(x);
                 record(y);
             }
-            Action::CheckByte(x)
+            Action::MakeChannel(_, x)
+            | Action::CloseChannel(x)
+            | Action::Send(x, ..)
+            | Action::CheckByte(x)
             | Action::Bounds(x, _)
             | Action::MapSet(_, _, Some(x))
             | Action::Store(_, x)

@@ -46,6 +46,16 @@ impl Builder<'_> {
                 .help("use 'for range' without a declaration to ignore both results"));
         }
         let start = self.out.locals.len();
+        if let Value::Read(Path {
+            ref name,
+            part: Part::Whole,
+        }) = source.kind
+        {
+            let s = self.slot(name, source.at)?;
+            if matches!(self.out.locals[s].ty, Ty::Channel(_)) {
+                return self.channel_range(at, names, source, body);
+            }
+        }
         let view = self.range_source(source)?;
         // The user's index is a copy. Reassigning it must not skip an element.
         let cursor = Place::local(self.out.locals.len());

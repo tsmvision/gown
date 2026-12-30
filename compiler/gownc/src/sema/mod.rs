@@ -1,4 +1,5 @@
 mod abi;
+mod channels;
 mod constants;
 mod json;
 mod maps;
@@ -84,6 +85,12 @@ impl Table {
                 .copied()
                 .ok_or_else(|| at.error("E101", format!("unknown type '{n}'"))),
             Type::Array(len, kind) => Ok(Ty::Array(self.dimension(len)?, *kind)),
+            Type::Channel(channel) => {
+                if self.options.profile != Profile::Std {
+                    return Err(at.error("E302", "channels require the std profile"));
+                }
+                Ok(Ty::Channel(*channel))
+            }
             Type::StringIntMap => {
                 self.require_alloc(at)?;
                 Ok(Ty::StringIntMap)
@@ -276,6 +283,8 @@ fn lower_declarations(
                         | "__error"
                         | "__errno_location"
                         | "_errno"
+                        | "sched_yield"
+                        | "SwitchToThread"
                         | "calloc"
                         | "free"
                         | "realloc"
@@ -541,6 +550,7 @@ impl Builder<'_> {
             Ty::Request => "http.Request".into(),
             Ty::Header => "http.Header".into(),
             Ty::Row => "sql.Row".into(),
+            Ty::Channel(channel) => channel.to_string(),
             Ty::StringIntMap => "map[string]int".into(),
             Ty::String => "string".into(),
             Ty::Array(n, Integer::Int) => format!("[{n}]int"),
@@ -603,6 +613,9 @@ impl Builder<'_> {
         }
     }
     fn check_borrow(&self, p: Place, at: Span) -> Result<()> {
+        if matches!(self.out.ty(p), Ty::Channel(_)) {
+            return Err(at.error("E102", "pass the channel handle directly"));
+        }
         if p.index.is_some()
             && matches!(
                 self.out.locals[p.slot].ty,
@@ -639,6 +652,13 @@ impl Builder<'_> {
     fn statement(&mut self, s: Stmt) -> Result<bool> {
         let at = s.at;
         match s.kind {
+            Statement::Send(channel, arrow, message) => self.send(channel, arrow, message)?,
+            Statement::Eval(Expr {
+                kind: Value::Receive(channel),
+                at,
+            }) => {
+                self.receive(*channel, at)?;
+            }
             Statement::Defer(expr) => self.reserve(expr, at)?,
             Statement::Go(expr) => {
                 let Value::Call(recv, name, args) = expr.kind else {
@@ -854,7 +874,17 @@ impl Builder<'_> {
 
             Statement::Eval(e) => {
                 let Value::Call(recv,name,mut args)=e.kind else{return Err(at.error("E102","expected a function call"))};
-                if recv.is_none() && name == "delete" {
+                if recv.is_none()
+                    && name == "close"
+                    && !self.table.functions.contains_key("close")
+                    && !self.vars.contains_key("close")
+                {
+                    if args.len() != 1 {
+                        return Err(at.error("E102", "close requires one channel"));
+                    }
+                    let (channel, _) = self.channel_operand(args.pop().unwrap(), at, true)?;
+                    self.emit(at, Action::CloseChannel(channel));
+                } else if recv.is_none() && name == "delete" {
                     self.delete(&args, at)?;
                 } else if recv.is_none() && name == "println" {
                     if self.table.options.profile != Profile::Std {
@@ -1041,7 +1071,12 @@ impl Builder<'_> {
             };
             values
         } else if names.len() == 2 {
-            self.comma_ok(expr)?
+            if let Value::Receive(channel) = expr.kind {
+                let (value, ok, ty) = self.receive(*channel, expr.at)?;
+                vec![(value, ty), (ok, Ty::Bool)]
+            } else {
+                self.comma_ok(expr)?
+            }
         } else {
             return Err(expr
                 .at
@@ -1195,7 +1230,15 @@ impl Builder<'_> {
     }
     fn contextual(&mut self, e: Expr, ty: Ty) -> Result<(Operand, Ty)> {
         let at = e.at;
+        if matches!(ty, Ty::Channel(_)) && matches!(e.kind, Value::Nil) {
+            return Ok((Operand::Nil, ty));
+        }
         let result = self.value(e)?;
+        if let (Ty::Channel(from), Ty::Channel(to)) = (result.1, ty) {
+            if from.direction == crate::Direction::Both && from.message == to.message {
+                return Ok((result.0, ty));
+            }
+        }
         if let ((Operand::Literal(n), Ty::Int), Ty::Uint32) = (result, ty) {
             constants::check_word(n, at)?;
             return Ok((Operand::Literal(n), ty));
@@ -1353,6 +1396,9 @@ impl Builder<'_> {
                         format!("a {} borrow cannot become a value", self.type_name(ty)),
                     ));
                 }
+                if matches!(ty, Ty::Channel(_)) {
+                    return Ok((self.load(p, at), ty));
+                }
                 if ty.needs_release() {
                     self.available(p.slot, at)?;
                     if p.index.is_some() {
@@ -1407,7 +1453,7 @@ impl Builder<'_> {
                     at
                 };
                 // A literal has no side effects, so either side can supply its type.
-                let (x, y, ty) = if matches!(a.kind, Value::Int(_))
+                let (x, y, ty) = if matches!(a.kind, Value::Int(_) | Value::Nil)
                     || matches!(&a.kind, Value::Read(path) if matches!(self.table.constant(path), Some(c) if c.ty == Ty::Int))
                 {
                     let (y, ty) = self.value(*b)?;
@@ -1417,7 +1463,8 @@ impl Builder<'_> {
                     (x, self.expected(*b, ty)?, ty)
                 };
                 if !(ty.is_integer()
-                    || matches!(ty, Ty::Bool | Ty::Error) && matches!(op, Op::Eq | Op::Ne))
+                    || matches!(ty, Ty::Bool | Ty::Error | Ty::Channel(_))
+                        && matches!(op, Op::Eq | Op::Ne))
                 {
                     return Err(at.error("E102", "unsupported operands for binary operator"));
                 }
@@ -1512,6 +1559,21 @@ impl Builder<'_> {
                 let result = self.temp();
                 self.emit(at, Action::Move(result, s));
                 (Operand::Temp(result), ty)
+            }
+            Value::MakeChannel(channel, capacity) => {
+                let ty = self.table.resolve(&Type::Channel(channel), at)?;
+                let pos = capacity.as_ref().map_or(at, |e| e.at);
+                let n = match capacity {
+                    Some(e) => self.wide_integer(*e)?,
+                    None => Operand::Literal(0),
+                };
+                let t = self.temp();
+                self.emit(pos, Action::MakeChannel(t, n));
+                (Operand::Temp(t), ty)
+            }
+            Value::Receive(channel) => {
+                let (t, _, ty) = self.receive(*channel, at)?;
+                (Operand::Temp(t), ty)
             }
             Value::MakeMap => {
                 self.table.require_alloc(at)?;
@@ -1631,7 +1693,7 @@ impl Builder<'_> {
                     Ty::String if op == "cap" => {
                         return Err(at.error("E102", "cap is undefined for strings"))
                     }
-                    Ty::Buffer(_) | Ty::StringIntMap | Ty::String => {
+                    Ty::Buffer(_) | Ty::StringIntMap | Ty::String | Ty::Channel(_) => {
                         let t = self.temp();
                         self.emit(at, Action::Length(t, s, op == "cap"));
                         (Operand::Temp(t), Ty::Int)

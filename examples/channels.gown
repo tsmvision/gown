@@ -1,0 +1,19 @@
+package main
+
+func produce(out chan<- int) {
+	out <- 42
+	close(out)
+}
+
+func drain(in <-chan int) {
+	value, ok := <-in
+	if ok { println(value) }
+	zero, open := <-in
+	if !open { println(zero) }
+}
+
+func main() {
+	ch := make(chan int, 1)
+	produce(ch)
+	drain(ch)
+}

@@ -1,6 +1,6 @@
 # Development roadmap and proof-of-concept criteria
 
-The [language specification](language.md) describes executable features. This roadmap records the seven phases of 0.1.0. The [release plan through 1.0.0](release-plan.md) sets out proposed versions, dependencies and acceptance tests. Dates remain open.
+The [language specification](language.md) describes executable features. This roadmap records the seven phases of 0.1.0. The [release plan through 1.0.0](release-plan.md) sets out planned versions, dependencies and acceptance tests. Dates remain open.
 
 ## Current release
 
@@ -10,7 +10,7 @@ Use phases 1 through 6 for the existing language and compiler baseline. Phase 7 
 
 ## Path to 1.0.0
 
-| Proposed versions | Deliverable |
+| Planned versions | Deliverable |
 |---|---|
 | [0.2.0–0.7.0](release-plan.md#concurrency) | [Go-style channels and tasks](concurrency.md), owned messages, `select`, cancellation, completion and lightweight scheduling |
 | [0.8.0–0.13.0](release-plan.md#types-and-collections) | Numeric types, owned collections, dynamic keys, generic types and user-defined interfaces |
@@ -19,7 +19,7 @@ Use phases 1 through 6 for the existing language and compiler baseline. Phase 7 
 | [0.21.0–0.23.0](release-plan.md#developer-and-release-tools) | Diagnostic tools, workload testing and installable archives |
 | [1.0.0 prereleases and stable](release-plan.md#stabilization) | Compatibility, migration, candidate verification and publication criteria |
 
-Track each target with its own [release evidence](release-plan.md#release-evidence). The 0.1.0 completion figure applies only to the seven phases below. The proposal does not change the current compiler version or count future tests as passing.
+Track each target with its own [release evidence](release-plan.md#release-evidence). The 0.1.0 completion figure applies only to the seven phases below. Advance each version only after its own tests pass.
 
 ## How to continue
 
@@ -507,9 +507,9 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 ## Next implementation unit
 
-The current 0.1.0 release scope is complete. Continue the requested periodic Git checks and confirm the [GitHub Actions results](testing.md#desktop-acceptance) for each new revision. Investigate regressions against the [desktop baseline](testing.md#verified-desktop-revision).
+The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan.md) is active. Continue through its versions in order and check the [hosted results](testing.md#desktop-acceptance) for each pushed SHA. A version is complete only when its acceptance criteria pass on the required hosts.
 
-The first proposed 0.2.0 unit is a [capacity-one integer channel](concurrency.md#first-program). Check the direction and element type, send 42, close the channel and receive twice. Require `(42, true)` then `(0, false)`. Reject a send through a receive-only parameter before emitting IR. The [release sequence](release-plan.md#concurrency) then adds unbuffered rendezvous and worker launch.
+The 0.2.0 compiler work starts with [buffered scalar channels](../examples/channels.gown), [FIFO and range checks](../tests/pass/channel-queue.gown), direction errors and alias-aware detection of sends after close. Next, launch named workers on native threads and verify the [unbuffered handshake](concurrency.md#first-program) with capacities zero, one and eight. Preserve escaping-borrow diagnostics and verify cleanup after completion.
 
 ## API case priorities
 

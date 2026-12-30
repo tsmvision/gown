@@ -10,7 +10,7 @@ The compiler already checks detached calls. Borrowed locals fail with `E207` and
 
 ## Release sequence
 
-This proposal allocates **22 development releases, three prereleases and one stable release** after 0.1.0. The first group delivers useful concurrency before optimizing scheduling. The second establishes the type and ownership rules needed by reusable libraries. Projects and test tools follow before live networking. The last group tests what developers will actually install.
+The active plan allocates **22 development releases, three prereleases and one stable release** after 0.1.0. The first group delivers useful concurrency before optimizing scheduling. The second establishes the type and ownership rules needed by reusable libraries. Projects and test tools follow before live networking. The last group tests what developers will actually install.
 
 | Targets | Developer outcome | Evidence to carry forward | Lead [roles](../AGENTS.md#choosing-a-role) |
 |---|---|---|---|

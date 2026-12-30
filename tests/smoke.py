@@ -8,6 +8,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/channels.gown": "42\n0\n",
+    "tests/pass/channel-queue.gown": "1\n2\n2\n4294967295\n0\n9\n7\n8\n0\n",
     "examples/append-word.gown": "9\n99\n67305985\n4278321924\n",
     "examples/write-word.gown": "67305985\n99\n255\n2\n3\n4\n88\n",
     "examples/byte-order.gown": "67305985\n16909060\n4278321924\n",
@@ -143,7 +145,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"byte-pattern-suffix": (10, "E107"),
+FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
+        "byte-pattern-suffix": (10, "E107"),
         "byte-prefix-order": (10, "E107"),
         "byte-known-suffix": (9, "E107"),
         "byte-join": (10, "E107"),
@@ -249,7 +252,10 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path in ("examples/byte-order.gown", "examples/write-word.gown", "examples/append-word.gown"):
+            if path in ("examples/channels.gown", "tests/pass/channel-queue.gown"):
+                assert "call void @chan.send(" in ir and "call void @chan.close(" in ir
+                assert "call { i64, i64 } @chan.receive(" in ir
+            elif path in ("examples/byte-order.gown", "examples/write-word.gown", "examples/append-word.gown"):
                 # Only main acquires storage. Unused append helpers also have cleanup blocks.
                 main = ir.split("define i32 @main()", 1)[1].split("\n}", 1)[0]
                 assert ir.count("call %buf @buf.make(") == 1

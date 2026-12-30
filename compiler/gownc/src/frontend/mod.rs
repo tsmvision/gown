@@ -1,5 +1,7 @@
 mod lexer;
-use crate::{Callback, Element, Integer, Linkage, Mode, Op, Result, Span};
+use crate::{
+    Callback, Channel, Direction, Element, Integer, Linkage, Mode, Op, Result, Scalar, Span,
+};
 use lexer::{Kind, Token};
 
 pub(crate) struct Module {
@@ -54,6 +56,7 @@ pub(crate) enum Type {
     Callback(CallbackType),
     Named(String),
     StringIntMap,
+    Channel(Channel),
     Array(Box<Expr>, Integer),
     Buffer(Element),
 }
@@ -117,6 +120,7 @@ pub(crate) enum Statement {
     Range(Vec<(Span, String)>, Expr, Vec<Stmt>),
     Defer(Expr),
     Go(Expr),
+    Send(Expr, Span, Expr),
     Break,
     Continue,
 }
@@ -172,6 +176,8 @@ pub(crate) enum Value {
     Buffer(Element, Vec<Expr>),
     Make(Element, Vec<Expr>),
     MakeMap,
+    MakeChannel(Channel, Option<Box<Expr>>),
+    Receive(Box<Expr>),
 }
 struct Signature {
     args: Vec<Param>,
@@ -531,6 +537,30 @@ impl Parser {
         }
     }
     fn type_name(&mut self) -> Result<Type> {
+        if self.is("chan") || self.is("<-") {
+            let direction = if self.eat("<-") {
+                self.expect("chan")?;
+                Direction::Receive
+            } else {
+                self.expect("chan")?;
+                if self.eat("<-") {
+                    Direction::Send
+                } else {
+                    Direction::Both
+                }
+            };
+            let message = if self.eat("bool") {
+                Scalar::Bool
+            } else if self.is("int") || self.is("int64") || self.is("uint32") {
+                Scalar::Integer(self.integer_type()?)
+            } else {
+                return Err(self
+                    .peek()
+                    .at
+                    .error("E102", "channel elements must be int, uint32 or bool"));
+            };
+            return Ok(Type::Channel(Channel { message, direction }));
+        }
         if self.eat("map") {
             self.expect("[")?;
             self.expect("string")?;
@@ -659,16 +689,19 @@ impl Parser {
         })
     }
     // Distinguish (A, B) from (x, y T) without interpreting type names.
-    // A qualified or array type starts an unnamed result list.
+    // A qualified, channel or array type starts an unnamed result list.
     fn named_results(&self) -> bool {
         let mut i = self.idx;
         while let Some(Token {
             kind: Kind::Id(_), ..
         }) = self.tokens.get(i)
         {
+            if matches!(&self.tokens[i].kind, Kind::Id(name) if name == "chan") {
+                return false;
+            }
             match self.tokens.get(i + 1).map(|t| &t.kind) {
                 Some(Kind::Sym(",")) => i += 2,
-                Some(Kind::Id(_) | Kind::Sym("[" | "&")) => return true,
+                Some(Kind::Id(_) | Kind::Sym("[" | "&" | "<-")) => return true,
                 _ => break,
             }
         }
@@ -1090,7 +1123,10 @@ impl Parser {
                 .error("E002", "use '_' in a multiple-result declaration"));
         }
         let at = left.at;
-        let kind = if self.is(",") {
+        let kind = if self.is("<-") {
+            let arrow = self.take().at;
+            Statement::Send(left, arrow, self.expr(0)?)
+        } else if self.is(",") {
             let Value::Read(first)=left.kind else{return Err(at.error("E002","expected assignment target"))};
             let mut dst = vec![first];
             while self.eat(",") {
@@ -1351,6 +1387,8 @@ impl Parser {
             )
         } else if self.eat("!") {
             Value::Not(Box::new(self.binary(4, depth + 1)?))
+        } else if self.eat("<-") {
+            Value::Receive(Box::new(self.binary(4, depth + 1)?))
         } else if self.is("int") || self.is("int64") || self.is("uint32") {
             let kind = self.integer_type()?;
             self.expect("(")?;
@@ -1377,6 +1415,15 @@ impl Parser {
         } else if self.eat("make") {
             self.expect("(")?;
             match self.type_name()? {
+                Type::Channel(channel) => {
+                    let capacity = if self.eat(",") {
+                        Some(Box::new(self.expr(depth + 1)?))
+                    } else {
+                        None
+                    };
+                    self.expect(")")?;
+                    Value::MakeChannel(channel, capacity)
+                }
                 Type::StringIntMap => {
                     self.expect(")")?;
                     Value::MakeMap
@@ -1385,7 +1432,7 @@ impl Parser {
                     self.expect(",")?;
                     Value::Make(kind, self.list(")", depth)?)
                 }
-                _ => return Err(at.error("E102", "make requires a buffer or map type")),
+                _ => return Err(at.error("E102", "make requires a buffer, map or channel type")),
             }
         } else {
             match self.peek().kind {

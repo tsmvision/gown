@@ -12,9 +12,9 @@ The [shared desktop suite](../tests/desktop.py) builds from the repository root 
 | Linux | `python3 tests/desktop.py` | `build/<stem>` |
 | macOS | `python3 tests/desktop.py` | `build/<stem>` |
 
-The runner builds the workspace and runs the Rust suite. Eight programs cover console output, control flow, borrowing, buffers, word encoding, UTF-8, JSON and file reads. For each program it checks the source, emits IR, compares `run` output, builds an executable and starts that executable independently. A separate call resolves two local packages. The runner also tests a CRLF source with spaces and a dotted stem in its path and verifies that a failed second build preserves the original file.
+The runner builds the workspace and runs the Rust suite. Native programs cover console output, control flow, borrowing, buffers, word encoding, UTF-8, JSON, file reads and [scalar channels](../examples/channels.gown). For each program it checks the source, emits IR, compares `run` output, builds an executable and starts that executable independently. A separate call resolves two local packages. The runner also tests a CRLF source with spaces and a dotted stem in its path and verifies that a failed second build preserves the original file.
 
-Six invalid programs cover moved values, live borrows, escaping views, out-of-bounds indexing and capacity overflow. All four CLI commands must return the same diagnostic for each program with a missing Clang executable. Failure must leave stdout empty and produce no executable. Desktop acceptance requires no cross-compiler, emulator, hardware access or timing target.
+Invalid programs cover moved values, live borrows, escaping views, out-of-bounds indexing, capacity overflow, [invalid channel direction](../tests/fail/channel-direction.gown) and [sending after an alias closes the channel](../tests/fail/channel-closed.gown). All four CLI commands must return the same diagnostic for each program with a missing Clang executable. Failure must leave stdout empty and produce no executable. Desktop acceptance requires no cross-compiler, emulator, hardware access or timing target.
 
 ### Verified desktop revision
 

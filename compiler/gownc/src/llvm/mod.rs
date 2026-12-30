@@ -42,7 +42,8 @@ fn ty(t: Ty) -> String {
         Ty::Mux | Ty::Buffer(_) | Ty::View(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => {
             "%buf".into()
         }
-        Ty::Request
+        Ty::Channel(_)
+        | Ty::Request
         | Ty::Writer
         | Ty::Header
         | Ty::Driver
@@ -221,6 +222,9 @@ done:
 }
 
 fn drop_value(kind: Ty, value: &str, id: usize) -> String {
+    if matches!(kind, Ty::Channel(_)) {
+        return format!("call void @chan.release(ptr {value})");
+    }
     if kind == Ty::Row {
         return format!("%row{id} = extractvalue {{ %buf, %error }} {value}, 0\n  call void @buf.drop(%buf %row{id})");
     }
@@ -330,7 +334,18 @@ fn compute(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
             "{code}%cmp{t} = {join} i1 %eq{t}.0, %eq{t}.1\n  %t{t} = zext i1 %cmp{t} to i64"
         );
     }
-    format!("%cmp{t} = icmp {cmp} {args}\n  %t{t} = zext i1 %cmp{t} to i64")
+    let mut result = format!("%cmp{t} = icmp {cmp} {args}\n  %t{t} = zext i1 %cmp{t} to i64");
+    if matches!(kind, Ty::Channel(_)) {
+        for operand in [x, y] {
+            write!(
+                result,
+                "\n  call void @chan.release(ptr {})",
+                value(operand)
+            )
+            .unwrap();
+        }
+    }
+    result
 }
 
 fn text_constant(header: &mut String, text: &str, seq: &mut usize) -> String {
@@ -434,7 +449,23 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         || f.locals.iter().any(|l| l.ty == Ty::String || matches!(l.ty, Ty::OwnedRecord(_, layout) if layout.strings != 0))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
+    let channels = fs.iter().any(|f| {
+        f.code.iter().any(|i| {
+            matches!(
+                i.op,
+                Action::MakeChannel(..)
+                    | Action::Send(..)
+                    | Action::Receive(..)
+                    | Action::CloseChannel(_)
+            )
+        }) || f
+            .ret
+            .iter()
+            .chain(f.locals.iter().map(|l| &l.ty))
+            .any(|ty| matches!(ty, Ty::Channel(_)))
+    });
     if strings
+        || channels
         || fs.iter().any(|f| {
             f.ret.iter().any(|t| t.needs_alloc())
                 || f.locals.iter().any(|l| l.ty.needs_alloc())
@@ -457,6 +488,21 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         } else {
             header.push_str(runtime)
         }
+    }
+    if channels {
+        let yield_fn = if cfg!(windows) {
+            "SwitchToThread"
+        } else {
+            "sched_yield"
+        };
+        header.push_str(
+            &include_str!("channel.ll")
+                .replace("HOST_YIELD", yield_fn)
+                .replace(
+                    "MAX_CHANNEL_CAPACITY",
+                    &crate::Channel::MAX_CAPACITY.to_string(),
+                ),
+        );
     }
     if fs
         .iter()
@@ -617,6 +663,24 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             let line = match &inst.op {
                 Action::Detached(..) => unreachable!("detached calls are rejected before emission"),
                 Action::ReserveClose(_) => continue,
+                Action::MakeChannel(t, n) => format!("%t{t} = call ptr @chan.make(i64 {})", value(n)),
+                Action::Load(t,p) if matches!(f.ty(*p), Ty::Channel(_)) => format!(
+                    "%handle{id} = load ptr, ptr {}, align 8\n  %t{t} = call ptr @chan.retain(ptr %handle{id})", ptr(*p)),
+                Action::Length(t,s,capacity) if matches!(f.locals[*s].ty, Ty::Channel(_)) => format!(
+                    "%handle{id} = load ptr, ptr {}, align 8\n  %t{t} = call i64 @chan.size(ptr %handle{id}, i1 {capacity})", addr[*s]),
+                Action::Send(handle, x, Ty::Uint32) => format!(
+                    "%word{id} = zext i32 {} to i64\n  call void @chan.send(ptr {}, i64 %word{id})",value(x),value(handle)),
+                Action::Send(handle, x, _) => format!("call void @chan.send(ptr {}, i64 {})",value(handle),value(x)),
+                Action::CloseChannel(handle) => format!("call void @chan.close(ptr {})", value(handle)),
+                Action::Receive(t, ok, handle, kind) => {
+                    let mut ir=format!("%pair{id} = call {{ i64, i64 }} @chan.receive(ptr {})\n  %t{ok} = extractvalue {{ i64, i64 }} %pair{id}, 1",value(handle));
+                    let val=if *kind == Ty::Uint32 {format!("%word{id}")} else {format!("%t{t}")};
+                    write!(ir, "\n  {val} = extractvalue {{ i64, i64 }} %pair{id}, 0").unwrap();
+                    if *kind == Ty::Uint32 {
+                        write!(ir, "\n  %t{t} = trunc i64 {val} to i32").unwrap();
+                    }
+                    ir
+                }
                 Action::Scanner(dst, _, temp) => format!("store %scanner %t{temp}, ptr %s{dst}, align 8"),
                 Action::Reader(dst, source, method) => {
                     let owner = ptr(*source);

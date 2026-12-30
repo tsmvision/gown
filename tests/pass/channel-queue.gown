@@ -1,0 +1,33 @@
+package main
+
+func stream() <-chan uint32 {
+	ch := make(chan uint32, 2)
+	ch <- 1
+	ch <- 4294967295
+	println(<-ch)
+	ch <- 0
+	close(ch)
+	return ch
+}
+
+func main() {
+	in := stream()
+	println(len(in))
+	println(cap(in))
+	for word := range in {
+		println(word)
+	}
+	_, ok := <-in
+	if !ok { println(9) }
+	ch := make(chan bool, 1)
+	alias := ch
+	ch <- false
+	close(alias)
+	flag, sent := <-ch
+	if sent && !flag { println(7) }
+	ch = make(chan bool, 1)
+	ch <- true
+	if <-ch { println(8) }
+	var absent chan int
+	if absent == nil { println(len(absent) + cap(absent)) }
+}

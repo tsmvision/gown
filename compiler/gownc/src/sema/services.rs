@@ -22,11 +22,11 @@ impl frontend::CallbackType {
     }
 
     pub(super) fn resolve(&self) -> Result<Ty> {
-        use crate::{Callback, CallbackScalar};
+        use crate::{Callback, Scalar};
         let scalar = |name: &str| match name {
-            "int" => Some(CallbackScalar::Integer(Integer::Int)),
-            "uint32" => Some(CallbackScalar::Integer(Integer::Uint32)),
-            "bool" => Some(CallbackScalar::Bool),
+            "int" => Some(Scalar::Integer(Integer::Int)),
+            "uint32" => Some(Scalar::Integer(Integer::Uint32)),
+            "bool" => Some(Scalar::Bool),
             _ => None,
         };
         let mut parameters = [None; Callback::MAX_INPUTS];
@@ -114,6 +114,12 @@ impl Table {
     }
 
     pub(super) fn parameter(&self, p: &frontend::Param) -> Result<(Mode, Ty)> {
+        if matches!(p.ty, Type::Channel(_)) && p.mode != Mode::Value {
+            return Err(p.at.error(
+                "E102",
+                "pass a channel by value and restrict its direction in the type",
+            ));
+        }
         if matches!(p.ty, Type::Callback(..)) && p.mode != Mode::Value {
             return Err(p.at.error(
                 "E102",
@@ -154,11 +160,7 @@ impl From<crate::Callback> for Signature {
                 .inputs()
                 .map(|input| (Mode::Value, input.ty()))
                 .collect(),
-            ret: callback
-                .output
-                .into_iter()
-                .map(crate::CallbackScalar::ty)
-                .collect(),
+            ret: callback.output.into_iter().map(crate::Scalar::ty).collect(),
         }
     }
 }

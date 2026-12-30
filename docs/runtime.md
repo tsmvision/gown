@@ -157,6 +157,12 @@ Record each API review with its acceptance and rejection tests. If a live servic
 | What runtime is required? | Prohibit implicit heap fallback in `core`. |
 | Can work outlive a request? | Reject lending a local response writer to detached work in `WriterEscape`. |
 
+## Scalar channel storage
+
+[Scalar channels](../compiler/gownc/src/llvm/channel.ll) share a reference-counted queue. The six header words hold the reference count, lock, capacity, head, count and closed flag. Each message occupies one word. Capacity zero uses one handoff slot. The sender waits for receiver acknowledgement before returning. The initial implementation yields the host thread while blocked. It does not park lightweight tasks yet.
+
+A copy retains a handle. Operations retain the selected handle through argument evaluation. A close preserves queued values. The final release frees the queue through the selected allocator. The compiler emits these helpers only in modules that use channels.
+
 ## Detached calls
 
 The compiler checks `go` statements before code generation. Borrowed arguments fail the lifetime check (`E207`). Even when the arguments can travel independently, Gown has no scheduler or task ABI (`E303`). Neither case emits a synchronous fallback or launches a task.

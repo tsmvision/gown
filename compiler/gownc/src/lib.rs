@@ -82,6 +82,7 @@ pub(crate) enum Ty {
     RoutePattern,
     HeaderName,
     StringIntMap,
+    Channel(Channel),
     String,
     View(ViewKind), // Borrowed result. Locals use the underlying type and Mode.
     TextLiteral,
@@ -133,12 +134,41 @@ impl Integer {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) enum CallbackScalar {
+pub(crate) enum Scalar {
     Integer(Integer),
     Bool,
 }
 
-impl CallbackScalar {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Direction {
+    Both,
+    Send,
+    Receive,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Channel {
+    pub(crate) message: Scalar,
+    pub(crate) direction: Direction,
+}
+
+impl Channel {
+    // The host runtime stores six header words before the message slots.
+    pub(crate) const MAX_CAPACITY: i64 = i64::MAX / 8 - 6;
+}
+
+impl fmt::Display for Channel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let prefix = match self.direction {
+            Direction::Both => "chan",
+            Direction::Send => "chan<-",
+            Direction::Receive => "<-chan",
+        };
+        write!(f, "{prefix} {}", self.message.name())
+    }
+}
+
+impl Scalar {
     fn name(self) -> &'static str {
         match self {
             Self::Integer(width) => width.name(),
@@ -156,14 +186,14 @@ impl CallbackScalar {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Callback {
-    parameters: [Option<CallbackScalar>; Callback::MAX_INPUTS],
-    output: Option<CallbackScalar>,
+    parameters: [Option<Scalar>; Callback::MAX_INPUTS],
+    output: Option<Scalar>,
 }
 
 impl Callback {
     const MAX_INPUTS: usize = 8;
 
-    fn inputs(self) -> impl Iterator<Item = CallbackScalar> {
+    fn inputs(self) -> impl Iterator<Item = Scalar> {
         self.parameters.into_iter().flatten()
     }
 }
@@ -215,6 +245,7 @@ impl Ty {
                 | Self::Mux
                 | Self::Row
                 | Self::StringIntMap
+                | Self::Channel(_)
                 | Self::String
                 | Self::OwnedRecord(..)
         )

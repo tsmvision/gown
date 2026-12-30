@@ -6,10 +6,10 @@ impl Table {
         let shared = (Mode::Shared, Ty::StringIntMap);
         let unique = (Mode::Unique, Ty::StringIntMap);
         let mut parameters = [None; crate::Callback::MAX_INPUTS];
-        parameters[..2].fill(Some(crate::CallbackScalar::Integer(Integer::Int)));
+        parameters[..2].fill(Some(crate::Scalar::Integer(Integer::Int)));
         let predicate = Ty::Callback(crate::Callback {
             parameters,
-            output: Some(crate::CallbackScalar::Bool),
+            output: Some(crate::Scalar::Bool),
         });
         for (name, args, ret) in [
             ("Clone", vec![shared], vec![Ty::StringIntMap]),

@@ -1,6 +1,6 @@
 # Go-style concurrency in Gown
 
-This proposal defines the [0.2.0–0.7.0 work](release-plan.md#concurrency). Code blocks below describe future programs. In 0.1.0, [detached calls](runtime.md#detached-calls) receive diagnostics only. The syntax follows the [Go specification](https://go.dev/ref/spec#Channel_types). Gown adds transfer and cleanup checks so a task can keep a message without borrowing its sender's stack.
+This design covers [0.2.0–0.7.0](release-plan.md#concurrency). The compiler supports [scalar channel operations](language.md#scalar-channels). Worker launch, owned payloads and selection are subsequent steps. The syntax follows the [Go specification](https://go.dev/ref/spec#Channel_types). Gown adds transfer and cleanup checks at task boundaries.
 
 ## First program
 

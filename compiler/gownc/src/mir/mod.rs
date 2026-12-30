@@ -93,6 +93,11 @@ pub(crate) enum Action {
     Slice(Temp, Slot, (Operand, Span), (Operand, Span)),
     // Map entries are copied out and never produce addressable places.
     MapLookup(Temp, Option<Temp>, Slot, String),
+    // Each communication consumes one retained handle, never the caller's binding.
+    MakeChannel(Temp, Operand),
+    Send(Operand, Operand, Ty),
+    Receive(Temp, Temp, Operand, Ty),
+    CloseChannel(Operand),
     MapSet(Slot, String, Option<Operand>), // None deletes a key.
     Make(Temp, Element, Operand, Operand),
     ByteLiteral(Temp, Vec<u8>),
