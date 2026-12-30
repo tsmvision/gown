@@ -506,7 +506,9 @@ A lookup copies an `int`. A missing key yields zero. Use `value, ok := m["k"]` t
 
 Passing or assigning a map by value moves it. Borrow with `&map[string]int` for reading or `&mut map[string]int` for updates. You cannot take the address of a map entry. Finish reading a shared map borrow before changing any key.
 
-See the [map example](../examples/maps.gown).
+Import `"maps"` and use `saved := maps.Clone(m)` to copy a `map[string]int`. The call borrows `m` for reading. Both maps remain writable and changes to either leave the other unchanged. Cloning an empty map requires no allocation. The package requires `alloc` or `std`.
+
+See the [map example](../examples/maps.gown) and [independent snapshots](../examples/map-clone.gown).
 
 ## Local source packages
 
@@ -552,7 +554,7 @@ The [generic caller](../examples/local/generic.gown) imports [values](../example
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves fifteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` borrows the source and returns an independent copy. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves sixteen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Use `cmp.Compare(x, y)` to obtain `-1`, `0` or `1` when `x` is less than, equal to or greater than `y`. Use `cmp.Less(x, y)` for the Boolean test `x < y`. Both inputs must have the same integer type. The [comparison example](../examples/compare.gown) uses `order.Compare[uint32](4294967295, 4294967295)` and passes `order.Less` as a predicate. You can also pass `cmp.Compare` directly to `slices.SortFunc`.
 

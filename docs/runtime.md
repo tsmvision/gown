@@ -49,6 +49,8 @@ Return suitably aligned zeroed storage or null. Resizing a null pointer allocate
 
 The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating key IDs and signed values in one owned integer buffer. The compiler assigns equal decoded string literals the same ID across the module. Maps cannot cross a C boundary. The first insertion grows the buffer through the selected allocator. Overwrite and deletion reuse storage. Removal fills the gap with the last pair. Dropping the owner releases the allocation once.
 
+`maps.Clone` allocates exactly the live number of words and copies the pairs in linear time. Unused capacity and deleted pairs stay behind. An empty source produces a zero map even after deletions. A failed allocation traps before the copy starts.
+
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. Dynamic strings, general key and value types, iteration and hash-based indexing remain open. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
 ## Error values and JSON decoding

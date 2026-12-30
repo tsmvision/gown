@@ -85,6 +85,17 @@ impl Table {
             let objects = records && path == "encoding/json";
             let source = match path.as_str() {
                 "cmp" => include_str!("../../../../library/cmp/cmp.gown"),
+                "maps" => {
+                    self.require_alloc(at)?;
+                    self.functions.insert(
+                        "maps.Clone".into(),
+                        Signature {
+                            args: vec![(Mode::Shared, Ty::StringIntMap)],
+                            ret: vec![Ty::StringIntMap],
+                        },
+                    );
+                    continue;
+                }
                 "database/sql" | "context" => {
                     if self.options.profile != Profile::Std {
                         return Err(at.error("E302", format!("{path} requires the std profile")));

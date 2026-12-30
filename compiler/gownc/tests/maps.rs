@@ -53,3 +53,51 @@ fn zero_maps_and_explicit_borrows_work_in_alloc_only() {
     let empty = emit_llvm("package main\nfunc main(){}").unwrap();
     assert!(!empty.contains("@map."));
 }
+
+#[test]
+fn map_clones_borrow_the_source_and_return_independent_owners() {
+    let source = include_str!("../../../examples/map-clone.gown");
+    let ir = emit_llvm(source).unwrap();
+    let aliased = source
+        .replace("import ", "import dict ")
+        .replace("maps.", "dict.");
+    assert_eq!(emit_llvm(&aliased).unwrap(), ir);
+    assert!(!gownc::is_local_package_path("maps"));
+
+    let source = program(
+        r#"r := &m; other := maps.Clone(r); set(&mut other);
+                             read(r); take(other); m = maps.Clone(m); set(&mut m)"#,
+    )
+    .replace("package main", "package main\nimport \"maps\"");
+    let mut opts = Options {
+        profile: Profile::Alloc,
+        ..Options::default()
+    };
+    check_with(&source, opts).unwrap();
+    gownc::emit_llvm_with(&source, opts).unwrap();
+    opts.profile = Profile::Core;
+    let d = check_with(&source, opts).unwrap_err();
+    assert_eq!((d.code, d.span.line), ("E302", 2));
+    assert_eq!(d, gownc::emit_llvm_with(&source, opts).unwrap_err());
+}
+
+#[test]
+fn map_clone_errors_precede_llvm_emission() {
+    let source = include_str!("../../../tests/fail/map-clone-loan.gown");
+    let d = check(source).unwrap_err();
+    assert_eq!((d.code, d.span.line, d.span.column), ("E201", 8, 11));
+    assert_eq!((d.related[0].0.line, d.related[1].0.line), (7, 9));
+    assert_eq!(emit_llvm(source).unwrap_err(), d);
+    for (body, code) in [
+        ("take(m); maps.Clone(m)", "E204"),
+        ("other := maps.Clone(m); take(other); read(other)", "E204"),
+        ("maps.Clone(&mut m)", "E102"),
+        ("maps.Clone(1)", "E102"),
+        ("var data []int; maps.Clone(data)", "E102"),
+    ] {
+        let s = program(body).replace("package main", "package main\nimport \"maps\"");
+        let d = check(&s).expect_err(body);
+        assert_eq!(d.code, code, "{body}: {d}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), d);
+    }
+}

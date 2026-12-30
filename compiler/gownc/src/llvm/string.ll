@@ -1,7 +1,6 @@
 ; String data is UTF-8. Owned literals reserve one trailing zero outside len.
 ; The empty zero value has no allocation.
 @.empty = private constant [1 x i8] zeroinitializer
-declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)
 
 define internal %buf @string.own(ptr %source, i64 %len) {
 entry:

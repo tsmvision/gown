@@ -64,7 +64,7 @@ Returning several values evaluates each expression in order. Returning the same 
 
 ## Owned maps
 
-A `map[string]int` owns its storage. The [map tests](../compiler/gownc/tests/maps.rs) apply the ordinary move and borrow rules across lookup, insertion, replacement and deletion. A read borrows the whole map. An update requires exclusive access to it. A lookup copies out an integer and optionally a presence flag. No map entry address escapes a lookup. Moving a map invalidates the old binding until reinitialization. Cleanup follows the same paths as a buffer.
+A `map[string]int` owns its storage. The [map tests](../compiler/gownc/tests/maps.rs) apply the ordinary move and borrow rules across lookup, insertion, replacement and deletion. A read borrows the whole map. An update requires exclusive access to it. A lookup copies out an integer and optionally a presence flag. No map entry address escapes a lookup. Moving a map invalidates the old binding until reinitialization. Cleanup follows the same paths as a buffer. [Cloning](../examples/map-clone.gown) borrows the source only for the duration of the call. The returned owner survives a move, mutation or release of the source. A live [exclusive borrow](../tests/fail/map-clone-loan.gown) prevents the read and produces `E201`.
 
 A [short-circuit expression](../examples/short-circuit.gown) can skip a transfer. A subsequent use must be valid on every path. The [conditional move](../tests/fail/short-move.gown) fails with `E204` because one path consumes `data`. In the [cleanup example](../tests/pass/short-cleanup.gown), the caller releases the skipped argument and the callee releases the transferred argument. A skipped allocation never runs.
 

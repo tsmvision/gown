@@ -1,0 +1,36 @@
+package main
+
+import "maps"
+
+func snapshot(source &map[string]int) map[string]int {
+	return maps.Clone(source)
+}
+
+func main() {
+	var source map[string]int
+	empty := snapshot(source)
+	println(len(empty))
+
+	source["old"] = 7
+	source[""] = 0
+	source["日"] = -10
+	delete(source, "old")
+	saved := snapshot(source)
+	source["日"] = 99
+	delete(source, "")
+	moved := saved
+	if value, ok := moved[""]; ok {
+		println(value)
+	}
+	println(moved["日"])
+	moved["new"] = 42
+	delete(moved, "日")
+	println(source["日"])
+	println(len(source))
+	println(moved["new"])
+
+	delete(source, "日")
+	cleared := snapshot(source)
+	println(len(cleared))
+	maps.Clone(moved)
+}

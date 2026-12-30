@@ -232,9 +232,11 @@ Phase 5 [`cmp.Compare` and `cmp.Less`](../library/cmp/cmp.gown) support both int
 
 Phase 5 [integer extrema](../examples/extrema.gown) use shared owners and views. [Tests](../tests/binary_search.py) cover 508 results, including first ties. Known empty inputs fail at compile time and four dynamic cases reach the checked trap at both optimization levels.
 
+Phase 5 [map snapshots](../examples/map-clone.gown) preserve key identity and return independent owners. [Compiler tests](../compiler/gownc/tests/maps.rs) cover aliases, profiles and invalid access. The [external allocator probe](../tests/memory.py) checks releases and a failing clone.
+
 ## Next implementation unit
 
-Implement the phase 5 [explicit map clone](go-api.md) for `map[string]int`. Borrow the source, create an independent owner, preserve values and key identity, and prove that empty inputs, mutations, moves, cleanup and failed allocations obey the profile and ownership rules.
+Implement phase 5 `maps.Equal` on two shared `map[string]int` inputs. Compare by key and value independently of insertion order, distinguish a stored zero from a missing key and verify aliasing, moves and allocation counts.
 
 ## API case priorities
 

@@ -1,0 +1,11 @@
+package main
+
+import dict "maps"
+
+func main() {
+	m := make(map[string]int)
+	writer := &mut m
+	saved := dict.Clone(m)
+	writer["key"] = 7
+	println(len(saved))
+}
