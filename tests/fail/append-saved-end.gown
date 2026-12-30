@@ -1,0 +1,11 @@
+package main
+
+import "encoding/binary"
+
+func bad(data []byte) int {
+	end := len(data)
+	data = binary.BigEndian.AppendUint32(data, 42)
+	return data[end + 4]
+}
+
+func main() {}

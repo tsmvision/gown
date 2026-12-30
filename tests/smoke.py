@@ -149,6 +149,7 @@ FAIL = {"byte-pattern-suffix": (10, "E107"),
         "byte-join": (10, "E107"),
         "byte-copy-hole": (8, "E107"),
         "binary-neighbor": (8, "E107"),
+        "append-saved-end": (8, "E104"),
         "append-length-limit": (7, "E105"),
         "binary-append-loan": (8, "E201"),
         "binary-write-short": (7, "E104"),
@@ -307,6 +308,9 @@ def main():
                 assert reports[0].startswith(f"{path}:10:14: E107: integer division by zero")
             if name in ("binary-neighbor", "byte-copy-hole"):
                 assert reports[0].startswith(f"{path}:8:14: E107: integer division by zero")
+            if name == "append-saved-end":
+                assert reports[0].startswith(f"{path}:8:9: E104: index reaches or exceeds the length after append")
+                assert f"note: {path}:7:9: this append sets the new length" in reports[0]
             if name == "append-length-limit":
                 assert reports[0].startswith(f"{path}:7:11: E105: buffer length 1152921504606846972 "
                                              "plus 4 would exceed 1152921504606846975 elements")

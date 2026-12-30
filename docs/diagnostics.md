@@ -107,6 +107,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [make-end.gown](../tests/fail/make-end.gown) | `6:9 E104` | The length read on line 4 sets the new buffer's size. Check for a nonempty buffer before using `end - 1`. |
 | [clone-end.gown](../tests/fail/clone-end.gown) | Line 8, `E104` | The note points to line 6. The saved source length is also the clone's length, so it cannot index the clone. |
 | [clone-bounds.gown](../tests/fail/clone-bounds.gown) | Line 7, `E104` | The UTF-8 clone has two bytes. Only indices 0 and 1 are valid. |
+| [append-saved-end.gown](../tests/fail/append-saved-end.gown) | `8:9 E104` | Four bytes were added on line 7. The saved length plus four is the new end, past the final byte. |
 | [saved-length.gown](../tests/fail/saved-length.gown) | Line 5, `E104` | The note points to the saved length on line 4. Check for nonempty input before reading `input[end - 1]`. |
 | [array-index.gown](../tests/fail/array-index.gown) | Line 6, `E104` | The second offset is 2. Use an offset less than the length of the target array. |
 | [record-value.gown](../tests/fail/record-value.gown) | Line 8, `E105` | Moving the record preserves the value -1. Check the field before converting it to `uint32`. |

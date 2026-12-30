@@ -445,3 +445,51 @@ fn known_length_overflow_is_invalid_for_every_dynamic_capacity() {
         }
     }
 }
+
+#[test]
+fn saved_lengths_bound_the_grown_owner_and_expire_on_replacement() {
+    let bad = include_str!("../../../tests/fail/append-saved-end.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(d, emit_llvm(bad).unwrap_err());
+    assert_eq!((d.code, d.span.line, d.span.column), ("E104", 8, 9));
+    assert_eq!(d.related[0].0.line, 7);
+    for call in [
+        "binary.BigEndian.AppendUint32(data, 42)",
+        "binary.LittleEndian.AppendUint32(data, 42)",
+        "append(data, 1, 2, 3, 4)",
+    ] {
+        let src = bad.replace("binary.BigEndian.AppendUint32(data, 42)", call);
+        for offset in 0..=6 {
+            let test = src.replace("end + 4", &format!("end + {offset}"));
+            if offset < 4 {
+                emit_llvm(&test).unwrap_or_else(|d| panic!("{test}: {d}"));
+            } else {
+                reject(&test, "E104");
+            }
+        }
+        let before = src.replace("end := len(data)", "end := len(data) + 4");
+        reject(
+            &before.replace("return data[end + 4]", "return data[end]"),
+            "E104",
+        );
+        reject(
+            &src.replace("return data", "copyEnd := end; end=0; return data")
+                .replace("data[end + 4]", "data[copyEnd + 4]"),
+            "E104",
+        );
+        for replacement in [
+            "data = make([]byte, 100)",
+            "end = 0",
+            "data = append(data, 9)",
+            "if end > 2 { data = append(data, 9) }",
+        ] {
+            let test = src.replace("return data", &format!("{replacement}; return data"));
+            emit_llvm(&test).unwrap_or_else(|d| panic!("{test}: {d}"));
+        }
+        emit_llvm(
+            &src.replace("end := len(data)", "end := cap(data)")
+                .replace("end + 4", "end"),
+        )
+        .unwrap();
+    }
+}

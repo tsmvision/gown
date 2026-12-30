@@ -1,0 +1,5 @@
+# Keep embedded compiler fixtures and byte-counted data identical on each OS.
+*.gown text eol=lf
+*.ll text eol=lf
+tests/data/*.json text eol=lf
+tests/data/*.txt text eol=lf

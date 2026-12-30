@@ -275,6 +275,7 @@ fn lower_declarations(
                         | "fgetc"
                         | "__error"
                         | "__errno_location"
+                        | "_errno"
                         | "calloc"
                         | "free"
                         | "realloc"

@@ -3,7 +3,7 @@ PYTHON ?= python3
 GOWN ?= target/debug/gown
 .DEFAULT_GOAL := build
 
-.PHONY: build test smoke bounds memory api sanitize bench fuzz embedded verify demo contracts lint release platform
+.PHONY: build test smoke bounds memory api sanitize bench fuzz embedded verify demo contracts lint release platform desktop
 build:
 	$(CARGO) build --workspace --offline --locked
 release:
@@ -36,6 +36,8 @@ lint:
 	$(CARGO) fmt --all -- --check
 	rustfmt --edition 2021 --check tests/bench/kernel.rs tests/bench/sort.rs tests/bench/matrix.rs tests/bench/lookup.rs tests/bench/sum.rs tests/bench/text.rs tests/bench/allocate.rs tests/bench/record.rs tests/bench/guard.rs tests/bench/window.rs tests/bench/words.rs tests/fuzz/driver.rs
 	$(CARGO) clippy --workspace --all-targets --offline --locked -- -D warnings
+desktop:
+	$(PYTHON) tests/desktop.py
 platform: build
 	$(PYTHON) tests/platform/check.py "$(GOWN)"
 	$(PYTHON) tests/platform/record_layouts.py "$(GOWN)"

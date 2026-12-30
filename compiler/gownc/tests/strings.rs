@@ -30,6 +30,16 @@ fn only_std_can_open_host_files() {
     let ir = emit_llvm(src).unwrap();
     assert!(ir.contains("call { %buf, %error } @gown.os.ReadFile("));
     assert!(ir.contains("call i32 @fclose"));
+    let accessor = match std::env::consts::OS {
+        "windows" => "_errno",
+        "macos" => "__error",
+        _ => "__errno_location",
+    };
+    assert!(ir.contains(&format!("call ptr @{accessor}()")));
+    let reserved = r#"package main
+extern "C" { func _errno() int }
+func main() {}"#;
+    assert_eq!(check(reserved).unwrap_err().code, "E301");
     for profile in [Profile::Core, Profile::Alloc] {
         let opts = Options {
             profile,

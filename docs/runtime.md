@@ -112,7 +112,7 @@ Search functions in the [`strings` package](../library/strings/strings.gown) acc
 
 [Owned strings](../compiler/gownc/src/llvm/string.ll) store UTF-8 bytes followed by a zero outside their logical length. A direct literal argument to `&string` uses static storage. A named owner moves like a buffer. Embedded NUL is rejected. Printing, equality, length and indexing only read the string.
 
-[`os.ReadFile`](../compiler/gownc/src/llvm/read-file.ll) reads binary bytes from a borrowed path with `fopen` and `fgetc`. A failed open requires no close. Each successful open has one `fclose` after reading. A read or close error releases partial storage and returns an empty buffer. The caller owns a successful result. Missing files produce `os.ErrNotExist`. A wrapped missing-file error still matches this sentinel. Host file support targets macOS and Linux. Allocation failure still traps.
+[`os.ReadFile`](../compiler/gownc/src/llvm/read-file.ll) reads binary bytes from a borrowed path with `fopen` and `fgetc`. A failed open requires no close. Each successful open has one `fclose` after reading. A read or close error releases partial storage and returns an empty buffer. The caller owns a successful result. Missing files produce `os.ErrNotExist`. A wrapped missing-file error still matches this sentinel. Host file support targets Windows, Linux and macOS. The [platform notes](platform-abi.md#release-hosts) describe how each C runtime reports errors. Windows currently uses narrow C paths, so use names representable in the active system code page. Allocation failure still traps.
 
 ## Resources and errors
 

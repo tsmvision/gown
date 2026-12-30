@@ -21,7 +21,7 @@ SEEDS = [
     "tests/fail/byte-join.gown",
     "tests/fail/byte-copy-hole.gown",
     "tests/fail/binary-neighbor.gown",
-    "tests/fail/append-length-limit.gown",
+    "tests/fail/append-length-limit.gown", "tests/fail/append-saved-end.gown",
     "examples/append-word.gown", "tests/fail/binary-append-loan.gown",
     "examples/write-word.gown", "tests/fail/binary-write-short.gown",
     "examples/byte-order.gown", "tests/fail/binary-short.gown", "tests/fail/binary-value.gown",

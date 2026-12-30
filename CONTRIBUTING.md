@@ -5,11 +5,18 @@
 | Task | Tools |
 |---|---|
 | Compiler and CLI | Rust 2021 with Cargo and rustc 1.68 or later. Both [workspace packages](Cargo.toml) have no external crate dependencies. |
+| Current release | Windows with the MSVC Rust toolchain, Linux or macOS. Use a 64-bit host with a native C toolchain. |
 | Native programs | Clang with opaque pointer (`ptr`) support, a host linker and a C runtime |
 | Full verification | Make, Python 3.11 or later with `tomllib`, rustfmt and Clippy |
-| Platform checks | Clang with C and Thumb target support. See [platform coverage](docs/platform-abi.md). |
+| Optional cross-target checks | Clang with C and Thumb target support. See [platform coverage](docs/platform-abi.md). |
 
-Run every command from the project root. Use the following environment in the same shell to keep temporary files and caches in the project. The contents of `target/` can be regenerated.
+Run every command from the project root. On all three systems, [desktop acceptance](docs/testing.md#desktop-acceptance) needs Python 3.11 or newer, Rust, Cargo, Clang and the host linker. The script sets up project-local temporary directories and caches. Run `python tests/desktop.py` on Windows or `python3 tests/desktop.py` on Linux and macOS. Make is optional for these checks.
+
+The [checkout rules](.gitattributes) preserve LF in source fixtures, bundled IR and byte-counted data. The desktop runner also writes a CRLF input explicitly on every host.
+
+On Windows use a Developer PowerShell with Visual Studio C++ Build Tools, the Windows SDK and LLVM Clang. The [Windows example](README.md#windows) builds `target/debug/gown.exe`. On Linux install the C development headers and linker for the host. On macOS use the Apple command line tools.
+
+For the full Make suite on Linux and macOS, use the following environment in the same shell to keep temporary files and caches in the project. The contents of `target/` can be regenerated.
 
 ```sh
 mkdir -p target/tmp target/cargo-home target/clang-cache
@@ -49,7 +56,7 @@ mkdir -p build
 ./build/hello-demo
 ```
 
-Without `-o`, the compiler uses `build/<stem>`, stripping the last extension. For example, `examples/hello.gown` produces `build/hello`. Create the parent directory before using an explicit path. Existing files and symbolic links are protected. A successful build prints its output path.
+Without `-o`, the compiler strips the last extension and writes `build/<stem>.exe` on Windows or `build/<stem>` on Linux and macOS. For example, `examples/hello.gown` produces `build/hello`. Create the parent directory before using an explicit path. Existing files and symbolic links are protected. A successful build prints its output path.
 
 Use `--help` for supported commands. The CLI reports failures on standard error with exit code 1. `run` forwards the program's normal exit code. File access errors and Clang failures may have no language diagnostic code.
 
@@ -61,7 +68,7 @@ All four commands support `--package-root DIR` for offline lookup of `DIR/PATH.g
 ./target/debug/gown check examples/local/main.gown --package demo/counter=examples/local/counter.gown --package demo/math=examples/local/math.gown
 ```
 
-### Libraries and targets
+### Libraries and optional cross-target experiments
 
 ```sh
 ./target/debug/gown check tests/platform/bridge.gown --lib

@@ -142,10 +142,14 @@ impl Table {
                     if self.options.profile != Profile::Std {
                         return Err(at.error("E302", "os requires the std profile"));
                     }
-                    if !cfg!(any(target_os = "macos", target_os = "linux")) {
+                    if !cfg!(any(
+                        target_os = "macos",
+                        target_os = "linux",
+                        target_os = "windows"
+                    )) {
                         return Err(at.error(
                             "E302",
-                            "os.ReadFile currently supports macOS and Linux hosts",
+                            "os.ReadFile supports Windows, Linux and macOS hosts",
                         ));
                     }
                     self.file_signatures();

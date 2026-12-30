@@ -49,14 +49,19 @@ impl Drop for Scratch {
 fn compile(file: &Path, ir: &str, run: bool, output: Option<&str>) -> Result<u8, String> {
     let temp = Scratch::new().map_err(|e| e.to_string())?;
     let input = temp.0.join("program.ll");
-    let exe = temp.0.join("program");
+    let exe = temp.0.join(format!("program{}", env::consts::EXE_SUFFIX));
     fs::write(&input, ir).map_err(|e| e.to_string())?;
     let clang = env::var_os("GOWN_CLANG").unwrap_or_else(|| "clang".into());
-    let status = Command::new(clang)
+    let mut linker = Command::new(clang);
+    linker
         .args(["-O2", "-Wno-override-module", "-x", "ir"])
         .arg(&input)
         .arg("-o")
-        .arg(&exe)
+        .arg(&exe);
+    // The IR calls printf by name, bypassing the inline MSVC stdio headers.
+    #[cfg(all(windows, target_env = "msvc"))]
+    linker.args(["-Xlinker", "legacy_stdio_definitions.lib"]);
+    let status = linker
         .status()
         .map_err(|e| format!("failed to start Clang: {e}"))?;
     if !status.success() {
@@ -68,7 +73,11 @@ fn compile(file: &Path, ir: &str, run: bool, output: Option<&str>) -> Result<u8,
     }
     let out = match output {
         Some(path) => PathBuf::from(path),
-        None => PathBuf::from("build").join(file.file_stem().ok_or("invalid file name")?),
+        None => {
+            let mut name = file.file_stem().ok_or("invalid file name")?.to_owned();
+            name.push(env::consts::EXE_SUFFIX);
+            PathBuf::from("build").join(name)
+        }
     };
     if output.is_none() {
         fs::create_dir_all("build").map_err(|e| e.to_string())?;

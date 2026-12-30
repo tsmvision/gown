@@ -2,11 +2,17 @@
 
 The [language specification](language.md) describes executable features. The plan below connects [project goals](../CONTEXT.md) with evidence and acceptance criteria. Release dates and version assignments remain open.
 
+## Current release
+
+The goal is to build and run Gown programs on **Windows, Linux and macOS**. The [desktop suite](../tests/desktop.py) uses the same compiler tests, native examples and expected failures on each host. Its [workflow](../.github/workflows/desktop.yml) runs on pushes to `main`. Record the tested revision and results for all three jobs. A workflow definition, a cross-compiled object or a result from another host does not establish a pass.
+
+Use phases 1 through 6 for the existing language and compiler baseline. Phase 7 covers native desktop execution. This version is complete when the baseline passes `make verify` and all three hosts pass the desktop checks on the same revision. Additional workloads, benchmark targets, embedded experiments, physical boards and interrupt measurements are future work. Earlier reports below preserve their original scope.
+
 ## How to continue
 
 Follow the [continuous roadmap workflow](../AGENTS.md#continuous-roadmap-work). Begin with the next implementation unit below. Include evidence for the completed unit and the next actionable item in the same change. Once verification and publication succeed, begin that next item immediately in the same run. Repeat without a task count limit or a wait for the scheduler. A user instruction to pause or change scope takes precedence. Document unavailable prerequisites and keep working on independent items. When resuming an interrupted run, check the worktree and remote before editing.
 
-For requested hourly reports, show the estimated percentage for the whole seven-phase roadmap with a short progress bar. Give the local report time, verified changes since the previous update, the last confirmed remote commit and remaining checks. Report an unchanged estimate as well. Distinguish passing tests from the overall estimate and identify work still awaiting verification.
+For requested hourly reports, show the estimated percentage for the whole seven-phase roadmap with a short progress bar. Give the local report time, verified changes since the previous update, the last confirmed remote commit and remaining checks. Include desktop passes out of three separately and exclude future hardware work. Report an unchanged estimate as well. Distinguish passing tests from the overall estimate and identify work still awaiting verification.
 
 ## Seven phases
 
@@ -17,10 +23,10 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 | 1. Language and memory model | 1, 2, 3, 4 | [Paths, movement, joins, cleanup and examples](ownership-contracts.md) documented | Compare future implementations with both accepted and rejected examples. |
 | 2. Basic compiler | 1, 2, 3, 5 | [Structs and methods](../examples/fields.gown), [arrays and loops](../examples/arrays.gown), [zero values and branches](../tests/pass/branches.gown) run at O0 and O2 | Complete for integer fields and fixed integer arrays. |
 | 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. Read-only files support deferred closes and [record ownership](../examples/file-record.gown). [User-defined cleanup](../examples/cleanup.gown) runs before field release. [Fallible cleanup](../examples/fallible-cleanup.gown) returns its error on a direct call. |
-| 4. LLVM and platforms | 1, 5, 7, 8 | [Integer and pointer C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, [explicit record layouts](../tests/platform/layout.gown) and [typed callbacks](../tests/platform/callbacks.gown) | Integer and Boolean values, fixed array borrows, mixed-width borrowed structs and synchronous callbacks with up to eight inputs and an optional integer or Boolean result are covered. Additional layouts and callback signatures remain open. |
-| 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | [Explicit scalar type sets](../examples/type-sets.gown) are supported. Explicit mappings, directory lookup and exact version selection support offline resolution. Extend cross-package signatures and library coverage. |
-| 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [eleven measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
-| 7. Embedded and external integration | 1, 5, 6, 7 | [Gown-generated Cortex-M4 image](platform-abi.md) linked without system libraries, with [simulated device transfers](../tests/platform/device.gown) at O0 and O2 | Synthetic interruptions cover each transaction boundary. Verify a board-specific adapter and physical interrupt behavior on hardware. |
+| 4. LLVM and host interfaces | 1, 5, 7, 8 | [C calls](../tests/platform/bridge.gown), [record layouts](../tests/platform/layout.gown) and [callbacks](../tests/platform/callbacks.gown) | Emit verified IR, link with host Clang and execute native programs. New foreign layouts and cross-target experiments are optional. |
+| 5. Standard packages | 1, 3, 4, 8 | [Bundled packages](../examples/packages.gown), [file reads](../examples/read-file.gown) and [API cases](../tests/api.py) | Pass the 25 original API cases and support local packages, owned buffers and file reads on the release hosts. |
+| 6. Performance and robustness | 1, 4, 5, 6 | [Compiler mutations](../compiler/gownc/tests/mutations.rs), [memory tests](../tests/memory.py) and [benchmarks](testing.md) | Keep acceptance, rejection and cleanup tests passing. Retain the benchmark results as measurements. |
+| 7. Desktop execution | 1, 5, 6, 7 | [Windows, Linux and macOS jobs](../.github/workflows/desktop.yml) with a [shared runner](../tests/desktop.py) | Build and run the compiler and its programs, preserve existing output files and reject invalid code on each OS. |
 
 [Field borrowing tests](../compiler/gownc/tests/aggregates.rs) distinguish separate fields, repeated access to one field and whole-struct access. The [API runner](../tests/api.py) also checks the original `TwoFields` and `TwoMutable` sources with simultaneous assignment.
 
@@ -482,9 +488,11 @@ Phase 5 [word appends](../examples/append-word.gown) grow an owned byte buffer i
 
 Phase 6 [word cleanup and growth failures](../tests/byte_order.py) cover early returns, cloned subranges, nested calls and discarded results. At each optimization level the allocator observes exactly the initialized prefix at eight failed growth attempts. Four invalid reuses point to the original moves.
 
+Phase 3 [saved length checks](../tests/fail/append-saved-end.gown) retain the change in length across an owner move, ordinary appends and both word orders. Phase 7 now uses [native desktop checks](../tests/desktop.py) for Windows, Linux and macOS. The CLI selects the executable suffix for its host and uses the Windows C runtime for file errors on Windows.
+
 ## Next implementation unit
 
-Extend phase 3 bounds checking to lengths saved before an append. After four bytes are added, the saved length plus four is always out of bounds on an otherwise unchanged buffer. Accept offsets zero through three and invalidate the relationship on replacement. Exercise ordinary appends and both word orders.
+Verify the [desktop jobs](../.github/workflows/desktop.yml) on the same published revision. Inspect each result, reproduce any host-specific failure and rerun affected checks. When the shared suite and baseline pass, preserve the tested revision and continue the requested periodic repository checks. Keep hardware work outside this release.
 
 ## API case priorities
 
@@ -502,7 +510,7 @@ The [JSON suite](../tests/contracts/go-api.json) uses P0 through P2 independentl
 
 - **Safety.** Pair valid and invalid programs for borrowing and moves. Measure leaks and duplicate releases on success, failure and early return after introducing owned structures.
 - **Execution.** Produce native programs without GC. Specify the conditions safe callers must satisfy around raw pointers and external calls.
-- **Portability.** Demonstrate bidirectional C calls and OS-free, heap-free MCU code generation from Gown. Distinguish compilation from execution on an actual board.
-- **Performance.** The proposed initial target is a runtime difference within 10% of each of C, C++ and Rust on equivalent algorithms. Follow the [measurement procedure](testing.md). Measurements on one host do not establish a general performance result.
+- **Portability.** Build the compiler and run its native outputs on Windows, Linux and macOS. Use the same [release checks](testing.md#desktop-acceptance) on each OS.
+- **Performance research.** Keep the [measurement procedure](testing.md) and the proposed 10% comparison with C, C++ and Rust as longer-term research. The current release is evaluated on functional execution.
 
-General multithreading, async executors, direct SIMD control, stable C++ interoperability and GPU kernels are later goals. Operating systems, real-time control, game and inference engines and servers each need separate workload validation.
+A board-specific adapter, physical interrupt tests and hardware timing belong to a future embedded effort. General multithreading, async executors, direct SIMD control, stable C++ interoperability and GPU kernels are later goals. Operating systems, real-time control, game and inference engines and servers each need separate workload validation.

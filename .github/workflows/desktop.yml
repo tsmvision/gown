@@ -1,0 +1,30 @@
+name: Desktop checks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            python: python
+          - os: ubuntu-24.04
+            python: python3
+          - os: macos-15
+            python: python3
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build and test the compiler and native programs
+        run: ${{ matrix.python }} tests/desktop.py

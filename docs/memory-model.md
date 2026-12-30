@@ -107,7 +107,7 @@ When the destination fits in the source, `copy` can transfer known zero fills an
 
 For `n := copy(&mut dst, src)`, `n` is the first invalid index of the shorter input. When `dst` is a fresh clone of `src`, both lengths equal `n`. The [copy count example](../tests/fail/copy-end.gown) fails at `dst[n]` with `E104` even if the input length comes from the caller. A longer destination can still contain an untouched element at `n`.
 
-An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte.
+An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte. After adding four bytes, offsets zero through three from the saved length address the new bytes. [Offset four](../tests/fail/append-saved-end.gown) reaches the new end and fails with `E104`.
 
 Adding a known nonnegative offset to an unchanged length or capacity also produces an invalid index. The [offset example](../tests/fail/offset-end.gown) fails at `data[i]` with a note at `len(data)`. If the signed addition wraps, the index is negative. With `larger := make([]byte, len(data) + 1)`, `larger[len(data)]` is valid and `larger[len(data) + 1]` fails.
 

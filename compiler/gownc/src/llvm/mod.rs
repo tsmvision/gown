@@ -533,10 +533,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         header.push_str(include_str!("reader.ll"));
     }
     if files {
-        let accessor = if cfg!(target_os = "macos") {
-            "__error"
-        } else {
-            "__errno_location"
+        let accessor = match std::env::consts::OS {
+            "macos" => "__error",
+            "windows" => "_errno",
+            _ => "__errno_location",
         };
         header.push_str(&include_str!("file.ll").replace("HOST_ERRNO", accessor));
         if calls("os.ReadFile") {

@@ -1,17 +1,32 @@
 # Testing and performance measurement
 
+## Desktop acceptance
+
+Run the [shared desktop suite](../tests/desktop.py) from the project root. It uses the installed Rust and native Clang toolchains with no Cargo downloads. The [workflow](../.github/workflows/desktop.yml) builds locally on each host. A green result requires every host to pass for the same revision.
+
+| System | Command | Default program path |
+|---|---|---|
+| Windows with MSVC | `python tests/desktop.py` | `build/<stem>.exe` |
+| Linux | `python3 tests/desktop.py` | `build/<stem>` |
+| macOS | `python3 tests/desktop.py` | `build/<stem>` |
+
+The runner builds the workspace and runs the Rust suite. Eight programs cover console output, control flow, borrowing, buffers, word encoding, UTF-8, JSON and file reads. For each program it checks the source, emits IR, compares `run` output, builds an executable and starts that executable independently. A separate call resolves two local packages. The runner also tests a CRLF source with spaces and a dotted stem in its path and verifies that a failed second build preserves the original file.
+
+Six invalid programs cover moved values, live borrows, escaping views, out-of-bounds indexing and capacity overflow. All four CLI commands must return the same diagnostic for each program with a missing Clang executable. Failure must leave stdout empty and produce no executable. Desktop acceptance requires no cross-compiler, emulator, hardware access or timing target.
+
 ## Choosing a check
 
-Follow the [environment setup](../CONTRIBUTING.md) and run commands at the project root. `make verify` includes `test`, `smoke`, `bounds`, `memory`, `api`, `contracts` and `lint`. Run `make platform` separately because it requires a cross target.
+Follow the [environment setup](../CONTRIBUTING.md) and run commands at the project root. `make verify` includes `test`, `smoke`, `bounds`, `memory`, `api`, `contracts` and `lint`. Use `make desktop` to launch the shared runner from Make. The optional `make platform` and `make embedded` checks cover separate experiments.
 
 | Command | Subject | Expected evidence |
 |---|---|---|
+| `make desktop` | [Native release checks](../tests/desktop.py) | The same sources build, run and fail as expected on each supported OS |
 | `make test` | [Rust integration tests](../compiler/gownc/tests/) | Calls, control flow, moves, borrow conflicts, names, syntax, returns, source locations and IR properties |
 | `make smoke` | [CLI tests](../tests/smoke.py) with host Clang | Matching `-O0` and `-O2` outputs, rejection diagnostics and output protection |
 | `make bounds` | [Generated bounds cases](../tests/bounds.py) | 1,068 native results per optimization level and 484 sources rejected at the expected lines and columns |
 | `make memory` | [Allocator probes](../tests/memory.py) and [result cleanup](../tests/result_cleanup.py) | Counts and ordered releases across normal and early exits |
 | `make api` | [Original API cases](../tests/api.py) | Fourteen native successes and eleven rejections at the expected anchors |
-| `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on 74 native programs |
+| `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on 75 native programs |
 | `make bench` | [Cross-language benchmarks](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
 | `make fuzz` | [Coverage-guided compiler checks](../tests/fuzz/run.py) | Agreement on acceptance or the full diagnostic for every generated input |
 | `make embedded` | [Freestanding link and emulation](platform-abi.md) | O0 and O2 images, branch decoder checks, integers, pointer writes, fixed array updates and traps, callbacks and six simulated transfers with and without synthetic interrupts per image |

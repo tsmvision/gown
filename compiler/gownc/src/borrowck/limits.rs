@@ -282,10 +282,18 @@ impl Scalar {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum SizeOrigin {
+    Make,
+    Slice,
+    SavedLength,
+    Append,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct SizeArgument {
     value: Scalar,
     at: Span,
-    from_slice: bool,
+    origin: SizeOrigin,
 }
 
 // Scalar arguments can change independently of one another and of the
@@ -1182,7 +1190,7 @@ impl State {
             Some(SizeArgument {
                 value,
                 at: pos,
-                from_slice: true,
+                origin: SizeOrigin::Slice,
             })
         };
         let source = match self.operand_fact(high) {
@@ -1239,7 +1247,7 @@ impl State {
             *len = self.number(count.0);
             *source = self.size_source(count.0);
             sizes.length = self.size_operand(count.0, count.1).map(|arg| SizeArgument {
-                from_slice: true,
+                origin: SizeOrigin::Slice,
                 ..arg
             });
         }
@@ -1293,7 +1301,7 @@ impl State {
             Some(SizeArgument {
                 value,
                 at,
-                from_slice: true,
+                origin: SizeOrigin::Slice,
             })
         };
         let sizes = self.sizes(owner);
@@ -1501,7 +1509,7 @@ impl State {
         Some(SizeArgument {
             value,
             at,
-            from_slice: false,
+            origin: SizeOrigin::Make,
         })
     }
 
@@ -1698,15 +1706,63 @@ impl State {
         }
     }
 
+    // A move invalidates references to the old owner. A saved integer can
+    // still express its length independently, including a saved len(x) + k.
+    fn remember_length(&mut self, slot: Slot) {
+        if !self.track_sizes
+            || !self.extent_sources.contains(&slot)
+            || self.sizes(slot).length.is_some()
+            || self.buffer(slot).0.is_some()
+        {
+            return;
+        }
+        let length = self.locals.values().find_map(|fact| {
+            let Fact::End { owner, capacity: false, offset, saved: Some(value), at } = *fact else {
+                return None;
+            };
+            if owner != slot {
+                return None;
+            }
+            Some(SizeArgument {
+                value: Scalar {
+                    slot: value.slot,
+                    offset: value.offset.checked_sub(offset)?,
+                },
+                at,
+                origin: SizeOrigin::SavedLength,
+            })
+        });
+        if let Some(length) = length {
+            let buffer = self
+                .locals
+                .entry(slot)
+                .or_insert_with(|| Fact::buffer(None, None));
+            if let Fact::Buffer { sizes, .. } = buffer {
+                sizes.length = Some(length);
+            }
+        }
+    }
+
     fn append_elements(
         &mut self,
         src: Temp,
+        at: Span,
         values: impl IntoIterator<Item = Option<i64>>,
     ) -> Option<Fact> {
         // Move the consumed owner's sparse entries once. Model each element in
         // turn because one word can cross several growth boundaries.
-        let Fact::Buffer { mut len, mut cap, mut contents, .. } = self.temps.remove(&src)? else { return None };
+        let Fact::Buffer { mut len, mut cap, mut contents, sizes, .. } = self.temps.remove(&src)? else { return None };
+        let mut length = sizes.length;
         for value in values {
+            length = length.and_then(|arg| {
+                let mut value = arg.value;
+                value.offset = value.offset.checked_add(1)?;
+                Some(SizeArgument {
+                    value,
+                    at,
+                    origin: SizeOrigin::Append,
+                })
+            });
             cap = match (len, cap) {
                 (Some(n), Some(c)) if n == c => c.checked_mul(2).and_then(|x| x.checked_add(1)),
                 (Some(_), c) => c,
@@ -1725,8 +1781,10 @@ impl State {
             len = len.and_then(|n| n.checked_add(1));
         }
         let mut result = Fact::buffer(len, cap);
-        let Fact::Buffer { contents: destination, .. } = &mut result else { unreachable!() };
+        let Fact::Buffer { contents: destination, sizes, .. } = &mut result else { unreachable!() };
         *destination = contents;
+        // Capacity may have changed independently of the length.
+        sizes.length = length;
         Some(result)
     }
 
@@ -1767,7 +1825,7 @@ impl State {
             {
                 let bytes = self.number(*x).and_then(|v| order.encode(v));
                 let values = (0..4).map(|index| bytes.map(|b| i64::from(b[index])));
-                if let Some(fact) = self.append_elements(*src, values) {
+                if let Some(fact) = self.append_elements(*src, inst.at, values) {
                     self.save_result(*t, fact, i);
                 }
                 return;
@@ -1945,6 +2003,9 @@ impl State {
             }
             Action::OwnedText(t, ref text) => (t, Some(Fact::text(text, inst.at))),
             Action::Move(t, s) => {
+                if matches!(f.locals[s].ty, Ty::Buffer(_)) {
+                    self.remember_length(s);
+                }
                 self.forget_extent(s);
                 (t, self.locals.remove(&s))
             }
@@ -1991,7 +2052,7 @@ impl State {
                 }),
             ),
             Action::Append(t, _, Operand::Temp(src), x) => {
-                (t, self.append_elements(src, [self.number(x)]))
+                (t, self.append_elements(src, inst.at, [self.number(x)]))
             }
 
             Action::Length(t, s, _) if matches!(f.locals[s].ty, Ty::Array(..)) => {
@@ -2387,16 +2448,28 @@ impl State {
                         // the difference from the other allocation argument.
                         for (kind, size) in [("length", sizes.length), ("capacity", sizes.capacity)]
                         {
-                            let Some(arg) = size.filter(|s| s.from_slice) else { continue };
-                            if x == arg.value || x.excess(arg.value).is_some() {
-                                return Err(at
-                                    .error(
-                                        "E104",
-                                        format!("index reaches or exceeds the slice {kind}"),
-                                    )
-                                    .note(arg.at, format!("the slice sets this {kind}"))
-                                    .help("use an index strictly less than the length"));
+                            let Some(arg) = size else { continue };
+                            if x != arg.value && x.excess(arg.value).is_none() {
+                                continue;
                             }
+                            let (limit, note) = match arg.origin {
+                                SizeOrigin::Make => continue,
+                                SizeOrigin::Slice => (
+                                    format!("the slice {kind}"),
+                                    format!("the slice sets this {kind}"),
+                                ),
+                                SizeOrigin::SavedLength => {
+                                    ("the saved length".into(), "the length is read here".into())
+                                }
+                                SizeOrigin::Append => (
+                                    "the length after append".into(),
+                                    "this append sets the new length".into(),
+                                ),
+                            };
+                            return Err(at
+                                .error("E104", format!("index reaches or exceeds {limit}"))
+                                .note(arg.at, note)
+                                .help("use an index strictly less than the length"));
                         }
                         if let Some(n) = sizes.length.filter(|n| n.value == x) {
                             return Err(at
@@ -2848,14 +2921,16 @@ pub(super) fn check(
     };
     let track_sizes = f.code.iter().any(|inst| {
         if let Action::Call(_, name, args) = &inst.op {
-            return results
-                .get(name)
-                .and_then(|b| b.interval(args, inst.at))
-                .is_some();
+            return ByteOrder::appender(name).is_some()
+                || results
+                    .get(name)
+                    .and_then(|b| b.interval(args, inst.at))
+                    .is_some();
         }
         matches!(
             inst.op,
             Action::Slice(..)
+                | Action::Append(..)
                 | Action::Make(_, _, Operand::Temp(_), _)
                 | Action::Make(_, _, _, Operand::Temp(_))
         )

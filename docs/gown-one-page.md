@@ -350,7 +350,7 @@ A byte read produces an `int` from 0 through 255. When both the bytes and the in
 
 For a named string or string reference `s`, `len(s)` counts bytes and `s[i]` reads one byte as an `int`. `println(s)` borrows the string. Compare names and literals with `==` or `!=`. Strings have no `cap` and their individual bytes cannot be changed or borrowed. Use `[]byte` for mutable contents. Map keys, `WriteString` and `errors.New` still require literals.
 
-On macOS and Linux, `import "os"` provides `os.ReadFile(path)` in the `std` profile. It borrows the path and returns an owned `[]byte` and an `error`. An empty file succeeds with length zero. A failed read or close returns an empty buffer and a non-nil error. Import `"errors"` and use `errors.Is(err, os.ErrNotExist)` to distinguish a missing file.
+On Windows, Linux and macOS, `import "os"` provides `os.ReadFile(path)` in the `std` profile. It borrows the path and returns an owned `[]byte` and an `error`. An empty file succeeds with length zero. A failed read or close returns an empty buffer and a non-nil error. Import `"errors"` and use `errors.Is(err, os.ErrNotExist)` to distinguish a missing file.
 
 ```gown
 package main
@@ -776,7 +776,7 @@ A complete copy from a known source gives the destination independent values. Fo
 
 For `n := copy(&mut dst, src)`, `n` is the first invalid index of the shorter input. When `dst` is a fresh clone of `src`, both lengths equal `n`. The [copy count example](../tests/fail/copy-end.gown) fails at `dst[n]` with `E104` even if the input length comes from the caller. A longer destination can still contain an untouched element at `n`.
 
-An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte.
+An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte. After adding four bytes, offsets zero through three from the saved length address the new bytes. [Offset four](../tests/fail/append-saved-end.gown) reaches the new end and fails with `E104`.
 
 Adding a known nonnegative offset to an unchanged length or capacity also produces an invalid index. The [offset example](../tests/fail/offset-end.gown) fails at `data[i]` with a note at `len(data)`. If the signed addition wraps, the index is negative. With `larger := make([]byte, len(data) + 1)`, `larger[len(data)]` is valid and `larger[len(data) + 1]` fails.
 
@@ -1488,11 +1488,11 @@ export "C" func twice(n int) int {
 }
 ```
 
-`check` and `emit-llvm` also accept build options after the filename. The host defaults to `std`. `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
+`check` and `emit-llvm` also accept build options after the filename. The release hosts are Windows, Linux and macOS. The host defaults to `std`. The optional `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
 - `--profile core` excludes owned strings, maps, buffers, arbitrary C imports and console output. `--profile alloc` enables owned strings, maps, buffer operations and the bundled `bytes`, `encoding/binary`, `encoding/json`, `io`, `bufio`, `slices`, `strconv` and `strings` packages. `--profile std` adds console output, host file reads and C imports.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
-- `build` and `run` produce host executables. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
+- `build` and `run` produce host executables. The default output is `build/<stem>.exe` on Windows and `build/<stem>` on Linux and macOS. A path given with `-o` is used exactly as supplied. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
 
 ### Complete grammar
 
@@ -1605,7 +1605,7 @@ gown --help
 gown --version
 ```
 
-Use `./target/debug/gown` after `make build`. `check` is silent on success. `emit-llvm` writes checked IR to standard output. `build` writes a new executable to `build/<stem>` or a fresh path supplied with `-o`. It will not overwrite an existing file. `run` compiles and executes a temporary binary. Both native commands use Clang at `-O2`. Set `GOWN_CLANG` to select the executable. `help`, `-h` and no arguments also show help. `-V` prints the version.
+Build with `cargo build --workspace --locked --offline`. Use `.\target\debug\gown.exe` in Windows PowerShell or `./target/debug/gown` on Linux and macOS. `check` is silent on success. `emit-llvm` writes checked IR to standard output. `build` writes a new host executable at the default path or a fresh path supplied with `-o`. It will not overwrite an existing file. `run` compiles and executes a temporary binary. Both native commands use Clang at `-O2`. Set `GOWN_CLANG` to select the executable. `help`, `-h` and no arguments also show help. `-V` prints the version.
 
 ## Proposed syntax
 

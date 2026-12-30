@@ -2,6 +2,10 @@
 
 Start at the repository root. Read the relevant parts of the [language specification](docs/language.md), [compiler architecture](docs/architecture.md) and [testing guide](docs/testing.md). The [project context](CONTEXT.md) records the user's goals. The material in `docs/history/` preserves earlier proposals and comparisons. Treat it as historical evidence only.
 
+## Current release scope
+
+Target native Windows, Linux and macOS execution. Follow the [desktop acceptance criteria](docs/roadmap.md#current-release). Count a host only after the shared checks pass there. Keep board work, hardware interrupts and embedded experiments outside the active queue and progress estimate. Existing cross-target checks remain available for changes that affect those targets.
+
 ## Continuous roadmap work
 
 Follow the roadmap in order by default. A specific user request sets the immediate priority. Resume the roadmap after that request unless the user limits the scope or asks to pause. A successful check, commit, push or clean working tree is a checkpoint. Start the next actionable item immediately in the same run. Do not wait for a new message or a scheduled check between items. Continue across as many items as the run permits.
@@ -34,7 +38,7 @@ Use the [Codex project agent format](https://developers.openai.com/codex/subagen
 1. **Define the scope.** Write the smallest example and expected outcome. For a design case, include the ID from `tests/contracts/go-api.json`.
 2. **Agree on interfaces.** Coordinate changes to shared types, AST, MIR and diagnostics with both producers and consumers. Assign one editor per shared file. Preserve other contributors' work.
 3. **Choose relevant roles.** When the user requests parallel work, follow the [phase assignments](docs/roadmap.md). The main conversation usually takes role 1 with up to three specialists. In that arrangement, avoid launching a second architect. The architect definition can also support an independent design review.
-4. **Verify and continue.** Report a minimal reproducer, changed files, commands, results and remaining limits. The architect integrates shared interfaces and runs `make verify`. Report `make platform` separately for target changes. A role report hands evidence back to the lead, who continues the [roadmap](docs/roadmap.md#next-implementation-unit) in the same run.
+4. **Verify and continue.** Report a minimal reproducer, changed files, commands, results and remaining limits. The architect integrates shared interfaces and runs `make verify`. Report the three [desktop results](docs/testing.md#desktop-acceptance) by host. Report optional `make platform` experiments separately. A role report hands evidence back to the lead, who continues the [roadmap](docs/roadmap.md#next-implementation-unit) in the same run.
 
 An example request for a memory check review follows.
 

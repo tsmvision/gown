@@ -2,6 +2,8 @@
 
 The [CLI](../cmd/gown/src/main.rs) handles files and processes. The [gownc library](../compiler/gownc/src/lib.rs) checks a source string or returns a string of LLVM IR. The compiler itself is written in Rust. It lowers Gown directly to MIR and LLVM IR without generating intermediate Rust source.
 
+The [current release](roadmap.md#current-release) targets Windows, Linux and macOS. The CLI builds for its own host and uses a native Clang linker. [Desktop tests](testing.md#desktop-acceptance) exercise the same pipeline on all three systems. Thumb code generation remains an optional experiment.
+
 ## Compilation pipeline
 
 ```mermaid
