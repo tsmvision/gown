@@ -751,3 +751,49 @@ fn byte_comparisons_stop_at_the_first_difference_or_unknown_element() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn partial_pattern_searches_require_a_complete_match_in_the_known_span() {
+    let bad = include_str!("../../../tests/fail/byte-pattern-suffix.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(emit_llvm(bad).unwrap_err(), d);
+    assert_eq!((d.code, d.span.line), ("E107", 10));
+    assert!(d.related[0].1.contains("bytes.LastIndex returns 3"));
+    emit_llvm(&bad.replace("at - 3", "at - 2")).unwrap();
+    for (setup, needle, last) in [
+        (
+            "x:=[]byte{77,255,255,255,255,0,255,255,255,255,77}; p:=[]byte{1,255,255,255,2}",
+            "p[1:4]",
+            6,
+        ),
+        (
+            "x:=[]byte{77,0,0,0,0,1,0,0,0,0,77}; p:=make([]byte,3)",
+            "p",
+            6,
+        ),
+        ("x:=[]byte{77,1,2,1,2,0,1,2,1,2,77}; p:=[]byte{1,2}", "p", 7),
+    ] {
+        for update in [
+            "x[5]=i",
+            "if flag {x[5]=i}",
+            "x[5]=i; saved:=b.Clone(x); x[5]=9; x=saved",
+        ] {
+            let start = format!("{setup}; {update}; v:=x[1:]; sub:=v[:9];");
+            reject(&format!("{start} println(1/b.Index(sub,{needle}))"), "E107");
+            reject(
+                &format!("{start} println(1/(b.LastIndex(sub,{needle})-{last}))"),
+                "E107",
+            );
+        }
+    }
+    for body in [
+        "x:=[]byte{1,2,3,1,2,3}; x[1]=i; p:=[]byte{1,2,3}; println(1/(b.Index(x,p)-3))",
+        "x:=[]byte{1,2,3,1,2,3}; x[4]=i; p:=[]byte{1,2,3}; println(1/b.LastIndex(x,p))",
+        "x:=[]byte{1,2,3}; x[1]=i; p:=[]byte{1,2,3}; println(1/(b.Index(x,p)+1))",
+        "x:=[]byte{1,2,3}; x[1]=i; p:=[]byte{1,2,3}; println(1/(b.LastIndex(x,p)+1))",
+        "x:=[]byte{1,2,3,1,2,3}; x[4]=i; p:=[]byte{1,2,3}; println(1/(b.Count(x,p)-1))",
+        "x:=[]byte{1,2,3,1,2,3}; x[4]=i; p:=[]byte{1,2,3}; p[0]=i; println(1/b.Index(x,p))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

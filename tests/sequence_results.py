@@ -133,9 +133,11 @@ def partial_searches(path, ir, exe):
     """Prove only positions that no dynamic byte can precede in search order."""
     raw = bytes([0, 255, 17, 0, 255, 17])
     needles = (0, 17, 255)
+    patterns = ((0, 2), (1, 3), (0, 3), (2, 4))
     header = ["package main", 'import b "bytes"']
     functions, calls, answers = [*header], [], []
     rejected = 0
+    multi = 0
     for mask in range(1, 63):
         holes = [i for i in range(len(raw)) if mask & (1 << i)]
         name = f"partial{mask}"
@@ -155,6 +157,20 @@ def partial_searches(path, ir, exe):
                     expressions.append((expr, needle, reverse))
                     if known:
                         checks.extend([f"diff = {expr} - {pos}", "total = total + diff*diff"])
+        # A full match must fit strictly before the first unknown in
+        # search order. A match straddling the boundary proves nothing.
+        body.append("words := []byte{88,0,255,17,0,51}")
+        for lo, hi in patterns:
+            part = raw[lo:hi]
+            for reverse in (False, True):
+                method = "LastIndex" if reverse else "Index"
+                pos = raw.rfind(part) if reverse else raw.find(part)
+                expr = f"b.{method}(view,words[{lo+1}:{hi+1}])"
+                expressions.append((expr, part, reverse))
+                known = pos > holes[-1] if reverse else pos + len(part) <= holes[0]
+                if known:
+                    multi += 1
+                    checks.extend([f"diff = {expr} - {pos}", "total = total + diff*diff"])
         if checks:
             lines = [*header, "func main() {}", *body, "var total int", "var diff int",
                      *checks, "println(1 / total)", "}"]
@@ -177,7 +193,7 @@ def partial_searches(path, ir, exe):
     path.write_text("\n".join([*functions, "func main() {", *calls, "}"]))
     run_native(path, ir, exe, answers)
     print(f"partial searches O0/O2: {rejected} matching diagnostics and controls, "
-          f"{len(calls)} calls, {len(answers)} results")
+          f"{multi} known multi-byte matches, {len(calls)} calls, {len(answers)} results")
 
 
 def partial_comparisons(path, ir, exe):

@@ -1,0 +1,13 @@
+package main
+
+import "bytes"
+
+func divide(value int) int {
+	data := []byte{9, 1, 0, 2, 2, 2, 2, 8}
+	data[2] = value
+	pattern := []byte{2, 2, 2}
+	at := bytes.LastIndex(data[1:7], pattern)
+	return 42 / (at - 3)
+}
+
+func main() {}

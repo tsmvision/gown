@@ -101,6 +101,14 @@ pub(super) enum Input<'a> {
 }
 
 impl Input<'_> {
+    pub(super) fn single(self) -> Option<u8> {
+        match self {
+            Self::Bytes([value]) => Some(*value),
+            Self::Zeroes(Some(1)) => Some(0),
+            _ => None,
+        }
+    }
+
     pub(super) fn find_byte(self, direction: super::ByteSearch, needle: Option<u8>) -> Option<i64> {
         use super::ByteSearch::*;
         match self {

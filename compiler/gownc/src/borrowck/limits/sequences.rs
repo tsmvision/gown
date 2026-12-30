@@ -290,14 +290,15 @@ impl State {
         Some((values, *offset, self.buffer(owner).0?))
     }
 
-    fn partial_byte_position(
+    fn partial_position(
         &self,
         input: &Argument,
         direction: ByteSearch,
-        needle: u8,
+        pattern: search::Input<'_>,
         f: &Function,
         loans: &[Option<Loan>],
     ) -> Option<i64> {
+        use search::Input::Bytes;
         let Argument::Borrow(p, false, _) = input else { return None };
         if p.index.is_some() {
             return None;
@@ -305,29 +306,31 @@ impl State {
         let owner = extent_owner(f, p.slot, loans);
         let len = self.buffer(owner).0?;
         match self.contents(owner)? {
-            Contents::Words { values, offset } => values.find_byte(*offset, len, direction, needle),
+            Contents::Words { values, offset } => {
+                values.find_byte(*offset, len, direction, pattern.single()?)
+            }
             Contents::Zeroes => None,
             Contents::Literal(data) => {
-                // Search only the proven prefix or suffix. A miss there is
-                // inconclusive because an unknown byte may match the needle.
+                // The whole match must fit before the first unknown byte
+                // in search order. A miss in the known span is inconclusive.
                 let start = data.offset;
                 let end = start.checked_add(usize::try_from(len).ok()?)?;
                 let mut holes = data.unknown.range(start..end);
-                let position = match direction {
-                    ByteSearch::First => {
-                        let &stop = holes.next()?;
-                        data.bytes
-                            .get(start..stop)?
-                            .iter()
-                            .position(|&v| v == needle)?
-                    }
+                let (lo, hi, op) = match direction {
+                    ByteSearch::First => (start, *holes.next()?, search::Operation::Index),
                     ByteSearch::Last => {
-                        let begin = *holes.next_back()? + 1;
-                        let suffix = data.bytes.get(begin..end)?;
-                        begin - start + suffix.iter().rposition(|&v| v == needle)?
+                        (*holes.next_back()? + 1, end, search::Operation::LastIndex)
                     }
                 };
-                i64::try_from(position).ok()
+                let span = Bytes(data.bytes.get(lo..hi)?);
+                let pos = match pattern.single() {
+                    Some(needle) => span.find_byte(direction, Some(needle))?,
+                    None => op.known(span, pattern)?,
+                };
+                if pos < 0 {
+                    return None;
+                }
+                i64::try_from(lo - start).ok()?.checked_add(pos)
             }
         }
     }
@@ -745,18 +748,15 @@ impl State {
                 return Some(Fact::Integer(value));
             }
         }
-        let single = match needle {
-            Some(Bytes([value])) => Some(*value),
-            Some(Zeroes(Some(1))) => Some(0),
-            _ => None,
-        };
-        if let Some(needle) = single {
+        if let Some(pattern) = needle {
             let result = match op {
-                Index => self.partial_byte_position(data, ByteSearch::First, needle, f, loans),
-                LastIndex => self.partial_byte_position(data, ByteSearch::Last, needle, f, loans),
+                Index => self.partial_position(data, ByteSearch::First, pattern, f, loans),
+                LastIndex => self.partial_position(data, ByteSearch::Last, pattern, f, loans),
                 Count => self
                     .sparse_bytes(data, f, loans)
-                    .and_then(|(values, offset, len)| values.count_byte(offset, len, needle)),
+                    .and_then(|(values, offset, len)| {
+                        values.count_byte(offset, len, pattern.single()?)
+                    }),
                 Compare => None,
             };
             if let Some(value) = result {
@@ -856,7 +856,8 @@ impl State {
         let [input, Argument::Value(value, Ty::Int, _)] = args else { return None };
         let needle = self.number(*value).and_then(|n| u8::try_from(n).ok());
         let Some(bytes) = self.known_bytes(input, f, loans) else {
-            return self.partial_byte_position(input, search, needle?, f, loans).map(Fact::Integer);
+            let bytes = [needle?];
+            return self.partial_position(input, search, search::Input::Bytes(&bytes), f, loans).map(Fact::Integer);
         };
         if let Some(n) = bytes.find_byte(search, needle) {
             return Some(Fact::Integer(n));

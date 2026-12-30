@@ -123,6 +123,7 @@ PASS = {
     "tests/pass/alias-end.gown": "40\n42\n",
 }
 SEQUENCE_NOTES = {
+    "byte-pattern-suffix": "9:8: bytes.LastIndex returns 3. The expression at the error evaluates to 0",
     "byte-prefix-order": "9:11: bytes.Compare returns 1. The expression at the error evaluates to 0",
     "byte-known-suffix": "8:8: bytes.LastIndexByte returns 2. The expression at the error evaluates to 0",
     "binary-value": "8:10: binary.LittleEndian.Uint32 returns 2147483648. The expression at the error evaluates to 0",
@@ -141,7 +142,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"byte-prefix-order": (10, "E107"),
+FAIL = {"byte-pattern-suffix": (10, "E107"),
+        "byte-prefix-order": (10, "E107"),
         "byte-known-suffix": (9, "E107"),
         "byte-join": (10, "E107"),
         "byte-copy-hole": (8, "E107"),
@@ -292,7 +294,7 @@ def main():
                 assert reports[0].startswith(f"{path}:10:15: E107: integer division by zero")
             if name == "byte-known-suffix":
                 assert reports[0].startswith(f"{path}:9:14: E107: integer division by zero")
-            if name in ("byte-join", "byte-prefix-order"):
+            if name in ("byte-join", "byte-prefix-order", "byte-pattern-suffix"):
                 assert reports[0].startswith(f"{path}:10:14: E107: integer division by zero")
             if name in ("binary-neighbor", "byte-copy-hole"):
                 assert reports[0].startswith(f"{path}:8:14: E107: integer division by zero")

@@ -15,6 +15,7 @@ WORK = ROOT / "target" / "fuzz"
 RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
+    "tests/fail/byte-pattern-suffix.gown",
     "tests/fail/byte-prefix-order.gown",
     "tests/fail/byte-known-suffix.gown",
     "tests/fail/byte-join.gown",

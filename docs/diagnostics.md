@@ -150,6 +150,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [byte-append.gown](../tests/fail/byte-append.gown) | `9:15 E107` | The owned clone ends before the source's final byte. Appending zero sets the divisor at index 2 of the new owner. |
 | [byte-edit-search.gown](../tests/fail/byte-edit-search.gown) | `11:14 E107` | The write puts 255 at index 2. The subsequent search finds it there, so subtracting 2 gives a zero divisor. |
 | [binary-value.gown](../tests/fail/binary-value.gown) | `10:15 E107` | The read on line 8 returns `2147483648`. The later store leaves the saved word unchanged, so subtracting that value produces a zero divisor. |
+| [byte-pattern-suffix.gown](../tests/fail/byte-pattern-suffix.gown) | `10:14 E107` | The two overlapping three-byte matches start at offsets 2 and 3 in the view. The last index is 3 even if the earlier unknown byte also matches. |
 | [byte-prefix-order.gown](../tests/fail/byte-prefix-order.gown) | `10:14 E107` | At index 1, 128 exceeds 127. The unknown suffix cannot change the comparison result of 1. |
 | [byte-known-suffix.gown](../tests/fail/byte-known-suffix.gown) | `9:14 E107` | The last match is at offset 2 in the selected view. An earlier unknown byte cannot change that position. |
 | [byte-join.gown](../tests/fail/byte-join.gown) | `10:14 E107` | Both branches leave index 1 equal to 22. Subtracting 22 makes the divisor zero. |

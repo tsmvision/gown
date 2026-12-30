@@ -474,9 +474,11 @@ Phase 3 [directional searches](../tests/fail/byte-known-suffix.gown) prove a mat
 
 Phase 3 [byte comparisons](../tests/fail/byte-prefix-order.gown) use the earliest known difference before any unresolved byte. Phase 6 [comparisons in both directions](../tests/sequence_results.py) verify 48 static locations and 360 native results, including mixed storage.
 
+Phase 3 [multi-byte searches](../tests/fail/byte-pattern-suffix.gown) handle overlapping matches wholly inside a known prefix or suffix. The [search checks](../tests/sequence_results.py) cover 64 established multi-byte positions and 4,960 scalar and pattern results at both optimization levels.
+
 ## Next implementation unit
 
-Check phase 3 multi-byte pattern searches in partially known literals. Prove an index only when the entire match lies inside the known prefix or suffix for that search order. Preserve dynamic checks across an unknown byte and verify overlapping patterns, subranges and independent snapshots.
+Verify phase 4 calls between C and Gown that carry unsigned words through the phase 5 byte order package. Exercise both byte orders and unaligned offsets at O0 and O2, count externally supplied allocations and releases and confirm that rejected profiles and short inputs fail before any backend runs.
 
 ## API case priorities
 
