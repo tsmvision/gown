@@ -1,0 +1,68 @@
+"""Compare Gown string searches against the corresponding UTF-8 byte operations."""
+from itertools import product
+from pathlib import Path
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI = Path(sys.argv[1]).resolve()
+CLANG = os.getenv("GOWN_CLANG", "clang")
+TEXT = ["".join(row) for n in range(4) for row in product(("a", "λ", "猫"), repeat=n)]
+TEXT.extend(["한글한", "한", "ababa", "aba", "aaaaa", "😀x😀", "😀", "x", "é", "e\u0301"])
+
+
+def program():
+    cases = [f'    if i == {i} {{ return {json.dumps(s, ensure_ascii=False)} }}'
+             for i, s in enumerate(TEXT)]
+    return """package main
+import find "strings"
+
+func sample(i int) string {
+""" + "\n".join(cases) + """
+    return ""
+}
+
+func bit(value bool) int {
+    if value { return 1 }
+    return 0
+}
+
+func main() {
+    for i := 0; i < COUNT; i++ {
+        text := sample(i)
+        for j := 0; j < COUNT; j++ {
+            part := sample(j)
+            println(find.Index(text, part))
+            println(find.LastIndex(text, part))
+            println(bit(find.Contains(text, part)))
+            println(bit(find.HasPrefix(text, part)))
+            println(bit(find.HasSuffix(text, part)))
+        }
+    }
+}
+""".replace("COUNT", str(len(TEXT)))
+
+
+def main():
+    with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="str-") as tmp:
+        src, ir, exe = [Path(tmp) / s for s in ("search.gown", "search.ll", "search")]
+        src.write_text(program(), encoding="utf-8")
+        ir.write_bytes(subprocess.check_output([CLI, "emit-llvm", src], timeout=25))
+        for opt in ("-O0", "-O2"):
+            subprocess.run([CLANG, opt, "-Wno-override-module", ir, "-o", exe], check=True, timeout=45)
+            output = list(map(int, subprocess.check_output([exe], timeout=15).splitlines()))
+            assert len(output) == len(TEXT)**2 * 5
+            for i, (text, part) in enumerate(product(TEXT, repeat=2)):
+                data, pat = text.encode(), part.encode()
+                want = [data.find(pat), data.rfind(pat), int(pat in data),
+                        int(data.startswith(pat)), int(data.endswith(pat))]
+                got = output[5*i:5*i+5]
+                assert got == want, (opt, text, part, got, want)
+    print(f"string search O0/O2: {len(TEXT)**2} UTF-8 pairs, five operations each")
+
+
+if __name__ == "__main__":
+    main()

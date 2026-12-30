@@ -15,7 +15,7 @@ The implemented subset and longer-term contracts support the [Go-style API desig
 | `std` | Files, networking, clocks and host services | Platform APIs and `alloc` as needed | Error paths, partial success, close counts and offline tests |
 | Optional concurrency | Threads, channels and asynchronous execution | Explicitly selected runtime resources | Task completion, cancellation, ownership transfer and escaping borrows |
 
-The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits strings, maps, buffers and the bundled `bytes`, `encoding/json`, `io`, `bufio`, `slices` and `strconv` packages. `std` adds host C imports, file reads and output. These settings check compiler-generated dependencies. Audit the final link separately.
+The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles. The compiler also supports `alloc`. Select a profile with `--profile` on `check` and `emit-llvm`. In the current subset, `core` excludes dynamic buffers, C imports and output. `alloc` permits strings, maps, buffers and the bundled `bytes`, `encoding/json`, `io`, `bufio`, `slices`, `strconv` and `strings` packages. `std` adds host C imports, file reads and output. These settings check compiler-generated dependencies. Audit the final link separately.
 
 ### External allocation hooks
 
@@ -56,6 +56,10 @@ The [object scanner](../library/encoding/json/object.gown) accepts flat signed i
 ### Signed decimal conversion
 
 [`strconv.Atoi(text &string) (int, error)`](../library/strconv/strconv.gown) reads the complete input once, uses constant space and retains no borrow. Both failure paths use static error messages. The decoder accumulates a nonpositive integer, checks the next digit against the appropriate limit and stops arithmetic on overflow. It continues checking the remaining bytes so malformed syntax takes priority. Invalid syntax returns zero. A range failure returns the nearest signed 64-bit endpoint.
+
+### Shared string searches
+
+The [`strings` package](../library/strings/strings.gown) accepts two `&string` arguments in `alloc` and `std`. Either argument can refer to the same owner. First and last search return an `int` byte offset. Containment, prefix and suffix checks return a `bool`. Calls keep no reference and use constant extra space. The substring searches compare each candidate byte window and may examine the full pattern at each position. Empty patterns match both ends.
 
 ## Owned strings and host file reads
 

@@ -32,6 +32,7 @@ fn bundled(path: &str) -> bool {
             | "bytes"
             | "slices"
             | "strconv"
+            | "strings"
     )
 }
 

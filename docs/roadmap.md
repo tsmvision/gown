@@ -42,7 +42,7 @@ P1 includes [integer decoding](../library/encoding/json/json.gown), multiple ret
 
 The [C bridge](platform-abi.md) accepts integer borrows in both directions. The host probe checks four-byte alignment and the Thumb image checks pointer writes with adjacent guard words. [Overlapping pointers](../tests/fail/abi-alias.gown) fail before linking. The [layout probe](../tests/platform/layout.c) checks two signed fields shared through `@repr(C)`. The [generated callback](../tests/platform/callback.gown) passes the original handwritten IR harness and runs in the Thumb emulator.
 
-In phase 5, [generic borrows](../examples/generic-borrows.gown) preserve permissions for `any`, `comparable` and `cmp.Ordered`. [Index tests](../tests/pass/generic-indices.gown) verify that inference evaluates each argument once. The [import tests](../compiler/gownc/tests/imports.rs) compare IR with and without aliases across all fourteen packages. [Slice operations](../tests/pass/slices.gown) add search, comparison, ordering checks and in-place reversal. Versioned dependencies remain open.
+In phase 5, [generic borrows](../examples/generic-borrows.gown) preserve permissions for `any`, `comparable` and `cmp.Ordered`. [Index tests](../tests/pass/generic-indices.gown) verify that inference evaluates each argument once. The [import tests](../compiler/gownc/tests/imports.rs) compare IR with and without aliases across all fifteen packages. [Slice operations](../tests/pass/slices.gown) add search, comparison, ordering checks and in-place reversal. Versioned dependencies remain open.
 
 In phase 6, [the coverage runner](../tests/fuzz/run.py) compares validation and emission on generated source. [The sorting benchmark](../tests/bench/sort-reference.json) adds a second workload. In phase 7, the [device model](../tests/platform/device.py) checks six transfer paths against the exact sequence of reads and writes.
 
@@ -120,9 +120,11 @@ Phase 6 [result cleanup generation](../tests/result_cleanup.py) runs in `make me
 
 Phase 5 [`strconv.Atoi`](../library/strconv/strconv.gown) reads a shared string and returns a signed integer and an error. [Independent expectations](../tests/atoi.py) cover 196 inputs at each optimization level. A [moved string](../tests/fail/atoi-moved.gown) fails before code generation.
 
+Phase 5 [shared string search](../examples/string-search.gown) provides five operations with UTF-8 byte offsets and no retained reference. [The runner](../tests/string_search.py) verifies 2,500 input pairs at O0 and O2. A [live search loan](../tests/fail/string-search-loan.gown) blocks replacement.
+
 ## Next implementation unit
 
-Extend phase 5 shared string operations with prefix, suffix and substring tests. Report substring positions as UTF-8 byte offsets. Check aliases, empty patterns, overlapping inputs, non-ASCII data, moved strings and allocation counts at O0 and O2.
+Advance phase 5 offline dependency resolution with exact local version selection. Preserve unversioned source mappings and directory lookup. Check direct and transitive imports, conflicting pins, diagnostics and offline reproducibility. Keep network fetching outside the compiler.
 
 ## API case priorities
 

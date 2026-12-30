@@ -16,6 +16,10 @@ fn rename(source: &str, path: &str, alias: &str) -> String {
 #[test]
 fn all_bundled_packages_keep_their_symbols_under_aliases() {
     let cases: &[(&str, &[&str])] = &[
+        (
+            include_str!("../../../examples/string-search.gown"),
+            &["strings"],
+        ),
         (include_str!("../../../examples/atoi.gown"), &["strconv"]),
         (
             include_str!("../../../examples/packages.gown"),
@@ -234,4 +238,49 @@ func number(text &string) int {
     let err = check_with(library, core).unwrap_err();
     assert_eq!(err.code, "E302");
     assert_eq!(err, emit_llvm_with(library, core).unwrap_err());
+}
+
+#[test]
+fn string_search_borrows_both_arguments_and_preserves_last_use() {
+    let bad = include_str!("../../../tests/fail/string-search-loan.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (8, 7, 9)
+    );
+    rejects(bad, "E201");
+    let valid = bad
+        .replace("\ttext = \"new\"\n", "")
+        .replace("view, \"b\"", "view, text");
+    check(&valid).unwrap();
+    rejects(&valid.replace("view, text", "view, 2"), "E102");
+    rejects(&valid.replace("view, text", "&mut text, text"), "E102");
+    rejects(
+        &valid.replace("Index(view, text)", "matchAt(view, text, 0)"),
+        "E101",
+    );
+    for args in ["text, moved", "moved, text"] {
+        rejects(
+            &valid
+                .replace("view := &text", "moved := text")
+                .replace("view, text", args),
+            "E204",
+        );
+    }
+    let lib = r#"package search
+import "strings"
+func locate(s &string) int { return strings.LastIndex(s, s) }"#;
+    let opts = Options {
+        library: true,
+        profile: Profile::Alloc,
+        ..Options::default()
+    };
+    check_with(lib, opts).unwrap();
+    let core = Options {
+        profile: Profile::Core,
+        ..opts
+    };
+    let err = check_with(lib, core).unwrap_err();
+    assert_eq!(err.code, "E302");
+    assert_eq!(err, emit_llvm_with(lib, core).unwrap_err());
 }

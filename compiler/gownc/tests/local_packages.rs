@@ -73,6 +73,7 @@ fn invalid_packages_report_their_own_source_and_cannot_replace_builtins() {
     for path in [
         "slices",
         "strconv",
+        "strings",
         "encoding/json",
         "../counter",
         "abs//bad",
@@ -585,6 +586,7 @@ fn discovery_uses_the_existing_graph_and_preserves_explicit_mappings() {
         "bytes",
         "slices",
         "strconv",
+        "strings",
     ] {
         let src = format!("package lib\nimport \"{name}\"\n");
         gownc::check_with_loader(

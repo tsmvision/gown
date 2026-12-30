@@ -1,0 +1,39 @@
+package strings
+
+// Callers pass a complete candidate window inside text.
+func matchAt(text, part &string, start int) bool {
+	for i := 0; i < len(part); i++ {
+		if text[start + i] != part[i] { return false }
+	}
+	return true
+}
+
+func HasPrefix(text, prefix &string) bool {
+	if len(prefix) > len(text) { return false }
+	return matchAt(text, prefix, 0)
+}
+
+func HasSuffix(text, suffix &string) bool {
+	if len(suffix) > len(text) { return false }
+	return matchAt(text, suffix, len(text) - len(suffix))
+}
+
+// Indices measure bytes. An empty substring matches at every boundary.
+func Index(text, part &string) int {
+	last := len(text) - len(part)
+	for pos := 0; pos <= last; pos++ {
+		if matchAt(text, part, pos) { return pos }
+	}
+	return -1
+}
+
+func LastIndex(text, part &string) int {
+	for pos := len(text) - len(part); pos >= 0; pos-- {
+		if matchAt(text, part, pos) { return pos }
+	}
+	return -1
+}
+
+func Contains(text, part &string) bool {
+	return Index(text, part) >= 0
+}

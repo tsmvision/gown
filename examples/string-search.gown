@@ -1,0 +1,19 @@
+package main
+
+import "strings"
+
+func main() {
+	text := "λabcλabc"
+	if strings.HasPrefix(text, "λ") {
+		println(strings.Index(text, "abc"))
+	}
+	if strings.HasSuffix(text, "bc") {
+		println(strings.LastIndex(text, "abc"))
+	}
+	if strings.Contains(text, text) {
+		println(strings.Index(text, "missing"))
+	}
+	println(strings.LastIndex(text, ""))
+	text = "updated"
+	println(text)
+}

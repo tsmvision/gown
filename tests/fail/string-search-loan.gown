@@ -1,0 +1,10 @@
+package main
+
+import "strings"
+
+func main() {
+	text := "abc"
+	view := &text
+	text = "new"
+	println(strings.Index(view, "b"))
+}
