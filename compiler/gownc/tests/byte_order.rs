@@ -569,7 +569,9 @@ fn every_unaligned_word_checks_the_correct_prefix_and_preserves_the_owner() {
 
 #[test]
 fn unsigned_word_diagnostics_preserve_the_high_bit() {
-    let src=program("order.BigEndian.PutUint64(&mut data,18446744073709551615); n:=order.BigEndian.Uint64(data); println(int(n))");
+    let body = "order.BigEndian.PutUint64(&mut data, 18446744073709551615); word := order.BigEndian.Uint64(data)";
+    emit_llvm(&program(&format!("{body}; println(word)"))).unwrap();
+    let src = program(&format!("{body}; println(int(word))"));
     let err = check(&src).unwrap_err();
     assert_eq!(err.code, "E105");
     assert!(err.message.contains("18446744073709551615"));
