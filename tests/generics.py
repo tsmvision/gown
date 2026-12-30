@@ -21,8 +21,28 @@ def output(expr, ty):
     return f"println(bit({expr}))" if ty == "bool" else f"println({expr})"
 
 
+def comparisons(definitions, calls, expected):
+    domains = (("int", (-(2**63), -(2**32), -1, 0, 1, 2**31, 2**32, 2**63-1)),
+               ("uint32", (0, 1, 2**31-1, 2**31, 2**32-1)))
+    for ty, numbers in domains:
+        definitions.extend([
+            f"func cmp_{ty}(a, b {ty}, compare func({ty}, {ty}) int, less func({ty}, {ty}) bool) {{",
+            "println(order.Compare(a, b))",
+            f"println(bit(order.Less[{ty}](a, b)))",
+            "println(compare(a, b))",
+            "println(bit(less(a, b)))",
+            "}",
+        ])
+        for a, b in product(numbers, repeat=2):
+            left, right = ("-9223372036854775807 - 1" if v == -(2**63) else str(v) for v in (a, b))
+            call = f"cmp_{ty}({left}, {right}, order.Compare, order.Less)"
+            calls.append(call)
+            pair = [(a > b) - (a < b), int(a < b)]
+            expected.extend((call, str(value)) for value in pair * 2)
+
+
 def cases():
-    definitions = ["package main", "func bit(x bool) int { if x { return 1 }; return 0 }"]
+    definitions = ["package main", 'import order "cmp"', "func bit(x bool) int { if x { return 1 }; return 0 }"]
     calls, expected = [], []
     for index, (position, modes) in enumerate(product(range(3), product(MODES, repeat=3))):
         order = ["a", "b"]
@@ -63,7 +83,9 @@ def cases():
                 current = [0 if mode[x] == "&mut " else n
                            for x, n in zip(("v", "a", "b"), originals)]
                 expected.extend((call, str(n)) for n in originals + current)
-    return "\n".join([*definitions, "func main() {", *calls, "}", ""]), expected
+    base = len(expected)
+    comparisons(definitions, calls, expected)
+    return "\n".join([*definitions, "func main() {", *calls, "}", ""]), expected, base
 
 
 def errors():
@@ -109,7 +131,7 @@ def reject(path, source, code, column):
 def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="generics-") as tmp:
         path, ir, exe = [Path(tmp) / file for file in ("input.gown", "app.ll", "app")]
-        source, expected = cases()
+        source, expected, base = cases()
         path.write_text(source)
         subprocess.run([CLI, "check", path], check=True, timeout=30)
         ir.write_bytes(subprocess.check_output([CLI, "emit-llvm", path], timeout=30))
@@ -125,7 +147,7 @@ def main():
         rejected = list(errors())
         for source, code, column in rejected:
             reject(path, source, code, column)
-    print(f"generics O0/O2: {len(expected) // 6} calls, {len(expected)} results, "
+    print(f"generics O0/O2: {base // 6} calls, {base} results, {(len(expected) - base) // 4} cmp pairs, "
           f"{len(rejected)} matching E102 and E201 diagnostics")
 
 

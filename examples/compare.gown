@@ -1,0 +1,21 @@
+package main
+
+import order "cmp"
+
+func compareWords(f func(uint32, uint32) int) int {
+	return f(4294967295, 0)
+}
+
+func earlier(f func(int, int) bool) bool {
+	return f(-7, 3)
+}
+
+func main() {
+	low := -9223372036854775807 - 1
+	high := 9223372036854775807
+	println(order.Compare(low, high))
+	println(order.Compare[int64](high, low))
+	println(order.Compare[uint32](4294967295, 4294967295))
+	println(compareWords(order.Compare))
+	if earlier(order.Less) { println(1) }
+}

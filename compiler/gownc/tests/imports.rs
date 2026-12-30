@@ -638,3 +638,47 @@ fn heap_maintenance_is_private_and_preserves_the_exclusive_borrow() {
         "E201",
     );
 }
+
+#[test]
+fn bundled_comparators_preserve_constraints_and_callback_selection() {
+    let src = include_str!("../../../examples/compare.gown");
+    let ir = emit_llvm(src).unwrap();
+    let canonical = src
+        .replace("order \"cmp\"", "\"cmp\"")
+        .replace("order.", "cmp.");
+    assert_eq!(emit_llvm(&canonical).unwrap(), ir);
+    assert!(ir.contains("ptr @gown.cmp.Compare.uint32"));
+    assert!(ir.contains("ptr @gown.cmp.Less.int"));
+    assert!(!ir.contains("@calloc") && !ir.contains("cmp.Compare.bool"));
+    let bad = include_str!("../../../tests/fail/compare-constraint.gown");
+    for call in [
+        "order.Compare(true, false)",
+        "order.Less[bool](false, true)",
+    ] {
+        let invalid = bad.replace("order.Compare(true, false)", call);
+        rejects(&invalid, "E102");
+        let d = check(&invalid).unwrap_err();
+        assert!(d.message.contains("order.") && d.related[0].1.contains("int | uint32"));
+        assert_eq!((d.span.line, d.span.column, d.related[0].0.line), (6, 2, 3));
+    }
+    rejects(
+        &src.replace("earlier(order.Less)", "earlier(order.Compare)"),
+        "E102",
+    );
+    rejects(
+        &src.replace("compareWords(order.Compare)", "compareWords(order.Less)"),
+        "E102",
+    );
+    rejects(&src.replace("high, low", "high, uint32(0)"), "E102");
+    rejects(&src.replace("order.Less", "order.Missing"), "E101");
+    let list = r#"package main
+import ("slices"; order "cmp")
+func main() {
+    data := []int{2, 1}
+    slices.SortFunc(&mut data, order.Compare)
+    if slices.EqualFunc(data, data, order.Less) { println(0) }
+}"#;
+    let ir = emit_llvm(list).unwrap();
+    assert!(ir.contains("ptr @gown.cmp.Compare.int"));
+    assert!(ir.contains("ptr @gown.cmp.Less.int"));
+}

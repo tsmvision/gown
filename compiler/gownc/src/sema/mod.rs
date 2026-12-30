@@ -125,13 +125,13 @@ fn builtin(n: &str) -> bool {
     matches!(n, "println" | "len" | "cap" | "make" | "append" | "delete")
 }
 
-fn lower_module(mut module: frontend::Module, mut table: Table) -> Result<Vec<Function>> {
+fn lower_module(mut module: frontend::Module, table: &mut Table) -> Result<Vec<Function>> {
     let mut result = table.import(
         std::mem::take(&mut module.imports),
         !module.records.is_empty(),
     )?;
     table.record_fields = record_widths(&module.records);
-    let functions = lower_declarations(module, &mut table, &result)?;
+    let functions = lower_declarations(module, table, &result)?;
     result.extend(functions);
     Ok(result)
 }
@@ -1711,7 +1711,7 @@ impl Builder<'_> {
             .and_then(|alias| self.table.packages.get(alias).map(|p| (alias, p)))
         {
             let symbol = format!("{package}.{name}");
-            if package.starts_with("local.") {
+            if package.starts_with("local.") || package == "cmp" {
                 let (base, explicit) = name
                     .split_once('.')
                     .map_or((name.as_str(), false), |(base, _)| (base, true));

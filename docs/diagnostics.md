@@ -124,6 +124,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [slice-alias.gown](../tests/fail/slice-alias.gown) | `8:2 E201` | Finish using the view before reversing the buffer. |
 | [set-duplicate.gown](../tests/fail/set-duplicate.gown) | `3:32 E102` | Remove the repeated signed integer type. `int64` and `int` denote one type. |
 | [set-mismatch.gown](../tests/fail/set-mismatch.gown) | `8:2 E102` | Select a type in the declared set. Inference chose `bool` for an integer-only parameter. |
+| [compare-constraint.gown](../tests/fail/compare-constraint.gown) | `6:2 E102` | The imported `order.Compare` accepts integers. Use equality for Boolean operands. |
 | [generic-forward.gown](../tests/fail/generic-forward.gown) | `6:9 E102` | `Forward[bool]` passes `bool` to `Number`, which only admits integers. Restrict `Forward` to the two integer types. |
 | [generic-input-alias.gown](../tests/fail/generic-input-alias.gown) | `10:2 E201` | `Save` needs separate places for the counter and the destination. The fixed and inferred borrows both point to `n`. |
 | [generic-result.gown](../tests/fail/generic-result.gown) | `4:13 E103` | The second result of `Read[int]` must be Boolean. Return a condition or use `true` for unconditional success. |

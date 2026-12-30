@@ -84,7 +84,7 @@ impl Table {
             self.packages.insert(local, package.to_owned());
             let objects = records && path == "encoding/json";
             let source = match path.as_str() {
-                "cmp" => continue,
+                "cmp" => include_str!("../../../../library/cmp/cmp.gown"),
                 "database/sql" | "context" => {
                     if self.options.profile != Profile::Std {
                         return Err(at.error("E302", format!("{path} requires the std profile")));
@@ -204,7 +204,9 @@ impl Table {
                 "slices" => include_str!("../../../../library/slices/slices.gown"),
                 _ => return Err(at.error("E101", format!("unknown package '{path}'"))),
             };
-            self.require_alloc(at)?;
+            if package != "cmp" {
+                self.require_alloc(at)?;
+            }
             // Package bodies have their own scope. Only their public signatures
             // participate in argument lowering in the importing file.
             let module = frontend::parse(source, true)?;
@@ -233,7 +235,15 @@ impl Table {
                     },
                 );
             }
-            let mut functions = lower_module(module, package_scope)?;
+            let mut functions = lower_module(module, &mut package_scope)?;
+            // Call inference and callback selection need the checked constraint
+            // as well as the specialized signatures. Report it at the import.
+            for (name, generic) in package_scope.generics {
+                if name.starts_with(|c: char| c.is_ascii_uppercase()) {
+                    self.generics
+                        .insert(format!("{package}.{name}"), Generic { at, ..generic });
+                }
+            }
             // The same declaration may be called directly or passed as a
             // callback. Both references must stay in the defining package.
             let mut symbols = HashMap::new();

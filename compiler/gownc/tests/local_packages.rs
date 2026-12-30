@@ -663,3 +663,28 @@ func main() { if pass(r.Even) { println(1) } }"#;
     let d = reject(&src.replace("r.Even", "r.Number"), &[rules], None, "E102");
     assert!(d.diagnostic.message.contains("func(int) bool"));
 }
+
+#[test]
+fn bundled_ordering_links_once_across_the_entry_and_local_dependency() {
+    let src = r#"package main
+import (v "demo/values"; c "cmp")
+func Less(a, b int) bool { return false }
+func main() {
+    var a uint32 = 4294967295
+    if c.Less[uint32](0, a) { v.Max(a, 1) }
+    c.Compare(-7, 42)
+}"#;
+    let opts = Options {
+        profile: Profile::Core,
+        ..Options::default()
+    };
+    let ir = emit_llvm_with_packages(src, opts, &[VALUES]).unwrap();
+    for function in ["Compare", "Less"] {
+        for ty in ["int", "uint32"] {
+            let symbol = format!("define internal i64 @gown.cmp.{function}.{ty}(");
+            assert_eq!(ir.matches(&symbol).count(), 1, "{symbol}");
+        }
+    }
+    assert!(!ir.contains("call i64 @gown.Less("));
+    assert!(!ir.contains("@calloc"));
+}

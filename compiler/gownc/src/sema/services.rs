@@ -115,13 +115,12 @@ impl Table {
                         .help("use a function declared in this file or an imported package"));
                 };
                 let symbol = format!("{package}.{member}");
-                if !package.starts_with("local.")
-                    || !(self.functions.contains_key(&symbol)
-                        || self.generics.contains_key(&symbol))
-                {
+                let exported = self.generics.contains_key(&symbol)
+                    || (package.starts_with("local.") && self.functions.contains_key(&symbol));
+                if !exported {
                     return Err(at
                         .error("E101", format!("no exported callback '{alias}.{member}'"))
-                        .help("pass the name of a public function from a mapped package"));
+                        .help("pass an exported generic function or a public function from a mapped package"));
                 }
                 source_name = Some(format!("{alias}.{member}"));
                 symbol

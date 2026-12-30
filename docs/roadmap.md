@@ -228,9 +228,11 @@ Phase 7 [mixed callback layouts](platform-abi.md#stack-arguments-in-callbacks) a
 
 Phase 5 [explicit type forwarding](../examples/generic-forward.gown) supports local and [imported calls](../examples/local/generic.gown). The [tests](../compiler/gownc/tests/packages.rs) cover unsigned literal context, indexed borrows, literal scopes and unused invalid callers.
 
+Phase 5 [`cmp.Compare` and `cmp.Less`](../library/cmp/cmp.gown) support both integer widths and all three profiles. The [runner](../tests/generics.py) checks 89 pairs directly and through callbacks. Imported constraint failures use the caller’s alias.
+
 ## Next implementation unit
 
-Expose phase 5 `cmp.Compare` and `cmp.Less` as bundled scalar generic functions. Exercise both integer widths, aliases, explicit and inferred calls, callback selection, local imports, signed extremes and rejection of Boolean operands at O0 and O2.
+Add phase 5 `slices.Min`, `slices.Max`, `slices.MinFunc` and `slices.MaxFunc` for shared integer buffers and views. Return the first tied value, reject provably empty inputs before emission, retain runtime checks for unknown lengths and verify allocation behavior at O0 and O2.
 
 ## API case priorities
 

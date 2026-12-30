@@ -1,0 +1,7 @@
+package main
+
+import order "cmp"
+
+func main() {
+	order.Compare(true, false)
+}

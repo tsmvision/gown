@@ -1,0 +1,12 @@
+package cmp
+
+func Less[T int | uint32](x, y T) bool {
+	return x < y
+}
+
+// Compare uses ordering in both directions so extreme values never overflow.
+func Compare[T int | uint32](x, y T) int {
+	if Less[T](x, y) { return -1 }
+	if Less[T](y, x) { return 1 }
+	return 0
+}
