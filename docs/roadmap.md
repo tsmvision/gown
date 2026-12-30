@@ -464,9 +464,11 @@ Phase 3 [unknown literal stores](../compiler/gownc/tests/byte_literals.rs) retai
 
 Phase 6 [literal word checks](../tests/byte_order.py) compare the owner and two independent snapshots for 28 overlapping writes. The two compiler actions agree on each zero divisor. Each native build returns 2,072 expected values across 56 controls and releases 168 allocations.
 
+Phase 3 [mixed byte copies](../compiler/gownc/tests/byte_literals.rs) retain known values around a dynamic byte in a literal or sparse buffer. Phase 6 [checks](../tests/buffer_copy.py) compare 108 static locations and 7,128 native results across both storage forms.
+
 ## Next implementation unit
 
-Preserve phase 3 byte values across partial copies with both literal and sparse storage. Copying a three-byte source with an unknown middle byte into offsets 1 through 3 of a five-byte literal currently hides the known outer bytes and the two known copied values. Keep those values, invalidate the unknown byte and test nested offsets, independent snapshots and zero fills.
+At phase 3 control-flow joins, preserve bytes that agree at the same relative positions of two known-length literal views. Keep different or unknown bytes dynamic. Test branch-specific stores, nonzero backing offsets, loops and clones with matching compiler diagnostics and executable controls.
 
 ## API case priorities
 

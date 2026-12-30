@@ -113,6 +113,66 @@ def value_cases(path, cases):
     return functions, calls, rejected
 
 
+def check_known_values(path, call, lines, pairs):
+    """Every known value must match. The differences are too small to overflow."""
+    for expr, expected in pairs:
+        lines.extend([f"diff = {expr} - ({expected})", "total = total + diff*diff"])
+    pos = len(lines) + 1
+    lines.extend(["println(1 / total)", "}"])
+    path.write_text("\n".join(lines), encoding="utf-8")
+    reports = []
+    for action in ("check", "emit-llvm"):
+        result = subprocess.run([CLI, action, path], text=True, capture_output=True, timeout=15)
+        assert result.returncode == 1 and not result.stdout, (call, action, result)
+        assert result.stderr.startswith(f"{path}:{pos}:13: E107:"), (call, result.stderr)
+        reports.append(result.stderr)
+    assert reports[0] == reports[1], (call, reports)
+    lines[pos-1] = "println(1 / (total + 1))"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    subprocess.run([CLI, "check", path], check=True, timeout=15)
+
+
+def mixed_byte_copies(path, cases):
+    """Copy three bytes with one dynamic position across all storage pairs."""
+    functions, calls = [], []
+    dst = bytes([99, 7, 0, 9, 255, 88, 15])
+    src = bytes([11, 0, 127, 128, 255, 3, 33])
+    for left, right, a, c, hole in product(("literal", "sparse"), ("literal", "sparse"),
+                                            range(3), range(3), range(3)):
+        body = []
+        for name, data, kind in (("dst", dst, left), ("src", src, right)):
+            if kind == "literal":
+                body.append(f"{name} := []byte{{" + ",".join(map(str, data)) + "}")
+            else:
+                body.append(f"{name} := make([]byte, {len(data)})")
+                body.extend(f"{name}[{i}] = {v}" for i, v in enumerate(data) if v)
+        edited = 1 + c + hole
+        body += [f"src[{edited}] = value", "saved := bytes.Clone(dst)",
+                 "outer := &mut dst[1:6]", "inner := src[1:6]",
+                 f"n := copy(&mut outer[{a}:{a+3}], inner[{c}:{c+3}])",
+                 f"src[{edited}] = 29"]
+        expected = bytearray(dst)
+        expected[1+a:4+a] = src[1+c:4+c]
+        changed = bytearray(src)
+        changed[edited] = 29
+        hidden = 1 + a + hole
+        reads = ["n", *(f"{name}[{i}]" for name in ("dst", "saved", "src") for i in range(7))]
+        pairs = [(expr, value) for i, (expr, value) in
+                 enumerate(zip(reads, [3, *expected, *dst, *changed])) if i != hidden + 1]
+        label = f"mixed{len(functions)}"
+        lines = ["package main", 'import "bytes"', "func main() {}", "func probe(value int) {",
+                 *body, "var diff int", "var total int"]
+        check_known_values(path, label, lines, pairs)
+        functions.append("\n".join([f"func {label}(value int) {{", *body,
+                                    *(f"println({expr})" for expr in reads), "}"]))
+        for value in (0, 101, 255):
+            expected[hidden] = value
+            call = f"{label}({value})"
+            calls.append(call)
+            cases.append((call, [3, *expected, *dst, *changed]))
+    return functions, calls
+
+
 def window_cases(path, cases, kind):
     """Verify a transferred prefix and untouched neighbors through the owner."""
     if kind == "sparse":
@@ -169,21 +229,7 @@ def window_cases(path, cases, kind):
         cases.append((call, wanted))
 
         lines = [*header, "func main() {", *steps(a, b, c, d), "var diff int", "var total int"]
-        for expr, expected in zip(reads, wanted):
-            lines.extend([f"diff = {expr} - ({expected})", "total = total + diff*diff"])
-        pos = len(lines) + 1
-        lines.extend(["println(1 / total)", "}"])
-        path.write_text("\n".join(lines), encoding="utf-8")
-        reports = []
-        for action in ("check", "emit-llvm"):
-            result = subprocess.run([CLI, action, path], text=True, capture_output=True, timeout=15)
-            assert result.returncode == 1 and not result.stdout, (call, action, result)
-            assert result.stderr.startswith(f"{path}:{pos}:13: E107:"), (call, result.stderr)
-            reports.append(result.stderr)
-        assert reports[0] == reports[1], (call, reports)
-        lines[-2] = "println(1 / (total + 1))"
-        path.write_text("\n".join(lines), encoding="utf-8")
-        subprocess.run([CLI, "check", path], check=True, timeout=15)
+        check_known_values(path, call, lines, zip(reads, wanted))
 
     function = [f"func window{kind}(a,b,c,d int) {{", *steps("a", "b", "c", "d"),
                 *(f"println({expr})" for expr in reads), "}"]
@@ -234,6 +280,10 @@ func {name}(n int) {{
         functions.append(function)
         checks.extend(ranges)
         rejected += len(ranges)
+    mixed, invocations = mixed_byte_copies(path, cases)
+    functions.extend(mixed)
+    checks.extend(invocations)
+    rejected += len(mixed)
     source.extend([*functions, "func main() {", *calls, *checks, "}"])
     return "\n".join(source), cases, rejected
 

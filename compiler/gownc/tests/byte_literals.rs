@@ -547,3 +547,49 @@ fn partial_literals_hide_dynamic_stores_until_the_same_positions_are_replaced() 
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn copies_preserve_both_known_and_unknown_bytes_across_storage_kinds() {
+    let bad = include_str!("../../../tests/fail/byte-copy-hole.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(emit_llvm(bad).unwrap_err(), d);
+    assert_eq!((d.code, d.span.line), ("E107", 8));
+    emit_llvm(&bad.replace("dst[3] - 6", "dst[2] - 5")).unwrap();
+    for dst in [
+        "dst:=[]byte{9,1,2,3,8}",
+        "dst:=make([]byte,5); dst[0]=9; dst[1]=1; dst[2]=2; dst[3]=3; dst[4]=8",
+    ] {
+        for src in [
+            "src:=[]byte{11,4,5,6,22}; src[2]=i",
+            "src:=make([]byte,5); src[1]=4; src[2]=i; src[3]=6",
+        ] {
+            let start =
+                format!("{dst}; {src}; a:=&mut dst[1:]; copy(&mut a[:3],src[1:4]); src[1]=17;");
+            for (at, value) in [(0, 9), (1, 4), (3, 6), (4, 8)] {
+                reject(&format!("{start} println(1/(dst[{at}]-{value}))"), "E107");
+            }
+            for n in [0, 2, 5] {
+                let body = format!("{start} println(1/(dst[2]-{n}))");
+                emit_llvm(&program(&body)).unwrap_or_else(|e| panic!("{body}: {e}"));
+            }
+        }
+    }
+    for body in [
+        "x:=make([]byte,2); copy(&mut data[1:],x); println(1/(data[0]-32))",
+        "x:=make([]byte,2); copy(&mut data[1:],x); println(1/data[2])",
+        "x:=[]byte{1}; edit(&mut x); copy(&mut data[1:],x[:1]); println(1/(data[2]-32))",
+        "x:=[]byte{1,2,3}; x[1]=i; copy(&mut data,x); data[1]=42; println(1/(data[2]-3))",
+        "x:=[]byte{1,2}; x[1]=i; copy(&mut data[1:],x); a:=b.Clone(data); data[1]=42; println(1/(a[1]-1))",
+    ] { reject(body,"E107"); }
+    for body in [
+        // A call with the entire owner can change its descriptor. Giving
+        // copy a bounded source recovers its extent, not the old contents.
+        "x:=[]byte{1}; edit(&mut x); copy(&mut data[1:],x); println(1/(data[2]-32))",
+        "x:=[]byte{1}; edit(&mut x); copy(&mut data[1:],x[:1]); println(1/(data[1]-97))",
+        "x:=[]byte{1,2,3}; x[1]=i; copy(&mut data,x); x[1]=2; println(1/(data[1]-2))",
+        "x:=[]byte{1,2}; x[1]=i; copy(&mut data[1:],x); a:=b.Clone(data); data[2]=2; println(1/(a[2]-2))",
+        "x:=[]byte{1,2}; x[1]=i; copy(&mut data[i:],x); println(1/(data[1]-97))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

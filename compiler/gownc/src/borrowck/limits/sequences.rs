@@ -107,6 +107,44 @@ impl Contents {
         *contents = Self::from_words(words, limit);
     }
 
+    // A partial literal does not have a single sparse default. Transfer
+    // known bytes and holes together when either side uses this storage.
+    fn copy_byte_values(
+        dest: &mut Option<Self>,
+        len: Option<i64>,
+        start: i64,
+        source: Option<&Self>,
+        count: i64,
+        limit: usize,
+    ) {
+        let literal =
+            matches!(dest, Some(Self::Literal(_))) || matches!(source, Some(Self::Literal(_)));
+        let small = matches!(usize::try_from(count), Ok(n) if n <= limit);
+        if !literal || !small || (start == 0 && len == Some(count)) {
+            // Keep full copies shared and large sparse transfers bounded.
+            *dest = Self::replace_words(dest.as_ref(), len, start, source, count, limit);
+            return;
+        }
+        for i in 0..count {
+            let Some(index) = start.checked_add(i) else {
+                *dest = None;
+                return;
+            };
+            let byte = match source {
+                Some(Self::Literal(data)) => data.byte(i).map(i64::from),
+                Some(Self::Zeroes) => Some(0),
+                Some(Self::Words { values, offset }) => {
+                    offset.checked_add(i).and_then(|at| values.get(at))
+                }
+                None => None,
+            };
+            Self::store_element(dest, index, byte, false);
+        }
+        if matches!(dest, Some(Self::Words { values, .. }) if values.values.len() > limit) {
+            *dest = None;
+        }
+    }
+
     fn sorted_words(&self, count: i64, limit: usize) -> Option<Self> {
         let words = self.relative_words(Some(count))?;
         let gaps = count.checked_sub(i64::try_from(words.values.len()).ok()?)?;
@@ -374,8 +412,8 @@ impl State {
             // Sparse, zero and unknown sources all replace a prefix of known
             // size. Unknown writes must mask earlier values inside that prefix.
             self.update_words(f, dst, Some(0), loans, |contents, len, offset| {
-                *contents = Contents::replace_words(
-                    contents.as_ref(),
+                Contents::copy_byte_values(
+                    contents,
                     len,
                     offset,
                     copied.as_ref(),

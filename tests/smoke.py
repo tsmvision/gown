@@ -139,7 +139,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"binary-neighbor": (8, "E107"),
+FAIL = {"byte-copy-hole": (8, "E107"),
+        "binary-neighbor": (8, "E107"),
         "binary-write-short": (7, "E104"),
         "binary-value": (10, "E107"),
         "binary-short": (7, "E104"),
@@ -284,7 +285,7 @@ def main():
                 assert f"note: {path}:{SEQUENCE_NOTES[name]}" in reports[0], reports[0]
             if name == "binary-value":
                 assert reports[0].startswith(f"{path}:10:15: E107: integer division by zero")
-            if name == "binary-neighbor":
+            if name in ("binary-neighbor", "byte-copy-hole"):
                 assert reports[0].startswith(f"{path}:8:14: E107: integer division by zero")
             if name == "binary-write-short":
                 assert reports[0].startswith(f"{path}:7:29: E104: binary.BigEndian.PutUint32 requires 4 bytes, destination has at most 3")
