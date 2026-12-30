@@ -525,7 +525,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.6.0` match their verified remote revisions.
 
-[0.6.0 worker completion](release-plan.md#060-completion-tests) passed on all three hosts and is merged and tagged. Work on `release/0.7.0`. The [native reference and adapted Go relay](https://github.com/tsmvision/gown/actions/runs/52859702962) passed at `0365ae0`. All three hosts reported 65 process threads for 64 waiting tasks. Verify the [pooled implementation](scheduler.md) and replay the concurrency corpus with one and several workers. Check blocking isolation, 10,000 parked tasks, cleanup and measurements before release.
+[0.6.0 worker completion](release-plan.md#060-completion-tests) passed on all three hosts and is merged and tagged. Work on `release/0.7.0`. The [native relay and measurement](https://github.com/tsmvision/gown/actions/runs/52859702962) passed at `0365ae0`. Check the [scheduler matrix](scheduler.md#acceptance), compare measurements and resolve missing evidence before merging. After tagging 0.7.0, start [0.8.0 integer widths and binary data](release-plan.md#080-integer-widths-and-binary-data) with boundary values and the existing byte-order operations.
 
 ## API case priorities
 

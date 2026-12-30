@@ -4,6 +4,8 @@ import "sync"
 
 extern "C" {
 	func snapshot()
+	func check_parked(count int)
+	func check_reclaimed()
 	func tick() int
 }
 
@@ -25,6 +27,7 @@ func main() {
 		})
 	}
 	for i := 0; i < Count; i++ { <-ready }
+	check_parked(Count)
 	snapshot()
 	seen := make([]int, Count)
 	start := tick()
@@ -39,6 +42,7 @@ func main() {
 	}
 	group.Wait()
 	end := tick()
+	check_reclaimed()
 	for _, times := range seen {
 		if times != 1 { println(-1); return }
 	}

@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 0.6.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 0.7.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-This section covers the complete language accepted by Gown 0.6.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+This section covers the complete language accepted by Gown 0.7.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
@@ -1213,7 +1213,7 @@ From highest to lowest binding strength, the compiler recognizes these forms.
 
 Binary operators at the same level associate to the left. Operands are evaluated from left to right. `2 + 3 * 4` gives 14, `(2 + 3) * 4` gives 20, and `8 - 3 - 1` gives 4. Parentheses can group expressions. The parser limits recursive expression depth to 60, each operator chain to 128 and nested block depth to 40.
 
-Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Bitwise operations, unary plus and compound assignment have no grammar in 0.6.0.
+Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Bitwise operations, unary plus and compound assignment have no grammar in 0.7.0.
 
 `&&` stops at the first false operand. `||` stops at the first true operand. Each evaluated operand runs once, from left to right. Comparisons bind more tightly than `&&`, and `&&` binds more tightly than `||`. Thus `a || b && c` means `a || (b && c)`.
 

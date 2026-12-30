@@ -87,6 +87,8 @@ A source error stops `check`, `emit-llvm`, `build` and `run` before code generat
 
 Gown follows Go naming and calling conventions. Contributors [adapt existing Go implementations and tests](docs/go-reuse.md) to Gown. Go source compatibility is outside the project's goals. Native Gown builds run without a Go toolchain or linked Go runtime. The [roadmap](docs/roadmap.md) tracks language features and performance goals.
 
+Host programs with `go` launches use the [lightweight scheduler](docs/scheduler.md). Set `GOWN_WORKERS=1` to exercise cooperative handoffs on a single ordinary worker or pass `--tasks native` to `build` or `run` for the thread-per-task baseline. Sequential programs start without a scheduler.
+
 ## Verification
 
 Each version develops on a [release branch](CONTRIBUTING.md#release-branches) named `release/<version>`. After the release passes its acceptance checks, merge it into `main` and tag the verified commit as `v<version>`.

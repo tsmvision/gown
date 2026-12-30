@@ -1,0 +1,28 @@
+package main
+
+import "sync"
+
+extern "C" {
+	func block_here()
+	func wait_for_entry()
+	func release_call()
+}
+
+func read_input() {
+	block_here()
+}
+
+func signal(output chan<- int) {
+	output <- 42
+}
+
+func main() {
+	var group sync.WaitGroup
+	group.Go(func() { read_input() })
+	wait_for_entry()
+	out := make(chan int)
+	go signal(out)
+	println(<-out)
+	release_call()
+	group.Wait()
+}

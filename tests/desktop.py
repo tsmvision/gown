@@ -129,25 +129,63 @@ def channel_chain(work, count):
     return program
 
 
-def measure_tasks(work):
-    source = "tests/scheduler/load.gown"
-    ir = invoke(CLI, "emit-llvm", source).stdout
-    exe = work / f"load-native{EXT}"
-    module = work / "load.ll"
+def instrument_tasks(work, program, mode, opt="-O2"):
+    ir = invoke(CLI, "emit-llvm", program, "--tasks", mode).stdout
+    module = work / f"{program.stem}-{mode}.ll"
     module.write_text(ir, encoding="utf-8")
+    exe = module.with_suffix(EXT or ".bin")
     flags = ["-Xlinker", "legacy_stdio_definitions.lib", "-Xlinker", "psapi.lib"] if EXT else ["-pthread"]
-    invoke(os.getenv("GOWN_CLANG", "clang"), "-O2", "-Wno-override-module", module,
-           "tests/scheduler/probe.c", "-o", exe, *flags)
-    for trial in range(3):
-        sample = invoke(exe, cwd=work).stdout.split()
-        if len(sample) != 5:
-            raise SystemExit(f"unexpected native sample: {sample}")
-        threads, peak, count, first, total = map(int, sample)
-        if count != 64 or not (0 <= first <= total and total > 0 and threads >= count and peak > 0):
-            raise SystemExit(f"bad native counters: {sample}")
-        print(f"native tasks={count} trial={trial} threads={threads} peak_bytes={peak} "
-              f"first_batch_ns={first} elapsed_ns={total} per_second={count * 1e9 / total:.1f}",
-              flush=True)
+    sources = ["tests/scheduler/probe.c"]
+    if mode == "pool":
+        sources.extend(["-DGOWN_TASK_PROBE", "compiler/gownc/src/llvm/scheduler/runtime.c"])
+    invoke(os.getenv("GOWN_CLANG", "clang"), opt, "-Wno-override-module", module,
+           *sources, "-o", exe, *flags)
+    return exe
+
+
+def measure_tasks(work):
+    load = ROOT / "tests/scheduler/load.gown"
+    stress = work / "stress.gown"
+    stress.write_text(load.read_text(encoding="utf-8").replace("Count = 64", "Count = 10000"),
+                      encoding="utf-8")
+    for program, mode, tasks, trials in ((load, "native", 64, 3), (load, "pool", 64, 3),
+                                          (stress, "pool", 10000, 1)):
+        exe = instrument_tasks(work, program, mode)
+        for trial in range(trials):
+            sample = invoke(exe, cwd=work, GOWN_WORKERS="2").stdout.split()
+            if len(sample) != 5:
+                raise SystemExit(f"unexpected {mode} sample: {sample}")
+            threads, peak, count, first, total = map(int, sample)
+            if count != tasks or not (0 <= first <= total and total > 0 and peak > 0):
+                raise SystemExit(f"bad {mode} counters: {sample}")
+            if mode == "pool" and threads != 3 or mode == "native" and threads < tasks:
+                raise SystemExit(f"unexpected {mode} thread count: {threads}")
+            print(f"{mode} tasks={count} trial={trial} threads={threads} peak_bytes={peak} "
+                  f"first_batch_ns={first} elapsed_ns={total} per_second={count * 1e9 / total:.1f}",
+                  flush=True)
+
+
+def check_pool(work):
+    for name in ("channels", "worker", "channel-transfer", "select", "cancel", "defer",
+                 "wait-group", "closure"):
+        source = f"examples/{name}.gown"
+        exe = work / f"native {name}{EXT}"
+        for workers in ("1", "3"):
+            expect(f"{name} pool {workers}", invoke(exe, GOWN_WORKERS=workers).stdout, PASS[source])
+    for name in ("channel-workers", "select-workers", "select-owners", "deadlines",
+                 "group-generic", "defer-loop", "channel-payloads"):
+        source = f"tests/pass/{name}.gown"
+        exe = work / f"pool-{name}{EXT}"
+        invoke(CLI, "build", source, "--tasks", "pool", "-o", exe)
+        for workers in ("1", "3"):
+            expect(f"{name} pool {workers}", invoke(exe, GOWN_WORKERS=workers).stdout, PASS[source])
+    for opt in ("-O0", "-O2"):
+        exe = instrument_tasks(work, ROOT / "tests/scheduler/blocking.gown", "pool", opt)
+        expect(f"foreign wait {opt}", invoke(exe, GOWN_WORKERS="1").stdout, "42\n")
+    expect("Go channel chain", invoke(CLI, "run", channel_chain(work, 10000),
+                                      GOWN_WORKERS="2").stdout, "1\n")
+    print("Scheduler passed: 15 replays at 1 and 3 workers, blocked foreign calls at O0/O2, "
+          "10,000 Go relays on 2 workers", flush=True)
 
 
 def check_errors(work):
@@ -193,6 +231,7 @@ def main():
             bad = invoke(CLI, "run", chain, *opts, reject=True)
             if "--tasks" not in bad.stderr:
                 raise SystemExit(f"unhelpful task option diagnostic: {bad.stderr}")
+        check_pool(work)
         measure_tasks(work)
     print(f"Desktop passed: {len(PROGRAMS)} run/build pairs, local imports, default output, "
           f"overwrite protection, {len(ERRORS)} rejections across all four commands, "

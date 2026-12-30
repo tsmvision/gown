@@ -2,7 +2,7 @@
 
 ## Desktop acceptance
 
-The [scheduler checks](scheduler.md#acceptance) start with the [adapted Go relay](scheduler.md#upstream-channel-chain) and the [native workload](../tests/scheduler/load.gown). Preserve every raw timing, peak memory reading and thread count in the hosted log. The readiness barrier counts live tasks. Measure actual parking separately.
+The [scheduler checks](scheduler.md#acceptance) replay 15 programs with one and three workers. Use [a waiting foreign function](../tests/scheduler/blocking.gown) to test independent task progress at O0 and O2. Run the [Go relay](scheduler.md#upstream-channel-chain) with 10,000 links on two workers. Measure the [common workload](../tests/scheduler/load.gown) in both modes at 64 tasks. The 10,000-task pooled run requires 10,000 registered waits, three process threads including main, each ID exactly once and zero remaining task records after reclamation. Keep raw times, peak resident bytes and process thread counts in the hosted log.
 
 For [reused Go cases](go-reuse.md), record the tag, commit, source path, modifications and expected behavior. Count only code actually executed by Gown as a Gown result. Check shared behavior against the upstream case. Check intentional differences against Gown's ownership, ABI and safety rules. Keep the [proposed language coverage measure](go-language-plan.md#measuring-100-percent) separate from current desktop acceptance and 1.0.0 progress.
 

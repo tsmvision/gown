@@ -153,6 +153,9 @@ static Worker ordinary[max_workers], blocking[blocking_workers];
 static unsigned workers, next_worker, next_blocking;
 static _Thread_local Worker *local;
 static Task *parked;
+#ifdef GOWN_TASK_PROBE
+static int64_t live_tasks;
+#endif
 
 static void resume(Task *task) {
 #ifdef _WIN32
@@ -215,6 +218,11 @@ static void destroy(Task *task) {
     if (munmap(task->mapping, task->map_size)) abort();
 #endif
     free(task);
+#ifdef GOWN_TASK_PROBE
+    lock();
+    live_tasks--;
+    unlock();
+#endif
 }
 
 // A task can be on a single wait list or its pinned run queue. Publishing
@@ -364,6 +372,9 @@ void gown_task_submit(void (*run)(void *), void *packet, int can_block) {
     task->run = run;
     task->packet = packet;
     lock();
+#ifdef GOWN_TASK_PROBE
+    live_tasks++;
+#endif
     if (!workers) workers = worker_count();
     Worker *worker = can_block ? &blocking[next_blocking++ % blocking_workers]
                                : &ordinary[next_worker++ % workers];
@@ -374,7 +385,14 @@ void gown_task_submit(void (*run)(void *), void *packet, int can_block) {
 }
 
 #ifdef GOWN_TASK_PROBE
-// Only the hosted harness inspects parked tasks. The caller is on main.
+// Only the hosted harness inspects tasks. The caller is on main.
+int64_t gown_test_live(void) {
+    lock();
+    int64_t result = live_tasks;
+    unlock();
+    return result;
+}
+
 int64_t gown_test_waiting(void) {
     int64_t count = 0;
     lock();

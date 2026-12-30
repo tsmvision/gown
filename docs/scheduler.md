@@ -50,7 +50,9 @@ Treat blocking file and foreign calls separately from cooperative waits. An opaq
 
 The [load program](../tests/scheduler/load.gown) launches 64 tasks. Each reports readiness and waits for a token. The caller releases batches of eight and requires each task ID exactly once. The [probe](../tests/scheduler/probe.c) counts process threads and reads peak resident bytes after the readiness barrier. The first interval ends when the caller receives the first completion after sending eight tokens. The second ends after group cleanup. Both use monotonic time and exclude process startup. This barrier measures live tasks. The separate scheduler stress test must observe actual parked tasks before sending tokens.
 
-Run the program three times per host. Preserve raw timings, thread counts, memory and completions per second in the hosted log. Shared runner loads and host clock resolution vary. Compare modes within a job. Never turn one timing difference into a general language performance claim.
+Run the common population three times per mode on each host. The separate pooled stress run sets `Count` to 10,000. The [probe](../tests/scheduler/probe.c) waits for every registration before measuring the first batch. The scheduler records live tasks only in this instrumented build. Require the count to reach zero after every task stack is destroyed. The [foreign wait](../tests/scheduler/blocking.gown) uses a second handshake. The caller releases the waiting C function only after the independent task sends the expected value.
+
+Preserve raw timings, thread counts, memory and completions per second in the hosted log. Shared runner loads and host clock resolution vary. Compare modes within a job. Never turn one timing difference into a general language performance claim.
 
 ## Upstream channel chain
 

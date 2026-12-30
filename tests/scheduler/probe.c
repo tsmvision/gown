@@ -68,3 +68,70 @@ void snapshot(void) {
     printf("%u %llu\n", threads, bytes);
 }
 #endif
+
+// The main caller waits for a foreign call to block before submitting a
+// channel-only task. The main caller releases the call after that task runs.
+#ifdef _WIN32
+static volatile LONG phase;
+static void set_phase(int n) { InterlockedExchange(&phase, n); }
+static int get_phase(void) { return InterlockedCompareExchange(&phase, 0, 0); }
+#else
+#include <stdatomic.h>
+static atomic_int phase;
+static void set_phase(int n) { atomic_store(&phase, n); }
+static int get_phase(void) { return atomic_load(&phase); }
+#endif
+
+static void await_phase(int n) {
+    int64_t start = tick();
+    while (get_phase() != n) {
+        if (tick() - start > 10000000000LL) abort();
+#ifdef _WIN32
+        Sleep(1);
+#else
+        struct timespec delay = {0, 1000000};
+        nanosleep(&delay, NULL);
+#endif
+    }
+}
+
+void block_here(void) { set_phase(1); await_phase(2); }
+void wait_for_entry(void) { await_phase(1); }
+void release_call(void) { set_phase(2); }
+
+#ifdef GOWN_TASK_PROBE
+extern int64_t gown_test_waiting(void);
+extern int64_t gown_test_live(void);
+
+static void wait_for_count(int64_t (*observe)(void), int64_t expected, const char *phase_name) {
+    int64_t start = tick();
+    int64_t count;
+    while ((count = observe()) != expected) {
+        if (tick() - start > 60000000000LL) {
+            fprintf(stderr, "%s: expected %lld, observed %lld\n", phase_name,
+                    (long long)expected, (long long)count);
+            abort();
+        }
+#ifdef _WIN32
+        Sleep(1);
+#else
+        struct timespec delay = {0, 1000000};
+        nanosleep(&delay, NULL);
+#endif
+    }
+}
+#endif
+
+void check_parked(int64_t count) {
+#ifdef GOWN_TASK_PROBE
+    wait_for_count(gown_test_waiting, count, "parked tasks");
+#else
+    (void)count;
+#endif
+}
+
+void check_reclaimed(void) {
+#ifdef GOWN_TASK_PROBE
+    wait_for_count(gown_test_live, 0, "unreleased tasks");
+#endif
+}
