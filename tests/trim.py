@@ -1,5 +1,5 @@
 """Check Unicode trimming against scalar categories and inspect byte-exact output."""
-from itertools import product
+from itertools import combinations_with_replacement, product
 import os
 from pathlib import Path
 import subprocess
@@ -119,15 +119,73 @@ CALLS
 }
 """.replace("CAPACITY", str(capacity)).replace("CALLS", calls)
     cases = encoded + malformed + [bytes(pair) for pair in product(range(256), repeat=2)]
-    expected, caps = [], []
-    for original in cases:
-        text = original.decode("utf-8", "surrogateescape")
-        left = text.lstrip(space)
-        removed = len(original) - len(left.encode("utf-8", "surrogateescape"))
-        expected.append(left.rstrip(space).encode("utf-8", "surrogateescape"))
-        caps.append(capacity - removed)
+    expected, caps = zip(*(trimmed(raw, space, capacity) for raw in cases))
     check(directory, source, expected, "acquired=1 released=1 resized=0", caps)
     return len(cases)
+
+
+def trimmed(raw, space, capacity):
+    text = raw.decode("utf-8", "surrogateescape")
+    left = text.lstrip(space)
+    removed = len(raw) - len(left.encode("utf-8", "surrogateescape"))
+    return left.rstrip(space).encode("utf-8", "surrogateescape"), capacity - removed
+
+
+def check_static(path, raw, lines):
+    # All differences are small enough that the sum cannot wrap.
+    line = len(lines) + 1
+    lines.extend(["println(1 / total)", "}"])
+    path.write_text("\n".join(lines))
+    reports = []
+    for action in ("check", "emit-llvm"):
+        result = subprocess.run([CLI, action, path], text=True, capture_output=True, timeout=20)
+        if (result.returncode != 1 or result.stdout or
+                not result.stderr.startswith(f"{path}:{line}:13: E107: integer division by zero")):
+            raise SystemExit(f"{action} failed to prove trimmed windows of {raw!r}\n{result.stderr}")
+        reports.append(result.stderr)
+    if reports[0] != reports[1]:
+        raise SystemExit(f"trimming diagnostics differ for {raw!r}")
+    lines[-2] = "println(1 / (total + 1))"
+    path.write_text("\n".join(lines))
+    subprocess.run([CLI, "check", path], check=True, timeout=20)
+
+
+def sparse_windows(directory, space):
+    patterns = [c.encode() + b"\0" + c.encode() for c in space]
+    patterns.extend([b"\xe2\x80\x80\xff \x00", b"\x20\xc2\x00\x80\xc2\xa0",
+                     b"\x1c \0\x1f", b"\xe0\x80\xa0\x09", b"\xf0\x9f\x98\x83 \0"])
+    header = ["package main", 'import b "bytes"']
+    source = [*header, "func show(x &[]byte, a,z int) {", "outer := x[1:len(x)-1]",
+              "v := b.TrimSpace(outer[a:z])", "println(cap(v))", "println(len(v))",
+              "for _, n := range v { println(n) }", "}", "func main() {"]
+    caps, expected = [], []
+    for case, raw in enumerate(patterns):
+        key = f"data{case}"
+        # The outer view excludes a space and a tab. Keep NUL implicit.
+        buf = b" " + raw + b"\t"
+        capacity = len(buf) + 4
+        setup = [f"{key} := make([]byte,{len(buf)},{capacity})"]
+        setup.extend(f"{key}[{i}] = {v}" for i, v in enumerate(buf) if v)
+        source.extend(setup)
+        fixed = [*header, "func main() {", *setup, f"outer := {key}[1:{len(buf)-1}]",
+                 "var diff int", "var total int"]
+        for i, (a, z) in enumerate(combinations_with_replacement(range(len(raw) + 1), 2)):
+            source.append(f"show({key},{a},{z})")
+            local = f"v{i}"
+            fixed.append(f"{local} := b.TrimSpace(outer[{a}:{z}])")
+            final, cap = trimmed(raw[a:z], space, capacity - 1 - a)
+            caps.append(cap)
+            expected.append(final)
+            checks = [(f"cap({local})", cap), (f"len({local})", len(final))]
+            checks.extend((f"{local}[{j}]", x) for j, x in enumerate(final))
+            for expr, want in checks:
+                fixed.extend([f"diff = {expr} - ({want})", "total = total + diff*diff"])
+        check_static(directory / "window.gown", raw, fixed)
+    source.append("}")
+    n = len(patterns)
+    check(directory, "\n".join(source), expected, f"acquired={n} released={n} resized=0", caps)
+    outputs = 2 * len(expected) + sum(map(len, expected))
+    print(f"Sparse trim O0/O2: {len(expected)} windows, {outputs} results, {n} diagnostics and controls")
 
 
 def main():
@@ -149,6 +207,7 @@ func main() {
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="trim-") as tmp:
         check(Path(tmp), source, expected, "acquired=0 released=0 resized=0")
         byte_count = check_bytes(Path(tmp), data, space)
+        sparse_windows(Path(tmp), space)
     print(f"TrimSpace O0/O2: {len(data)} strings, {len(space)} Unicode spaces, zero allocations, "
           f"{byte_count} byte buffers with one reusable owner")
 

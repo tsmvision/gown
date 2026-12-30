@@ -442,9 +442,11 @@ Phase 7 [eight-input flag callbacks](platform-abi.md#synchronous-callbacks) pass
 
 Phase 3 [sparse trimming](../compiler/gownc/tests/byte_literals.rs) retains bounds and capacity after trimming known whitespace on both sides of a view. A [one-byte result](../tests/fail/byte-sparse-trim.gown) rejects index 1 before emission. A long implicit run takes only the two edge reads to stop the scans.
 
+Phase 6 [sparse trimming checks](../tests/trim.py) compare 828 nested windows against independently trimmed byte arrays. Both compiler paths agree on 30 zero divisors and accept the controls. Each native build matches 2,796 values with one allocation and one release per input.
+
 ## Next implementation unit
 
-Compare phase 6 sparse trimming with a byte array model for nested windows of zero-filled inputs. Vary Unicode and malformed boundaries, preserve original offsets and capacity, and check accepted controls, rejection locations and native O0 and O2 results.
+Extend phase 3 diagnostics for `bytes.Index`, `bytes.LastIndex` and `bytes.Count` to one-byte patterns on sparsely edited buffers. Reuse byte search order, count implicit zeros without traversing them and keep unknown values conservative. Check nonzero pattern offsets, missing matches, direct indexing and saved counts.
 
 ## API case priorities
 
