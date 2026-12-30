@@ -1,0 +1,9 @@
+package main
+
+import "slices"
+
+func main() {
+	source := []int{7, 9}
+	x := append(slices.Clone(source[:1]), 0)
+	println(42 / x[1])
+}

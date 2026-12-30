@@ -372,9 +372,11 @@ Phase 3 [uniform range checks](../compiler/gownc/tests/range.rs) preserve elemen
 
 Phase 3 [integer slice facts](../compiler/gownc/tests/zero_int.rs) now follow literals, individual writes, nested references, full copies and clones. [Using a changed element as an invalid index](../tests/fail/int-slice-value.gown) fails with `E104`. Sparse entries keep the analysis independent of the size of a zero fill.
 
+Phase 3 [integer append checks](../compiler/gownc/tests/zero_int.rs) preserve known elements during growth. [Appending at a clone boundary](../tests/fail/append-value.gown) replaces any value at the corresponding position in the source snapshot.
+
 ## Next implementation unit
 
-Preserve known integer elements across `append` in phase 3. Check growth with spare capacity and reallocation, unknown append positions and clone or copy boundaries. Ensure an append can never expose an adjacent element of the original source.
+Extend phase 3 checks to the results of `slices.Index`, `slices.Min` and `slices.Max`. Bound analysis work by the number of sparse edits. Check the first matching position, signed extrema, dynamic inputs and the original call site in each diagnostic.
 
 ## API case priorities
 

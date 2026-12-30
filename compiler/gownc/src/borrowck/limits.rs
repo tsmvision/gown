@@ -292,6 +292,31 @@ enum Contents {
     Zeroes,
 }
 
+impl Contents {
+    fn write_word(contents: &mut Option<Self>, i: i64, value: Option<i64>) {
+        if matches!(contents, Some(Self::Zeroes)) && value == Some(0) {
+            return;
+        }
+        // A single override never expands the initialized length.
+        if !matches!(contents, Some(Self::Words { .. })) {
+            let default = matches!(contents, Some(Self::Zeroes)).then_some(0);
+            *contents = Some(Self::Words {
+                values: Rc::new(Members {
+                    default,
+                    ..Members::default()
+                }),
+                offset: 0,
+            });
+        }
+        let Some(Self::Words {values,offset}) = contents else {unreachable!()};
+        if let Some(pos) = offset.checked_add(i) {
+            Rc::make_mut(values).write(pos, value);
+        } else {
+            *contents = None;
+        }
+    }
+}
+
 // No Unicode White_Space scalar needs more than three UTF-8 bytes.
 // Test only complete edge characters. A malformed byte stops that edge.
 fn trim_bounds(input: &[u8]) -> (usize, usize) {
@@ -1414,23 +1439,7 @@ impl State {
                 .entry(current)
                 .or_insert_with(|| Fact::buffer(None, None));
             let Fact::Buffer {contents, start, ..} = fact else {return};
-            // A single override never expands the initialized length.
-            if !matches!(contents, Some(Contents::Words { .. })) {
-                let default = matches!(contents, Some(Contents::Zeroes)).then_some(0);
-                *contents = Some(Contents::Words {
-                    values: Rc::new(Members {
-                        default,
-                        ..Members::default()
-                    }),
-                    offset: 0,
-                });
-            }
-            let Some(Contents::Words {values,offset}) = contents else {unreachable!()};
-            if let Some(pos) = offset.checked_add(i) {
-                Rc::make_mut(values).write(pos, value);
-            } else {
-                *contents = None;
-            }
+            Contents::write_word(contents, i, value);
             let Some(loan) = loans[current] else {return};
             if loan.bounds.is_none() || loan.owner.index.is_some() {
                 return;
@@ -1654,18 +1663,34 @@ impl State {
                     },
                 }),
             ),
-            Action::Append(t, _, Operand::Temp(src), _) => {
-                let Some(&Buffer {len, cap, ..}) = self.temps.get(&src) else { return };
+            Action::Append(t, kind, Operand::Temp(src), x) => {
+                // Append consumes the source. Move its sparse entries so a long
+                // list of appended values needs only one mutable snapshot.
+                let Some(Buffer { len, cap, mut contents, .. }) = self.temps.remove(&src) else { return };
                 let cap = match (len, cap) {
                     (Some(n), Some(c)) if n == c => c.checked_mul(2).and_then(|x| x.checked_add(1)),
                     (Some(_), c) => c,
                     _ => None,
                 };
-                (
-                    t,
-                    Some(Fact::buffer(len.and_then(|n| n.checked_add(1)), cap)),
-                )
+                let mut result = Fact::buffer(len.and_then(|n| n.checked_add(1)), cap);
+                if kind == Element::Int {
+                    let value = self.number(x);
+                    if let Some(n) = len.filter(|n| (0..MAX_CAP).contains(n)) {
+                        if n == 0 {
+                            contents = Some(Contents::Zeroes);
+                        }
+                        // A snapshot may come from the middle of another buffer.
+                        // Always overwrite the new slot, even for an unknown value.
+                        Contents::write_word(&mut contents, n, value);
+                    } else if value != Some(0) || !matches!(contents, Some(Contents::Zeroes)) {
+                        contents = None;
+                    }
+                    let Buffer { contents: destination, .. } = &mut result else { unreachable!() };
+                    *destination = contents;
+                }
+                (t, Some(result))
             }
+
             Action::Length(t, s, _) if matches!(f.locals[s].ty, Ty::Array(..)) => {
                 let Ty::Array(n, _) = f.locals[s].ty else { unreachable!() };
                 (t, Some(Integer(n as i64)))

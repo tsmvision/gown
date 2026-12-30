@@ -132,3 +132,42 @@ fn reordering_and_unknown_stores_cannot_reuse_a_previous_value() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn appending_preserves_the_prefix_and_overwrites_every_new_position() {
+    for body in [
+        "data=append(data,7); println(1/data[3])",
+        "data=append(data,7); println(1/(data[4]-7))",
+        "x := []int{7,9}; x=append(x,1); println(1/(x[1]-9))",
+        "x := []int{7,9}; x=append(x,x[1],x[0]); println(1/(x[3]-7))",
+        "x := []int{7,9}; x=append(x,x[1],x[0]); println(1/(x[2]-9))",
+        "x := []int{7,9}; x=append(x,n); println(1/(x[0]-7))",
+        "x := []int{7,9}; y:=append(slices.Clone(x[:1]),4); println(1/(y[1]-4))",
+        "x := []int{6,7,9}; y:=append(slices.Clone(x[1:2]),4); println(1/(x[2]-9))",
+        "x := []int{6,7,9}; y:=append(slices.Clone(x[1:2]),4); println(1/(y[0]-7))",
+        "x := []int{7,9}; y:=make([]int,1,3); copy(&mut y,x); y=append(y,4); println(1/(y[1]-4))",
+        "x := make([]int,n); x=append(x,0); println(1/x[0])",
+        "x := make([]int,1152921504606846974,1152921504606846975); x=append(x,17); println(1/(x[1152921504606846974]-17))",
+        "var x []int; x=append(x,7,7,7); for _,v:=range x { println(1/(v-7)) }",
+    ] {
+        reject(body, "E107");
+    }
+    reject("data=append(data,5); println(data[data[4]])", "E104");
+    reject("data=append(data,-1); y := uint32(data[4])", "E105");
+}
+
+#[test]
+fn append_cannot_expose_values_outside_a_snapshot() {
+    for body in [
+        "x:=[]int{1,0}; y:=append(slices.Clone(x[:1]),7); println(1/y[1])",
+        "x:=[]int{1,0}; y:=append(slices.Clone(x[:1]),n); println(1/y[1])",
+        "x:=[]int{7,7,0}; y:=append(slices.Clone(x[1:2]),7); println(1/y[1])",
+        "x:=[]int{7,0}; y:=make([]int,1,3); copy(&mut y,x); y=append(y,7); println(1/y[1])",
+        "x:=make([]int,n); x=append(x,7); println(1/x[0])",
+        "data=append(data,n); println(1/data[4])",
+        "if flag { data=append(data,7) } else { data=append(data,0) }; println(1/data[4])",
+        "x:=[]int{0}; for n>0 { x=append(x,1); n-- }; println(1/x[len(x)-1])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
