@@ -163,6 +163,45 @@ func both(input &[]{kind}) &[]{kind} {{
                 too_short = 0
 
 
+
+def scalar_intervals():
+    for kind, word in product(("int", "byte"), ("int", "uint32")):
+        tag = kind + word
+        helpers = f"""
+func cut{tag}(a &[]{kind}, start, stop {word}) &[]{kind} {{
+    return a[start:stop]
+}}
+func relay{tag}(stop {word}, a &[]{kind}, start {word}) &[]{kind} {{
+    return cut{tag}(a, start, stop)
+}}
+func tail{tag}(a &[]{kind}, start {word}) &[]{kind} {{
+    return a[start:]
+}}
+"""
+        calls = []
+        events = []
+        for n in range(5):
+            values = [i + 207 if kind == "byte" else i - 2**34 for i in range(n)]
+            calls.append(f"    sweep{tag}{n}()\n")
+            lines = [f"func sweep{tag}{n}() {{", f"    a := make([]{kind}, {n}, {n+7})"]
+            for index, value in enumerate(values):
+                lines.append(f"    a[{index}] = {value}")
+            for lo in range(n+1):
+                for hi in range(lo, n+1):
+                    expressions = [f"cut{tag}(a, {lo}, {hi})", f"relay{tag}({hi}, a, {lo})"]
+                    if hi == n:
+                        expressions.append(f"tail{tag}(a, {lo})")
+                    part = values[lo:hi]
+                    for expr in expressions:
+                        name = f"p{len(events)}"
+                        lines.extend((f"    {name} := {expr}", f"    println(len({name}))",
+                                      f"    println(cap({name}))"))
+                        lines.extend(f"    println({name}[{j}])" for j in range(len(part)))
+                        events.append(((kind, word, n, expr), [len(part), n+7-lo, *part]))
+            helpers += "\n".join(lines) + "\n}\n"
+        yield helpers, calls, events
+
+
 def generate(path):
     source = "package main\n" + functions("byte") + functions("int")
     source += f"""func main() {{
@@ -205,8 +244,16 @@ def generate(path):
         events.append((case, expected))
         allocations += 1
         rejections += failures
+    returned = len(calls)
+    intervals = 0
+    for definitions, extra_calls, cases in scalar_intervals():
+        helpers.append(definitions)
+        calls.extend(extra_calls)
+        events.extend(cases)
+        allocations += len(extra_calls)
+        intervals += len(cases)
     source += "".join(calls) + "}\n" + "".join(helpers)
-    return source, events, allocations, len(calls), rejections
+    return source, events, allocations, returned, intervals, rejections
 
 
 def reject(path, body, marker, code, functions=""):
@@ -252,7 +299,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="slices-") as tmp:
         src, ir, exe = [Path(tmp) / name for name in ("cases.gown", "cases.ll", "native")]
         rejected = rejections(src)
-        source, events, count, returned, extra = generate(src)
+        source, events, count, returned, intervals, extra = generate(src)
         rejected += extra
         src.write_text(source, encoding="utf-8")
         subprocess.run([CLI, "check", src], check=True, timeout=20)
@@ -272,7 +319,7 @@ def main():
                 raise SystemExit(f"{level} expected exactly {count} allocations and releases")
     pairs = sum(len(case) == 6 for case, _ in events)
     print(f"slices O0/O2: {pairs} shared and {pairs} writable subranges, "
-          f"{returned} returned views, {sum(len(v) for _, v in events)} outputs, "
+          f"{returned} returned views, {intervals} scalar calls, {sum(len(v) for _, v in events)} outputs, "
           f"{count} releases and {rejected} matching diagnostics")
 
 

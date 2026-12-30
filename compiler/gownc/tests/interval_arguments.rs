@@ -132,3 +132,87 @@ func main() { data := make([]byte,4,8); p := r.Cut(3,data,1); println(p[1]) }"#;
         }
     }
 }
+
+#[test]
+fn scalar_endpoints_match_all_small_buffer_intervals() {
+    let mut rejected = 0;
+    let mut accepted = 0;
+    for element in ["byte", "int"] {
+        for scalar in ["int", "uint32"] {
+            let definitions = format!(
+                "package main
+func cut(a &[]{element}, i, j {scalar}) &[]{element} {{ return a[i:j] }}
+func relay(j {scalar}, a &[]{element}, i {scalar}) &[]{element} {{ return cut(a,i,j) }}
+func tail(a &[]{element}, i {scalar}) &[]{element} {{ return a[i:] }}"
+            );
+            for n in 0_i64..=4 {
+                let capacity = n + 7;
+                let mut endpoints: Vec<i64> = (0..=n + 1).collect();
+                endpoints.push(if scalar == "int" {
+                    -1
+                } else {
+                    i64::from(u32::MAX)
+                });
+                for &lo in &endpoints {
+                    for hi in endpoints.iter().copied().map(Some).chain([None]) {
+                        let calls: &[&str] = if hi.is_some() {
+                            &["cut(data, first, last)", "relay(last, data, first)"]
+                        } else {
+                            &["tail(data, first)"]
+                        };
+                        let high = hi.unwrap_or(n);
+                        // Validate against the initialized length, independently of capacity.
+                        let wrong = if !(0..=n).contains(&lo) {
+                            Some(("first", "lower bound"))
+                        } else if !(0..=n).contains(&high) {
+                            Some(("last", "upper bound"))
+                        } else if lo > high {
+                            Some(("first", "exceeds"))
+                        } else {
+                            None
+                        };
+                        for call in calls {
+                            let invocation = format!("    part := {call}");
+                            let source = format!(
+                                "{definitions}
+func main() {{
+    data := make([]{element},{n},{capacity})
+    var first {scalar} = {lo}
+    var last {scalar} = {high}
+{invocation}
+    println(len(part))
+}}"
+                            );
+                            if let Some((marker, reason)) = wrong {
+                                let error = check(&source).expect_err(&source);
+                                assert_eq!(error.code, "E104", "{source}");
+                                assert_eq!(error.span.line, 9, "{source}");
+                                assert_eq!(
+                                    error.span.column,
+                                    invocation.find(marker).unwrap() + 1,
+                                    "{source}"
+                                );
+                                assert!(error.message.contains(reason), "{source}: {error}");
+                                assert_eq!(error, emit_llvm(&source).unwrap_err());
+                                rejected += 1;
+                            } else {
+                                check(&source).unwrap_or_else(|e| panic!("{source}: {e}"));
+                                let bad =
+                                    source.replace("len(part)", &format!("part[{}]", high - lo));
+                                let error = check(&bad).expect_err(&bad);
+                                assert_eq!(
+                                    (error.code, error.span.line, error.span.column),
+                                    ("E104", 10, 13),
+                                    "{bad}"
+                                );
+                                assert_eq!(error, emit_llvm(&bad).unwrap_err());
+                                accepted += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!((accepted, rejected), (340, 840));
+}

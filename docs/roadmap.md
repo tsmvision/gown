@@ -296,9 +296,11 @@ Phase 3 [shared prefix bounds](../tests/fail/prefix-argument.gown) now use the u
 
 Phase 3 [scalar interval checks](../compiler/gownc/tests/interval_arguments.rs) now reject invalid bounds at the actual arguments and preserve both result dimensions. [Package forwarding](../examples/local/regions.gown) reorders arguments across two imports. A test-only C provider supplies unknown bounds for independent runtime trap checks.
 
+Phase 6 [scalar endpoint enumeration](../compiler/gownc/tests/interval_arguments.rs) checks 840 invalid calls and 340 first-invalid indices. The [native sweep](../tests/subranges.py) adds 340 valid calls to the slice tests, now covering 187,866 outputs and 9,324 releases per optimization level.
+
 ## Next implementation unit
 
-Add a phase 6 sweep of scalar interval calls against an independent reference over small lengths. Verify location and code for both invalid endpoints, valid subranges, empty suffixes, capacities, signed and unsigned parameters, and forwarding with reordered arguments. Exercise both element widths at O0 and O2.
+Measure phase 6 copying between variable-length integer subranges. Compare matching Gown, C, C++ and Rust kernels with an independent Python model. Include zero-length copies and full-width boundary cases. Verify optimized allocation and release counts, randomized timing and process memory separately and preserve the results.
 
 ## API case priorities
 
