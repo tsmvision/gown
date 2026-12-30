@@ -21,14 +21,15 @@ struct Signature {
 }
 #[derive(Clone)]
 struct Generic {
-    first_mode: Mode,
+    // Fixed inputs before the first occurrence of the type parameter.
+    prefix: Vec<(Mode, Ty)>,
+    infer_mode: Mode,
     at: Span,
     types: Vec<&'static str>,
 }
 #[derive(Default)]
 struct Table {
     options: Options,
-    // The first formal mode determines how an inferred argument is evaluated.
     generics: HashMap<String, Generic>,
     packages: HashMap<String, String>, // qualifier to canonical package symbol
     local_imports: HashMap<String, String>,
@@ -1781,24 +1782,37 @@ impl Builder<'_> {
             }
         }
         if let Some(generic) = self.table.generics.get(&name) {
-            let mode = generic.first_mode;
-            if args.is_empty() {
-                return Err(at.error("E102", "type inference needs a first argument"));
+            let mode = generic.infer_mode;
+            let index = generic.prefix.len();
+            if args.len() <= index {
+                return Err(at.error(
+                    "E102",
+                    format!("type inference needs argument {}", index + 1),
+                ));
             }
-            // Materialize the first operand once, including any index expression.
-            // Its permission is known before the scalar specialization is chosen.
-            let first = args.remove(0);
+            // The fixed prefix has the same types and modes in every instance.
+            // Evaluate it before the inferred operand and keep all of them for
+            // the call so no side effect or address calculation runs twice.
+            for (arg, &(mode, ty)) in args.drain(..index).zip(&generic.prefix) {
+                operands.push(if mode == Mode::Value {
+                    Argument::Value(self.expected(arg, ty)?, ty)
+                } else {
+                    self.borrow_argument(arg, mode, Some(ty), false)?.0
+                });
+            }
+            let inferred = args.remove(0);
+            let pos = inferred.at;
             let (argument, ty) = if mode == Mode::Value {
-                let (value, ty) = self.value(first)?;
+                let (value, ty) = self.value(inferred)?;
                 (Argument::Value(value, ty), ty)
             } else {
-                self.borrow_argument(first, mode, None, false)?
+                self.borrow_argument(inferred, mode, None, false)?
             };
             let kind = match ty {
                 Ty::Int => "int",
                 Ty::Uint32 => "uint32",
                 Ty::Bool => "bool",
-                _ => return Err(at.error("E102", "generic instances require scalar arguments")),
+                _ => return Err(pos.error("E102", "generic instances require scalar arguments")),
             };
             name = format!("{name}.{kind}");
             operands.push(argument);

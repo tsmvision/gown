@@ -266,3 +266,58 @@ fn generic_result_error_identifies_the_position_and_instance() {
         .any(|(at, note)| at.line == 3 && note.contains("Read[int]")));
     check(&src.replace("*x, *x", "*x, true")).unwrap();
 }
+
+#[test]
+fn generic_inference_skips_fixed_inputs_without_reordering_or_repeating_them() {
+    let src = include_str!("../../../examples/generic-inputs.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir.matches("call i64 @gown.Record(").count(), 3);
+    assert!(ir.contains("call i32 @gown.Update.uint32("));
+    assert!(ir.contains("call i64 @gown.Choose.bool("));
+    let explicit = src.replace("old := Update(", "old := Update[uint32](");
+    assert_eq!(ir, emit_llvm(&explicit).unwrap());
+    let more = "package main
+func Pick[V any](n uint32, flag &bool, x &V, y V, count &mut int64) V {
+    *count++
+    if *flag { return *x }
+    return y
+}
+func main() {
+    var flag bool
+    var count int
+    v := -1
+    println(Pick(4294967295, flag, v, 7, &mut count))
+}";
+    let ir = emit_llvm(more).unwrap();
+    assert!(ir.contains("call i64 @gown.Pick.int(i32 4294967295, ptr"));
+    for (from, to, code) in [
+        ("flag, v", "v, v", "E102"),
+        ("flag, v", "flag, true", "E102"),
+        ("flag, v, 7, &mut count", "flag", "E102"),
+        ("v, 7", "v, true", "E102"),
+        ("7, &mut count", "7, count", "E203"),
+        ("n uint32", "n string", "E102"),
+        ("x &V, y V", "x &int, y int", "E102"),
+    ] {
+        generic_error(&more.replace(from, to), code);
+    }
+}
+
+#[test]
+fn generic_fixed_and_inferred_borrows_share_the_same_alias_check() {
+    let src = include_str!("../../../tests/fail/generic-input-alias.gown");
+    for call in ["Save(", "Save[int]("] {
+        let case = src.replace("Save(", call);
+        generic_error(&case, "E201");
+        let d = check(&case).unwrap_err();
+        assert_eq!((d.span.line, d.related.len()), (10, 2));
+        assert!(d.related[0].0.column < d.related[1].0.column);
+        check(
+            &case
+                .replace("n := 1", "n := 1; var other int")
+                .replace("&mut n, 42", "&mut other, 42"),
+        )
+        .unwrap();
+    }
+    generic_error(&src.replace("Save(&mut n", "Save(n"), "E203");
+}

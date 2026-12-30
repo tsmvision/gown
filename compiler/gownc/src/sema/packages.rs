@@ -330,18 +330,26 @@ impl Table {
                     format!("generic results must be {param}, int, uint32 or bool"),
                 ));
             }
-            if f.linkage != Linkage::Internal
-                || f.receiver.is_some()
-                || f.args.is_empty()
-                || f.args
-                    .iter()
-                    .any(|p| !matches!(&p.ty,Type::Named(name) if name==&param))
-            {
-                return Err(f.at.error(
+            if f.linkage != Linkage::Internal || f.receiver.is_some() {
+                return Err(f
+                    .at
+                    .error("E102", "only ordinary free functions can be generic"));
+            }
+            if let Some(arg) = f.args.iter().find(|p| !scalar_type(&p.ty, &param)) {
+                return Err(arg.at.error(
                     "E102",
-                    format!("generic parameters must use {param}, &{param} or &mut {param}"),
+                    format!("generic inputs must use {param}, int, uint32 or bool by value or by borrow"),
                 ));
             }
+            let Some(infer) = f.args.iter().position(|p| matches!(&p.ty, Type::Named(n) if n == &param)) else {
+                return Err(f.at.error("E102", format!("at least one input must use the type parameter '{param}'"))
+                    .help(format!("declare a parameter of type {param}, &{param} or &mut {param}")));
+            };
+            let prefix = f.args[..infer]
+                .iter()
+                .map(|p| Ok((p.mode, self.resolve(&p.ty, p.at)?)))
+                .collect::<Result<Vec<_>>>()?;
+
             if f.name == "main"
                 || builtin(&f.name)
                 || self.types.contains_key(&f.name)
@@ -369,7 +377,8 @@ impl Table {
             self.generics.insert(
                 f.name,
                 Generic {
-                    first_mode: f.args[0].mode,
+                    prefix,
+                    infer_mode: f.args[infer].mode,
                     at: terms[0].1,
                     types,
                 },

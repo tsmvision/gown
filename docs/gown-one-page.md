@@ -1006,7 +1006,9 @@ func main() {
 }
 ```
 
-The result is **2**, **5** and **7**. A generic function takes one type parameter. Use one or more parameters of type `T`, `&T` or `&mut T`. Each result may use `T`, `int`, `int64`, `uint32` or `bool`. A function may also omit its results. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Imported generic functions retain the same constraints and argument modes. Generic methods remain outside this subset.
+The result is **2**, **5** and **7**. A generic function takes one type parameter. At least one input must use `T`, `&T` or `&mut T`. Fixed inputs of type `int`, `int64`, `uint32` or `bool` can appear anywhere, by value or by borrow. Each result may use `T`, `int`, `int64`, `uint32` or `bool`. A function may also omit its results. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument whose parameter uses `T` determine it. The compiler checks one body per permitted scalar type. Imported generic functions retain the same constraints and argument modes. Generic methods remain outside this subset.
+
+For `Choose[T any](right bool, a, b T) T`, the call `Choose(false, -7, 42)` selects `Choose[int]` from `-7`. The [input example](../examples/generic-inputs.gown) also infers `uint32` from a borrowed array element after a Boolean input. Arguments and indices run once in source order.
 
 Inside a generic function, `var empty T` gives each instance its zero value, either `0` or `false`. Use `var saved T = value` to check an initializer against that instance, or `saved := value` to infer the local type. These rules also apply inside branches and loops. The [Take example](../examples/generic-locals.gown) saves a scalar, clears the caller’s slot and returns the saved value.
 
@@ -1050,7 +1052,7 @@ func main() {
 }
 ```
 
-A borrowed first argument determines the type without reading or copying the owner. Index expressions run once. The [full example](../examples/generic-borrows.gown) uses shared borrows for equality and exclusive borrows for swapping. The ordinary alias rules reject `Swap(&mut a, &mut a)`.
+An input of type `&T` or `&mut T` can determine the type without reading or copying the owner. Index expressions run once. The [full example](../examples/generic-borrows.gown) uses shared borrows for equality and exclusive borrows for swapping. The ordinary alias rules reject `Swap(&mut a, &mut a)`.
 
 ```gown
 package main

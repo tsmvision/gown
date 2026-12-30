@@ -290,7 +290,7 @@ func Decode(src &[]byte, dst &mut int) error { return json.Unmarshal(src, dst) }
         module.write_text(run(CLI, "emit-llvm", generic, *mapping).stdout)
         for level in ("-O0", "-O2"):
             run(CLANG, level, "-Wno-override-module", module, "-o", exe)
-            assert run(exe).stdout == "42\n4294967295\n1\n7\n"
+            assert run(exe).stdout == "42\n4294967295\n1\n7\n4294967295\n"
         bad_pair = work / "bad-pair.gown"
         bad_pair.write_text(generic.read_text().replace("lo, _ :=", "lo, _, ok :="))
         check_failure(work, bad_pair, 14, "E102", entry=bad_pair, flags=mapping)
@@ -307,6 +307,18 @@ func main() { println(pick(v.Max)) }
         choose.write_text(choose.read_text().replace("v.Max", "v.Raise"))
         message = check_failure(work, choose, 4, "E102", entry=choose, flags=mapping)
         assert "v.Raise" in message and f"note: {choose}:2:" in message
+        choose.write_text("""package main
+import v "demo/values"
+func pick(f func(int, uint32, uint32) uint32) uint32 { return f(1, 0, 4294967295) }
+func main() { println(pick(v.At)) }
+""")
+        module.write_text(run(CLI, "emit-llvm", choose, *mapping).stdout)
+        for level in ("-O0", "-O2"):
+            run(CLANG, level, "-Wno-override-module", module, "-o", exe)
+            assert run(exe).stdout == "4294967295\n"
+        choose.write_text(choose.read_text().replace("func(int,", "func(uint32,"))
+        message = check_failure(work, choose, 4, "E102", entry=choose, flags=mapping)
+        assert "v.At" in message and f"note: {choose}:2:" in message
         bad_local = work / "bad-local.gown"
         bad_local.write_text("""package values
 func One[T int | bool](a T) T {

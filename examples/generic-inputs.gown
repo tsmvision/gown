@@ -1,0 +1,33 @@
+package main
+
+func Choose[T any](right bool, a, b T) T {
+	if right { return b }
+	return a
+}
+
+func Update[T any](enabled bool, slot &mut T, next T, edits &mut int) T {
+	old := *slot
+	if enabled {
+		*slot = next
+		*edits++
+	}
+	return old
+}
+
+func Record(trace &mut int, step int) int {
+	*trace = *trace * 10 + step
+	return 0
+}
+
+func main() {
+	println(Choose(false, -7, 42))
+	if Choose(true, false, true) { println(1) }
+	var trace int
+	var edits int
+	words := [1]uint32{4294967295}
+	old := Update(Record(&mut trace, 1) == 0, &mut words[Record(&mut trace, 2)], uint32(Record(&mut trace, 3)), &mut edits)
+	println(old)
+	println(words[0])
+	println(trace)
+	println(edits)
+}

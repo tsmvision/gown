@@ -202,9 +202,11 @@ Phase 5 [generic locals](../examples/generic-locals.gown) support zero initializ
 
 Phase 5 [scalar generic results](../examples/generic-results.gown) preserve named and unnamed result lists, including [exported pairs](../examples/local/generic.gown). [Tests](../compiler/gownc/tests/packages.rs) check type positions, discards, callback mismatches, arity and live loans.
 
+Phase 5 [mixed generic inputs](../examples/generic-inputs.gown) select an instance from the first input that uses the type parameter. The [import tests](../tests/local_packages.py) check mixed-width callbacks, and [loan tests](../tests/fail/generic-input-alias.gown) cover conflicts between fixed and inferred borrows.
+
 ## Next implementation unit
 
-Allow phase 5 generic functions to combine fixed scalar inputs with inputs of the type parameter. Infer the type from its first occurrence, even after a fixed input, and evaluate each operand once in source order. Verify borrowed inputs, imported calls and callback selection.
+Generate phase 6 tests for scalar generic calls across all three input modes, scalar types and inference positions. Compare explicit and inferred execution at O0 and O2, verify mutations and multiple results, and reject overlapping borrows and wrong operand types before output.
 
 ## API case priorities
 

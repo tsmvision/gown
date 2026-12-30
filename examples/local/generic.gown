@@ -13,4 +13,5 @@ func main() {
 	if v.Same[bool](flag, flag) { println(1) }
 	lo, _ := v.Bounds(word, 7)
 	println(lo)
+	println(v.At(1, lo, word))
 }

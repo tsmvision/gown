@@ -1,0 +1,11 @@
+package main
+
+func Save[T any](count &mut int, slot &mut T, value T) {
+	*count++
+	*slot = value
+}
+
+func main() {
+	n := 1
+	Save(&mut n, &mut n, 42)
+}

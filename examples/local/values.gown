@@ -21,3 +21,8 @@ func Bounds[T order.Ordered](a, b T) (low, high T) {
 	low, high = b, a
 	return
 }
+
+func At[T any](index int, a, b T) T {
+	if index == 0 { return a }
+	return b
+}
