@@ -43,8 +43,78 @@ BRANCHES
 """.replace("BRANCHES", branches).replace("VALUE", value).replace("K", kind))
 
 
-def program():
-    source = ["package main", buffer("byte"), buffer("int"), """
+def copy_values():
+    """Generate complete destinations and shorter views with known last bytes."""
+    for text in ("a", "λ", "猫", "😃", "aλ猫😃", "e\u0301"):
+        data = text.encode("utf-8")
+        for n in range(1, len(data) + 1):
+            for form, source in (
+                ("literal", f'"{text}"'),
+                ("text", "text"),
+                ("suffix", "text[1:]"),
+                ("binary", "raw[1:]"),
+                ("clone", "snapshot"),
+            ):
+                setup = [f"dst := make([]byte,{n},{n + 2})"]
+                if form == "suffix":
+                    setup.append(f'text := "x{text}"')
+                if form == "text":
+                    setup.append(f'text := "{text}"')
+                if form in ("binary", "clone"):
+                    setup.append("raw := []byte{255," + ",".join(map(str, data)) + "}")
+                if form == "clone":
+                    setup.extend(["snapshot := bytes.Clone(raw[1:])", "raw[1] = 0"])
+                setup.append(f"copy(&mut dst,{source})")
+                if form == "binary":
+                    setup.append("raw[1] = 0")
+                yield setup, f"dst[{n - 1}]", data[n - 1]
+    for n in range(1, 7):
+        for kind in ("int", "byte"):
+            for m in sorted({0, n - 1, n, n + 1}):
+                setup = [f"dst := make([]{kind},{n})", f"src := make([]{kind},{m})",
+                         "copy(&mut dst,src)"]
+                yield setup, f"dst[{n-1}]", 0
+        for start in range(n):
+            data = list(range(250, 250 + n))
+            setup = [f"dst := make([]byte,{n+2})",
+                     "raw := []byte{" + ",".join(map(str, data)) + "}",
+                     f"part := &mut dst[{start + 1}:{n + 1}]",
+                     f"copy(part,raw[{start}:])", "raw[0] = 0"]
+            yield setup, f"part[{n-start-1}]", data[-1]
+
+
+def value_cases(path, cases):
+    """Turn each byte value into a zero divisor and a nearby valid result."""
+    functions = []
+    calls = []
+    rejected = 0
+    for i, (steps, read, value) in enumerate(copy_values()):
+        body = "\n".join("    " + step for step in steps)
+        prefix = f'package main\nimport "bytes"\nfunc main() {{\n{body}\n'
+        line = prefix.count("\n") + 1
+        source = prefix + f"    println(42 / ({read} - {value}))\n}}\n"
+        path.write_text(source, encoding="utf-8")
+        messages = []
+        for action in ("check", "emit-llvm"):
+            p = subprocess.run([CLI, action, path], text=True, capture_output=True, timeout=15)
+            if (p.returncode != 1 or p.stdout or
+                    not p.stderr.startswith(f"{path}:{line}:18: E107: integer division by zero")):
+                raise SystemExit(f"{action} missed copied value\n{source}{p.stderr}")
+            messages.append(p.stderr)
+        if messages[0] != messages[1]:
+            raise SystemExit(f"inconsistent copy diagnostics\n{source}")
+        rejected += 1
+        call = f"copied{i}()"
+        calls.append(call)
+        functions.append(f"func {call} {{\n{body}\n    println({read})\n"
+                         f"    println(42 / ({read} - {value + 1}))\n"
+                         f"    {read} = 7\n    println(42 / {read})\n}}")
+        cases.append((call, [value, -42, 6]))
+    return functions, calls, rejected
+
+
+def program(path):
+    source = ["package main", 'import "bytes"', buffer("byte"), buffer("int"), """
 func showText(s &string) {
     println(len(s))
     for i := 0; i < len(s); i++ { println(s[i]) }
@@ -81,8 +151,9 @@ func {name}(n int) {{
                 calls.append(call)
                 k = min(n, len(src))
                 cases.append((call, [k, n, n + 2, *src[:k], *([249] * (n - k)), len(src), *src]))
-    source.extend(["func main() {", *calls, "}"])
-    return "\n".join(source), cases
+    functions, checks, rejected = value_cases(path, cases)
+    source.extend([*functions, "func main() {", *calls, *checks, "}"])
+    return "\n".join(source), cases, rejected
 
 
 def rejections(path):
@@ -111,7 +182,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="copy-") as tmp:
         path, ir, exe = [Path(tmp) / name for name in ("input.gown", "prog.ll", "prog")]
         rejected = rejections(path)
-        source, cases = program()
+        source, cases, divisors = program(path)
         path.write_text(source, encoding="utf-8")
         subprocess.run([CLI, "check", path], check=True, timeout=30)
         ir.write_bytes(subprocess.check_output([CLI, "emit-llvm", path], timeout=30))
@@ -127,7 +198,7 @@ def main():
             if next(values, None) is not None:
                 raise SystemExit(f"{level} unexpected extra output")
     print(f"copy O0/O2: {len(cases)} transfers, {sum(len(v) for _, v in cases)} results, "
-          f"{rejected} matching diagnostics")
+          f"{rejected} invalid calls, {divisors} known zero divisors")
 
 
 if __name__ == "__main__":

@@ -354,9 +354,11 @@ Phase 3 [integer zero initialization](../compiler/gownc/tests/zero_int.rs) now c
 
 Phase 3 [copy analysis](../compiler/gownc/src/borrowck/limits/sequences.rs) tracks complete transfers of known contents, including zero-filled integer buffers. An [incomplete UTF-8 code point](../tests/fail/copy-byte-value.gown) remains a valid byte prefix. Empty transfers leave previous facts intact. A shorter writable view cannot replace the contents of an entire owner.
 
+Phase 6 [copy checks](../tests/buffer_copy.py) now include 182 known divisors and 546 additional native results per optimization level. The generator checks each written prefix against an independent encoding and verifies that a later write can change the observed divisor.
+
 ## Next implementation unit
 
-Extend the phase 6 copy runner to check compile-time values against independent UTF-8 and binary prefixes, zero-filled transfers, later edits and partial views. Compare successful native executions at O0 and O2 and the exact locations of rejected divisors.
+Extend phase 4 C signatures with scalar `bool` values. Compare imports and exports with C `_Bool` on the host and Cortex-M4. Preserve the internal Boolean representation and reject Boolean pointer parameters and multiple results. Cover callbacks separately after checking direct calls.
 
 ## API case priorities
 
