@@ -36,6 +36,7 @@ PASS = {
     "examples/division.gown": "42\n-3\n-2\n-3\n2\n-9223372036854775808\n0\n2147483647\n1\n",
     "examples/explicit-callbacks.gown": "42\n1\n",
     "examples/generic-predicate.gown": "3\n123\n4294967295\n1\n",
+    "examples/generic-transform.gown": "-14\n42\n42\n1\n",
     "examples/generic-callbacks.gown": "42\n0\n",
     "examples/callback-events.gown": "4294967295\ndone\n",
     "examples/deferred-cleanup.gown": "first\n2\nsecond\n0\nfirst\n2\nupdated\n0\n",
@@ -128,7 +129,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"generic-predicate": (7, "E102"),
+FAIL = {"generic-callback-input": (3, "E102"),
+        "generic-predicate": (7, "E102"),
         "explicit-callback": (8, "E102"),
         "abi-predicate-result": (8, "E102"),
         "abi-bool-borrow": (4, "E301"),
@@ -243,7 +245,7 @@ def main():
                 assert f"note: {path}:{SEQUENCE_NOTES[name]}" in reports[0], reports[0]
             if name == "search-nested":
                 assert "bytes.Compare returns 0 because the inputs compare equal" in reports[0]
-            if name in ("explicit-callback", "abi-predicate-result", "zero-count-end", "pattern-length", "search-split", "trim-bytes-loan", "trim-space-loan", "text-split", "text-slice-return", "text-view-local", "text-view-loan", "switch-default", "switch-case", "switch-move", "window-size", "interval-arguments", "returned-tail", "mutable-slice", "mutable-conflict", "slice-offset", "slice-borrow", "range-array", "range-loan", "copy-end", "copy-alias", "map-min-index", "map-min-length", "map-end", "map-predicate-result", "map-copy-alias", "map-equal-move", "map-clone-loan", "empty-min", "compare-constraint", "generic-forward", "offset-array", "bound-limit", "wide-size", "narrow-end", "reduced-size", "stable-loan", "make-offset", "generic-input-alias", "saved-allocation", "offset-size", "offset-end", "callback-eighth", "capacity-source", "make-capacity", "make-size", "short-move", "make-end", "compare-func-loan", "predicate-loan", "clone-end", "string-clone-loan", "comparator-loan", "saved-length", "generic-callback", "abi-array-alias", "close-reserved", "close-loan", "close-moved", "result-duplicate", "result-moved", "result-shadow", "const-repeat", "const-cycle", "const-write", "bytes-reset", "set-duplicate", "set-mismatch", "abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
+            if name in ("generic-callback-input", "explicit-callback", "abi-predicate-result", "zero-count-end", "pattern-length", "search-split", "trim-bytes-loan", "trim-space-loan", "text-split", "text-slice-return", "text-view-local", "text-view-loan", "switch-default", "switch-case", "switch-move", "window-size", "interval-arguments", "returned-tail", "mutable-slice", "mutable-conflict", "slice-offset", "slice-borrow", "range-array", "range-loan", "copy-end", "copy-alias", "map-min-index", "map-min-length", "map-end", "map-predicate-result", "map-copy-alias", "map-equal-move", "map-clone-loan", "empty-min", "compare-constraint", "generic-forward", "offset-array", "bound-limit", "wide-size", "narrow-end", "reduced-size", "stable-loan", "make-offset", "generic-input-alias", "saved-allocation", "offset-size", "offset-end", "callback-eighth", "capacity-source", "make-capacity", "make-size", "short-move", "make-end", "compare-func-loan", "predicate-loan", "clone-end", "string-clone-loan", "comparator-loan", "saved-length", "generic-callback", "abi-array-alias", "close-reserved", "close-loan", "close-moved", "result-duplicate", "result-moved", "result-shadow", "const-repeat", "const-cycle", "const-write", "bytes-reset", "set-duplicate", "set-mismatch", "abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
                 assert "note: " in reports[0] and "help: " in reports[0], reports[0]
         out = root/"output with spaces"
         invoke(cli, "build","examples/hello.gown","-o",out)

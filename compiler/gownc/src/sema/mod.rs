@@ -25,8 +25,9 @@ struct Signature {
 #[derive(Clone)]
 struct Generic {
     parameter: String,
-    // Fixed inputs before the first occurrence of the type parameter.
-    prefix: Vec<(Mode, Ty)>,
+    // A type-dependent callback needs the concrete signature selected
+    // by the first scalar argument. Its position is marked with None.
+    prefix: Vec<Option<(Mode, Ty)>>,
     infer_mode: Mode,
     at: Span,
     types: Vec<&'static str>,
@@ -58,7 +59,7 @@ impl Table {
     }
     fn resolve(&self, spec: &Type, at: Span) -> Result<Ty> {
         match spec {
-            Type::Callback(sig) => Ok(Ty::Callback(*sig)),
+            Type::Callback(sig) => sig.resolve(),
             Type::Named(n) if n == "int" => Ok(Ty::Int),
             Type::Named(n) if n == "uint32" => Ok(Ty::Uint32),
             Type::Named(n) if n == "string" => {
@@ -1872,6 +1873,7 @@ impl Builder<'_> {
                 }
             }
         }
+        let mut pending_callbacks = Vec::new();
         if let Some(generic) = self.table.generics.get(&name) {
             let mode = generic.infer_mode;
             let index = generic.prefix.len();
@@ -1881,10 +1883,14 @@ impl Builder<'_> {
                     format!("type inference needs argument {}", index + 1),
                 ));
             }
-            // The fixed prefix has the same types and modes in every instance.
-            // Evaluate it before the inferred operand and keep all of them for
-            // the call so no side effect or address calculation runs twice.
-            for (arg, &(mode, ty)) in args.drain(..index).zip(&generic.prefix) {
+            // Evaluate values and compute addresses once, in source order.
+            // Resolving a code pointer has no runtime effects and can wait
+            // for the selected scalar width.
+            for (i, (arg, param)) in args.drain(..index).zip(&generic.prefix).enumerate() {
+                let Some((mode, ty)) = *param else {
+                    pending_callbacks.push((i, arg));
+                    continue;
+                };
                 operands.push(if matches!(ty, Ty::Callback(..)) {
                     self.callback_argument(arg, ty)?
                 } else if mode == Mode::Value {
@@ -1961,6 +1967,15 @@ impl Builder<'_> {
         } else {
             return Err(at.error("E101", format!("unknown function '{name}'")));
         };
+        if !pending_callbacks.is_empty() {
+            // Merge in one pass, even with several interleaved callbacks.
+            let mut ready = std::mem::take(&mut operands).into_iter();
+            for (i, arg) in pending_callbacks {
+                operands.extend(ready.by_ref().take(i - operands.len()));
+                operands.push(self.callback_argument(arg, sig.args[i].1)?);
+            }
+            operands.extend(ready);
+        }
         if args.len() + operands.len() != sig.args.len() {
             let name = imported_name.as_deref().unwrap_or(&name);
             return Err(at.error(

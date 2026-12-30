@@ -1251,7 +1251,9 @@ func main() {
 }
 ```
 
-The result is **2**, **5** and **7**. A generic function takes one type parameter. At least one input must use `T`, `&T` or `&mut T`. Fixed inputs of type `int`, `int64`, `uint32` or `bool` can appear anywhere, by value or by borrow. Each result may use `T`, `int`, `int64`, `uint32` or `bool`. A function may also omit its results. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument whose parameter uses `T` determine it. The compiler checks one body per permitted scalar type. Imported generic functions retain the same constraints and argument modes. Generic methods remain outside this subset.
+The result is **2**, **5** and **7**. A generic function takes one type parameter. At least one input must use `T`, `&T` or `&mut T`. Fixed inputs of type `int`, `int64`, `uint32` or `bool` can appear anywhere, by value or by borrow. Each result may use `T`, `int`, `int64`, `uint32` or `bool`. A function may also omit its results. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or infer it from the first direct `T`, `&T` or `&mut T` input. The compiler checks one body per permitted scalar type. Imported generic functions retain the same constraints and argument modes. Generic methods remain outside this subset.
+
+Use the enclosing type parameter in callback signatures such as `func(T) T` or `func(T, T) bool`. Each callback input must become an integer, so constrain `T` to `int | uint32` or `cmp.Ordered` when it occurs there. An [unused Boolean instance](../tests/fail/generic-callback-input.gown) still fails. A callback result may become `bool`. In `WithDefault[T any](read func() T, fallback T, ok bool) T` the value of `fallback` determines `T`. See the [transformation example](../examples/generic-transform.gown).
 
 A generic function can accept a fixed callback before or after a scalar parameter. In `Choose[T any](test func(int) bool, n int, a, b T) T` the argument for `a` determines `T`. The [predicate example](../examples/generic-predicate.gown) evaluates three calls from left to right, forwards a predicate for an unsigned choice and passes a function literal for a Boolean choice. Each callback must match its declared signature.
 
@@ -1483,9 +1485,10 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
 Constraint = Name [ "." Name ] | Scalar { "|" Scalar } .
 Scalar     = Integer | "bool" .
 Group      = Names ( Mode Type | Callback ) .
-Callback   = "func" "(" [ Inputs ] ")" [ Integer | "bool" ] .
-Inputs     = OneToFour | Integer "," Integer "," Integer "," Integer "," OneToFour .
-OneToFour  = Integer [ "," Integer [ "," Integer [ "," Integer ] ] ] .
+Callback   = "func" "(" [ Inputs ] ")" [ InputType | "bool" ] .
+InputType  = Integer | Name .
+Inputs     = OneToFour | InputType "," InputType "," InputType "," InputType "," OneToFour .
+OneToFour  = InputType [ "," InputType [ "," InputType [ "," InputType ] ] ] .
 Mode       = [ "&" [ "mut" ] ] .
 Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map .
 Map        = "map" "[" "string" "]" Signed .

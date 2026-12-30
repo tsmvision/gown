@@ -1,5 +1,5 @@
 mod lexer;
-use crate::{Callback, CallbackResult, Element, Integer, Linkage, Mode, Op, Result, Span};
+use crate::{Callback, Element, Integer, Linkage, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
 
 pub(crate) struct Module {
@@ -41,9 +41,17 @@ pub(crate) struct Field {
     pub(crate) kind: FieldKind,
     pub(crate) key: String,
 }
+// Keep the original input positions until the enclosing generic has been
+// specialized. Only concrete integer widths reach a MIR callback.
+#[derive(Clone)]
+pub(crate) struct CallbackType {
+    pub(crate) inputs: Vec<(String, Span)>,
+    pub(crate) result: Option<String>,
+}
+
 #[derive(Clone)]
 pub(crate) enum Type {
-    Callback(Callback),
+    Callback(CallbackType),
     Named(String),
     StringIntMap,
     Array(Box<Expr>, Integer),
@@ -626,7 +634,7 @@ impl Parser {
             borrowed,
             ret,
             result_names,
-        } = self.signature(linkage)?;
+        } = self.signature(linkage, generic.as_ref().map(|p| p.name.as_str()))?;
         let body = if linkage == Linkage::Import {
             Vec::new()
         } else {
@@ -665,39 +673,48 @@ impl Parser {
         false
     }
 
-    fn callback_type(&mut self) -> Result<Type> {
+    fn callback_integer(&mut self, parameter: Option<&str>) -> Result<String> {
+        if let Some(name) = parameter {
+            if self.eat(name) {
+                return Ok(name.into());
+            }
+        }
+        Ok(self.integer_type()?.name().into())
+    }
+
+    fn callback_type(&mut self, parameter: Option<&str>) -> Result<Type> {
         self.expect("(")?;
-        let mut parameters = [None; Callback::MAX_INPUTS];
+        let mut inputs = Vec::new();
         if !self.is(")") {
-            let mut slots = parameters.iter_mut();
             loop {
-                let slot = slots.next().ok_or_else(|| {
-                    self.peek().at.error(
+                let at = self.peek().at;
+                if inputs.len() == Callback::MAX_INPUTS {
+                    return Err(at.error(
                         "E002",
                         format!(
                             "a callback accepts at most {} integer parameters",
                             Callback::MAX_INPUTS
                         ),
-                    )
-                })?;
-                *slot = Some(self.integer_type()?);
+                    ));
+                }
+                inputs.push((self.callback_integer(parameter)?, at));
                 if !self.eat(",") {
                     break;
                 }
             }
         }
         self.expect(")")?;
-        let output = if self.is(")") || self.is(",") {
+        let result = if self.is(")") || self.is(",") {
             None
         } else if self.eat("bool") {
-            Some(CallbackResult::Bool)
+            Some("bool".into())
         } else {
-            Some(CallbackResult::Integer(self.integer_type()?))
+            Some(self.callback_integer(parameter)?)
         };
-        Ok(Type::Callback(Callback { parameters, output }))
+        Ok(Type::Callback(CallbackType { inputs, result }))
     }
 
-    fn signature(&mut self, linkage: Linkage) -> Result<Signature> {
+    fn signature(&mut self, linkage: Linkage, parameter: Option<&str>) -> Result<Signature> {
         self.expect("(")?;
         let mut args = vec![];
         if !self.eat(")") {
@@ -708,7 +725,7 @@ impl Parser {
                 }
                 let mode = self.mode();
                 let ty = if self.eat("func") {
-                    self.callback_type()?
+                    self.callback_type(parameter)?
                 } else {
                     self.type_name()?
                 };
@@ -806,7 +823,7 @@ impl Parser {
             borrowed,
             ret,
             result_names,
-        } = self.signature(Linkage::Internal)?;
+        } = self.signature(Linkage::Internal, None)?;
         let body = self.block(0)?;
         self.in_header = header;
         self.in_literal = false;

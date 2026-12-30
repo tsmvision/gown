@@ -711,3 +711,92 @@ func main() {
         "E102",
     );
 }
+
+#[test]
+fn callback_types_follow_the_first_scalar_input_of_the_generic() {
+    let sample = include_str!("../../../examples/generic-transform.gown");
+    let ir = emit_llvm(sample).unwrap();
+    assert!(ir.contains("call i64 @gown.Transform.int(ptr @gown.Twice.int, i64 -7)"));
+    assert!(ir.contains("call i32 @gown.Transform.uint32(ptr @gown.Twice.uint32,"));
+    assert!(ir.contains("call i64 @gown.WithDefault.bool(ptr @gown.literal."));
+    assert!(!ir.contains("@calloc"));
+    let explicit = sample
+        .replace("Transform(Twice,", "Transform[int](Twice[int64],")
+        .replace("Transform(Twice[uint32],", "Transform[uint32](Twice,")
+        .replace("Choose(cmp.Less[T],", "Choose[T](cmp.Less,")
+        .replace("WithDefault(func", "WithDefault[bool](func");
+    assert_eq!(ir, emit_llvm(&explicit).unwrap());
+    for (from, to, code) in [
+        ("Twice, -7", "Twice[uint32], -7", "E102"),
+        ("Twice[uint32], uint32", "Twice[int], uint32", "E102"),
+        ("cmp.Less[T]", "cmp.Compare[T]", "E102"),
+        ("cmp.Less[T]", "cmp.Less[int]", "E102"),
+        (
+            "func() bool { return true }",
+            "func() int { return 1 }",
+            "E102",
+        ),
+        ("func(T) T", "func(Other) T", "E002"),
+        ("func(T) T", "&func(T) T", "E102"),
+        ("Twice, -7", "Twice", "E102"),
+    ] {
+        reject(&sample.replace(from, to), code);
+    }
+    let bad = include_str!("../../../tests/fail/generic-callback-input.gown");
+    reject(bad, "E102");
+    let d = check(bad).unwrap_err();
+    assert_eq!((d.span.line, d.span.column), (3, 30));
+    assert!(d.message.contains("bool") && d.related[0].1.contains("transform[bool]"));
+    emit_llvm(&bad.replace("T any", "T int | uint32")).unwrap();
+    reject(
+        "package main\nfunc noAnchor[T int](f func(T) T) {}\nfunc main() {}",
+        "E102",
+    );
+}
+
+#[test]
+fn interleaved_callbacks_preserve_argument_order_and_loan_identity() {
+    let src = r#"package main
+func twice[T int | uint32](x T) T { return x+x }
+func less[T int | uint32](a, b T) bool { return a < b }
+func mark(r &mut int, n int) int { *r = 10 * *r + n; return 0 }
+func mix[T int | uint32](step int, f func(T) T, u int, g func(T,T) bool, p &mut T, h func(T) T, next T) T {
+    if g(*p,next) { *p = h(next) }
+    return f(*p)
+}
+func forward[V int | uint32](f func(V) V, p &mut V, next V) V {
+    return mix(1, f, 2, less[V], p, f, next)
+}
+func main() {
+    var n int
+    var a [1]uint32
+    println(mix(mark(&mut n,1), twice, mark(&mut n,2), less, &mut a[mark(&mut n,3)], twice, 42))
+    println(forward(twice, &mut a[0], 7))
+}"#;
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir.matches("call i64 @gown.mark(").count(), 3);
+    assert_eq!(
+        ir,
+        emit_llvm(
+            &src.replace("mix(mark", "mix[uint32](mark")
+                .replace("mix(1", "mix[V](1")
+        )
+        .unwrap()
+    );
+    assert!(ir.contains("ptr @gown.less.uint32, ptr"));
+    assert!(ir.contains("ptr @gown.twice.uint32"));
+    reject(&src.replace("less, &mut a", "less[int], &mut a"), "E102");
+    reject(
+        &src.replace("println(mix(mark", "r := &a[0]; println(mix(mark")
+            .replace("println(forward", "println(*r); println(forward"),
+        "E201",
+    );
+    reject(
+        &src.replace("return mix(1, f", "return mix(1, less"),
+        "E102",
+    );
+    reject(
+        &src.replace("return mix(1, f", "return mix(1, func(x V) V { return x }"),
+        "E101",
+    );
+}

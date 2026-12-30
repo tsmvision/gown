@@ -7,10 +7,10 @@ fn scalar_type(ty: &Type, param: &str) -> bool {
 }
 
 fn specialize_type(ty: &mut Type, param: &str, concrete: &str) {
-    if let Type::Named(name) = ty {
-        if name == param {
-            concrete.clone_into(name);
-        }
+    match ty {
+        Type::Named(name) if name == param => concrete.clone_into(name),
+        Type::Callback(sig) => sig.specialize(param, concrete),
+        _ => {}
     }
 }
 
@@ -385,7 +385,10 @@ impl Table {
             };
             let prefix = f.args[..infer]
                 .iter()
-                .map(|p| self.parameter(p))
+                .map(|p| match &p.ty {
+                    Type::Callback(sig) if sig.uses(&param) => Ok(None),
+                    _ => self.parameter(p).map(Some),
+                })
                 .collect::<Result<Vec<_>>>()?;
 
             if f.name == "main"
@@ -405,6 +408,11 @@ impl Table {
                 instance.name = format!("{}.{name}", f.name);
                 for arg in &mut instance.args {
                     specialize_type(&mut arg.ty, &param, name);
+                    if let Type::Callback(sig) = &arg.ty {
+                        sig.resolve().map_err(|d| {
+                            d.note(terms[0].1, format!("while checking {}[{name}]", f.name))
+                        })?;
+                    }
                 }
                 for result in &mut instance.ret {
                     specialize_type(result, &param, name);

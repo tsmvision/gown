@@ -1,0 +1,7 @@
+package main
+
+func transform[T any](f func(T) T, x T) T {
+	return f(x)
+}
+
+func main() {}

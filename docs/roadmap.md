@@ -364,9 +364,11 @@ Phase 5 [explicit callback arguments](../examples/explicit-callbacks.gown) selec
 
 Phase 5 [fixed callbacks on generic functions](../examples/generic-predicate.gown) preserve inference from a later scalar input. [Package tests](../compiler/gownc/tests/local_packages.rs) check inferred and explicit instances, forwarding and mutable argument requirements.
 
+Phase 5 [callback specialization](../examples/generic-transform.gown) resolves parameterized inputs and results after selecting a scalar instance. [An unavailable Boolean input](../tests/fail/generic-callback-input.gown) points to the type and enclosing constraint. Inferred and explicit calls agree across both mapped package orders.
+
 ## Next implementation unit
 
-Specialize phase 5 callback inputs and results that use a scalar type parameter. Cover `func(T) T` and `func(T, T) bool`, callbacks before the inferred operand, forwarded types, fixed widths and unavailable Boolean input instances. Keep the order of scalar expressions and diagnose unused invalid instances.
+Generate phase 6 differential checks for specialized callbacks. Interleave several dependent callbacks with observable scalar expressions and mutable indices, compare runtime traces at O0 and O2, and reject wrong widths, borrow conflicts and mismatched results before invoking the backend.
 
 ## API case priorities
 

@@ -2,6 +2,52 @@
 //! User callback parameters may be invoked or forwarded during a call.
 use super::*;
 
+impl frontend::CallbackType {
+    pub(super) fn uses(&self, parameter: &str) -> bool {
+        self.inputs.iter().any(|(name, _)| name == parameter)
+            || self.result.as_deref() == Some(parameter)
+    }
+
+    pub(super) fn specialize(&mut self, parameter: &str, scalar: &str) {
+        for name in self
+            .inputs
+            .iter_mut()
+            .map(|(name, _)| name)
+            .chain(&mut self.result)
+        {
+            if name == parameter {
+                scalar.clone_into(name);
+            }
+        }
+    }
+
+    pub(super) fn resolve(&self) -> Result<Ty> {
+        use crate::{Callback, CallbackResult};
+        let mut parameters = [None; Callback::MAX_INPUTS];
+        for ((name, at), input) in self.inputs.iter().zip(&mut parameters) {
+            *input = Some(match name.as_str() {
+                "int" => Integer::Int,
+                "uint32" => Integer::Uint32,
+                _ => {
+                    return Err(at
+                        .error(
+                            "E102",
+                            format!("callback inputs require integer types, found '{name}'"),
+                        )
+                        .help("restrict the type parameter to int | uint32 or cmp.Ordered"))
+                }
+            });
+        }
+        let output = self.result.as_deref().map(|name| match name {
+            "int" => CallbackResult::Integer(Integer::Int),
+            "uint32" => CallbackResult::Integer(Integer::Uint32),
+            "bool" => CallbackResult::Bool,
+            _ => unreachable!("callback results have already been specialized"),
+        });
+        Ok(Ty::Callback(Callback { parameters, output }))
+    }
+}
+
 impl Table {
     fn register(&mut self, name: &str, args: &[(Mode, Ty)], ret: &[Ty]) {
         self.functions.insert(

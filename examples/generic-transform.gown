@@ -1,0 +1,26 @@
+package main
+
+import "cmp"
+
+func Transform[T cmp.Ordered](f func(T) T, x T) T { return f(x) }
+
+func Choose[T cmp.Ordered](less func(T, T) bool, a, b T) T {
+	if less(a, b) { return a }
+	return b
+}
+
+func Min[T cmp.Ordered](x, y T) T { return Choose(cmp.Less[T], x, y) }
+
+func Twice[T int | uint32](x T) T { return x + x }
+
+func WithDefault[T any](read func() T, fallback T, ok bool) T {
+	if ok { return read() }
+	return fallback
+}
+
+func main() {
+	println(Transform(Twice, -7))
+	println(Transform(Twice[uint32], uint32(2147483669)))
+	println(Min[uint32](4294967295, 42))
+	if WithDefault(func() bool { return true }, false, true) { println(1) }
+}

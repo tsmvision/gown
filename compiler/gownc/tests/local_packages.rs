@@ -776,3 +776,42 @@ func main() { var n uint32; apply(g.Yes,&mut n); g.Change(g.Yes,&mut n,7) }"#;
         "E203",
     );
 }
+
+#[test]
+fn dependent_callback_inputs_and_results_cross_mapped_packages() {
+    let higher = Package {
+        path: "demo/higher",
+        source: r#"package higher
+func Select[W int | uint32](order func(W, W) W, x, y W) W { return order(x, y) }
+func Produce[T any](read func(int) T, fallback T) T { return read(42) }"#,
+    };
+    let main = r#"package main
+import (h "demo/higher"; v "demo/values")
+func one(n int) bool {return n == 1}
+func main() {
+    var word uint32 = 42
+    println(h.Select(v.Max,word,7))
+    if h.Produce(one,false) { println(1) }
+}"#;
+    for files in [[higher, VALUES], [VALUES, higher]] {
+        let emit = |s: &str| emit_llvm_with_packages(s, Options::default(), &files).unwrap();
+        let ir = emit(main);
+        assert_eq!(
+            ir,
+            emit(
+                &main
+                    .replace("h.Select(v.Max,", "h.Select[uint32](v.Max[uint32],")
+                    .replace("h.Produce(", "h.Produce[bool](")
+            )
+        );
+        assert!(
+            ir.contains(".Select.uint32(ptr @gown.local.")
+                && ir.contains(".Produce.bool(ptr @gown.one")
+        );
+        let d = reject(&main.replace("v.Max,", "v.Max[int],"), &files, None, "E102").diagnostic;
+        assert!(
+            d.message.contains("v.Max[int]") && d.message.contains("func(uint32, uint32) uint32")
+        );
+        reject(&main.replace("one,false", "one,0"), &files, None, "E102");
+    }
+}
