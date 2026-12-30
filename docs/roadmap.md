@@ -136,9 +136,11 @@ Phase 6 [borrowed records](../tests/bench/record.gown) combine three mixed-width
 
 Phase 6 [peak resident memory](testing.md#peak-resident-memory) records five fresh processes per implementation and workload. The [160 observations](../tests/bench/rss-reference.json) cover one macOS arm64 host. Independent-host timing, Linux memory measurements and physical board checks remain open.
 
+Phase 6 [generated package graphs](../tests/local_packages.py) check 24 exact version selections at O0 and O2. They compare discovery with explicit mappings and reject 15 invalid configurations across all four CLI actions.
+
 ## Next implementation unit
 
-Exercise exact package versions across generated dependency graphs. Compare direct and transitive selection with explicit file mappings. Verify that missing or invalid versions report the correct source and stop code generation before creating output files.
+Extend phase 4 synchronous callbacks to three and four integer parameters. Check mixed widths, ordered evaluation, forwarding, captures and signature errors. Exercise both directions across the host C ABI and generate freestanding Cortex-M4 code.
 
 ## API case priorities
 

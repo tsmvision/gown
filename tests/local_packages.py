@@ -1,4 +1,5 @@
 """Exercise explicit mappings and local package discovery through all four CLI actions."""
+from itertools import product
 from pathlib import Path
 import os
 import subprocess
@@ -22,6 +23,13 @@ def run(*args, fail=False, env=None):
 def check_failure(work, dependency, line, code, *, entry=ENTRY, flags=None):
     if flags is None:
         flags = ["--package", COUNTER, "--package", f"demo/math={dependency}"]
+    message = reject_all(work, entry, flags)
+    assert message.startswith(f"{dependency}:{line}:") and code in message, message
+    assert "^" in message, message
+    return message
+
+
+def reject_all(work, entry, flags):
     env = dict(os.environ, GOWN_CLANG=str(work / "missing-clang"))
     messages = []
     out = work / "invalid"
@@ -29,8 +37,7 @@ def check_failure(work, dependency, line, code, *, entry=ENTRY, flags=None):
         dest = ["-o", out] if action == "build" else []
         p = run(CLI, action, entry, *flags, *dest, fail=True, env=env)
         assert not p.stdout and not out.exists(), p
-        assert p.stderr.startswith(f"{dependency}:{line}:") and code in p.stderr, p
-        assert "^" in p.stderr, p
+        assert p.stderr, p
         messages.append(p.stderr)
     assert len(set(messages)) == 1
     return messages[0]
@@ -89,6 +96,77 @@ def versions(work):
         assert not p.stdout and "invalid version" in p.stderr, p
 
 
+def version_graphs(work):
+    # The workers share a short name and a dependency. Give the version of
+    # each worker a separate decimal place so swapping paths changes the answer.
+    root = work / "version graphs"
+    paths = {"left": "one/worker", "right": "two/worker", "data": "shared/data"}
+    files = {}
+    for alias, path in paths.items():
+        base = root / path
+        base.parent.mkdir(parents=True)
+        # The default is valid but observably different from either version.
+        for major in (0, 1, 2):
+            file = Path(f"{base}@v{major}.0.0.gown" if major else f"{base}.gown")
+            if alias == "data":
+                code = f"package data\nfunc Value() int {{ return {major} }}\n"
+            else:
+                extra = major * (10 if alias == "left" else 100)
+                code = ('package worker\nimport d "shared/data"\n'
+                        f'func Value() int {{ return d.Value() + {extra} }}\n')
+            file.write_text(code)
+            files[alias, major] = file
+
+    def pins(versions):
+        flags = ["--package-root", root, "--package-version", "unused/pkg=v8.0.0"]
+        for alias in reversed(paths):
+            flags.extend(["--package-version", f"{paths[alias]}=v{versions[alias]}.0.0"])
+        return flags
+
+    entry = work / "graph.gown"
+    module = work / "graph.ll"
+    exe = work / "graph-exe"
+    for imports in [("data", "left", "right"), ("right", "left"), ("left", "right", "data")]:
+        declarations = "".join(f'    {alias} "{paths[alias]}"\n' for alias in imports)
+        expression = " + ".join(f"{alias}.Value()" for alias in imports)
+        entry.write_text(f"package main\nimport (\n{declarations})\n"
+                         f"func main() {{ println({expression}) }}\n")
+        # Package indices in the IR follow first discovery, not flag order.
+        order = list(dict.fromkeys([imports[0], "data", *imports[1:]]))
+        for left, right, data in product((1, 2), repeat=3):
+            versions = dict(left=left, right=right, data=data)
+            expected = f"{left * 10 + right * 100 + data * len(imports)}\n"
+            mapped = []
+            for alias in order:
+                mapped.extend(["--package", f"{paths[alias]}={files[alias, versions[alias]]}"])
+            flags = pins(versions)
+            run(CLI, "check", entry, *flags)
+            ir = run(CLI, "emit-llvm", entry, *flags).stdout
+            assert ir == run(CLI, "emit-llvm", entry, *mapped).stdout, (imports, versions)
+            module.write_text(ir)
+            for opt in ("-O0", "-O2"):
+                run(CLANG, opt, "-Wno-override-module", module, "-o", exe)
+                assert run(exe).stdout == expected, (opt, imports, versions)
+
+        chosen = dict(left=1, right=2, data=1)
+        for alias in paths:
+            if alias == "data" and imports[0] != "data":
+                owner, line = files[imports[0], chosen[imports[0]]], 2
+            else:
+                owner, line = entry, 3 + imports.index(alias)
+            flags = pins({**chosen, alias: 9})
+            msg = check_failure(work, owner, line, "E101", entry=entry, flags=flags)
+            assert f"{paths[alias]}@v9.0.0.gown" in msg, msg
+        flags = pins(dict(left=1, right=2, data="01"))
+        assert "invalid version for 'shared/data'" in reject_all(work, entry, flags)
+        bad = root / "shared/data@v3.0.0.gown"
+        bad.write_text("package data\nfunc Value() int {\n    a := []int{1}\n"
+                       "    b := a\n    return len(a)\n}\n")
+        msg = check_failure(work, bad, 5, "E204", entry=entry, flags=pins({**chosen, "data": 3}))
+        assert f"note: {bad}:4:" in msg, msg
+    print("version graphs: 24 selections at O0/O2, 15 rejections across all four CLI actions")
+
+
 def discovery(work):
     example = ROOT / "examples/local/discovery.gown"
     assert run(CLI, "run", example, "--package-root", example.parent).stdout == "42\n"
@@ -143,6 +221,7 @@ def main():
         work = Path(tmp)
         discovery(work)
         versions(work)
+        version_graphs(work)
         flags = ["--package", COUNTER, "--package", MATH]
         run(CLI, "check", ENTRY, *flags)
         assert run(CLI, "run", ENTRY, *flags).stdout == "42\n"
