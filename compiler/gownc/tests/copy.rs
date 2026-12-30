@@ -102,7 +102,8 @@ func main() {
     println(dst[n-1])
 }"#;
     let ir = emit_llvm(s).unwrap();
-    assert_eq!(ir.matches("call i64 @gown.internal.copyByte(").count(), 1);
+    let main = ir.split_once("define i32 @main()").unwrap().1;
+    assert_eq!(main.matches("call i64 @gown.internal.copyByte(").count(), 1);
     check(include_str!("../../../examples/copy.gown")).unwrap();
     let s = &source("copy(&mut a, b)");
     let mut opts = Options {
@@ -244,5 +245,42 @@ fn invalid_string_copies_fail_before_emission() {
         let err = check(&s).unwrap_err();
         assert_eq!(err.code, "E104");
         assert_eq!(emit_llvm(&s).unwrap_err().to_string(), err.to_string());
+    }
+}
+
+#[test]
+fn clone_uses_the_package_copy_even_if_main_shadows_it() {
+    let program = include_str!("../../../tests/pass/clone-subranges.gown");
+    let ir = emit_llvm(program).unwrap();
+    assert!(ir.contains("call i64 @gown.copy("));
+    for (package, kind) in [("slices", "Int"), ("bytes", "Byte")] {
+        let symbol = format!("define internal %buf @gown.{package}.Clone(");
+        let body = ir
+            .split_once(&symbol)
+            .unwrap()
+            .1
+            .split_once("\n}")
+            .unwrap()
+            .0;
+        let call = format!("call i64 @gown.internal.copy{kind}(");
+        assert_eq!(body.matches(&call).count(), 1, "{body}");
+        assert!(!body.contains("call ptr @buf.at("), "{body}");
+    }
+    for (pkg, ty) in [("slices", "int"), ("bytes", "byte")] {
+        for range in ["1:3", "1:1"] {
+            let src = format!(
+                r#"package main
+import p "{pkg}"
+func main() {{
+    data := make([]{ty},4,9)
+    part := p.Clone(data[{range}])
+    println(part[cap(part)])
+}}"#
+            );
+            let error = check(&src).unwrap_err();
+            assert_eq!(error.code, "E104");
+            assert_eq!(error.span.line, 6);
+            assert_eq!(emit_llvm(&src).unwrap_err().to_string(), error.to_string());
+        }
     }
 }

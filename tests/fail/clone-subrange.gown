@@ -1,0 +1,9 @@
+package main
+
+import "bytes"
+
+func main() {
+	input := []byte{9, 206, 187, 10}
+	part := bytes.Clone(input[1:3])
+	println(part[2])
+}

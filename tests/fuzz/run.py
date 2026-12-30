@@ -19,6 +19,7 @@ SEEDS = [
     "examples/compare-func.gown", "tests/fail/compare-func-loan.gown",
     "examples/predicate-search.gown", "tests/fail/predicate-loan.gown",
     "examples/predicates.gown", "tests/fail/predicate-result.gown",
+    "tests/pass/clone-subranges.gown", "tests/fail/clone-subrange.gown",
     "tests/pass/clone-bounds.gown", "tests/fail/clone-bounds.gown",
     "examples/string-clone.gown", "tests/fail/string-clone-loan.gown",
     "examples/stable-sort.gown", "tests/fail/stable-loan.gown",

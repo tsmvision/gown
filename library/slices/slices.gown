@@ -98,9 +98,7 @@ func extremum(a &[]int, compare func(int, int) int, largest bool) int {
 // Clone returns an independent owner.
 func Clone(a &[]int) []int {
 	b := make([]int, len(a))
-	for i := 0; i < len(a); i++ {
-		b[i] = a[i]
-	}
+	copy(&mut b, a)
 	return b
 }
 

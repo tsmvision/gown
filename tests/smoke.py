@@ -9,6 +9,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
     "examples/predicates.gown": "-7\n0\n42\n1\n",
+    "tests/pass/clone-subranges.gown": "2\n2\n-4294967297\n43\n42\n0\n2\n2\n206\n255\n187\n0\n42\n",
     "tests/pass/clone-bounds.gown": "2\n42\n7\n99\n187\n",
     "examples/string-clone.gown": "0\nλ猫\nλ猫\n5\nnew\n",
     "examples/string-search.gown": "2\n7\n-1\n10\n2\n9\n2\n-1\n0\n1\nupdated\n",
@@ -102,7 +103,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"mutable-slice": (6, "E203"), "mutable-conflict": (6, "E201"), "returned-bounds": (14, "E104"), "slice-offset": (6, "E104"), "slice-bounds": (6, "E104"), "slice-borrow": (10, "E201"), "range-array": (6, "E201"), "range-loan": (6, "E201"), "copy-string": (5, "E102"), "copy-end": (8, "E104"), "copy-alias": (6, "E201"), "map-join": (10, "E107"), "map-min-index": (7, "E104"), "map-min-length": (6, "E105"), "map-end": (9, "E104"), "map-partial": (5, "E107"), "map-copy-size": (12, "E105"), "map-index": (11, "E104"), "map-divisor": (8, "E107"), "map-predicate-result": (7, "E102"), "map-copy-alias": (7, "E201"), "map-equal-move": (8, "E204"), "map-clone-loan": (8, "E201"), "empty-min": (8, "E104"), "compare-constraint": (6, "E102"), "generic-forward": (6, "E102"), "offset-array": (6, "E104"), "bound-limit": (6, "E104"),
+FAIL = {"clone-subrange": (8, "E104"), "mutable-slice": (6, "E203"), "mutable-conflict": (6, "E201"), "returned-bounds": (14, "E104"), "slice-offset": (6, "E104"), "slice-bounds": (6, "E104"), "slice-borrow": (10, "E201"), "range-array": (6, "E201"), "range-loan": (6, "E201"), "copy-string": (5, "E102"), "copy-end": (8, "E104"), "copy-alias": (6, "E201"), "map-join": (10, "E107"), "map-min-index": (7, "E104"), "map-min-length": (6, "E105"), "map-end": (9, "E104"), "map-partial": (5, "E107"), "map-copy-size": (12, "E105"), "map-index": (11, "E104"), "map-divisor": (8, "E107"), "map-predicate-result": (7, "E102"), "map-copy-alias": (7, "E201"), "map-equal-move": (8, "E204"), "map-clone-loan": (8, "E201"), "empty-min": (8, "E104"), "compare-constraint": (6, "E102"), "generic-forward": (6, "E102"), "offset-array": (6, "E104"), "bound-limit": (6, "E104"),
         "wide-size": (5, "E104"), "narrow-end": (5, "E104"),
         "reduced-size": (5, "E104"), "reduced-capacity": (4, "E105"),
         "stable-loan": (8, "E201"), "make-offset": (5, "E105"), "make-order": (5, "E105"), "generic-input-alias": (10, "E201"), "generic-result": (4, "E103"), "generic-local": (4, "E102"), "saved-allocation": (7, "E104"), "offset-size": (5, "E104"), "offset-end": (6, "E104"), "capacity-source": (6, "E104"), "make-capacity": (5, "E104"), "make-size": (5, "E104"), "short-move": (8, "E204"), "capacity-index": (5, "E104"), "make-end": (6, "E104"), "compare-func-loan": (9, "E201"), "predicate-loan": (8, "E201"), "predicate-result": (7, "E102"), "clone-end": (8, "E104"), "clone-bounds": (7, "E104"), "string-clone-loan": (8, "E201"), "comparator-loan": (14, "E201"), "string-search-loan": (8, "E201"), "atoi-moved": (8, "E204"), "if-result-scope": (8, "E101"), "discard-all": (6, "E101"), "search-loan": (8, "E201"), "divide-zero": (5, "E107"), "remainder-zero": (4, "E107"), "saved-length": (5,"E104"), "generic-callback": (7,"E102"), "callback-void": (4,"E102"), "abi-array-alias": (10,"E201"), "close-reserved": (12,"E206"), "close-moved": (11,"E204"), "close-loan": (11,"E201"),
@@ -158,7 +159,7 @@ def main():
                             "examples/load-user.gown", "tests/pass/owned-record.gown", "examples/read-file.gown", "tests/pass/strings.gown",
                             "tests/pass/results.gown", "examples/json.gown", "examples/json-uint32.gown",
                             "examples/maps.gown", "tests/pass/map-join.gown", "tests/pass/map-min.gown", "tests/pass/map-end.gown", "tests/pass/map-partial.gown", "tests/pass/map-bounds.gown", "examples/map-predicate.gown", "examples/map-copy.gown", "examples/map-equal.gown", "examples/map-clone.gown", "tests/pass/map-keys.gown",
-                            "examples/mutable-slices.gown", "tests/pass/returned-bounds.gown", "examples/subranges.gown", "examples/range.gown", "tests/pass/range-cleanup.gown",
+                            "tests/pass/clone-subranges.gown", "examples/mutable-slices.gown", "tests/pass/returned-bounds.gown", "examples/subranges.gown", "examples/range.gown", "tests/pass/range-cleanup.gown",
                             "examples/packages.gown", "examples/buffers.gown", "examples/copy.gown", "examples/copy-string.gown",
                             "tests/pass/view-results.gown", "examples/views.gown", "tests/pass/cleanup.gown"):
                 assert "@calloc" not in ir and "@malloc" not in ir

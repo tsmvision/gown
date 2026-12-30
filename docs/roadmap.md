@@ -282,9 +282,11 @@ Phase 3 [writable subranges](language.md#writable-subranges) permit named and in
 
 Phase 6 [writable view checks](../tests/subranges.py) compare the same 6,006 combinations after nested mutation and restoration. Both builds agree with Python on 186,296 output values and 9,108 releases. Validation and emission agree on 248 diagnostic locations.
 
+Phase 5 [buffer clones](../tests/pass/clone-subranges.gown) call the checked transfer for their element width in an independent package scope. Two original allocations and two nonempty copies account for all four releases.
+
 ## Next implementation unit
 
-Use the checked `copy` operation for `slices.Clone` and `bytes.Clone` in phase 5. Check subranges of each element width, empty results, exact allocation counts, independence after an update and package name resolution.
+Verify phase 5 subrange results across local packages. Exercise transitive calls, exclusive updates, read-only forwarding, exact bounds and last uses. Check that a dependency cannot lend a local buffer to its caller and that all CLI paths agree on the source location.
 
 ## API case priorities
 
