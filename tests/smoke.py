@@ -35,6 +35,7 @@ PASS = {
     "examples/binary-search.gown": "1\n4\n1\n",
     "examples/division.gown": "42\n-3\n-2\n-3\n2\n-9223372036854775808\n0\n2147483647\n1\n",
     "examples/explicit-callbacks.gown": "42\n1\n",
+    "examples/generic-predicate.gown": "3\n123\n4294967295\n1\n",
     "examples/generic-callbacks.gown": "42\n0\n",
     "examples/callback-events.gown": "4294967295\ndone\n",
     "examples/deferred-cleanup.gown": "first\n2\nsecond\n0\nfirst\n2\nupdated\n0\n",
@@ -127,7 +128,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"explicit-callback": (8, "E102"),
+FAIL = {"generic-predicate": (7, "E102"),
+        "explicit-callback": (8, "E102"),
         "abi-predicate-result": (8, "E102"),
         "abi-bool-borrow": (4, "E301"),
         "copy-byte-value": (6, "E107"),

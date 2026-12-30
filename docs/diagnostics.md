@@ -129,6 +129,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [abi-bool-borrow.gown](../tests/fail/abi-bool-borrow.gown) | `4:17 E301` | C Boolean parameters must be passed by value. A Gown Boolean reference has a different storage contract. |
 | [abi-predicate-result.gown](../tests/fail/abi-predicate-result.gown) | `8:9 E102` | The C predicate requires a Boolean result. The forwarded callback returns an integer. |
 | [explicit-callback.gown](../tests/fail/explicit-callback.gown) | `8:10 E102` | The selected unsigned predicate cannot receive two signed integers. The compiler honors the explicit type. |
+| [generic-predicate.gown](../tests/fail/generic-predicate.gown) | `7:15 E102` | The first parameter of this generic function is a predicate. The supplied function returns an integer. |
 | [search-full.gown](../tests/fail/search-full.gown) | `8:9 E104` | The nested slices cover the whole input, so its last match starts at zero. |
 | [search-self.gown](../tests/fail/search-self.gown) | `8:9 E104` | The first occurrence of a view in itself starts at zero. Subtracting one gives an invalid index. |
 | [compare-self.gown](../tests/fail/compare-self.gown) | `9:13 E107` | The same record field compares equal to itself. Check the other operand before dividing. |

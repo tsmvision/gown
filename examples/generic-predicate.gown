@@ -1,0 +1,26 @@
+package main
+
+func Choose[T any](test func(int) bool, n int, a, b T) T {
+	if test(n) { return a }
+	return b
+}
+
+func Lookup[Word uint32](test func(int) bool, a, b Word) Word {
+	return Choose[Word](test, -1, a, b)
+}
+
+func negative(n int) bool { return n < 0 }
+
+func mark(trace &mut int, step int) int {
+	*trace = *trace * 10 + step
+	return step
+}
+
+func main() {
+	var trace int
+	answer := Choose(negative, mark(&mut trace, 1), mark(&mut trace, 2), mark(&mut trace, 3))
+	println(answer)
+	println(trace)
+	println(Lookup[uint32](negative, 4294967295, 42))
+	if Choose(func(n int) bool { return n == 0 }, 0, true, false) { println(1) }
+}

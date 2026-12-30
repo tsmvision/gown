@@ -741,3 +741,38 @@ func main() { println(pick[uint32](0)) }"#;
         assert!(d.related[1].1.contains("pick[uint32]"));
     }
 }
+
+#[test]
+fn callback_prefixes_keep_package_origin_and_borrowing_on_inferred_calls() {
+    let package = Package {
+        path: "demo/guard",
+        source: r#"package guard
+func Change[T any](f func(int) bool, dst &mut T, next T) {
+    if f(0) { *dst = next }
+}
+func Yes(x int) bool { return true }
+func Number(x int) int { return x }"#,
+    };
+    let entry = r#"package main
+import g "demo/guard"
+func apply(test func(int) bool, n &mut uint32) { g.Change(test,n,42) }
+func main() { var n uint32; apply(g.Yes,&mut n); g.Change(g.Yes,&mut n,7) }"#;
+    let emit = |s: &str| emit_llvm_with_packages(s, Options::default(), &[package]).unwrap();
+    let ir = emit(entry);
+    assert!(ir.contains("call void @gown.local.0.Change.uint32(ptr %a0, ptr %a1, i32 42)"));
+    assert_eq!(ir, emit(&entry.replace("g.Change(", "g.Change[uint32](")));
+    let d = reject(
+        &entry.replace("g.Change(g.Yes,", "g.Change(g.Number,"),
+        &[package],
+        None,
+        "E102",
+    )
+    .diagnostic;
+    assert!(d.message.contains("g.Number"));
+    reject(
+        &entry.replace("g.Change(g.Yes,&mut n", "g.Change(g.Yes,n"),
+        &[package],
+        None,
+        "E203",
+    );
+}

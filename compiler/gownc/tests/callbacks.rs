@@ -656,3 +656,58 @@ func main() { println(wrap(0)) }"#;
         .iter()
         .any(|(_, msg)| msg.contains("wrap[uint32]")));
 }
+
+#[test]
+fn generic_functions_accept_fixed_callbacks_on_either_side_of_inference() {
+    let sample = include_str!("../../../examples/generic-predicate.gown");
+    let ir = emit_llvm(sample).unwrap();
+    assert_eq!(ir.matches("call i64 @gown.mark(").count(), 3);
+    assert!(ir.contains("call i32 @gown.Choose.uint32(ptr %a0,"));
+    assert!(ir.contains("call i64 @gown.Choose.bool(ptr @gown.literal."));
+    assert_eq!(
+        ir,
+        emit_llvm(&sample.replace("Choose(negative,", "Choose[int](negative,")).unwrap()
+    );
+    assert_eq!(
+        ir,
+        emit_llvm(&sample.replace("Choose[Word](test,", "Choose(test,")).unwrap()
+    );
+    let src = r#"package main
+func check[T int | uint32](x T) bool { return x != 0 }
+func change[T any](slot &mut T, f func(int) bool, next T) {
+    if f(1) { *slot = next }
+}
+func between[T any](f func(), g func(int) bool, x T, h func(int) bool) T {
+    f()
+    if g(0) && h(1) { return x }
+    return x
+}
+func main() {
+    var a [1]uint32
+    change(&mut a[0],check[int],42)
+    println(between(func() {},check,a[0],check[int64]))
+}"#;
+    let ir = emit_llvm(src).unwrap();
+    assert!(ir.contains("call void @gown.change.uint32(ptr"));
+    assert!(ir.contains("call i32 @gown.between.uint32(ptr"));
+    reject(&src.replace("check[int],42", "check[uint32],42"), "E102");
+    reject(
+        &src.replace("func() {},check,a[0]", "func() {},check[uint32],a[0]"),
+        "E102",
+    );
+    reject(&src.replace("check[int64]", "check[uint32]"), "E102");
+    reject(&src.replace("g func(int)", "g &func(int)"), "E102");
+    reject(
+        &src.replace("var a [1]uint32", "var a [1]uint32; r := &a[0]")
+            .replace("println(between", "println(*r); println(between"),
+        "E201",
+    );
+    reject(
+        &src.replace("func() {}", "func() { println(a[0]) }"),
+        "E101",
+    );
+    reject(
+        include_str!("../../../tests/fail/generic-predicate.gown"),
+        "E102",
+    );
+}

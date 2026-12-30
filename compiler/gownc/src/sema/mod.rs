@@ -1885,7 +1885,9 @@ impl Builder<'_> {
             // Evaluate it before the inferred operand and keep all of them for
             // the call so no side effect or address calculation runs twice.
             for (arg, &(mode, ty)) in args.drain(..index).zip(&generic.prefix) {
-                operands.push(if mode == Mode::Value {
+                operands.push(if matches!(ty, Ty::Callback(..)) {
+                    self.callback_argument(arg, ty)?
+                } else if mode == Mode::Value {
                     let pos = arg.at;
                     Argument::Value(self.expected(arg, ty)?, ty, pos)
                 } else {

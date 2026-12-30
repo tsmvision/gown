@@ -369,10 +369,14 @@ impl Table {
                     .at
                     .error("E102", "only ordinary free functions can be generic"));
             }
-            if let Some(arg) = f.args.iter().find(|p| !scalar_type(&p.ty, &param)) {
+            if let Some(arg) = f
+                .args
+                .iter()
+                .find(|p| !scalar_type(&p.ty, &param) && !matches!(p.ty, Type::Callback(_)))
+            {
                 return Err(arg.at.error(
                     "E102",
-                    format!("generic inputs must use {param}, int, uint32 or bool by value or by borrow"),
+                    "generic inputs must be scalar values, scalar borrows or callbacks",
                 ));
             }
             let Some(infer) = f.args.iter().position(|p| matches!(&p.ty, Type::Named(n) if n == &param)) else {
@@ -381,7 +385,7 @@ impl Table {
             };
             let prefix = f.args[..infer]
                 .iter()
-                .map(|p| Ok((p.mode, self.resolve(&p.ty, p.at)?)))
+                .map(|p| self.parameter(p))
                 .collect::<Result<Vec<_>>>()?;
 
             if f.name == "main"

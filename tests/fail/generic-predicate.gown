@@ -1,0 +1,8 @@
+package main
+
+func when[T any](test func(int) bool, x T) T { return x }
+func number(n int) int { return n }
+
+func main() {
+	println(when(number, 42))
+}

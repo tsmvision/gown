@@ -362,9 +362,11 @@ Phase 4 [synchronous C predicates](platform-abi.md#synchronous-callbacks) preser
 
 Phase 5 [explicit callback arguments](../examples/explicit-callbacks.gown) select a checked generic instance by name and scalar type. [Mapped imports](../compiler/gownc/tests/local_packages.rs) preserve aliases and forwarded type parameters. A [mismatched choice](../tests/fail/explicit-callback.gown) fails with the receiving signature and constraint site.
 
+Phase 5 [fixed callbacks on generic functions](../examples/generic-predicate.gown) preserve inference from a later scalar input. [Package tests](../compiler/gownc/tests/local_packages.rs) check inferred and explicit instances, forwarding and mutable argument requirements.
+
 ## Next implementation unit
 
-Accept fixed callback parameters on phase 5 scalar generic functions. Preserve ordinary scalar inference, including when a callback precedes the first type-dependent input. Verify forwarded functions, literals, imported aliases, input order and borrow conflicts. Then allow callback types that depend on the scalar parameter.
+Specialize phase 5 callback inputs and results that use a scalar type parameter. Cover `func(T) T` and `func(T, T) bool`, callbacks before the inferred operand, forwarded types, fixed widths and unavailable Boolean input instances. Keep the order of scalar expressions and diagnose unused invalid instances.
 
 ## API case priorities
 
