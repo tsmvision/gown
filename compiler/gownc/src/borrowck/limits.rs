@@ -671,7 +671,12 @@ impl State {
             search::Operation::resolve(name),
             Some(search::Operation::Compare)
         );
-        let reason = if result == -1 && !comparison {
+        let position = matches!(
+            search::Operation::resolve(name),
+            Some(search::Operation::Index | search::Operation::LastIndex)
+        ) || ByteSearch::resolve(name).is_some()
+            || matches!(name.as_str(), "slices.Index" | "slices.IndexFunc");
+        let reason = if result == -1 && position {
             " because the search found no match"
         } else if result == 0 && comparison {
             " because the inputs compare equal"

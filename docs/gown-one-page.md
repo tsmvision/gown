@@ -1206,6 +1206,8 @@ The [import example](../examples/imports.gown) uses aliases for `slices` and `cm
 
 For [`31, 11, 33, 12, 21`](../examples/extrema.gown), `slices.Min` returns `11` and `slices.Max` returns `33`. A comparator that groups by tens makes `31` and `33` equivalent. Then `slices.MaxFunc` returns `31`, the first maximum. All four operations require a nonempty input. A known empty input fails with `E104`. When the length is unknown, check `len(a) > 0` before the call to avoid a runtime trap.
 
+When the elements are known, the checker follows `slices.Index`, `slices.Min` and `slices.Max` through later expressions. For `x := []int{7, 1, 2}`, `slices.Index(x[1:], 7)` returns `-1`. Using this result as an index fails with `E104`, even if a later assignment puts `7` in the view. An empty input to `slices.IndexFunc` always gives `-1`.
+
 The [pairwise example](../examples/compare-func.gown) compares `7, 8, 9` with `7, 3, 4`. The first differing pair produces `29`, which `CompareFunc` returns unchanged. If the common prefix compares equal, the shorter input comes first and the result is `-1`, `0` or `1`. `EqualFunc` takes a `func(int, int) bool`. It rejects different lengths without calling the predicate and stops at the first false result. Either operation accepts the same buffer twice.
 
 Supply a `func(int) bool` to search by condition. Both operations visit elements in order and stop at the first match. In the [predicate search example](../examples/predicate-search.gown), searching `8, 5, 5, 7` for a five visits only `8` and `5`. An empty buffer returns `-1` or `false` without calling the predicate.

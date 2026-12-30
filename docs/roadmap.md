@@ -374,9 +374,11 @@ Phase 3 [integer slice facts](../compiler/gownc/tests/zero_int.rs) now follow li
 
 Phase 3 [integer append checks](../compiler/gownc/tests/zero_int.rs) preserve known elements during growth. [Appending at a clone boundary](../tests/fail/append-value.gown) replaces any value at the corresponding position in the source snapshot.
 
+Phase 3 [integer searches and extrema](../compiler/gownc/tests/int_sequences.rs) use sparse ranges and signed values. [An invalid saved search position](../tests/fail/int-search.gown) now identifies the originating call even after a write. An empty `IndexFunc` input needs no predicate evaluation.
+
 ## Next implementation unit
 
-Extend phase 3 checks to the results of `slices.Index`, `slices.Min` and `slices.Max`. Bound analysis work by the number of sparse edits. Check the first matching position, signed extrema, dynamic inputs and the original call site in each diagnostic.
+Extend phase 3 result checks to `slices.Compare`. Compare sparse runs with independent boundaries, track equivalent subranges and stop at the first difference. Exercise equal values, prefix order, signed extremes and unknown inputs.
 
 ## API case priorities
 

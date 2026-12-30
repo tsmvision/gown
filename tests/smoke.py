@@ -119,6 +119,7 @@ PASS = {
     "tests/pass/alias-end.gown": "40\n42\n",
 }
 SEQUENCE_NOTES = {
+    "int-search": "7:9: slices.Index returns -1 because the search found no match",
     "zero-search": "7:9: bytes.IndexByte returns -1 because the search found no match",
     "search-self": "7:9: bytes.Index returns 0. The expression at the error evaluates to -1",
     "search-full": "7:9: strings.LastIndex returns 0. The expression at the error evaluates to -1",
@@ -129,7 +130,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"append-value": (8, "E107"),
+FAIL = {"int-search": (9, "E104"),
+        "append-value": (8, "E107"),
         "int-slice-value": (8, "E104"),
         "range-zero": (6, "E107"),
         "generic-callback-input": (3, "E102"),

@@ -150,6 +150,8 @@ For [nested views](../tests/fail/search-nested.gown), the compiler adds known of
 
 [Single-byte search results](../compiler/gownc/tests/index_byte.rs) use the current view's start and length. A search of an empty view always misses, even with an unknown valid needle. Changing a buffer can affect future searches. A previously saved index keeps its value and carries no loan.
 
+For a known integer range, the checker visits each explicit value and each gap between writes once. A search can stop at its first match. An earlier unknown value can change that position. A negative extremum is a signed value and carries no missing-match explanation. A saved search or extremum result survives later mutations and retains the call location for diagnostics.
+
 An integer `append` consumes the input and extends its initialized prefix in evaluation order. When the checker knows the previous length it records each new value at the old end. An unknown value masks any entry at the same position in an earlier snapshot. For a dynamic length, appending zero to a fresh zero fill still leaves every initialized element zero.
 
 The compiler also tracks zero initialization for `[]int`. Reading through a shared element reference, borrowing a subrange or sorting a fresh buffer preserves its zeros. The checker records known writes as sparse entries over the initial values. A store through an element reference or a nested view updates each enclosing view at its own offset. If the position is unknown, the checker forgets the affected contents while retaining the descriptor. Calls that may reorder elements invalidate positional facts unless the buffer still holds its initial zeros. A [clone of a subrange](../tests/pass/zero-int.gown) keeps independent values and bounds.

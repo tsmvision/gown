@@ -1,4 +1,4 @@
-//! Propagate bundled byte and string operation results into the bounds analysis.
+//! Propagate bundled sequence operation results into the bounds analysis.
 use super::*;
 
 impl State {
@@ -155,6 +155,96 @@ impl State {
         (current, offset)
     }
 
+    // Yield an exclusive end and element value per run. Even a zero fill
+    // with the largest legal length costs one step per gap between edits.
+    fn integer_runs(
+        &self,
+        owner: Slot,
+        len: i64,
+    ) -> Option<impl Iterator<Item = (i64, Option<i64>)> + '_> {
+        if !(0..=MAX_CAP).contains(&len) {
+            return None;
+        }
+        let (offset, default, edits) = match self.contents(owner) {
+            Some(Contents::Words { values, offset }) => {
+                let end = offset.checked_add(len)?;
+                (
+                    *offset,
+                    values.default,
+                    Some(values.values.range(*offset..end)),
+                )
+            }
+            Some(Contents::Zeroes) => (0, Some(0), None),
+            _ => (0, None, None),
+        };
+        let mut edits = edits.into_iter().flatten().peekable();
+        let mut cursor = 0;
+        Some(std::iter::from_fn(move || {
+            if cursor >= len {
+                return None;
+            }
+            let next = edits.peek().map_or(len, |(i, _)| **i - offset);
+            if cursor < next {
+                cursor = next;
+                return Some((cursor, default));
+            }
+            let (_, value) = edits.next()?;
+            cursor += 1;
+            Some((cursor, *value))
+        }))
+    }
+
+    fn integer_result(
+        &self,
+        name: &str,
+        args: &[Argument],
+        f: &Function,
+        loans: &[Option<Loan>],
+    ) -> Option<i64> {
+        let Argument::Borrow(p, false, _) = args.first()? else {return None};
+        let owner = extent_owner(f, p.slot, loans);
+        let (len, cap) = self.buffer(owner);
+        let zeroes = matches!(self.contents(owner), Some(Contents::Zeroes));
+        match name {
+            "slices.Index" | "slices.IndexFunc" => {
+                if len == Some(0) || cap == Some(0) {
+                    return Some(-1);
+                }
+                let Argument::Value(x, Ty::Int, _) = args.get(1)? else {return None};
+                let target = self.number(*x)?;
+                if zeroes && target != 0 {
+                    return Some(-1);
+                }
+                let mut start = 0;
+                for (end, value) in self.integer_runs(owner, len?)? {
+                    // An earlier unknown element could be the first match.
+                    if value? == target {
+                        return Some(start);
+                    }
+                    start = end;
+                }
+                Some(-1)
+            }
+            "slices.Min" | "slices.Max" => {
+                // Validation rejects a known empty input at the call itself.
+                if zeroes {
+                    return Some(0);
+                }
+                let mut runs = self.integer_runs(owner, len?)?;
+                let mut best = runs.next()?.1?;
+                for (_, value) in runs {
+                    best = if name == "slices.Min" {
+                        best.min(value?)
+                    } else {
+                        best.max(value?)
+                    };
+                }
+                Some(best)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn sequence_result(
         &self,
         name: &str,
@@ -165,6 +255,9 @@ impl State {
     ) -> Option<Fact> {
         use search::Input::{Bytes, Zeroes};
         use search::Operation::*;
+        if name.starts_with("slices.") {
+            return self.integer_result(name, args, f, loans).map(Fact::Integer);
+        }
         if let Some(direction) = ByteSearch::resolve(name) {
             return self.find_byte(direction, args, at, f, loans);
         }

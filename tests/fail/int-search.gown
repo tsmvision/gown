@@ -1,0 +1,10 @@
+package main
+
+import list "slices"
+
+func main() {
+	x := []int{7, 1, 2}
+	pos := list.Index(x[1:], 7)
+	x[1] = 7
+	println(x[pos])
+}
