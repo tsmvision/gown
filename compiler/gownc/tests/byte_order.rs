@@ -300,3 +300,41 @@ fn writes_update_the_selected_four_bytes_in_all_enclosing_views() {
         }
     }
 }
+
+#[test]
+fn dynamic_word_stores_preserve_literal_neighbors_and_hide_only_the_destination() {
+    let bad = include_str!("../../../tests/fail/binary-neighbor.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(emit_llvm(bad).unwrap_err(), d);
+    assert_eq!((d.code, d.span.line), ("E107", 8));
+    emit_llvm(&bad.replace("packet[5] - 88", "packet[5] - 87")).unwrap();
+    for order in ["LittleEndian", "BigEndian"] {
+        let write = format!("order.{order}.PutUint32");
+        let read = format!("order.{order}.Uint32");
+        for dst in ["&mut x[1:5]", "&mut x[1:]", "&mut mid[:4]"] {
+            let view = if dst.contains("mid") {
+                "mid:=&mut x[1:];"
+            } else {
+                ""
+            };
+            let start = format!("x:=[]byte{{99,0,0,0,0,88}}; {view} {write}({dst},uint32(n));");
+            for i in 0..6 {
+                let delta = [99, 0, 0, 0, 0, 88][i];
+                let src = program(&format!("{start} println(42/(x[{i}]-{delta}))"));
+                if i == 0 || i == 5 {
+                    reject(&src, "E107");
+                } else {
+                    emit_llvm(&src).unwrap_or_else(|d| panic!("{src}: {d}"));
+                }
+            }
+            emit_llvm(&program(&format!("{start} println(42/int({read}(x[1:])))"))).unwrap();
+            reject(
+                &program(&format!(
+                    "{start} {write}(&mut x[1:],123); println(42/(int({read}(x[1:]))-123))"
+                )),
+                "E107",
+            );
+        }
+        reject(&program(&format!("x:=[]byte{{0,0,0,0,0,0,0,0}}; {write}(&mut x[4:],uint32(n)); println(42/int({read}(x)))")), "E107");
+    }
+}

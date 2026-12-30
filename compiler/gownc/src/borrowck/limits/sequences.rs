@@ -77,6 +77,9 @@ impl Contents {
                     .filter(|&end| end <= data.bytes.len())
                 {
                     let dest = Rc::make_mut(data);
+                    if !dest.unknown.is_empty() {
+                        Rc::make_mut(&mut dest.unknown).retain(|i| !(lo..hi).contains(i));
+                    }
                     Rc::make_mut(&mut dest.bytes)[lo..hi].copy_from_slice(prefix);
                     return;
                 }
@@ -332,6 +335,7 @@ impl State {
             Argument::StaticString(text) if full || matches!(count, Some(Fact::Integer(_))) => {
                 Some(Contents::Literal(Rc::new(KnownBytes {
                     bytes: Rc::new(text.as_bytes().to_vec()),
+                    unknown: Rc::default(),
                     is_text: false,
                     offset: 0,
                     at,

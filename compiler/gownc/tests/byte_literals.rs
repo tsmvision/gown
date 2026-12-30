@@ -515,3 +515,35 @@ fn trim_space_stops_at_implicit_zeroes_and_respects_window_edges() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn partial_literals_hide_dynamic_stores_until_the_same_positions_are_replaced() {
+    for body in [
+        "data[0]=i; println(1/(data[1]-97))",
+        "data[1]=i; println(1/b.IndexByte(data[:1],32))",
+        "data[0]=i; p:=b.Clone(data[1:]); println(1/(p[0]-97))",
+        "p:=b.Clone(data); data[1]=i; println(1/(p[1]-97))",
+        "data[0]=i; p:=b.Clone(data); p[0]=32; println(1/b.IndexByte(p,32))",
+        "data[0]=i; copy(&mut data[:1], \" \"); println(1/b.IndexByte(data,32))",
+        "data[1]=i; data=append(data,0); println(1/data[3])",
+        "data=append(data,i); println(1/(data[1]-97))",
+        "data[2]=i; a:=b.Clone(data[:2]); a=append(a,9); println(1/(a[2]-9))",
+        "x:=[]byte{32,97,1,98,32}; x[2]=i; t:=b.TrimSpace(x); println(1/(len(t)-3))",
+    ] {
+        reject(body, "E107");
+    }
+    for body in [
+        "data[0]=i; println(1/(data[0]-32))",
+        "data[0]=i; p:=b.Clone(data); data[0]=32; println(1/(p[0]-32))",
+        "data[1]=i; p:=b.Clone(data[1:]); println(1/(p[0]-97))",
+        "data[0]=i; data[2]=i; copy(&mut data[:1], \" \"); println(1/(data[2]-32))",
+        "data[1]=i; println(1/(b.IndexByte(data,97)-1))",
+        "data[0]=i; t:=b.TrimSpace(data); println(1/(len(t)-1))",
+        "data=append(data,i); println(1/data[3])",
+        "data[2]=i; a:=b.Clone(data[:2]); a=append(a,i); println(1/(a[2]-32))",
+        "data[0]=i; x:=[]byte{0,1,2}; copy(&mut x,data); println(1/(x[0]-32))",
+        "data[i]=0; println(1/(data[1]-97))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

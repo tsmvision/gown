@@ -176,6 +176,8 @@ Appending a known byte to a cloned literal first excludes the original bytes bey
 
 Each [byte order read](../examples/byte-order.gown) takes a shared borrow during the call. The result has no loan, so the owner can be changed or moved after the last use of the input. A length or capacity known to be below four rejects the call even if the caller discards the result. Otherwise the ordinary indexed reads retain their runtime guards.
 
+A store to a known position in a byte literal hides only that position when the new value is unknown. Views use offsets in the same backing storage. A later known write or copy can restore the value. A clone keeps its own snapshot. Appending to a cloned subrange discards any hidden suffix before adding the next byte. A read that includes an unknown byte still needs runtime checks.
+
 A [word write](../examples/write-word.gown) requires an exclusive view of the destination for the duration of the call. A live shared view prevents the write. When both the start and word are known, the bounds pass records four new bytes at the corresponding positions of each containing view. An unknown word invalidates the overwritten values. An unknown start can invalidate additional positions.
 
 The bounds pass reads four known bytes at the start of a valid view and interprets them in the selected byte order. A saved word keeps its unsigned value and the location of the call across subsequent writes. Changes to neighboring bytes do not affect the result. Unknown bytes within the word prevent the inference. A sparse allocation requires at most four element lookups, regardless of its length.

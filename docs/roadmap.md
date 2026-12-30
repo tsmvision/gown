@@ -460,9 +460,11 @@ Phase 5 [32-bit writers](../examples/write-word.gown) require an exclusive desti
 
 Phase 6 [byte order measurements](testing.md#word-encoding-and-decoding) compare 250,000 mixed reads and writes on a single packet in Gown, C, C++ and Rust. Each implementation has a verified checksum and one allocation and release. Results cover one host.
 
+Phase 3 [unknown literal stores](../compiler/gownc/tests/byte_literals.rs) retain unaffected values through nested views, independent clones and appends. The [word neighbor](../tests/fail/binary-neighbor.gown) fails before emission because a write to offsets 1 through 4 leaves offset 5 equal to 88.
+
 ## Next implementation unit
 
-Preserve known phase 3 literal bytes outside an unknown store. A dynamic word written at offset 1 of `[]byte{99,0,0,0,0,88}` currently hides the known values at offsets 0 and 5. Diagnose division by those values minus 99 and 88, keep the four overwritten bytes dynamic and test nested windows and independent snapshots.
+Check phase 6 dynamic stores across overlapping byte literal views. Compare both byte orders, the original owner, an independent clone and every untouched neighbor against an independent byte model. Confirm identical zero-divisor locations and retain dynamic checks inside each written range.
 
 ## API case priorities
 

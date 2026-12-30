@@ -323,6 +323,9 @@ impl Sizes {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct KnownBytes {
     bytes: Rc<Vec<u8>>,
+    // Absolute offsets into the same backing literal as `bytes`. A dynamic
+    // store hides only its destination, including through nested views.
+    unknown: Rc<BTreeSet<usize>>,
     is_text: bool,
     offset: usize,
     at: Span,
@@ -331,7 +334,37 @@ struct KnownBytes {
 impl KnownBytes {
     fn interval(&self, len: i64) -> Option<&[u8]> {
         let end = self.offset.checked_add(usize::try_from(len).ok()?)?;
+        if self.unknown.range(self.offset..end).next().is_some() {
+            return None;
+        }
         self.bytes.get(self.offset..end)
+    }
+
+    fn byte(&self, index: i64) -> Option<u8> {
+        let pos = self.offset.checked_add(usize::try_from(index).ok()?)?;
+        if self.unknown.contains(&pos) {
+            return None;
+        }
+        self.bytes.get(pos).copied()
+    }
+    fn store(&mut self, pos: usize, value: Option<u8>, append: bool) {
+        if append {
+            // A clone of a subrange can retain a hidden suffix. Discard
+            // both its bytes and its unknown positions before appending.
+            let bytes = Rc::make_mut(&mut self.bytes);
+            bytes.truncate(pos);
+            bytes.push(value.unwrap_or(0));
+            if !self.unknown.is_empty() {
+                Rc::make_mut(&mut self.unknown).split_off(&pos);
+            }
+        } else if let Some(byte) = value {
+            Rc::make_mut(&mut self.bytes)[pos] = byte;
+        }
+        if value.is_none() {
+            Rc::make_mut(&mut self.unknown).insert(pos);
+        } else if self.unknown.contains(&pos) {
+            Rc::make_mut(&mut self.unknown).remove(&pos);
+        }
     }
 }
 
@@ -391,9 +424,7 @@ impl Contents {
     }
 
     fn store_element(contents: &mut Option<Self>, i: i64, value: Option<i64>, append: bool) {
-        if let (Some(Self::Literal(data)), Some(byte)) =
-            (contents.as_mut(), value.and_then(|n| u8::try_from(n).ok()))
-        {
+        if let Some(Self::Literal(data)) = contents.as_mut() {
             if !data.is_text {
                 let index = usize::try_from(i)
                     .ok()
@@ -401,16 +432,8 @@ impl Contents {
                 if let Some(pos) = index
                     .filter(|&pos| pos < data.bytes.len() || (append && pos == data.bytes.len()))
                 {
-                    let literal = Rc::make_mut(data);
-                    let bytes = Rc::make_mut(&mut literal.bytes);
-                    if append {
-                        // A subrange snapshot can retain bytes past its own
-                        // end. Detach before removing that hidden suffix.
-                        bytes.truncate(pos);
-                        bytes.push(byte);
-                    } else {
-                        bytes[pos] = byte;
-                    }
+                    let byte = value.and_then(|n| u8::try_from(n).ok());
+                    Rc::make_mut(data).store(pos, byte, append);
                     return;
                 }
             }
@@ -593,6 +616,7 @@ impl Fact {
             start: None,
             contents: Some(Contents::Literal(Rc::new(KnownBytes {
                 bytes: Rc::new(value.to_vec()),
+                unknown: Rc::default(),
                 is_text,
                 offset: 0,
                 at,
@@ -1073,10 +1097,7 @@ impl State {
                 return Some(self.returned_view(owner, ViewBounds::FULL, at));
             }
             (Some(0), _) => (0, 0),
-            (Some(len), Some(Contents::Literal(text))) => {
-                let input = text.interval(len)?;
-                trim_bounds(len, |i| input.get(i as usize).copied())?
-            }
+            (Some(len), Some(Contents::Literal(text))) => trim_bounds(len, |i| text.byte(i))?,
             (Some(len), Some(Contents::Words { values, offset })) => {
                 // Implicit zeros end the scan immediately. Unknown interior
                 // positions do not matter once both edges are established.
@@ -1091,7 +1112,7 @@ impl State {
 
     fn check_boundary(&self, owner: Slot, index: i64, at: Span) -> Result<()> {
         if let Some(Contents::Literal(text)) = self.contents_at(owner, Some(index)) {
-            if text.is_text && matches!(text.bytes.get(text.offset), Some(128..=191)) {
+            if text.is_text && matches!(text.byte(0), Some(128..=191)) {
                 return Err(at
                     .error(
                         "E104",
@@ -1499,8 +1520,8 @@ impl State {
                 if !(0..self.buffer(owner).0?).contains(&n) {
                     return None;
                 }
-                let Contents::Literal(data) = self.contents_at(owner, Some(n))? else {return None};
-                let byte = *data.bytes.get(data.offset)?;
+                let Contents::Literal(data) = self.contents(owner)? else {return None};
+                let byte = data.byte(n)?;
                 return Some(Fact::Integer(i64::from(byte)));
             }
         }
