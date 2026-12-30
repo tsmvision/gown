@@ -148,6 +148,7 @@ entry:
   %nil = icmp eq ptr %p, null
   br i1 %nil, label %miss, label %inspect
 inspect:
+  call void @time.observe(ptr %p)
   %data = extractvalue %choice %item, 1
   %dir = extractvalue %choice %item, 2
   %send = icmp ne i64 %dir, 0

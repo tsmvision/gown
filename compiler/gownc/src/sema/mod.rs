@@ -73,6 +73,7 @@ impl Table {
     fn resolve(&self, spec: &Type, at: Span) -> Result<Ty> {
         match spec {
             Type::Callback(sig) => sig.resolve(),
+            Type::Signal => Ok(Ty::Signal),
             Type::Named(n) if n == "int" => Ok(Ty::Int),
             Type::Named(n) if n == "uint32" => Ok(Ty::Uint32),
             Type::Named(n) if n == "string" => {
@@ -124,6 +125,7 @@ impl Table {
     fn method(&self, ty: Ty, name: &str, at: Span) -> Result<String> {
         if let Some(receiver) = match ty {
             Ty::Database => Some("sql.DB"),
+            Ty::Context => Some("context.Context"),
             Ty::Row => Some("sql.Row"),
             Ty::Mux => Some("http.ServeMux"),
             Ty::Writer => Some("http.ResponseWriter"),
@@ -295,6 +297,8 @@ fn lower_declarations(
                         | "_errno"
                         | "sched_yield"
                         | "SwitchToThread"
+                        | "GetTickCount64"
+                        | "clock_gettime"
                         | "pthread_create"
                         | "pthread_detach"
                         | "CreateThread"
@@ -324,7 +328,13 @@ fn lower_declarations(
             if matches!(ty.record_id(), Some(id) if id < table.record_base)
                 || matches!(
                     ty,
-                    Ty::ByteBuffer | Ty::File | Ty::Mux | Ty::Database | Ty::Context
+                    Ty::ByteBuffer
+                        | Ty::File
+                        | Ty::Mux
+                        | Ty::Database
+                        | Ty::Context
+                        | Ty::Cancel
+                        | Ty::Instant
                 )
             {
                 return Err(recv
@@ -559,6 +569,10 @@ impl Builder<'_> {
             Ty::Bool => "bool".into(),
             Ty::Uint32 => "uint32".into(),
             Ty::Callback(sig) => sig.to_string(),
+            Ty::Context => "context.Context".into(),
+            Ty::Cancel => "context.CancelFunc".into(),
+            Ty::Signal => "struct{}".into(),
+            Ty::Instant => "time.Time".into(),
             Ty::File => "os.File".into(),
             Ty::Scanner => "bufio.Scanner".into(),
             Ty::Reader => "io.Reader".into(),
@@ -1332,6 +1346,17 @@ impl Builder<'_> {
                 return Err(at.error("E102", "a function literal requires a callback parameter"))
             }
             Value::Nil => (Operand::Nil, Ty::Error),
+            Value::Signal => (Operand::Literal(0), Ty::Signal),
+            Value::Read(Path {
+                name,
+                part: Part::Field(field),
+            }) if self.table.package(&name) == Some("context")
+                && matches!(field.as_str(), "Canceled" | "DeadlineExceeded") =>
+            {
+                let t = self.temp();
+                self.emit(at, Action::ContextError(t, field == "DeadlineExceeded"));
+                (Operand::Temp(t), Ty::Error)
+            }
             Value::Read(Path {
                 name,
                 part: Part::Field(field),
@@ -1423,7 +1448,7 @@ impl Builder<'_> {
                         format!("a {} borrow cannot become a value", self.type_name(ty)),
                     ));
                 }
-                if matches!(ty, Ty::Channel(_)) {
+                if ty.shared_handle() {
                     return Ok((self.load(p, at), ty));
                 }
                 if ty.needs_release() {
@@ -1490,8 +1515,10 @@ impl Builder<'_> {
                     (x, self.expected(*b, ty)?, ty)
                 };
                 if !(ty.is_integer()
-                    || matches!(ty, Ty::Bool | Ty::Error | Ty::Channel(_))
-                        && matches!(op, Op::Eq | Op::Ne))
+                    || matches!(
+                        ty,
+                        Ty::Bool | Ty::Error | Ty::Channel(_) | Ty::Signal | Ty::Instant
+                    ) && matches!(op, Op::Eq | Op::Ne))
                 {
                     return Err(at.error("E102", "unsupported operands for binary operator"));
                 }
@@ -1863,6 +1890,26 @@ impl Builder<'_> {
     ) -> Result<CallResult> {
         if recv.is_none() {
             if let Some(&slot) = self.vars.get(&name) {
+                if self.out.locals[slot].ty == Ty::Cancel {
+                    if !args.is_empty() {
+                        return Err(at.error("E102", "a cancellation function takes no arguments"));
+                    }
+                    if let Some(start) = detached {
+                        return Err(start.error(
+                            "E303",
+                            "call the cancellation function directly or use a named worker",
+                        ));
+                    }
+                    self.emit(
+                        at,
+                        Action::Call(
+                            vec![],
+                            "context.cancel".into(),
+                            vec![Argument::Borrow(Place::local(slot), false, at)],
+                        ),
+                    );
+                    return Ok(CallResult::Void);
+                }
                 if matches!(self.out.locals[slot].ty, Ty::Callback(..)) {
                     return self.invoke(slot, args, at, detached);
                 }
@@ -2225,8 +2272,7 @@ impl Builder<'_> {
             }
         }
         if let Some(start) = detached {
-            let transferable =
-                |t: &Ty| matches!(t, Ty::Channel(_)) || crate::Message::from_ty(*t).is_some();
+            let transferable = |t: &Ty| t.shared_handle() || crate::Message::from_ty(*t).is_some();
             let supported = self.table.options.profile == Profile::Std
                 && self.table.workers.contains(&name)
                 && sig.ret.iter().all(transferable)

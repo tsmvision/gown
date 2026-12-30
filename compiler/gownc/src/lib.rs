@@ -76,6 +76,9 @@ pub(crate) enum Ty {
     Handler,
     Callback(Callback),
     Context,
+    Cancel,
+    Signal,
+    Instant,
     Database,
     Driver,
     Row,
@@ -149,6 +152,8 @@ pub(crate) enum Direction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Message {
     Scalar(Scalar),
+    Signal,
+    Instant,
     Buffer(Element),
     String,
     Record(usize, Integer),
@@ -161,6 +166,8 @@ impl Message {
             Ty::Int => Self::Scalar(Scalar::Integer(Integer::Int)),
             Ty::Uint32 => Self::Scalar(Scalar::Integer(Integer::Uint32)),
             Ty::Bool => Self::Scalar(Scalar::Bool),
+            Ty::Signal => Self::Signal,
+            Ty::Instant => Self::Instant,
             Ty::Buffer(e) => Self::Buffer(e),
             Ty::String => Self::String,
             Ty::Record(id, width) => Self::Record(id, width),
@@ -174,6 +181,8 @@ impl Message {
     pub(crate) fn ty(self) -> Ty {
         match self {
             Self::Scalar(s) => s.ty(),
+            Self::Signal => Ty::Signal,
+            Self::Instant => Ty::Instant,
             Self::Buffer(e) => Ty::Buffer(e),
             Self::String => Ty::String,
             Self::Record(id, w) => Ty::Record(id, w),
@@ -185,7 +194,7 @@ impl Message {
     // Payload bytes stay in their original allocation across every handoff.
     pub(crate) fn words(self, fields: &[Vec<Integer>]) -> i64 {
         let words = match self {
-            Self::Scalar(_) => 1,
+            Self::Scalar(_) | Self::Signal | Self::Instant => 1,
             Self::Buffer(_) | Self::String => 3,
             Self::Record(id, _) => fields[id].len(),
             Self::OwnedRecord(_, layout) => {
@@ -274,6 +283,10 @@ impl Ty {
         }
     }
 
+    pub(crate) fn shared_handle(self) -> bool {
+        matches!(self, Self::Channel(_) | Self::Context | Self::Cancel)
+    }
+
     pub(crate) fn needs_release(self) -> bool {
         matches!(
             self,
@@ -285,6 +298,8 @@ impl Ty {
                 | Self::Row
                 | Self::StringIntMap
                 | Self::Channel(_)
+                | Self::Context
+                | Self::Cancel
                 | Self::String
                 | Self::OwnedRecord(..)
         )

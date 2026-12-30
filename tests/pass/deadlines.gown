@@ -1,0 +1,48 @@
+package main
+
+import (
+	"context"
+	"time"
+)
+
+func main() {
+	root := context.Background()
+	done := root.Done()
+	if done == nil && root.Err() == nil { println(1) }
+	ctx, cancel := context.WithTimeout(root, 0)
+	cancel()
+	cancel()
+	_, open := <-ctx.Done()
+	if !open && ctx.Err() == context.DeadlineExceeded { println(2) }
+
+	parent, stop := context.WithCancel(root)
+	stop()
+	child, finish := context.WithTimeout(parent, time.Hour)
+	select {
+	case <-child.Done():
+		if child.Err() == context.Canceled { println(3) }
+	default:
+		println(-1)
+	}
+	finish()
+
+	var delay time.Duration = time.Millisecond
+	start := time.Now()
+	alarm := time.After(delay)
+	tick, ok := <-alarm
+	if ok && time.Since(start) >= delay && time.Since(tick) >= 0 { println(4) }
+	select {
+	case <-alarm:
+		println(-1)
+	default:
+		println(len(alarm) + cap(alarm))
+	}
+	unused := time.After(time.Hour)
+	println(len(unused))
+
+	ch := make(chan struct{}, 1)
+	ch <- struct{}{}
+	close(ch)
+	_, received := <-ch
+	if received { println(5) }
+}

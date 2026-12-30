@@ -1,0 +1,76 @@
+package main
+
+import (
+	"context"
+	"time"
+)
+
+extern "C" {
+	func advance(n int)
+	func wait_registered()
+	func resume_waiter()
+}
+
+func awaitSignal(ctx context.Context, ack chan<- int) {
+	select {
+	case <-ctx.Done():
+		if ctx.Err() == context.Canceled { ack <- 7 }
+	}
+}
+
+func handoff(ctx context.Context, out chan<- int) {
+	select {
+	case <-ctx.Done():
+		out <- -1
+	case out <- 42:
+	}
+}
+
+func main() {
+	root := context.Background()
+	ctx, cancel := context.WithCancel(root)
+	ack := make(chan int)
+	go awaitSignal(ctx, ack)
+	wait_registered()
+	cancel()
+	resume_waiter()
+	println(<-ack)
+
+	parent, stop := context.WithTimeout(root, 10)
+	child, release := context.WithTimeout(parent, 20)
+	start := time.Now()
+	tick := time.After(10)
+	unused := time.After(time.Hour)
+	advance(9)
+	select {
+	case <-child.Done():
+		println(-1)
+	case <-tick:
+		println(-1)
+	default:
+		println(time.Since(start))
+	}
+	advance(1)
+	<-child.Done()
+	stop()
+	release()
+	if child.Err() == context.DeadlineExceeded { println(10) }
+	stamp := <-tick
+	advance(1)
+	println(time.Since(stamp))
+	select {
+	case <-tick:
+		println(-1)
+	case <-unused:
+		println(-1)
+	default:
+		println(time.Since(start))
+	}
+
+	last, finish := context.WithCancel(root)
+	out := make(chan int)
+	go handoff(last, out)
+	println(<-out)
+	finish()
+	if last.Err() == context.Canceled { println(8) }
+}

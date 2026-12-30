@@ -21,6 +21,7 @@ fn bundled(path: &str) -> bool {
         "cmp"
             | "database/sql"
             | "context"
+            | "time"
             | "net/http"
             | "net/http/httptest"
             | "bufio"

@@ -264,7 +264,7 @@ The [current release](roadmap.md#current-release) targets Windows, Linux and mac
 
 The proposed systems APIs include `arena`, `machine` and GPU extensions. Keep `core` free of mandatory schedulers, GC, networking and heap storage. `go` and channels require optional concurrency support. Check cross-thread transfer and sharing independently for each type. Reserve reference counting for explicitly shared handles.
 
-The [channel proposal](concurrency.md) gives the planned direction, close, selection and transfer rules. The [release plan](release-plan.md#concurrency) assigns channel operations to 0.2.0–0.4.0, cancellation and task groups to 0.5.0–0.6.0 and lightweight scheduling to 0.7.0.
+The [channel design](concurrency.md) covers direction, close, selection and transfer. The [cancellation APIs](language.md#cancellation-and-deadlines) let a producer observe `ctx.Done()` and inspect `ctx.Err()`. Call `cancel()` explicitly. The [release plan](release-plan.md#concurrency) assigns channel operations to 0.2.0–0.4.0, cancellation and task groups to 0.5.0–0.6.0 and lightweight scheduling to 0.7.0.
 
 ## 7. Compiler and agent responsibilities
 

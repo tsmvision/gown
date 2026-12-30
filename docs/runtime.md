@@ -167,9 +167,15 @@ A copy retains a handle. Operations retain the selected handle through argument 
 
 ## Selection
 
-A module without `select` uses [per-channel locking](../compiler/gownc/src/llvm/blocking.ll). A module with `select` uses the [selection runtime](../compiler/gownc/src/llvm/select.ll) for every send and receive so direct calls can rendezvous with waiting cases. One lock protects readiness tests, communication and registration. Blocked tasks yield with one stack registration covering all their cases. A matching task sets one winner, disabling the entire registration. The owner unlinks it under the lock before retrying or returning. Cleanup runs after unlocking. No references to an expired stack frame may remain in the list.
+A module without `select`, contexts or time operations uses [per-channel locking](../compiler/gownc/src/llvm/blocking.ll). A module with any of these operations uses the [selection runtime](../compiler/gownc/src/llvm/select.ll) for every send and receive so direct calls can rendezvous with waiting cases. One lock protects readiness tests, communication and registration. Blocked tasks yield with one stack registration covering all their cases. A matching task sets one winner, disabling the entire registration. The owner unlinks it under the lock before retrying or returning. Cleanup runs after unlocking. No references to an expired stack frame may remain in the list.
 
 The compiler reserves scratch slots in the function entry block. Their space depends on the largest selection in that function. A seeded pseudo-random draw chooses among ready cases using reservoir sampling. The initial native-thread implementation serializes selection and scans waiting tasks. It makes no starvation or throughput guarantee.
+
+## Cancellation and time
+
+The [timer runtime](../compiler/gownc/src/llvm/time.ll) allocates a single channel with inline metadata for each derived context or timer. The root needs no storage. A child retains its parent. The cancellation function and each `Done` result retain the same state. The final release walks the parent chain iteratively. Dropping the last timer handle discards a pending tick without starting a thread.
+
+Under the selection lock, observation checks the earliest ancestor event or local deadline. A canceled context closes its signal once. A due timer stores one timestamp and remains open after delivery. Waiters yield between attempts. No wall-clock time or background dispatch is required. [Linux and macOS](../compiler/gownc/src/llvm/clock-posix.ll) read the monotonic clock. [Windows](../compiler/gownc/src/llvm/clock-windows.ll) converts millisecond ticks to nanoseconds. Durations use nanoseconds on all hosts and resolution varies with the system clock.
 
 ## Detached calls
 

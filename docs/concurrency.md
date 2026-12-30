@@ -82,6 +82,8 @@ Test a closed send as a ready failure, an empty closed receive as a ready zero, 
 
 ## Cancellation and task completion
 
+The [cancellation example](../examples/cancel.gown) starts a producer with no receiver for its output. Its other case observes the parent through `child.Done()`. The [timer example](../tests/pass/deadlines.gown) covers a nil root signal, immediate expiry, an already canceled parent and a one-shot timer. The [language rules](language.md#cancellation-and-deadlines) distinguish a canceled task from a completed one.
+
 Use [context](https://pkg.go.dev/context), [timers](https://pkg.go.dev/time#After) and [task groups](https://pkg.go.dev/sync#WaitGroup.Go) through ordinary package APIs. Keep `async` and `await` out of source syntax. A canceled context signals through `Done()`. A task must observe that signal, finish pending operations and run its deferred and automatic cleanup before a wait can establish completion.
 
 ```go

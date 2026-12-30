@@ -3,6 +3,8 @@
 #include <assert.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <stdatomic.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -13,6 +15,21 @@ static void *watched;
 static int check_payload, saw_payload;
 static size_t fail_at;
 static int fail_start;
+
+/* Advance time only under test control. Hold the first waiter just after
+ * registration, with the selection lock released, until main cancels it. */
+static _Atomic int64_t ticks;
+static _Atomic int phase;
+int64_t test_clock(void) { return atomic_load(&ticks); }
+void advance(int64_t n) { atomic_fetch_add(&ticks, n); }
+void wait_registered(void) { while (atomic_load(&phase) != 1) sched_yield(); }
+void resume_waiter(void) { atomic_store(&phase, 2); }
+void test_park(void) {
+    int expected = 0;
+    if (atomic_compare_exchange_strong(&phase, &expected, 1)) {
+        while (atomic_load(&phase) != 2) sched_yield();
+    }
+}
 
 int test_create(pthread_t *id, void *unused, void *(*run)(void *), void *packet) {
     assert(!unused);

@@ -39,12 +39,14 @@ fn record_type(id: usize, layout: RecordLayout) -> (String, Option<usize>) {
 
 fn ty(t: Ty) -> String {
     match t {
-        Ty::Int | Ty::Bool | Ty::Context => "i64".into(),
+        Ty::Int | Ty::Bool | Ty::Signal | Ty::Instant => "i64".into(),
         Ty::Uint32 => "i32".into(),
         Ty::Mux | Ty::Buffer(_) | Ty::View(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => {
             "%buf".into()
         }
         Ty::Channel(_)
+        | Ty::Context
+        | Ty::Cancel
         | Ty::Request
         | Ty::Writer
         | Ty::Header
@@ -224,7 +226,7 @@ done:
 }
 
 fn drop_value(kind: Ty, value: &str, id: usize) -> String {
-    if matches!(kind, Ty::Channel(_)) {
+    if kind.shared_handle() {
         return format!("call void @chan.release(ptr {value})");
     }
     if kind == Ty::Row {
@@ -463,22 +465,27 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         || f.locals.iter().any(|l| l.ty == Ty::String || matches!(l.ty, Ty::OwnedRecord(_, layout) if layout.strings != 0))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
-    let channels = fs.iter().any(|f| {
-        f.code.iter().any(|i| {
-            matches!(
-                i.op,
-                Action::MakeChannel(..)
-                    | Action::Send(..)
-                    | Action::Receive(..)
-                    | Action::CloseChannel(_)
-                    | Action::Select(..)
-            )
-        }) || f
-            .ret
-            .iter()
-            .chain(f.locals.iter().map(|l| &l.ty))
-            .any(|ty| matches!(ty, Ty::Channel(_)))
+    let timed = uses(Ty::Context) || uses(Ty::Cancel) || fs.iter().flat_map(|f| &f.code).any(|i| {
+        matches!(&i.op, Action::Call(_, name, _) if name.starts_with("time.") || name.starts_with("context.")) ||
+        matches!(i.op, Action::ContextError(..))
     });
+    let channels = timed
+        || fs.iter().any(|f| {
+            f.code.iter().any(|i| {
+                matches!(
+                    i.op,
+                    Action::MakeChannel(..)
+                        | Action::Send(..)
+                        | Action::Receive(..)
+                        | Action::CloseChannel(_)
+                        | Action::Select(..)
+                )
+            }) || f
+                .ret
+                .iter()
+                .chain(f.locals.iter().map(|l| &l.ty))
+                .any(|ty| matches!(ty, Ty::Channel(_)))
+        });
     let workers = tasks::targets(fs);
     if strings
         || !workers.is_empty()
@@ -510,10 +517,11 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         tasks::runtime(&mut header, fs, &workers, &abi);
     }
     if channels {
-        let operations = if fs
-            .iter()
-            .flat_map(|f| &f.code)
-            .any(|i| matches!(i.op, Action::Select(..)))
+        let operations = if timed
+            || fs
+                .iter()
+                .flat_map(|f| &f.code)
+                .any(|i| matches!(i.op, Action::Select(..)))
         {
             include_str!("select.ll")
         } else {
@@ -530,6 +538,17 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 .replace("MAX_CHANNEL_WORDS", &crate::Channel::MAX_WORDS.to_string()),
         );
         header.push_str(&operations.replace("HOST_YIELD", yield_fn));
+        if timed {
+            header.push_str(include_str!("time.ll"));
+            if cfg!(windows) {
+                header.push_str(include_str!("clock-windows.ll"));
+            } else {
+                let monotonic = if cfg!(target_os = "macos") { "6" } else { "1" };
+                header.push_str(&include_str!("clock-posix.ll").replace("MONOTONIC", monotonic));
+            }
+        } else {
+            header.push_str(include_str!("no-clock.ll"));
+        }
     }
     if fs
         .iter()
@@ -593,9 +612,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     if fs.iter().any(|f| f.name == "http.matchRoute") {
         header.push_str(include_str!("http.ll"));
     }
-    if calls("context.Background") {
-        header.push_str("define internal i64 @gown.context.Background() {\n  ret i64 0\n}\n");
-    }
+
     if sql {
         header.push_str(include_str!("sql.ll"));
     }
@@ -693,7 +710,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Launch(name, args) => tasks::launch(name, args),
                 Action::ReserveClose(_) => continue,
                 Action::MakeChannel(t, n, kind) => channels::make(&mut header, f, *t, n, *kind),
-                Action::Load(t,p) if matches!(f.ty(*p), Ty::Channel(_)) => format!(
+                Action::Load(t,p) if f.ty(*p).shared_handle() => format!(
                     "%handle{id} = load ptr, ptr {}, align 8\n  %t{t} = call ptr @chan.retain(ptr %handle{id})", ptr(*p)),
                 Action::Length(t,s,capacity) if matches!(f.locals[*s].ty, Ty::Channel(_)) => format!(
                     "%handle{id} = load ptr, ptr {}, align 8\n  %t{t} = call i64 @chan.size(ptr %handle{id}, i1 {capacity})", addr[*s]),
@@ -708,6 +725,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     format!("%object{id} = insertvalue %reader zeroinitializer, ptr {owner}, 0\n  %reader{id} = insertvalue %reader %object{id}, ptr @gown.{method}, 1\n  store %reader %reader{id}, ptr %s{dst}, align 8")
                 }
                 Action::NoRows(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.no_rows, 0"),
+                Action::ContextError(t, timeout) => {
+                    let error = if *timeout { "deadline" } else { "canceled" };
+                    format!("%t{t} = insertvalue %error zeroinitializer, ptr @.context.{error}, 0")
+                }
                 Action::EndOfFile(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.eof, 0"),
                 Action::Move(t,s) => {
                     let kind = ty(f.locals[*s].ty);

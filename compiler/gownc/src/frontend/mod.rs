@@ -55,6 +55,7 @@ pub(crate) enum Type {
     Named(String),
     StringIntMap,
     Channel(Direction, Box<Type>),
+    Signal,
     Array(Box<Expr>, Integer),
     Buffer(Element),
 }
@@ -183,6 +184,7 @@ pub(crate) enum Value {
     Make(Element, Vec<Expr>),
     MakeMap,
     MakeChannel(Type, Option<Box<Expr>>),
+    Signal,
     Receive(Box<Expr>),
 }
 struct Signature {
@@ -551,6 +553,11 @@ impl Parser {
         }
     }
     fn type_name(&mut self) -> Result<Type> {
+        if self.eat("struct") {
+            self.expect("{")?;
+            self.expect("}")?;
+            return Ok(Type::Signal);
+        }
         if self.is("chan") || self.is("<-") {
             let direction = if self.eat("<-") {
                 self.expect("chan")?;
@@ -1549,6 +1556,12 @@ impl Parser {
             Kind::Id(name) => match name.as_str() {
                 "int" | "int64" | "uint32" => self.prefix(at, depth),
                 "make" => self.allocation(at, depth),
+                "struct" => {
+                    self.type_name()?;
+                    self.expect("{")?;
+                    self.expect("}")?;
+                    Ok(Value::Signal)
+                }
                 "func" => {
                     self.take();
                     self.literal(at)

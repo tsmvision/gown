@@ -1,0 +1,31 @@
+package main
+
+import "context"
+
+func produce(ctx context.Context, output chan<- int, result chan<- int) {
+	select {
+	case output <- 42:
+		result <- 42
+	case <-ctx.Done():
+		if ctx.Err() == context.Canceled {
+			result <- 7
+		} else {
+			result <- -1
+		}
+	}
+	close(result)
+}
+
+func main() {
+	parent, cancel := context.WithCancel(context.Background())
+	child, stop := context.WithCancel(parent)
+	output := make(chan int)
+	result := make(chan int)
+	go produce(child, output, result)
+	cancel()
+	cancel()
+	for n := range result {
+		println(n)
+	}
+	stop()
+}

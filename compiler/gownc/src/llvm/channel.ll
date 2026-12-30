@@ -58,8 +58,11 @@ done:
   ret ptr %p
 }
 
-define internal void @chan.release(ptr %p) {
+define internal void @chan.release(ptr %first) {
 entry:
+  br label %next.handle
+next.handle:
+  %p = phi ptr [ %first, %entry ], [ %parent, %free ]
   %nil = icmp eq ptr %p, null
   br i1 %nil, label %done, label %release
 release:
@@ -95,9 +98,10 @@ discard:
   %next = add i64 %i, 1
   br label %loop
 free:
+  %parent = call ptr @time.parent(ptr %p)
   %allocation = insertvalue %buf zeroinitializer, ptr %p, 0
   call void @buf.drop(%buf %allocation)
-  br label %done
+  br label %next.handle
 done:
   ret void
 }
@@ -141,7 +145,8 @@ read:
   %count = load i64, ptr %count.ptr, align 8
   %sync = icmp eq i64 %cap, 0
   %len = select i1 %sync, i64 0, i64 %count
-  %result = select i1 %capacity, i64 %cap, i64 %len
+  %size = select i1 %capacity, i64 %cap, i64 %len
+  %result = call i64 @time.size(ptr %p, i64 %size)
   call void @chan.unlock(ptr %p)
   ret i64 %result
 }

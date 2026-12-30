@@ -57,6 +57,63 @@ impl Table {
         );
     }
 
+    pub(super) fn context_signatures(&mut self) {
+        use Ty::*;
+        let signal = Channel(crate::Channel {
+            message: crate::Message::Signal,
+            direction: crate::Direction::Receive,
+        });
+        self.types.insert("context.Context".into(), Context);
+        self.types.insert("context.CancelFunc".into(), Cancel);
+        self.register("context.Background", &[], &[Context]);
+        self.register(
+            "context.WithCancel",
+            &[(Mode::Value, Context)],
+            &[Context, Cancel],
+        );
+        self.register(
+            "context.WithTimeout",
+            &[(Mode::Value, Context), (Mode::Value, Int)],
+            &[Context, Cancel],
+        );
+        self.register(
+            "context.Context.Done",
+            &[(Mode::Shared, Context)],
+            &[signal],
+        );
+        self.register("context.Context.Err", &[(Mode::Shared, Context)], &[Error]);
+    }
+
+    pub(super) fn time_signatures(&mut self, at: Span) {
+        let ticks = Ty::Channel(crate::Channel {
+            message: crate::Message::Instant,
+            direction: crate::Direction::Receive,
+        });
+        self.types.insert("time.Time".into(), Ty::Instant);
+        self.types.insert("time.Duration".into(), Ty::Int);
+        self.register("time.Duration", &[(Mode::Value, Ty::Int)], &[Ty::Int]);
+        self.register("time.After", &[(Mode::Value, Ty::Int)], &[ticks]);
+        self.register("time.Now", &[], &[Ty::Instant]);
+        self.register("time.Since", &[(Mode::Value, Ty::Instant)], &[Ty::Int]);
+        for (unit, value) in [
+            ("Nanosecond", 1),
+            ("Microsecond", 1_000),
+            ("Millisecond", 1_000_000),
+            ("Second", 1_000_000_000),
+            ("Minute", 60_000_000_000),
+            ("Hour", 3_600_000_000_000),
+        ] {
+            self.constants.insert(
+                format!("time.{unit}"),
+                constants::Constant {
+                    value,
+                    ty: Ty::Int,
+                    at,
+                },
+            );
+        }
+    }
+
     pub(super) fn sql_signatures(&mut self) {
         use Mode::*;
         use Ty::*;

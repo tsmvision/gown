@@ -1,0 +1,13 @@
+package main
+
+import "context"
+
+func consume(ctx context.Context, data []byte) { <-ctx.Done() }
+
+func main() {
+	ctx, cancel := context.WithCancel(context.Background())
+	data := []byte{42}
+	go consume(ctx, data)
+	cancel()
+	println(data[0])
+}

@@ -521,7 +521,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.2.0 native workers](release-plan.md#020-native-workers) and [0.3.0 owned messages](release-plan.md#030-transfer-tests) passed the desktop criteria. The [verified parser fix](https://github.com/tsmvision/gown/actions/runs/52849038718) includes the original overflow input and a nested-block variant. Keep the existing expression limit and default test stack.
 
-[0.4.0 selection tests](release-plan.md#040-selection-tests) passed on [d291a7a](https://github.com/tsmvision/gown/actions/runs/52850367605). Check the versioned commit including the [closed send with a default](../tests/fail/select-closed.gown) before tagging it. Continue with [0.5.0 cancellation](release-plan.md#050-cancellation-and-deadlines), including a controlled deadline, a waiting producer, ownership after cancellation and unused timers.
+[0.4.0 selection tests](release-plan.md#040-selection-tests) passed on [d291a7a](https://github.com/tsmvision/gown/actions/runs/52850367605). Check the versioned commits before tagging. For [0.5.0 cancellation](release-plan.md#050-cancellation-and-deadlines), verify the [producer](../examples/cancel.gown), [controlled clock](../tests/clock.gown), [unused timers](../tests/pass/deadlines.gown) and [transfer diagnostic](../tests/fail/cancel-move.gown). Continue with [0.6.0 cleanup](release-plan.md#060-task-completion-and-cleanup). Start with deferred cancellation and checked deferred arguments on early returns. Keep cleanup reservations for owned resources.
 
 ## API case priorities
 

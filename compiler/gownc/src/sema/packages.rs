@@ -103,21 +103,14 @@ impl Table {
                     self.map_signatures();
                     continue;
                 }
-                "database/sql" | "context" => {
+                "database/sql" | "context" | "time" => {
                     if self.options.profile != Profile::Std {
                         return Err(at.error("E302", format!("{path} requires the std profile")));
                     }
-                    if package == "context" {
-                        self.types.insert("context.Context".into(), Ty::Context);
-                        self.functions.insert(
-                            "context.Background".into(),
-                            Signature {
-                                args: vec![],
-                                ret: vec![Ty::Context],
-                            },
-                        );
-                    } else {
-                        self.sql_signatures();
+                    match package {
+                        "context" => self.context_signatures(),
+                        "time" => self.time_signatures(at),
+                        _ => self.sql_signatures(),
                     }
                     continue;
                 }

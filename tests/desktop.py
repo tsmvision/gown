@@ -13,10 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
 PROGRAMS = ("hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
-            "json", "read-file", "channels", "worker", "channel-transfer", "select")
+            "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel")
 ERRORS = ("moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
-          "select-default", "select-moved", "select-closed")
+          "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close")
 
 
 def invoke(*args, cwd=ROOT, reject=False, **settings):
@@ -66,7 +66,7 @@ def check_programs(work):
 
 
 def check_workers(work):
-    for name in ("select-workers", "select-owners"):
+    for name in ("select-workers", "select-owners", "deadlines"):
         source = f"tests/pass/{name}.gown"
         exe = work / f"{name}{EXT}"
         invoke(CLI, "build", source, "-o", exe)
@@ -149,7 +149,7 @@ def main():
         check_errors(work)
     print(f"Desktop passed: {len(PROGRAMS)} run/build pairs, local imports, default output, "
           f"overwrite protection, {len(ERRORS)} rejections across all four commands, "
-          "8 producer trials, 8 select trials, 3 concurrent close traps, 4 blocked operations")
+          "8 producer trials, 8 select trials, 4 timer trials, 3 concurrent close traps, 4 blocked operations")
 
 
 if __name__ == "__main__":

@@ -117,6 +117,7 @@ pub(crate) enum Action {
     Reader(Slot, Place, String),
     Scanner(Slot, Place, Temp),
     EndOfFile(Temp),
+    ContextError(Temp, bool),
     NoRows(Temp),
     Release(Place),
     Discard(Temp, Ty),

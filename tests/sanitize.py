@@ -13,6 +13,8 @@ PACKAGE_FLAGS = {
     "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
 }
 CASES = {
+    "examples/cancel.gown": "7\n",
+    "tests/pass/deadlines.gown": "1\n2\n3\n4\n0\n0\n5\n",
     "examples/select.gown": "-1\n21\n42\n0\n",
     "tests/pass/select-workers.gown": "2080\n64\n1\n2\n3\n4\n6\n5\n2\n0\n",
     "tests/pass/select-owners.gown": "1\n65\n2\n66\n",

@@ -1,4 +1,4 @@
-# Gown 0.4.0 language specification
+# Gown 0.5.0 language specification
 
 This document covers the current bootstrap compiler. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
@@ -72,9 +72,10 @@ InputType  = Integer | "bool" | Name .
 Inputs     = OneToFour | InputType "," InputType "," InputType "," InputType "," OneToFour .
 OneToFour  = InputType [ "," InputType [ "," InputType [ "," InputType ] ] ] .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map | Channel .
+Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map | Channel | Signal .
 Channel    = ( "chan" [ "<-" ] | "<-" "chan" ) Message .
-Message    = Integer | "bool" | "string" | Buffer | Name [ "." Name ] .
+Message    = Integer | "bool" | "string" | Buffer | Signal | Name [ "." Name ] .
+Signal     = "struct" "{" "}" .
 Map        = "map" "[" "string" "]" Signed .
 Signed     = "int" | "int64" .
 Integer    = Signed | "uint32" .
@@ -114,6 +115,7 @@ Prefix     = ( "-" | "!" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
            | "make" "(" Map ")"
            | "make" "(" Channel [ "," Expr ] ")"
+           | Signal "{" "}"
            | [ "&" "mut" ] Name "[" [ Expr ] ":" [ Expr ] "]" .
 Call       = Name [ "." Name ] [ "[" TypeArg "]" ] Arguments
            | Name "." Name "." Name Arguments .
@@ -578,7 +580,7 @@ This prints `65`. Reading `data[0]` in `main` after the send would refer to a mo
 
 ### Launching a worker
 
-In the `std` profile, `go f(args)` starts a named Gown function on its own native thread. The caller evaluates the arguments once, including any nested calls. The worker receives independent `int`, `uint32` and `bool` values, moved owners and retained channel handles with the declared directions. It releases unused results on return. Returning from `main` ends the process without waiting for workers.
+In the `std` profile, `go f(args)` starts a named Gown function on its own native thread. The caller evaluates the arguments once, including any nested calls. The worker receives independent `int`, `uint32` and `bool` values, moved owners, signals, timestamps, contexts, cancellation functions and retained channel handles with the declared directions. It releases unused results on return. Returning from `main` ends the process without waiting for workers.
 
 ```gown
 package main
@@ -624,6 +626,41 @@ func main() {
 The queue is full, so the default prints `65`. A send of a named owner reserves it until a case wins. Only a winning send moves it. Using `data` after this selection would fail because one path moves it. If a send expression calls `build(data)`, that call moves `data` before selection even when a different case wins.
 
 Evaluate each channel operand and send value once in source order. Choose one ready case pseudo-randomly. A nil channel cannot win. An empty closed channel returns the element zero and false. If the compiler can prove that only closed sends can win, it reports `E208` at the first such arrow, even with `default`. When readiness depends on execution, a selected send to a closed channel traps. Only a winning receive evaluates its assignment destinations. Use `case <-ch:`, `case x := <-ch:`, `case x, ok := <-ch:` or assign to existing destinations with `=`. With no ready case, run the single optional `default` or wait. An empty `select {}` waits forever.
+
+### Cancellation and deadlines
+
+In `std`, import `"context"` and `"time"`. A task can wait for its output channel or for cancellation. In the [producer example](../examples/cancel.gown) the output has no receiver. Canceling the parent lets the child report `7`.
+
+```gown
+package main
+
+import (
+    "context"
+    "time"
+)
+
+func main() {
+    parent := context.Background()
+    ctx, cancel := context.WithTimeout(parent, time.Second)
+    cancel()
+    <-ctx.Done()
+    if ctx.Err() == context.Canceled { println(1) }
+}
+```
+
+| Expression | Meaning |
+|---|---|
+| `context.Background()` | Return a root `context.Context`. Both `Done()` and `Err()` return `nil`. |
+| `ctx, cancel := context.WithCancel(parent)` | Share the parent and return a child plus a `context.CancelFunc`. Call `cancel()` with no arguments. Repeated calls are safe. |
+| `ctx, cancel := context.WithTimeout(parent, d)` | The earlier of parent cancellation and the child's timeout applies. Nonpositive durations expire immediately. |
+| `ctx.Done()` | Return a receive-only `<-chan struct{}`. Closing it signals cancellation to all receivers. |
+| `ctx.Err()` | Return `nil` while active. The first observed cancellation cause remains `context.Canceled` or `context.DeadlineExceeded`. |
+| `time.Now()`, `time.Since(start)` | Read an opaque monotonic `time.Time` or the elapsed `time.Duration`. |
+| `time.After(d)` | Return a receive-only `<-chan time.Time`. It delivers one timestamp when due and stays open. Both `len` and `cap` report zero. |
+
+`time.Duration` is currently an alias for signed `int` nanoseconds. Use `time.Duration(n)` or multiply by `time.Nanosecond`, `time.Microsecond`, `time.Millisecond`, `time.Second`, `time.Minute` or `time.Hour`. A signal has type `struct{}` and value `struct{}{}`. Use `ch := make(chan struct{}, 1)` and `ch <- struct{}{}` for an explicit notification.
+
+Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
 ## Range loops
 
@@ -886,7 +923,7 @@ The [generic caller](../examples/local/generic.gown) imports [values](../example
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves seventeen bundled packages. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves eighteen bundled packages. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to [read a 32-bit word](../examples/byte-order.gown) from the start of a byte buffer or view. `binary.LittleEndian.Uint32(data)` treats the first byte as the least significant. `binary.BigEndian.Uint32(data)` treats it as the most significant. Both calls borrow `data` for reading and return a `uint32`. With bytes `1, 2, 3, 4`, the results are `67305985` and `16909060`. Use `int(word)` to widen the result for printing.
 
