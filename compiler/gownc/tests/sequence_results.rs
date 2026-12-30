@@ -393,3 +393,105 @@ fn different_origins_keep_only_a_common_value_and_never_a_wrong_note() {
         emit_llvm(&program(body)).unwrap();
     }
 }
+
+#[test]
+fn computed_uses_explain_the_search_result_and_the_final_number() {
+    for (tail, code, final_number) in [
+        ("println(pat[p*2])", "E104", 4),
+        ("println(1/(2-p))", "E107", 0),
+        ("println(1%(p-p))", "E107", 0),
+        ("v := pat[:p+2]", "E104", 4),
+        ("v := data[p-3:]", "E104", -1),
+        ("v := uint32(p-4)", "E105", -2),
+        ("data[1]=p*128", "E105", 256),
+        ("data=append(data,1-p)", "E105", -1),
+        ("println(raw.IndexByte(data,p+254))", "E105", 256),
+        ("q := uint32(p); q--; println(1/(int(q)-1))", "E107", 0),
+        ("q := p*2; q--; println(pat[q])", "E104", 3),
+    ] {
+        let src = program(&format!("p := raw.LastIndexByte(pat,0)\n{tail}"));
+        let d = check(&src).expect_err(tail);
+        assert_eq!(d, emit_llvm(&src).unwrap_err());
+        assert_eq!((d.code, d.span.line), (code, 9), "{tail}: {d}");
+        assert_eq!(d.related.len(), 1, "{tail}: {d:?}");
+        let (at, cause) = &d.related[0];
+        assert_eq!((at.line, at.column), (8, 10));
+        assert!(cause.contains("bytes.LastIndexByte returns 2"), "{cause}");
+        assert!(
+            cause.ends_with(&format!("evaluates to {final_number}")),
+            "{cause}"
+        );
+    }
+
+    let src = program("p := raw.LastIndexByte(pat,0); q := text.Index(s,\"x\"); println(1/(p-q))");
+    let d = check(&src).unwrap_err();
+    assert_eq!(d.code, "E107");
+    assert!(d.related.is_empty(), "{d:?}");
+    let src = program(
+        "p := raw.LastIndexByte(pat,0); data[1]=p+253; println(data[p-1]); println(1/(p+1))",
+    );
+    emit_llvm(&src).unwrap();
+}
+
+#[test]
+fn slice_notes_preserve_the_initial_literal_and_the_computed_endpoint() {
+    let src = include_str!("../../../tests/fail/search-split.gown");
+    let d = check(src).unwrap_err();
+    assert_eq!(d.code, "E104");
+    assert_eq!(d.related.len(), 2);
+    assert_eq!((d.related[0].0.line, d.related[1].0.line), (6, 7));
+    assert!(d.related[1].1.contains("strings.LastIndexByte returns 4"));
+    assert_eq!(d, emit_llvm(src).unwrap_err());
+    let calls = r#"package main
+import "strings"
+func part(s &string, start, size int) &string { return s[start:start+size] }
+func main() {
+    s := "λx"
+    p := strings.Index(s,"x")
+    println(part(s, 1+1, p+1))
+}"#;
+    let d = check(calls).unwrap_err();
+    assert_eq!(d.code, "E104");
+    assert_eq!(d.related.len(), 2, "{d:?}");
+    assert_eq!(d.related[0].0.line, 7);
+    assert_eq!(d.related[1].0.line, 6);
+    assert_eq!(d, emit_llvm(calls).unwrap_err());
+    emit_llvm(&calls.replace("p+1", "p-1")).unwrap();
+}
+
+#[test]
+fn ambiguity_survives_further_arithmetic() {
+    for body in [
+        "p := raw.LastIndexByte(pat,0); q := text.Index(s,\"x\"); z := p - q; println(1/(z+p-2))",
+        "p := raw.LastIndexByte(pat,0); q := p; if n == 0 { q = 2 }; println(1/(q-p))",
+        "q := text.Index(s,\"x\"); if n == 0 { q = raw.LastIndexByte(pat,0) }; println(1/(q-text.Index(s,\"x\")))",
+    ] {
+        let src = program(body);
+        let d = check(&src).unwrap_err();
+        assert_eq!(d.code,"E107");
+        assert!(d.related.is_empty(),"{d:?}");
+        assert_eq!(d,emit_llvm(&src).unwrap_err());
+    }
+}
+
+#[test]
+fn each_invalid_dimension_keeps_the_call_that_set_it() {
+    for statement in [
+        "v := pat[p:1]",
+        "v := pat[2:p-1]",
+        "a := make([]int, p-3)",
+        "a := make([]byte, 1, p-3)",
+        "a := make([]int, p, 1)",
+        "a := make([]byte, 3, p)",
+    ] {
+        let src = program(&format!("p := raw.LastIndexByte(pat,0)\n{statement}"));
+        let d = check(&src).expect_err(statement);
+        assert!(
+            d.related
+                .iter()
+                .any(|(at, note)| at.line == 8 && note.contains("LastIndexByte returns 2")),
+            "{statement}: {d:?}"
+        );
+        assert_eq!(d, emit_llvm(&src).unwrap_err());
+    }
+}

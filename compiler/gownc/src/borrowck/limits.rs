@@ -276,13 +276,20 @@ fn trim_bounds(input: &[u8]) -> (usize, usize) {
     (lo, hi)
 }
 
+// Keep only the original result and instruction. A chain of arithmetic
+// has constant diagnostic cost regardless of its length.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ResultOrigin {
+    Call { instruction: usize, result: i64 },
+    Ambiguous,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Fact {
     Integer(i64),
-    // Index into this function's MIR. Copies retain the exact call site.
     SequenceResult {
         value: i64,
-        call: usize,
+        call: ResultOrigin,
     },
     // The value is a local integer plus a known signed offset.
     Scalar(Scalar),
@@ -315,6 +322,16 @@ enum Fact {
 }
 
 impl Fact {
+    fn sequence(value: i64, instruction: usize) -> Self {
+        Self::SequenceResult {
+            value,
+            call: ResultOrigin::Call {
+                instruction,
+                result: value,
+            },
+        }
+    }
+
     fn integer(&self) -> Option<i64> {
         match self {
             Self::Integer(n) | Self::SequenceResult { value: n, .. } => Some(*n),
@@ -526,23 +543,43 @@ impl State {
         }
     }
 
+    fn arithmetic_source(&self, left: Operand, right: Operand) -> Option<ResultOrigin> {
+        let source = |x| match x {
+            Operand::Temp(t) => match self.temps.get(&t) {
+                Some(Fact::SequenceResult { call, .. }) => Some(*call),
+                _ => None,
+            },
+            _ => None,
+        };
+        match (source(left), source(right)) {
+            (Some(a), Some(b)) if a != b => Some(ResultOrigin::Ambiguous),
+            (a, b) => a.or(b),
+        }
+    }
+
     fn explain(&self, f: &Function, x: Operand, mut d: Diagnostic) -> Diagnostic {
         let Operand::Temp(t) = x else { return d };
         let Some(&Fact::SequenceResult { value, call }) = self.temps.get(&t) else { return d };
-        let inst = &f.code[call];
+        let ResultOrigin::Call { instruction, result } = call else { return d };
+        let inst = &f.code[instruction];
         let Action::Call(_, name, _) = &inst.op else { return d };
         let comparison = matches!(
             search::Operation::resolve(name),
             Some(search::Operation::Compare)
         );
-        let reason = if value == -1 && !comparison {
+        let reason = if result == -1 && !comparison {
             " because the search found no match"
-        } else if value == 0 && comparison {
+        } else if result == 0 && comparison {
             " because the inputs compare equal"
         } else {
             ""
         };
-        let cause = format!("{name} returns {value}{reason}");
+        let mut cause = format!("{name} returns {result}{reason}");
+        if value != result {
+            cause.push_str(&format!(
+                ". The expression at the error evaluates to {value}"
+            ));
+        }
         if d.span == inst.at {
             d.message.push_str(&format!(" ({cause})"));
             d
@@ -940,6 +977,7 @@ impl State {
 
     fn check_slice(
         &self,
+        f: &Function,
         owner: Slot,
         lower: (Operand, Span),
         upper: Option<(Operand, Span)>,
@@ -952,14 +990,16 @@ impl State {
             let Some((value, at)) = endpoint else { continue };
             if let Some(n) = self.number(value) {
                 if n < 0 || n > limit {
-                    return Err(at
+                    let error = at
                         .error(
                             "E104",
                             format!("slice {which} bound {n} is outside 0..={limit}"),
                         )
-                        .help(help));
+                        .help(help);
+                    return Err(self.explain(f, value, error));
                 }
-                self.check_boundary(owner, n, at)?;
+                self.check_boundary(owner, n, at)
+                    .map_err(|d| self.explain(f, value, d))?;
             }
             if let Some((_, offset, read, source)) = self.bound_offset(value) {
                 let reaches_end = match self.operand_fact(value) {
@@ -985,21 +1025,24 @@ impl State {
         if matches!((self.number(low), self.number(high)), (Some(a), Some(b)) if a > b)
             || self.excess_length(low, high).is_some()
         {
-            return Err(start
+            let error = start
                 .error("E104", "slice lower bound exceeds the upper bound")
                 .note(end, "this is the exclusive upper bound")
-                .help(help));
+                .help(help);
+            let error = self.explain(f, low, error);
+            return Err(self.explain(f, high, error));
         }
         Ok(())
     }
 
     fn check_window(
         &self,
+        f: &Function,
         owner: Slot,
         low: (Operand, Span),
         count: (Operand, Span),
     ) -> Result<()> {
-        self.check_slice(owner, low, None)?;
+        self.check_slice(f, owner, low, None)?;
         let (len, cap) = self.buffer(owner);
         let limit = len.or(cap).unwrap_or(MAX_CAP);
         let start = self.number(low.0).unwrap_or(0);
@@ -1008,7 +1051,7 @@ impl State {
             // A valid start is nonnegative. Subtracting it from the
             // available length avoids overflowing a signed endpoint.
             if size < 0 || size > limit - start {
-                return Err(count
+                let error = count
                     .1
                     .error(
                         "E104",
@@ -1018,10 +1061,12 @@ impl State {
                         ),
                     )
                     .note(low.1, "this argument selects the start of the slice")
-                    .help(help));
+                    .help(help);
+                return Err(self.explain(f, count.0, error));
             }
             if self.number(low.0).is_some() {
-                self.check_boundary(owner, start + size, count.1)?;
+                self.check_boundary(owner, start + size, count.1)
+                    .map_err(|d| self.explain(f, count.0, d))?;
             }
         }
         for (value, extra) in [(count, self.number(low.0)), (low, self.number(count.0))] {
@@ -1407,13 +1452,7 @@ impl State {
                 if let ([(t, Ty::Int)], Some(index)) =
                     (out.as_slice(), self.find_byte(search, args, f, loans))
                 {
-                    self.temps.insert(
-                        *t,
-                        Fact::SequenceResult {
-                            value: index,
-                            call: i,
-                        },
-                    );
+                    self.temps.insert(*t, Fact::sequence(index, i));
                 }
                 return;
             }
@@ -1421,7 +1460,7 @@ impl State {
                 if let [(t, Ty::Int)] = out.as_slice() {
                     if let Some(fact) = self.sequence_result(op, args, inst.at, f, loans) {
                         let fact = match fact {
-                            Integer(value) => Fact::SequenceResult { value, call: i },
+                            Integer(value) => Fact::sequence(value, i),
                             other => other,
                         };
                         self.extent_sources.extend(fact.dependencies());
@@ -1623,8 +1662,8 @@ impl State {
                 };
                 (t, fact)
             }
-            Action::Compute(t, op, x, y, ty) => {
-                let (Some(x),Some(y)) = (self.number(x),self.number(y)) else { return };
+            Action::Compute(t, op, left, right, ty) => {
+                let (Some(x),Some(y)) = (self.number(left),self.number(right)) else { return };
                 let n = match op {
                     Op::Add => x.wrapping_add(y),
                     Op::Sub => x.wrapping_sub(y),
@@ -1641,13 +1680,23 @@ impl State {
                     Op::Gt => i64::from(x > y),
                     Op::Ge => i64::from(x >= y),
                 };
+                let value = if ty == Ty::Uint32 {
+                    i64::from(n as u32)
+                } else {
+                    n
+                };
+                let source = match op {
+                    Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem => {
+                        self.arithmetic_source(left, right)
+                    }
+                    _ => None,
+                };
                 (
                     t,
-                    Some(Integer(if ty == Ty::Uint32 {
-                        i64::from(n as u32)
-                    } else {
-                        n
-                    })),
+                    Some(match source {
+                        Some(call) => Fact::SequenceResult { value, call },
+                        None => Integer(value),
+                    }),
                 )
             }
             // Copy overwrites elements without changing either descriptor.
@@ -1959,9 +2008,9 @@ impl State {
                 if let Some(range) = bounds.interval(args, at) {
                     let owner = extent_owner(f, range.owner, loans);
                     match range.high {
-                        Upper::End => self.check_slice(owner, range.low, None)?,
-                        Upper::Index(high) => self.check_slice(owner, range.low, Some(high))?,
-                        Upper::Count(count) => self.check_window(owner, range.low, count)?,
+                        Upper::End => self.check_slice(f, owner, range.low, None)?,
+                        Upper::Index(high) => self.check_slice(f, owner, range.low, Some(high))?,
+                        Upper::Count(count) => self.check_window(f, owner, range.low, count)?,
                     }
                 }
             }
@@ -1969,13 +2018,14 @@ impl State {
         let check_byte = |x| {
             if let Some(n) = self.number(x) {
                 if !(0..=255).contains(&n) {
-                    return Err(at
+                    let error = at
                         .error("E105", format!("byte value {n} is outside 0..=255"))
                         .help(if matches!(inst.op, Action::CheckByte(_)) {
                             "search for a byte value from 0 through 255"
                         } else {
                             "use an integer buffer if the value needs more than one byte"
-                        }));
+                        });
+                    return Err(self.explain(f, x, error));
                 }
             }
             Ok(())
@@ -2082,7 +2132,7 @@ impl State {
 
         match inst.op {
             Action::Slice(_, slot, lower, upper) => {
-                self.check_slice(extent_owner(f, slot, loans), lower, Some(upper))?;
+                self.check_slice(f, extent_owner(f, slot, loans), lower, Some(upper))?;
             }
             Action::Call(_, ref name, ref args)
                 if matches!(
@@ -2118,12 +2168,13 @@ impl State {
             Action::CheckedNarrow(_, x) => {
                 if let Some(n) = self.number(x) {
                     if u32::try_from(n).is_err() {
-                        return Err(at
+                        let error = at
                             .error(
                                 "E105",
                                 format!("cannot convert {n} to uint32, expected 0..=4294967295"),
                             )
-                            .help("keep the signed integer or check its range before converting"));
+                            .help("keep the signed integer or check its range before converting");
+                        return Err(self.explain(f, x, error));
                     }
                 }
             }
@@ -2133,13 +2184,14 @@ impl State {
                 .map_err(|d| self.explain(f, x, d))?,
             Action::Make(_, _, x, y) => {
                 let (len, cap) = (self.number(x), self.number(y));
-                for (name, value) in [("length", len), ("capacity", cap)] {
+                for (name, operand, value) in [("length", x, len), ("capacity", y, cap)] {
                     if let Some(n) = value {
                         if !(0..=MAX_CAP).contains(&n) {
-                            return Err(at.error(
+                            let error = at.error(
                                 "E105",
                                 format!("buffer {name} {n} is outside 0..={MAX_CAP}"),
-                            ));
+                            );
+                            return Err(self.explain(f, operand, error));
                         }
                     }
                 }
@@ -2147,9 +2199,11 @@ impl State {
                 self.check_size_offset(at, "capacity", y, MAX_CAP)?;
                 if let (Some(n), Some(c)) = (len, cap) {
                     if n > c {
-                        return Err(at
+                        let error = at
                             .error("E105", format!("buffer length {n} exceeds capacity {c}"))
-                            .help("reduce the length or reserve at least that many elements"));
+                            .help("reduce the length or reserve at least that many elements");
+                        let error = self.explain(f, x, error);
+                        return Err(self.explain(f, y, error));
                     }
                 } else if let Some(delta) = self.excess_length(x, y) {
                     return Err(at
@@ -2220,8 +2274,17 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
         // The value can agree across a join even when the calls differ.
         if let Some(n) = fact.integer() {
             if other.and_then(Fact::integer) == Some(n) {
-                if !matches!(fact, Fact::Integer(_)) {
-                    *fact = Fact::Integer(n);
+                if !matches!(
+                    fact,
+                    Fact::SequenceResult {
+                        call: ResultOrigin::Ambiguous,
+                        ..
+                    }
+                ) {
+                    *fact = Fact::SequenceResult {
+                        value: n,
+                        call: ResultOrigin::Ambiguous,
+                    };
                     changed = true;
                 }
                 return true;

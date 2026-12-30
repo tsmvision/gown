@@ -35,6 +35,8 @@ The caret marks the primary location. A `note` points to a related operation, su
 
 When a saved search, count or comparison supplies an invalid index or zero divisor, follow the note to the call. In [search-miss.gown](../tests/fail/search-miss.gown), `bytes.IndexByte` on line 7 returns −1. Line 8 uses that result as an index. Handle the miss without indexing. If the call is itself the failing expression, the primary message includes the result. When two paths produce the same number at different sites, the compiler reports the number without naming either site.
 
+Arithmetic can change a saved result. In [search-self.gown](../tests/fail/search-self.gown), `bytes.Index` returns zero and `pos-1` evaluates to −1. The note distinguishes both values. For a [split UTF-8 character](../tests/fail/search-split.gown), the notes show both the string literal and the search that produced the endpoint. The same check applies to byte values, buffer dimensions and conversions to `uint32`. When several calls contribute to one number, the diagnostic omits a single origin.
+
 ## Diagnostic codes
 
 | Code | Stage | Example | Remedy |

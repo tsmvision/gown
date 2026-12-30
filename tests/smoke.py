@@ -114,6 +114,9 @@ PASS = {
     "tests/pass/alias-end.gown": "40\n42\n",
 }
 SEQUENCE_NOTES = {
+    "search-self": "7:9: bytes.Index returns 0. The expression at the error evaluates to -1",
+    "search-full": "7:9: strings.LastIndex returns 0. The expression at the error evaluates to -1",
+    "search-split": "7:9: strings.LastIndexByte returns 4",
     "search-miss": "7:9: bytes.IndexByte returns -1 because the search found no match",
     "pattern-count": "8:7: bytes.Count returns 3",
     "pattern-end": "7:9: strings.LastIndex returns 5",

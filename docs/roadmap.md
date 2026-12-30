@@ -342,9 +342,11 @@ Phase 6 [nested comparisons](../tests/sequence_results.py) cover all 252 nonempt
 
 Phase 3 [sequence diagnostics](diagnostics.md#locations-and-priority) identify the call that supplied an invalid index or a zero divisor. Both entry points retain the correct file for imports, and conflicting call sites lose only the note.
 
+Phase 3 [computed diagnostics](../tests/fail/search-self.gown) distinguish the originating value from an offset used as an index, byte, size or divisor. Notes on the [string literal](../tests/fail/search-split.gown) and the search call can appear together. Tests cover ambiguous expressions and control-flow joins.
+
 ## Next implementation unit
 
-Extend phase 3 source notes to computed offsets, slice endpoints, byte stores and checked conversions. Retain a proven originating operation across simple arithmetic. Distinguish the original result from the computed value, and avoid blaming one of two unrelated inputs.
+Extend phase 3 byte facts to freshly allocated zero-filled buffers. Reject invalid uses of their known zero bytes through nested views and clones, even for very large lengths. Preserve runtime behavior after writes and keep compiler memory independent of the requested allocation size.
 
 ## API case priorities
 
