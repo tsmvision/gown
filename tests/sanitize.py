@@ -13,6 +13,7 @@ PACKAGE_FLAGS = {
     "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
 }
 CASES = {
+    "tests/pass/group-generic.gown": "42\n70\n4294967295\n70\n",
     "tests/pass/defer-loop.gown": "3\n1\n5\n4\n3\n2\n1\n9\n7\n6\n5\n4\n3\n2\n1\n42\n",
     "examples/defer.gown": "1\n3\n2\n42\n11\n13\n7\n1\n4\n2\n42\n11\n14\n7\n",
     "examples/closure.gown": "41\n2\n42\n",

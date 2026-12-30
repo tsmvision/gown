@@ -8,6 +8,16 @@ fn reject(src: &str, code: &str) -> Diagnostic {
 }
 
 #[test]
+fn nested_defers_use_the_enclosing_worker_specialization() {
+    let src = include_str!("../../../tests/pass/group-generic.gown");
+    let ir = emit_llvm(src).unwrap();
+    for kind in ["int", "uint32"] {
+        let prefix = format!("define internal void @defer.entry.queued.literal.0.show.{kind}.");
+        assert_eq!(ir.matches(&prefix).count(), 1);
+    }
+}
+
+#[test]
 fn captures_are_typed_packet_fields() {
     let source = include_str!("../../../examples/closure.gown");
     check(source).unwrap();

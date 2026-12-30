@@ -73,6 +73,8 @@ def check_workers(work):
         invoke(CLI, "build", source, "-o", exe)
         for trial in range(4):
             expect(f"{name} {trial}", invoke(exe, cwd=work).stdout, PASS[source])
+    generic = "tests/pass/group-generic.gown"
+    expect(generic, invoke(CLI, "run", generic).stdout, PASS[generic])
     loops = "tests/pass/defer-loop.gown"
     expect(loops, invoke(CLI, "run", loops).stdout, PASS[loops])
     payloads = "tests/pass/channel-payloads.gown"

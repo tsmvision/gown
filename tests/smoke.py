@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "tests/pass/group-generic.gown": "42\n70\n4294967295\n70\n",
     "tests/pass/defer-loop.gown": "3\n1\n5\n4\n3\n2\n1\n9\n7\n6\n5\n4\n3\n2\n1\n42\n",
     "examples/defer.gown": "1\n3\n2\n42\n11\n13\n7\n1\n4\n2\n42\n11\n14\n7\n",
     "examples/closure.gown": "41\n2\n42\n",
@@ -273,7 +274,7 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path == "tests/pass/defer-loop.gown":
+            if path in ("tests/pass/defer-loop.gown", "tests/pass/group-generic.gown"):
                 assert "call ptr @defer.push(" in ir and "call void @defer.drain(" in ir
             elif path == "examples/closure.gown":
                 assert "call void @task.launch.literal." in ir

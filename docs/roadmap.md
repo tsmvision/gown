@@ -523,7 +523,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.5.0` match their verified remote revisions.
 
-Work on `release/0.6.0`. Verify [deferred calls](../examples/defer.gown), [nested registrations](../tests/pass/defer-loop.gown), [capturing workers](../examples/closure.gown), the [worker pool](../examples/wait-group.gown), [cleanup at Wait](../tests/group.gown) and the [writer diagnostic](../tests/fail/group-writer.gown). Merge and tag once the entire release passes on the same revision. For [0.7.0](release-plan.md#070-lightweight-tasks) start with the suspension model, stack lifetime, platform transitions and a native-thread measurement at a common load.
+Work on `release/0.6.0`. Verify [deferred calls](../examples/defer.gown), [nested registrations](../tests/pass/defer-loop.gown), [generic workers](../tests/pass/group-generic.gown), [capturing workers](../examples/closure.gown), the [worker pool](../examples/wait-group.gown), [cleanup at Wait](../tests/group.gown) and the [writer diagnostic](../tests/fail/group-writer.gown). Merge and tag once the entire release passes on the same revision. For [0.7.0](release-plan.md#070-lightweight-tasks) start with the suspension model, stack lifetime, platform transitions and a native-thread measurement at a common load.
 
 ## API case priorities
 

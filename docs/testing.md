@@ -28,6 +28,8 @@ Invalid programs cover moved values, live borrows, escaping views, out-of-bounds
 
 Run the [canceled producer](../examples/cancel.gown) and four trials of [deadline handling](../tests/pass/deadlines.gown) per desktop. Check rejection of [closing a signal](../tests/fail/cancel-close.gown) and [reusing a moved argument](../tests/fail/cancel-move.gown) across all four commands. The Unix [clock probe](../tests/clock.gown) controls monotonic time at ticks 0, 9, 10 and 11. A test hook stops the first waiter after registration and before retry. Cancel it while it is waiting and also exercise cancellation after successful delivery. Require exactly ten allocations and ten releases including the unused timer at O0 and O2.
 
+The [generic group case](../tests/pass/group-generic.gown) starts a worker from two specializations of one declaration. Both workers register the same nested deferred print. Check the signed and unsigned output and one private entry per specialization. The allocation probe requires six releases for six allocations at both optimization levels.
+
 The [nested defer probe](../tests/pass/defer-loop.gown) registers zero, two and four loop calls. The early return precedes the registration in source order and must still run calls from earlier iterations. Check conditional cancellation and close, discarded results and 18 allocations with 18 releases at O0 and O2.
 
 The [defer example](../examples/defer.gown) checks argument evaluation, return evaluation, reverse execution, discarded owned results and cancellation on both ordinary and early returns. Expect six releases for six allocations at O0 and O2. Run the [move](../tests/fail/defer-owner.gown) and [loan](../tests/fail/defer-loan.gown) cases on all hosts.

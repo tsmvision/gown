@@ -423,7 +423,7 @@ fn lower_declarations(
                 .map(|generic| (generic.at, format!("while checking {base}[{ty}]")))
         });
         result.push(
-            lower_body(f, table, &mut tasks, vec![]).map_err(|mut error| {
+            lower_body(f, table, &mut tasks, vec![], None).map_err(|mut error| {
                 if let Some(note) = instance {
                     error.related.push(note);
                 }
@@ -454,6 +454,7 @@ fn lower_body(
     table: &Table,
     tasks: &mut Tasks,
     captured: Vec<Local>,
+    worker_name: Option<String>,
 ) -> Result<Function> {
     let sig = &table.functions[&f.name];
     let mut b = Builder {
@@ -469,7 +470,7 @@ fn lower_body(
             record_fields: table.record_fields.clone(),
             is_cleanup: table.cleanup_methods.contains_key(&f.name),
             linkage: f.linkage,
-            name: f.name,
+            name: worker_name.unwrap_or(f.name),
             ret: sig.ret.clone(),
             params: f.args.len() + captured.len(),
             locals: vec![],

@@ -199,8 +199,10 @@ impl Builder<'_> {
             })?;
             args.push((value, ty));
         }
-        let mut body = lower_body(literal, self.table, self.tasks, captures)?;
-        body.name = format!("{name}.{}", self.out.name);
+        // Any helpers synthesized inside this body must already see the
+        // specialization. Renaming afterward leaves duplicate defer entries.
+        let worker = format!("{name}.{}", self.out.name);
+        let body = lower_body(literal, self.table, self.tasks, captures, Some(worker))?;
         self.emit(at, Action::Launch(body.name.clone(), args));
         self.tasks.generated.push(body);
         Ok(())

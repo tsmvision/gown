@@ -1,0 +1,17 @@
+package main
+
+import "sync"
+
+func show[T int | uint32](n T) {
+	var group sync.WaitGroup
+	group.Go(func() {
+		if true { defer println(70) }
+		println(n)
+	})
+	group.Wait()
+}
+
+func main() {
+	show(42)
+	show[uint32](4294967295)
+}

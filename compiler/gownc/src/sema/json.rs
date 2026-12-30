@@ -97,6 +97,7 @@ pub(super) fn decoders(
             &private,
             &mut Tasks::default(),
             vec![],
+            None,
         )?);
     }
     Ok(())
