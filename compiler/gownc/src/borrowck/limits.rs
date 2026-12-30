@@ -32,6 +32,14 @@ impl ByteOrder {
         }
     }
 
+    fn appender(name: &str) -> Option<Self> {
+        match name {
+            "binary.LittleEndian.AppendUint32" => Some(Self::Little),
+            "binary.BigEndian.AppendUint32" => Some(Self::Big),
+            _ => None,
+        }
+    }
+
     fn encode(self, value: i64) -> Option<[u8; 4]> {
         let value = u32::try_from(value).ok()?;
         Some(match self {
@@ -1690,6 +1698,38 @@ impl State {
         }
     }
 
+    fn append_elements(
+        &mut self,
+        src: Temp,
+        values: impl IntoIterator<Item = Option<i64>>,
+    ) -> Option<Fact> {
+        // Move the consumed owner's sparse entries once. Model each element in
+        // turn because one word can cross several growth boundaries.
+        let Fact::Buffer { mut len, mut cap, mut contents, .. } = self.temps.remove(&src)? else { return None };
+        for value in values {
+            cap = match (len, cap) {
+                (Some(n), Some(c)) if n == c => c.checked_mul(2).and_then(|x| x.checked_add(1)),
+                (Some(_), c) => c,
+                _ => None,
+            };
+            if let Some(n) = len.filter(|n| (0..MAX_CAP).contains(n)) {
+                if n == 0 && !matches!(contents, Some(Contents::Literal(_))) {
+                    contents = Some(Contents::Zeroes);
+                }
+                // A snapshot can start in the middle of another buffer.
+                // Overwrite the new slot even for an unknown value.
+                Contents::store_element(&mut contents, n, value, true);
+            } else if value != Some(0) || !matches!(contents, Some(Contents::Zeroes)) {
+                contents = None;
+            }
+            len = len.and_then(|n| n.checked_add(1));
+        }
+        let mut result = Fact::buffer(len, cap);
+        let Fact::Buffer { contents: destination, .. } = &mut result else { unreachable!() };
+        *destination = contents;
+        Some(result)
+    }
+
     fn save_result(&mut self, t: Temp, result: Fact, instruction: usize) {
         let fact = match result {
             Fact::Integer(value) => Fact::sequence(value, instruction),
@@ -1716,6 +1756,19 @@ impl State {
                 if let Some(fact) = self.copy_elements(dst, source, inst.at, f, loans) {
                     self.extent_sources.extend(fact.dependencies());
                     self.temps.insert(*t, fact);
+                }
+                return;
+            }
+            if let (
+                Some(order),
+                [(t, Ty::Buffer(Element::Byte))],
+                [Argument::Value(Operand::Temp(src), _, _), Argument::Value(x, Ty::Uint32, _)],
+            ) = (ByteOrder::appender(name), out.as_slice(), args.as_slice())
+            {
+                let bytes = self.number(*x).and_then(|v| order.encode(v));
+                let values = (0..4).map(|index| bytes.map(|b| i64::from(b[index])));
+                if let Some(fact) = self.append_elements(*src, values) {
+                    self.save_result(*t, fact, i);
                 }
                 return;
             }
@@ -1938,29 +1991,7 @@ impl State {
                 }),
             ),
             Action::Append(t, _, Operand::Temp(src), x) => {
-                // Append consumes the source. Move its sparse entries so a long
-                // list of appended values needs only one mutable snapshot.
-                let Some(Buffer { len, cap, mut contents, .. }) = self.temps.remove(&src) else { return };
-                let cap = match (len, cap) {
-                    (Some(n), Some(c)) if n == c => c.checked_mul(2).and_then(|x| x.checked_add(1)),
-                    (Some(_), c) => c,
-                    _ => None,
-                };
-                let mut result = Fact::buffer(len.and_then(|n| n.checked_add(1)), cap);
-                let value = self.number(x);
-                if let Some(n) = len.filter(|n| (0..MAX_CAP).contains(n)) {
-                    if n == 0 && !matches!(contents, Some(Contents::Literal(_))) {
-                        contents = Some(Contents::Zeroes);
-                    }
-                    // A snapshot may come from the middle of another buffer.
-                    // Always overwrite the new slot, even for an unknown value.
-                    Contents::store_element(&mut contents, n, value, true);
-                } else if value != Some(0) || !matches!(contents, Some(Contents::Zeroes)) {
-                    contents = None;
-                }
-                let Buffer { contents: destination, .. } = &mut result else { unreachable!() };
-                *destination = contents;
-                (t, Some(result))
+                (t, self.append_elements(src, [self.number(x)]))
             }
 
             Action::Length(t, s, _) if matches!(f.locals[s].ty, Ty::Array(..)) => {
@@ -2252,6 +2283,29 @@ impl State {
         None
     }
 
+    fn check_growth(&self, src: Temp, count: i64, at: Span) -> Result<()> {
+        let Some(&Fact::Buffer { len: Some(n), cap, .. }) = self.temps.get(&src) else {
+            return Ok(());
+        };
+        if let Some(c) = cap {
+            if c > MAX_CAP / 2 && n > c - count {
+                return Err(at.error(
+                    "E105",
+                    format!("growing capacity {c} would exceed {MAX_CAP} elements"),
+                ));
+            }
+        } else if n > MAX_CAP - count {
+            // Even the largest legal capacity cannot hold the new length.
+            return Err(at
+                .error(
+                    "E105",
+                    format!("buffer length {n} plus {count} would exceed {MAX_CAP} elements"),
+                )
+                .help("reduce the buffer length before appending"));
+        }
+        Ok(())
+    }
+
     fn validate(
         &self,
         f: &Function,
@@ -2534,18 +2588,11 @@ impl State {
                 if kind == Element::Byte {
                     check_byte(x)?;
                 }
-                if let Some(&Fact::Buffer {
-                    len: Some(n),
-                    cap: Some(c),
-                    ..
-                }) = self.temps.get(&src)
-                {
-                    if n == c && c > MAX_CAP / 2 {
-                        return Err(at.error(
-                            "E105",
-                            format!("growing capacity {c} would exceed {MAX_CAP} elements"),
-                        ));
-                    }
+                self.check_growth(src, 1, at)?;
+            }
+            Action::Call(_, ref name, ref args) if ByteOrder::appender(name).is_some() => {
+                if let Some(Argument::Value(Operand::Temp(src), _, _)) = args.first() {
+                    self.check_growth(*src, 4, at)?;
                 }
             }
             _ => {}

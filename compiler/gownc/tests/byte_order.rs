@@ -338,3 +338,110 @@ fn dynamic_word_stores_preserve_literal_neighbors_and_hide_only_the_destination(
         reject(&program(&format!("x:=[]byte{{0,0,0,0,0,0,0,0}}; {write}(&mut x[4:],uint32(n)); println(42/int({read}(x)))")), "E107");
     }
 }
+
+#[test]
+fn appending_a_word_consumes_the_owner_and_rejects_live_borrows() {
+    emit_llvm(include_str!("../../../examples/append-word.gown")).unwrap();
+    let loan = include_str!("../../../tests/fail/binary-append-loan.gown");
+    let d = check(loan).unwrap_err();
+    assert_eq!(d, emit_llvm(loan).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E201", 8));
+    for order in ["LittleEndian", "BigEndian"] {
+        let append = format!("order.{order}.AppendUint32");
+        for (body, code) in [
+            ("next:=add(data,1); println(len(data))", "E204"),
+            ("v:=data[:]; data=add(data,1); println(len(v))", "E201"),
+            ("v:=&mut data[:]; data=add(data,1); v[0]=42", "E201"),
+            ("x:=make([]int,3); y:=add(x,1)", "E102"),
+            ("data=add(data,n)", "E102"),
+            ("data=add(data,uint32(len(data)))", "E204"),
+            ("data=add(data[:],1)", "E205"),
+            ("data=add(&data,1)", "E205"),
+            ("data=add(&mut data,1)", "E205"),
+            ("v:=data[:]; data=add(v,1)", "E102"),
+            ("data=add(data,4294967296)", "E102"),
+            ("data=add(data,-1)", "E102"),
+            ("data=add(data)", "E102"),
+        ] {
+            reject(&program(&body.replace("add", &append)), code);
+        }
+        let src = program(&format!(
+            "v:=data[:]; w:=order.{order}.Uint32(v); data={append}(data,w); data[11]=1"
+        ));
+        emit_llvm_with(
+            &src,
+            Options {
+                profile: Profile::Alloc,
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        reject(
+            &program(&format!("x:=order.{order}AppendUint32(data,1)")),
+            "E101",
+        );
+    }
+}
+
+#[test]
+fn appended_words_preserve_known_positions_and_follow_capacity_growth() {
+    for (order, bytes) in [("LittleEndian", [4, 3, 2, 1]), ("BigEndian", [1, 2, 3, 4])] {
+        let append = format!("order.{order}.AppendUint32");
+        let setup = format!("x:=[]byte{{99}}; x={append}(x,16909060);");
+        for (i, b) in bytes.iter().enumerate() {
+            reject(
+                &program(&format!("{setup} println(1/(x[{}]-{b}))", i + 1)),
+                "E107",
+            );
+        }
+        for term in [
+            "x[0]-99".to_string(),
+            "cap(x)-7".into(),
+            "len(x)-5".into(),
+            format!("int(order.{order}.Uint32(x[1:]))-16909060"),
+        ] {
+            reject(&program(&format!("{setup} println(1/({term}))")), "E107");
+        }
+        reject(&program(&format!("{setup} println(x[5])")), "E104");
+        let dynamic = format!("x:=[]byte{{99}}; x={append}(x,uint32(n));");
+        reject(&program(&format!("{dynamic} println(1/(x[0]-99))")), "E107");
+        emit_llvm(&program(&format!("{dynamic} println(1/x[1])"))).unwrap();
+        let cap = i64::MAX / 8;
+        for spare in 0..=4 {
+            let src = program(&format!(
+                "x:=make([]byte,{},{cap}); x={append}(x,1)",
+                cap - spare
+            ));
+            if spare == 4 {
+                emit_llvm(&src).unwrap();
+            } else {
+                reject(&src, "E105");
+            }
+        }
+    }
+}
+
+#[test]
+fn known_length_overflow_is_invalid_for_every_dynamic_capacity() {
+    let limit = i64::MAX / 8;
+    for (ty, call, count) in [
+        ("byte", "order.LittleEndian.AppendUint32(x, 1)", 4),
+        ("byte", "order.BigEndian.AppendUint32(x, 1)", 4),
+        ("byte", "append(x, 1)", 1),
+        ("int", "append(x, 1)", 1),
+        ("int", "append(x, 1, 2, 3, 4)", 4),
+    ] {
+        for spare in 0..=count {
+            let len = limit - spare;
+            let src = program(&format!("x:=make([]{ty},{len},n); x={call}"));
+            if spare == count {
+                emit_llvm(&src).unwrap();
+            } else {
+                let d = check(&src).expect_err(&src);
+                assert_eq!(d, emit_llvm(&src).unwrap_err());
+                assert_eq!(d.code, "E105");
+                assert!(d.message.contains("would exceed"), "{d}");
+            }
+        }
+    }
+}

@@ -1,0 +1,10 @@
+package main
+
+import "encoding/binary"
+
+func encode(capacity int) {
+	packet := make([]byte, 1152921504606846972, capacity)
+	packet = binary.BigEndian.AppendUint32(packet, 1)
+}
+
+func main() {}

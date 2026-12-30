@@ -19,7 +19,7 @@ extern "C" { func external_bound(n int) int }
 """
 
 
-def execute(directory, source, expected, trap=False, allocations=1, watch=0, header=HEADER):
+def execute(directory, source, expected, trap=False, allocations=1, watch=0, header=HEADER, resizes=0):
     path, ir, exe = [directory / name for name in ("word.gown", "word.ll", "word")]
     path.write_text(header + source)
     subprocess.run([CLI, "check", path], check=True, timeout=20)
@@ -27,7 +27,7 @@ def execute(directory, source, expected, trap=False, allocations=1, watch=0, hea
                                    text=True, timeout=20)
     ir.write_text(instrument(code))
     flags = [f"-DGOWN_TEST_TRAP_BYTES={watch}"] if watch else []
-    counts = f"acquired={allocations} released={0 if trap else allocations} resized=0"
+    counts = f"acquired={allocations} released={0 if trap else allocations} resized={resizes}"
     for opt in ("-O0", "-O2"):
         subprocess.run([CLANG, opt, *flags, "-Wno-override-module", ir, ROOT / "tests/memory.c", "-o", exe],
                        check=True, timeout=30)
@@ -224,6 +224,141 @@ func main() {
     return len(expected)
 
 
+def append_words(directory):
+    """Cross each capacity boundary while preserving the prefix and the first word."""
+    source = """
+func packet(size, room int, word uint32, little bool) {
+    data := make([]byte, size, size + room)
+    for i := 0; i < size; i++ { data[i] = 241 + i }
+    if little {
+        data = wire.LittleEndian.AppendUint32(data, word)
+        data = wire.BigEndian.AppendUint32(data, word)
+    } else {
+        data = wire.BigEndian.AppendUint32(data, word)
+        data = wire.LittleEndian.AppendUint32(data, word)
+    }
+    println(len(data))
+    println(cap(data))
+    for _, b := range data { println(b) }
+    println(int(wire.LittleEndian.Uint32(data[size:])))
+    println(int(wire.BigEndian.Uint32(data[size+4:])))
+}
+"""
+    words = (0, 1, 255, 256, 0x01234567, 0x7fffffff, 0x80000000, 0xffffffff)
+    expected, calls = [], []
+    resized = 0
+    for size, room, value, little in product(range(6), range(10), words, (False, True)):
+        calls.append(f"packet({size}, {room}, {value}, {str(little).lower()})")
+        first = value.to_bytes(4, "little" if little else "big")
+        data = bytes(range(241, 241 + size)) + first + first[::-1]
+        cap = size + room
+        while cap < len(data):
+            resized += int(cap > 0)
+            cap = 2 * cap + 1
+        expected.extend([len(data), cap, *data, int.from_bytes(first, "little"),
+                         int.from_bytes(first[::-1], "big")])
+    source += "func main() {\n" + "\n".join(calls) + "\n}\n"
+    execute(directory, source, expected, allocations=len(calls), resizes=resized)
+    return len(calls), len(expected), resized
+
+
+def append_lifetimes(directory):
+    source = """package main
+
+import ("bytes"; wire "encoding/binary")
+
+func packet(src &[]byte, mode int) []byte {
+    part := bytes.Clone(src[1:3])
+    if mode == 0 {
+        return wire.LittleEndian.AppendUint32(part, 16909060)
+    }
+    if mode == 1 {
+        return wire.BigEndian.AppendUint32(wire.LittleEndian.AppendUint32(part, 16909060), 4278321924)
+    }
+    if mode == 2 {
+        wire.BigEndian.AppendUint32(part, 4294967295)
+        return bytes.Clone(src[2:4])
+    }
+    part = wire.BigEndian.AppendUint32(part, 4278321924)
+    return wire.LittleEndian.AppendUint32(part, 16909060)
+}
+
+func report(mode int) {
+    src := []byte{7, 8, 9, 10}
+    out := packet(src, mode)
+    out[0] = 99
+    println(len(out))
+    for _, b := range out { println(b) }
+    for _, b := range src { println(b) }
+}
+
+func main() {
+    for i := 0; i < 4; i++ { report(i) }
+}
+"""
+    expected = []
+    little = (0x01020304).to_bytes(4, "little")
+    big = (0xff020304).to_bytes(4, "big")
+    for packet in (b"\x08\x09" + little, b"\x08\x09" + little + big,
+                   b"\x09\x0a", b"\x08\x09" + big + little):
+        expected.extend([len(packet), 99, *packet[1:], 7, 8, 9, 10])
+    execute(directory, source, expected, allocations=9, resizes=8, header="")
+
+    path = directory / "moved.gown"
+    for order in ORDERS:
+        for nested in (False, True):
+            expr = f"wire.{order}.AppendUint32(out, 1)"
+            if nested:
+                expr = f"wire.{order}.AppendUint32({expr}, 2)"
+            move = f"    next := {expr}"
+            invalid = source.replace("    out[0] = 99", move + "\n    out[0] = 99")
+            path.write_text(invalid)
+            line = invalid.splitlines().index(move) + 1
+            reject(path, line + 1, 5, "E204: use of moved buffer 'out'",
+                   f"note: {path}:{line}:{move.index('out, 1')+1}: ownership of 'out' moves here")
+
+
+def append_failures(directory):
+    """The trap adapter reads exactly the initialized prefix at each failed growth."""
+    path, ir, exe = [directory / name for name in ("grow.gown", "grow.ll", "grow")]
+    for first, second in (ORDERS, ORDERS[::-1]):
+        path.write_text(f"""package main
+import wire "encoding/binary"
+func main() {{
+    var data []byte
+    data = wire.{second}.AppendUint32(wire.{first}.AppendUint32(data, 16909060), 4278321924)
+    println(len(data))
+    for _, b := range data {{ println(b) }}
+}}
+""")
+        little = first == "LittleEndian"
+        packet = ((0x01020304).to_bytes(4, "little" if little else "big")
+                  + (0xff020304).to_bytes(4, "big" if little else "little"))
+        code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
+                                       text=True, timeout=20)
+        ir.write_text(instrument(code))
+        for opt in ("-O0", "-O2"):
+            subprocess.run([CLANG, opt, "-Wno-override-module", "-DGOWN_TEST_TRAP_GROWTH",
+                            ir, ROOT / "tests/memory.c", "-o", exe], check=True, timeout=30)
+            for step in range(5):
+                env = os.environ.copy()
+                env.pop("GOWN_TEST_FAIL", None)
+                env.pop("GOWN_TEST_FAIL_RESIZE_AT", None)
+                if step == 0:
+                    env["GOWN_TEST_FAIL"] = "1"
+                elif step < 4:
+                    env["GOWN_TEST_FAIL_RESIZE_AT"] = str(step)
+                run = subprocess.run([exe], text=True, capture_output=True, timeout=10, env=env)
+                success = step == 4
+                before = [len(packet), *packet] if success else packet[:(1 << step) - 1]
+                counts = (f"acquired={int(step > 0)} released={int(success)} "
+                          f"resized={max(0, step - 1)}")
+                if (run.returncode != (0 if success else 77) or
+                        run.stdout.splitlines() != [*map(str, before), counts]):
+                    raise SystemExit(f"{opt} first={first}, growth {step}: expected "
+                                     f"{before}, {counts}, got {run}")
+
+
 def literal_stores(directory):
     header = HEADER.replace('import wire "encoding/binary"',
                             'import (wire "encoding/binary"; "bytes")')
@@ -381,6 +516,11 @@ if __name__ == "__main__":
               f"{2*checks} results, {allocated} releases")
         results = write_words(root)
         print(f"word stores O0/O2: 2560 writes, {results} results, 8 traps before mutation")
+        calls, results, resizes = append_words(root)
+        print(f"word appends O0/O2: {2*calls} appends, {results} results, {resizes} resizes and {calls} releases")
+        append_lifetimes(root)
+        append_failures(root)
+        print("word cleanup O0/O2: 4 exit paths, 9 releases, 4 rejected moves, 8 growth traps and 2 controls")
         calls, results = literal_stores(root)
         print(f"literal word stores O0/O2: {calls//2} matching diagnostics, "
               f"{calls} controls, {results} results and {3*calls} releases")

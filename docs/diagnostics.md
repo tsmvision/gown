@@ -98,6 +98,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [narrow-end.gown](../tests/fail/narrow-end.gown) | `5:9 E104` | Converting `len(data)` to `uint32` still gives the first invalid index whenever the conversion succeeds. |
 | [reduced-size.gown](../tests/fail/reduced-size.gown) | `5:9 E104` | The allocation has length `n - 1`. Check it is nonempty before reading the last element at `n - 2`. |
 | [reduced-capacity.gown](../tests/fail/reduced-capacity.gown) | `4:10 E105` | Reserve at least `n` elements for a buffer of length `n`. |
+| [append-length-limit.gown](../tests/fail/append-length-limit.gown) | `7:11 E105` | Only three more elements fit even at the largest legal capacity. Appending four bytes cannot succeed. |
 | [make-offset.gown](../tests/fail/make-offset.gown) | `5:10 E105` | Even an empty source needs five elements after adding the offset on line 4. Omit the smaller capacity or reduce the requested length. |
 | [make-order.gown](../tests/fail/make-order.gown) | `5:10 E105` | The requested length `size` is one greater than the capacity `n`. Allocate `size` elements or reduce the length to `n`. |
 | [saved-allocation.gown](../tests/fail/saved-allocation.gown) | `7:9 E104` | The size saved on line 4 still sets the length of `dst` at line 5. Only `src` grew. |
@@ -156,6 +157,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [byte-join.gown](../tests/fail/byte-join.gown) | `10:14 E107` | Both branches leave index 1 equal to 22. Subtracting 22 makes the divisor zero. |
 | [byte-copy-hole.gown](../tests/fail/byte-copy-hole.gown) | `8:14 E107` | The copied middle byte is unknown, but the last copied byte at index 3 is 6. The divisor is zero. |
 | [binary-neighbor.gown](../tests/fail/binary-neighbor.gown) | `8:14 E107` | A four-byte write starting at index 1 leaves index 5 equal to 88, so the divisor is zero. |
+| [binary-append-loan.gown](../tests/fail/binary-append-loan.gown) | `8:41 E201` | The call moves the packet while its header is still needed on line 9. Read the header before appending. |
 | [binary-write-short.gown](../tests/fail/binary-write-short.gown) | `7:29 E104` | A four-byte store exceeds the initialized length of three. Grow or replace the buffer first. |
 | [binary-short.gown](../tests/fail/binary-short.gown) | `7:41 E104` | Decoding a word needs four initialized bytes. The input has length three and capacity eight. |
 | [byte-pattern-count.gown](../tests/fail/byte-pattern-count.gown) | `11:15 E107` | The selected interval contains exactly one zero byte. The note on line 10 identifies the count used to form the divisor. |

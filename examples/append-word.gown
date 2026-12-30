@@ -1,0 +1,13 @@
+package main
+
+import "encoding/binary"
+
+func main() {
+	packet := []byte{99}
+	packet = binary.LittleEndian.AppendUint32(packet, 16909060)
+	packet = binary.BigEndian.AppendUint32(packet, 4278321924)
+	println(len(packet))
+	println(packet[0])
+	println(int(binary.BigEndian.Uint32(packet[1:5])))
+	println(int(binary.BigEndian.Uint32(packet[5:])))
+}

@@ -478,9 +478,13 @@ Phase 3 [multi-byte searches](../tests/fail/byte-pattern-suffix.gown) handle ove
 
 Phase 4 [C word exchanges](../tests/platform/word-bridge.gown) exercise phase 5 byte order operations at every valid packet offset. The [host](../tests/platform/word-bridge.c) checks 18,576 exchanges and releases and 18 guarded failures per optimization level. Both library commands reject two profile violations and four short views before emitting IR.
 
+Phase 5 [word appends](../examples/append-word.gown) grow an owned byte buffer in either order. Phase 3 checks [live borrows](../tests/fail/binary-append-loan.gown), moves, [length overflow with dynamic capacity](../tests/fail/append-length-limit.gown) and known bytes. The [phase 6 runner](../tests/byte_order.py) verifies 1,920 appends, 1,056 resizes and 960 paired releases per optimization level.
+
+Phase 6 [word cleanup and growth failures](../tests/byte_order.py) cover early returns, cloned subranges, nested calls and discarded results. At each optimization level the allocator observes exactly the initialized prefix at eight failed growth attempts. Four invalid reuses point to the original moves.
+
 ## Next implementation unit
 
-Extend the phase 5 byte order package with little-endian and big-endian `AppendUint32` calls. Transfer an owned byte buffer, preserve its prefix and return the grown owner. Check moves and live borrows, verify byte order with and without spare capacity, and count resizes and releases.
+Extend phase 3 bounds checking to lengths saved before an append. After four bytes are added, the saved length plus four is always out of bounds on an otherwise unchanged buffer. Accept offsets zero through three and invalidate the relationship on replacement. Exercise ordinary appends and both word orders.
 
 ## API case priorities
 

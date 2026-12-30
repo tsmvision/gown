@@ -597,6 +597,8 @@ The checker also tracks sizes read from another buffer. With `end := len(src)` a
 
 Changing `src` does not change an integer already saved in `end`. In the [independent allocation example](../tests/fail/saved-allocation.gown), appending to `src` leaves `dst[end]` out of bounds. A new read of `len(src)` observes the changed length. Appending to `dst` itself makes its former end a valid index.
 
+The maximum buffer length and capacity are both `1152921504606846975` elements. A known length that would cross this limit on append fails with `E105`, even if the capacity is unknown. For example, [adding four bytes](../tests/fail/append-length-limit.gown) requires at least four remaining positions within the limit.
+
 A known capacity limits the largest possible length. For `buf := make([]byte, n, 4)` the compiler [rejects `buf[4]`](../tests/fail/capacity-index.gown) for every `n`. Reading `buf[3]` still requires a length of at least four at runtime. A buffer with zero capacity has no valid index.
 
 With caller-supplied `n` and `c`, `data := make([]byte, n, c)` followed by [`data[c]`](../tests/fail/make-capacity.gown) also fails with `E104`. A successful allocation guarantees `n <= c`. A saved copy of `c` remains an invalid index even after assigning a new value to `c`. If the buffer was full, appending an element makes the old capacity a valid index.
@@ -789,6 +791,8 @@ The input needs at least four initialized bytes. Extra capacity does not count. 
 Use [`binary.LittleEndian.PutUint32(&mut data, word)`](../examples/write-word.gown) or `binary.BigEndian.PutUint32(&mut data, word)` to replace the first four bytes of a writable buffer or view. The call takes a `uint32` and returns no value. For example, `binary.BigEndian.PutUint32(&mut data[1:5], 16909060)` writes bytes `1, 2, 3, 4` and leaves the surrounding bytes untouched. An existing writable reference goes directly into the call.
 
 The destination needs four initialized bytes. A known short destination fails with `E104`. A dynamic short destination traps before any byte changes. Use `uint32(n)` for a signed variable after checking its range.
+
+Use [`data = binary.LittleEndian.AppendUint32(data, word)`](../examples/append-word.gown) or `data = binary.BigEndian.AppendUint32(data, word)` to add four bytes after the existing contents. The first argument transfers ownership of a `[]byte`. The second is a `uint32`. The result owns the grown buffer. Finish using [views of the original](../tests/fail/binary-append-loan.gown) before the call, even if the capacity is sufficient. If the word depends on `data`, compute it first. Gown evaluates the first argument before the second.
 
 Use `cmp.Compare(x, y)` to obtain `-1`, `0` or `1` when `x` is less than, equal to or greater than `y`. Use `cmp.Less(x, y)` for the Boolean test `x < y`. Both inputs must have the same integer type. The [comparison example](../examples/compare.gown) uses `order.Compare[uint32](4294967295, 4294967295)` and passes `order.Less` as a predicate. You can also pass `cmp.Compare` directly to `slices.SortFunc`.
 

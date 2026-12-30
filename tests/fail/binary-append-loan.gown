@@ -1,0 +1,10 @@
+package main
+
+import "encoding/binary"
+
+func main() {
+	packet := []byte{0, 1}
+	header := packet[:1]
+	packet = binary.BigEndian.AppendUint32(packet, 42)
+	println(header[0])
+}

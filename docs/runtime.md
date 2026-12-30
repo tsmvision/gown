@@ -21,6 +21,8 @@ The [32-bit decoders](../library/encoding/binary/binary.gown) in `encoding/binar
 
 The [word writers](../examples/write-word.gown) `LittleEndian.PutUint32` and `BigEndian.PutUint32` take `(&mut []byte, uint32)`. Neither allocates or retains a borrow. Both write index 3 first, so the highest required index is checked before any store. The other three indices are then within the same unchanged descriptor. Like the readers, both require `alloc` or `std`.
 
+The [word append operations](../examples/append-word.gown) `LittleEndian.AppendUint32` and `BigEndian.AppendUint32` take `([]byte, uint32)` and return `[]byte` in `alloc` or `std`. They transfer ownership and append four individual bytes in order. Four spare slots avoid any allocation. Each full buffer grows to twice its capacity plus one, so a short buffer can grow several times. The returned owner releases the final allocation on its last exit. Allocation failure and excessive capacity trap without unwinding. A provable capacity overflow fails with `E105` before code generation.
+
 ### External allocation hooks
 
 Select `--allocator external` on the host with `alloc` or `std`. The generated IR then requires the following host C ABI. The default `--allocator system` uses the C runtime. Do not declare these reserved symbols as Gown functions.

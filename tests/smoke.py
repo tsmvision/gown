@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/append-word.gown": "9\n99\n67305985\n4278321924\n",
     "examples/write-word.gown": "67305985\n99\n255\n2\n3\n4\n88\n",
     "examples/byte-order.gown": "67305985\n16909060\n4278321924\n",
     "examples/callback-inference.gown": "-4294967297\n4294967295\n1\n2\n0\n0\n4294967295\n12\n",
@@ -148,6 +149,8 @@ FAIL = {"byte-pattern-suffix": (10, "E107"),
         "byte-join": (10, "E107"),
         "byte-copy-hole": (8, "E107"),
         "binary-neighbor": (8, "E107"),
+        "append-length-limit": (7, "E105"),
+        "binary-append-loan": (8, "E201"),
         "binary-write-short": (7, "E104"),
         "binary-value": (10, "E107"),
         "binary-short": (7, "E104"),
@@ -245,10 +248,16 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path in ("examples/byte-order.gown", "examples/write-word.gown"):
-                # The packet is the only allocation. The byte order methods borrow it.
+            if path in ("examples/byte-order.gown", "examples/write-word.gown", "examples/append-word.gown"):
+                # Only main acquires storage. Unused append helpers also have cleanup blocks.
+                main = ir.split("define i32 @main()", 1)[1].split("\n}", 1)[0]
                 assert ir.count("call %buf @buf.make(") == 1
-                assert ir.count("call void @buf.drop(") == 1
+                if path == "examples/append-word.gown":
+                    for order in ("LittleEndian", "BigEndian"):
+                        assert main.count(f"call %buf @gown.binary.{order}.AppendUint32(") == 1
+                else:
+                    assert main.count("call void @buf.drop(") == 1
+                    assert "AppendUint32" not in main
             elif path not in ("tests/pass/zero-int.gown", "tests/pass/zero-byte.gown", "examples/index-byte.gown", "tests/pass/byte-values.gown", "tests/pass/trim-bytes-update.gown", "examples/trim-bytes.gown", "examples/trim-space.gown", "examples/text-slices.gown", "tests/pass/text-path.gown", "examples/text-views.gown", "tests/pass/switch-cleanup.gown", "examples/short-circuit.gown", "tests/pass/short-cleanup.gown", "examples/compare-func.gown", "examples/predicate-search.gown", "tests/pass/clone-bounds.gown", "examples/string-clone.gown", "examples/string-search.gown", "examples/atoi.gown", "examples/if-results.gown", "examples/discard-results.gown", "examples/extrema.gown", "examples/stable-sort.gown", "examples/comparator.gown", "examples/binary-search.gown", "examples/deferred-cleanup.gown", "examples/fallible-cleanup.gown", "tests/pass/close-paths.gown",
                             "examples/named-results.gown", "examples/bytes.gown", "tests/pass/drop-fields.gown", "examples/file-record.gown", "examples/imports.gown", "tests/pass/slices.gown",
                             "examples/sql.gown", "tests/pass/sql-rows.gown",
@@ -298,6 +307,14 @@ def main():
                 assert reports[0].startswith(f"{path}:10:14: E107: integer division by zero")
             if name in ("binary-neighbor", "byte-copy-hole"):
                 assert reports[0].startswith(f"{path}:8:14: E107: integer division by zero")
+            if name == "append-length-limit":
+                assert reports[0].startswith(f"{path}:7:11: E105: buffer length 1152921504606846972 "
+                                             "plus 4 would exceed 1152921504606846975 elements")
+                assert "reduce the buffer length before appending" in reports[0]
+            if name == "binary-append-loan":
+                assert reports[0].startswith(f"{path}:8:41: E201: cannot move 'packet' during a shared borrow")
+                assert f"note: {path}:7:2: shared borrow starts here" in reports[0]
+                assert f"note: {path}:9:10: borrow is still needed here" in reports[0]
             if name == "binary-write-short":
                 assert reports[0].startswith(f"{path}:7:29: E104: binary.BigEndian.PutUint32 requires 4 bytes, destination has at most 3")
                 assert f"note: {path}:6:2: the destination is bound here" in reports[0]

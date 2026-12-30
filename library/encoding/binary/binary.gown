@@ -25,3 +25,14 @@ func BigEndianPutUint32(data &mut []byte, value uint32) {
 	data[1] = word / 65536 % 256
 	data[0] = word / 16777216
 }
+
+// Transfer the owner once. Each append can reuse the existing capacity.
+func LittleEndianAppendUint32(data []byte, value uint32) []byte {
+	word := int(value)
+	return append(data, word % 256, word / 256 % 256, word / 65536 % 256, word / 16777216)
+}
+
+func BigEndianAppendUint32(data []byte, value uint32) []byte {
+	word := int(value)
+	return append(data, word / 16777216, word / 65536 % 256, word / 256 % 256, word % 256)
+}

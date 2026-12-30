@@ -281,6 +281,10 @@ impl Table {
                     ("binary", "BigEndianUint32") => "binary.BigEndian.Uint32".into(),
                     ("binary", "LittleEndianPutUint32") => "binary.LittleEndian.PutUint32".into(),
                     ("binary", "BigEndianPutUint32") => "binary.BigEndian.PutUint32".into(),
+                    ("binary", "LittleEndianAppendUint32") => {
+                        "binary.LittleEndian.AppendUint32".into()
+                    }
+                    ("binary", "BigEndianAppendUint32") => "binary.BigEndian.AppendUint32".into(),
                     _ => format!("{package}.{}", f.name),
                 };
                 symbols.insert(f.name.clone(), target);
