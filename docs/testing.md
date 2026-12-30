@@ -134,6 +134,8 @@ The [trimming tests](../tests/trim.py) derive 25 Unicode white space characters 
 
 The same runner checks 66,880 byte inputs with one reusable owner. It adds 14 binary edge cases and all 65,536 two-byte values to the string inputs. Python's `surrogateescape` preserves malformed bytes while computing the expected contents and starting offset. The test compares length, bytes and remaining capacity. The [byte example](../examples/trim-bytes.gown) also checks a cloned result and a buffer reset after the last read.
 
+The [byte snapshot generator](../tests/byte_sequences.py) independently edits a Python byte array, clones each subrange, changes the source and appends to both buffers. Three write positions, ten clone intervals and three values for each of the write and append give 270 programs. A sum of squared differences from the model must yield a known zero divisor at the same position for `check` and `emit-llvm`. Adding one to the sum must pass. Dynamic execution at O0 and O2 checks the 1,890 resulting bytes separately.
+
 The [byte literal regressions](../compiler/gownc/tests/byte_literals.rs) exercise nested offsets, malformed bytes, capacity, branch joins, invalid initializers and mixed expressions. A [native program](../tests/pass/trim-bytes-update.gown) checks three allocations and three releases while updating a subrange, reading an independent clone and copying into a formerly blank destination.
 
 The [zero-count case](../tests/fail/zero-count-end.gown) requires an out-of-bounds error and a note at the count. Tests for [symbolic positions](../compiler/gownc/tests/sequence_results.rs) check views, independent clones, equal-length allocations, growth, replacement, byte writes and changes to the size variable.

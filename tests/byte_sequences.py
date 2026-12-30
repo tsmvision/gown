@@ -1,5 +1,5 @@
 """Compare Gown's byte operations against independent binary strings."""
-from itertools import product
+from itertools import combinations_with_replacement, product
 import os
 from pathlib import Path
 import subprocess
@@ -86,9 +86,68 @@ def expected(a, b):
             a.find(b), a.rfind(b), int(b in a), count]
 
 
+def snapshot_checks(src, ir, exe):
+    header = ["package main", 'import b "bytes"']
+
+    def edits(i, value, lo, hi, last):
+        return ["x := make([]byte,3,4)", f"x[{i}] = {value}", f"y := b.Clone(x[{lo}:{hi}])",
+                f"x[{i}] = 255 - {value}", f"y = append(y, {last}, x[{i}])",
+                f"x = append(x, {value})"]
+
+    functions = [*header, "func test(i,value,lo,hi,last int) {",
+                 *edits("i", "value", "lo", "hi", "last"),
+                 "for j := 0; j < len(x); j++ { println(x[j]) }",
+                 "for k := 0; k < len(y); k++ { println(y[k]) }", "}", "func main() {"]
+    answers = []
+    cases = 0
+    values = (0, 128, 255)
+    for i, value, (lo, hi), last in product(range(3), values,
+                                            combinations_with_replacement(range(4), 2), values):
+        owner = bytearray(3)
+        owner[i] = value
+        clone = owner[lo:hi]
+        owner[i] = 255 - value
+        clone.extend((last, owner[i]))
+        owner.append(value)
+        call = f"test({i},{value},{lo},{hi},{last})"
+        functions.append(call)
+        cases += 1
+        lines = [*header, "func main() {", *edits(i, value, lo, hi, last), "var total int", "var diff int"]
+        for name, data in (("x", owner), ("y", clone)):
+            for index, want in enumerate(data):
+                answers.append((call, name, index, want))
+                lines.extend([f"diff = {name}[{index}] - {want}", "total = total + diff*diff"])
+        # Byte differences are small. The sum of squares vanishes exactly
+        # when every read is known and agrees with the independent model.
+        line = len(lines) + 1
+        lines.extend(["println(1 / total)", "}"])
+        src.write_text("\n".join(lines))
+        errors = []
+        for action in ("check", "emit-llvm"):
+            p = subprocess.run([CLI, action, src], text=True, capture_output=True, timeout=10)
+            if p.returncode != 1 or p.stdout or not p.stderr.startswith(f"{src}:{line}:13: E107:"):
+                raise SystemExit(f"{call} {action} expected E107 at {line}:13\n{p.stderr}")
+            errors.append(p.stderr)
+        assert errors[0] == errors[1], (call, errors)
+        lines[-2] = "println(1 / (total + 1))"
+        src.write_text("\n".join(lines))
+        subprocess.run([CLI, "check", src], check=True, timeout=10)
+
+    src.write_text("\n".join([*functions, "}"]))
+    ir.write_bytes(subprocess.check_output([CLI, "emit-llvm", src], timeout=30))
+    for level in ("-O0", "-O2"):
+        subprocess.run([CLANG, level, "-Wno-override-module", ir, "-o", exe], timeout=30, check=True)
+        results = list(map(int, subprocess.check_output([exe], timeout=15).splitlines()))
+        assert len(results) == len(answers), (level, len(results), len(answers))
+        for got, case in zip(results, answers):
+            assert got == case[-1], (level, case, got)
+    print(f"byte snapshots O0/O2: {cases} known divisors and controls, {len(answers)} results")
+
+
 def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="bytes-") as tmp:
         src, ir, exe = [Path(tmp) / name for name in ("cases.gown", "cases.ll", "cases")]
+        snapshot_checks(src, ir, exe)
         src.write_text(program(), encoding="utf-8")
         ir.write_bytes(subprocess.check_output([CLI, "emit-llvm", src], timeout=30))
         for level in ("-O0", "-O2"):

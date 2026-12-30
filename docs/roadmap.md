@@ -416,9 +416,11 @@ Phase 3 [indexed byte stores](../compiler/gownc/tests/byte_literals.rs) track in
 
 Phase 3 [byte appends](../compiler/gownc/tests/byte_literals.rs) preserve sparse initialized elements across growth and overwrite each new position, including the [end of a cloned window](../tests/fail/byte-append.gown). The CLI reports known invalid values before invoking the backend.
 
+Phase 6 [byte snapshots](../tests/byte_sequences.py) check 270 combinations of indexed writes, clone intervals and appends against Python byte arrays. Both compiler paths reject the predicted zero divisors, while 1,890 native results match at each optimization level.
+
 ## Next implementation unit
 
-Extend the phase 6 byte suite with an independent model for indexed writes, subrange clones and appends. Vary each position, include zero and high bytes, and compare both compiler diagnostics and native O0 and O2 outputs with the model.
+Preserve literal byte values in phase 3 after a known indexed write. Respect nested offsets and clone independence, and make subsequent byte searches and trimming see the updated bytes. Unknown writes must invalidate any stale search result. Cover binary and malformed UTF-8 inputs.
 
 ## API case priorities
 
