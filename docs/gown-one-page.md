@@ -770,6 +770,28 @@ func main() {
 
 This prints **42**. The first element of `pair` is `data[1]`. The view keeps the original allocation borrowed through its last use, including through another function. A shared view blocks writes to the entire owner. Use `bytes.Clone` or `slices.Clone` for independent storage.
 
+### Writable subranges
+
+Use `&mut data[lo:hi]` to update a region of a buffer. The same endpoint rules apply as for a shared slice. You can borrow the owner or reborrow an existing exclusive reference. A shared view cannot grant exclusive access.
+
+```gown
+package main
+
+import "slices"
+
+func main() {
+	data := []int{8, 3, 1, 9}
+	slices.Sort(&mut data[1:3])
+	part := &mut data[1:3]
+	part[0] = 42
+	println(data[1])
+}
+```
+
+This prints **42**. Only the two middle elements participate in the sort. The named view `part` uses zero-based indices relative to its own start. Pass `part` directly to an exclusive parameter, or write `&mut part[1:]` to lend a smaller region.
+
+A live exclusive slice blocks other access to its owner, including a second slice of a different interval. The owner becomes available after the last use on each path. Views can update elements. Only the owner can replace the buffer, transfer storage or grow it with `append`. Borrowed results remain read-only.
+
 ### Copying buffer elements
 
 `copy(&mut dst, src)` returns the smaller of the two lengths as an `int`. For two buffers the element types must match, either `int` or `byte`. The call overwrites that many elements at the start of `dst`. It preserves the remaining elements, both lengths and both capacities. An empty input gives zero. The operation needs no allocation.
@@ -1383,7 +1405,7 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
            | "make" "(" Map ")"
-           | Name "[" [ Expr ] ":" [ Expr ] "]" .
+           | [ "&" "mut" ] Name "[" [ Expr ] ":" [ Expr ] "]" .
 Call       = Name [ "." Name ] [ "[" TypeArg "]" ] Arguments .
 TypeArg    = Scalar | Name .
 Arguments  = "(" [ Expr { "," Expr } ] ")" .

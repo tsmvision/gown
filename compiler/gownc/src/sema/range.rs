@@ -14,7 +14,7 @@ impl Builder<'_> {
                 if !matches!(ty, Ty::Buffer(_) | Ty::Array(..)) {
                     return Err(at.error("E102", "range expects a fixed integer array or a buffer"));
                 }
-                Ok(self.inline_view(Place::local(slot), ty, None, at))
+                Ok(self.inline_view(Place::local(slot), ty, None, Mode::Shared, at))
             }
             Value::View(..) | Value::Call(..) => self.view_slot(expr, at),
             _ => Err(at

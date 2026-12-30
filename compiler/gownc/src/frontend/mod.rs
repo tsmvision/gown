@@ -139,7 +139,7 @@ pub(crate) enum Value {
     Text(String),
     Read(Path),
     Address(Path, bool),
-    View(String, Option<Box<Expr>>, Option<Box<Expr>>),
+    View(String, Option<Box<Expr>>, Option<Box<Expr>>, Mode),
     Binary(Op, Box<Expr>, Box<Expr>),
     Logical(Logic, Vec<Expr>),
     Not(Box<Expr>),
@@ -1036,6 +1036,34 @@ impl Parser {
         };
         Ok(Stmt { at, kind })
     }
+    fn indexed(&mut self, name: String, depth: usize, mode: Mode) -> Result<Value> {
+        let low = if self.is(":") {
+            None
+        } else {
+            Some(Box::new(self.expr(depth + 1)?))
+        };
+        if self.eat(":") {
+            let high = if self.is("]") {
+                None
+            } else {
+                Some(Box::new(self.expr(depth + 1)?))
+            };
+            self.expect("]")?;
+            Ok(Value::View(name, low, high, mode))
+        } else {
+            self.expect("]")?;
+            let path = Path {
+                name,
+                part: Part::Index(low.unwrap()),
+            };
+            Ok(if mode == Mode::Unique {
+                Value::Address(path, true)
+            } else {
+                Value::Read(path)
+            })
+        }
+    }
+
     fn path(&mut self, name: String, depth: usize) -> Result<Path> {
         let part = if self.eat(".") {
             Part::Field(self.name()?)
@@ -1138,7 +1166,11 @@ impl Parser {
         } else if self.eat("&") {
             let write = self.eat("mut");
             let name = self.name()?;
-            Value::Address(self.path(name, depth)?, write)
+            if write && self.eat("[") {
+                self.indexed(name, depth, Mode::Unique)?
+            } else {
+                Value::Address(self.path(name, depth)?, write)
+            }
         } else if self.eat("*") {
             Value::Read(Path {
                 name: self.name()?,
@@ -1240,26 +1272,7 @@ impl Parser {
                     {
                         self.typed_call(None, name, depth)?
                     } else if self.eat("[") {
-                        let low = if self.is(":") {
-                            None
-                        } else {
-                            Some(Box::new(self.expr(depth + 1)?))
-                        };
-                        if self.eat(":") {
-                            let high = if self.is("]") {
-                                None
-                            } else {
-                                Some(Box::new(self.expr(depth + 1)?))
-                            };
-                            self.expect("]")?;
-                            Value::View(name, low, high)
-                        } else {
-                            self.expect("]")?;
-                            Value::Read(Path {
-                                name,
-                                part: Part::Index(low.unwrap()),
-                            })
-                        }
+                        self.indexed(name, depth, Mode::Shared)?
                     } else {
                         let path = self.path(name, depth)?;
                         if self.is("(") || (self.is("[") && matches!(path.part, Part::Field(_))) {

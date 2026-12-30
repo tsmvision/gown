@@ -278,9 +278,11 @@ Phase 3 [returned bounds](../compiler/gownc/src/borrowck/view_bounds.rs) preserv
 
 Phase 6 [nested view checks](../tests/subranges.py) cover 6,006 endpoint combinations, 50,160 outputs and 9,108 releases per optimization level, plus 104 located diagnostics.
 
+Phase 3 [writable subranges](language.md#writable-subranges) permit named and inline exclusive borrows, including nested reborrows. [Compiler tests](../compiler/gownc/tests/mutable_slices.rs) reject shared origins, interference, replacement, growth and invalid indices before emission.
+
 ## Next implementation unit
 
-Implement phase 3 [writable subranges](go-api.md#slices-maps-and-iteration) as explicit exclusive reborrows. Accept `part := &mut data[lo:hi]` and inline arguments to exclusive parameters. Permit element updates without transferring ownership or replacing the descriptor. Check conflicting loans, shared origins, call results, bounds and last use.
+Extend the phase 6 [subrange generator](../tests/subranges.py) to writable views. Check nested updates, exclusive parameters, empty views, unchanged neighboring elements, capacity, allocation counts and overlapping calls for both widths. Include invalid permission and lifetime cases at exact locations.
 
 ## API case priorities
 

@@ -625,12 +625,12 @@ impl Builder<'_> {
             Statement::Let(
                 name,
                 Expr {
-                    kind: Value::View(owner, low, high),
+                    kind: Value::View(owner, low, high, mode),
                     at: pos,
                 },
             ) => {
-                let (source, kind, descriptor) = self.slice(owner, low, high, pos)?;
-                let dst = self.declare(name, Ty::Buffer(kind), Mode::Shared, at)?;
+                let (source, kind, descriptor) = self.slice(owner, low, high, mode, pos)?;
+                let dst = self.declare(name, Ty::Buffer(kind), mode, at)?;
                 self.emit(at, Action::Bind(dst, source, descriptor));
             }
             Statement::Let(
@@ -642,8 +642,8 @@ impl Builder<'_> {
             ) => {
                 let src = self.place(path, at, true)?;
                 self.check_borrow(src, at)?;
-                // An explicit address binds to owned storage. Existing buffer
-                // references support shared reborrows with a full slice.
+                // An explicit address binds to owned storage. A slice
+                // reborrows a buffer reference in the previous arm.
                 if self.out.locals[src.slot].mode != Mode::Value {
                     return Err(at.error("E102", "borrow an owned location directly"));
                 }
@@ -1480,6 +1480,20 @@ impl Builder<'_> {
                 }
                 let mut args = args.into_iter();
                 let owner = args.next().unwrap();
+                if let Value::Read(Path {
+                    name,
+                    part: Part::Whole | Part::Deref,
+                }) = &owner.kind
+                {
+                    if let Some(&slot) = self.vars.get(name) {
+                        let local = &self.out.locals[slot];
+                        if local.mode != Mode::Value && matches!(local.ty, Ty::Buffer(_)) {
+                            return Err(owner.at.error("E205", format!("cannot append through borrowed buffer '{name}'"))
+                                .note(local.at, "this binding borrows the allocation")
+                                .help("finish using the view and append to the owner, or clone the view first"));
+                        }
+                    }
+                }
                 // Delay consuming a named owner until its own elements have
                 // been evaluated. Preserve evaluation order for computed owners.
                 let mut items = vec![];
@@ -1604,6 +1618,17 @@ impl Builder<'_> {
     ) -> Result<(Argument, Ty)> {
         let write = mode == Mode::Unique;
         let (path, explicit) = match arg.kind {
+            Value::View(owner, low, high, Mode::Unique) if write => {
+                let (source, kind, descriptor) = self.slice(owner, low, high, mode, arg.at)?;
+                let ty = Ty::Buffer(kind);
+                if matches!(expected, Some(want) if want != ty) {
+                    return Err(arg
+                        .at
+                        .error("E102", "exclusive view does not match the parameter type"));
+                }
+                let slot = self.inline_view(source, ty, descriptor, mode, arg.at);
+                return Ok((Argument::Borrow(Place::local(slot), true, arg.at), ty));
+            }
             Value::Address(p, w) => (p, Some(w)),
             Value::Read(p) if !matches!(p.part, Part::Deref) => (p, None),
             _ => return Err(arg.at.error("E102", "expected an addressable argument")),

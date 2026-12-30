@@ -32,6 +32,7 @@ Return suitably aligned zeroed storage or null. Resizing a null pointer allocate
 
 ## Owned buffers and allocators
 
+- [Writable views](../examples/mutable-slices.gown) share the checked descriptor representation. Writes use the adjusted base and the length of the selected region. An exclusive view owns no storage and needs no release.
 - [Subranges](../compiler/gownc/src/llvm/slice.ll) check both endpoints with unsigned comparisons before calculating the new pointer. The existing allocation limit keeps the byte offset representable. Empty inputs permit only `[0:0]` and need no data access. Each descriptor carries the remaining capacity and borrows all its storage.
 - [Borrowed results](../tests/pass/view-results.gown) copy a descriptor into caller storage. Only the owner releases the allocation. This also applies to `bytes.Buffer.Bytes` and `bufio.Scanner.Bytes`. No view stores the address of a descriptor in a finished call frame.
 - An owned buffer records an initialized length, capacity and data pointer. The host uses `calloc`, `realloc` and `free`. Integers occupy eight bytes and bytes occupy one. Sizes are checked before multiplication. Invalid sizes known at compile time fail with `E105`. The current runtime traps on invalid dynamic sizes or allocation failure. A future fallible allocator must define who owns the old storage after failed growth.

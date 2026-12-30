@@ -44,12 +44,25 @@ impl Builder<'_> {
         name: String,
         low: Option<Box<Expr>>,
         high: Option<Box<Expr>>,
+        mode: Mode,
         at: Span,
     ) -> Result<(Place, Element, Option<Temp>)> {
         let slot = self.slot(&name, at)?;
         let Ty::Buffer(kind) = self.out.locals[slot].ty else {
             return Err(at.error("E102", "a view needs an integer or byte buffer"));
         };
+        if mode == Mode::Unique && self.out.locals[slot].mode == Mode::Shared {
+            return Err(at
+                .error(
+                    "E203",
+                    "cannot borrow a writable subrange from a shared buffer",
+                )
+                .note(
+                    self.out.locals[slot].at,
+                    "this binding grants read-only access",
+                )
+                .help("borrow the owner exclusively or clone the shared view before writing"));
+        }
         let source = Place::local(slot);
         if low.is_none() && high.is_none() {
             return Ok((source, kind, None));
@@ -85,10 +98,18 @@ impl Builder<'_> {
                 };
                 (source, kind, Some(descriptor))
             }
-            Value::View(name, low, high) => self.slice(name, low, high, expr.at)?,
+            Value::View(name, low, high, Mode::Shared) => {
+                self.slice(name, low, high, Mode::Shared, expr.at)?
+            }
+            Value::View(..) => {
+                return Err(expr
+                    .at
+                    .error("E102", "expected a shared view")
+                    .help("omit '&mut' when passing a slice for reading"))
+            }
             _ => return Err(at.error("E205", "expected a shared buffer view")),
         };
-        Ok(self.inline_view(source, Ty::Buffer(kind), descriptor, at))
+        Ok(self.inline_view(source, Ty::Buffer(kind), descriptor, Mode::Shared, at))
     }
 
     pub(super) fn inline_view(
@@ -96,6 +117,7 @@ impl Builder<'_> {
         source: Place,
         ty: Ty,
         descriptor: Option<Temp>,
+        mode: Mode,
         at: Span,
     ) -> Slot {
         let s = self.out.locals.len();
@@ -103,7 +125,7 @@ impl Builder<'_> {
             at,
             name: String::new(),
             ty,
-            mode: Mode::Shared,
+            mode,
         });
         self.emit(at, Action::Bind(s, source, descriptor));
         s
@@ -132,7 +154,13 @@ impl Builder<'_> {
                     kind,
                     descriptor,
                 } => {
-                    let slot = self.inline_view(source, Ty::Buffer(kind), Some(descriptor), at);
+                    let slot = self.inline_view(
+                        source,
+                        Ty::Buffer(kind),
+                        Some(descriptor),
+                        Mode::Shared,
+                        at,
+                    );
                     (borrowed(slot), Ty::Buffer(kind))
                 }
                 _ => {

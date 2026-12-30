@@ -1018,6 +1018,13 @@ impl State {
                 return;
             }
             Action::Load(t, p) => (t, self.load(f, p, loans)),
+            Action::Store(p, _)
+                if p.index.is_some() && matches!(f.locals[p.slot].ty, Ty::Buffer(_)) =>
+            {
+                // A subrange index is relative to its own base. Updating
+                // an element leaves all buffer descriptors unchanged.
+                return;
+            }
             Action::Store(p, x) => {
                 let p = root(p, loans);
                 if let Some(index) = p.index {
@@ -1265,6 +1272,13 @@ impl State {
             Action::Call(_, ref name, ref args) => {
                 for arg in args {
                     let Argument::Borrow(p,true,_) = arg else { continue };
+                    // A projected descriptor is independent of its owner.
+                    if matches!(f.locals[p.slot].ty, Ty::Buffer(_))
+                        && (p.index.is_some()
+                            || matches!(loans[extent_owner(f, p.slot, loans)], Some(loan) if loan.bounds.is_some()))
+                    {
+                        continue;
+                    }
                     let p = root(*p, loans);
                     if let Some(index) = p.index {
                         self.write_member(f, p, index, None);

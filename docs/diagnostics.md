@@ -116,6 +116,8 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [range-array.gown](../tests/fail/range-array.gown) | Line 6, `E201` | Even an index-only range loop borrows the fixed array. Use an ordinary counted loop for in-place writes. |
 | [returned-bounds.gown](../tests/fail/returned-bounds.gown) | `14:10 E104` | Both calls return the same two-element view. Use index 0 or 1. |
 | [slice-offset.gown](../tests/fail/slice-offset.gown) | `6:9 E104` | A tail starting at index 1 is one element shorter than the source. The saved index equals the length of the tail. |
+| [mutable-slice.gown](../tests/fail/mutable-slice.gown) | `6:10 E203` | Borrow the owner exclusively or clone the shared view before writing. |
+| [mutable-conflict.gown](../tests/fail/mutable-conflict.gown) | `6:10 E201` | Read through `part` or wait until after its last use on line 7. |
 | [slice-bounds.gown](../tests/fail/slice-bounds.gown) | `6:16 E104` | The upper bound is 3 and the initialized length is 2. Spare capacity cannot extend a shared view. |
 | [slice-borrow.gown](../tests/fail/slice-borrow.gown) | `10:16 E201` | Finish using the returned subrange before appending or clone the view. |
 | [range-loan.gown](../tests/fail/range-loan.gown) | Line 6, `E201` | The next iteration still needs the view. Write to a separate destination or use an indexed loop for in-place updates. |

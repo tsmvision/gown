@@ -1,0 +1,26 @@
+package main
+
+import "slices"
+
+func bump(data &mut []int) {
+	data[0]++
+}
+
+func main() {
+	data := []int{91, 4, 1, 3, 2, 92}
+	slices.Sort(&mut data[1:5])
+	part := &mut data[1:5]
+	inside := &mut part[1:3]
+	inside[0] = 42
+	bump(&mut inside[1:])
+	println(len(part))
+	for _, n := range data {
+		println(n)
+	}
+
+	out := []byte{7, 0, 0, 8}
+	println(copy(&mut out[1:3], "λx"))
+	for _, ch := range out {
+		println(ch)
+	}
+}

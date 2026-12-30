@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	data := []int{0, 1, 2}
+	shared := data[:]
+	part := &mut shared[1:]
+	part[0]++
+}
