@@ -174,7 +174,7 @@ The [sorting observations](../tests/bench/sort-reference.json) record all 60 tim
 
 The [matrix kernel](../tests/bench/matrix.gown) multiplies 5,000 pairs of 8×8 matrices using signed 64-bit wrapping arithmetic and row-major storage. Each output cell contributes its value times its one-based row-major index to the checksum. The timer includes input generation and accumulation. The independent Python calculation transposes the second matrix, computes exact dot products and reduces the final weighted sum to a signed 64-bit value. For seed 42 all implementations returned `-4053430605867311104`.
 
-[Matrix observations](../tests/bench/matrix-reference.json) from one macOS arm64 host include 15 measured samples per implementation after three warmups. The runner writes new samples to `target/benchmark-matrix.json`. `make contracts` checks the input, checksum and run orders and recomputes timing statistics for all eight workloads.
+[Matrix observations](../tests/bench/matrix-reference.json) from one macOS arm64 host include 15 measured samples per implementation after three warmups. The runner writes new samples to `target/benchmark-matrix.json`. `make contracts` checks the input, checksum and run orders and recomputes timing statistics for all nine workloads.
 
 | Implementation | Median (ms) | Interquartile range (ms) | Gown time relative to baseline |
 |---|---:|---:|---:|
@@ -266,11 +266,28 @@ The kernel multiplies the first field by three and adds the last, wrapping at 32
 
 All three absolute differences were within the 10% target on this host. The inputs remain owned by the C caller throughout the run.
 
+### Guarded writes
+
+The [counter kernel](../tests/bench/guard.gown) takes the signed remainder modulo 97 before each step of the wrapping recurrence. Two range checks guard a read from a 64-element array. Each counter can reach 4,096. Only a successful increment adds the updated count to the rolling checksum. The optimized Gown IR retains the remainder, conditional load and conditional store.
+
+The preflight exercises all 193 possible initial indices and a sequence starting at the signed minimum. Python counts occurrences of every key without a cap, then credits only the first 4,096 visits to each valid index. For seed 42 all implementations returned `9132153006560513886` over one million steps.
+
+[Recorded samples](../tests/bench/guard-reference.json) include array initialization and input generation on one macOS arm64 host. Local runs write `target/benchmark-guard.json`.
+
+| Implementation | Median (ms) | Interquartile range (ms) | Gown time relative to baseline |
+|---|---:|---:|---:|
+| Gown | 4.069 | 0.053 | — |
+| C | 4.095 | 0.089 | −0.63% |
+| C++ | 4.136 | 0.047 | −1.62% |
+| Rust | 4.054 | 0.036 | +0.37% |
+
+All three absolute differences were within the 10% target for this workload on this host.
+
 ### Peak resident memory
 
 On macOS and Linux, `make bench` measures peak resident set size in five fresh processes for each implementation and workload. Each process runs one variant and checks its result through the Python runner. The [native harness](../tests/bench/measure.c) rejects multiple variants with `--peak-rss`, reads `getrusage(RUSAGE_SELF)` after execution and reports bytes. It uses the macOS value directly and multiplies the Linux value by 1,024. Timing samples come from separate runs.
 
-The [160 observations](../tests/bench/rss-reference.json) on one macOS arm64 host include process startup, linked code, the harness and inputs. The median peaks below are in KiB. These process totals cannot isolate the cost of an individual allocation. The [buffer probe](#buffer-allocation-and-release) measures allocation calls separately.
+The [180 observations](../tests/bench/rss-reference.json) on one macOS arm64 host include process startup, linked code, the harness and inputs. The median peaks below are in KiB. These process totals cannot isolate the cost of an individual allocation. The [buffer probe](#buffer-allocation-and-release) measures allocation calls separately.
 
 | Workload | Gown | C | C++ | Rust |
 |---|---:|---:|---:|---:|
@@ -282,6 +299,7 @@ The [160 observations](../tests/bench/rss-reference.json) on one macOS arm64 hos
 | Text | 1,408 | 1,408 | 1,408 | 1,408 |
 | Allocation | 1,456 | 1,456 | 1,456 | 1,472 |
 | Record | 1,408 | 1,408 | 1,408 | 1,408 |
+| Guarded writes | 1,408 | 1,408 | 1,408 | 1,408 |
 
 Local reruns write `target/benchmark-rss.json` on supported hosts. `make contracts` checks each recorded input, checksum, sample count and median. Linux measurements and an independent second host remain open.
 

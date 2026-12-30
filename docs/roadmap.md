@@ -17,7 +17,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 | 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. Read-only files support deferred closes and [record ownership](../examples/file-record.gown). [User-defined cleanup](../examples/cleanup.gown) runs before field release. [Fallible cleanup](../examples/fallible-cleanup.gown) returns its error on a direct call. |
 | 4. LLVM and platforms | 1, 5, 7, 8 | [Integer and pointer C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, [explicit record layouts](../tests/platform/layout.gown) and [typed callbacks](../tests/platform/callbacks.gown) | Integer values, fixed array borrows, mixed-width borrowed structs and synchronous callbacks with up to four inputs and an optional integer result are covered. Additional layouts and callback signatures remain open. |
 | 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | [Explicit scalar type sets](../examples/type-sets.gown) are supported. Explicit mappings, directory lookup and exact version selection support offline resolution. Extend cross-package signatures and library coverage. |
-| 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [eight measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
+| 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [nine measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
 | 7. Embedded and external integration | 1, 5, 6, 7 | [Gown-generated Cortex-M4 image](platform-abi.md) linked without system libraries, with [simulated device transfers](../tests/platform/device.gown) at O0 and O2 | Synthetic interruptions cover each transaction boundary. Verify a board-specific adapter and physical interrupt behavior on hardware. |
 
 [Field borrowing tests](../compiler/gownc/tests/aggregates.rs) distinguish separate fields, repeated access to one field and whole-struct access. The [API runner](../tests/api.py) also checks the original `TwoFields` and `TwoMutable` sources with simultaneous assignment.
@@ -134,7 +134,7 @@ Phase 6 [buffer allocation](../tests/bench/allocate.gown) checks 100,000 acquisi
 
 Phase 6 [borrowed records](../tests/bench/record.gown) combine three mixed-width fields in one million C ABI calls per sample. All three [median differences](testing.md#borrowed-c-records) were below 0.2% on one host.
 
-Phase 6 [peak resident memory](testing.md#peak-resident-memory) records five fresh processes per implementation and workload. The [160 observations](../tests/bench/rss-reference.json) cover one macOS arm64 host. Independent-host timing, Linux memory measurements and physical board checks remain open.
+Phase 6 [peak resident memory](testing.md#peak-resident-memory) records five fresh processes per implementation and workload. The [180 observations](../tests/bench/rss-reference.json) cover one macOS arm64 host. Independent-host timing, Linux memory measurements and physical board checks remain open.
 
 Phase 6 [generated package graphs](../tests/local_packages.py) check 24 exact version selections at O0 and O2. They compare discovery with explicit mappings and reject 15 invalid configurations across all four CLI actions.
 
@@ -174,9 +174,11 @@ Phase 6 [Boolean truth tables](../tests/logic.py) cover 768 exact call traces at
 
 Phase 7 [conditional array access](platform-abi.md#emulated-array-access) checks [both logical operators](../tests/platform/arrays.gown) through host C and emulated Thumb calls. Four updates and ten skipped accesses preserve the expected row and guards per target and optimization level. The unguarded invalid accesses still trap.
 
+Phase 6 [guarded writes](testing.md#guarded-writes) exercise 193 possible starting indices and one million attempted updates. All four implementations agreed with the independent checksum. Median differences from C, C++ and Rust were within 2% on one macOS arm64 host.
+
 ## Next implementation unit
 
-Measure phase 6 short-circuit array access with equivalent Gown, C, C++ and Rust kernels. Include negative and oversized indices, successful writes, independent checksums, randomized timing and separate process memory samples. Keep the results specific to the measured host.
+Add phase 5 `strings.Count` with shared inputs. Count non-overlapping matches and handle the empty pattern at Unicode code point boundaries. Check multibyte inputs, overlapping matches, moves, aliasing, diagnostics, allocation counts and O0/O2 behavior.
 
 ## API case priorities
 

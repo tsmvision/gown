@@ -105,6 +105,21 @@ def lookup_checksum(x, n):
     return total
 
 
+def guard_checksum(x, n):
+    # Keep uncapped frequencies, including every out-of-range key.
+    seen = {}
+    total = 0
+    for i in range(n):
+        key = abs(x) % 97
+        if x < 0:
+            key = -key
+        count = seen[key] = seen.get(key, 0) + 1
+        credit = count if key in range(64) and count <= 4096 else 0
+        total = signed(3*total + credit)
+        x = signed(3*x + i)
+    return total
+
+
 def matrix_checksum(x, n):
     # Use explicit row/column sequences and exact Python arithmetic. Reducing
     # the final sum modulo 2**64 gives the same result as wrapping each step.
@@ -280,6 +295,9 @@ def suite():
     yield run("record", "borrow a mixed-width C record and combine three fields with wrapping arithmetic",
               1_000_000, record_checksum, "benchmark-record.json",
               extra_cases=[(-1, 1), (1 << 32, 1), (-(1 << 63), 257)])
+    yield run("guard", "short-circuit updates of 64 saturating counters with signed indices",
+              1_000_000, guard_checksum, "benchmark-guard.json",
+              extra_cases=[(i, 1) for i in range(-96, 97)] + [(-(1 << 63), 257)])
 
 
 if __name__ == "__main__":

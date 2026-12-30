@@ -104,6 +104,7 @@ def check_benchmarks():
         "text-reference.json": (100_000, 8858151659821770334),
         "allocate-reference.json": (100_000, -41085871570218318),
         "record-reference.json": (1_000_000, -6810760605019663011),
+        "guard-reference.json": (1_000_000, 9132153006560513886),
     }
     memory = json.loads((ROOT / "tests/bench/rss-reference.json").read_bytes())
     require(memory["seed"] == 42 and memory["scope"] == "process" and memory["optimization"] == "O2",

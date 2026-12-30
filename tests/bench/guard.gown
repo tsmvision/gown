@@ -1,0 +1,16 @@
+package bench
+
+export "C" func gown_kernel(x, n int) int {
+	var hits [64]int
+	total := 0
+	for i := 0; i < n; i++ {
+		index := x % 97
+		total = 3 * total
+		if index >= 0 && index < len(hits) && hits[index] < 4096 {
+			hits[index]++
+			total = total + hits[index]
+		}
+		x = 3 * x + i
+	}
+	return total
+}
