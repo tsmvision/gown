@@ -14,7 +14,7 @@ Follow the [environment setup](../CONTRIBUTING.md) and run commands at the proje
 | `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on 28 native programs |
 | `make bench` | [Arithmetic, sorting and matrix benchmarks](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
 | `make fuzz` | [Coverage-guided compiler checks](../tests/fuzz/run.py) | Agreement on acceptance or the full diagnostic for every generated input |
-| `make embedded` | [Freestanding link and emulation](platform-abi.md) | O0 and O2 images, branch decoder checks, integers, pointer writes, callbacks and six simulated transfers with and without synthetic interrupts per image |
+| `make embedded` | [Freestanding link and emulation](platform-abi.md) | O0 and O2 images, branch decoder checks, integers, pointer writes, fixed array updates and traps, callbacks and six simulated transfers with and without synthetic interrupts per image |
 | `make contracts` | [Project checker](../scripts/check-project.py) | Eight TOML definitions, links, 25 design cases, six Go comparisons and manual consistency |
 | `make lint` | rustfmt and Clippy | Consistent formatting and no warnings in any workspace target |
 | `make platform` | [Platform experiments](platform-abi.md) | Integer pointers in both directions, generated and handwritten callbacks, mixed-width offsets and stride checks and ARM object generation |
@@ -38,7 +38,7 @@ The [generic callback tests](../compiler/gownc/tests/callbacks.rs) check both wi
 
 The [event callbacks](../tests/platform/events.gown) run under the [C caller](../tests/platform/callbacks.c) at O0 and O2. The host checks arguments and ordering for callbacks with zero to two inputs, with and without results. The platform check also produces a freestanding Cortex-M4 object.
 
-The [C array harness](../tests/platform/arrays.c) in `make platform` checks signed and unsigned arrays, alignment, whole-array copies, adjacent rows and calls in both directions at O0 and O2. The runner separately checks the ARM object headers for both levels.
+The [C array harness](../tests/platform/arrays.c) in `make platform` checks signed and unsigned arrays, alignment, whole-array copies, adjacent rows and calls in both directions at O0 and O2. The runner separately checks the ARM object headers for both levels. The [emulator](../tests/platform/fixed_arrays.py) calls the linked exports and checks four successful updates and four traps at each level.
 
 The [conversion harness](../tests/platform/conversions.c) checks five signed to unsigned round trips and four failures at O0 and O2. It observes failed checks through a test-only exit code. The [compiler tests](../compiler/gownc/tests/uint32.rs) also cover constant expressions, branches, indices and single evaluation.
 

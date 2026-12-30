@@ -96,9 +96,11 @@ The [saved length regression](../tests/fail/saved-length.gown) now fails at the 
 
 Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers and views. At each optimization level, 44 functions produce 88 checked results. All 64 invalid programs must fail at the expected line without emitting IR. Run `make bounds` directly or as part of `make verify`.
 
+Phase 7 [array emulation](platform-abi.md#emulated-array-access) exercises the actual linked Gown exports with four successful updates and four invalid indices at each optimization level. The test checks guard values, register preservation and the trap instruction. It does not test a physical fault handler.
+
 ## Next implementation unit
 
-Extend phase 7 emulation to the fixed array exports. Pass aligned signed rows and four-byte-aligned unsigned rows, check all neighbors and the returned values, and verify the checked failure path for invalid dynamic indices at O0 and O2. Keep physical board measurements separate.
+Extend phase 7 emulation to the core integer conversion exports. Verify both directions at the unsigned limits, signed extremes and first excluded inputs. Keep the compiler trap intact, check the returned register widths and compare both optimization levels.
 
 ## API case priorities
 

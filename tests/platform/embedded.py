@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 import device
+import fixed_arrays
 import interrupt
 
 HERE = Path(__file__).resolve().parent
@@ -41,23 +42,26 @@ def load_flash(elf):
     sp, reset = struct.unpack_from("<II", flash)
     if sp != RAM + 8192 or entry != reset or not reset & 1:
         raise SystemExit("bad stack or Thumb reset vector")
-    names = set()
+    symbols = {}
     for i in range(shnum):
         section = struct.unpack_from("<10I", elf, shoff + i*shsize)
         if section[1] != 2:
             continue
         strings = struct.unpack_from("<10I", elf, shoff + section[6]*shsize)[4]
         for j in range(section[4], section[4]+section[5], section[9]):
-            name, _, _, info, _, index = struct.unpack_from("<IIIBBH", elf, j)
+            name, address, _, info, _, index = struct.unpack_from("<IIIBBH", elf, j)
             if not name or info >> 4 == 0:
                 continue
             ident = elf[strings+name:].split(b"\0", 1)[0].decode()
             if index == 0:
                 raise SystemExit(f"unresolved external symbol {ident}")
-            names.add(ident)
-    if names != {"Reset_Handler", "add_one", "increment_word", "update", "transfer", "record_irq"}:
-        raise SystemExit(f"unexpected public symbols: {names}")
-    return bytes(flash), sp, reset
+            if not address & 1 or not FLASH <= (address & ~1) < FLASH + len(flash):
+                raise SystemExit(f"invalid Thumb entry for {ident}")
+            symbols[ident] = address
+    if set(symbols) != {"Reset_Handler", "add_one", "increment_word", "update", "transfer",
+                        "record_irq", "copy_words", "update_signed"}:
+        raise SystemExit(f"unexpected public symbols: {symbols}")
+    return (bytes(flash), sp, reset), symbols
 
 
 def thumb_cpu(code):
@@ -163,7 +167,7 @@ def run():
         raise SystemExit("Install the optional project-local tools from docs/platform-abi.md")
     WORK.mkdir(parents=True, exist_ok=True)
     flags = [CLANG, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb", "-c"]
-    modules = ("core", "callback", "device")
+    modules = ("core", "callback", "device", "arrays")
     for stem in modules:
         ir = output(CLI, "emit-llvm", HERE/f"{stem}.gown", "--lib", "--target", "thumbv7em-none-eabi")
         (WORK/f"{stem}.ll").write_bytes(ir)
@@ -181,7 +185,8 @@ def run():
         output(zig, "ld.lld", "--no-undefined", "-T", HERE/"cortex-m4.ld",
                f"-Map=firmware{suffix}.map", "startup.o", *(f"{s}{suffix}.o" for s in modules),
                "-o", elf)
-        image = load_flash((WORK/elf).read_bytes())
+        image, symbols = load_flash((WORK/elf).read_bytes())
+        fixed_arrays.run(level, image, symbols, thumb_cpu, FLASH, RAM)
         for i, case in enumerate(device.CASES):
             arg = (41, -2, 4294967295)[i % 3]
             wide, word, result = emulate(image, arg, case)

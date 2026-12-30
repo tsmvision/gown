@@ -121,6 +121,12 @@ At both `-O0` and `-O2`, the [runner](../tests/platform/embedded.py) invokes Cla
 
 The same image links `update` from the callback module and passes a Thumb function pointer to double the sum of `Pair{arg, 1}`. The emulator verifies that the first field stays unchanged and that the second field and return value both equal `2 * (arg + 1)`. The freestanding ABI marks definitions `nounwind` so an indirect call does not introduce a dependency on an ARM exception unwinder. The ELF check rejects unresolved symbols.
 
+### Emulated array access
+
+The [array probe](../tests/platform/fixed_arrays.py) calls the two linked [array exports](../tests/platform/arrays.gown) at their ELF symbol addresses. It starts each call with a fresh register file and RAM. The unsigned source and destination start at offsets 4 and 20. Both copies preserve the neighboring words and the original source. One increment wraps to zero.
+
+For `update_signed` the array pointer goes in `r0`, the 64-bit index in `r2` and `r3`, and the signed delta on the eight-byte-aligned stack. Valid indices 0 and 1 must update the correct element, produce the expected 64-bit result, restore the stack pointer and preserve registers `r4` through `r11`. Indices -1, 2, 4294967296 and the minimum signed 64-bit value must reach the trap instruction with the row and its guards unchanged. The emulator stops before executing the undefined instruction. Physical fault delivery and board timing remain untested.
+
 ### Simulated device transfers
 
 The [freestanding transfer loop](../tests/platform/device.gown) takes a word limit, two synchronous `func(uint32) uint32` callbacks and one exclusive count parameter. The Gown code uses no raw pointer or device-specific address. A [host C test](../tests/platform/device.c) provides ordinary callbacks. The [Thumb assembly](../tests/platform/startup.s) connects the same function to a [simulated device](../tests/platform/device.py) at `0x40000000` in the emulator. The address belongs to this test fixture. Do not flash the test image to a board.
