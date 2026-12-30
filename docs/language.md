@@ -86,7 +86,7 @@ Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
            | Name "," Name { "," Name } ":=" Expr .
 Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" ) Product } .
-Product    = Prefix { "*" Prefix } .
+Product    = Prefix { ( "*" | "/" | "%" ) Prefix } .
 Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | "func" Signature Block
@@ -188,11 +188,15 @@ An `int` is a signed 64-bit integer. Decimal literals range from `0` to `9223372
 
 Use `uint32` for unsigned 32-bit integers and `[N]uint32` for fixed arrays of them. For example, `var n uint32 = 4294967295` followed by `n++` produces zero. A decimal constant used as a `uint32` must be in `0..=4294967295`. Variables of different integer types cannot be mixed implicitly. Arithmetic on variables wraps at the operand width. Comparisons on `uint32` are unsigned. Both widths support indexing and decimal output. Constant arithmetic that overflows `int` or `uint32` fails to compile (`E106`).
 
+For integers, `/` computes the quotient rounded toward zero and `%` computes the remainder. In the [division example](../examples/division.gown), `-17 / 5` gives `-3` and `-17 % 5` gives `-2`. A nonzero signed remainder has the sign of the dividend. A divisor known to be zero fails with `E107` before code generation. A zero discovered at runtime traps.
+
+Dividing the minimum `int` by `-1` overflows in a constant expression (`E106`). With variable operands the quotient wraps to the minimum `int`. The remainder is zero in both cases.
+
 Use `int(word)` or `int64(word)` to widen a `uint32` without changing its value. Use `uint32(n)` when `n` is in `0..=4294967295`. The [conversion example](../examples/conversions.gown) prints `2147483648`, `4294967295` and `0`. Each conversion evaluates its integer argument once. Converting to the same type preserves the value.
 
 A constant such as `uint32(-1)` fails with `E102`. If the compiler can prove a local value out of range, the conversion fails with `E105`. Other signed inputs pass through a runtime range check before narrowing. An invalid input traps. Check the range first to handle a possible error in the program.
 
-Unary `-` and `!` bind most tightly, followed by multiplication, addition and subtraction, then comparisons. Binary operators at the same precedence associate to the left. Two adjacent minus signs form `--`. Integers support all six comparisons. A `bool` is `true` or `false` and supports negation and equality comparisons. Division and short-circuit logic are future work. The parser limits recursive expression depth to 60, each operator chain to 128 and nested blocks to depth 40.
+Unary `-` and `!` bind most tightly, followed by `*`, `/` and `%` at one level, then `+` and `-`, then comparisons. Binary operators at the same precedence associate to the left. Two adjacent minus signs form `--`. Integers support all six comparisons. A `bool` is `true` or `false` and supports negation and equality comparisons. Short-circuit logic remains future work. The parser limits recursive expression depth to 60, each operator chain to 128 and nested blocks to depth 40.
 
 Double-quoted text occupies one line and supports `\n`, `\t`, `\r`, `\"` and `\\`. Reject NUL. Print `%` literally. Text literals can initialize owned strings. General formatting remains open.
 

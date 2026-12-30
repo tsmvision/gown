@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/division.gown": "42\n-3\n-2\n-3\n2\n-9223372036854775808\n0\n2147483647\n1\n",
     "examples/generic-callbacks.gown": "42\n0\n",
     "examples/callback-events.gown": "4294967295\ndone\n",
     "examples/deferred-cleanup.gown": "first\n2\nsecond\n0\nfirst\n2\nupdated\n0\n",
@@ -62,7 +63,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"saved-length": (5,"E104"), "generic-callback": (7,"E102"), "callback-void": (4,"E102"), "abi-array-alias": (10,"E201"), "close-reserved": (12,"E206"), "close-moved": (11,"E204"), "close-loan": (11,"E201"),
+FAIL = {"divide-zero": (5, "E107"), "remainder-zero": (4, "E107"), "saved-length": (5,"E104"), "generic-callback": (7,"E102"), "callback-void": (4,"E102"), "abi-array-alias": (10,"E201"), "close-reserved": (12,"E206"), "close-moved": (11,"E204"), "close-loan": (11,"E201"),
         "array-index": (6,"E104"), "record-value": (8,"E105"),
         "narrow-known": (6,"E105"), "narrow-negative": (4,"E102"),
         "result-duplicate": (3,"E101"), "result-moved": (8,"E204"), "result-shadow": (5,"E103"),

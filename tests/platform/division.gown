@@ -1,0 +1,6 @@
+package division
+
+export "C" func quotient(n, d int) int { return n / d }
+export "C" func remainder64(n, d int) int { return n % d }
+export "C" func quotient32(n, d uint32) uint32 { return n / d }
+export "C" func remainder32(n, d uint32) uint32 { return n % d }

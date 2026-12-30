@@ -1,0 +1,10 @@
+package main
+
+func divide(n int) int {
+	divisors := [2]int{3, 0}
+	return n / divisors[1]
+}
+
+func main() {
+	println(divide(42))
+}

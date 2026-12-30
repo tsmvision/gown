@@ -25,7 +25,7 @@ help: finish using the borrow before accessing the owner, or use disjoint storag
 
 The CLI reports `file:line:column: code: message`. [Span](../compiler/gownc/src/lib.rs) counts lines and UTF-8 byte columns from one. A tab occupies one byte. A three-byte character advances the column by three. The compiler reports one error per invocation.
 
-For a local package, the CLI shows the file supplied by `--package`. A missing dependency points to the import that needs a mapping. A cycle points to the import that closes it. A bad body points into the defining file even if no caller uses the function. When two packages declare identically shaped structs, a mismatched borrow names the expected and actual types using the caller's aliases. Accessing a private field or method gives `E101`. For an excluded type argument on an imported function, `E102` names the call using its local alias and lists the allowed types at the import.
+For a local package, the CLI shows the file supplied by `--package` or discovered under `--package-root`. A missing dependency points to the import that needs a mapping. A cycle points to the import that closes it. A bad body points into the defining file even if no caller uses the function. When two packages declare identically shaped structs, a mismatched borrow names the expected and actual types using the caller's aliases. Accessing a private field or method gives `E101`. For an excluded type argument on an imported function, `E102` names the call using its local alias and lists the allowed types at the import.
 
 Lexing covers the entire file before parsing. Signature collection, body lowering, ownership checks and static bounds analysis follow. The first failing stage determines the diagnostic. An error can therefore point to a later line than an issue in another stage.
 
@@ -37,7 +37,7 @@ The caret marks the primary location. A `note` points to a related operation, su
 
 | Code | Stage | Example | Remedy |
 |---|---|---|---|
-| `E001` | Lexer | Invalid UTF-8, `1 / 2`, unterminated text or oversized integer | Check supported operators, escapes and literal range. |
+| `E001` | Lexer | Invalid UTF-8, `1 ^ 2`, unterminated text or oversized integer | Check supported operators, escapes and literal range. |
 | `E002` | Parser | Wrong executable package, reserved name, missing bracket or excessive nesting | Check the [grammar](language.md). Split complex expressions into locals. |
 | `E101` | Names and signatures | Missing entry point, duplicate declaration, unknown local or call | Declare names first. Use `=` to update an existing value. |
 | `E102` | Types and calls | Wrong arity, `println(p)` for a reference, nested reference or incompatible argument | Read an integer through `*p` and match the signature. |
@@ -45,6 +45,7 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E104` | Bounds | Provably invalid array or buffer index, or too many initializers | Use an index from zero through length minus one. |
 | `E105` | Value limits | Invalid length, capacity, growth, byte value, narrowing conversion or HTTP status | Keep `uint32` inputs within `0..=4294967295`. Use HTTP status 100 through 599. Ensure `0 <= length <= capacity <= 1152921504606846975` and bytes fit in `0..=255`. |
 | `E106` | Arithmetic | A constant expression overflows `int` or `uint32` | Reduce the operands or restructure the calculation to keep intermediate results in range. |
+| `E107` | Arithmetic | A divisor is known to be zero | Check the divisor before `/` or `%`. Use a nonzero initializer. |
 | `E201` | Borrow checking | Access during an exclusive borrow or overlapping mutable arguments | End the borrow earlier or use disjoint storage. |
 | `E202` | Permissions | `p := &x` followed by `*p = 2` | Borrow with `&mut x` at the original binding if writing is necessary. |
 | `E203` | Permissions | Plain value or shared reference passed to a mutable parameter | Pass `&mut x` or an existing exclusive reference. |
@@ -131,4 +132,6 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [capacity.gown](../tests/fail/capacity.gown) | Line 5, `E105` | Reserve at least three elements. |
 | [view-bounds.gown](../tests/fail/view-bounds.gown) | Line 10, `E104` | Use `len(v) - 1` after checking the view is nonempty. |
 | [byte.gown](../tests/fail/byte.gown) | Line 5, `E105` | Store at most 255 or use `[]int`. |
+| [divide-zero.gown](../tests/fail/divide-zero.gown) | Line 5, `E107` | The selected array element is zero. Use a nonzero divisor. |
+| [remainder-zero.gown](../tests/fail/remainder-zero.gown) | Line 4, `E107` | Subtracting the width from itself produces a zero divisor. |
 | [overflow.gown](../tests/fail/overflow.gown) | Line 4, `E106` | Keep the constant within signed 64-bit range. |

@@ -29,6 +29,8 @@ After [environment setup](../CONTRIBUTING.md), run `make platform` at the root. 
 
 ### Gown and C in both directions
 
+The [division exports](../tests/platform/division.gown) use signed 64-bit and unsigned 32-bit arithmetic. The host [C harness](../tests/platform/division.c) redirects the trap to an exit code in a test copy only. At O2 the Cortex-M4 assembly on the development host uses `__aeabi_ldivmod` for signed division and remainder. Linking such an operation requires a compatible arithmetic helper. The freestanding emulator image excludes these exports.
+
 The [conversion exports](../tests/platform/conversions.gown) use `int64_t` and `uint32_t`. The [C probe](../tests/platform/conversions.c) links a test copy of the host IR that redirects `llvm.trap` to a function that exits with code 77. The production module and the cross-compiled Cortex-M4 object retain the trap. The [emulator](#emulated-integer-conversions) exercises that trap in the linked image.
 
 The [bridge](../tests/platform/bridge.gown) imports C functions and exports functions using `export "C"`. C calls `gown_roundtrip(19)`. Gown adds two, calls `host_double` and records the result through `host_record`. The [C harness](../tests/platform/bridge.c) checks 42, one callback, a negative operand and a value wider than 32 bits. Use `int64_t` for `int`, `uint32_t` for `uint32`, `void` for an absent result and the target's C calling convention. A mismatched C definition is outside the compiler's guarantees. Structs by value, buffers, pointer results and methods cannot cross this interface.

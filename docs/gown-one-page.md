@@ -80,6 +80,10 @@ Keep the opening brace on the same line as the function signature. A line can co
 
 Use `uint32` for unsigned 32-bit integers and `[N]uint32` for fixed arrays of them. For example, `var n uint32 = 4294967295` followed by `n++` produces zero. A decimal constant used as a `uint32` must be in `0..=4294967295`. Variables of different integer types cannot be mixed implicitly. Arithmetic on variables wraps at the operand width. Comparisons on `uint32` are unsigned. Both widths support indexing and decimal output. Constant arithmetic that overflows `int` or `uint32` fails to compile (`E106`).
 
+For integers, `/` computes the quotient rounded toward zero and `%` computes the remainder. In the [division example](../examples/division.gown), `-17 / 5` gives `-3` and `-17 % 5` gives `-2`. A nonzero signed remainder has the sign of the dividend. A divisor known to be zero fails with `E107` before code generation. A zero discovered at runtime traps.
+
+Dividing the minimum `int` by `-1` overflows in a constant expression (`E106`). With variable operands the quotient wraps to the minimum `int`. The remainder is zero in both cases.
+
 Use `int(word)` or `int64(word)` to widen a `uint32` without changing its value. Use `uint32(n)` when `n` is in `0..=4294967295`. The [conversion example](../examples/conversions.gown) prints `2147483648`, `4294967295` and `0`. Each conversion evaluates its integer argument once. Converting to the same type preserves the value.
 
 A constant such as `uint32(-1)` fails with `E102`. If the compiler can prove a local value out of range, the conversion fails with `E105`. Other signed inputs pass through a runtime range check before narrowing. An invalid input traps. Check the range first to handle a possible error in the program.
@@ -748,13 +752,13 @@ From highest to lowest binding strength, the compiler recognizes these forms.
 
 1. **Primary forms** include decimal literals, names, `(expr)`, calls such as `f(x, y)`, and the restricted text literal. Fields, indexed elements, method calls, Boolean literals and composite literals are primary forms too. Prefix `*p` reads the value behind a reference. Use `&` or `&mut` on an addressable path.
 2. **Unary operators** negate an integer with `-` or invert a Boolean with `!`. For example, `-x * y` groups as `(-x) * y`.
-3. **Multiplication** uses `*` between integer expressions.
+3. **Multiplication, division and remainder** use `*`, `/` and `%` between integers of the same width.
 4. **Addition and subtraction** use `+` and `-`.
 5. **Comparisons** produce a Boolean. Integers support `==`, `!=`, `<`, `<=`, `>` and `>=`. Booleans support `==` and `!=`.
 
 Binary operators at the same level associate to the left. Operands are evaluated from left to right. `2 + 3 * 4` gives 14, `(2 + 3) * 4` gives 20, and `8 - 3 - 1` gives 4. Parentheses can group expressions. The parser limits recursive expression depth to 60, each operator chain to 128 and nested block depth to 40.
 
-Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Division, remainder, bitwise operations, short-circuit logic, unary plus and compound assignment have no grammar in 0.1.0.
+Unary `*` must be followed by a reference name. `*(p)`, `**p`, `&*p` and `&(x + 1)` are invalid. Bitwise operations, short-circuit logic, unary plus and compound assignment have no grammar in 0.1.0.
 
 ### Arguments and reborrowing
 
@@ -1132,7 +1136,7 @@ Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
            | Name "," Name { "," Name } ":=" Expr .
 Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" ) Product } .
-Product    = Prefix { "*" Prefix } .
+Product    = Prefix { ( "*" | "/" | "%" ) Prefix } .
 Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | "func" Signature Block
@@ -1163,6 +1167,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E104` — Provably invalid index or excess array initializers.
 - `E105` — Invalid buffer length, capacity, growth, byte value, HTTP status or narrowing conversion.
 - `E106` — Arithmetic overflow in an `int` or `uint32` constant expression.
+- `E107` — The divisor of `/` or `%` is known to be zero.
 - `E201` — Conflicting accesses to one root, including arguments in a single call.
 - `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
 - `E203` — A mutable parameter received a plain value or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
@@ -1277,7 +1282,7 @@ default:
 }
 ```
 
-Examples use equality `==`, inequality `!=`, ordering `<` and `>`, and Boolean negation `!`. Other Go-style operator families under consideration include division and remainder (`/`, `%`), short-circuit logic (`&&`, `||`), bit operations (`&`, `|`, `^`, `&^`, `<<`, `>>`) and compound assignment such as `+=`. Their exact precedence, error rules and supported types remain open. `goto` and `fallthrough` are reserved, with no committed control-flow semantics.
+Examples use equality `==`, inequality `!=`, ordering `<` and `>`, and Boolean negation `!`. Other Go-style operator families under consideration include short-circuit logic (`&&`, `||`), bit operations (`&`, `|`, `^`, `&^`, `<<`, `>>`) and compound assignment such as `+=`. Their exact precedence, error rules and supported types remain open. `goto` and `fallthrough` are reserved, with no committed control-flow semantics.
 
 ### Error inspection and callbacks
 

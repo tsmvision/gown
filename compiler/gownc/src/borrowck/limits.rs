@@ -277,6 +277,11 @@ impl State {
                     Op::Add => x.wrapping_add(y),
                     Op::Sub => x.wrapping_sub(y),
                     Op::Mul => x.wrapping_mul(y),
+                    // A later loop iteration can invalidate the initial zero.
+                    // Diagnose it only after the data flow has converged.
+                    Op::Div | Op::Rem if y == 0 => return,
+                    Op::Div => x.wrapping_div(y),
+                    Op::Rem => x.wrapping_rem(y),
                     Op::Eq => i64::from(x == y),
                     Op::Ne => i64::from(x != y),
                     Op::Lt => i64::from(x < y),
@@ -387,6 +392,9 @@ impl State {
                         }
                     }
                 }
+            }
+            Action::Compute(_, op @ (Op::Div | Op::Rem), _, y, _) if self.number(y) == Some(0) => {
+                return Err(op.zero_divisor(at));
             }
             Action::CheckedNarrow(_, x) => {
                 if let Some(n) = self.number(x) {

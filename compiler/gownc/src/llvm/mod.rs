@@ -262,12 +262,43 @@ fn alignment(t: Ty) -> usize {
         8
     }
 }
+fn divide(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
+    let (a, b, width) = (value(x), value(y), ty(kind));
+    let operation = if matches!(op, Op::Div) { "div" } else { "rem" };
+    let mut ir = format!(
+        "%zero.div{t} = icmp eq {width} {b}, 0
+  br i1 %zero.div{t}, label %bad.div{t}, label %ok.div{t}
+bad.div{t}:
+  call void @llvm.trap()
+  unreachable
+ok.div{t}:
+  "
+    );
+    if kind == Ty::Uint32 {
+        write!(ir, "%t{t} = u{operation} i32 {a}, {b}").unwrap();
+    } else {
+        // Both sdiv and srem are undefined for MIN / -1. Substituting a
+        // divisor of 1 for this pair yields the wrapped quotient and zero.
+        write!(
+            ir,
+            "%min.div{t} = icmp eq i64 {a}, -9223372036854775808
+  %neg.div{t} = icmp eq i64 {b}, -1
+  %wrap.div{t} = and i1 %min.div{t}, %neg.div{t}
+  %safe.div{t} = select i1 %wrap.div{t}, i64 1, i64 {b}
+  %t{t} = s{operation} i64 {a}, %safe.div{t}"
+        )
+        .unwrap();
+    }
+    ir
+}
+
 fn compute(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
     let args = format!("{} {}, {}", ty(kind), value(x), value(y));
     let cmp = match op {
         Op::Add => return format!("%t{t} = add {args}"),
         Op::Sub => return format!("%t{t} = sub {args}"),
         Op::Mul => return format!("%t{t} = mul {args}"),
+        Op::Div | Op::Rem => return divide(t, op, x, y, kind),
         Op::Eq => "eq",
         Op::Ne => "ne",
         Op::Lt if kind == Ty::Uint32 => "ult",

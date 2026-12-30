@@ -15,6 +15,7 @@ WORK = ROOT / "target" / "fuzz"
 RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
+    "examples/division.gown", "tests/fail/divide-zero.gown", "tests/fail/remainder-zero.gown",
     "tests/fail/saved-length.gown",
     "examples/generic-callbacks.gown", "tests/fail/generic-callback.gown",
     "examples/callback-events.gown", "tests/fail/callback-void.gown",
@@ -39,7 +40,7 @@ SEEDS = [
     "tests/pass/utf8.gown", "tests/fail/writer-escape.gown", "tests/fail/abi-alias.gown",
     "tests/fail/view.gown", "tests/fail/generic-alias.gown",
 ]
-TOKENS = ("", "0", "-1", "4294967296", "true", "&", "&mut ", "go ", "[0]", "[:]",
+TOKENS = ("", "/", "%", "0", "-1", "4294967296", "true", "&", "&mut ", "go ", "[0]", "[:]",
           " | uint32", "@drop(Release)", "uint32", "return", "(", ")", "//", "λ", "\0", '"', "\r\n")
 
 

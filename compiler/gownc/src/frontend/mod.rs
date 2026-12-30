@@ -1173,6 +1173,8 @@ impl Parser {
                 Kind::Sym("+") => (Op::Add, 2),
                 Kind::Sym("-") => (Op::Sub, 2),
                 Kind::Sym("*") => (Op::Mul, 3),
+                Kind::Sym("/") => (Op::Div, 3),
+                Kind::Sym("%") => (Op::Rem, 3),
                 _ => break,
             };
             if prec < min {

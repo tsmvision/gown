@@ -1,0 +1,8 @@
+package main
+
+const Width = uint32(8)
+const Count = Width % (Width - Width)
+
+func main() {
+	println(Count)
+}

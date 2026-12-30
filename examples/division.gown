@@ -1,0 +1,22 @@
+package main
+
+const Min = -9223372036854775807 - 1
+const Bytes = 1 + 82 / 2
+
+func parts(n, d int) {
+	println(n / d)
+	println(n % d)
+}
+
+func words(n, d uint32) {
+	println(n / d)
+	println(n % d)
+}
+
+func main() {
+	println(Bytes)
+	parts(-17, 5)
+	parts(17, -5)
+	parts(Min, -1)
+	words(4294967295, 2)
+}

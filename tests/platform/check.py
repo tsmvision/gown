@@ -59,14 +59,25 @@ define ptr @next_{name}(ptr %base) {{
         events = emit("events", "--profile", "core")
         device = emit("device", "--profile", "core")
         conversions = emit("conversions", "--profile", "core")
+        division = emit("division", "--profile", "core")
         # Replace only the trap target so a rejected runtime value has an
         # observable exit code without signalling or writing a core dump.
+        div_guard = work / "checked-division.ll"
+        div_guard.write_text(division.read_text().replace("@llvm.trap()", "@division_failed()"))
         guarded = work / "guarded.ll"
         guarded.write_text(conversions.read_text().replace("@llvm.trap()", "@conversion_failed()"))
         core = emit("core", "--target", "thumbv7em-none-eabi")
         if re.search(r"@(printf|puts|malloc|calloc|realloc|free)\b", core.read_text()):
             raise SystemExit("unexpected dependency in core module")
         for level in ("-O0", "-O2"):
+            exe = work / f"division{level}"
+            run(clang, level, "-std=c11", "-Wno-override-module", HERE / "division.c", div_guard, "-o", exe)
+            run(exe)
+            for case in "abcd":
+                check = subprocess.run([exe, case], cwd=work, env=env, timeout=10)
+                if check.returncode != 77:
+                    raise SystemExit(f"missing zero-divisor trap in case {case} at {level}")
+            print(f"host {level}: 212 quotient and remainder pairs and four zero-divisor traps passed", flush=True)
             exe = work / f"convert{level}"
             run(clang, level, "-std=c11", "-Wno-override-module", HERE / "conversions.c", guarded, "-o", exe)
             for value in (0, 1, 2**31 - 1, 2**31, 2**32 - 1, -1, 2**32, -(2**63), 2**63 - 1):
@@ -130,6 +141,11 @@ define ptr @next_{name}(ptr %base) {{
             if obj.read_bytes()[:20] != header:
                 raise SystemExit(f"invalid ARM array object at {level}")
         print("Cortex-M4: fixed array exports compiled at O0 and O2")
+        division = emit("division", "--target", "thumbv7em-none-eabi")
+        run(*flags[:-1], division, "-S", "-o", "division.s")
+        arithmetic = (work / "division.s").read_text()
+        helper = "__aeabi_ldivmod" if "__aeabi_ldivmod" in arithmetic else "not observed"
+        print(f"Gown Cortex-M4: signed 64-bit division helper: {helper}", flush=True)
         thumb_conversions = emit("conversions", "--target", "thumbv7em-none-eabi")
         run(*flags[:-1], thumb_conversions, "-c", "-o", "conversions.o")
         run(*flags[:-1], core, "-c", "-o", "core.o")

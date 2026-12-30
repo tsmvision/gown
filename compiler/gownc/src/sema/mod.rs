@@ -1271,6 +1271,11 @@ impl Builder<'_> {
                         return Ok((result, Ty::Bool));
                     }
                 }
+                let at = if matches!(op, Op::Div | Op::Rem) {
+                    b.at
+                } else {
+                    at
+                };
                 // A literal has no side effects, so either side can supply its type.
                 let (x, y, ty) = if matches!(a.kind, Value::Int(_))
                     || matches!(&a.kind, Value::Read(path) if matches!(self.table.constant(path), Some(c) if c.ty == Ty::Int))
@@ -1286,7 +1291,7 @@ impl Builder<'_> {
                 {
                     return Err(at.error("E102", "unsupported operands for binary operator"));
                 }
-                let result = if matches!(op, Op::Add | Op::Sub | Op::Mul) {
+                let result = if matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem) {
                     ty
                 } else {
                     Ty::Bool

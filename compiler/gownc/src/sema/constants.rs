@@ -13,6 +13,10 @@ pub(super) fn arithmetic(op: Op, l: i64, r: i64, at: Span) -> Result<i64> {
         Op::Add => (l.checked_add(r), "+"),
         Op::Sub => (l.checked_sub(r), "-"),
         Op::Mul => (l.checked_mul(r), "*"),
+        Op::Div | Op::Rem if r == 0 => return Err(op.zero_divisor(at)),
+        Op::Div => (l.checked_div(r), "/"),
+        // The remainder of MIN and -1 is representable even though the quotient is not.
+        Op::Rem => (Some(l.wrapping_rem(r)), "%"),
         _ => unreachable!(),
     };
     value.ok_or_else(|| {
@@ -37,6 +41,9 @@ pub(super) fn word_arithmetic(op: Op, l: i64, r: i64, at: Span) -> Result<i64> {
         Op::Add => (l as u32).checked_add(r as u32),
         Op::Sub => (l as u32).checked_sub(r as u32),
         Op::Mul => (l as u32).checked_mul(r as u32),
+        Op::Div | Op::Rem if r == 0 => return Err(op.zero_divisor(at)),
+        Op::Div => (l as u32).checked_div(r as u32),
+        Op::Rem => (l as u32).checked_rem(r as u32),
         _ => unreachable!(),
     };
     value
@@ -60,7 +67,7 @@ fn binary(op: Op, a: Constant, b: Constant, at: Span) -> Result<Constant> {
         Op::Le => l <= r,
         Op::Gt => l > r,
         Op::Ge => l >= r,
-        Op::Add | Op::Sub | Op::Mul => {
+        Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem => {
             return Ok(Constant {
                 value: if word {
                     word_arithmetic(op, l, r, at)?
@@ -165,7 +172,14 @@ impl<'a> Evaluator<'a> {
                             work.push(Step::Visit(&decl.init));
                         }
                         Value::Binary(op, left, right) => {
-                            work.push(Step::Binary(*op, at));
+                            let pos = if matches!(op, Op::Div | Op::Rem)
+                                && !matches!(current, Some(decl) if decl.repeated)
+                            {
+                                right.at
+                            } else {
+                                at
+                            };
+                            work.push(Step::Binary(*op, pos));
                             work.push(Step::Visit(right));
                             work.push(Step::Visit(left));
                         }
@@ -196,17 +210,20 @@ impl<'a> Evaluator<'a> {
                     let left = stack.pop().unwrap();
                     let value = binary(op, left, right, at).map_err(|error| {
                         if let Some(decl) = current.filter(|decl| decl.repeated) {
-                            error
-                                .note(
-                                    decl.init.at,
-                                    format!(
-                                        "original initializer evaluated with iota = {}",
-                                        decl.index
-                                    ),
-                                )
-                                .help(
+                            let error = error.note(
+                                decl.init.at,
+                                format!(
+                                    "original initializer evaluated with iota = {}",
+                                    decl.index
+                                ),
+                            );
+                            if error.help.is_some() {
+                                error
+                            } else {
+                                error.help(
                                     "supply a new initializer or keep the computed value in range",
                                 )
+                            }
                         } else {
                             error
                         }

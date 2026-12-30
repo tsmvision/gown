@@ -213,12 +213,26 @@ pub(crate) enum Op {
     Add,
     Sub,
     Mul,
+    Div,
+    Rem,
     Eq,
     Ne,
     Lt,
     Le,
     Gt,
     Ge,
+}
+
+impl Op {
+    fn zero_divisor(self, at: Span) -> Diagnostic {
+        let message = match self {
+            Self::Div => "integer division by zero",
+            Self::Rem => "integer remainder by zero",
+            _ => unreachable!(),
+        };
+        at.error("E107", message)
+            .help("check that the divisor is nonzero before this operation")
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

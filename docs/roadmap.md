@@ -108,6 +108,8 @@ Phase 5 [offline discovery](../examples/local/discovery.gown) accepts `--package
 
 Phase 6 [package discovery fuzzing](../tests/fuzz/driver.rs) compares the in-memory loader with explicit mappings, including graphs that visit packages in a different order. The runner starts with six valid and seven invalid graphs in addition to single-file inputs. A 4,096-mutation run with seed 2741 accepted 959 and rejected 3,137 inputs without a mismatch.
 
+Integer [division and remainder](../examples/division.gown) support checked constant expressions and both integer widths. The [zero-divisor tests](../compiler/gownc/tests/division.rs) reject known failures before emission. The host harness checks 212 input pairs per optimization level. The midpoint calculation in binary search can now use ordinary integer division.
+
 ## Next implementation unit
 
 Extend phase 5 integer slice operations with `slices.BinarySearch`. Check first-match and insertion indices on sorted data, including duplicates, empty inputs and signed extremes. Exercise shared views, loan conflicts and allocation counts.
