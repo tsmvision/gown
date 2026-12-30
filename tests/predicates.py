@@ -1,4 +1,4 @@
-"""Check direct and forwarded predicates over all integer parameter widths."""
+"""Check direct and forwarded predicates over integer widths and every flag placement."""
 from itertools import product
 import os
 from pathlib import Path
@@ -10,6 +10,18 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SIGNATURES = [args for n in range(9) for args in product(("int", "uint32"), repeat=n)]
+
+
+def mixed_signatures():
+    # Alternate the widths of the remaining integer inputs, independently
+    # of where the flags fall. Include the all-Boolean signatures.
+    for n in range(1, 9):
+        for mask in range(1, 1 << n):
+            integers = iter(("int", "uint32") * 4)
+            yield tuple("bool" if mask & (1 << j) else next(integers) for j in range(n))
+
+
+MIXED = list(mixed_signatures())
 
 
 def signature(args, result="bool"):
@@ -37,12 +49,27 @@ def program():
     functions = ["package main", "func bit(ok bool) int { if ok { return 1 }; return 0 }"]
     calls = []
     expected = []
-    for i, args in enumerate(SIGNATURES):
+    for i, args in enumerate(SIGNATURES + MIXED):
         params = ", ".join(f"x{j} {ty}" for j, ty in enumerate(args))
-        # Distinguish each position and require the high bits of both widths.
-        values = [str(2**32 - 1 - j if ty == "uint32" else -(2**33) - j)
+        # Check high integer bits and alternate the flag values. The
+        # second call to each mixed predicate inverts every flag.
+        values = [("true" if j % 2 == 0 else "false") if ty == "bool" else
+                  str(2**32 - 1 - j if ty == "uint32" else -(2**33) - j)
                   for j, ty in enumerate(args)]
         tests = " ".join(f"if x{j} != {n} {{ return false }};" for j, n in enumerate(values))
+        if "bool" in args:
+            inputs = [("v" if x == "true" else "!v") if ty == "bool" else x
+                      for ty, x in zip(args, values)]
+            functions.extend([
+                f"func test{i}({params}) bool {{ {tests} return true }}",
+                f"func call{i}(f {signature(args)}, v bool) bool {{ return f({', '.join(inputs)}) }}",
+                f"func pass{i}(f {signature(args)}, v bool) bool {{ return call{i}(f, v) }}",
+            ])
+            for caller in ("call", "pass"):
+                for value, want in (("true", "1"), ("false", "0")):
+                    calls.append(f"println(bit({caller}{i}(test{i}, {value})))")
+                    expected.append(want)
+            continue
         functions.extend([
             f"func yes{i}({params}) bool {{ {tests} return true }}",
             f"func no{i}({params}) bool {{ return false }}",
@@ -89,7 +116,19 @@ def main():
                 check_mismatch(path, signature(args), signature(wrong),
                                f"callback input {j + 1} requires '{ty}', found '{wrong[j]}'")
                 rejected += 1
-    print(f"predicates O0/O2: {len(SIGNATURES)} signatures, {len(expected)} results, "
+
+        # Replace each individual integer input with a flag and vice versa.
+        for n in range(1, 9):
+            for base in ("int", "uint32"):
+                for j in range(n):
+                    integers = (base,) * n
+                    mixed = (*integers[:j], "bool", *integers[j+1:])
+                    for want, got in ((integers, mixed), (mixed, integers)):
+                        check_mismatch(path, signature(want), signature(got),
+                                       f"callback input {j + 1} requires '{want[j]}', found '{got[j]}'")
+                        rejected += 1
+    print(f"predicates O0/O2: {len(SIGNATURES)} integer and {len(MIXED)} mixed signatures, "
+          f"{len(expected)} results, "
           f"{rejected} matching E102 diagnostics")
 
 

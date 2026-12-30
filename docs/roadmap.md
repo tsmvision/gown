@@ -160,7 +160,7 @@ Phase 5 [predicate searches](../examples/predicate-search.gown) stop at the firs
 
 Phase 5 [pairwise comparisons](../examples/compare-func.gown) accept two shared inputs and preserve the first nonzero comparator result. The [independent checks](../tests/binary_search.py) compare four operations on 16,384 ordered pairs at O0 and O2. Writes to either input through a live loan fail before code generation.
 
-Phase 6 [predicate generation](../tests/predicates.py) executes all 511 signatures through eight inputs. Direct and forwarded callbacks produce 2,044 checked results per optimization level. [Compiler tests](../compiler/gownc/tests/callbacks.rs) check 4,097 mismatches, with 189 also checked through both CLI commands.
+Phase 6 [predicate generation](../tests/predicates.py) executes all 511 integer signatures through eight inputs. Direct and forwarded callbacks produce 2,044 checked results per optimization level. [Compiler tests](../compiler/gownc/tests/callbacks.rs) check 4,097 mismatches, with 189 also checked through both CLI commands.
 
 Phase 7 [internal predicates](platform-abi.md#internal-predicates) run behind an integer-only entry point. Five host cases and 20 emulated Cortex-M4 cases check both outcomes at O0 and O2. Physical board execution remains open.
 
@@ -396,9 +396,11 @@ Phase 4 [Boolean callback arguments](../examples/boolean-callbacks.gown) share o
 
 Phase 7 [mixed Thumb callbacks](../tests/platform/core_calls.py) check 32 calls per optimization level between C and Gown. The emulator inspects both flags on entry, one in a register and one on the stack. It checks the full signed argument, result, alignment and preserved state.
 
+Phase 6 [mixed predicate tests](../tests/predicates.py) cover all 502 nonempty flag placements, including eight Boolean inputs. Direct and forwarded results agree at O0 and O2. Both compiler paths reject 144 individual flag and integer substitutions at the expected locations.
+
 ## Next implementation unit
 
-Extend the phase 6 predicate generator to place Boolean arguments in every nonempty subset of up to eight input positions. Exercise both integer widths alongside them. Compare direct and forwarded calls at O0 and O2, and check diagnostic locations when the wrong type replaces a flag or an integer.
+Improve phase 5 callback diagnostics for named functions, mapped exports and literals. Show the first mismatched input, borrowing mode, arity or result before generating IR. Keep declaration and import notes in the caller’s source and avoid internal symbol names.
 
 ## API case priorities
 
