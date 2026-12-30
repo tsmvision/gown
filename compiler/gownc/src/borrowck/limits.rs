@@ -31,6 +31,22 @@ impl Members {
         }
     }
 
+    fn uniform(&self, len: usize) -> Option<i64> {
+        if len == 0 {
+            return None;
+        }
+        let first = self.get(0)?;
+        // An implicit default selects every position without an override.
+        // Check sparse edits only, even on a very large zeroed array.
+        if self.values.len() < len && self.default != Some(first) {
+            return None;
+        }
+        self.values
+            .values()
+            .all(|v| *v == Some(first))
+            .then_some(first)
+    }
+
     fn intersection(&self, other: &Self) -> Self {
         let agree = |a, b| if a == b { a } else { None };
         let mut common = Self {
@@ -258,6 +274,13 @@ struct KnownBytes {
     is_text: bool,
     offset: usize,
     at: Span,
+}
+
+impl KnownBytes {
+    fn interval(&self, len: i64) -> Option<&[u8]> {
+        let end = self.offset.checked_add(usize::try_from(len).ok()?)?;
+        self.bytes.get(self.offset..end)
+    }
 }
 
 // An allocation can exceed the host compiler's address space. Keep a
@@ -1239,6 +1262,34 @@ impl State {
         })
     }
 
+    // The cursor can take several values at the loop header. A guarded
+    // element load still yields a constant if every possible value agrees.
+    fn uniform_element(&self, f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Option<i64> {
+        match f.locals[slot].ty {
+            Ty::Array(n, _) => {
+                let owner = root(Place::local(slot), loans);
+                let Fact::Aggregate(values) = self.locals.get(&owner.slot)? else {return None};
+                values.uniform(n)
+            }
+            Ty::Buffer(_) => {
+                let owner = extent_owner(f, slot, loans);
+                let (len, cap) = self.buffer(owner);
+                if len == Some(0) || cap == Some(0) {
+                    return None;
+                }
+                match self.contents(owner)? {
+                    Contents::Zeroes => Some(0),
+                    Contents::Literal(data) => {
+                        let bytes = data.interval(len?)?;
+                        let (&first, rest) = bytes.split_first()?;
+                        rest.iter().all(|&b| b == first).then_some(i64::from(first))
+                    }
+                }
+            }
+            _ => None,
+        }
+    }
+
     fn load(&self, f: &Function, mut p: Place, loans: &[Option<Loan>]) -> Option<Fact> {
         p = element_place(f, p, loans);
         if matches!(f.locals[p.slot].ty, Ty::String | Ty::Buffer(_)) {
@@ -1445,6 +1496,7 @@ impl State {
                 return;
             }
             Action::Load(t, p) => (t, self.load(f, p, loans)),
+            Action::RangeLoad(t, p) => (t, self.uniform_element(f, p.slot, loans).map(Integer)),
             Action::Store(p, x) => {
                 let p = element_place(f, p, loans);
                 if p.index.is_some() && matches!(f.locals[p.slot].ty, Ty::Buffer(_)) {

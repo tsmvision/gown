@@ -19,10 +19,7 @@ impl State {
                 }
                 match contents.as_ref()? {
                     Contents::Zeroes => Some(Zeroes(len.filter(|n| (0..=MAX_CAP).contains(n)))),
-                    Contents::Literal(data) => {
-                        let end = data.offset.checked_add(usize::try_from((*len)?).ok()?)?;
-                        data.bytes.get(data.offset..end).map(Bytes)
-                    }
+                    Contents::Literal(data) => data.interval((*len)?).map(Bytes),
                 }
             }
             _ => None,

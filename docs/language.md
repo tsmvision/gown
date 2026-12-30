@@ -544,6 +544,8 @@ This prints **42**. Each iteration binds copies of the index and element. The in
 | `for _, v := range data { ... }` | Value only |
 | `for i, v := range data { ... }` | Index and value |
 
+When every element has the same known value, each iteration starts with that value. For example, dividing by the [iteration value of a fresh buffer](../tests/fail/range-zero.gown) fails with `E107`. A known empty input supplies no iteration value. Changing the loop variable only changes the local copy.
+
 A [fixed array loop](../examples/range-arrays.gown) accepts an owner or a reference and uses the declared length. It needs no allocation and works in `core`. The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. `continue` advances the internal cursor. `break` exits the nearest loop or switch. The borrow ends after its last reachable use. A declaration containing only `_` fails with `E101`. Use `for range data` to ignore both results.
 
 ## Owned storage

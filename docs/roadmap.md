@@ -368,9 +368,11 @@ Phase 5 [callback specialization](../examples/generic-transform.gown) resolves p
 
 Phase 6 [generic callback traces](../tests/generics.py) verify all 120 argument orders for two widths and two forms of inference. Each optimization level checks 2,880 additional outputs. All four CLI paths reject 48 additional programs without a backend.
 
+Phase 3 [uniform range checks](../compiler/gownc/tests/range.rs) preserve element values through a changing cursor. A [known zero divisor](../tests/fail/range-zero.gown), invalid byte or invalid index fails at its use. Empty ranges and modified loop variables have separate acceptance cases.
+
 ## Next implementation unit
 
-Extend phase 3 bounds and arithmetic checks to `range` iteration values from known uniform storage. Cover arrays, fresh integer and byte buffers, literal byte subranges, mutations and empty ranges. Keep the loop's hidden index separate from the value copied into the user binding.
+Extend phase 3 checks to integer buffer literals and writes at known positions. Use sparse entries for large zero fills, follow subrange offsets and independent copies, and discard stale values after unknown writes or reordering. Verify both direct element reads and uniform ranges.
 
 ## API case priorities
 

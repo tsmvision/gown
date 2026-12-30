@@ -167,3 +167,49 @@ fn range_array_loans_cover_index_only_and_zero_binding_loops() {
     }
     reject("var a [1]int; for range a { println(a[1]) }", "E104");
 }
+
+#[test]
+fn range_values_agree_across_every_initialized_element() {
+    for body in [
+        "var a [2]int; for _, v := range a { println(42/v) }",
+        "a := [3]int{7,7,7}; for _, v := range a { println(42/(v-7)) }",
+        "var a [1]uint32; r := &a; for _, v := range r { println(42/int(v)) }",
+        "var a [4]int; a[0] = 0; for i, v := range a { i++; println(42%v) }",
+        "x := make([]int,2); for _, v := range view(x) { println(42/v) }",
+        "x := make([]byte,3); for _, v := range x[1:] { println(42/v) }",
+        "x := []byte{1,7,7,8}; for _, v := range x[1:3] { println(42/(v-7)) }",
+        "x := []byte{255,255}; for i,v := range x { i=4; println(42/(v-255)) }",
+        "x := make([]int,2); for _,v := range x { saved := v; v++; println(42/saved) }",
+    ] {
+        reject(body, "E107");
+    }
+    reject(
+        "x := [2]uint32{2,2}; for _, v := range x { println(data[v]) }",
+        "E104",
+    );
+    reject(
+        "x := make([]int,2); for _,v := range x { println(data[v-1]) }",
+        "E104",
+    );
+    reject(
+        "x := []byte{255,255}; for _,v := range x { bad := []byte{v+1} }",
+        "E105",
+    );
+}
+
+#[test]
+fn range_skips_empty_storage_and_preserves_runtime_values_after_updates() {
+    for body in [
+        "var a [0]int; for _,v := range a { println(42/v) }",
+        "x := make([]byte,0,2); for _,v := range x { println(42/v) }",
+        "x := make([]int,3); for _,v := range x[1:1] { println(42/v) }",
+        "x := make([]int,3); for _,v := range x { v++; println(42/v) }",
+        "var x [2]int; x[1]=7; for _,v := range x { if v!=0 { println(42/v) } }",
+        "x := [3]int{7,7}; for _,v := range x { if v!=7 { println(42/(v-7)) } }",
+        "x := []byte{0,7}; for _,v := range x { if v!=0 { println(42/v) } }",
+        "x := make([]int,2); change(&mut x); for _,v := range x { if v!=0 { println(42/v) } }",
+        "x := make([]int,2); x[0]=7; for _,v := range x { if v!=0 { println(42/v) } }",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

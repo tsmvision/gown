@@ -837,6 +837,7 @@ func main() {
 | <code>for i, _ := range data { ... }</code> | Index only |
 | <code>for _, v := range data { ... }</code> | Value only |
 | <code>for i, v := range data { ... }</code> | Index and value |</p>
+<p>When every element has the same known value, each iteration starts with that value. For example, dividing by the <a href="../tests/fail/range-zero.gown">iteration value of a fresh buffer</a> fails with <code>E107</code>. A known empty input supplies no iteration value. Changing the loop variable only changes the local copy.</p>
 <p>A <a href="../examples/range-arrays.gown">fixed array loop</a> accepts an owner or a reference and uses the declared length. It needs no allocation and works in <code>core</code>. The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. <code>continue</code> advances the internal cursor. <code>break</code> exits the nearest loop or switch. The borrow ends after its last reachable use. A declaration containing only <code>_</code> fails with <code>E101</code>. Use <code>for range data</code> to ignore both results.</p>
 </div>
 <div class="topic" id="owned-buffers-and-views"><h3><span class="num">18</span>Owned buffers and views</h3>

@@ -15,6 +15,7 @@ WORK = ROOT / "target" / "fuzz"
 RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
+    "tests/fail/range-zero.gown",
     "examples/generic-transform.gown",
     "tests/fail/generic-callback-input.gown",
     "examples/generic-predicate.gown",

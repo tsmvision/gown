@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	data := make([]int, 4)
+	for _, value := range data {
+		println(42 / value)
+	}
+}
