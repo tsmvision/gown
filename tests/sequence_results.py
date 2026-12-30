@@ -86,10 +86,17 @@ def sparse_searches(path, ir, exe):
         lines = ["data := make([]byte, 6)", "data[0] = 255", "data[5] = 255"]
         lines.extend(f"data[{i}] = {v}" for i, v in enumerate(values, 1) if v)
         return [*lines, "mid := &mut data[1:5]", f"saved := b.Clone(mid[{lo}:{hi}])",
-                "mid[2] = 17", f"now := mid[{lo}:{hi}]"]
+                "mid[2] = 17", f"now := mid[{lo}:{hi}]",
+                "keys := make([]byte, 5)", "keys[0] = 91", "keys[4] = 93",
+                "keys[2] = 17", "keys[3] = 255", "patterns := keys[1:4]"]
 
-    expressions = [f"b.{op}({name}, {value})" for name in ("saved", "now")
-                   for value in needles for op in ("IndexByte", "LastIndexByte")]
+    expressions = []
+    for name in ("saved", "now"):
+        for index, value in enumerate(needles):
+            part = f"patterns[{index}:{index + 1}]"
+            expressions.extend([f"b.IndexByte({name}, {value})", f"b.LastIndexByte({name}, {value})",
+                                f"b.Index({name}, {part})", f"b.LastIndex({name}, {part})",
+                                f"b.Count({name}, {part})"])
     functions = [*header, "func probe(p,q,r,s,lo,hi int) {", *setup(("p", "q", "r", "s"), "lo", "hi"),
                  *(f"println({expr})" for expr in expressions), "}", "func main() {"]
     answers = []
@@ -98,8 +105,12 @@ def sparse_searches(path, ir, exe):
         data = bytearray(values)
         saved = data[lo:hi]
         data[2] = 17
-        expected = [pos for window in (saved, data[lo:hi]) for value in needles
-                    for pos in (window.find(value), window.rfind(value))]
+        expected = []
+        for window in (saved, data[lo:hi]):
+            for value in needles:
+                part = bytes([value])
+                expected.extend([window.find(value), window.rfind(value), window.find(part),
+                                 window.rfind(part), window.count(part)])
         call = "probe(" + ",".join(map(str, (*values, lo, hi))) + ")"
         functions.append(call)
         lines = [*header, "func main() {", *setup(values, lo, hi), "var diff int", "var total int"]

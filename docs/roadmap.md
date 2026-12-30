@@ -446,9 +446,11 @@ Phase 6 [sparse trimming checks](../tests/trim.py) compare 828 nested windows ag
 
 Phase 3 [one-byte pattern diagnostics](../compiler/gownc/tests/sequence_results.rs) track offsets and counts on sparsely edited buffers. The [saved count](../tests/fail/byte-pattern-count.gown) causes a zero divisor before emission. Unknown positions outside the view cannot affect the result.
 
+Phase 6 [one-byte pattern comparisons](../tests/sequence_results.py) exercise nested pattern intervals, snapshots and modified owners. All 7,200 byte and pattern results agree at each optimization level and the 240 static batches have matching rejection locations.
+
 ## Next implementation unit
 
-Extend the phase 6 sparse search runner with one-byte patterns selected from nested slices. Compare first and last offsets and counts with byte array results before and after editing the owner. Check matching diagnostics and both optimization levels.
+Implement the phase 5 [encoding/binary contract](go-api.md#4-standard-package-names-and-call-contracts) for `binary.LittleEndian.Uint32` and `binary.BigEndian.Uint32`. Read four bytes through a single shared input without allocation. Cover aliases and subranges, reject inputs known to be short before emission and retain checks for dynamic lengths. Update both manuals and verify the native results in both byte orders.
 
 ## API case priorities
 
