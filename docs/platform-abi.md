@@ -143,6 +143,12 @@ The [event probe](../tests/platform/core_calls.py) passes the linked addresses o
 
 For each input 0, 1, 2147483648 and 4294967295, the reporter stores `r0`, `r1` and `r2` in guarded RAM. Decoding those words must yield the signed value -4294967297 followed by the input. The last callback returns without a result. The probe accepts either a direct return or a tail call that restores the caller's stack and saved registers.
 
+### Stack arguments in callbacks
+
+The [packet export](../tests/platform/multi.gown) runs in both linked Cortex-M4 images. The first [assembly callback](../tests/platform/startup.s) saves its unsigned tag from `r0` and signed value from `r2:r3`. It reads the next word at the stack pointer and the final signed pair eight bytes above it. The second callback observes the first result in `r0:r1`, an unsigned tag in `r2` and a signed pair at the stack pointer. Both callbacks must enter with eight-byte stack alignment.
+
+The [emulator test](../tests/platform/core_calls.py) checks both calls in order. The second callback clears both volatile return registers. The Gown caller must still return the first callback's signed result intact for zero, two values outside the 32-bit range and both signed 64-bit extremes. Guard bytes in RAM and on the caller's stack, the flash contents, the saved registers and the final stack pointer must all match their expected values. This exercises a linked image in the emulator. Board execution remains open.
+
 ### Freestanding C records
 
 The [host test](../tests/platform/mixed.c) and [freestanding C caller](../tests/platform/core_records.c) compile the same [layout assertions](../tests/platform/mixed.h). The emulator calls the C code in the linked firmware. The C caller lends a `Packet` to [Gown](../tests/platform/core_records.gown) with a synchronous function pointer. Gown updates the count when the tag's high bit is set, passes the adjusted delta and count to C, and writes back the signed 64-bit result. The pointer stays with the caller. The callback receives only integers.

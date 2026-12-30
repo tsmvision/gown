@@ -9,7 +9,8 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
     code, stack, reset = image
     trap = object()
     callbacks = ("probe_read", "probe_report", "probe_done")
-    entries = {symbols[name] & ~1: name for name in callbacks}
+    packet_callbacks = ("probe_combine", "probe_packet_report")
+    entries = {symbols[name] & ~1: name for name in callbacks + packet_callbacks}
 
     # Return to the reset address as a sentinel. No startup code runs here.
     def invoke(name, args, inputs, expected, result, stack_arg=0, *, wide=False, calls=()):
@@ -59,6 +60,8 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
             value = struct.unpack("<q", struct.pack("<II", value, reg.get(1)))[0]
         if (result is not None and value != result) or reg.get_sp() != stack - 8:
             raise SystemExit(f"{level} {name}: result {value}, expected {result}, or stack imbalance")
+        if name == "packet_event" and mem.read(8184, 8) != struct.pack("<q", stack_arg):
+            raise SystemExit(f"{level} {name}: caller stack guard changed")
         if any(reg.get(i) != 0x87650000 + i for i in range(4, 12)):
             raise SystemExit(f"{level} {name}: callee-saved register changed")
         return value
@@ -98,6 +101,18 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
         after = struct.pack("<IIqII", 71, word, -4294967297, word, 73)
         invoke("notify", targets, before, after, None, calls=callbacks)
     print(f"Cortex-M4 {level}: four ordered read, report and done sequences passed")
+
+    targets = tuple(symbols[name] for name in packet_callbacks)
+    for result in (0, -4294967299, 8589934595, -(2**63), 2**63 - 1):
+        block = bytearray([0xa5] * 72)
+        struct.pack_into("<q", block, 56, result)
+        before = bytes(block)
+        struct.pack_into("<IqI", block, 4, 0xffffffff, -4294967297, 7)
+        struct.pack_into("<qqI", block, 24, 8589934595, result, 0xffffffff)
+        struct.pack_into("<q", block, 48, -8589934593)
+        invoke("packet_event", targets, before, bytes(block), result,
+               0x1122334455667788, wide=True, calls=packet_callbacks)
+    print(f"Cortex-M4 {level}: five mixed-width callback pairs with stack arguments passed")
 
     # C and Gown both see the middle 24-byte record. Keep nonzero padding
     # and guards on each side to catch an incorrect field offset or width.

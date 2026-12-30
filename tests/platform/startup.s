@@ -137,3 +137,47 @@ probe_done:
 .balign 4
 .Levent_ram:
     .word 0x20000000
+
+@ Capture AAPCS arguments before touching the stack. The second input is
+@ doubleword-aligned in r2:r3 and the fourth starts at sp + 8.
+.global probe_combine
+.type probe_combine,%function
+.thumb_func
+probe_combine:
+    ldr r1, .Lpacket_ram
+    str r0, [r1, #4]
+    str r2, [r1, #8]
+    str r3, [r1, #12]
+    ldr r0, [sp]
+    str r0, [r1, #16]
+    ldr r0, [sp, #8]
+    str r0, [r1, #24]
+    ldr r0, [sp, #12]
+    str r0, [r1, #28]
+    ldr r0, [r1, #56]
+    ldr r1, [r1, #60]
+    bx lr
+.size probe_combine, .-probe_combine
+
+@ The third input begins at sp. Clobber both volatile result words so the
+@ Gown caller has to preserve the previous callback's result.
+.global probe_packet_report
+.type probe_packet_report,%function
+.thumb_func
+probe_packet_report:
+    ldr r3, .Lpacket_ram
+    str r0, [r3, #32]
+    str r1, [r3, #36]
+    str r2, [r3, #40]
+    ldr r0, [sp]
+    str r0, [r3, #48]
+    ldr r0, [sp, #4]
+    str r0, [r3, #52]
+    movs r0, #0
+    movs r1, #0
+    bx lr
+.size probe_packet_report, .-probe_packet_report
+
+.balign 4
+.Lpacket_ram:
+    .word 0x20000000

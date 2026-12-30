@@ -140,9 +140,11 @@ Phase 6 [generated package graphs](../tests/local_packages.py) check 24 exact ve
 
 Phase 4 [mixed-width callbacks](../examples/multi-callbacks.gown) now take up to four integers. The [signature tests](../compiler/gownc/tests/callbacks.rs) check ordered argument widths, result types and invalid forwarding. The [host C harness](../tests/platform/callbacks.c) exercises both directions at O0 and O2.
 
+Phase 7 [stack arguments](platform-abi.md#stack-arguments-in-callbacks) cover mixed-width callbacks with three and four inputs. Both linked Thumb images preserve the signed result and the caller's state in all five cases.
+
 ## Next implementation unit
 
-Link the [three- and four-input callbacks](../tests/platform/multi.gown) into the phase 7 Cortex-M4 image. Verify stack-passed arguments, register pairs, alignment, result preservation and callback order at both optimization levels in the Thumb emulator.
+Extend the phase 5 `slices` package with comparator-based sorting and binary search over integer buffers. Use synchronous typed callbacks. Check duplicates, reversed order, integer boundaries, view lifetimes and cleanup against independent expectations.
 
 ## API case priorities
 
