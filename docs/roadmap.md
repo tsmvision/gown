@@ -116,9 +116,11 @@ Phase 5 [binary search](../examples/binary-search.gown) accepts shared sorted in
 
 [Multiple-result conditional initializers](../examples/if-results.gown) scope a single call or map lookup to the condition and its branches. The [file probe](../tests/if-files.gown) checks early returns, loop exits, failed acquisition and immediate discards. [Scope errors](../tests/fail/if-result-scope.gown) stop code generation.
 
+Phase 6 [result cleanup generation](../tests/result_cleanup.py) runs in `make memory` and `make verify`. All eight subsets of three owned results follow early and normal exits. The test checks 48 ordered releases at each optimization level and 24 compile-time failures for moves and escaping views.
+
 ## Next implementation unit
 
-Exercise phase 6 ownership checks over generated combinations of multiple-result calls, discarded positions and branch exits. Compare observed cleanup order and allocation counts with independent expectations. Include invalid transfers and escaping locals in the rejection set.
+Add the phase 5 [`strconv.Atoi` contract](go-api.md) for signed decimal input. Borrow the source string, distinguish invalid syntax from range failures, check both signed limits and preserve allocation and ownership guarantees. Include the package in offline resolution, the manuals and executable tests.
 
 ## API case priorities
 

@@ -9,7 +9,7 @@ Follow the [environment setup](../CONTRIBUTING.md) and run commands at the proje
 | `make test` | [Rust integration tests](../compiler/gownc/tests/) | Calls, control flow, moves, borrow conflicts, names, syntax, returns, source locations and IR properties |
 | `make smoke` | [CLI tests](../tests/smoke.py) with host Clang | Matching `-O0` and `-O2` outputs, rejection diagnostics and output protection |
 | `make bounds` | [Generated bounds cases](../tests/bounds.py) | 88 native results per optimization level and 64 sources rejected at the expected lines |
-| `make memory` | [Allocator probes](../tests/memory.py) | Matching allocation and release counts on each tested path |
+| `make memory` | [Allocator probes](../tests/memory.py) and [result cleanup](../tests/result_cleanup.py) | Counts and ordered releases across normal and early exits |
 | `make api` | [Original API cases](../tests/api.py) | Fourteen native successes and eleven rejections at the expected anchors |
 | `make sanitize` | [AddressSanitizer](../tests/sanitize.py) | Instrumented IR checks on 31 native programs |
 | `make bench` | [Arithmetic, sorting and matrix benchmarks](../tests/bench/run.py) | Cross-language checksums, medians and raw times |
@@ -82,6 +82,8 @@ The [record cleanup program](../tests/file-records.gown) runs with the [handle p
 [Callback order](../tests/pass/callback-order.gown) increments a shared counter in two successive arguments. A result of 12 and a final count of 2 require left-to-right, single evaluation. [Signature tests](../compiler/gownc/tests/callbacks.rs) check width mismatches, arity, result type, capture and escape before LLVM emission.
 
 [Type set tests](../compiler/gownc/tests/packages.rs) count the permitted instances in IR and check that excluded instances are absent. They also check duplicate aliases, explicit and inferred calls, an unused invalid Boolean specialization, and indexed borrows evaluated once.
+
+The [cleanup generator](../tests/result_cleanup.py) enumerates all eight subsets of three returned owners. Each has a path that returns early and a path that reaches the conditional join. Every run allocates three labels. Across 16 paths the allocator must count 48 acquisitions, 48 releases and zero resizes at each optimization level. The event trace distinguishes immediate discard, transfer into a consumer and release at the end of the conditional. Each of the 12 retained positions also supplies a moved-use case and a local-view escape. Both compiler commands must give the expected error on the offending line with a related location.
 
 The [conditional initializer example](../examples/if-results.gown) checks scalar shadowing, map hits and misses and the insertion position on the false branch of a sorted search. The [handle test](../tests/if-files.gown) checks active counts on early return, failed acquisition, loop exits, the common join and an immediate discard.
 

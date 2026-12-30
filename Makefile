@@ -30,6 +30,7 @@ bounds: build
 	$(PYTHON) tests/bounds.py "$(GOWN)"
 memory: build
 	$(PYTHON) tests/memory.py "$(GOWN)"
+	$(PYTHON) tests/result_cleanup.py "$(GOWN)"
 api: build
 	$(PYTHON) tests/api.py "$(GOWN)"
 	$(PYTHON) tests/json_integers.py "$(GOWN)"
