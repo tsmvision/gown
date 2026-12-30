@@ -1166,6 +1166,11 @@ impl State {
                 }
                 return;
             }
+            Action::StaticText(slot, ref text) => {
+                self.locals
+                    .insert(slot, Fact::buffer(Some(text.len() as i64), None));
+                return;
+            }
             Action::OwnedText(t, ref text) => {
                 (t, Some(Fact::buffer(Some(text.len() as i64), None)))
             }

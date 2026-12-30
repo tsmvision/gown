@@ -140,6 +140,8 @@ The compiler rejects provably invalid indices, byte values and buffer dimensions
 
 The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar values, lengths and capacities through moves and aliases. Mutable calls invalidate affected facts. The analysis runs to a fixed point before diagnosing a loop. See [diagnostic tests](../compiler/gownc/tests/diagnostics.rs).
 
+[Text results](../examples/text-views.gown) borrow exactly one parameter. A field passed as the argument lends only that field. A function returning a field of its record parameter keeps the record borrowed at the caller. A returned descriptor holds no cleanup obligation. Moving the owner or replacing the borrowed field before the last read fails with `E201`. An owned call result must be bound before lending it to a function that returns a text view.
+
 A call to [`strings.Clone`](../examples/string-clone.gown) borrows its source until the call completes. Moving the result transfers its own cleanup obligation. Replacing the source after the last read leaves the copy valid. Replacing it before cloning through an existing reference fails with `E201`.
 
 ## Cleanup paths

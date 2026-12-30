@@ -198,7 +198,11 @@ impl Table {
                     // Package metadata, including the receiver permissions,
                     // goes through the ordinary argument and result checker.
                     for (name, mode, ret) in [
-                        ("Bytes", Mode::Shared, vec![Ty::View(Element::Byte)]),
+                        (
+                            "Bytes",
+                            Mode::Shared,
+                            vec![Ty::View(ViewKind::Buffer(Element::Byte))],
+                        ),
                         ("Reset", Mode::Unique, vec![]),
                         ("WriteString", Mode::Unique, vec![]),
                     ] {

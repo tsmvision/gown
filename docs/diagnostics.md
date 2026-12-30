@@ -114,6 +114,9 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [copy-end.gown](../tests/fail/copy-end.gown) | Line 8, `E104` | The clone has exactly as many bytes as the input. Check that the count is positive and subtract one to read the last byte. |
 | [copy-string.gown](../tests/fail/copy-string.gown) | Line 5, `E102` | Use a `[]byte` destination to receive the UTF-8 bytes of a string. |
 | [range-array.gown](../tests/fail/range-array.gown) | Line 6, `E201` | Even an index-only range loop borrows the fixed array. Use an ordinary counted loop for in-place writes. |
+| [text-view-loan.gown](../tests/fail/text-view-loan.gown) | `8:2 E201` | Move the replacement after the last read of `view` or clone it first. |
+| [text-view-local.gown](../tests/fail/text-view-local.gown) | `5:2 E205` | Return a string by value or borrow from a surviving parameter. |
+| [text-view-temporary.gown](../tests/fail/text-view-temporary.gown) | `7:16 E205` | Bind the result of `makeText` before passing it to `relay`. |
 | [switch-case.gown](../tests/fail/switch-case.gown) | `9:10 E102` | The value of `40+2` already appears as `Ready`. Keep one of them. |
 | [switch-default.gown](../tests/fail/switch-default.gown) | `7:2 E002` | Merge the default clauses. The note marks the first one. |
 | [switch-return.gown](../tests/fail/switch-return.gown) | `3:6 E103` | A break can reach the end of the function. Return a result on that path. |

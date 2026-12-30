@@ -301,6 +301,27 @@ func main() {
 
 An owned `string` holds immutable UTF-8 bytes. `var s string` starts empty. Assigning a string to another name, returning it or passing it by value transfers ownership. Pass a named string or a literal to a parameter such as `path &string` for shared access. A literal used directly as a shared argument has static storage.
 
+A [function returning `&string`](../examples/text-views.gown) lends text from its one borrowed input. Return the input, a string field of a borrowed record or another call with the same origin. The result is read-only. Bind it with `:=`, call a reader, print it, take its byte length or copy its bytes into a buffer.
+
+```gown
+package main
+
+import "strings"
+
+func view(s &string) &string { return s }
+
+func main() {
+    text := "aλb"
+    v := view(text)
+    println(len(v))
+    saved := strings.Clone(v)
+    text = "new"
+    println(saved)
+}
+```
+
+This prints `4` and `aλb`. The view uses the original storage until its last use. Replacing or moving `text` earlier gives `E201`. A literal argument such as `view("abc")` has static storage. Bind a call that produces an owned string to a local before lending it. An escaping local or a view of an owned temporary gives `E205`.
+
 Use `copy := strings.Clone(s)` to get a separate owner. The signature is `func Clone(text &string) string`. A literal, an owner or a shared reference can supply the input. A nonempty result owns a UTF-8 copy. An empty result needs no allocation. In the [clone example](../examples/string-clone.gown), replacing the original leaves the copy of `λ猫` intact with a length of five bytes.
 
 For a named string or string reference `s`, `len(s)` counts bytes and `s[i]` reads one byte as an `int`. `println(s)` borrows the string. Compare names and literals with `==` or `!=`. Strings have no `cap` and their individual bytes cannot be changed or borrowed. Use `[]byte` for mutable contents. Map keys, `WriteString` and `errors.New` still require literals.
@@ -1395,7 +1416,7 @@ Import     = "import" ( Package | "(" [ Package { ";" Package } [ ";" ] ] ")" ) 
 Package    = [ Name ] Text .
 External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
 Prototype  = "func" Name Signature .
-Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" Buffer | Results ] .
+Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" ( Buffer | "string" ) | Results ] .
 Results    = "(" Type "," Type { "," Type } ")"
            | "(" ResultDecl { "," ResultDecl } ")" .
 ResultDecl = Names Type .

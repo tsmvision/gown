@@ -61,7 +61,11 @@ impl Table {
         for (name, mode, result) in [
             ("Scan", Mode::Unique, Ty::Bool),
             ("Text", Mode::Shared, Ty::String),
-            ("Bytes", Mode::Shared, Ty::View(Element::Byte)),
+            (
+                "Bytes",
+                Mode::Shared,
+                Ty::View(ViewKind::Buffer(Element::Byte)),
+            ),
             ("Err", Mode::Shared, Ty::Error),
         ] {
             self.functions.insert(

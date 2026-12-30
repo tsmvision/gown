@@ -106,6 +106,7 @@ pub(crate) enum Action {
     PrintError(Operand),
     PrintString(Place),
     OwnedText(Temp, String),
+    StaticText(Slot, String),
     FileNotFound(Temp),
     Text(String),
     Label(Label),

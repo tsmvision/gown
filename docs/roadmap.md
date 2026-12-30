@@ -308,9 +308,11 @@ Phase 6 [switch dispatch](../tests/switch.py) compares 1,280 generated call trac
 
 Phase 7 [core switches](platform-abi.md#switch-dispatch) now check nine results and four bounds traps on the host and in Thumb emulation at O0 and O2. The optimized unsigned boundary exposed a [CMP immediate decoder issue](platform-abi.md#thumb-decoder-checks). The harness checks all 3,072 rotated operands and four flags independently.
 
+Phase 3 [borrowed string results](../examples/text-views.gown) support a single surviving source, including a field of a borrowed record, a literal argument or a forwarded call. [Lifetime tests](../compiler/gownc/tests/text_views.rs) cover both orders of two imported packages. The probe counts five owners and no allocations for the views.
+
 ## Next implementation unit
 
-Implement the shared text result needed for [`strings.TrimSpace`](go-api.md). Start with `&string` results tied to a single surviving input and forwarding through functions and packages. Reject escape, movement, invalidation and conversion to an owner. Verify zero-copy use, cleanup and the two English manuals before adding UTF-8 subranges.
+Add read-only UTF-8 string subranges for `strings.TrimSpace`. Preserve origin and byte length, reject known invalid bounds and split code points before emission and guard unknown endpoints at runtime. Make output and file paths honor the end of a nonterminated range. Cover ownership, cleanup and both English manuals.
 
 ## API case priorities
 

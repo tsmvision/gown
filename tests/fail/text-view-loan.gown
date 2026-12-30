@@ -1,0 +1,10 @@
+package main
+
+func relay(text &string) &string { return text }
+
+func main() {
+	text := "before"
+	view := relay(text)
+	text = "after"
+	println(view)
+}

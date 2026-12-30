@@ -13,7 +13,7 @@ pub(crate) use sources::{lower, valid_path};
 mod views;
 use crate::frontend::{self, Expr, Logic, Part, Path, Receiver, Statement, Stmt, Type, Value};
 use crate::mir::*;
-use crate::{Element, Integer, Linkage, Mode, Op, Options, Profile, Result, Span, Ty};
+use crate::{Element, Integer, Linkage, Mode, Op, Options, Profile, Result, Span, Ty, ViewKind};
 use std::collections::{HashMap, HashSet};
 use views::CallResult;
 
@@ -321,10 +321,17 @@ fn lower_declarations(
             })
             .collect::<Result<Vec<_>>>()?;
         if f.borrowed {
-            let [Ty::Buffer(kind)] = ret.as_slice() else {
-                return Err(f.at.error("E205","only shared buffer views may be returned"));
+            let kind = match ret.as_slice() {
+                [Ty::Buffer(element)] => ViewKind::Buffer(*element),
+                [Ty::String] => ViewKind::Text,
+                _ => {
+                    return Err(f.at.error(
+                        "E205",
+                        "only shared buffer and string views may be returned",
+                    ))
+                }
             };
-            ret = vec![Ty::View(*kind)];
+            ret = vec![Ty::View(kind)];
         }
         if f.name == "main" && (!f.args.is_empty() || !ret.is_empty()) {
             return Err(f.at.error("E101", "expected func main() with no result"));
@@ -526,8 +533,9 @@ impl Builder<'_> {
             Ty::Array(n, Integer::Uint32) => format!("[{n}]uint32"),
             Ty::Buffer(Element::Byte) => "[]byte".into(),
             Ty::Buffer(Element::Int) => "[]int".into(),
-            Ty::View(Element::Int) => "&[]int".into(),
-            Ty::View(Element::Byte) => "&[]byte".into(),
+            Ty::View(ViewKind::Text) => "&string".into(),
+            Ty::View(ViewKind::Buffer(Element::Int)) => "&[]int".into(),
+            Ty::View(ViewKind::Buffer(Element::Byte)) => "&[]byte".into(),
             Ty::TextLiteral => "text literal".into(),
             Ty::Error => "error".into(),
             ty => self
@@ -678,7 +686,7 @@ impl Builder<'_> {
                         kind,
                         descriptor,
                     } => {
-                        let dst = self.declare(name, Ty::Buffer(kind), Mode::Shared, at)?;
+                        let dst = self.declare(name, kind.ty(), Mode::Shared, at)?;
                         self.emit(at, Action::Bind(dst, source, Some(descriptor)));
                     }
                     other => {
@@ -848,7 +856,29 @@ impl Builder<'_> {
                         self.emit(at, Action::PrintString(slot))
                     } else {
                         let pos = arg.at;
-                        let (x, ty) = self.value(arg)?;
+                        let (x, ty) = match arg.kind {
+                            Value::Call(recv, func, args) if recv.is_some() || !builtin(&func) => {
+                                match self.call(recv, func, args, pos)? {
+                                    CallResult::View {
+                                        source,
+                                        kind: ViewKind::Text,
+                                        descriptor,
+                                    } => {
+                                        let slot = self.inline_view(
+                                            source,
+                                            Ty::String,
+                                            Some(descriptor),
+                                            Mode::Shared,
+                                            pos,
+                                        );
+                                        self.emit(pos, Action::PrintString(Place::local(slot)));
+                                        return Ok(false);
+                                    }
+                                    other => other.value(pos)?,
+                                }
+                            }
+                            _ => self.value(arg)?,
+                        };
                         if ty == Ty::String {
                             let p = self.temporary_string(x, pos);
                             self.emit(pos, Action::PrintString(p));
@@ -1263,6 +1293,16 @@ impl Builder<'_> {
                 }
                 if let Some((s, key)) = self.map_entry(&path, at, false)? {
                     return Ok((Operand::Temp(self.map_lookup(s, key, None, at)), Ty::Int));
+                }
+                if matches!(path.part, Part::Whole) {
+                    if let Some(&slot) = self.vars.get(&path.name) {
+                        let local = &self.out.locals[slot];
+                        if local.mode != Mode::Value && local.ty == Ty::String {
+                            return Err(at.error("E205", "a borrowed string cannot become an owner")
+                                .note(local.at, "borrowed string declared here")
+                                .help("accept &string or use strings.Clone to make an independent copy"));
+                        }
+                    }
                 }
                 let p = self.place(path, at, false)?;
                 let ty = self.out.ty(p);
@@ -1890,6 +1930,7 @@ impl Builder<'_> {
                 ),
             ));
         }
+        let lends_text = sig.ret == [Ty::View(ViewKind::Text)];
         let rest = sig.args.into_iter().skip(operands.len());
         for (i, (arg, (mode, ty))) in args.into_iter().zip(rest).enumerate() {
             if matches!(ty, Ty::Handler | Ty::Driver | Ty::Callback(..)) {
@@ -1902,14 +1943,50 @@ impl Builder<'_> {
             }
             if (mode, ty) == (Mode::Shared, Ty::String) {
                 if let Value::Text(text) = arg.kind {
-                    operands.push(Argument::StaticString(text));
+                    if lends_text {
+                        let p = self.static_text(text, arg.at);
+                        operands.push(Argument::Borrow(p, false, arg.at));
+                    } else {
+                        operands.push(Argument::StaticString(text));
+                    }
                     continue;
                 }
-                if matches!(arg.kind, Value::Call(..)) {
+                if let Value::Call(recv, callee, nested) = arg.kind {
                     let pos = arg.at;
-                    let val = self.expected(arg, Ty::String)?;
-                    let p = self.temporary_string(val, pos);
-                    temporary_strings.push(p);
+                    let result = self.call(recv, callee, nested, pos)?;
+                    let p = match result {
+                        CallResult::View {
+                            source,
+                            kind: ViewKind::Text,
+                            descriptor,
+                        } => Place::local(self.inline_view(
+                            source,
+                            Ty::String,
+                            Some(descriptor),
+                            Mode::Shared,
+                            pos,
+                        )),
+                        CallResult::Value(_, Ty::String) if lends_text => {
+                            return Err(pos
+                                .error(
+                                    "E205",
+                                    "a returned string view would outlive this temporary",
+                                )
+                                .help("bind the owned string to a local before borrowing it"));
+                        }
+                        CallResult::Value(value, Ty::String) => {
+                            let p = self.temporary_string(value, pos);
+                            temporary_strings.push(p);
+                            p
+                        }
+                        other => {
+                            let (_, actual) = other.value(pos)?;
+                            return Err(pos.error(
+                                "E102",
+                                format!("expected 'string', got '{}'", self.type_name(actual)),
+                            ));
+                        }
+                    };
                     operands.push(Argument::Borrow(p, false, pos));
                     continue;
                 }

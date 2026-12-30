@@ -1,0 +1,39 @@
+package main
+
+import "strings"
+
+type Label struct {
+	Name string
+}
+
+func identity(text &string) &string { return text }
+
+func name(item &Label) &string {
+	return item.Name
+}
+
+func relay(text &string) &string {
+	return identity(text)
+}
+
+func main() {
+	text := "aλb"
+	view := relay(text)
+	println(view)
+	println(len(view))
+	println(view[1])
+	if view == "aλb" { println(1) }
+
+	saved := strings.Clone(identity(view))
+	text = "new"
+	println(saved)
+	println(text)
+
+	item := Label{Name: "label"}
+	println(name(item))
+	println(relay("static"))
+	println(len(identity("λ")))
+	dst := make([]byte, 2)
+	println(copy(&mut dst, relay("ab")))
+	println(dst[1])
+}

@@ -83,7 +83,7 @@ pub(crate) enum Ty {
     HeaderName,
     StringIntMap,
     String,
-    View(Element), // A shared buffer result. References in locals use Mode.
+    View(ViewKind), // Borrowed result. Locals use the underlying type and Mode.
     TextLiteral,
     Error,
 }
@@ -241,6 +241,21 @@ impl Ty {
                 | Self::String
                 | Self::OwnedRecord(..)
         )
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ViewKind {
+    Buffer(Element),
+    Text,
+}
+
+impl ViewKind {
+    pub(crate) fn ty(self) -> Ty {
+        match self {
+            Self::Buffer(element) => Ty::Buffer(element),
+            Self::Text => Ty::String,
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-//! Shared buffer results retain both a runtime descriptor and a statically checked origin.
+//! Shared buffer and string results retain both a runtime descriptor and a statically checked origin.
 use super::*;
 
 pub(super) enum CallResult {
@@ -9,7 +9,7 @@ pub(super) enum CallResult {
     Many(Vec<(Temp, Ty)>),
     View {
         source: Place,
-        kind: Element,
+        kind: ViewKind,
         descriptor: Temp,
     },
 }
@@ -39,6 +39,20 @@ impl CallResult {
 }
 
 impl Builder<'_> {
+    // A literal lent through a call has a static descriptor. It never
+    // needs release and cannot be used to evade the input-origin rule.
+    pub(super) fn static_text(&mut self, text: String, at: Span) -> Place {
+        let slot = self.out.locals.len();
+        self.out.locals.push(Local {
+            at,
+            name: String::new(),
+            ty: Ty::String,
+            mode: Mode::Shared,
+        });
+        self.emit(at, Action::StaticText(slot, text));
+        Place::local(slot)
+    }
+
     pub(super) fn slice(
         &mut self,
         name: String,
@@ -94,12 +108,13 @@ impl Builder<'_> {
             Value::Call(recv, name, args) => {
                 let result = self.call(recv, name, args, expr.at)?;
                 let CallResult::View{source,kind,descriptor}=result else{
-                    return Err(at.error("E102","expected a borrowed buffer result"))
+                    return Err(at.error("E102","expected a borrowed buffer or string result"))
                 };
                 (source, kind, Some(descriptor))
             }
             Value::View(name, low, high, Mode::Shared) => {
-                self.slice(name, low, high, Mode::Shared, expr.at)?
+                let (source, element, desc) = self.slice(name, low, high, Mode::Shared, expr.at)?;
+                (source, ViewKind::Buffer(element), desc)
             }
             Value::View(..) => {
                 return Err(expr
@@ -109,7 +124,7 @@ impl Builder<'_> {
             }
             _ => return Err(at.error("E205", "expected a shared buffer view")),
         };
-        Ok(self.inline_view(source, Ty::Buffer(kind), descriptor, Mode::Shared, at))
+        Ok(self.inline_view(source, kind.ty(), descriptor, Mode::Shared, at))
     }
 
     pub(super) fn inline_view(
@@ -154,14 +169,9 @@ impl Builder<'_> {
                     kind,
                     descriptor,
                 } => {
-                    let slot = self.inline_view(
-                        source,
-                        Ty::Buffer(kind),
-                        Some(descriptor),
-                        Mode::Shared,
-                        at,
-                    );
-                    (borrowed(slot), Ty::Buffer(kind))
+                    let slot =
+                        self.inline_view(source, kind.ty(), Some(descriptor), Mode::Shared, at);
+                    (borrowed(slot), kind.ty())
                 }
                 _ => {
                     return Err(at
@@ -195,7 +205,7 @@ impl Builder<'_> {
     pub(super) fn return_view(
         &mut self,
         expr: Option<Expr>,
-        kind: Element,
+        kind: ViewKind,
         at: Span,
     ) -> Result<()> {
         let expr = expr.ok_or_else(|| at.error("E103", "missing borrowed result"))?;
@@ -204,10 +214,19 @@ impl Builder<'_> {
                 name,
                 part: Part::Whole,
             }) => self.slot(&name, at)?,
+            Value::Read(Path {
+                part: Part::Field(_),
+                ..
+            }) if kind == ViewKind::Text => {
+                let p = self
+                    .string_place(&expr)
+                    .ok_or_else(|| expr.at.error("E103", "expected a string field"))?;
+                self.inline_view(p, Ty::String, None, Mode::Shared, expr.at)
+            }
             Value::View(..) | Value::Call(..) => self.view_slot(expr, at)?,
             _ => return Err(at.error("E205", "return a view of one borrowed input")),
         };
-        if self.out.locals[s].ty != Ty::Buffer(kind) {
+        if self.out.locals[s].ty != kind.ty() {
             return Err(at.error("E103", "borrowed result element type mismatch"));
         }
         // Walk backwards through dominating, single-assignment reference
@@ -219,6 +238,15 @@ impl Builder<'_> {
                     root = p.slot
                 }
             }
+        }
+        if root >= self.out.params && self.out.locals[root].name.is_empty() {
+            return Err(at
+                .error("E205", "a returned view must borrow from an input")
+                .note(
+                    self.out.locals[root].at,
+                    "this view originates in the function body",
+                )
+                .help("return an owned value or borrow from a parameter"));
         }
         if root >= self.out.params || self.out.locals[root].mode == Mode::Value {
             return Err(at
@@ -233,7 +261,7 @@ impl Builder<'_> {
                     self.out.locals[root].at,
                     "this owner is released when the function returns",
                 )
-                .help("return an owned buffer or borrow from one input that survives the call"));
+                .help("return an owned value or borrow from one input that survives the call"));
         }
         if self.out.locals[..self.out.params]
             .iter()

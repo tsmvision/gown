@@ -16,7 +16,13 @@ impl Builder<'_> {
                 }
                 Ok(self.inline_view(Place::local(slot), ty, None, Mode::Shared, at))
             }
-            Value::View(..) | Value::Call(..) => self.view_slot(expr, at),
+            Value::View(..) | Value::Call(..) => {
+                let slot = self.view_slot(expr, at)?;
+                if self.out.locals[slot].ty == Ty::String {
+                    return Err(at.error("E102", "range expects a fixed integer array or a buffer"));
+                }
+                Ok(slot)
+            }
             _ => Err(at
                 .error(
                     "E102",

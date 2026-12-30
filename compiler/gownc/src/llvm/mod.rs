@@ -340,6 +340,18 @@ fn text_constant(header: &mut String, text: &str, seq: &mut usize) -> String {
     name
 }
 
+fn static_text(header: &mut String, text: &str, seq: &mut usize) -> String {
+    let name = text_constant(header, text, seq);
+    writeln!(
+        header,
+        "{name}.buf = private constant %buf {{ptr {name}, i64 {}, i64 {}}}, align 8",
+        text.len(),
+        text.len() + 1
+    )
+    .unwrap();
+    format!("{name}.buf")
+}
+
 pub(crate) fn module(fs: &[Function], options: Options) -> String {
     let c_names = fs
         .iter()
@@ -559,7 +571,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         // Reserve its descriptor in the caller once, even for a call in a loop.
         for inst in &f.code {
             if let Action::Bind(dst, _, Some(_)) = inst.op {
-                if matches!(f.locals[dst].ty, Ty::Buffer(_)) {
+                if matches!(f.locals[dst].ty, Ty::Buffer(_) | Ty::String) {
                     writeln!(out, "  %view{dst} = alloca %buf, align 8").unwrap();
                     addr[dst] = format!("%view{dst}");
                 }
@@ -627,7 +639,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::ReleaseFields(t,kind)=>drop_fields(*kind,&format!("%t{t}"),id),
                 Action::Load(t,p) | Action::RangeLoad(t,p) if byte(p)=>format!("%byte{id} = load i8, ptr {}, align 1\n  %t{t} = zext i8 %byte{id} to i64",ptr(*p)),
                 Action::Store(p,x) if byte(p)=>format!("call void @buf.byte(ptr {}, i64 {})",ptr(*p),value(x)),
-                Action::Bind(dst,_,Some(t)) if matches!(f.locals[*dst].ty,Ty::Buffer(_)) => {
+                Action::Bind(dst,_,Some(t)) if matches!(f.locals[*dst].ty,Ty::Buffer(_) | Ty::String) => {
                     format!("store %buf %t{t}, ptr %view{dst}, align 8")
                 }
                 Action::Bind(dst,src,pointer)=>{
@@ -668,9 +680,7 @@ Argument::Text(text) => {
                                 format!("ptr {name}, i64 {}",text.len())
                             }
                             Argument::StaticString(text) => {
-                                let name = text_constant(&mut header,text,&mut text_seq);
-                                writeln!(header,"{name}.buf = private constant %buf {{ptr {name}, i64 {}, i64 {}}}, align 8", text.len(), text.len()+1).unwrap();
-                                format!("ptr {name}.buf")
+                                format!("ptr {}", static_text(&mut header, text, &mut text_seq))
                             }
 
                         })
@@ -700,6 +710,10 @@ Argument::Text(text) => {
 Action::Text(text) => {
                     let name = text_constant(&mut header,text,&mut text_seq);
                     format!("call i32 @puts(ptr {name})")
+                }
+                Action::StaticText(slot,text) => {
+                    addr[*slot] = static_text(&mut header, text, &mut text_seq);
+                    continue;
                 }
                 Action::OwnedText(t,text) => {
                     let name = text_constant(&mut header,text,&mut text_seq);

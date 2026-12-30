@@ -726,10 +726,10 @@ impl Parser {
         }
         let borrowed = self.eat("&");
         if borrowed && self.is("mut") {
-            return Err(self
-                .peek()
-                .at
-                .error("E205", "only shared buffer results can be borrowed"));
+            return Err(self.peek().at.error(
+                "E205",
+                "only shared buffer and string results can be borrowed",
+            ));
         }
         let mut result_names = Vec::new();
         let ret = if !borrowed
@@ -758,7 +758,7 @@ impl Parser {
                             .peek()
                             .at
                             .error("E205", "named results require value types")
-                            .help("use a single unnamed borrowed buffer result"));
+                            .help("use a single unnamed borrowed buffer or string result"));
                     }
                     let ty = self.type_name()?;
                     for _ in start..result_names.len() {
