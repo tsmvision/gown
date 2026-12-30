@@ -1356,12 +1356,82 @@ impl Parser {
         }
     }
 
-    fn binary(&mut self, min: u8, depth: usize) -> Result<Expr> {
-        let at = self.peek().at;
-        if depth > 60 {
-            return Err(at.error("E002", "expression nesting limit reached"));
+    // Keep the frames that survive a recursive call small. In particular,
+    // parsing a nested package call needs none of the allocation, conversion
+    // or unary-expression temporaries.
+    fn identifier(&mut self, at: Span, depth: usize) -> Result<Value> {
+        let mut name = self.name()?;
+        if !self.in_header
+            && self.is(".")
+            && matches!(
+                self.tokens.get(self.idx + 2).map(|t| &t.kind),
+                Some(Kind::Sym("{"))
+            )
+        {
+            self.expect(".")?;
+            name.push('.');
+            name.push_str(&self.name()?);
         }
-        let kind = if self.eat("(") {
+        if !self.in_header && self.eat("{") {
+            let mut fields = vec![];
+            while !self.eat("}") {
+                let pos = self.peek().at;
+                let key = self.name()?;
+                self.expect(":")?;
+                fields.push((key, pos, self.expr(depth + 1)?));
+                if self.eat("}") {
+                    break;
+                }
+                self.expect(",")?;
+            }
+            Ok(Value::Record(name, fields))
+        } else if self.starts_typed_target() {
+            self.typed_target(None, name, depth)
+        } else if self.eat("[") {
+            self.indexed(name, depth, Mode::Shared)
+        } else {
+            self.path_value(name, at, depth)
+        }
+    }
+
+    fn allocation(&mut self, at: Span, depth: usize) -> Result<Value> {
+        Ok(if self.is("[") {
+            let t = self.array_type(depth)?;
+            self.expect("{")?;
+            let values = self.list("}", depth)?;
+            match t {
+                Type::Array(n, kind) => Value::Array(n, kind, values),
+                Type::Buffer(e) => Value::Buffer(e, values),
+                _ => unreachable!(),
+            }
+        } else {
+            self.expect("make")?;
+            self.expect("(")?;
+            match self.type_name()? {
+                channel @ Type::Channel(..) => {
+                    let capacity = if self.eat(",") {
+                        Some(Box::new(self.expr(depth + 1)?))
+                    } else {
+                        None
+                    };
+                    self.expect(")")?;
+                    Value::MakeChannel(channel, capacity)
+                }
+                Type::StringIntMap => {
+                    self.expect(")")?;
+                    Value::MakeMap
+                }
+                Type::Buffer(kind) => {
+                    self.expect(",")?;
+                    Value::Make(kind, self.list(")", depth)?)
+                }
+                _ => return Err(at.error("E102", "make requires a buffer, map or channel type")),
+            }
+        })
+    }
+
+    fn prefix(&mut self, at: Span, depth: usize) -> Result<Value> {
+        Ok(if self.eat("(") {
             let x = self.expr(depth + 1)?;
             self.expect(")")?;
             x.kind
@@ -1391,99 +1461,60 @@ impl Parser {
             Value::Not(Box::new(self.binary(4, depth + 1)?))
         } else if self.eat("<-") {
             Value::Receive(Box::new(self.binary(4, depth + 1)?))
-        } else if self.is("int") || self.is("int64") || self.is("uint32") {
+        } else {
             let kind = self.integer_type()?;
             self.expect("(")?;
             let value = self.expr(depth + 1)?;
             self.expect(")")?;
             Value::Convert(kind, Box::new(value))
-        } else if self.eat("func") {
-            self.literal(at)?
-        } else if self.eat("nil") {
-            Value::Nil
-        } else if self.eat("true") {
-            Value::Bool(true)
-        } else if self.eat("false") {
-            Value::Bool(false)
-        } else if self.is("[") {
-            let t = self.array_type(depth)?;
-            self.expect("{")?;
-            let values = self.list("}", depth)?;
-            match t {
-                Type::Array(n, kind) => Value::Array(n, kind, values),
-                Type::Buffer(e) => Value::Buffer(e, values),
-                _ => unreachable!(),
+        })
+    }
+
+    fn operand(&mut self, at: Span, depth: usize) -> Result<Value> {
+        match &self.peek().kind {
+            Kind::Int(n) => {
+                let value = *n;
+                self.take();
+                Ok(Value::Int(value))
             }
-        } else if self.eat("make") {
-            self.expect("(")?;
-            match self.type_name()? {
-                channel @ Type::Channel(..) => {
-                    let capacity = if self.eat(",") {
-                        Some(Box::new(self.expr(depth + 1)?))
-                    } else {
-                        None
-                    };
-                    self.expect(")")?;
-                    Value::MakeChannel(channel, capacity)
-                }
-                Type::StringIntMap => {
-                    self.expect(")")?;
-                    Value::MakeMap
-                }
-                Type::Buffer(kind) => {
-                    self.expect(",")?;
-                    Value::Make(kind, self.list(")", depth)?)
-                }
-                _ => return Err(at.error("E102", "make requires a buffer, map or channel type")),
+            Kind::Str(_) => {
+                let Kind::Str(t)=self.take().kind else{unreachable!()};
+                Ok(Value::Text(t))
             }
-        } else {
-            match self.peek().kind {
-                Kind::Int(n) => {
+            Kind::Sym("[") => self.allocation(at, depth),
+            Kind::Sym("(" | "&" | "*" | "-" | "!" | "<-") => self.prefix(at, depth),
+            Kind::Id(name) => match name.as_str() {
+                "int" | "int64" | "uint32" => self.prefix(at, depth),
+                "make" => self.allocation(at, depth),
+                "func" => {
                     self.take();
-                    Value::Int(n)
+                    self.literal(at)
                 }
-                Kind::Str(_) => {
-                    let Kind::Str(t)=self.take().kind else{unreachable!()};
-                    Value::Text(t)
+                "nil" | "true" | "false" => {
+                    let value = match name.as_str() {
+                        "nil" => Value::Nil,
+                        flag => Value::Bool(flag == "true"),
+                    };
+                    self.take();
+                    Ok(value)
                 }
-                Kind::Id(_) => {
-                    let mut name = self.name()?;
-                    if !self.in_header
-                        && self.is(".")
-                        && matches!(
-                            self.tokens.get(self.idx + 2).map(|t| &t.kind),
-                            Some(Kind::Sym("{"))
-                        )
-                    {
-                        self.expect(".")?;
-                        name.push('.');
-                        name.push_str(&self.name()?);
-                    }
-                    if !self.in_header && self.eat("{") {
-                        let mut fields = vec![];
-                        while !self.eat("}") {
-                            let pos = self.peek().at;
-                            let key = self.name()?;
-                            self.expect(":")?;
-                            fields.push((key, pos, self.expr(depth + 1)?));
-                            if self.eat("}") {
-                                break;
-                            }
-                            self.expect(",")?;
-                        }
-                        Value::Record(name, fields)
-                    } else if self.starts_typed_target() {
-                        self.typed_target(None, name, depth)?
-                    } else if self.eat("[") {
-                        self.indexed(name, depth, Mode::Shared)?
-                    } else {
-                        self.path_value(name, at, depth)?
-                    }
-                }
-                _ => return Err(at.error("E002", "expected expression")),
-            }
-        };
-        let mut left = Expr { at, kind };
+                _ => self.identifier(at, depth),
+            },
+            _ => Err(at.error("E002", "expected expression")),
+        }
+    }
+
+    fn binary(&mut self, min: u8, depth: usize) -> Result<Expr> {
+        let at = self.peek().at;
+        if depth > 60 {
+            return Err(at.error("E002", "expression nesting limit reached"));
+        }
+        let kind = self.operand(at, depth)?;
+        self.infix(Expr { at, kind }, min, depth)
+    }
+
+    fn infix(&mut self, mut left: Expr, min: u8, depth: usize) -> Result<Expr> {
+        let at = left.at;
         if matches!(left.kind, Value::Call(..)) && self.eat(".") {
             let at = self.peek().at;
             let name = self.name()?;

@@ -118,6 +118,27 @@ fn nested_package_methods_reach_the_expression_limit_before_type_checking() {
 }
 
 #[test]
+fn nested_package_calls_inside_blocks_report_the_original_limit() {
+    let name = "order.BigEndian.Uint32(";
+    for blocks in [0, 20] {
+        let src = program(&format!(
+            "{}{}data{}{}",
+            "if true { ".repeat(blocks),
+            name.repeat(512),
+            ")".repeat(512),
+            " }".repeat(blocks)
+        ));
+        let d = check(&src).unwrap_err();
+        assert_eq!(d.code, "E002");
+        assert_eq!(d.span.line, 5);
+        assert_eq!(d.message, "expression nesting limit reached");
+        assert_eq!(emit_llvm(&src).unwrap_err(), d);
+    }
+    // Calls within the limit still reach the signature check.
+    reject(&program(&format!("{name}{name}data))")), "E102");
+}
+
+#[test]
 fn binary_is_bundled_shared_across_packages_and_available_with_alloc() {
     assert!(!is_local_package_path("encoding/binary"));
     let src = program("v:=order.LittleEndian.Uint32(data)");
