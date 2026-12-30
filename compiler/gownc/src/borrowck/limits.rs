@@ -142,6 +142,8 @@ enum Fact {
         owner: Slot,
         capacity: bool,
         offset: i64,
+        // A stored integer survives even if its original buffer changes.
+        saved: Option<Scalar>,
         at: Span,
     },
     Buffer {
@@ -164,11 +166,18 @@ impl Fact {
         }
     }
 
+    fn scalar(&self) -> Option<Scalar> {
+        match self {
+            Self::Scalar(value) => Some(*value),
+            Self::End { saved, .. } => *saved,
+            _ => None,
+        }
+    }
+
     fn dependencies(&self) -> impl Iterator<Item = Slot> {
         let sources = match self {
-            Self::Scalar(Scalar { slot: s, .. }) | Self::End { owner: s, .. } => {
-                [Some(*s), None, None, None]
-            }
+            Self::Scalar(s) => [Some(s.slot), None, None, None],
+            Self::End { owner, saved, .. } => [Some(*owner), saved.map(|s| s.slot), None, None],
             Self::Buffer {
                 source,
                 cap_source,
@@ -238,7 +247,7 @@ impl State {
                 .locals
                 .iter()
                 .filter_map(|(&s, fact)| {
-                    let Fact::Scalar(value) = fact else { return None };
+                    let value = fact.scalar()?;
                     (s != slot && value.slot == slot).then_some(Scalar {
                         slot: s,
                         offset: value.offset,
@@ -254,7 +263,20 @@ impl State {
                         let Some(copy) = s.rebase(saved) else { return false };
                         *s = copy;
                     }
-                    Fact::End { owner, .. } if *owner == slot => return false,
+                    Fact::End {
+                        owner,
+                        saved: scalar,
+                        ..
+                    } => {
+                        if *owner == slot {
+                            let Some(value) = *scalar else { return false };
+                            *fact = Fact::Scalar(value);
+                        } else if let Some(value) = *scalar {
+                            if value.slot == slot {
+                                *scalar = value.rebase(saved);
+                            }
+                        }
+                    }
                     Fact::Buffer {
                         sizes,
                         source,
@@ -337,35 +359,24 @@ impl State {
                 offset: value.offset.checked_add(delta)?,
             }));
         }
-        let Fact::End { owner, capacity, offset, at } = *fact else { return None };
+        let Fact::End { owner, capacity, offset, saved, at } = *fact else { return None };
         Some(Fact::End {
             owner,
             capacity,
             offset: offset.checked_add(delta)?,
+            saved: saved.and_then(|value| {
+                Some(Scalar {
+                    slot: value.slot,
+                    offset: value.offset.checked_add(delta)?,
+                })
+            }),
             at,
         })
     }
 
     fn size_operand(&self, x: Operand, at: Span) -> Option<SizeArgument> {
         let Operand::Temp(t) = x else { return None };
-        let value = match *self.temps.get(&t)? {
-            Fact::Scalar(s) => s,
-            Fact::End {
-                owner,
-                capacity,
-                offset: 0,
-                ..
-            } => {
-                let sizes = self.sizes(owner);
-                (if capacity {
-                    sizes.capacity
-                } else {
-                    sizes.length
-                })?
-                .value
-            }
-            _ => return None,
-        };
+        let value = self.temps.get(&t)?.scalar()?;
         Some(SizeArgument { value, at })
     }
 
@@ -469,7 +480,16 @@ impl State {
                         Operand::Literal(n) => Some(Integer(n)),
                         Operand::Temp(t) => self.temps.get(&t).cloned(),
                     };
-                    if let Some(fact) = fact {
+                    if let Some(mut fact) = fact {
+                        if let Fact::End { ref mut saved, .. } = fact {
+                            if self.track_sizes && saved.is_none() {
+                                *saved = Some(Scalar {
+                                    slot: p.slot,
+                                    offset: 0,
+                                });
+                                self.extent_sources.insert(p.slot);
+                            }
+                        }
                         self.locals.insert(p.slot, fact);
                     } else {
                         self.locals.remove(&p.slot);
@@ -523,6 +543,15 @@ impl State {
                         owner,
                         capacity,
                         offset: 0,
+                        saved: {
+                            let sizes = self.sizes(owner);
+                            (if capacity {
+                                sizes.capacity
+                            } else {
+                                sizes.length
+                            })
+                            .map(|arg| arg.value)
+                        },
                         at: inst.at,
                     }),
                 };
@@ -763,6 +792,7 @@ impl State {
                         capacity,
                         offset,
                         at: read,
+                        ..
                     }) = self.temps.get(&t)
                     {
                         // An allocation sized to len(src) + 1 permits index
@@ -908,18 +938,35 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
                 owner: a,
                 capacity: x,
                 offset: dx,
+                saved: a_saved,
                 ..
             },
             Some(Fact::End {
                 owner: b,
                 capacity: y,
                 offset: dy,
+                saved: b_saved,
                 ..
             }),
-        ) = (&*fact, other)
+        ) = (&mut *fact, other)
         {
             // Either incoming read site is an example of the same bound.
             if a == b && x == y && dx == dy {
+                if a_saved.is_some() && a_saved != b_saved {
+                    *a_saved = None;
+                    changed = true;
+                }
+                return true;
+            }
+        }
+        // One path may have lost the live bound while both paths still
+        // agree on the saved integer used for an independent allocation.
+        if let Some(value) = fact.scalar() {
+            if other.and_then(Fact::scalar) == Some(value) {
+                if !matches!(fact, Fact::Scalar(_)) {
+                    *fact = Fact::Scalar(value);
+                    changed = true;
+                }
                 return true;
             }
         }

@@ -94,7 +94,7 @@ Phase 5 [generic callback selection](../examples/generic-callbacks.gown) checks 
 
 The [saved length regression](../tests/fail/saved-length.gown) now fails at the index with a note at the original length read. [Boundary tests](../compiler/gownc/tests/diagnostics.rs) cover aliases, capacity, branches, loops and invalidation on growth. Different string fields retain independent bounds.
 
-Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers, views and clones. At each optimization level, 316 functions produce 632 checked results. All 244 invalid programs must fail at the expected line and column without emitting IR. Run `make bounds` directly or as part of `make verify`.
+Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed expectations for signed and unsigned arrays, byte buffers, views and clones. At each optimization level, 348 functions produce 696 checked results. All 260 invalid programs must fail at the expected line and column without emitting IR. Run `make bounds` directly or as part of `make verify`.
 
 Phase 7 [array emulation](platform-abi.md#emulated-array-access) exercises the actual linked Gown exports with four successful updates and four invalid indices at each optimization level. The test checks guard values, register preservation and the trap instruction. It does not test a physical fault handler.
 
@@ -196,9 +196,11 @@ Phase 5 [string comparison](../examples/string-search.gown) returns a three-way 
 
 Phase 3 [scalar offsets](../tests/fail/offset-size.gown) reject indices above an unchanged integer length or capacity. The [bounds generator](../tests/bounds.py) also tests two appends and larger allocations where the same expression becomes valid.
 
+Phase 3 [saved allocation sizes](../tests/fail/saved-allocation.gown) survive changes to the original buffer. [Tests](../compiler/gownc/tests/diagnostics.rs) cover moves, replacement, mutable calls, copies, offsets and control-flow joins while preserving valid fresh reads and independent growth.
+
 ## Next implementation unit
 
-Preserve the equality between a saved `len` or `cap` value and an independent allocation sized from that value after the original source changes. Distinguish reads of the saved integer from fresh reads of the modified source. Check moves, replacement, mutable calls, valid accesses after growth and both CLI diagnostics.
+Allow phase 5 scalar generic functions to declare local variables using their type parameter, including zero values and explicit initializers in nested blocks. Cover local package imports, all scalar types, unused ill-typed instances, borrow conflicts and execution at O0 and O2.
 
 ## API case priorities
 

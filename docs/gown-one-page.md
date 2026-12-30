@@ -661,6 +661,8 @@ The length passed to `make` determines the first invalid index. If `n` is a func
 
 The checker also tracks sizes read from another buffer. With `end := len(src)` and `data := make([]byte, end)`, [`data[end]`](../tests/fail/make-end.gown) fails with `E104` even when the size is unknown. With `data := make([]byte, cap(src))`, the same index is valid if `src` has spare capacity. The new buffer owns its storage in either case.
 
+Changing `src` does not change an integer already saved in `end`. In the [independent allocation example](../tests/fail/saved-allocation.gown), appending to `src` leaves `dst[end]` out of bounds. A new read of `len(src)` observes the changed length. Appending to `dst` itself makes its former end a valid index.
+
 A known capacity limits the largest possible length. For `buf := make([]byte, n, 4)` the compiler [rejects `buf[4]`](../tests/fail/capacity-index.gown) for every `n`. Reading `buf[3]` still requires a length of at least four at runtime. A buffer with zero capacity has no valid index.
 
 With caller-supplied `n` and `c`, `data := make([]byte, n, c)` followed by [`data[c]`](../tests/fail/make-capacity.gown) also fails with `E104`. A successful allocation guarantees `n <= c`. A saved copy of `c` remains an invalid index even after assigning a new value to `c`. If the buffer was full, appending an element makes the old capacity a valid index.

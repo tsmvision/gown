@@ -1,0 +1,10 @@
+package main
+
+func read(src []int) int {
+	end := len(src)
+	dst := make([]int, end)
+	src = append(src, 7)
+	return dst[end]
+}
+
+func main() {}

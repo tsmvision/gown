@@ -756,3 +756,51 @@ fn scalar_size_offsets_exclude_indices_after_successful_allocation() {
         check_dynamic_access(body);
     }
 }
+
+#[test]
+fn saved_bounds_still_size_independent_allocations_after_source_changes() {
+    let d = rejection(
+        include_str!("../../../tests/fail/saved-allocation.gown"),
+        "E104",
+        "index equals the length passed to make",
+    );
+    assert_eq!((d.span.line, d.span.column), (7, 9));
+    assert_eq!((d.related[0].0.line, d.related[0].0.column), (5, 9));
+    assert!(d.related[0].1.contains("allocation"));
+    for body in [
+        "n := len(data); a := make([]byte, n); data = make([]int, 0); println(a[n])",
+        "n := cap(data); a := make([]int, 1, n); data = append(data, 0); a[n]++",
+        "n := len(data); a := make([]int, n); change(&mut data); a[n] = 1",
+        "n := cap(data); a := make([]byte, n); moved := data; println(a[n])",
+        "n := len(data); a := make([]byte, n); b := a; change(&mut data); println(b[n])",
+        "v := data[:]; n := cap(v); a := make([]int, n); change(&mut data); println(a[n])",
+        "n := len(data); r := &n; a := make([]byte, *r); change(&mut data); println(a[*r])",
+        "n := len(data); m := n; a := make([]int, n); n--; change(&mut data); println(a[m])",
+        "n := cap(data); m := n; a := make([]int, n); if flag { change(&mut data) }; println(a[m])",
+        "n := len(data); a := make([]int, n); for flag { change(&mut data) }; println(a[n])",
+        "n := len(data)+1; a := make([]int, n); change(&mut data); println(a[n])",
+        "n := cap(data); a := make([]byte, n+1); change(&mut data); println(a[n+1])",
+        "n := len(data); a := make([]int, n); b := list.Clone(a); change(&mut data); println(b[n])",
+        "src := make([]int, i); n := len(src); a := make([]int, n); i--; change(&mut src); println(a[n])",
+    ] {
+        rejection(&size_program(body), "E104", "index");
+    }
+}
+
+#[test]
+fn fresh_source_reads_and_changed_size_copies_keep_runtime_checks() {
+    for body in [
+        "n := len(data); a := make([]int, n); data = make([]int, 0); println(a[len(data)])",
+        "n := cap(data); a := make([]int, n); change(&mut data); println(a[cap(data)])",
+        "n := len(data); a := make([]byte, n); change(&mut data); n--; println(a[n])",
+        "n := cap(data); a := make([]byte, 1, n); adjust(&mut n); change(&mut data); println(a[n])",
+        "n := len(data); a := make([]int, n); change(&mut data); a = append(a, 7); println(a[n])",
+        "n := len(data); a := make([]int, n); change(&mut a); change(&mut data); println(a[n])",
+        "n := len(data); a := make([]int, n+1); change(&mut data); println(a[n])",
+        "n := len(data); a := make([]int, n); if flag { n-- }; change(&mut data); println(a[n])",
+        "n := len(data); a := make([]int, n); m := n; m--; change(&mut data); println(a[m])",
+        "n := cap(data); a := make([]int, n); change(&mut data); println(a[len(other)])",
+    ] {
+        check_dynamic_access(body);
+    }
+}

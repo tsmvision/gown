@@ -177,6 +177,21 @@ def cases():
                     "\n    println(data[size + 1])")
             yield body, (11, 45), n, "println("
 
+    for ty in ("int", "byte"):
+        for bound in ("len", "cap"):
+            init = (f"src := make([]{ty}, size, size + 3)\n    end := {bound}(src)"
+                    f"\n    dst := make([]{ty}, end)")
+            for change in ("src = append(src, 1)", "moved := src",
+                           f"src = make([]{ty}, 0)", "if flag { src = append(src, 7) }"):
+                yield f"{init}\n    {change}\n    println(dst[end])", None, 2, "println("
+            for n in (1, 2, 5, 9):
+                body = (f"{init}\n    src = make([]{ty}, 0)\n    if flag {{ dst[0] = 73 }}"
+                        f"\n    println(dst[{bound}(src)])")
+                yield body, (73, 0), n, "println("
+                body = (f"{init}\n    src = append(src, 1)\n    dst = append(dst, 23)"
+                        "\n    if flag { dst[end] = 67 }\n    println(dst[end])")
+                yield body, (67, 23), n, "println("
+
     for body, outcomes, size in clone_cases():
         yield body, outcomes, size, "println("
 
