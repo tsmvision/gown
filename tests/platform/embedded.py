@@ -63,6 +63,7 @@ def load_flash(elf):
     expected = {
         "Reset_Handler", "add_one", "increment_word", "update", "transfer",
         "record_irq", "copy_words", "update_signed", "guarded_and", "guarded_or",
+        "dispatch_word", "dispatch_index",
         "range_words", "range_signed", "narrow_input", "widen_input",
         "notify", "probe_read", "probe_report", "probe_done", "alter_packet",
         "copy_record", "probe_packet", "probe_local", "probe_words",
@@ -76,7 +77,7 @@ def load_flash(elf):
     return (bytes(flash), sp, reset), symbols
 
 
-def check_mov_decode(opcode):
+def check_immediate_decode(opcode, *, has_carry):
     # Armulator 1.1.3 rotates a modified immediate as an eight-bit value.
     # Accept an already correct decode or exactly that older behavior.
     bits = opcode.instruction
@@ -86,18 +87,21 @@ def check_mov_decode(opcode):
         return  # Literal or replicated bytes retain the input carry.
     byte = 0x80 | (imm12 & 0x7f)
     expected = byte << (32 - rotation)
-    if (opcode.imm32, opcode.carry) == (expected, expected >> 31):
+    if opcode.imm32 == expected and (not has_carry or opcode.carry == expected >> 31):
         return
     shift = rotation % 8
     legacy = ((byte >> shift) | (byte << (8 - shift))) & 0xff
-    if (opcode.imm32, opcode.carry) != (legacy, legacy >> 7):
-        raise SystemExit(f"unexpected Thumb MOV decoding for {bits:#x}")
-    opcode.imm32, opcode.carry = expected, expected >> 31
+    if opcode.imm32 != legacy or (has_carry and opcode.carry != legacy >> 7):
+        raise SystemExit(f"unexpected {type(opcode).__name__} decoding for {bits:#x}")
+    opcode.imm32 = expected
+    if has_carry:
+        opcode.carry = expected >> 31
 
 
 def thumb_cpu(code):
     from armulator.armv6.arm_v6 import ArmV6
     from armulator.armv6.opcodes.concrete.cbz_t1 import CbzT1
+    from armulator.armv6.opcodes.concrete.cmp_immediate_t2 import CmpImmediateT2
     from armulator.armv6.opcodes.concrete.mov_immediate_t2 import MovImmediateT2
     from armulator.armv6.memory_controller_hub import MemoryController
     from armulator.armv6.memory_types import RAM as Bank
@@ -115,7 +119,9 @@ def thumb_cpu(code):
                         raise SystemExit("unexpected CBZ/CBNZ decoder behavior")
                     opcode.imm32 = displacement
             elif isinstance(opcode, MovImmediateT2):
-                check_mov_decode(opcode)
+                check_immediate_decode(opcode, has_carry=True)
+            elif isinstance(opcode, CmpImmediateT2):
+                check_immediate_decode(opcode, has_carry=False)
             super().execute_instruction(opcode)
 
     cpu = Thumb()
@@ -168,20 +174,37 @@ def check_rotations(flags, zig):
     # The expected values come directly from the input operands.
     values = [byte << shift for shift in range(1, 25) for byte in range(128, 256)]
     source = ".syntax unified\n.thumb\n.cpu cortex-m4\n.text\n.global moves\n.thumb_func\nmoves:\n"
-    (WORK/"moves.s").write_text(source + "".join(f"    movs.w r0, #{v:#x}\n" for v in values))
+    source += "".join(f"    movs.w r0, #{v:#x}\n" for v in values)
+    source += "".join(f"    cmp.w r1, #{v:#x}\n" for v in values)
+    (WORK/"moves.s").write_text(source)
     output(*flags, "moves.s", "-o", "moves.o")
     output(zig, "ld.lld", "--oformat=binary", "-Ttext=0", "--entry=moves",
            "moves.o", "-o", "moves.bin")
     code = (WORK/"moves.bin").read_bytes()
-    if len(code) != 4 * len(values):
-        raise SystemExit("expected one 32-bit Thumb MOV per operand")
+    if len(code) != 8 * len(values):
+        raise SystemExit("expected one 32-bit MOV and one 32-bit CMP per operand")
     cpu, _ = thumb_cpu(code)
     cpu.registers.branch_to(FLASH)
     for value in values:
         cpu.emulate_cycle()
         if (cpu.registers.get(0), cpu.registers.cpsr.c) != (value, value >> 31):
             raise SystemExit(f"unexpected Thumb MOV result or carry for {value:#x}")
-    print(f"Thumb decoder: {len(values)} assembled rotation cases passed")
+    # Compare each operand with itself, the preceding word and its sign
+    # complement. Derive NZCV from the original operands, not the MOV result.
+    for delta in (0, -1, 2**31):
+        cpu.registers.branch_to(FLASH + 4 * len(values))
+        for value in values:
+            lhs = (value + delta) & 0xffffffff
+            cpu.registers.set(1, lhs)
+            cpu.emulate_cycle()
+            flags = cpu.registers.cpsr
+            actual = (flags.n, flags.z, flags.c, flags.v)
+            result = (lhs - value) & 0xffffffff
+            overflow = ((lhs ^ value) & (lhs ^ result)) >> 31
+            expected = (result >> 31, int(lhs == value), int(lhs >= value), overflow)
+            if actual != expected or cpu.registers.get(1) != lhs:
+                raise SystemExit(f"Thumb CMP {lhs:#x}, {value:#x}: NZCV {actual}, expected {expected}")
+    print(f"Thumb decoder: {len(values)} MOV and {3*len(values)} CMP rotation cases passed")
 
 
 def emulate(image, arg, case, deliver=False):
@@ -241,7 +264,7 @@ def run():
         raise SystemExit("Install the optional project-local tools from docs/platform-abi.md")
     WORK.mkdir(parents=True, exist_ok=True)
     flags = [CLANG, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb", "-c"]
-    modules = ("core", "callback", "device", "arrays", "conversions", "events", "core_records", "multi", "predicates", "generics")
+    modules = ("core", "callback", "device", "arrays", "selection", "conversions", "events", "core_records", "multi", "predicates", "generics")
     for stem in modules:
         ir = output(CLI, "emit-llvm", HERE/f"{stem}.gown", "--lib", "--target", "thumbv7em-none-eabi")
         (WORK/f"{stem}.ll").write_bytes(ir)

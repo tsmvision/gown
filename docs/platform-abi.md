@@ -145,6 +145,12 @@ For `update_signed` the array pointer goes in `r0`, the 64-bit index in `r2` and
 
 The [host C caller](../tests/platform/arrays.c) and emulator also invoke `guarded_and` and `guarded_or`. Each uses a short-circuit expression to decide whether to increment the indexed element. The inputs include both signed extremes, -1, 0, 1, 2 and 4294967296. Ten calls skip the access and return the operator's short-circuit result. Four calls each update one element, including an increment that carries into the high word. The probes check the result, the entire row and adjacent guards after every call.
 
+### Switch dispatch
+
+The [C caller](../tests/platform/selection.c) and [Thumb harness](../tests/platform/core_calls.py) call two [core exports](../tests/platform/selection.gown). `dispatch_word` records one digit for the tag and one for each evaluated alternative. For key `0xffffffff` the trace must be `712`. For `0x80000000` it must be `7123` and the body after the default must run. Each call checks the result and neighboring words.
+
+`dispatch_index` returns −1 and 2³² unchanged, increments element zero or one, and indexes the array on the default path. Both signed extremes, −2 and 2 must trap before a write. The host replaces only the test module's trap symbol with a sentinel that checks the full row and exits with status 77. The emulator detects the actual trap instruction and checks RAM.
+
 ### Emulated integer conversions
 
 The [core probe](../tests/platform/core_calls.py) passes signed 64-bit inputs in `r0` and `r1` to `narrow_input`. Values 0, 1, 2147483647, 2147483648 and 4294967295 must return the low word unchanged. It then passes that word to `widen_input` with `r1` set to `0xdeadbeef`. The result must match the original integer with a zero high word. Each successful call must restore the stack and preserve registers `r4` through `r11`.
@@ -225,6 +231,8 @@ The harness supplies exception entry and return. The linked adapter and handler 
 Armulator 1.1.3 doubles the Thumb `CBZ` and `CBNZ` displacement. The [test runner](../tests/platform/embedded.py) corrects that specific decoding discrepancy in its CPU subclass. An independent [assembly probe](../tests/platform/branches.s) checks taken and untaken branches against the positions of assembler-generated breakpoint markers before either firmware run. The installed dependency stays unchanged.
 
 During the eight-argument test, `mov.w r12, #0x80000000` produced `0x80` at O0. The emulator rotates a modified immediate in eight bits. The CPU subclass checks `MOV` T2 against a 32-bit rotation and accepts a correct decode directly. It repairs only the reproduced eight-bit result and carry. An unexpected decode fails the test. Before either image runs, the assembly probe checks four rotations, an instruction preserving flags and a repeated-byte constant with both incoming carry values. A second generated assembly file checks the value and carry of all 3,072 rotated immediates against the original operands.
+
+The optimized `dispatch_word` exposed the same rotation issue in `CMP` T2. The emulator compared the input against `0x80` for an immediate of `0x80000000`. A separate assembly probe reproduced a cleared zero flag for `0x100` compared with itself. The CPU subclass applies the same narrowly checked correction to this operand. The emulator still computes the comparison flags. The runner verifies the input register and all four flags for every rotated immediate using equal operands, a predecessor and a toggled sign bit, for 9,216 comparisons.
 
 Inspect `target/cortex-m4/firmware.elf` and `firmware.map` for O2 or `firmware-O0.elf` and `firmware-O0.map` for O0. This synthetic model does not validate physical hardware, hardware interrupts, timing or a vendor register map.
 

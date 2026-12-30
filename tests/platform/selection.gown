@@ -1,0 +1,30 @@
+package selection
+
+func mark(log &mut [2]uint32, digit, value uint32) uint32 {
+	log[0] = log[0]*10 + digit
+	return value
+}
+
+export "C" func dispatch_word(log &mut [2]uint32, key uint32) uint32 {
+	switch mark(log, 7, key) {
+	case mark(log, 1, 0), mark(log, 2, 4294967295):
+		log[1] = 11
+	default:
+		log[1] = 33
+	case mark(log, 3, 2147483648):
+		log[1] = 22
+	}
+	return log[1]
+}
+
+export "C" func dispatch_index(values &mut [2]int64, index int64) int64 {
+	switch index {
+	case -1, 4294967296:
+		return index
+	case 0, 1:
+		values[index]++
+		return values[index]
+	default:
+		return values[index]
+	}
+}

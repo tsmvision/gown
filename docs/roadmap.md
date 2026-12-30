@@ -306,9 +306,11 @@ Phase 2 [switch statements](language.md#switch-statements) evaluate scalar tags 
 
 Phase 6 [switch dispatch](../tests/switch.py) compares 1,280 generated call traces, 64 combinations of nested exits and 36 located diagnostics. All 64 hit patterns run at each tag type and default position.
 
+Phase 7 [core switches](platform-abi.md#switch-dispatch) now check nine results and four bounds traps on the host and in Thumb emulation at O0 and O2. The optimized unsigned boundary exposed a [CMP immediate decoder issue](platform-abi.md#thumb-decoder-checks). The harness checks all 3,072 rotated operands and four flags independently.
+
 ## Next implementation unit
 
-Extend phase 7 with exported `core` switches on the host and the linked Cortex-M4 image. Verify signed and unsigned boundaries, order of side effects and exclusion of unmatched writes. Compare O0 and O2, including a guarded invalid access.
+Implement the shared text result needed for [`strings.TrimSpace`](go-api.md). Start with `&string` results tied to a single surviving input and forwarding through functions and packages. Reject escape, movement, invalidation and conversion to an owner. Verify zero-copy use, cleanup and the two English manuals before adding UTF-8 subranges.
 
 ## API case priorities
 

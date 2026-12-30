@@ -69,6 +69,9 @@ define ptr @next_{name}(ptr %base) {{
         div_guard.write_text(division.read_text().replace("@llvm.trap()", "@division_failed()"))
         guarded = work / "guarded.ll"
         guarded.write_text(conversions.read_text().replace("@llvm.trap()", "@conversion_failed()"))
+        selection = emit("selection", "--profile", "core")
+        selected = work / "selected.ll"
+        selected.write_text(selection.read_text().replace("@llvm.trap()", "@dispatch_failed()"))
         core = emit("core", "--target", "thumbv7em-none-eabi")
         if re.search(r"@(printf|puts|malloc|calloc|realloc|free)\b", core.read_text()):
             raise SystemExit("unexpected dependency in core module")
@@ -92,6 +95,14 @@ define ptr @next_{name}(ptr %base) {{
             run(clang, level, "-Wno-override-module", HERE / "device.c", device, "-o", exe)
             run(exe)
             print(f"host {level}: six device transfers and wrapping event counters passed", flush=True)
+            exe = work / f"selection{level}"
+            run(clang, level, "-std=c11", "-Wno-override-module", HERE / "selection.c", selected, "-o", exe)
+            run(exe)
+            for value in (-(2**63), -2, 2, 2**63 - 1):
+                check = subprocess.run([exe, str(value)], cwd=work, env=env, timeout=10)
+                if check.returncode != 77:
+                    raise SystemExit(f"missing default-clause trap for {value} at {level}")
+            print(f"host {level}: nine switch results and four default-clause traps passed", flush=True)
             exe = work / f"arrays{level}"
             run(clang, level, "-std=c11", "-Wno-override-module", HERE / "arrays.c",
                 arrays, imported_arrays, "-o", exe)

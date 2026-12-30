@@ -153,6 +153,30 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
                    struct.pack("<4q", *row), result, wide=True)
     print(f"Cortex-M4 {level}: four conditional writes and ten skipped accesses passed")
 
+    for key in (0, 1, 2**31 - 1, 2**31, 2**32 - 1):
+        trace, result = 7, 33
+        for digit, test in enumerate((0, 2**32 - 1, 2**31), 1):
+            trace = trace * 10 + digit
+            if key == test:
+                result = 11 if digit < 3 else 22
+                break
+        before = struct.pack("<4I", 11, 0, 99, 12)
+        after = struct.pack("<4I", 11, trace, result, 12)
+        invoke("dispatch_word", (ram_base + 4, key), before, after, result)
+
+    for index in (-(2**63), -2, -1, 0, 1, 2, 2**32, 2**63 - 1):
+        row = [11, -1, 2**32 - 1, 12]
+        before = struct.pack("<4q", *row)
+        result = trap
+        if index in (-1, 2**32):
+            result = index
+        elif index in (0, 1):
+            row[index + 1] += 1
+            result = row[index + 1]
+        invoke("dispatch_index", (ram_base + 8, 77, index, index >> 32), before,
+               struct.pack("<4q", *row), result, wide=True)
+    print(f"Cortex-M4 {level}: nine switch results and four default-clause traps passed")
+
     guard = struct.pack("<II", 0x98765432, 0x01234567)
     for n in (0, 1, 2**31 - 1, 2**31, 2**32 - 1):
         word = invoke("narrow_input", (n, n >> 32), guard, guard, n)
