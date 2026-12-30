@@ -408,9 +408,11 @@ Phase 3 [reversal analysis](../compiler/gownc/src/borrowck/limits/sequences.rs) 
 
 Phase 6 [reversal checks](../tests/sequence_results.py) compare 280 nested intervals and 3,136 results per optimization level with an independent list. Each program fails at the position of the zero after reversal. A neighboring divisor passes in every case.
 
+Phase 3 [sorted integer contents](../compiler/gownc/src/borrowck/limits/sequences.rs) order the known entries around a sparse default run. [Unknown values and custom comparators](../compiler/gownc/tests/zero_int.rs) invalidate the affected interval. A zero divisor in a [nested sort](../tests/fail/sort-zero.gown) fails before LLVM emission.
+
 ## Next implementation unit
 
-Track the effects of `slices.Sort` on known integer windows in phase 3. Preserve implicit zero runs in large allocations and unaffected positions outside the sorted window. For unknown inputs and user comparators, discard invalidated positions without assuming the natural order. Verify both valid reads and early divisor errors.
+Extend the phase 6 integer sequence tests to cover `slices.Sort` inside every small nested interval. Check the sorted position of zero, unaffected neighbors, the original clone and dynamic execution against an independent signed ordering. Exercise duplicate elements and boundary integers.
 
 ## API case priorities
 

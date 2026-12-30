@@ -1,0 +1,10 @@
+package main
+
+import "slices"
+
+func main() {
+	values := []int{6, 5, -2, 7, 0, -9, 4}
+	view := &mut values[1:]
+	slices.Sort(&mut view[:5])
+	println(42 / values[3])
+}

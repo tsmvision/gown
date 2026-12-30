@@ -134,7 +134,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"reverse-zero": (9, "E107"),
+FAIL = {"sort-zero": (9, "E107"),
+        "reverse-zero": (9, "E107"),
         "callback-ambiguous": (11, "E102"), "callback-conflict": (11, "E102"),
         "copy-int-prefix": (8, "E107"),
         "element-call": (11, "E107"),
@@ -259,7 +260,7 @@ def main():
             assert len(set(reports)) == 1, reports
             if name in SEQUENCE_NOTES:
                 assert f"note: {path}:{SEQUENCE_NOTES[name]}" in reports[0], reports[0]
-            if name == "reverse-zero":
+            if name in ("reverse-zero", "sort-zero"):
                 assert reports[0].startswith(f"{path}:9:15: E107: integer division by zero")
             if name == "callback-width":
                 assert f"note: {path}:7:" in reports[0] and "declared here as func(int, int) int" in reports[0]

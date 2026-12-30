@@ -288,3 +288,59 @@ fn reverse_reflects_overrides_in_each_containing_view() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn natural_sort_orders_known_words_and_implicit_zeros_without_densifying() {
+    let src = include_str!("../../../tests/fail/sort-zero.gown");
+    let d = check(src).unwrap_err();
+    assert_eq!(d, emit_llvm(src).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E107", 9));
+    emit_llvm(&src.replace("values[3]", "values[4]")).unwrap();
+    for body in [
+        "x := []int{7,-1,0,4}; slices.Sort(&mut x); println(1/x[1])",
+        "x := []int{4,-7,4,2}; slices.Sort(&mut x); println(1/(x[1]-2))",
+        "x := []int{9,8,0,-7}; v := &mut x[1:]; slices.Sort(v); println(1/v[1])",
+        "x := []int{9,8,0,-7}; v := slices.Clone(x[1:]); slices.Sort(&mut v); println(1/v[1])",
+        "x := []int{9,8,0,-7}; v := slices.Clone(x[1:]); slices.Sort(&mut v); println(1/x[2])",
+        "x := []int{7,-3,6,0}; slices.Sort(&mut x); i,_ := slices.BinarySearch(x,6); println(1/(i-2))",
+        "data[0]=7; data[3]=-4; slices.Sort(&mut data); println(1/data[1])",
+        "data[0]=7; data[3]=-4; slices.Sort(&mut data); println(1/(data[3]-7))",
+        "x := make([]int,1152921504606846975); x[0]=9; x[6]=-1; slices.Sort(&mut x); println(1/(x[1152921504606846974]-9))",
+        "x := make([]int,1152921504606846975); x[0]=9; x[6]=-1; slices.Sort(&mut x); println(1/x[6])",
+    ] {
+        reject(body, "E107");
+    }
+    for body in [
+        "data[0]=7; data[3]=-4; slices.Sort(&mut data); println(1/data[0]); println(1/data[3])",
+        "x := []int{1,0,7}; slices.Sort(&mut x); println(1/x[1])",
+        "data[1]=n; slices.Sort(&mut data); println(1/data[0])",
+        "data[1]=n; slices.Sort(&mut data); println(1/data[3])",
+        "data[0]=7; slices.Sort(&mut data[n:]); println(1/data[3])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
+
+#[test]
+fn uncertain_order_discards_only_positions_in_the_permuted_view() {
+    for sort in [
+        "slices.Sort(&mut data[1:3])",
+        "slices.SortFunc(&mut data[1:3], func(a,b int) int { return b-a })",
+        "slices.SortStableFunc(&mut data[1:3], func(a,b int) int { return b-a })",
+    ] {
+        let prelude = format!("data[2]=n; {sort}");
+        for i in [0, 3] {
+            reject(&format!("{prelude}; println(1/data[{i}])"), "E107");
+        }
+        for i in [1, 2] {
+            let src = program(&format!("{prelude}; println(1/data[{i}])"));
+            emit_llvm(&src).unwrap_or_else(|d| panic!("{src}: {d}"));
+        }
+    }
+    for name in ["SortFunc", "SortStableFunc"] {
+        let src = program(&format!(
+            "x := []int{{0,7}}; slices.{name}(&mut x, func(a,b int) int {{ return b-a }}); println(1/x[0])"
+        ));
+        emit_llvm(&src).unwrap();
+    }
+}

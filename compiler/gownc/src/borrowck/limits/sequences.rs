@@ -2,6 +2,28 @@
 use super::*;
 
 impl Contents {
+    fn sorted_words(&self, count: i64, limit: usize) -> Option<Self> {
+        let words = self.relative_words(Some(count))?;
+        let gaps = count.checked_sub(i64::try_from(words.values.len()).ok()?)?;
+        if gaps > 0 && words.default.is_none() {
+            return None;
+        }
+        // An absent default is harmless when all positions are explicit.
+        // Put the implicit run between smaller and larger explicit values.
+        let default = words.default.unwrap_or(0);
+        let mut entries: Vec<_> = words.values.into_values().collect::<Option<_>>()?;
+        entries.sort_unstable();
+        let mut sorted = Members {
+            default: Some(default),
+            ..Members::default()
+        };
+        for (i, value) in entries.into_iter().enumerate() {
+            let offset = if value < default { 0 } else { gaps };
+            sorted.write(offset + i as i64, Some(value));
+        }
+        Self::from_words(sorted, limit)
+    }
+
     fn reverse_words(
         &self,
         len: Option<i64>,
@@ -70,21 +92,43 @@ impl Contents {
 }
 
 impl State {
-    pub(super) fn reverse_elements(
+    pub(super) fn reorder_elements(
         &mut self,
         f: &Function,
         owner: Slot,
         count: i64,
+        name: &str,
         loans: &[Option<Loan>],
     ) {
         // A zero- or one-element view is unchanged even at an unknown offset.
         if count <= 1 {
             return;
         }
+        if name == "slices.Reverse" {
+            self.update_words(f, owner, Some(0), loans, |contents, len, start| {
+                *contents = contents
+                    .as_ref()
+                    .and_then(|known| known.reverse_words(len, start, count, f.code.len()));
+            });
+            return;
+        }
+        // A user comparator may choose any order. An unknown result still
+        // only overwrites the sorted interval in each enclosing descriptor.
+        let sorted = if name == "slices.Sort" {
+            self.contents(owner)
+                .and_then(|known| known.sorted_words(count, f.code.len()))
+        } else {
+            None
+        };
         self.update_words(f, owner, Some(0), loans, |contents, len, start| {
-            *contents = contents
-                .as_ref()
-                .and_then(|known| known.reverse_words(len, start, count, f.code.len()));
+            *contents = Contents::replace_words(
+                contents.as_ref(),
+                len,
+                start,
+                sorted.as_ref(),
+                count,
+                f.code.len(),
+            );
         });
     }
 
