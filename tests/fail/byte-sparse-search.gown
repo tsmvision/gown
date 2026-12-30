@@ -1,0 +1,11 @@
+package main
+
+import "bytes"
+
+func main() {
+	data := make([]byte, 6)
+	data[1] = 255
+	data[4] = 255
+	i := bytes.IndexByte(data[2:4], 255)
+	println(data[i])
+}

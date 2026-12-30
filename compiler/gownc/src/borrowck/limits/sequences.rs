@@ -1,6 +1,38 @@
 //! Propagate bundled sequence operation results into the bounds analysis.
 use super::*;
 
+impl Members {
+    // Search in the requested order. A gap between edits represents a
+    // single run of the default, whatever its length. Stop at the first
+    // unknown byte only if it could change the answer.
+    fn find_byte(&self, offset: i64, len: i64, direction: ByteSearch, needle: u8) -> Option<i64> {
+        if offset < 0 || !(0..=MAX_CAP).contains(&len) {
+            return None;
+        }
+        let end = offset.checked_add(len)?;
+        let mut edits = self.values.range(offset..end);
+        let backwards = matches!(direction, ByteSearch::Last);
+        let mut next = if backwards { end - 1 } else { offset };
+        let needle = i64::from(needle);
+        while (offset..end).contains(&next) {
+            let edit = if backwards {
+                edits.next_back()
+            } else {
+                edits.next()
+            };
+            if edit.map(|(&i, _)| i) != Some(next) && self.default? == needle {
+                return Some(next - offset);
+            }
+            let Some((&i, &value)) = edit else {break};
+            if value? == needle {
+                return Some(i - offset);
+            }
+            next = if backwards { i - 1 } else { i + 1 };
+        }
+        Some(-1)
+    }
+}
+
 impl Contents {
     // A transfer between two literal windows can update the backing bytes
     // without interpreting a partially copied UTF-8 scalar as text.
@@ -666,8 +698,18 @@ impl State {
         loans: &[Option<Loan>],
     ) -> Option<Fact> {
         let [input, Argument::Value(value, Ty::Int, _)] = args else { return None };
-        let bytes = self.known_bytes(input, f, loans)?;
         let needle = self.number(*value).and_then(|n| u8::try_from(n).ok());
+        let Some(bytes) = self.known_bytes(input, f, loans) else {
+            let Argument::Borrow(p, false, _) = input else { return None };
+            if p.index.is_some() {
+                return None;
+            }
+            let owner = extent_owner(f, p.slot, loans);
+            let Contents::Words { values, offset } = self.contents(owner)? else { return None };
+            return values
+                .find_byte(*offset, self.buffer(owner).0?, search, needle?)
+                .map(Fact::Integer);
+        };
         if let Some(n) = bytes.find_byte(search, needle) {
             return Some(Fact::Integer(n));
         }

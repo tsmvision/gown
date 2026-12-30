@@ -440,3 +440,45 @@ fn byte_transfers_retain_sparse_neighbors_and_forget_each_overwritten_value() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn sparse_byte_searches_follow_the_selected_window_in_search_order() {
+    let bad = include_str!("../../../tests/fail/byte-sparse-search.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(d, emit_llvm(bad).unwrap_err());
+    assert_eq!((d.code, d.span.line), ("E104", 10));
+    assert!(d
+        .related
+        .iter()
+        .any(|(at, msg)| at.line == 9 && msg.contains("IndexByte returns -1")));
+    emit_llvm(&bad.replace("data[2:4]", "data[2:5]")).unwrap();
+    for body in [
+        "x:=make([]byte,5); x[0]=9; x[1]=9; println(1/(b.IndexByte(x,0)-2))",
+        "x:=make([]byte,5); x[4]=9; x[3]=9; println(1/(b.LastIndexByte(x,0)-2))",
+        "x:=make([]byte,5); x[2]=255; x[4]=255; println(1/(b.IndexByte(x[1:],255)-1))",
+        "x:=make([]byte,5); x[2]=255; x[4]=255; println(1/(b.LastIndexByte(x[1:],255)-3))",
+        "x:=make([]byte,5); x[3]=255; v:=x[1:]; println(1/(b.LastIndexByte(v[1:3],255)-1))",
+        "x:=make([]byte,5); x[3]=255; x[4]=i; println(1/(b.IndexByte(x,255)-3))",
+        "x:=make([]byte,5); x[3]=255; x[0]=i; println(1/(b.LastIndexByte(x,255)-3))",
+        "x:=make([]byte,5); x[1]=i; println(1/(b.LastIndexByte(x[2:],7)+1))",
+        "x:=make([]byte,5); x[2]=7; saved:=b.Clone(x[1:]); x[2]=4; println(1/(b.IndexByte(saved,7)-1))",
+        "x:=make([]byte,5); x[2]=7; saved:=b.Clone(x[1:]); x[2]=4; println(1/(b.IndexByte(x,7)+1))",
+        "x:=make([]byte,3); x[0]=7; x[1]=7; x[2]=7; println(1/(b.LastIndexByte(x,0)+1))",
+        "x:=make([]byte,1152921504606846975); x[0]=7; println(1/(b.LastIndexByte(x,0)-1152921504606846974))",
+        "x:=make([]byte,1152921504606846975); x[0]=7; println(1/(b.LastIndexByte(x,7)))",
+    ] {
+        reject(body,"E107");
+    }
+    for body in [
+        "x:=make([]byte,5); x[3]=255; x[1]=i; println(1/(b.IndexByte(x,255)-3))",
+        "x:=make([]byte,5); x[3]=255; x[4]=i; println(1/(b.LastIndexByte(x,255)-3))",
+        "x:=make([]byte,5); x[0]=i; println(1/b.IndexByte(x,0))",
+        "x:=make([]byte,5); x[2]=i; println(1/(b.IndexByte(x,7)+1))",
+        "x:=make([]byte,5); x[3]=255; println(1/(b.IndexByte(x,i)-3))",
+        "x:=make([]byte,5); x[3]=255; println(1/(b.IndexByte(x[i:],255)-3))",
+        "x:=make([]byte,5); x[3]=255; if flag { x[1]=255 }; println(1/(b.IndexByte(x,255)-3))",
+        "x:=make([]byte,5); x[3]=255; x[3]=7; println(1/(b.LastIndexByte(x,255)-3))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

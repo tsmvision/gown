@@ -432,9 +432,11 @@ Phase 3 [sparse byte transfers](../compiler/gownc/tests/byte_literals.rs) retain
 
 Phase 6 [sparse window checks](../tests/buffer_copy.py) compare 225 transfers against an independent byte array model. Both compiler paths agree on the failure location and accept the nearby control. The two native optimization levels each match all 4,275 results, including the source after mutation and the destination's earlier snapshot.
 
+Phase 3 [single-byte searches after sparse writes](../compiler/gownc/tests/byte_literals.rs) skip implicit runs regardless of length. Earlier unknown bytes block a proof in the selected direction. An [out-of-view match](../tests/fail/byte-sparse-search.gown) leaves a negative index and a related note at the search.
+
 ## Next implementation unit
 
-Extend phase 3 first and last byte search diagnostics to zero-filled buffers with sparse writes. Respect view offsets, skip implicit runs without scanning their length and account for unknown values on the relevant side of a match. Check successful lookups, missing bytes, changed sources and independently cloned windows.
+Compare phase 6 sparse first and last byte searches against a byte array model across every subrange of small buffers. Include missing values, repeated values, edits after cloning and nonzero view offsets. Require matching diagnostic locations and native O0 and O2 results.
 
 ## API case priorities
 

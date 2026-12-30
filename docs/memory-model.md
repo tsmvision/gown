@@ -150,6 +150,8 @@ For [nested views](../tests/fail/search-nested.gown), the compiler adds known of
 
 [Single-byte search results](../compiler/gownc/tests/index_byte.rs) use the current view's start and length. A search of an empty view always misses, even with an unknown valid needle. Changing a buffer can affect future searches. A previously saved index keeps its value and carries no loan.
 
+For a zero-filled byte buffer with edits at known positions, `bytes.IndexByte` and `bytes.LastIndexByte` visit edits in search order inside the selected view. Each gap represents one run of the default value. A matching gap gives the first position reached from the relevant end. An unknown byte encountered before a match leaves the result unknown. An unknown byte beyond a proven match cannot change the result.
+
 An opaque call through an exclusive `&mut int` invalidates the selected integer at its original index in each enclosing view. A reference holds the index evaluated at binding, so reassigning the index variable does not redirect the write. An unknown position can alias any element. A whole-buffer argument can also change the descriptor.
 
 When control flow merges, the checker aligns each integer snapshot to the start of its own view. A position retains a known value only when all incoming values agree. This includes implicit zeros. If a loop shifts sparse edits through more positions than there are instructions in the function, the checker discards the contents to bound analysis work. Length and capacity remain separate facts.
