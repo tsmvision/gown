@@ -1,6 +1,8 @@
 //! LLVM IR using opaque pointers and the C ABI for console output.
+mod bool_abi;
 use crate::mir::*;
 use crate::{Element, Integer, Linkage, Mode, Op, Options, RecordLayout, Target, Ty};
+use bool_abi::BoolAbi;
 use std::fmt::Write;
 
 fn value(v: &Operand) -> String {
@@ -72,11 +74,15 @@ fn result_type(types: &[Ty]) -> String {
     }
 }
 
-fn return_values(id: usize, f: &Function, values: &[Operand]) -> String {
+fn return_values(id: usize, f: &Function, values: &[Operand], abi: &BoolAbi<'_>) -> String {
     let result = result_type(&f.ret);
     match values {
         [] if f.name == "main" => "ret i32 0".into(),
         [] => "ret void".into(),
+        [x] if abi.returns_i1(&f.name) => format!(
+            "%returned{id} = icmp ne i64 {}, 0\n  ret i1 %returned{id}",
+            value(x)
+        ),
         [x] => format!("ret {result} {}", value(x)),
         _ => {
             let mut code = String::new();
@@ -97,7 +103,7 @@ fn return_values(id: usize, f: &Function, values: &[Operand]) -> String {
     }
 }
 
-fn signature(f: &Function) -> String {
+fn signature(f: &Function, abi: &BoolAbi<'_>) -> String {
     if f.name == "main" {
         return "i32 @main()".into();
     }
@@ -105,7 +111,9 @@ fn signature(f: &Function) -> String {
         .iter()
         .enumerate()
         .map(|(i, s)| {
-            let t = if s.mode == Mode::Value {
+            let t = if f.linkage != Linkage::Internal && s.ty == Ty::Bool {
+                abi.param.into()
+            } else if s.mode == Mode::Value {
                 ty(s.ty)
             } else {
                 "ptr".into()
@@ -114,14 +122,15 @@ fn signature(f: &Function) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ");
-    if f.linkage == Linkage::Internal {
-        format!(
-            "internal {} @gown.{}({params})",
-            result_type(&f.ret),
-            f.name
-        )
+    let result = if abi.returns_i1(&f.name) {
+        abi.result.into()
     } else {
-        format!("{} @{}({params})", result_type(&f.ret), f.name)
+        result_type(&f.ret)
+    };
+    if f.linkage == Linkage::Internal {
+        format!("internal {result} @gown.{}({params})", f.name)
+    } else {
+        format!("{result} @{}({params})", f.name)
     }
 }
 
@@ -357,6 +366,7 @@ fn static_text(header: &mut String, text: &str, seq: &mut usize) -> String {
 }
 
 pub(crate) fn module(fs: &[Function], options: Options) -> String {
+    let abi = BoolAbi::new(fs, options.target);
     let c_names = fs
         .iter()
         .filter(|f| f.linkage != Linkage::Internal)
@@ -477,7 +487,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             .flat_map(|f| &f.code)
             .any(|i| matches!(&i.op, Action::Call(_, name, _) if name.starts_with("maps.")))
         {
-            header.push_str(include_str!("maps.ll"));
+            header.push_str(&include_str!("maps.ll").replace("PREDICATE_RESULT", abi.result));
         }
     }
     if strings {
@@ -553,7 +563,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     let mut seq = 0;
     for f in fs {
         if f.linkage == Linkage::Import {
-            writeln!(header, "declare {}", signature(f)).unwrap();
+            writeln!(header, "declare {}", signature(f, &abi)).unwrap();
             continue;
         }
         // The freestanding ABI forbids foreign exceptions crossing a Gown
@@ -566,7 +576,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         if f.is_cleanup {
             out.push_str(&cleanup_wrapper(f, attrs));
         }
-        writeln!(out, "\ndefine {}{attrs} {{\nentry:", signature(f)).unwrap();
+        writeln!(out, "\ndefine {}{attrs} {{\nentry:", signature(f, &abi)).unwrap();
         let mut addr = Vec::new();
         for (i, l) in f.locals.iter().enumerate() {
             if l.ty == Ty::Reader && i >= f.params {
@@ -576,7 +586,12 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 let t = ty(l.ty);
                 writeln!(out, "  %s{i} = alloca {t}, align 8").unwrap();
                 if i < f.params {
-                    writeln!(out, "  store {t} %a{i}, ptr %s{i}, align 8").unwrap();
+                    if f.linkage != Linkage::Internal && l.ty == Ty::Bool {
+                        writeln!(out, "  %arg{i} = zext i1 %a{i} to i64").unwrap();
+                        writeln!(out, "  store i64 %arg{i}, ptr %s{i}, align 8").unwrap();
+                    } else {
+                        writeln!(out, "  store {t} %a{i}, ptr %s{i}, align 8").unwrap();
+                    }
                 }
                 addr.push(format!("%s{i}"));
             } else {
@@ -685,22 +700,30 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                         .map(|(width, arg)| format!("{} {}", ty(width.ty()), value(arg)))
                         .collect::<Vec<_>>().join(", ");
                     match dst {
+                        Some((t, Ty::Bool)) => abi.call(*t, &format!("{}({params})",addr[*slot])),
                         Some((t, kind)) => format!("%t{t} = call {} {}({params})", ty(*kind), addr[*slot]),
                         None => format!("call void {}({params})", addr[*slot]),
                     }
                 }
                 Action::Call(dst, name, args) => {
+                    let foreign = c_names.contains(name.as_str());
+                    let mut conversions = String::new();
                     let params = args
                         .iter()
-                        .map(|a| match a {
+                        .enumerate()
+                        .map(|(index, a)| match a {
                             Argument::Function(name) => {
                                 let prefix = if c_names.contains(name.as_str()) { "" } else { "gown." };
                                 format!("ptr @{prefix}{name}")
                             }
                             Argument::Forward(slot, _) => format!("ptr {}", addr[*slot]),
+                            Argument::Value(x,Ty::Bool,_) if foreign => {
+                                writeln!(conversions, "  %bool{id}.{index} = icmp ne i64 {}, 0", value(x)).unwrap();
+                                format!("{} %bool{id}.{index}", abi.param)
+                            }
                             Argument::Value(x,t,_) => format!("{} {}",ty(*t), value(x)),
                             Argument::Borrow(s, ..) => format!("ptr {}", ptr(*s)),
-Argument::Text(text) => {
+                            Argument::Text(text) => {
                                 let name = text_constant(&mut header,text,&mut text_seq);
                                 format!("ptr {name}, i64 {}",text.len())
                             }
@@ -711,10 +734,12 @@ Argument::Text(text) => {
                         })
                         .collect::<Vec<_>>()
                         .join(", ");
-                    let prefix=if c_names.contains(name.as_str()){""}else{"gown."};
+                    out.push_str(&conversions);
+                    let prefix=if foreign{""}else{"gown."};
                     let target = format!("@{prefix}{name}({params})");
                     match dst.as_slice() {
                         [] => format!("call void {target}"),
+                        &[(t,Ty::Bool)] if abi.returns_i1(name) => abi.call(t, &target),
                         &[(t,res)] => format!("%t{t} = call {} {target}",ty(res)),
                         many => {
                             let types = many.iter().map(|x| x.1).collect::<Vec<_>>();
@@ -751,7 +776,7 @@ Action::Text(text) => {
                 Action::Jump(label)=> format!("br label %bb{label}"),
                 Action::Branch(v,a,b)=> format!("%cond{id} = icmp ne i64 {}, 0\n  br i1 %cond{id}, label %bb{a}, label %bb{b}",value(v)),
                 Action::ReturnView(s)=>format!("%result{id} = load %buf, ptr {}, align 8\n  ret %buf %result{id}",addr[*s]),
-                Action::Return(values) => return_values(id, f, values),
+                Action::Return(values) => return_values(id, f, values, &abi),
             };
             writeln!(out, "  {line}").unwrap();
         }

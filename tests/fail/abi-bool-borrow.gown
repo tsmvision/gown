@@ -1,0 +1,7 @@
+package main
+
+extern "C" {
+	func set_ready(ready &mut bool)
+}
+
+func main() {}

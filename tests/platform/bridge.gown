@@ -2,6 +2,8 @@ package bridge
 
 extern "C" {
 	func host_double(value int) int
+	func host_select(enabled bool, negative bool, tag uint32) bool
+	func host_negative(value int) bool
 	func host_record(value int)
 	func host_copy(src &int, dst &mut int)
 	func host_increment(src &uint32, dst &mut uint32)
@@ -38,4 +40,17 @@ export "C" func gown_local(n uint32) uint32 {
 	values[0] = n
 	host_increment(values[0], &mut values[1])
 	return values[1]
+}
+
+func predicate(f func(int) bool, n int) bool {
+	return f(n)
+}
+
+export "C" func gown_nonzero(value uint32) bool {
+	return value != 0
+}
+
+export "C" func gown_flag(enabled bool, value int, tag uint32) bool {
+	negative := predicate(host_negative, value)
+	return host_select(enabled, negative, tag) && gown_nonzero(tag)
 }

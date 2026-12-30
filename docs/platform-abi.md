@@ -35,6 +35,10 @@ The [conversion exports](../tests/platform/conversions.gown) use `int64_t` and `
 
 The [bridge](../tests/platform/bridge.gown) imports C functions and exports functions using `export "C"`. C calls `gown_roundtrip(19)`. Gown adds two, calls `host_double` and records the result through `host_record`. The [C harness](../tests/platform/bridge.c) checks 42, one callback, a negative operand and a value wider than 32 bits. Use `int64_t` for `int`, `uint32_t` for `uint32`, `void` for an absent result and the target's C calling convention. A mismatched C definition is outside the compiler's guarantees. Structs by value, buffers, pointer results and methods cannot cross this interface.
 
+C `_Bool` corresponds to a Gown `bool` passed or returned by value. The [host bridge](../tests/platform/bridge.c) checks 32 combinations of flags, signed values and unsigned tags. Gown calls a C predicate through an internal helper and passes two independent flags back to C. The compiler rejects [borrowing a Boolean across this interface](../tests/fail/abi-bool-borrow.gown).
+
+The LLVM signature uses `i1` with `zeroext` for Cortex-M4, Darwin arm64 and x86-64. For AArch64 Linux the compiler uses plain `i1`, matching Clang's generated declaration. Execution evidence applies only to the tested host and emulated Thumb image.
+
 | Gown parameter | C declaration for `p` | Required access |
 |---|---|---|
 | `&int` | `const int64_t *p` | Read only, aligned to 8 bytes |
@@ -164,6 +168,8 @@ The [event probe](../tests/platform/core_calls.py) passes the linked addresses o
 For each input 0, 1, 2147483648 and 4294967295, the reporter stores `r0`, `r1` and `r2` in guarded RAM. Decoding those words must yield the signed value -4294967297 followed by the input. The last callback returns without a result. The probe accepts either a direct return or a tail call that restores the caller's stack and saved registers.
 
 ### Internal predicates
+
+The [choose_flag export](../tests/platform/predicates.gown) accepts a Boolean in `r0`, a tag in `r1` and a signed value in `r2:r3`. The [Thumb harness](../tests/platform/core_calls.py) checks 40 combinations directly and through a [compiled C caller](../tests/platform/core_records.c) at each optimization level. The direct result must be zero or one. The C caller maps true to `UINT32_MAX`.
 
 The [classify export](../tests/platform/predicates.gown) receives an unsigned tag in `r0` and a signed 64-bit value in `r2:r3`. A Gown helper calls a predicate that requires the high bit of the tag and a value strictly below −4294967296. A match returns the original value. A miss returns 4294967297. Only integer values cross the C boundary.
 

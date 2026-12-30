@@ -42,7 +42,7 @@ fn c_boundaries_require_supported_explicit_signatures() {
         r#"export "C" func test() [2]int { return [2]int{} }"#,
         r#"export "C" func test(p &string) {}"#,
         r#"export "C" func test(p int) (int, int) { return p, p }"#,
-        r#"export "C" func test() bool { return true }"#,
+        r#"export "C" func test(x &bool) bool { return *x }"#,
         r#"extern "C" { func free(n int) }"#,
         r#"export "Rust" func test() {}"#,
         r#"export "C" func (n int) test() {}"#,
@@ -423,11 +423,52 @@ fn generic_pairs_stay_internal_to_scalar_c_exports() {
     }
     for (from, to, code) in [
         ("func replace[T", "export \"C\" func replace[T", "E102"),
-        ("enabled uint32", "enabled bool", "E301"),
+        ("enabled uint32", "enabled &bool", "E301"),
         ("next uint32) uint32", "next uint32) (uint32, bool)", "E301"),
         ("dst &mut uint32", "dst &uint32", "E203"),
         ("dst &mut T", "dst &T", "E202"),
     ] {
         reject(&src.replace(from, to), core, code);
+    }
+}
+
+#[test]
+fn boolean_scalars_use_c_widths_at_the_call_boundary() {
+    let host = include_str!("../../../tests/platform/bridge.gown");
+    let ir = emit_llvm_with(host, library()).unwrap();
+    for fragment in [
+        "i1 @host_select(i1",
+        "i1 @gown_flag(i1",
+        "i1 @host_negative(i64",
+        "zext i1 %a0 to i64",
+        "ptr @host_negative",
+        "i1 %a0(i64",
+        "i1 @gown_nonzero(i32",
+        "ret i1 ",
+        " = zext i1 %flag",
+    ] {
+        assert!(ir.contains(fragment), "{fragment}");
+    }
+    let thumb = Options {
+        target: Target::CortexM4,
+        profile: Profile::Core,
+        ..library()
+    };
+    let ir = emit_llvm_with(
+        include_str!("../../../tests/platform/predicates.gown"),
+        thumb,
+    )
+    .unwrap();
+    assert!(ir.contains("define zeroext i1 @choose_flag(i1 zeroext %a0, i32 %a1, i64 %a2)"));
+    assert!(ir.contains("call zeroext i1 @gown.accepts("));
+    assert!(ir.contains("call zeroext i1 %a0("));
+    for (from, to, code) in [
+        ("host_select(enabled,", "host_select(42,", "E102"),
+        ("negative bool", "negative &bool", "E301"),
+        ("enabled bool", "enabled &mut bool", "E301"),
+        ("value int) bool", "value int) (bool, bool)", "E301"),
+        ("return value != 0", "return value", "E103"),
+    ] {
+        reject(&host.replace(from, to), library(), code);
     }
 }

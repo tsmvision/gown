@@ -2,6 +2,7 @@
 #include <stdint.h>
 
 int64_t classify(uint32_t, int64_t);
+_Bool choose_flag(_Bool, uint32_t, int64_t);
 int64_t via_host(int64_t);
 int64_t forwarded(int64_t, int64_t (*)(int64_t));
 int64_t wide(uint32_t, int64_t (*)(uint32_t));
@@ -125,6 +126,10 @@ int64_t host_wide(wide_fn f) {
 }
 
 int main(void) {
+    assert(choose_flag(1, UINT32_MAX, INT64_MIN));
+    assert(!choose_flag(0, UINT32_MAX, INT64_MIN));
+    assert(!choose_flag(1, UINT32_MAX, -INT64_C(4294967296)));
+    assert(!choose_flag(1, INT32_MAX, INT64_MIN));
     assert(via_host(5) == 52 && calls == 4);
     assert(forwarded(-INT64_C(4294967297), negate) == INT64_C(4294967297));
     assert(calls == 5);

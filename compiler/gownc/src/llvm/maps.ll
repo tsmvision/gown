@@ -16,10 +16,9 @@ copy:
   ret %buf %clone
 }
 
-define internal i64 @map.same_value(i64 %x, i64 %y) {
+define internal PREDICATE_RESULT @map.same_value(i64 %x, i64 %y) {
   %eq = icmp eq i64 %x, %y
-  %result = zext i1 %eq to i64
-  ret i64 %result
+  ret i1 %eq
 }
 
 define internal i64 @gown.maps.Equal(ptr %lhs, ptr %rhs) {
@@ -53,8 +52,7 @@ compare:
   %present = icmp ne i64 %ok, 0
   br i1 %present, label %apply, label %no
 apply:
-  %result = call i64 %equal(i64 %x, i64 %y)
-  %match = icmp ne i64 %result, 0
+  %match = call PREDICATE_RESULT %equal(i64 %x, i64 %y)
   %next = add i64 %i, 2
   br i1 %match, label %test, label %no
 yes:

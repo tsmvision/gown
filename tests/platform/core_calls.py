@@ -193,7 +193,12 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
             want = delta if tag >= 2**31 and delta < -(2**32) else 2**32 + 1
             invoke("classify", (tag, 0xdeadbeef, delta, delta >> 32),
                    guard, guard, want, wide=True)
-    print(f"Cortex-M4 {level}: 20 internal predicate calls passed")
+            for flag in (0, 1):
+                args = (flag, tag, delta, delta >> 32)
+                truth = int(flag and tag >= 2**31 and delta < -(2**32))
+                invoke("choose_flag", args, guard, guard, truth)
+                invoke("probe_flag", args, guard, guard, truth * 0xffffffff)
+    print(f"Cortex-M4 {level}: 20 internal predicate calls and 80 Boolean ABI calls passed")
 
     # The generic helpers return two scalars inside Gown. Only the old
     # integer (or zero for a skipped write) crosses the C boundary.

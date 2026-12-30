@@ -279,7 +279,14 @@ fn three_through_eight_inputs_preserve_every_width_and_result() {
                 ("", "void"),
                 (" int", "i64"),
                 (" uint32", "i32"),
-                (" bool", "i64"),
+                (
+                    " bool",
+                    if cfg!(all(target_arch = "aarch64", not(target_vendor = "apple"))) {
+                        "i1"
+                    } else {
+                        "zeroext i1"
+                    },
+                ),
             ] {
                 let src = format!("package main\nfunc use(f func({types}){result}) {{ f({args}) }}\nfunc main() {{}}");
                 let ir = emit_llvm(&src).unwrap();
@@ -387,8 +394,8 @@ fn wide_callback_errors_point_to_the_argument_or_signature() {
 fn predicates_match_gown_results_and_never_cross_the_c_boundary() {
     let src = include_str!("../../../examples/predicates.gown");
     let ir = emit_llvm(src).unwrap();
-    assert!(ir.contains("call i64 %a1(i64"));
-    assert!(ir.contains("call i64 %a0(i32 4294967295, i32 4294967295)"));
+    assert!(ir.contains("i1 %a1(i64"));
+    assert!(ir.contains("i1 %a0(i32 4294967295, i32 4294967295)"));
     assert!(ir.contains("ptr @gown.equal.uint32"));
     let invalid = include_str!("../../../tests/fail/predicate-result.gown");
     reject(invalid, "E102");
@@ -418,7 +425,7 @@ export "C" func probe() int {
         ..Options::default()
     };
     let ir = emit_llvm_with(local, opts).unwrap();
-    assert!(ir.contains("call i64 %a0()") && !ir.contains("@calloc"));
+    assert!(ir.contains("call zeroext i1 %a0()") && !ir.contains("@calloc"));
 }
 
 #[test]

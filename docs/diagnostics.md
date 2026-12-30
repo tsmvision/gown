@@ -57,7 +57,7 @@ Arithmetic can change a saved result. In [search-self.gown](../tests/fail/search
 | `E205` | Lifetimes | Returning a local view, retaining a callback or moving out of a borrow or record field | Return an owner or a view tied to one input. Keep callbacks in scope and move records as a unit. |
 | `E206` | Cleanup | Invalid reservation, conflicting use of a reserved owner, invalid `@drop` signature or invalid cleanup call | Reserve cleanup once at function scope. Give automatic cleanup a shared receiver, no arguments and at most one `error` result. |
 | `E207` | Lifetime | A detached call could outlive borrowed storage | Remove `go` and finish the call while the owner is alive. |
-| `E301` | C ABI | Invalid convention, reserved symbol or unsupported C signature | Use `"C"`, free functions, integer parameters, borrowed nonempty fixed arrays, borrowed `@repr(C)` structs or integer callbacks and at most one integer result. |
+| `E301` | C ABI | Invalid convention, reserved symbol or unsupported C signature | Use `"C"`, free functions, integer or Boolean values, integer borrows, borrowed nonempty fixed arrays, borrowed `@repr(C)` structs or integer callbacks and at most one integer or Boolean result. |
 | `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
 | `E303` | Runtime | A detached call needs an unavailable task runtime | Call the function synchronously. |
 
@@ -126,6 +126,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [zero-count-end.gown](../tests/fail/zero-count-end.gown) | `9:9 E104` | Counting a single zero in a fresh byte buffer gives its length, one past the last valid index. |
 | [zero-int.gown](../tests/fail/zero-int.gown) | `6:14 E107` | A reference to an element of a new integer buffer reads zero, so division by that element fails. |
 | [copy-byte-value.gown](../tests/fail/copy-byte-value.gown) | `6:15 E107` | The first UTF-8 byte of λ is 206. Subtracting 206 after copying that byte gives a zero divisor. |
+| [abi-bool-borrow.gown](../tests/fail/abi-bool-borrow.gown) | `4:17 E301` | C Boolean parameters must be passed by value. A Gown Boolean reference has a different storage contract. |
 | [search-full.gown](../tests/fail/search-full.gown) | `8:9 E104` | The nested slices cover the whole input, so its last match starts at zero. |
 | [search-self.gown](../tests/fail/search-self.gown) | `8:9 E104` | The first occurrence of a view in itself starts at zero. Subtracting one gives an invalid index. |
 | [compare-self.gown](../tests/fail/compare-self.gown) | `9:13 E107` | The same record field compares equal to itself. Check the other operand before dividing. |

@@ -25,3 +25,9 @@ uint32_t probe_local(uint32_t tag) {
 void probe_words(struct Words *dst, const struct Words *src) {
     copy_record(dst, src);
 }
+
+_Bool choose_flag(_Bool, uint32_t, int64_t);
+
+uint32_t probe_flag(uint32_t enabled, uint32_t tag, int64_t delta) {
+    return choose_flag(enabled != 0, tag, delta) ? UINT32_MAX : 0;
+}

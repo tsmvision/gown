@@ -1320,7 +1320,9 @@ Write `a, b = b, a` to swap integers or Booleans. Multiple assignment evaluates 
 
 ### Libraries and C calls
 
-Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters accept integer values, integer borrows, borrowed fixed integer arrays, borrows of explicitly laid out structs and integer callbacks. The result can be one integer or absent. Match `int` with `int64_t`, `uint32` with `uint32_t` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
+Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters accept integer and Boolean values, integer borrows, borrowed fixed integer arrays, borrows of explicitly laid out structs and integer callbacks. The result can be one integer, one `bool` or absent. Match `int` with `int64_t`, `uint32` with `uint32_t`, `bool` with `_Bool` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
+
+Pass Boolean values directly. For example, `export "C" func ready(enabled bool, count uint32) bool { return enabled && count != 0 }` matches `_Bool ready(_Bool enabled, uint32_t count)`. A [Boolean pointer parameter](../tests/fail/abi-bool-borrow.gown) fails with `E301`. Use a borrowed `uint32` for a writable status word.
 
 For an integer type `T`, a shared `&T` corresponds to `const T *` in C and an exclusive `&mut T` to `T *`, using the matching C integer type. Pass a local as `host_copy(n, &mut copy)` or forward a compatible reference directly. The two arguments must refer to disjoint storage. C must provide initialized, aligned, non-null storage, respect the borrow mode and keep no pointer after the call. Gown checks Gown code. The C implementation must honor these obligations.
 

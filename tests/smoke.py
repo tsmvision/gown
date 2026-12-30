@@ -126,7 +126,8 @@ SEQUENCE_NOTES = {
     "pattern-order": "7:10: strings.Compare returns 0 because the inputs compare equal",
     "compare-self": "8:10: strings.Compare returns 0 because the inputs compare equal",
 }
-FAIL = {"copy-byte-value": (6, "E107"),
+FAIL = {"abi-bool-borrow": (4, "E301"),
+        "copy-byte-value": (6, "E107"),
         "zero-int": (6, "E107"),
         "zero-count-end": (9, "E104"),
         "zero-search": (8, "E104"),

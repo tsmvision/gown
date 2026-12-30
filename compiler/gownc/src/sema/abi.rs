@@ -31,10 +31,11 @@ impl Table {
         args: &[(Mode, Ty)],
         ret: &[Ty],
     ) -> Result<()> {
-        if ret.len() > 1 || ret.iter().any(|t| !t.is_integer()) {
-            return Err(f
-                .at
-                .error("E301", "C functions return one integer or nothing"));
+        if ret.len() > 1 || ret.iter().any(|t| !t.is_integer() && *t != Ty::Bool) {
+            return Err(f.at.error(
+                "E301",
+                "C functions return one integer, one bool or nothing",
+            ));
         }
         for (param, &(mode, ty)) in f.args.iter().zip(args) {
             if let Ty::Callback(sig) = ty {
@@ -46,7 +47,13 @@ impl Table {
                 }
                 continue;
             }
-            if ty.is_integer() {
+            if ty == Ty::Bool && mode != Mode::Value {
+                return Err(param
+                    .at
+                    .error("E301", "a C bool must be passed by value")
+                    .help("pass bool by value or borrow a uint32 status word"));
+            }
+            if ty.is_integer() || ty == Ty::Bool {
                 continue;
             }
             if let Ty::Array(n, _) = ty {
@@ -81,7 +88,7 @@ impl Table {
             }
             return Err(param.at.error(
                 "E301",
-                "expected an integer, integer borrow, borrowed fixed array, callback or borrowed @repr(C) struct",
+                "expected an integer, bool, integer borrow, borrowed fixed array, callback or borrowed @repr(C) struct",
             ));
         }
         Ok(())

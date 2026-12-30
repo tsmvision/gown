@@ -111,7 +111,7 @@ define ptr @next_{name}(ptr %base) {{
             exe = work / f"bridge{level}"
             run(clang, level, "-Wno-override-module", HERE / "bridge.c", bridge, "-o", exe)
             run(exe)
-            print(f"host {level}: C -> Gown -> C, int64, void and borrowed integer pointers passed", flush=True)
+            print(f"host {level}: C -> Gown -> C, int64, 32 Boolean cases, void and borrowed integer pointers passed", flush=True)
             for record in (layout, imported):
                 exe = work / f"{record.stem}{level}"
                 run(clang, level, "-std=c11", "-Wno-override-module", HERE / "layout.c", record, "-o", exe)
