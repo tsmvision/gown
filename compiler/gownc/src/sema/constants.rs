@@ -329,6 +329,13 @@ impl Table {
         Ok(())
     }
 
+    pub(super) fn case_constant(&self, expr: &Expr) -> Option<i64> {
+        Evaluator::new(self)
+            .evaluate(expr, None)
+            .ok()
+            .map(|c| c.value)
+    }
+
     pub(super) fn dimension(&self, expr: &Expr) -> Result<usize> {
         let n = Evaluator::new(self).evaluate(expr, None)?;
         if !n.ty.is_integer() || !(0..=65536).contains(&n.value) {

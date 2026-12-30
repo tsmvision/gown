@@ -76,11 +76,11 @@ impl Builder<'_> {
             let dst = self.declare(name, ty, Mode::Value, pos)?;
             self.emit(pos, Action::Store(Place::local(dst), value));
         }
-        self.loops.push((post, end, self.out.locals.len()));
+        self.push_control(Some(post), end);
         if !self.block(body)? {
             self.emit(at, Action::Jump(post))
         }
-        self.loops.pop();
+        self.controls.pop();
         self.emit(at, Action::Label(post));
         let next = self.compute(at, Op::Add, index, Operand::Literal(1), Ty::Int);
         self.emit(at, Action::Store(cursor, next));

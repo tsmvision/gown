@@ -79,10 +79,12 @@ Buffer     = "[" "]" ( Signed | "byte" ) .
 Array      = "[" Expr "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
-           | If | For | "break" | "continue" | "defer" Name "." Name "(" ")"
+           | If | Switch | For | "break" | "continue" | "defer" Name "." Name "(" ")"
            | "go" Call [ "." Name Arguments ] .
-If         = "if" [ IfInit ";" ] Expr Block [ "else" ( If | Block ) ] .
-IfInit     = ( Name | Binding "," Binding { "," Binding } ) ":=" Expr .
+If         = "if" [ HeaderInit ";" ] Expr Block [ "else" ( If | Block ) ] .
+HeaderInit     = ( Name | Binding "," Binding { "," Binding } ) ":=" Expr .
+Switch     = "switch" [ HeaderInit ";" ] [ Expr ] "{" { Clause } "}" .
+Clause     = ( "case" Expr { "," Expr } | "default" ) ":" [ Stmt { ";" Stmt } [ ";" ] ] .
 For        = "for" [ Range | Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Range      = [ Binding [ "," Binding ] ":=" ] "range" Expr .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
@@ -431,9 +433,43 @@ See the [driver example](../examples/sql.gown) and [row cleanup fixture](../test
 ## Aggregates and control flow
 
 - Zero values are 0, `false`, zero-filled structs and arrays, and empty buffers. Distinct named structs and arrays of different lengths have distinct types. Fixed arrays and integer-only structs without `@drop` copy by value.
-- The [struct example](../examples/fields.gown) uses integer fields in declaration order. Keyed literals zero omitted fields. Keep keyed literals outside `if` and `for` headers. A method receiver is copied, moved or borrowed according to its type and declared permission.
+- The [struct example](../examples/fields.gown) uses integer fields in declaration order. Keyed literals zero omitted fields. Keep keyed literals outside `if`, `switch` and `for` headers. A method receiver is copied, moved or borrowed according to its type and declared permission.
 - The [array example](../examples/arrays.gown) uses `[N]int` and `len(a)`. Fixed lengths range from 0 through 65536. An out-of-range literal index gives `E104`. Check computed indices before calculating their addresses and trap on failure.
-- Conditions require `bool`. Place `else` on the line of the preceding closing brace. A missing loop condition means repeat indefinitely. `continue` runs the update before testing again. `break` ends the nearest loop. Updates cannot introduce names.
+- Conditions require `bool`. Place `else` on the line of the preceding closing brace. A missing loop condition means repeat indefinitely. `continue` runs the update before testing again. `break` ends the nearest loop or switch. Updates cannot introduce names.
+
+## Switch statements
+
+A [switch](../examples/switch.gown) evaluates its optional short declaration, then its tag exactly once. The tag can be an `int`, `uint32` or `bool`. Omitting it means `true`, so each case expression must then be Boolean. A header declaration follows the same scoping rules as an `if` initializer and is visible throughout the switch.
+
+```gown
+package main
+
+func classify(n int) int {
+    switch v := n + 1; v {
+    case 1, 2:
+        return 10
+    default:
+        return 20
+    case 4:
+        return 30
+    }
+}
+
+func main() {
+    switch answer := classify(3); {
+    case answer > 20:
+        println(answer)
+    case answer == 10:
+        println(1)
+    }
+}
+```
+
+This prints `30`. Case expressions must match the tag type. Tests run from left to right in source order and stop at the first equal value. A single optional `default` can appear anywhere and runs only if every test fails. Repeating a constant value gives `E102`. A second `default` gives `E002`.
+
+Each clause has its own scope. Even an empty matching clause exits the switch. Use commas for alternatives that share a body. Explicit `fallthrough` is unsupported. End the last statement before the next clause with a newline or a semicolon.
+
+`break` exits the nearest loop or switch. `continue` goes to the next iteration of the nearest enclosing loop. Both release the owners of every scope they leave. To finish a function with a switch that returns a value on every path, include a default and return in every clause. A `break` that reaches the switch exit requires a return after the switch.
 
 ## Range loops
 
@@ -463,7 +499,7 @@ This prints **42**. Each iteration binds copies of the index and element. The in
 | `for _, v := range data { ... }` | Value only |
 | `for i, v := range data { ... }` | Index and value |
 
-A [fixed array loop](../examples/range-arrays.gown) accepts an owner or a reference and uses the declared length. It needs no allocation and works in `core`. The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. `continue` advances the internal cursor. `break` exits the nearest loop. The borrow ends after its last reachable use. A declaration containing only `_` fails with `E101`. Use `for range data` to ignore both results.
+A [fixed array loop](../examples/range-arrays.gown) accepts an owner or a reference and uses the declared length. It needs no allocation and works in `core`. The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. `continue` advances the internal cursor. `break` exits the nearest loop or switch. The borrow ends after its last reachable use. A declaration containing only `_` fails with `E101`. Use `for range data` to ignore both results.
 
 ## Owned storage
 

@@ -80,7 +80,7 @@ Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result t
 | `Detached(name, args)` | Record the outer call of a `go` statement after checking the signature and evaluating nested arguments | Trace each borrow to its source. Reject escaping borrows with `E207` and other detached calls with `E303` before LLVM emission. |
 | `Call(dst, name, args)` | Invoke a function and bind each result to a typed temporary | Distinguish computed values from call-only `Borrow(place, write)` arguments |
 | `Zero`, `Bounds` | Initialize storage or check a dynamic fixed-array index | Unsigned comparison rejects negative indices too |
-| `Label`, `Jump`, `Branch` | Mark blocks and control transfers | Route `continue` through the update and `break` to the loop exit |
+| `Label`, `Jump`, `Branch` | Mark blocks and control transfers | Route `continue` through the update and `break` to the nearest loop or switch exit |
 | `RangeLoad` | Copy one element under a generated index check | Preserve the shared loan, use the ordinary checked address and allow zero trips |
 | `Slice` | Build a borrowed buffer descriptor from two endpoints | Check order and initialized length before adjusting the base pointer |
 | `Make`, `Append`, `Length` | Create, grow or inspect a buffer | Keep allocation sizes, byte ranges and dynamic bounds checked |
@@ -118,6 +118,8 @@ Each value argument carries its source position in MIR. The checker records the 
 The [interval analysis](../compiler/gownc/src/borrowck/interval.rs) follows integer parameters and single assignments through local names. It counts zero initialization and possible writes through references. When a returned upper bound adds the lower bound and a signed size, the checker records the size separately. This works in either operand order. A successful interval must have a nonnegative size no greater than the remaining length. Comparing against the remaining length avoids overflow in the checker. Unsigned addition can wrap before widening, so its result keeps the ordinary runtime guard.
 
 A writable subrange uses the same `Slice` instruction as a shared subrange. `Bind` creates an exclusive loan. An inline slice receives an anonymous local so a second argument can conflict with the first. A projected element store changes neither the length nor the capacity. Whole-owner calls retain their existing invalidation rules.
+
+The [switch builder](../compiler/gownc/src/sema/selection.rs) captures the tag operand once. A chain of equality tests branches directly to the first matching body. The last miss jumps to the default or the common exit. Each body has its own lexical scope. A control stack stores the first local to release and the break target. Only loops also have a continue target. If a default exists and every clause transfers control elsewhere, no join is needed.
 
 The [range builder](../compiler/gownc/src/sema/range.rs) evaluates the view once, then checks a private cursor against the length at every loop header. For a fixed array, `Length` yields the declared element count and `RangeLoad` preserves the signed or unsigned width. The length read keeps the shared borrow live through a back edge even if the body requests only indices. Only a successful test reaches `RangeLoad`. The implicit load can never execute for an empty buffer. Explicit user indices in the body still go through all static checks. The post block increments the cursor independently of either visible binding.
 

@@ -41,7 +41,7 @@ The caret marks the primary location. A `note` points to a related operation, su
 | `E002` | Parser | Wrong executable package, reserved name, missing bracket or excessive nesting | Check the [grammar](language.md). Split complex expressions into locals. |
 | `E101` | Names and signatures | Missing entry point, duplicate declaration, unknown local or call | Declare names first. Use `=` to update an existing value. |
 | `E102` | Types and calls | Wrong arity, `println(p)` for a reference, nested reference or incompatible argument | Read an integer through `*p` and match the signature. |
-| `E103` | Control flow | Missing or mismatched return, unreachable code or `break` outside a loop | Check the result type and all exits. |
+| `E103` | Control flow | Missing or mismatched return, unreachable code or misplaced `break` or `continue` | Check the result type and all exits. |
 | `E104` | Bounds | Provably invalid index or slice bound, or too many initializers | Use an index from zero through length minus one. |
 | `E105` | Value limits | Invalid length, capacity, growth, byte value, narrowing conversion or HTTP status | Keep `uint32` inputs within `0..=4294967295`. Use HTTP status 100 through 599. Ensure `0 <= length <= capacity <= 1152921504606846975` and bytes fit in `0..=255`. |
 | `E106` | Arithmetic | A constant expression overflows `int` or `uint32` | Reduce the operands or restructure the calculation to keep intermediate results in range. |
@@ -114,6 +114,10 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [copy-end.gown](../tests/fail/copy-end.gown) | Line 8, `E104` | The clone has exactly as many bytes as the input. Check that the count is positive and subtract one to read the last byte. |
 | [copy-string.gown](../tests/fail/copy-string.gown) | Line 5, `E102` | Use a `[]byte` destination to receive the UTF-8 bytes of a string. |
 | [range-array.gown](../tests/fail/range-array.gown) | Line 6, `E201` | Even an index-only range loop borrows the fixed array. Use an ordinary counted loop for in-place writes. |
+| [switch-case.gown](../tests/fail/switch-case.gown) | `9:10 E102` | The value of `40+2` already appears as `Ready`. Keep one of them. |
+| [switch-default.gown](../tests/fail/switch-default.gown) | `7:2 E002` | Merge the default clauses. The note marks the first one. |
+| [switch-return.gown](../tests/fail/switch-return.gown) | `3:6 E103` | A break can reach the end of the function. Return a result on that path. |
+| [switch-move.gown](../tests/fail/switch-move.gown) | `11:10 E204` | Testing the second alternative may consume the buffer. Borrow it or replace it before the index. |
 | [window-size.gown](../tests/fail/window-size.gown) | `10:18 E104` | Only two initialized elements remain after the starting offset at `10:15`. Reduce the size or use a longer input. |
 | [interval-arguments.gown](../tests/fail/interval-arguments.gown) | `9:13 E104` | The lower bound 3 exceeds the upper bound 1 at `9:16`. Pass the smaller index first. |
 | [returned-bounds.gown](../tests/fail/returned-bounds.gown) | `14:10 E104` | Both calls return the same two-element view. Use index 0 or 1. |

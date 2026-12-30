@@ -302,9 +302,11 @@ Phase 6 [subrange copying](testing.md#subrange-copies) compares 250,000 variable
 
 Phase 3 [counted intervals](../compiler/gownc/src/borrowck/interval.rs) follow a start and signed size through direct addition or a single assignment. The [diagnostic](../tests/fail/window-size.gown) marks both values. A zero size at the end remains valid.
 
+Phase 2 [switch statements](language.md#switch-statements) evaluate scalar tags once and stop at the first matching alternative. [Control flow tests](../compiler/gownc/tests/switch.rs) cover expressionless switches, nested exits, clause scopes and duplicate values. The [cleanup program](../tests/pass/switch-cleanup.gown) exercises 12 owners across four exit paths.
+
 ## Next implementation unit
 
-Implement the [Go-style control flow](go-api.md#2-language-and-package-conventions) priority for `switch`. Begin with single evaluation of integer and Boolean tags, expressionless switches, ordered comma-separated alternatives, a single default and no implicit fallthrough. Check branch-local cleanup, explicit `break`, loop `continue` and definite returns. Include syntax diagnostics and both English manuals.
+Extend phase 6 control flow coverage. Generate ordered switch traces for each possible match and miss across default positions, signed and unsigned tags and Boolean conditions. Check nested loop transfers and compare independent expectations at both optimization levels. Check rejected programs and their diagnostic positions.
 
 ## API case priorities
 

@@ -56,7 +56,7 @@ The caller writes `u, err := account.LoadUser("user.json")`. The call automatica
 | Packages | Prefer short lowercase names as in `package http`, `import "net/http"` and `http.Client`. The last path component supplies the default name. Allow aliases. |
 | Visibility | Export package declarations, fields and methods that start with an uppercase letter. Preserve initialisms in `UserID`, `URL`, `ServeHTTP` and `userID`. |
 | Declarations | Support `var`, `const`, `iota`, `:=`, `_`, multiple assignment and multiple results. A short redeclaration in the same block must add at least one name. |
-| Control flow | Keep `if err != nil`, `if err := f(); err != nil`, `for`, `range`, `switch` and `defer`. Follow Go line breaks and brace placement. |
+| Control flow | Keep `if err != nil`, `if err := f(); err != nil`, `for`, `range`, [`switch`](language.md#switch-statements) and `defer`. Follow Go line breaks and brace placement. |
 | Construction | Prefer `var b bytes.Buffer` for a useful zero value. Use constructors like `bufio.NewReader` and `errors.New`, `os.Open` for resources and `net.Dial` for connections. |
 | Accessors | Prefer `u.Name()` and `u.SetName(s)`. Keep `http.Get`, `Header.Get` and `rdb.Get` where lookup is the operation. |
 | Methods | Use `func (b &Buffer) Len() int` and `func (b &mut Buffer) Reset()` with short, consistent receiver names. |

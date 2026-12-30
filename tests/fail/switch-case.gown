@@ -1,0 +1,12 @@
+package main
+
+const Ready = 42
+
+func main() {
+	switch 7 {
+	case Ready:
+		println(1)
+	case 7, 40+2:
+		println(2)
+	}
+}

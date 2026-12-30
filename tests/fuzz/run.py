@@ -15,6 +15,9 @@ WORK = ROOT / "target" / "fuzz"
 RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
+    "examples/switch.gown", "tests/pass/switch-cleanup.gown",
+    "tests/fail/switch-default.gown", "tests/fail/switch-case.gown",
+    "tests/fail/switch-return.gown", "tests/fail/switch-move.gown",
     "examples/short-circuit.gown", "tests/pass/short-cleanup.gown", "tests/fail/short-move.gown",
     "examples/compare-func.gown", "tests/fail/compare-func-loan.gown",
     "examples/predicate-search.gown", "tests/fail/predicate-loan.gown",
@@ -86,7 +89,7 @@ SEEDS = [
     "tests/pass/utf8.gown", "tests/fail/writer-escape.gown", "tests/fail/abi-alias.gown",
     "tests/fail/view.gown", "tests/fail/generic-alias.gown",
 ]
-TOKENS = ("", "&&", "||", "/", "%", "0", "-1", "4294967296", "true", "&", "&mut ", "go ", "[0]", "[:]",
+TOKENS = ("", "switch ", "case ", "default:", "break", "continue", "&&", "||", "/", "%", "0", "-1", "4294967296", "true", "&", "&mut ", "go ", "[0]", "[:]",
           " | uint32", "@drop(Release)", "uint32", "return", "(", ")", "//", "λ", "\0", '"', "\r\n")
 
 

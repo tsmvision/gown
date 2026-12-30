@@ -81,6 +81,14 @@ pub(crate) struct Stmt {
     pub(crate) kind: Statement,
 }
 #[derive(Clone)]
+pub(crate) struct Case {
+    pub(crate) at: Span,
+    // An empty expression list is reserved for the default clause.
+    pub(crate) matches: Vec<Expr>,
+    pub(crate) body: Vec<Stmt>,
+}
+
+#[derive(Clone)]
 pub(crate) enum Statement {
     Let(String, Expr),
     Var(String, Type, Option<Expr>),
@@ -91,6 +99,7 @@ pub(crate) enum Statement {
     Eval(Expr),
     Return(Vec<Expr>),
     If(Option<Box<Stmt>>, Expr, Vec<Stmt>, Vec<Stmt>),
+    Switch(Option<Box<Stmt>>, Option<Expr>, Vec<Case>),
     For(
         Option<Box<Stmt>>,
         Option<Expr>,
@@ -858,6 +867,69 @@ impl Parser {
         Ok(Statement::Range(names, source, self.block(depth + 1)?))
     }
 
+    fn switch(&mut self, depth: usize) -> Result<Statement> {
+        if depth >= 40 {
+            return Err(self.peek().at.error("E002", "block nesting limit reached"));
+        }
+        self.in_header = true;
+        let (init, tag) = if self.is("{") {
+            (None, None)
+        } else {
+            let first = self.simple()?;
+            if self.eat(";") {
+                let tag = if self.is("{") {
+                    None
+                } else {
+                    Some(self.expr(0)?)
+                };
+                (Some(Box::new(first)), tag)
+            } else {
+                let Statement::Eval(tag) = first.kind else {
+                    return Err(first.at.error("E002","expected a switch expression or ';' after initializer"));
+                };
+                (None, Some(tag))
+            }
+        };
+        self.in_header = false;
+        self.expect("{")?;
+        let mut cases = Vec::new();
+        let mut default = None;
+        while !self.eat("}") {
+            let at = self.peek().at;
+            let mut matches = Vec::new();
+            if self.eat("case") {
+                loop {
+                    if self.is(":") || self.is(",") {
+                        return Err(self.peek().at.error("E002", "expected a case expression"));
+                    }
+                    matches.push(self.expr(0)?);
+                    if !self.eat(",") {
+                        break;
+                    }
+                }
+            } else if self.eat("default") {
+                if let Some(previous) = default.replace(at) {
+                    return Err(at
+                        .error("E002", "duplicate default clause")
+                        .note(previous, "first default clause here")
+                        .help("keep a single default clause in this switch"));
+                }
+            } else {
+                return Err(at.error("E002", "expected 'case', 'default' or '}' in switch"));
+            }
+            self.expect(":")?;
+            let mut body = Vec::new();
+            while !self.is("case") && !self.is("default") && !self.is("}") {
+                body.push(self.statement(depth + 1)?);
+                if !self.is("}") {
+                    self.expect(";")?;
+                }
+            }
+            cases.push(Case { at, matches, body });
+        }
+        Ok(Statement::Switch(init, tag, cases))
+    }
+
     fn statement(&mut self, depth: usize) -> Result<Stmt> {
         let at = self.peek().at;
         let kind = if self.eat("if") {
@@ -883,6 +955,12 @@ impl Parser {
                 vec![]
             };
             Statement::If(init, cond, yes, no)
+        } else if self.eat("switch") {
+            self.switch(depth)?
+        } else if self.eat("fallthrough") {
+            return Err(at
+                .error("E002", "fallthrough is not supported")
+                .help("combine case expressions with commas or call a shared helper"));
         } else if self.eat("for") {
             self.in_header = true;
             if self.starts_range() {

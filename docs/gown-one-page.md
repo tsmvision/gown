@@ -641,7 +641,41 @@ func main() {
 
 This prints **42**. The loop skips negative entries and stops at the first zero. A `bool` is `true` or `false`. Conditions require a Boolean expression. Write `if flag { ... } else if !done { ... } else { ... }` with each `else` on the line of the preceding closing brace.
 
-Use `for { ... }` to repeat indefinitely or `for flag { ... }` to test a condition before every iteration. In `for init; test; post { ... }` each clause can be empty. The initial statement runs once. The post statement cannot declare a name. `continue` goes to the post statement, then the next test. `break` exits the nearest loop. A name declared by the initial statement is visible through the loop only.
+Use `for { ... }` to repeat indefinitely or `for flag { ... }` to test a condition before every iteration. In `for init; test; post { ... }` each clause can be empty. The initial statement runs once. The post statement cannot declare a name. `continue` goes to the post statement, then the next test. `break` exits the nearest loop or switch. A name declared by the initial statement is visible through the loop only.
+
+### Switch statements
+
+A [switch](../examples/switch.gown) evaluates its optional short declaration, then its tag exactly once. The tag can be an `int`, `uint32` or `bool`. Omitting it means `true`, so each case expression must then be Boolean. A header declaration follows the same scoping rules as an `if` initializer and is visible throughout the switch.
+
+```gown
+package main
+
+func classify(n int) int {
+    switch v := n + 1; v {
+    case 1, 2:
+        return 10
+    default:
+        return 20
+    case 4:
+        return 30
+    }
+}
+
+func main() {
+    switch answer := classify(3); {
+    case answer > 20:
+        println(answer)
+    case answer == 10:
+        println(1)
+    }
+}
+```
+
+This prints `30`. Case expressions must match the tag type. Tests run from left to right in source order and stop at the first equal value. A single optional `default` can appear anywhere and runs only if every test fails. Repeating a constant value gives `E102`. A second `default` gives `E002`.
+
+Each clause has its own scope. Even an empty matching clause exits the switch. Use commas for alternatives that share a body. Explicit `fallthrough` is unsupported. End the last statement before the next clause with a newline or a semicolon.
+
+`break` exits the nearest loop or switch. `continue` goes to the next iteration of the nearest enclosing loop. Both release the owners of every scope they leave. To finish a function with a switch that returns a value on every path, include a default and return in every clause. A `break` that reaches the switch exit requires a return after the switch.
 
 ### Range loops
 
@@ -671,7 +705,7 @@ This prints **42**. Each iteration binds copies of the index and element. The in
 | `for _, v := range data { ... }` | Value only |
 | `for i, v := range data { ... }` | Index and value |
 
-A [fixed array loop](../examples/range-arrays.gown) accepts an owner or a reference and uses the declared length. It needs no allocation and works in `core`. The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. `continue` advances the internal cursor. `break` exits the nearest loop. The borrow ends after its last reachable use. A declaration containing only `_` fails with `E101`. Use `for range data` to ignore both results.
+A [fixed array loop](../examples/range-arrays.gown) accepts an owner or a reference and uses the declared length. It needs no allocation and works in `core`. The loop borrows the input for reading. A path that may repeat cannot write, replace, move or grow the source. `continue` advances the internal cursor. `break` exits the nearest loop or switch. The borrow ends after its last reachable use. A declaration containing only `_` fails with `E101`. Use `for range data` to ignore both results.
 
 ### Owned buffers and views
 
@@ -1387,10 +1421,12 @@ Buffer     = "[" "]" ( Signed | "byte" ) .
 Array      = "[" Expr "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
-           | If | For | "break" | "continue" | "defer" Name "." Name "(" ")"
+           | If | Switch | For | "break" | "continue" | "defer" Name "." Name "(" ")"
            | "go" Call [ "." Name Arguments ] .
-If         = "if" [ IfInit ";" ] Expr Block [ "else" ( If | Block ) ] .
-IfInit     = ( Name | Binding "," Binding { "," Binding } ) ":=" Expr .
+If         = "if" [ HeaderInit ";" ] Expr Block [ "else" ( If | Block ) ] .
+HeaderInit     = ( Name | Binding "," Binding { "," Binding } ) ":=" Expr .
+Switch     = "switch" [ HeaderInit ";" ] [ Expr ] "{" { Clause } "}" .
+Clause     = ( "case" Expr { "," Expr } | "default" ) ":" [ Stmt { ";" Stmt } [ ";" ] ] .
 For        = "for" [ Range | Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Range      = [ Binding [ "," Binding ] ":=" ] "range" Expr .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
@@ -1429,7 +1465,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E002` — Invalid syntax, reserved identifier or excessive expression nesting.
 - `E101` — Missing or invalid entry point, unknown name or duplicate declaration.
 - `E102` — Invalid expression, target type, argument count, borrow form or direct call to `main`.
-- `E103` — Missing or mismatched return, unreachable statement or loop control outside a loop.
+- `E103` — Missing or mismatched return, unreachable statement or misplaced `break` or `continue`.
 - `E104` — Provably invalid index or excess array initializers.
 - `E105` — Invalid buffer length, capacity, growth, byte value, HTTP status or narrowing conversion.
 - `E106` — Arithmetic overflow in an `int` or `uint32` constant expression.
@@ -1515,40 +1551,9 @@ These are declarations followed by function-body fragments. A receiver appears b
 
 The checker permits simultaneous writes to separate fields such as `Swap(&mut p.X, &mut p.Y)`. Borrowing the entire record for mutation while one of its fields is live would conflict.
 
-### Control flow and operators
+### Proposed operators
 
-The draft adds an optional initializer to `if` and introduces `range` and `switch`. Blocks introduce local scopes. The statements below are independent fragments.
-
-```go
-if err := save(u); err != nil {
-    return err
-} else if ready {
-    notify()
-} else {
-    retry()
-}
-
-for i := 0; i < len(xs); i++ {
-    if xs[i] == 0 { continue }
-    total = total + xs[i]
-}
-for remaining > 0 { remaining-- }
-for {
-    if done { break }
-}
-for _, value := range xs { visit(value) }
-
-switch state {
-case Pending:
-    wait()
-case Ready:
-    start()
-default:
-    stop()
-}
-```
-
-Examples use equality `==`, inequality `!=`, ordering `<` and `>`, and Boolean negation `!`. Other Go-style operator families under consideration include bit operations (`&`, `|`, `^`, `&^`, `<<`, `>>`) and compound assignment such as `+=`. Their exact precedence, error rules and supported types remain open. `goto` and `fallthrough` are reserved, with no committed control-flow semantics.
+The [implemented operators](#expressions-and-precedence) cover Boolean logic and scalar comparisons. Other Go-style operator families under consideration include bit operations (`&`, `|`, `^`, `&^`, `<<`, `>>`) and compound assignment such as `+=`. Their exact precedence, error rules and supported types remain open. The compiler reserves `goto` and rejects `fallthrough`.
 
 ### Error inspection and callbacks
 

@@ -5,6 +5,8 @@ mod maps;
 mod packages;
 mod range;
 mod resources;
+mod selection;
+use selection::Control;
 mod services;
 mod sources;
 pub(crate) use sources::{lower, valid_path};
@@ -373,7 +375,7 @@ struct Builder<'a> {
     out: Function,
     next: Temp,
     labels: usize,
-    loops: Vec<(Label, Label, Slot)>,
+    controls: Vec<Control>,
     deferred: Vec<(Slot, Span)>,
     named_results: Vec<Slot>,
 }
@@ -384,7 +386,7 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
         vars: HashMap::new(),
         next: 0,
         labels: 0,
-        loops: vec![],
+        controls: vec![],
         deferred: vec![],
         named_results: vec![],
         out: Function {
@@ -871,27 +873,10 @@ impl Builder<'_> {
                     }
                 }
             }
+            Statement::Switch(init, tag, cases) => return self.switch(at, init, tag, cases),
             Statement::If(init, cond, yes, no) => {
                 let start = self.out.locals.len();
-                let mut outer = Vec::new();
-                if let Some(init) = init {
-                    match init.kind {
-                        Statement::Let(name, expr) => {
-                            let (val, ty) = self.value(expr)?;
-                            self.hide_for_if(&name, init.at, &mut outer)?;
-                            let slot = self.declare(name, ty, Mode::Value, init.at)?;
-                            self.emit(init.at, Action::Store(Place::local(slot), val));
-                        }
-                        Statement::Unpack(names, expr) => {
-                            self.unpack(names, expr, init.at, Some(&mut outer))?
-                        }
-                        _ => {
-                            return Err(init
-                                .at
-                                .error("E102", "an if initializer requires a short declaration"))
-                        }
-                    }
-                }
+                let outer = self.header_bindings(init, "an if")?;
 
                 let test = self.expected(cond, Ty::Bool)?;
                 let (then_label, else_label, join) = (self.label(), self.label(), self.label());
@@ -931,11 +916,11 @@ impl Builder<'_> {
                     self.emit(at, Action::Jump(run))
                 }
                 self.emit(at, Action::Label(run));
-                self.loops.push((post, end, self.out.locals.len()));
+                self.push_control(Some(post), end);
                 if !self.block(body)? {
                     self.emit(at, Action::Jump(post))
                 }
-                self.loops.pop();
+                self.controls.pop();
                 self.emit(at, Action::Label(post));
                 if let Some(s) = step {
                     if matches!(s.kind, Statement::Let(..) | Statement::Unpack(..)) {
@@ -949,33 +934,27 @@ impl Builder<'_> {
                 self.vars.retain(|_, s| *s < start);
             }
             Statement::Break | Statement::Continue => {
-                let &(step, end, start) = self
-                    .loops
-                    .last()
-                    .ok_or_else(|| at.error("E103", "expected an enclosing loop"))?;
-                self.release_from(start, at);
-                self.emit(
-                    at,
-                    Action::Jump(if matches!(s.kind, Statement::Break) {
-                        end
-                    } else {
-                        step
-                    }),
-                );
+                self.transfer(at, matches!(s.kind, Statement::Break))?;
                 return Ok(true);
             }
         }
         Ok(false)
     }
+
     // Always evaluate the entire initializer in the outer scope first.
-    fn hide_for_if(&mut self, name: &str, at: Span, outer: &mut Vec<(String, Slot)>) -> Result<()> {
+    fn hide_for_header(
+        &mut self,
+        name: &str,
+        at: Span,
+        outer: &mut Vec<(String, Slot)>,
+    ) -> Result<()> {
         if let Some(prev) = self.vars.remove(name) {
             let local = &self.out.locals[prev];
             if local.ty.needs_release() || matches!(local.ty, Ty::View(_)) {
                 return Err(at
                     .error(
                         "E101",
-                        "cannot shadow an owner or a view in an if initializer",
+                        "cannot shadow an owner or a view in a short initializer",
                     )
                     .note(local.at, format!("'{name}' is declared here"))
                     .help("choose a different name for the inner binding"));
@@ -1022,7 +1001,7 @@ impl Builder<'_> {
         }
         if let Some(hidden) = outer {
             for name in &names {
-                self.hide_for_if(name, at, hidden)?;
+                self.hide_for_header(name, at, hidden)?;
             }
         }
         // Bind the retained values first, then release discarded owners in

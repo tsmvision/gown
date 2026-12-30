@@ -1,0 +1,29 @@
+package main
+
+func run() int {
+	for i := 0; i < 4; i++ {
+		outer := []int{i}
+		switch data := []int{outer[0]+10}; i {
+		case 0:
+			item := []byte{30}
+			println(item[0]+data[0])
+			continue
+		case 1:
+			item := []byte{31}
+			println(item[0]+data[0])
+			break
+		case 2:
+			item := []byte{32}
+			println(item[0]+data[0])
+		default:
+			item := []byte{33}
+			return item[0]+data[0]
+		}
+		println(outer[0])
+	}
+	return -1
+}
+
+func main() {
+	println(run())
+}

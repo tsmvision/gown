@@ -72,6 +72,8 @@ A `map[string]int` owns its storage. The [map tests](../compiler/gownc/tests/map
 
 `maps.Copy(&mut dst, src)` keeps the entire source under a shared borrow while the destination can grow. [Overlapping arguments](../tests/fail/map-copy-alias.gown) fail with `E201` at the call and notes at both arguments. To keep an independent copy of a single map, use `maps.Clone`.
 
+A [switch](language.md#switch-statements) can skip later tests, including a [move inside an alternative](../tests/fail/switch-move.gown). Reusing an owner after a switch requires it to remain initialized on every path that reaches that point. A clause releases its own locals before a `break`. Header owners live until the switch exit. A `continue` toward an outer loop also releases the header and the enclosing loop body's locals.
+
 A [short-circuit expression](../examples/short-circuit.gown) can skip a transfer. A subsequent use must be valid on every path. The [conditional move](../tests/fail/short-move.gown) fails with `E204` because one path consumes `data`. In the [cleanup example](../tests/pass/short-cleanup.gown), the caller releases the skipped argument and the callee releases the transferred argument. A skipped allocation never runs.
 
 ## Static bounds and dimensions

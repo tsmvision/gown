@@ -1,0 +1,59 @@
+package main
+
+func mark(value int) int {
+	println(value)
+	return value
+}
+
+func classify(value int) int {
+	switch mark(value) {
+	case mark(0), mark(2), mark(3):
+		return 10
+	default:
+		return 20
+	case mark(4):
+		return 30
+	}
+}
+
+func sign(value int) int {
+	switch {
+	case value < 0:
+		return -1
+	case value == 0:
+		return 0
+	default:
+		return 1
+	}
+}
+
+func main() {
+	println(classify(2))
+	println(classify(4))
+	println(classify(5))
+	println(sign(-4))
+	println(sign(0))
+	println(sign(7))
+
+	n := 41
+	switch n := n+1; n {
+	case 42:
+		println(n)
+		break
+	default:
+		println(0)
+	}
+	println(n)
+
+	var word uint32 = 4294967295
+	switch word {
+	case 4294967295:
+		println(word)
+	}
+	switch mark(6) {}
+	switch false {
+	case false:
+	case true:
+		println(99)
+	}
+}

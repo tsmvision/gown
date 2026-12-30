@@ -1,0 +1,14 @@
+package main
+
+func consume(data []int) int { return data[0] }
+
+func choose(flag int) {
+	data := []int{1}
+	switch flag {
+	case 0, consume(data):
+		println(0)
+	}
+	println(data[0])
+}
+
+func main() { choose(1) }
