@@ -4,6 +4,10 @@
 
 **Implementation boundary.** Follow the [Go reuse guide](go-reuse.md) throughout development. End implementation after the final 1.0.0 checks, integration and tag. The [later Go plan](go-language-plan.md) and [numbered release index](go-release-index.md) are proposals. They require a separate decision and do not extend this queue.
 
+### Language direction
+
+Start with Go code for the relevant feature. Adapt it to Gown's Rust-style ownership and borrowing and [C/C++-style low-level control](go-reuse.md#systems-programming). The acceptance criteria below apply to Gown programs. Go source compatibility is outside the goal. The 1.x compatibility commitment covers existing Gown programs.
+
 ## Starting point
 
 **0.1.0** is the baseline for the [workspace](../Cargo.toml). The [seven-phase desktop goal](roadmap.md#current-release) is complete. At [4255ce9](https://github.com/tsmvision/gown/actions/runs/52839886924), Windows, Ubuntu and macOS passed the same 387 Rust tests, eight native examples and six rejected programs. Ubuntu and macOS also passed the full regression suite, 75 AddressSanitizer cases and 512 compiler mutations each. The [25 original API cases](roadmap.md#api-case-priorities) remain a separate regression suite.

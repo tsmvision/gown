@@ -32,7 +32,7 @@ git ls-remote --tags origin 'refs/tags/v0.6.0^{}'
 
 ## Reusing Go code
 
-Use the [Go reuse guide](docs/go-reuse.md) before implementing a new feature or porting a fix. Prefer a pinned original, with a narrow adaptation when necessary. Include the source revision, actual changes, required notices, regression case and comparison results in the review. Keep upstream code separate from build caches and personal files.
+Use the [Go reuse guide](docs/go-reuse.md) before implementing a new feature or porting a fix. Start with the pinned implementation, keep the useful logic and adapt it to Gown. Use Gown's safety and systems programming requirements as acceptance criteria. Include the source revision, actual changes, required notices, regression case and comparison results in the review. Keep upstream code separate from build caches and personal files.
 
 ## Hosted verification
 

@@ -21,7 +21,7 @@ Use phases 1 through 6 for the existing language and compiler baseline. Phase 7 
 
 Track each target with its own [release evidence](release-plan.md#release-evidence). The 0.1.0 completion figure applies only to the seven phases below. Advance each version only after its own tests pass.
 
-The [Go language plan](go-language-plan.md) maps later versions to [confirmed releases](go-release-index.md). This is planning only. End implementation after verifying, merging and tagging 1.0.0. Save that result and wait for the project owner's decision on later releases. Keep the 26-version denominator unchanged.
+The [Go adaptation plan](go-language-plan.md) maps later versions to [confirmed releases](go-release-index.md). Keep Gown's ownership and low-level rules authoritative. This is planning only. End implementation after verifying, merging and tagging 1.0.0. Save that result and wait for the project owner's decision on later releases. Keep the 26-version denominator unchanged.
 
 ## How to continue
 

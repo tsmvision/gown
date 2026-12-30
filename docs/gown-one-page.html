@@ -1609,7 +1609,7 @@ var label = &quot;user&quot;</code></pre></figure>
 a, b = b, a
 value, ok := table[key]
 _, err := LoadUser(path)</code></pre></figure>
-<p>The blank identifier <code>_</code> discards a result. Qualified names such as <code>json.Unmarshal</code> refer to exported package members. Use <code>UserID</code> and <code>ServeHTTP</code> to preserve common initialisms. The proposed libraries follow Go naming conventions and can reuse Go code where it fits Gown&#x27;s ownership and runtime requirements.</p>
+<p>The blank identifier <code>_</code> discards a result. Qualified names such as <code>json.Unmarshal</code> refer to exported package members. Use <code>UserID</code> and <code>ServeHTTP</code> to preserve common initialisms. The proposed libraries adapt existing Go implementations to Gown&#x27;s ownership and runtime requirements.</p>
 </div>
 <div class="topic" id="types-and-methods"><h3><span class="num">39</span>Types and methods</h3>
 <p>The draft adds a standalone <code>byte</code>, more integer widths and floating-point types such as <code>float64</code>. Their literal formats and conversion rules remain open.</p>

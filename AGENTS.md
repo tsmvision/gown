@@ -50,7 +50,7 @@ An example request for a memory check review follows.
 
 ## Design constraints
 
-- [Reuse Go code and tests](docs/go-reuse.md) where they fit. Check the pinned source before writing replacements. Record provenance, applicable notices, differences and evidence. Respect Gown ownership, validation and host boundaries.
+- Start from [existing Go implementations and tests](docs/go-reuse.md). Adapt the pinned code for Rust-style ownership and borrowing and C/C++-style low-level programming. Go source compatibility is outside the goal. Keep one Gown language and safety model. Record provenance, applicable notices, differences and evidence. Respect Gown ownership, validation and host boundaries.
 
 - Preserve the declaration and call conventions familiar to Go developers. Use the function signature to determine borrowing, regardless of package names such as `json`.
 - Keep ownership failures visible. Avoid implicit clones and garbage collection. Preserve `#![forbid(unsafe_code)]` in Rust. Low-level Gown syntax has a separate design process.

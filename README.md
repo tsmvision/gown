@@ -2,7 +2,7 @@
 
 [Language manual](docs/gown-one-page.md) · [Offline HTML manual](docs/gown-one-page.html) · [Contributing](CONTRIBUTING.md) · [Roadmap](docs/roadmap.md) · [Plan to 1.0](docs/release-plan.md)
 
-Gown is an experimental systems language that combines Go-style declarations with Rust-style borrowing. The compiler is written in Rust. It checks borrows, emits LLVM IR, and uses Clang to produce a native executable. Gown programs run without a garbage collector.
+Gown is an experimental systems language. It adapts Go code and familiar syntax to Rust-style ownership and borrowing, with C/C++-style control over binary data, layout and native calls. The compiler is written in Rust. It checks borrows, emits LLVM IR, and uses Clang to produce a native executable. Gown programs run without a garbage collector.
 
 This version targets **Windows, Linux and macOS**. All three ran the [same programs at `63952e0`](docs/testing.md#verified-desktop-revision). Build the compiler on each host and use it to create programs for that host. The [desktop checks](docs/testing.md#desktop-acceptance) run the same programs and compile-time errors on all three systems.
 
@@ -85,7 +85,7 @@ The [local package example](examples/local/main.gown) prints `42`. All four CLI 
 
 A source error stops `check`, `emit-llvm`, `build` and `run` before code generation. [Diagnostics](docs/diagnostics.md) show the offending expression and related ownership locations. Runtime guards handle bounds and allocation failures that depend on execution.
 
-Gown follows Go naming and calling conventions. Contributors [reuse compatible Go code and tests](docs/go-reuse.md). Native Gown builds run without a Go toolchain or linked Go runtime. The [roadmap](docs/roadmap.md) tracks language features and performance goals.
+Gown follows Go naming and calling conventions. Contributors [adapt existing Go implementations and tests](docs/go-reuse.md) to Gown. Go source compatibility is outside the project's goals. Native Gown builds run without a Go toolchain or linked Go runtime. The [roadmap](docs/roadmap.md) tracks language features and performance goals.
 
 ## Verification
 

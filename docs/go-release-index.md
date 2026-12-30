@@ -6,9 +6,9 @@ The [official release history](https://go.dev/doc/devel/release) supplies the da
 
 Read in date order. Simultaneous maintenance releases have separate rows. For each new series, the comparison starts at the previous series' initial release. For each patch, compare with the preceding confirmed release of that series. Source links use full commit IDs. The comparison links use the corresponding release tags.
 
-The final column indicates where to begin. Initial releases link to the feature notes and [acceptance cases](go-language-plan.md#language-work-by-release). Patch entries identify candidate areas mentioned in release summaries. “Review diff” calls for checking the changes without assuming a language fix. These are starting points for review. No row claims a completed source audit or passing compatibility tests.
+The final column indicates where to begin. Initial releases link to the feature notes and [acceptance cases](go-language-plan.md#language-work-by-release). Patch entries identify candidate areas mentioned in release summaries. “Review diff” calls for checking the changes without assuming a language fix. These are starting points for review. Each row identifies source for adaptation to Gown. The numbers carry no promise that Go source compiles unchanged.
 
-For every entry, find the relevant rule, [reuse applicable Go code and tests](go-reuse.md), document necessary differences, and verify the result against the tagged source. When changes fall entirely outside the language scope, record that conclusion and rerun the preceding checks. Never invent a replacement feature or close a rule on the strength of a tag.
+For every entry, find the relevant rule, [reuse applicable Go code and tests](go-reuse.md), document necessary differences, and check the resulting behavior against the Gown specification. Use the tagged source to compare shared behavior. When changes fall entirely outside the language scope, record that conclusion and rerun the preceding checks. Never invent a replacement feature or close a rule on the strength of a tag.
 
 [2012](#2012) · [2013](#2013) · [2014](#2014) · [2015](#2015) · [2016](#2016) · [2017](#2017) · [2018](#2018) · [2019](#2019) · [2020](#2020) · [2021](#2021) · [2022](#2022) · [2023](#2023) · [2024](#2024) · [2025](#2025) · [2026](#2026)
 

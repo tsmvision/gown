@@ -1,5 +1,7 @@
 # Borrow checking and ownership
 
+[Go code adapted for Gown](go-reuse.md) follows the same ownership rules as every Gown program. A shared borrow grants read access, an exclusive borrow permits mutation and transfer invalidates use by the prior owner. Reject a provable lifetime violation at compile time, including one accepted in the original Go implementation. No implicit copy or alternative language mode relaxes these checks.
+
 ## HTTP request scope
 
 The router owns its registration table and stores static patterns and function pointers. A registered handler cannot capture locals. The recorder creates a fresh writer and request for each call. Both are borrow-only parameters. The [header conflict](../tests/fail/http-header.gown) shows that the writer cannot be reused while the header is still needed. Path values and the two output strings have independent ownership.

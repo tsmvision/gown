@@ -2,6 +2,8 @@
 
 Apply this policy to current work through [1.0.0](release-plan.md) and to any subsequently authorized release. The [later language plan](go-language-plan.md) remains a proposal. Reuse applies to implementation, fixtures, tables, tests and tools. A reused test is evidence about that case only.
 
+Start from the Go implementation. Keep working algorithms and change their data flow to satisfy Gown's ownership, borrowing and low-level requirements. Go source compatibility is outside the goal. Gown has one language and one safety model. A runtime design that depends on implicit aliasing must be adapted before it can be used.
+
 ## Choose the source
 
 For a release with an official Go counterpart, use its [exact source revision](go-release-index.md). Read the release notes first. Check the changed code and tests when the description is incomplete. For earlier Gown versions, choose a suitable stable Go revision and record it with the change. Keep existing Gown release numbers and earlier passing behavior.
@@ -24,6 +26,26 @@ Use an existing implementation when it fits. Add missing checks, remove dependen
 - **Runtime.** Check access to Go runtime internals, collector barriers, stack maps, goroutine state and assembly before porting. The [Go scheduler](https://go.dev/src/runtime/proc.go) depends on [runtime structures](https://go.dev/src/runtime/HACKING.md). Reuse its applicable algorithms and tests. Adapt scheduling and cleanup where the native stack and ownership model differ.
 - **Build.** Preserve offline builds, native host linking and the `core`, `alloc` and `std` boundaries. Keep any reference compiler isolated from ordinary Gown builds. Reusing source does not automatically add Go package resolution or require linking the Go runtime.
 - **Validation.** Run applicable upstream examples and the matching Gown tests. Record expected outputs, rejects and deliberate differences. Verify source locations, cleanup paths, optimization levels and [host results](testing.md#desktop-acceptance). Distinguish an unchanged upstream run, a ported case and an independently written regression.
+
+## Systems programming
+
+Gown aims to give developers the control over bytes, layout, memory and native interfaces familiar from C and C++. Work within the [current plan](release-plan.md) first. The following examples distinguish existing behavior from future design.
+
+| Area | Gown decision | Verification |
+|---|---|---|
+| Ownership and borrowing | Copy small values. Move owners. Use `&T` for shared reads and `&mut T` for exclusive access. Track the origin of returned views. | Compile the [buffer round trip](../examples/channel-transfer.gown) and reject [sender reuse](../tests/fail/channel-moved.gown) at the next access. |
+| Deterministic cleanup | Pair resource acquisition and release on normal returns, early returns and canceled worker exits. No hidden clone or mandatory tracing collector. | Count live owners and releases. Check both deferred cleanup and explicit close errors. |
+| Binary operations | Keep bounds checks for borrowed buffers. Extend [word access](../examples/write-word.gown) with the [0.8.0 integer and bit operations](release-plan.md#080-integer-widths-and-binary-data). | Compare bytes at unaligned offsets in both orders. Reject invalid constant shifts and conversions. |
+| Layout and ABI | Use explicit size, alignment and lifetime contracts for native layouts and the [C boundary](platform-abi.md). The 0.20.0 work expands the interface. | Compare offsets, sizes, return values and release responsibility with a C fixture on each desktop host. |
+| Raw storage | Keep allocation policy, pointer arithmetic, alignment, aliasing and lifetime obligations visible. Raw dereferences and unchecked access require a separately specified unsafe boundary. | Future tests must reject unchecked operations in safe code and exercise bounded wrappers. Keep Rust's ban on unsafe code in the compiler. |
+
+The last row is a design direction. It introduces no syntax in the current compiler. Direct C++ ABI support and embedded targets stay outside 1.0.0. A stable C interface can still connect a native library to Gown.
+
+## Example adaptation
+
+A Go implementation may pass a slice descriptor with shared access to the same storage. Preserve the algorithm while adapting its data flow. A read-only helper can borrow the input. A writer must have exclusive access for the duration of the write. A task taking a buffer receives its owner. A caller needing an independent copy requests one explicitly. Preserve diagnostics and source locations for violations.
+
+The [Go channel relay](scheduler.md#upstream-channel-chain) demonstrates test reuse. A port of runtime code must also identify the actual upstream functions, what changed in their data structures and which checks cover the transferred logic. Count implementation reuse and test reuse separately.
 
 ## Provenance and updates
 

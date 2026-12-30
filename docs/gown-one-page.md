@@ -4,7 +4,7 @@
 
 ## Quick start
 
-Gown uses Go-style declarations and Rust-style borrowing. Pass small integers by value for calculations. Use `&` for a read-only borrow and `&mut` for exclusive access to the original.
+Gown uses Go-style declarations and Rust-style ownership and borrowing. Go code adapted to Gown follows Gown's rules for moves, storage and native calls. Pass small integers by value for calculations. Use `&` for a read-only borrow and `&mut` for exclusive access to the original.
 
 ```gown
 package main
@@ -1842,7 +1842,7 @@ value, ok := table[key]
 _, err := LoadUser(path)
 ```
 
-The blank identifier `_` discards a result. Qualified names such as `json.Unmarshal` refer to exported package members. Use `UserID` and `ServeHTTP` to preserve common initialisms. The proposed libraries follow Go naming conventions and can reuse Go code where it fits Gown's ownership and runtime requirements.
+The blank identifier `_` discards a result. Qualified names such as `json.Unmarshal` refer to exported package members. Use `UserID` and `ServeHTTP` to preserve common initialisms. The proposed libraries adapt existing Go implementations to Gown's ownership and runtime requirements.
 
 ### Types and methods
 

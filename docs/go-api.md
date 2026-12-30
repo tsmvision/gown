@@ -6,7 +6,7 @@
 
 Go developers should be able to find familiar packages, call functions they recognize and handle errors as usual. The key rule is that **passing a value may move it, and changing borrowed storage requires `&mut`**.
 
-The [25 API cases](../tests/contracts/go-api.json) define acceptance criteria. Prefer [reusing the matching Go implementation and tests](go-reuse.md). Preserve compatible behavior and adapt ownership, errors, cleanup and platform dependencies at the boundary. The current compiler builds native Gown source and has no Go module or runtime dependency.
+The [25 API cases](../tests/contracts/go-api.json) define acceptance criteria. Start with [the matching Go implementation and tests](go-reuse.md). Adapt the actual code to Gown's ownership, borrowing, error and native layout requirements. The goal is a familiar API with Gown safety guarantees. The current compiler builds native Gown source and has no Go module or runtime dependency.
 
 ## 1. A first example for Go developers
 

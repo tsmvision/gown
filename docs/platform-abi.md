@@ -1,5 +1,7 @@
 # Platforms and external calls
 
+The [systems programming goal](go-reuse.md#systems-programming) covers byte access, memory layout, alignment, explicit allocation and native boundaries. Separate supported operations from proposed unsafe features. Low-level control is independent of direct C++ ABI support.
+
 ## Release hosts
 
 The current version targets Windows, Linux and macOS. Run the [desktop suite](testing.md#desktop-acceptance) with native tools on each OS. The [CLI](../cmd/gown/src/main.rs) uses the platform executable suffix for temporary programs and default build names. It preserves the exact path supplied with `-o`. Windows with MSVC uses `legacy_stdio_definitions.lib` for calls to C standard I/O from LLVM IR. File operations use `_errno` on Windows, `__errno_location` on Linux and `__error` on macOS.

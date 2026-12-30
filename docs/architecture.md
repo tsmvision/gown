@@ -4,7 +4,7 @@ The [CLI](../cmd/gown/src/main.rs) handles files and processes. The [gownc libra
 
 The [current release](roadmap.md#current-release) targets Windows, Linux and macOS. The CLI builds for its own host and uses a native Clang linker. [Desktop tests](testing.md#desktop-acceptance) exercise the same pipeline on all three systems. Thumb code generation remains an optional experiment.
 
-Follow the [Go reuse guide](go-reuse.md) when adapting the upstream compiler. Preserve shared source rules and tests. Translate data structures at the AST, checked MIR and LLVM boundaries as required by Gown's lifetime and diagnostic contracts.
+Follow the [Go reuse guide](go-reuse.md) when adapting the upstream compiler. Reuse existing Go code and tests. Gown controls the accepted syntax, memory model, diagnostics and native layout. Translate data structures at the AST, checked MIR and LLVM boundaries as required by Gown's lifetime and diagnostic contracts.
 
 ## Compilation pipeline
 
