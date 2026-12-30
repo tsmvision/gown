@@ -1,0 +1,30 @@
+package bench
+
+func find(text, part &string, start int) int {
+	for pos := start; pos <= len(text) - len(part); pos++ {
+		ok := true
+		for j := 0; j < len(part); j++ {
+			if text[pos + j] != part[j] {
+				ok = false
+				break
+			}
+		}
+		if ok { return pos }
+	}
+	return -1
+}
+
+func measure(text, part &string, x, n int) int {
+	total := 0
+	for i := 0; i < n; i++ {
+		x = x * 3 + i
+		start := x % (len(text) + 1)
+		if start < 0 { start = 0 - start }
+		total = total * 3 + find(text, part, start)
+	}
+	return total
+}
+
+export "C" func gown_kernel(x, n int) int {
+	return measure("λac/λaλac/猫/λac/λab/한글/λac/λac/λa猫/λac/λac/λab/é/λac/λaλac/🙂/λa", "λab", x, n)
+}

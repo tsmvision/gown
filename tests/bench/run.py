@@ -46,6 +46,20 @@ def sort_checksum(x, n):
     return signed(total)
 
 
+TEXT = "λac/λaλac/猫/λac/λab/한글/λac/λac/λa猫/λac/λac/λab/é/λac/λaλac/🙂/λa".encode()
+PART = "λab".encode()
+
+
+def text_checksum(x, n):
+    # Use the byte search from Python, including starts inside UTF-8 sequences.
+    total = 0
+    for i in range(n):
+        x = signed(3*x + i)
+        pos = TEXT.find(PART, abs(x) % (len(TEXT) + 1))
+        total = signed(3*total + pos)
+    return total
+
+
 def sum_checksum(x, n):
     # Reduce the exact sum once, independently of the repeated native calls.
     values = []
@@ -86,12 +100,18 @@ def matrix_checksum(x, n):
     return signed(total)
 
 
-def run(stem, workload, iterations, expected, filename):
+def run(stem, workload, iterations, expected, filename, *, profile="core", extra_cases=()):
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="bench-") as tmp:
         work = Path(tmp)
         ir = work / "kernel.ll"
-        ir.write_text(output(CLI, "emit-llvm", HERE / f"{stem}.gown", "--lib", "--profile", "core"))
-        if re.search(r"@(calloc|malloc|free|realloc|gown_alloc_zeroed|gown_resize|gown_release)\b", ir.read_text()):
+        ir.write_text(output(CLI, "emit-llvm", HERE / f"{stem}.gown", "--lib", "--profile", profile))
+        checked_ir = ir.read_text()
+        if profile == "alloc":
+            # Unused string runtime helpers include allocator declarations.
+            # Check what remains after the same optimization used for timing.
+            checked_ir = output(CLANG, "-x", "ir", "-O2", "-fwrapv", "-Wno-override-module",
+                                "-S", "-emit-llvm", ir, "-o", "-")
+        if re.search(r"@(calloc|malloc|free|realloc|gown_alloc_zeroed|gown_resize|gown_release)\b", checked_ir):
             raise SystemExit(f"unexpected allocator reference in {stem}")
         objects = [work / f"k{i}.o" for i in range(4)]
         for lang, src, obj in zip(("ir", "c", "c++"), [ir, HERE/f"{stem}.c", HERE/f"{stem}.c"], objects):
@@ -107,7 +127,7 @@ def run(stem, workload, iterations, expected, filename):
         exe = work / "measure"
         timer_flags = ["-DARRAY_SUM", "-fwrapv"] if stem == "sum" else []
         output(CLANG, "-O2", *timer_flags, "-Drust_kernel="+symbols[0], HERE/"measure.c", *objects, "-o", exe)
-        for seed, count in [(0, 0), (17, 1), (-42, 5), ((1 << 63) - 1, 17)]:
+        for seed, count in [(0, 0), (17, 1), (-42, 5), ((1 << 63) - 1, 17), *extra_cases]:
             answers = [int(line.split(",")[1]) for line in
                        output(exe, str(count), str(seed), "0123").splitlines()]
             if answers != [expected(seed, count)] * len(NAMES):
@@ -153,3 +173,7 @@ if __name__ == "__main__":
         250_000, lookup_checksum, "benchmark-lookup.json")
     run("sum", "repeated sum of a borrowed 4096-element signed 64-bit array",
         4096, sum_checksum, "benchmark-sum.json")
+    # Multiplication by 3 permutes all 91 possible initial byte positions.
+    run("text", "first UTF-8 byte match from a variable start in a 90-byte string",
+        100_000, text_checksum, "benchmark-text.json", profile="alloc",
+        extra_cases=[(i, 1) for i in range(len(TEXT) + 1)])

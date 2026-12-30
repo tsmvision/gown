@@ -17,7 +17,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 | 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. Read-only files support deferred closes and [record ownership](../examples/file-record.gown). [User-defined cleanup](../examples/cleanup.gown) runs before field release. [Fallible cleanup](../examples/fallible-cleanup.gown) returns its error on a direct call. |
 | 4. LLVM and platforms | 1, 5, 7, 8 | [Integer and pointer C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, [explicit record layouts](../tests/platform/layout.gown) and [typed callbacks](../tests/platform/callbacks.gown) | Integer values, fixed array borrows, mixed-width borrowed structs and synchronous callbacks with up to two inputs and an optional integer result are covered. Additional layouts and callback signatures remain open. |
 | 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | [Explicit scalar type sets](../examples/type-sets.gown) are supported. Explicit mappings, directory lookup and exact version selection support offline resolution. Extend cross-package signatures and library coverage. |
-| 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [five measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
+| 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [six measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
 | 7. Embedded and external integration | 1, 5, 6, 7 | [Gown-generated Cortex-M4 image](platform-abi.md) linked without system libraries, with [simulated device transfers](../tests/platform/device.gown) at O0 and O2 | Synthetic interruptions cover each transaction boundary. Verify a board-specific adapter and physical interrupt behavior on hardware. |
 
 [Field borrowing tests](../compiler/gownc/tests/aggregates.rs) distinguish separate fields, repeated access to one field and whole-struct access. The [API runner](../tests/api.py) also checks the original `TwoFields` and `TwoMutable` sources with simultaneous assignment.
@@ -128,9 +128,11 @@ Phase 6 [sorted lookup](../tests/bench/lookup.gown) checks 250,000 first positio
 
 Phase 6 [fixed-array sums](../tests/bench/sum.gown) traverse the same 32 KiB input through four separately compiled kernels. The [measurements](testing.md#fixed-array-sum) meet the absolute 10% target for C and C++ on this host. The difference from Rust exceeds the target.
 
+Phase 6 [UTF-8 search](../tests/bench/text.gown) checks all 91 start positions and then measures 100,000 searches with no allocation. All three [time differences](testing.md#utf-8-search) were within 10% on one host.
+
 ## Next implementation unit
 
-Extend the [phase 6 benchmarks](testing.md#benchmark-plan) to text processing. Use common input bytes, include partial matches and non-ASCII data, check offsets against an independent reference and keep input setup outside the timer. Independent-host validation remains open.
+Compare allocation and release of zeroed integer buffers across four implementations. Check the observable results, allocator calls and release counts separately from timing. Keep the [phase 6 benchmark procedure](testing.md#benchmark-plan) and independent-host validation in scope.
 
 ## API case priorities
 
