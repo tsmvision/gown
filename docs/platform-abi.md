@@ -29,7 +29,7 @@ After [environment setup](../CONTRIBUTING.md), run `make platform` at the root. 
 
 ### Gown and C in both directions
 
-The [conversion exports](../tests/platform/conversions.gown) use `int64_t` and `uint32_t`. The [C probe](../tests/platform/conversions.c) links a test copy of the host IR that redirects `llvm.trap` to a function that exits with code 77. The production module and the cross-compiled Cortex-M4 object retain the trap. The object check establishes compilation only.
+The [conversion exports](../tests/platform/conversions.gown) use `int64_t` and `uint32_t`. The [C probe](../tests/platform/conversions.c) links a test copy of the host IR that redirects `llvm.trap` to a function that exits with code 77. The production module and the cross-compiled Cortex-M4 object retain the trap. The [emulator](#emulated-integer-conversions) exercises that trap in the linked image.
 
 The [bridge](../tests/platform/bridge.gown) imports C functions and exports functions using `export "C"`. C calls `gown_roundtrip(19)`. Gown adds two, calls `host_double` and records the result through `host_record`. The [C harness](../tests/platform/bridge.c) checks 42, one callback, a negative operand and a value wider than 32 bits. Use `int64_t` for `int`, `uint32_t` for `uint32`, `void` for an absent result and the target's C calling convention. A mismatched C definition is outside the compiler's guarantees. Structs by value, buffers, pointer results and methods cannot cross this interface.
 
@@ -123,9 +123,15 @@ The same image links `update` from the callback module and passes a Thumb functi
 
 ### Emulated array access
 
-The [array probe](../tests/platform/fixed_arrays.py) calls the two linked [array exports](../tests/platform/arrays.gown) at their ELF symbol addresses. It starts each call with a fresh register file and RAM. The unsigned source and destination start at offsets 4 and 20. Both copies preserve the neighboring words and the original source. One increment wraps to zero.
+The [array probe](../tests/platform/core_calls.py) calls the two linked [array exports](../tests/platform/arrays.gown) at their ELF symbol addresses. It starts each call with a fresh register file and RAM. The unsigned source and destination start at offsets 4 and 20. Both copies preserve the neighboring words and the original source. One increment wraps to zero.
 
 For `update_signed` the array pointer goes in `r0`, the 64-bit index in `r2` and `r3`, and the signed delta on the eight-byte-aligned stack. Valid indices 0 and 1 must update the correct element, produce the expected 64-bit result, restore the stack pointer and preserve registers `r4` through `r11`. Indices -1, 2, 4294967296 and the minimum signed 64-bit value must reach the trap instruction with the row and its guards unchanged. The emulator stops before executing the undefined instruction. Physical fault delivery and board timing remain untested.
+
+### Emulated integer conversions
+
+The [core probe](../tests/platform/core_calls.py) passes signed 64-bit inputs in `r0` and `r1` to `narrow_input`. Values 0, 1, 2147483647, 2147483648 and 4294967295 must return the low word unchanged. It then passes that word to `widen_input` with `r1` set to `0xdeadbeef`. The result must match the original integer with a zero high word. Each successful call must restore the stack and preserve registers `r4` through `r11`.
+
+The first excluded values -1 and 4294967296 and both signed 64-bit extremes must reach the Thumb trap instruction. The probe checks the RAM guards and the flash image after every call.
 
 ### Simulated device transfers
 

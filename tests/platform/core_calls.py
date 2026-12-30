@@ -1,4 +1,4 @@
-"""Run the linked array exports directly with integer AAPCS arguments."""
+"""Exercise core exports in linked Thumb images with integer AAPCS arguments."""
 import struct
 
 
@@ -7,8 +7,10 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
     from armulator.armv6.memory_types import RAM as Bank
 
     code, stack, reset = image
+    trap = object()
+
     # Return to the reset address as a sentinel. No startup code runs here.
-    def invoke(name, args, inputs, expected, result, stack_arg=0):
+    def invoke(name, args, inputs, expected, result, stack_arg=0, *, wide=False):
         cpu, flash = thumb_cpu(code)
         mem = Bank(8192)
         mem.write(0, len(inputs), inputs)
@@ -37,19 +39,20 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
             cpu.emulate_cycle()
         else:
             raise SystemExit(f"{level} {name}: no return or trap for {args}")
-        if trapped != (result is None):
+        if trapped != (result is trap):
             raise SystemExit(f"{level} {name}: unexpected trap state for {args}")
         if mem.read(0, len(expected)) != expected or flash.read(0, len(code)) != code:
-            raise SystemExit(f"{level} {name}: wrong row or damaged neighbors for {args}")
+            raise SystemExit(f"{level} {name}: memory mismatch for {args}")
         if trapped:
             return
         value = reg.get(0)
-        if name == "update_signed":
+        if wide:
             value = struct.unpack("<q", struct.pack("<II", value, reg.get(1)))[0]
         if value != result or reg.get_sp() != stack - 8:
             raise SystemExit(f"{level} {name}: result {value}, expected {result}, or stack imbalance")
         if any(reg.get(i) != 0x87650000 + i for i in range(4, 12)):
             raise SystemExit(f"{level} {name}: callee-saved register changed")
+        return value
 
     # The two [3]uint32 rows begin four bytes past an eight-byte boundary.
     for middle in (41, 0xffffffff):
@@ -63,10 +66,19 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
         row = [11, -4294967297, 4294967295, 12]
         before = struct.pack("<4q", *row)
         delta = -2 if index == 0 else 1
-        result = None
+        result = trap
         if 0 <= index < 2:
             row[index + 1] += delta
             result = row[index + 1]
         invoke("update_signed", (ram_base + 8, 77, index, index >> 32),
-               before, struct.pack("<4q", *row), result, delta)
+               before, struct.pack("<4q", *row), result, delta, wide=True)
     print(f"Cortex-M4 {level}: four array updates and four guarded index traps passed")
+
+    guard = struct.pack("<II", 0x98765432, 0x01234567)
+    for n in (0, 1, 2**31 - 1, 2**31, 2**32 - 1):
+        word = invoke("narrow_input", (n, n >> 32), guard, guard, n)
+        # Seed the high result register to catch a missing zero extension.
+        invoke("widen_input", (word, 0xdeadbeef), guard, guard, n, wide=True)
+    for n in (-1, 2**32, -(2**63), 2**63 - 1):
+        invoke("narrow_input", (n, n >> 32), guard, guard, trap)
+    print(f"Cortex-M4 {level}: five conversion round trips and four narrowing traps passed")

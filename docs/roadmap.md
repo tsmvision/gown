@@ -98,9 +98,11 @@ Phase 6 [generated bounds tests](../tests/bounds.py) use independently computed 
 
 Phase 7 [array emulation](platform-abi.md#emulated-array-access) exercises the actual linked Gown exports with four successful updates and four invalid indices at each optimization level. The test checks guard values, register preservation and the trap instruction. It does not test a physical fault handler.
 
+The phase 7 [conversion probe](platform-abi.md#emulated-integer-conversions) verifies five round trips and four narrowing traps per optimization level in the linked Cortex-M4 image. It checks the high result word even when the incoming register contains a nonzero value.
+
 ## Next implementation unit
 
-Extend phase 7 emulation to the core integer conversion exports. Verify both directions at the unsigned limits, signed extremes and first excluded inputs. Keep the compiler trap intact, check the returned register widths and compare both optimization levels.
+Exercise the phase 7 [event callbacks](../tests/platform/events.gown) in the Thumb emulator. Check exact call order, mixed-width arguments, zero-input and void callbacks, saved registers and the stack at both optimization levels.
 
 ## API case priorities
 
