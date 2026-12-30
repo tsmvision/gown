@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	m := make(map[string]int)
+	m["k"] = 2
+	delete(m, "k")
+	value, ok := m["k"]
+	println(42 / value)
+}

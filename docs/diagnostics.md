@@ -63,7 +63,7 @@ For a read-only `r := &a`, an attempted write or mutable call points to the orig
 
 ## Limits of static checking
 
-The compiler tracks exact integers in scalars, fixed arrays and struct fields, along with buffer lengths and capacities within a function. It discards a fact when control-flow paths disagree or a mutable call can change it. It checks every index and buffer dimension that it can prove invalid, including values reached through assignments and views. Unknown input, changes inside opaque calls and memory availability can still require runtime checks. Dynamic bounds violations and allocation failures trap. External C code must respect its declared signature.
+The compiler tracks exact integers in scalars, fixed arrays, struct fields and literal-key maps, along with buffer lengths and capacities within a function. It discards a fact when control-flow paths disagree or a mutable call can change it. It checks every index and buffer dimension that it can prove invalid, including values reached through assignments and views. Unknown input, changes inside opaque calls and memory availability can still require runtime checks. Dynamic bounds violations and allocation failures trap. External C code must respect its declared signature.
 
 ## Reproducers
 
@@ -161,6 +161,8 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [record-moved.gown](../tests/fail/record-moved.gown) | Line 6, `E204` | Read from the new owner or borrow the original record. |
 | [record-borrow.gown](../tests/fail/record-borrow.gown) | Line 6, `E201` | Replace the field after the last use of its shared reference. |
 | [json-output.gown](../tests/fail/json-output.gown) | Line 8, `E102` | Pass `&mut n` for the output integer. |
+| [map-index.gown](../tests/fail/map-index.gown) | `11:10 E104` | The snapshot still holds index 3. A three-element buffer ends at index 2. |
+| [map-divisor.gown](../tests/fail/map-divisor.gown) | `8:15 E107` | Deletion makes the lookup return zero. Check the value before dividing. |
 | [map-borrow.gown](../tests/fail/map-borrow.gown) | Line 6, `E201` | Finish reading the map before deleting a key. |
 | [escape.gown](../tests/fail/escape.gown) | Line 8, `E205` | Return `bytes.Clone(b.Bytes())` as an owned `[]byte`. |
 | [capacity.gown](../tests/fail/capacity.gown) | Line 5, `E105` | Reserve at least three elements. |

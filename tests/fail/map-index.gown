@@ -1,0 +1,12 @@
+package main
+
+import "maps"
+
+func main() {
+	var counts map[string]int
+	counts["x"] = 3
+	saved := maps.Clone(counts)
+	counts["x"] = 0
+	data := []int{7, 8, 9}
+	println(data[saved["x"]])
+}

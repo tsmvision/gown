@@ -145,6 +145,9 @@ enum Fact {
     // The value is a local integer plus a known signed offset.
     Scalar(Scalar),
     Aggregate(Rc<Members>),
+    // All live keys are known. An entry with an unknown value still
+    // contributes to len and is distinct from an absent key.
+    Map(Rc<BTreeMap<String, Option<i64>>>),
     // An unknown length or capacity is still at least the length of that
     // same, unchanged buffer. Preserve the read site for diagnostics.
     End {
@@ -559,9 +562,8 @@ impl State {
                             ..Members::default()
                         }))
                     }
-                    Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => {
-                        Fact::buffer(Some(0), Some(0))
-                    }
+                    Ty::StringIntMap => Fact::Map(Rc::default()),
+                    Ty::Buffer(_) | Ty::ByteBuffer | Ty::String => Fact::buffer(Some(0), Some(0)),
                     _ => return,
                 };
                 self.locals.insert(s, fact);
@@ -575,6 +577,12 @@ impl State {
                 } else {
                     self.forget_extent(p.slot);
                     if let Some(mut fact) = self.operand_fact(x) {
+                        // make(map[string]int) lowers to an empty buffer.
+                        if f.locals[p.slot].ty == Ty::StringIntMap
+                            && matches!(fact, Buffer { len: Some(0), .. })
+                        {
+                            fact = Fact::Map(Rc::default());
+                        }
                         if let Fact::End { ref mut saved, .. } = fact {
                             if self.track_sizes && saved.is_none() {
                                 *saved = Some(Scalar {
@@ -598,9 +606,32 @@ impl State {
                 self.forget_extent(s);
                 (t, self.locals.remove(&s))
             }
-            Action::MapSet(s, ..) => {
-                self.locals.remove(&root(Place::local(s), loans).slot);
+            Action::MapSet(s, ref key, value) => {
+                let owner = root(Place::local(s), loans).slot;
+                let entry = value.map(|x| self.number(x));
+                if let Some(Fact::Map(map)) = self.locals.get_mut(&owner) {
+                    let map = Rc::make_mut(map);
+                    if let Some(value) = entry {
+                        map.insert(key.clone(), value);
+                    } else {
+                        map.remove(key);
+                    }
+                }
                 return;
+            }
+            Action::MapLookup(t, ok, s, ref key) => {
+                let owner = root(Place::local(s), loans).slot;
+                let Some(Fact::Map(map)) = self.locals.get(&owner) else { return };
+                let value = map.get(key);
+                if let Some(flag) = ok {
+                    self.temps.insert(flag, Integer(i64::from(value.is_some())));
+                }
+                (t, value.copied().unwrap_or(Some(0)).map(Integer))
+            }
+            Action::Length(t, s, _) if f.locals[s].ty == Ty::StringIntMap => {
+                let owner = root(Place::local(s), loans).slot;
+                let Some(Fact::Map(map)) = self.locals.get(&owner) else { return };
+                (t, Some(Integer(map.len() as i64)))
             }
             Action::Make(t, _, n, c) => (
                 t,
@@ -632,7 +663,6 @@ impl State {
                 let (len, cap) = self.buffer(owner);
                 let fact = match if capacity { cap } else { len } {
                     Some(n) => Some(Integer(n)),
-                    None if f.locals[s].ty == Ty::StringIntMap => None,
                     None => Some(Fact::End {
                         owner,
                         capacity,
@@ -692,6 +722,12 @@ impl State {
                         n
                     })),
                 )
+            }
+            Action::Call(ref results, ref name, ref args) if name == "maps.Clone" => {
+                let [(dst, _)] = results.as_slice() else { return };
+                let [Argument::Borrow(p, false, _)] = args.as_slice() else { return };
+                // A later write to either map detaches the shared analysis data.
+                (*dst, self.locals.get(&root(*p, loans).slot).cloned())
             }
             // The bundled clones allocate independent storage. Only the
             // source length carries over, even if it has spare capacity.
@@ -1102,6 +1138,19 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
                 return true;
             }
         }
+        if let (Fact::Map(a), Some(Fact::Map(b))) = (&mut *fact, other) {
+            if !a.keys().eq(b.keys()) {
+                changed = true;
+                return false;
+            }
+            for (value, incoming) in Rc::make_mut(a).values_mut().zip(b.values()) {
+                if value.is_some() && value != incoming {
+                    *value = None;
+                    changed = true;
+                }
+            }
+            return true;
+        }
         if let (Fact::Aggregate(a), Some(Fact::Aggregate(b))) = (&mut *fact, other) {
             let common = a.intersection(b);
             if **a != common {
@@ -1180,6 +1229,7 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>]) -> Vec<usize> {
                 record(y);
             }
             Action::Bounds(x, _)
+            | Action::MapSet(_, _, Some(x))
             | Action::Store(_, x)
             | Action::ZeroExtend(_, x)
             | Action::CheckedNarrow(_, x) => record(x),

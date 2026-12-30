@@ -240,9 +240,11 @@ Phase 5 [map merging](../examples/map-copy.gown) checks disjoint borrows before 
 
 Phase 5 [map predicates](../examples/map-predicate.gown) use the existing callback checks. The [runner](../tests/maps.py) verifies 31,250 results per optimization level. The trace checks argument order, early return and skipped callbacks.
 
+Phase 3 [map facts](memory-model.md#static-bounds-and-dimensions) feed the existing index, size, byte and divisor checks. [Regressions](../compiler/gownc/tests/maps.rs) cover moved and cloned maps, overwrites, deleted keys, branches, loops and unknown writers.
+
 ## Next implementation unit
 
-Extend phase 3 compile-time checks to indices, allocations and divisors derived from literal-key map lengths and lookups. Track insertion, overwrite, deletion, moves and independent clones. Preserve valid programs when a branch, loop or unknown writer can change the answer.
+Extend phase 3 map analysis through `maps.Copy`. Preserve destination-only entries, apply source overwrites and check snapshot independence. Verify merges against a dictionary model and keep uncertain values dynamic.
 
 ## API case priorities
 

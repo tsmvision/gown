@@ -209,3 +209,98 @@ fn map_predicates_are_typed_synchronous_and_shared() {
         assert_eq!(emit_llvm(&s).unwrap_err(), d);
     }
 }
+
+fn bounds(body: &str) -> String {
+    format!(
+        r#"package main
+import "maps"
+func change(m &mut map[string]int) {{ m["k"] = 1 }}
+func probe(n int, flag bool) {{
+    var m map[string]int
+    a := []int{{4, 5}}
+    {body}
+}}
+func main() {{ probe(1, true) }}"#
+    )
+}
+
+#[test]
+fn map_constants_feed_the_same_pre_emission_checks_as_integer_literals() {
+    for (s, line, column, code) in [
+        (
+            include_str!("../../../tests/fail/map-index.gown"),
+            11,
+            10,
+            "E104",
+        ),
+        (
+            include_str!("../../../tests/fail/map-divisor.gown"),
+            8,
+            15,
+            "E107",
+        ),
+    ] {
+        let d = check(s).unwrap_err();
+        assert_eq!((d.code, d.span.line, d.span.column), (code, line, column));
+        assert_eq!(emit_llvm(s).unwrap_err(), d);
+    }
+    for (body, code) in [
+        (r#"m["k"] = 1; m["k"] = 2; println(a[m["k"]])"#, "E104"),
+        (r#"m["日"] = n; m[""] = n; println(a[len(m)])"#, "E104"),
+        (
+            r#"m["k"]++; m["k"]++; moved := m; println(a[moved["k"]])"#,
+            "E104",
+        ),
+        (r#"p := &mut m; p["k"]--; println(a[m["k"]])"#, "E104"),
+        (
+            r#"m["k"] = n; delete(m, "k"); r := &m; println(7 % len(r))"#,
+            "E107",
+        ),
+        (
+            r#"m["k"] = -1; r := &m; data := make([]byte, r["k"])"#,
+            "E105",
+        ),
+        (r#"m["k"] = 256; b := []byte{0}; b[0] = m["k"]"#, "E105"),
+        (
+            r#"m["k"] = 0; c := maps.Clone(m); c["k"]++; println(7 / m["k"])"#,
+            "E107",
+        ),
+        (
+            r#"m["k"] = n; m["k"] = n; println(1 / (len(m) - 1))"#,
+            "E107",
+        ),
+        (
+            r#"if flag { m["k"] = 1 } else { m["k"] = 2 }; println(1 / (len(m) - 1))"#,
+            "E107",
+        ),
+        (
+            r#"if flag { m["k"] = 2 } else { m["k"] = 2 }; println(a[m["k"]])"#,
+            "E104",
+        ),
+        (
+            r#"m["k"] = 2; for i := 0; i < n; i++ { m["k"] = 2 }; println(a[m["k"]])"#,
+            "E104",
+        ),
+    ] {
+        let s = bounds(body);
+        let d = check(&s).expect_err(body);
+        assert_eq!(d.code, code, "{body}: {d}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), d);
+    }
+}
+
+#[test]
+fn map_checks_drop_uncertain_values_after_joins_and_external_writes() {
+    for body in [
+        r#"m["k"] = n; println(a[m["k"]])"#,
+        r#"m["k"] = 2; p := &mut m; change(p); println(a[m["k"]])"#,
+        r#"m["k"] = 2; if flag { m["k"] = 1 }; println(a[m["k"]])"#,
+        r#"if flag { m["k"] = n }; println(1 / len(m))"#,
+        r#"m["k"] = 2; for i := 0; i < n; i++ { m["k"]-- }; println(a[m["k"]])"#,
+        r#"m["k"] = 2; m = make(map[string]int); println(a[m["k"]])"#,
+        r#"m["k"] = 2; v := m["k"]; delete(m, "k"); println(v / (m["k"] + 1))"#,
+        r#"m["k"] = 2; c := maps.Clone(m); c["k"]--; println(a[c["k"]])"#,
+    ] {
+        emit_llvm(&bounds(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

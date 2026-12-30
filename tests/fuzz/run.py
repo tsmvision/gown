@@ -38,6 +38,7 @@ SEEDS = [
     "tests/fail/offset-end.gown", "tests/fail/offset-size.gown",
     "tests/fail/make-size.gown", "tests/fail/make-capacity.gown", "tests/fail/capacity-source.gown",
     "tests/fail/capacity-index.gown", "tests/fail/make-end.gown", "tests/fail/saved-length.gown", "tests/fail/clone-end.gown",
+    "tests/pass/map-bounds.gown", "tests/fail/map-index.gown", "tests/fail/map-divisor.gown",
     "examples/map-predicate.gown", "tests/fail/map-predicate-result.gown",
     "examples/map-copy.gown", "tests/fail/map-copy-alias.gown",
     "examples/map-equal.gown", "tests/fail/map-equal-move.gown",

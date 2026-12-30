@@ -74,6 +74,10 @@ A [short-circuit expression](../examples/short-circuit.gown) can skip a transfer
 
 The compiler tracks known integers in local variables, fixed arrays and struct fields. For example, when `offsets := [2]uint32{0, 2}` and `data` has length 2, [`data[offsets[1]]`](../tests/fail/array-index.gown) fails with `E104`. Copying an array preserves an independent snapshot of its known elements. A write at an unknown index clears those facts for the affected array.
 
+For a local `map[string]int` the compiler tracks literal keys and integer values separately. An unknown integer still counts as an entry. Overwriting a key preserves the length and deleting it restores the missing value of zero. Moves transfer these facts. A clone starts with the same facts and later writes affect only the modified owner. The [snapshot index](../tests/fail/map-index.gown) is invalid even though the original map now holds a valid index.
+
+When two paths contain the same keys, a disagreement about a value discards only that integer. Different key sets or an unknown mutable call can invalidate the map information. The [branch and loop example](../tests/pass/map-bounds.gown) keeps its dynamic bounds checks.
+
 An index must be strictly below the current length. The [saved length example](../tests/fail/saved-length.gown) fails with `E104` because `end := len(input)` followed by `input[end]` is invalid for every length. The same applies to a saved capacity. A successful `input = append(input, 42)` changes the length, so the old end can now refer to the appended byte.
 
 Adding a known nonnegative offset to an unchanged length or capacity also produces an invalid index. The [offset example](../tests/fail/offset-end.gown) fails at `data[i]` with a note at `len(data)`. If the signed addition wraps, the index is negative. With `larger := make([]byte, len(data) + 1)`, `larger[len(data)]` is valid and `larger[len(data) + 1]` fails.
