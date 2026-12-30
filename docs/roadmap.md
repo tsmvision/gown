@@ -4,7 +4,7 @@ The [language specification](language.md) describes executable features. This ro
 
 ## Current release
 
-The current goal is complete. Gown built and ran native programs on **Windows, Linux and macOS** at [`63952e0`](https://github.com/tsmvision/gown/commit/63952e00a87d00c7229b39e6b6563029027973ad). See the [test record](testing.md#verified-desktop-revision). The [desktop suite](../tests/desktop.py) uses the same compiler tests, native examples and expected failures on each host. Its [workflow](../.github/workflows/desktop.yml) runs on pushes to `main`. Record each host result and the tested revision. A workflow definition, a cross-compiled object or a result from another host does not establish a pass.
+The current goal is complete. Gown built and ran native programs on **Windows, Linux and macOS** at [`63952e0`](https://github.com/tsmvision/gown/commit/63952e00a87d00c7229b39e6b6563029027973ad). See the [test record](testing.md#verified-desktop-revision). The [desktop suite](../tests/desktop.py) uses the same compiler tests, native examples and expected failures on each host. Its [workflow](../.github/workflows/desktop.yml) runs on pushes to `release/**` and `main`. Record each host result and the tested revision. A workflow definition, a cross-compiled object or a result from another host does not establish a pass.
 
 Use phases 1 through 6 for the existing language and compiler baseline. Phase 7 covers native desktop execution. This version is complete when the baseline passes `make verify` and all three hosts pass the desktop checks on the same revision. Additional workloads, benchmark targets, embedded experiments, physical boards and interrupt measurements are future work. Earlier reports below preserve their original scope.
 
@@ -23,7 +23,7 @@ Track each target with its own [release evidence](release-plan.md#release-eviden
 
 ## How to continue
 
-Follow the [continuous roadmap workflow](../AGENTS.md#continuous-roadmap-work). Begin with the next implementation unit below. Include evidence for the completed unit and the next actionable item in the same change. Once verification and publication succeed, begin that next item immediately in the same run. Repeat without a task count limit or a wait for the scheduler. A user instruction to pause or change scope takes precedence. Document unavailable prerequisites and keep working on independent items. When resuming an interrupted run, check the worktree and remote before editing.
+Follow the [continuous roadmap workflow](../AGENTS.md#continuous-roadmap-work). Create or resume the [branch for the target version](../CONTRIBUTING.md#release-branches) and begin with the next implementation unit below. Commit and push each unit there. Merge and tag once the entire release passes. Include evidence for the completed unit and the next actionable item in the same change. Once verification and publication succeed, begin that next item immediately in the same run. Repeat without a task count limit or a wait for the scheduler. A user instruction to pause or change scope takes precedence. Document unavailable prerequisites and keep working on independent items. When resuming an interrupted run, check the worktree and remote before editing.
 
 Send the hourly update in Korean at the start of every local hour, including during an edit, build, push or hosted check. Use the last available evidence immediately. Include unchanged hours. An on-demand preview does not replace the scheduled report. Check the last delivered hour in the conversation and the saved progress on startup and resume. Prevent duplicates, report a missed hour immediately and keep developing after the update.
 
@@ -35,7 +35,7 @@ Send the hourly update in Korean at the start of every local hour, including dur
 
 Estimate release progress using five checkpoints worth 20 points each. Count the specified behavior with an example, implementation passing compiler checks, test coverage and documentation, publication with a passing hosted job, and final acceptance against all release criteria on one revision. Award each checkpoint once. Reopen it when a regression invalidates the evidence. Elapsed time and commit counts carry no weight.
 
-Separately show the overall bar, verified releases out of 26 and percentage rounded to the nearest integer. The seven phases of 0.1.0 form the baseline. Give the last confirmed remote revision, the Windows, Ubuntu and macOS results for that revision and any new evidence or pending work. Keep the current development version separate from the verified count. Record the report hour, next deadline, version, progress and work in the project-local resume record.
+Separately show the overall bar, verified releases out of 26 and percentage rounded to the nearest integer. The seven phases of 0.1.0 form the baseline. Identify the active branch and give the last confirmed remote revision, the Windows, Ubuntu and macOS results for that revision and any new evidence or pending work. Keep the current development version separate from the verified count. Record the report hour, next deadline, version, progress and work in the project-local resume record.
 
 ## Seven phases
 

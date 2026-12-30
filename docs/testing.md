@@ -2,7 +2,7 @@
 
 ## Desktop acceptance
 
-[GitHub Actions](https://github.com/tsmvision/gown/actions/workflows/desktop.yml) is the default test environment. Each push to `main` runs the [workflow](../.github/workflows/desktop.yml) on Windows Server 2025, Ubuntu 24.04 and macOS 15. Select the run for the commit under review. All three jobs must pass for that revision. A queued job is still pending. Reuse successful results for the same SHA.
+[GitHub Actions](https://github.com/tsmvision/gown/actions/workflows/desktop.yml) is the default test environment. Each push to `release/**` or `main` runs the [workflow](../.github/workflows/desktop.yml) on Windows Server 2025, Ubuntu 24.04 and macOS 15. Select the run for the commit under review. All three jobs must pass for that revision. A queued job is still pending. Reuse successful results for the same SHA. Verify the final [release branch](../CONTRIBUTING.md#release-branches) tip before integration. A fast-forward preserves that commit. If the resulting SHA changes, run the matrix on that revision before tagging.
 
 The [shared desktop suite](../tests/desktop.py) builds from the repository root with each runner's Rust and Clang toolchains and Cargo in offline mode. Ubuntu and macOS then use Python 3.12 and a separate Rust 1.68.0 build in `target/verify` to keep rustfmt and Clippy consistent. They run `make verify`, `make sanitize` and `make fuzz`. Windows runs the shared suite with MSVC. See the [development guide](../CONTRIBUTING.md#hosted-verification) for reproduction instructions.
 

@@ -87,7 +87,9 @@ Gown follows Go naming and calling conventions. It does not import Go packages o
 
 ## Verification
 
-[GitHub Actions](https://github.com/tsmvision/gown/actions/workflows/desktop.yml) runs the [desktop workflow](.github/workflows/desktop.yml) on Windows Server 2025, Ubuntu 24.04 and macOS 15 for each push to `main`. All three jobs build and test the compiler, run the CLI, execute the generated binaries and check that invalid inputs fail before linking. Ubuntu and macOS also run `make verify`, `make sanitize` and `make fuzz`.
+Each version develops on a [release branch](CONTRIBUTING.md#release-branches) named `release/<version>`. After the release passes its acceptance checks, merge it into `main` and tag the verified commit as `v<version>`.
+
+[GitHub Actions](https://github.com/tsmvision/gown/actions/workflows/desktop.yml) runs the [desktop workflow](.github/workflows/desktop.yml) on Windows Server 2025, Ubuntu 24.04 and macOS 15 for each push to a release branch or `main`. All three jobs build and test the compiler, run the CLI, execute the generated binaries and check that invalid inputs fail before linking. Ubuntu and macOS also run `make verify`, `make sanitize` and `make fuzz`.
 
 A native Windows build defaults to `build/<stem>.exe`. Linux and macOS use `build/<stem>`. An explicit `-o` path is used as written.
 

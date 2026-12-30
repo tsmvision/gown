@@ -214,6 +214,8 @@ Use patch releases for compatible fixes and minor releases for compatible additi
 
 ## Release evidence
 
+From 0.6.0, follow the [release branch procedure](../CONTRIBUTING.md#release-branches). Publish checkpoints to `release/<version>`. Complete all acceptance checks on the final branch tip before merging into `main`. Recheck the result if integration changes its SHA.
+
 Every accepted release, including each prerelease, has an annotated `v<version>` Git tag. Confirm that the workspace and lockfile versions match and the commit is on `main`. Verify all required jobs on that exact revision. Check the local and remote tag first. Reuse a match and report a conflict without moving the existing tag. Push only the named tag and verify its dereferenced commit with `git ls-remote --tags origin`. A new commit requires its own checks.
 
 - Track these versions separately from the [seven completed phases](roadmap.md#seven-phases). For each change record the target version, accepted and rejected examples, first diagnostic location, tested SHA, hosted job links, resource counts and remaining limits. Keep new tests separate from the original 25 [API cases](roadmap.md#api-case-priorities).

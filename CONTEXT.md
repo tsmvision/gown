@@ -18,6 +18,8 @@ The [release plan](docs/release-plan.md) is active through 1.0.0. Track the curr
 
 ## Continuing development
 
+From 0.6.0 onward, develop on a separate [release branch](CONTRIBUTING.md#release-branches) for each version. Merge a completed, verified release into `main` and push its annotated Git tag. Preserve branch and verification details across pauses.
+
 Use the [continuous workflow](AGENTS.md#continuous-roadmap-work) and the [next implementation unit](docs/roadmap.md#next-implementation-unit) whenever work resumes. After reviewing local changes and the remote branch, continue through successive units in the same run. A clean checkout, a completed phase or a progress report still leaves the next open item to do. Follow any new user direction immediately.
 
 ## Implementation

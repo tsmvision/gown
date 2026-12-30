@@ -1,8 +1,38 @@
 # Development and contribution guide
 
+## Release branches
+
+Use one `release/<version>` branch for each release, including patches and prereleases. For example, work on `release/0.6.0` produces `v0.6.0`. The transition begins at `b7bb405`. Earlier commits remain in their original history.
+
+1. **Start or resume.** Check the worktree, index, upstreams, remote URL and remote heads. When the branch exists, continue there. Otherwise create it from the verified, up-to-date `main`. Keep local edits and unrelated staging intact. Save the release branch, its head, the base on `main`, pending checks and next step when pausing.
+2. **Develop and verify.** Commit implementation, examples, diagnostics, English documentation and release metadata on the release branch. Review explicit paths and run `git diff --cached --check` before each commit. Push only that branch, confirm its remote SHA and follow [hosted verification](#hosted-verification). Fix failures on the same branch. Keep `main` at its last integrated revision while any release requirement is open.
+3. **Integrate.** Confirm all [release evidence](docs/release-plan.md#release-evidence) for the exact remote branch tip. Recheck both remote heads. If `main` advanced independently, integrate it into the release branch first, resolve any conflicts without discarding others' work and verify the resulting revision again. Fast-forward `main` to the verified tip and confirm the remote after pushing. A changed tip requires a fresh check.
+4. **Tag and continue.** Create and push the annotated `v<version>` tag only after the verified revision is on remote `main`. Compare the dereferenced remote tag with the tested SHA. Preserve existing tags and release branches. Start the next release from the merged `main`.
+
+The ordinary path for a new branch uses these commands after checking that local `main` agrees with the remote.
+
+```sh
+git switch main
+git switch -c release/0.6.0
+# Commit reviewed changes on this branch, then publish each checkpoint.
+git push --set-upstream origin release/0.6.0
+```
+
+After the final release checks pass, confirm that both local and remote release heads still match the tested commit. Check that the tag is unused, then integrate and tag that same commit.
+
+```sh
+git switch main
+git merge --ff-only release/0.6.0
+git push origin main
+git ls-remote origin refs/heads/main
+git tag -a v0.6.0 -m "Gown 0.6.0" HEAD
+git push origin refs/tags/v0.6.0
+git ls-remote --tags origin 'refs/tags/v0.6.0^{}'
+```
+
 ## Hosted verification
 
-Use the [Desktop checks runs](https://github.com/tsmvision/gown/actions/workflows/desktop.yml) for routine verification. Each push to `main` starts Windows, Ubuntu and macOS jobs for the same commit. The [workflow](.github/workflows/desktop.yml) also supports a manual run. Check the commit SHA and all three job results before recording a pass. Ubuntu and macOS run `make verify`, `make sanitize` and `make fuzz` after the common suite.
+Use the [Desktop checks runs](https://github.com/tsmvision/gown/actions/workflows/desktop.yml) for routine verification. Each push to `release/**` or `main` starts Windows, Ubuntu and macOS jobs for the same commit. The [workflow](.github/workflows/desktop.yml) also supports a manual run. Check the commit SHA and all three job results before recording a pass. Ubuntu and macOS run `make verify`, `make sanitize` and `make fuzz` after the common suite.
 
 The commands below describe how to reproduce a result when needed. Routine verification needs neither a local Mac build nor an Ubuntu container.
 
@@ -107,9 +137,9 @@ Both inspection commands accept `--lib`, `--target host` or `--target thumbv7em-
 3. **Update the relevant layers.** Follow the [architecture](docs/architecture.md). Review every consumer of a shared type. Format Rust with `cargo fmt --all` and indent Gown with tabs.
 4. **Align the docs and tests.** Document current behavior in the [specification](docs/language.md) and future work in the [roadmap](docs/roadmap.md). Review the [hosted results](#hosted-verification) and run any [additional checks](docs/testing.md) the change requires.
 5. **Record the result.** Include before and after examples, commands and outcomes, untested environments, compatibility changes and costs. Update the next implementation unit in the roadmap before committing.
-6. **Continue the roadmap.** For authorized publishing, review the staged paths and `git diff --cached --check`, commit the verified change, push and compare local and remote commit IDs. Follow the [continuous workflow](AGENTS.md#continuous-roadmap-work) immediately for the next unit, even when the working tree is clean.
+6. **Continue the roadmap.** For authorized publishing, review the staged paths and `git diff --cached --check`, commit on the [release branch](#release-branches), push that branch and compare local and remote commit IDs. Follow the [continuous workflow](AGENTS.md#continuous-roadmap-work) immediately for the next unit, even when the working tree is clean.
 
-If verification fails, preserve the reproducer and fix the cause before publishing. When a required tool or target is unavailable, record which checks remain open and proceed with independent items that can be verified.
+If verification fails, preserve the reproducer and fix the cause on the release branch before integrating. When a required tool or target is unavailable, record which checks remain open and proceed with independent items that can be verified.
 
 ## Troubleshooting
 
