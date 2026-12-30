@@ -476,9 +476,11 @@ Phase 3 [byte comparisons](../tests/fail/byte-prefix-order.gown) use the earlies
 
 Phase 3 [multi-byte searches](../tests/fail/byte-pattern-suffix.gown) handle overlapping matches wholly inside a known prefix or suffix. The [search checks](../tests/sequence_results.py) cover 64 established multi-byte positions and 4,960 scalar and pattern results at both optimization levels.
 
+Phase 4 [C word exchanges](../tests/platform/word-bridge.gown) exercise phase 5 byte order operations at every valid packet offset. The [host](../tests/platform/word-bridge.c) checks 18,576 exchanges and releases and 18 guarded failures per optimization level. Both library commands reject two profile violations and four short views before emitting IR.
+
 ## Next implementation unit
 
-Verify phase 4 calls between C and Gown that carry unsigned words through the phase 5 byte order package. Exercise both byte orders and unaligned offsets at O0 and O2, count externally supplied allocations and releases and confirm that rejected profiles and short inputs fail before any backend runs.
+Extend the phase 5 byte order package with little-endian and big-endian `AppendUint32` calls. Transfer an owned byte buffer, preserve its prefix and return the grown owner. Check moves and live borrows, verify byte order with and without spare capacity, and count resizes and releases.
 
 ## API case priorities
 

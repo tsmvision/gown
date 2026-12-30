@@ -13,6 +13,49 @@ ROOT = HERE.parents[1]
 CLANG = os.environ.get("GOWN_CLANG", "clang")
 
 
+def check_word_errors(cli, work, env):
+    """Library errors must agree before any host linker is available."""
+    src = HERE / "word-bridge.gown"
+    cases = [(src, "core", "3:8: E302: owned buffers, strings and maps require the alloc or std profile"),
+             (src, "alloc", "6:7: E302: importing arbitrary C functions requires std")]
+    for line, col, method, part in (
+        (12, 33, "LittleEndian.PutUint32", "destination"),
+        (13, 38, "BigEndian.Uint32", "input"),
+        (16, 29, "BigEndian.PutUint32", "destination"),
+        (17, 40, "LittleEndian.Uint32", "input"),
+    ):
+        short = work / f"short-{line}.gown"
+        lines = src.read_text().splitlines(keepends=True)
+        lines[line - 1] = lines[line - 1].replace("packet[offset:]", "packet[1:4]")
+        short.write_text("".join(lines))
+        cases.append((short, "std", f"{line}:{col}: E104: binary.{method} requires 4 bytes, "
+                      f"{part} has at most 3"))
+    for path, profile, error in cases:
+        previous = None
+        for action in ("check", "emit-llvm"):
+            result = subprocess.run([cli, action, path, "--lib", "--profile", profile],
+                                    cwd=work, env=dict(env, GOWN_CLANG=str(work / "no-clang")),
+                                    capture_output=True, text=True, timeout=10)
+            if (result.returncode != 1 or result.stdout or
+                    not result.stderr.startswith(f"{path}:{error}\n") or
+                    (previous is not None and previous != result.stderr)):
+                raise SystemExit(f"{action} expected {error} for {path}, got {result}")
+            previous = result.stderr
+
+
+def word_module(path):
+    ir = path.read_text()
+    if re.search(r"@(malloc|calloc|realloc|free)\b", ir):
+        raise SystemExit("unexpected system allocator in word bridge")
+    for symbol in ("define i32 @exchange_word(", "declare i32 @host_word(",
+                   "call ptr @gown_alloc_zeroed(", "call void @gown_release("):
+        if symbol not in ir:
+            raise SystemExit(f"missing word bridge operation: {symbol}")
+    probe = path.with_name("checked-word-bridge.ll")
+    probe.write_text(ir.replace("@llvm.trap()", "@word_failed()"))
+    return probe
+
+
 def main():
     cli = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "target/debug/gown").resolve()
     clang_path = shutil.which(CLANG)
@@ -41,6 +84,9 @@ def main():
         arrays = emit("arrays", "--profile", "core")
         imported_arrays = emit("import-arrays")
         bridge = emit("bridge")
+        check_word_errors(cli, work, env)
+        words = emit("word-bridge", "--profile", "std", "--allocator", "external")
+        word_guard = word_module(words)
         layout = emit("layout")
         imported = emit("imported", "--package", f"test/pairs={HERE / 'pairs.gown'}")
         mixed = emit("mixed")
@@ -76,6 +122,18 @@ define ptr @next_{name}(ptr %base) {{
         if re.search(r"@(printf|puts|malloc|calloc|realloc|free)\b", core.read_text()):
             raise SystemExit("unexpected dependency in core module")
         for level in ("-O0", "-O2"):
+            exe = work / f"words{level}"
+            flags = [clang, level, "-std=c11", "-Wno-override-module", "-Wall", "-Wextra",
+                     "-Werror", HERE / "word-bridge.c"]
+            run(*flags, words, "-o", exe)
+            run(exe)
+            run(*flags, word_guard, "-o", exe)
+            for offset in ("alloc", 9, 10, 11, 12, 13, -1, -(2**63), 2**63 - 1):
+                for little in ("0", "1"):
+                    check = subprocess.run([exe, str(offset), little], cwd=work, env=env, timeout=10)
+                    if check.returncode != 77:
+                        raise SystemExit(f"missing word trap for {offset}, little={little} at {level}")
+            print(f"host {level}: 18576 word exchanges and releases, 18 guarded failures passed", flush=True)
             exe = work / f"division{level}"
             run(clang, level, "-std=c11", "-Wno-override-module", HERE / "division.c", div_guard, "-o", exe)
             run(exe)

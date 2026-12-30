@@ -1,0 +1,19 @@
+package wordbridge
+
+import "encoding/binary"
+
+extern "C" {
+	func host_word(value uint32, offset int, little bool) uint32
+}
+
+export "C" func exchange_word(value uint32, offset int, little bool) uint32 {
+	packet := make([]byte, 12)
+	if little {
+		binary.LittleEndian.PutUint32(&mut packet[offset:], value)
+		swapped := binary.BigEndian.Uint32(packet[offset:])
+		return host_word(swapped, offset, little)
+	}
+	binary.BigEndian.PutUint32(&mut packet[offset:], value)
+	swapped := binary.LittleEndian.Uint32(packet[offset:])
+	return host_word(swapped, offset, little)
+}

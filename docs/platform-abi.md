@@ -6,6 +6,7 @@
 |---|---|---|
 | Gown source to LLVM IR to Clang to host | [CLI tests](../tests/smoke.py) | Single-file execution, integer and text output, output protection on failure |
 | C to Gown to C | [Bridge](../tests/platform/bridge.c) and [Gown module](../tests/platform/bridge.gown) | Integer values and pointers, integer and void results, imports and exports at O0 and O2 |
+| C to Gown to C with a host allocator | [Word exchange](../tests/platform/word-bridge.gown) and [C caller](../tests/platform/word-bridge.c) | Both byte orders, unaligned byte offsets, allocation failures and cleanup at O0 and O2 |
 | Gown to freestanding Thumb image | [Core program](../tests/platform/core.gown) and [image test](../tests/platform/embedded.py) | ELF linking, dependency checks and Thumb execution in an instruction emulator |
 | C and Gown sharing a struct | [Layout probe](../tests/platform/layout.c) and [typed module](../tests/platform/layout.gown) | Borrowed `@repr(C)` structs, field offsets, alignment and adjacent records at O0 and O2 |
 | C to Gown to C callback | [Gown update](../tests/platform/callback.gown) and [callback suite](../tests/platform/callbacks.c) | Indirect calls, forwarding, callback counts and mixed integer widths |
@@ -20,6 +21,12 @@ The CLI builds for the host. The development reference is macOS arm64. Linux x86
 - `int` uses `i64`. `uint32` uses `i32` with unsigned comparisons. Local slots are aligned to eight bytes. A `uint32` array element or borrowed scalar requires four-byte alignment. References use `ptr` after permission checking. Host Clang supplies the pointer size, data layout and calling convention.
 - `printf` prints integers with a fixed `%lld` format and newline. `puts` receives NUL-terminated UTF-8 text. [Shorter views](runtime.md#borrowed-string-subranges) use `putchar` for exactly the selected bytes and a newline. User text never becomes a format string.
 - The [CLI](../cmd/gown/src/main.rs) invokes Clang with `-O2 -Wno-override-module -x ir`. The system linker resolves C runtime symbols. Owned buffers can use `calloc`, `realloc` and `free`. Even programs without explicit allocations may rely on allocation inside console output.
+
+### Unsigned word exchange
+
+The [host example](../tests/platform/word-bridge.c) calls the exported `exchange_word` and supplies `host_word`. Both use `uint32_t (uint32_t, int64_t, bool)` with the host C calling convention. On the 64-bit host, Gown allocates a 12-byte buffer through the external allocator, writes the word at a byte offset, reads in the opposite order and calls C with the result. Offsets 0 through 8 include unaligned byte addresses. No typed integer pointer is formed at an unaligned address. Both functions exchange scalars only.
+
+The C allocator inspects the full packet when Gown releases it after the call to `host_word`. The `std` profile allows this import. The `alloc` profile can use the byte order package independently. The `core` profile excludes owned buffers. An allocation failure or invalid dynamic offset aborts before the call to `host_word`. The trap path does not unwind.
 
 ## Reproducing the platform experiments
 
