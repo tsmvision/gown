@@ -37,7 +37,9 @@ fn ty(t: Ty) -> String {
     match t {
         Ty::Int | Ty::Bool | Ty::Context => "i64".into(),
         Ty::Uint32 => "i32".into(),
-        Ty::Mux | Ty::Buffer(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => "%buf".into(),
+        Ty::Mux | Ty::Buffer(_) | Ty::View(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => {
+            "%buf".into()
+        }
         Ty::Request
         | Ty::Writer
         | Ty::Header
@@ -49,7 +51,6 @@ fn ty(t: Ty) -> String {
         | Ty::HeaderName
         | Ty::File
         | Ty::Reader
-        | Ty::View(_)
         | Ty::TextLiteral => "ptr".into(),
         Ty::Row => "{ %buf, %error }".into(),
         Ty::Scanner => "%scanner".into(),
@@ -547,6 +548,16 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 addr.push(format!("%a{i}"))
             }
         }
+        // A returned view contains a borrowed data pointer and its bounds.
+        // Reserve its descriptor in the caller once, even for a call in a loop.
+        for inst in &f.code {
+            if let Action::Bind(dst, _, Some(_)) = inst.op {
+                if matches!(f.locals[dst].ty, Ty::Buffer(_)) {
+                    writeln!(out, "  %view{dst} = alloca %buf, align 8").unwrap();
+                    addr[dst] = format!("%view{dst}");
+                }
+            }
+        }
         for (id, inst) in f.code.iter().enumerate() {
             let mut ptr = |p| address(f, &addr, p, &mut seq, &mut out);
             let byte = |p: &Place| {
@@ -605,6 +616,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::ReleaseFields(t,kind)=>drop_fields(*kind,&format!("%t{t}"),id),
                 Action::Load(t,p) | Action::RangeLoad(t,p) if byte(p)=>format!("%byte{id} = load i8, ptr {}, align 1\n  %t{t} = zext i8 %byte{id} to i64",ptr(*p)),
                 Action::Store(p,x) if byte(p)=>format!("call void @buf.byte(ptr {}, i64 {})",ptr(*p),value(x)),
+                Action::Bind(dst,_,Some(t)) if matches!(f.locals[*dst].ty,Ty::Buffer(_)) => {
+                    format!("store %buf %t{t}, ptr %view{dst}, align 8")
+                }
                 Action::Bind(dst,src,pointer)=>{
                     addr[*dst]=match pointer{Some(t)=>format!("%t{t}"),None=>ptr(*src)};
                     continue;
@@ -686,7 +700,7 @@ Action::Text(text) => {
                 Action::Label(label)=>format!("bb{label}:"),
                 Action::Jump(label)=> format!("br label %bb{label}"),
                 Action::Branch(v,a,b)=> format!("%cond{id} = icmp ne i64 {}, 0\n  br i1 %cond{id}, label %bb{a}, label %bb{b}",value(v)),
-                Action::ReturnView(s)=>format!("ret ptr {}",addr[*s]),
+                Action::ReturnView(s)=>format!("%result{id} = load %buf, ptr {}, align 8\n  ret %buf %result{id}",addr[*s]),
                 Action::Return(values) => return_values(id, f, values),
             };
             writeln!(out, "  {line}").unwrap();

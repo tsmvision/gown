@@ -1,4 +1,4 @@
-//! Shared buffer results retain both a runtime pointer and a statically checked origin.
+//! Shared buffer results retain both a runtime descriptor and a statically checked origin.
 use super::*;
 
 pub(super) enum CallResult {
@@ -10,7 +10,7 @@ pub(super) enum CallResult {
     View {
         source: Place,
         kind: Element,
-        pointer: Temp,
+        descriptor: Temp,
     },
 }
 
@@ -42,13 +42,13 @@ impl Builder<'_> {
     // An inline view must participate in last-use analysis just like a named
     // reference. An anonymous local has no source-level name or cleanup duty.
     pub(super) fn view_slot(&mut self, expr: Expr, at: Span) -> Result<Slot> {
-        let (source, kind, pointer) = match expr.kind {
+        let (source, kind, descriptor) = match expr.kind {
             Value::Call(recv, name, args) => {
                 let result = self.call(recv, name, args, expr.at)?;
-                let CallResult::View{source,kind,pointer}=result else{
+                let CallResult::View{source,kind,descriptor}=result else{
                     return Err(at.error("E102","expected a borrowed buffer result"))
                 };
-                (source, kind, Some(pointer))
+                (source, kind, Some(descriptor))
             }
             Value::View(name) => {
                 let s = self.slot(&name, at)?;
@@ -59,14 +59,14 @@ impl Builder<'_> {
             }
             _ => return Err(at.error("E205", "expected a shared buffer view")),
         };
-        Ok(self.inline_view(source, Ty::Buffer(kind), pointer, at))
+        Ok(self.inline_view(source, Ty::Buffer(kind), descriptor, at))
     }
 
     pub(super) fn inline_view(
         &mut self,
         source: Place,
         ty: Ty,
-        pointer: Option<Temp>,
+        descriptor: Option<Temp>,
         at: Span,
     ) -> Slot {
         let s = self.out.locals.len();
@@ -76,7 +76,7 @@ impl Builder<'_> {
             ty,
             mode: Mode::Shared,
         });
-        self.emit(at, Action::Bind(s, source, pointer));
+        self.emit(at, Action::Bind(s, source, descriptor));
         s
     }
 
@@ -101,9 +101,9 @@ impl Builder<'_> {
                 CallResult::View {
                     source,
                     kind,
-                    pointer,
+                    descriptor,
                 } => {
-                    let slot = self.inline_view(source, Ty::Buffer(kind), Some(pointer), at);
+                    let slot = self.inline_view(source, Ty::Buffer(kind), Some(descriptor), at);
                     (borrowed(slot), Ty::Buffer(kind))
                 }
                 _ => {

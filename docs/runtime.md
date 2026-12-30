@@ -32,6 +32,7 @@ Return suitably aligned zeroed storage or null. Resizing a null pointer allocate
 
 ## Owned buffers and allocators
 
+- [Borrowed results](../tests/pass/view-results.gown) copy a descriptor into caller storage. Only the owner releases the allocation. This also applies to `bytes.Buffer.Bytes` and `bufio.Scanner.Bytes`. No view stores the address of a descriptor in a finished call frame.
 - An owned buffer records an initialized length, capacity and data pointer. The host uses `calloc`, `realloc` and `free`. Integers occupy eight bytes and bytes occupy one. Sizes are checked before multiplication. Invalid sizes known at compile time fail with `E105`. The current runtime traps on invalid dynamic sizes or allocation failure. A future fallible allocator must define who owns the old storage after failed growth.
 - [Buffer copy](../compiler/gownc/src/llvm/copy.ll) reads both lengths and skips all data access when either is zero. Distinct owners allow one non-overlapping transfer of one byte per `byte` or eight bytes per `int`. Neither descriptor changes. A string source uses the same byte path. Its logical length excludes the trailing zero. String literals use static descriptors and an owned result from a nested call is released immediately after the copy.
 - `a = append(a, x)` transfers the old owner and returns a new owner. A view used afterward blocks the transfer regardless of spare capacity. `AppendWhileBorrowed` captures this condition.

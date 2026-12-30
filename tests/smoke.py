@@ -71,6 +71,7 @@ PASS = {
     "examples/maps.gown": "3\n1\n0\n42\n",
     "tests/pass/map-keys.gown": "0\n-10\n2\n999\n0\n10\n0\n",
     "tests/pass/uint32.gown": "4294967295\n0\n42\n4294967295\n",
+    "tests/pass/view-results.gown": "5240000\n42\n5\n3\n",
     "examples/views.gown": "2\n111\n1\n",
     "examples/packages.gown": "2\n5\n7\n",
     "examples/copy-string.gown": "3\n231\n140\n171\n44\n4\n206\n187\n231\n140\n5\n2\n107\n2\n120\n0\n0\n121\n",
@@ -156,7 +157,7 @@ def main():
                             "examples/maps.gown", "tests/pass/map-join.gown", "tests/pass/map-min.gown", "tests/pass/map-end.gown", "tests/pass/map-partial.gown", "tests/pass/map-bounds.gown", "examples/map-predicate.gown", "examples/map-copy.gown", "examples/map-equal.gown", "examples/map-clone.gown", "tests/pass/map-keys.gown",
                             "examples/range.gown", "tests/pass/range-cleanup.gown",
                             "examples/packages.gown", "examples/buffers.gown", "examples/copy.gown", "examples/copy-string.gown",
-                            "examples/views.gown", "tests/pass/cleanup.gown"):
+                            "tests/pass/view-results.gown", "examples/views.gown", "tests/pass/cleanup.gown"):
                 assert "@calloc" not in ir and "@malloc" not in ir
             assert invoke(cli,"run",path).stdout == stdout, path
             ll,exe = root/f"{i}.ll",root/f"{i}-native"

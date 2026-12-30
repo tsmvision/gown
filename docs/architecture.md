@@ -74,7 +74,7 @@ Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result t
 | Action | Meaning | Consumer responsibility |
 |---|---|---|
 | `Load(t, p)`, `Store(p, x)` | Read or write through a place | Resolve references and preserve permissions |
-| `Bind(dst, src, pointer)` | Borrow a source place, optionally via a pointer returned from a call | Trace the source to its owner and use the actual returned pointer |
+| `Bind(dst, src, result)` | Borrow a source place with an optional buffer descriptor or header pointer | Trace the borrow to the source owner and preserve the result bounds |
 | `Compute(t, op, a, b, ty)`, `ZeroExtend` | Arithmetic or comparison | Preserve integer width and normalize Boolean results |
 | `Invoke(dst, slot, args)` | Call an immutable function pointer directly from its parameter slot | Evaluate up to eight integer arguments in order. Omit the destination for a call with no result. |
 | `Detached(name, args)` | Record the outer call of a `go` statement after checking the signature and evaluating nested arguments | Trace each borrow to its source. Reject escaping borrows with `E207` and other detached calls with `E303` before LLVM emission. |
@@ -88,7 +88,7 @@ Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result t
 | `Move`, `Release`, `Discard` | Transfer or discharge ownership | Clear the moved slot and release only live storage |
 | `MapLookup`, `MapSet` | Copy a value with optional presence flag, write a value or delete a key | Track read or write access to the entire map and keep references to entries internal |
 | `Print`, `Text`, `PrintString`, `PrintError` | Print an integer, literal, borrowed string or error | Keep user text separate from format strings |
-| `Return`, `ReturnView` | Exit with a list of values or a checked shared pointer | Synthesize a final return where a void function falls through |
+| `Return`, `ReturnView` | Exit with a list of values or a checked shared descriptor | Synthesize a final return where a void function falls through |
 
 The [signature pass](../compiler/gownc/src/sema/resources.rs) resolves `@drop` by nominal receiver type and method name. MIR marks the cleanup function and the owning record layout. LLVM adds a private active bit only to those records. `Zero` sets it even if all source fields are zero. `Move` transfers it and clears the entire source. `Release` clears the slot before invoking cleanup on the previous value. `Discard` uses the same guard on a temporary. The guarded method borrows the old value while its fields are intact. An integer-only owner needs no allocator.
 
@@ -109,6 +109,8 @@ For a record destination, the [JSON adapter](../compiler/gownc/src/sema/json.rs)
 `OwnedText` creates a string owner. A shared string literal argument uses a read-only static descriptor. The host-only `os.ReadFile` helper returns an owned buffer and an error status. See [runtime contracts](runtime.md).
 
 The [value analysis](../compiler/gownc/src/borrowck/limits.rs) represents fixed arrays and records with an optional default integer and a sparse table of overrides. Zero initialization has constant storage cost. Snapshots share the table until a write. A store or mutable argument updates just the affected field or known element. A join retains a value only where both incoming states agree. The analysis follows references to storage and distinguishes them from the lifetime dependency of a scanner on its reader.
+
+Borrowed buffer results use `%buf` by value in the internal calling convention. The descriptor carries the data pointer, length and capacity. At each binding the caller stores the descriptor in an entry-block slot. A binding inside a loop reuses that slot. Returning another view copies its descriptor again, keeping the data in the original allocation. The borrow checker follows the original source through every forwarding call.
 
 The [range builder](../compiler/gownc/src/sema/range.rs) evaluates the view once, then checks a private cursor against the length at every loop header. For a fixed array, `Length` yields the declared element count and `RangeLoad` preserves the signed or unsigned width. The length read keeps the shared borrow live through a back edge even if the body requests only indices. Only a successful test reaches `RangeLoad`. The implicit load can never execute for an empty buffer. Explicit user indices in the body still go through all static checks. The post block increments the cursor independently of either visible binding.
 

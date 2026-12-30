@@ -1,0 +1,27 @@
+package main
+
+func read(data &[]byte) &[]byte {
+	return data[:]
+}
+
+func pass(data &[]byte) &[]byte {
+	v := read(data)
+	return read(v)
+}
+
+func main() {
+	data := make([]byte, 2, 5)
+	data[1] = 255
+	var sum int
+	for i := 0; i < 20000; i++ {
+		v := pass(data)
+		sum = sum + v[1] + cap(v) + len(v)
+	}
+	println(sum)
+	data[1] = 42
+	next := read(pass(data))
+	println(next[1])
+	println(cap(next))
+	data = append(data, 11)
+	println(len(data))
+}

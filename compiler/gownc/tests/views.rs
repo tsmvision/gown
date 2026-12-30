@@ -64,11 +64,33 @@ fn returned_slices_work_for_both_element_types() {
 func pass(a &mut []int) &[]int { a[0]++; return a[:] }
 func main() { a := []int{1}; v := pass(&mut a); println(v[0]); a[0]++ }";
     let ir = emit_llvm(src).unwrap();
-    assert!(ir.contains("call ptr @gown.pass("));
-    assert!(ir.contains("ret ptr %a0"));
+    assert!(ir.contains("call %buf @gown.pass("));
+    assert!(ir.contains("load %buf, ptr %a0, align 8"));
+    assert!(ir.contains("ret %buf %result"));
+    assert!(!ir.contains("ret ptr %a0"));
     reject(
         &src.replace("println(v[0]); a[0]++", "a[0]++; println(v[0])"),
         "E201",
     );
     reject(&src.replace("&[]int {", "&[]byte {"), "E103");
+}
+
+#[test]
+fn returned_descriptors_are_caller_locals_and_retain_the_origin() {
+    let s = include_str!("../../../tests/pass/view-results.gown");
+    let ir = emit_llvm(s).unwrap();
+    assert!(ir.contains("define internal %buf @gown.pass("));
+    let main = ir.split_once("define i32 @main()").unwrap().1;
+    let (entry, body) = main.split_once("br label").unwrap();
+    assert!(entry.contains("%view"));
+    assert!(body.contains("call %buf @gown.pass("));
+    assert!(!body.contains("alloca"));
+    reject(
+        &s.replace("println(next[1])", "data[0]++; println(next[1])"),
+        "E201",
+    );
+    reject(
+        &s.replace("return read(v)", "var local []byte; return read(local)"),
+        "E205",
+    );
 }

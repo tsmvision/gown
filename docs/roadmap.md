@@ -268,6 +268,8 @@ Phase 2 and 3 [range loops](language.md#range-loops) accept named buffers, full 
 
 Phase 2, 4 and 7 [fixed array loops](../examples/range-arrays.gown) preserve signed and unsigned elements, including zero-length arrays in Gown. Host C and linked Cortex-M4 tests verify both widths, alignment and unmodified inputs through borrowed array pointers.
 
+Phase 3 [borrowed result storage](../tests/pass/view-results.gown) keeps each descriptor in the caller, preserving the original loan and bounds. Twenty thousand forwarding calls share a single allocation.
+
 ## Next implementation unit
 
 Implement phase 3 shared [buffer subranges](go-api.md#slices-maps-and-iteration). Accept `data[lo:hi]` with omitted bounds, compare against the current length and diagnose invalid constant bounds before emission. Preserve the owner through nested views, calls, range loops, clones and copies. Ensure returned views cannot refer to a dead local descriptor.

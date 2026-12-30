@@ -39,7 +39,7 @@ fn range_accepts_all_binding_forms_and_typed_bodies() {
         check(&program(body)).unwrap();
     }
     let ir = emit_llvm(&program("for _, v := range view(data) { println(v) }")).unwrap();
-    assert_eq!(ir.matches("call ptr @gown.view(").count(), 1);
+    assert_eq!(ir.matches("call %buf @gown.view(").count(), 1);
     assert!(ir.contains("call ptr @buf.at("));
     for s in [
         include_str!("../../../examples/range.gown"),

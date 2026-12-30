@@ -1,7 +1,8 @@
 ; A bytes.Buffer owns the same descriptor as []byte. Only the receiver owns it.
-define internal ptr @gown.bytes.Buffer.Bytes(ptr %owner) {
+define internal %buf @gown.bytes.Buffer.Bytes(ptr %owner) {
 entry:
-  ret ptr %owner
+  %view = load %buf, ptr %owner, align 8
+  ret %buf %view
 }
 
 define internal void @gown.bytes.Buffer.Reset(ptr %owner) {

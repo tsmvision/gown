@@ -678,10 +678,10 @@ impl Builder<'_> {
                     CallResult::View {
                         source,
                         kind,
-                        pointer,
+                        descriptor,
                     } => {
                         let dst = self.declare(name, Ty::Buffer(kind), Mode::Shared, at)?;
-                        self.emit(at, Action::Bind(dst, source, Some(pointer)));
+                        self.emit(at, Action::Bind(dst, source, Some(descriptor)));
                     }
                     other => {
                         let (val, ty) = other.value(pos)?;
@@ -1969,7 +1969,7 @@ impl Builder<'_> {
                 };
                 CallResult::Scanner(*p, t)
             }
-            &[(pointer, Ty::View(kind))] => {
+            &[(descriptor, Ty::View(kind))] => {
                 let mut inputs = operands.iter().filter_map(|a| match a {
                     Argument::Borrow(p, ..) => Some(*p),
                     _ => None,
@@ -1983,7 +1983,7 @@ impl Builder<'_> {
                 CallResult::View {
                     source,
                     kind,
-                    pointer,
+                    descriptor,
                 }
             }
             &[(t, ty)] => CallResult::Value(Operand::Temp(t), ty),

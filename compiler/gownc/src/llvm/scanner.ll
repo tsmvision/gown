@@ -29,8 +29,9 @@ end:
   ret i64 0
 }
 
-define internal ptr @gown.bufio.Scanner.Bytes(ptr %owner) {
-  ret ptr %owner
+define internal %buf @gown.bufio.Scanner.Bytes(ptr %owner) {
+  %view = load %buf, ptr %owner, align 8
+  ret %buf %view
 }
 
 define internal %buf @gown.bufio.Scanner.Text(ptr %owner) {
