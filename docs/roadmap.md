@@ -366,9 +366,11 @@ Phase 5 [fixed callbacks on generic functions](../examples/generic-predicate.gow
 
 Phase 5 [callback specialization](../examples/generic-transform.gown) resolves parameterized inputs and results after selecting a scalar instance. [An unavailable Boolean input](../tests/fail/generic-callback-input.gown) points to the type and enclosing constraint. Inferred and explicit calls agree across both mapped package orders.
 
+Phase 6 [generic callback traces](../tests/generics.py) verify all 120 argument orders for two widths and two forms of inference. Each optimization level checks 2,880 additional outputs. All four CLI paths reject 48 additional programs without a backend.
+
 ## Next implementation unit
 
-Generate phase 6 differential checks for specialized callbacks. Interleave several dependent callbacks with observable scalar expressions and mutable indices, compare runtime traces at O0 and O2, and reject wrong widths, borrow conflicts and mismatched results before invoking the backend.
+Extend phase 3 bounds and arithmetic checks to `range` iteration values from known uniform storage. Cover arrays, fresh integer and byte buffers, literal byte subranges, mutations and empty ranges. Keep the loop's hidden index separate from the value copied into the user binding.
 
 ## API case priorities
 

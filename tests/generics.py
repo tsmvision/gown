@@ -1,5 +1,5 @@
 """Check scalar generic calls against independently computed argument and result values."""
-from itertools import product
+from itertools import permutations, product
 import os
 from pathlib import Path
 import subprocess
@@ -39,6 +39,81 @@ def comparisons(definitions, calls, expected):
             calls.append(call)
             pair = [(a > b) - (a < b), int(a < b)]
             expected.extend((call, str(value)) for value in pair * 2)
+
+
+def callback_cases(definitions, calls, expected):
+    """Put each of two callbacks on either side of the inferred mutable element."""
+    definitions.extend([
+        "func double[T int | uint32](x T) T { return x + x }",
+        "func mark(r &mut int, n int) int {",
+        "*r = *r * 10 + n",
+        "if n == 3 { return 0 }",
+        "return n",
+        "}",
+    ])
+    params = {"f": "func(T) T", "g": "func(T, T) bool", "x": "&mut T",
+              "a": "int", "b": "int"}
+    for i, order in enumerate(permutations(params)):
+        signature = ", ".join(f"{k} {params[k]}" for k in order)
+        definitions.extend([
+            f"func mix{i}[T int | uint32]({signature}) (T, bool, int) {{",
+            "old := *x",
+            "*x = f(old)",
+            "return old, g(old, *x), a*10+b",
+            "}",
+        ])
+        digits = {"a": "1", "b": "2", "x": "3"}
+        trace = int("".join(digits[k] for k in order if k in digits))
+        for ty in ("int", "uint32"):
+            value = VALUES[ty] if i % 2 == 0 else 21
+            doubled = value * 2
+            if ty == "uint32":
+                doubled %= 2**32
+            for suffix, instance in (("", f"[{ty}]"), (f"[{ty}]", "")):
+                args = {"a": "mark(&mut trace,1)", "b": "mark(&mut trace,2)",
+                        "x": "&mut words[mark(&mut trace,3)]",
+                        "f": f"double{instance}", "g": f"order.Less{instance}"}
+                call = f"mix{i}{suffix}({', '.join(args[k] for k in order)})"
+                name = f"ordered{len(calls)}"
+                definitions.extend([
+                    f"func {name}() {{",
+                    "var trace int",
+                    f"words := [2]{ty}{{{value}, 7}}",
+                    f"old, test, fixed := {call}",
+                    "println(old)", "println(bit(test))", "println(fixed)",
+                    "println(words[0])", "println(words[1])", "println(trace)", "}",
+                ])
+                calls.append(f"{name}()")
+                expected.extend((call, str(n)) for n in
+                                [value, int(value < doubled), 12, doubled, 7, trace])
+
+
+def callback_errors():
+    for ty in ("int", "uint32"):
+        other = "uint32" if ty == "int" else "int"
+        for suffix in ("", f"[{ty}]"):
+            for pos in range(3):
+                for name, bad in (("wrongInput", f"({other}) {ty}"),
+                                  ("wrongResult", f"({ty}) {other}"),
+                                  ("wrongBool", f"({ty}) bool")):
+                    params = ["x &mut T", "a int"]
+                    args = ["&mut x", "0"]
+                    params.insert(pos, "f func(T) T")
+                    args.insert(pos, name)
+                    call = f"probe{suffix}({', '.join(args)})"
+                    return_value = "false" if name == "wrongBool" else "0"
+                    lines = ["package main", f"func probe[T int | uint32]({', '.join(params)}) {{}}",
+                             f"func {name}{bad.replace('(', '(n ')} {{ return {return_value} }}; "
+                             f"func main() {{ var x {ty}", call, "}"]
+                    yield "\n".join(lines), "E102", call.index(name) + 1
+                params = ["x &mut T", "y &T"]
+                args = ["&mut x", "x"]
+                params.insert(pos, "f func(T) T")
+                args.insert(pos, "identity")
+                lines = ["package main", f"func probe[T int | uint32]({', '.join(params)}) {{}}",
+                         f"func identity(n {ty}) {ty} {{ return n }}; func main() {{ var x {ty}",
+                         f"probe{suffix}({', '.join(args)})", "}"]
+                yield "\n".join(lines), "E201", 1
 
 
 def cases():
@@ -85,7 +160,11 @@ def cases():
                 expected.extend((call, str(n)) for n in originals + current)
     base = len(expected)
     comparisons(definitions, calls, expected)
-    return "\n".join([*definitions, "func main() {", *calls, "}", ""]), expected, base
+    pairs = (len(expected) - base) // 4
+    start = len(calls)
+    callback_cases(definitions, calls, expected)
+    program = "\n".join([*definitions, "func main() {", *calls, "}", ""])
+    return program, expected, base, pairs, len(calls) - start
 
 
 def errors():
@@ -131,7 +210,7 @@ def reject(path, source, code, column):
 def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="generics-") as tmp:
         path, ir, exe = [Path(tmp) / file for file in ("input.gown", "app.ll", "app")]
-        source, expected, base = cases()
+        source, expected, base, pairs, callbacks = cases()
         path.write_text(source)
         subprocess.run([CLI, "check", path], check=True, timeout=30)
         ir.write_bytes(subprocess.check_output([CLI, "emit-llvm", path], timeout=30))
@@ -144,10 +223,11 @@ def main():
             for (call, want), got in zip(expected, actual):
                 if want != got:
                     raise SystemExit(f"{level} {call} expected {want}, got {got}")
-        rejected = list(errors())
+        rejected = [*errors(), *callback_errors()]
         for source, code, column in rejected:
             reject(path, source, code, column)
-    print(f"generics O0/O2: {base // 6} calls, {base} results, {(len(expected) - base) // 4} cmp pairs, "
+    print(f"generics O0/O2: {base // 6} calls, {base} results, {pairs} cmp pairs, "
+          f"{callbacks} callback traces, "
           f"{len(rejected)} matching E102 and E201 diagnostics")
 
 
