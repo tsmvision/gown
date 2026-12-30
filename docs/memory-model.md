@@ -156,6 +156,8 @@ A known one-byte pattern gives `bytes.Index` and `bytes.LastIndex` the same sear
 
 An opaque call through an exclusive `&mut int` invalidates the selected integer at its original index in each enclosing view. A reference holds the index evaluated at binding, so reassigning the index variable does not redirect the write. An unknown position can alias any element. A whole-buffer argument can also change the descriptor.
 
+At a branch or loop join, a byte literal view can agree with a literal, a zero-filled buffer or a sparsely edited view of the same known length even when their backing offsets differ. The checker compares positions relative to each view. It keeps a value only if both paths supply the same known byte. For example, [editing opposite ends](../tests/fail/byte-join.gown) leaves the middle byte unchanged. If the set of differing positions exceeds the tracking budget, the checker can fall back to runtime checks.
+
 When control flow merges, the checker aligns each integer snapshot to the start of its own view. A position retains a known value only when all incoming values agree. This includes implicit zeros. If a loop shifts sparse edits through more positions than there are instructions in the function, the checker discards the contents to bound analysis work. Length and capacity remain separate facts.
 
 For `slices.BinarySearch`, the checker verifies the complete nondecreasing order of a known view and counts elements strictly below the target. The first equal element gives the position even with duplicates. A positive target on an untouched zero fill gives the current length for any allocation size. Changing the length later can make that saved position valid. A custom comparator can define a different order.

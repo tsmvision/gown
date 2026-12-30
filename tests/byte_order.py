@@ -273,6 +273,49 @@ def literal_stores(directory):
     return len(calls), len(expected)
 
 
+def joined_packets(directory):
+    # Clone equal-sized views from different offsets. Every subset of the
+    # six bytes can change on the second branch.
+    header = HEADER.replace('import wire "encoding/binary"',
+                            'import (wire "encoding/binary"; "bytes")')
+    path = directory / "join.gown"
+    functions, calls, expected = [], [], []
+    left = bytes([1, 0, 127, 128, 254, 255])
+    for mask in range(64):
+        right = bytes(b ^ ((mask >> i) & 1) for i, b in enumerate(left))
+        name = f"join{mask}"
+        body = [f"func {name}(takeRight bool) {{",
+                "lhs := []byte{91," + ",".join(map(str, left)) + ",92}",
+                "rhs := []byte{33,34," + ",".join(map(str, right)) + ",35}",
+                "var dst []byte",
+                "if takeRight { dst = bytes.Clone(rhs[2:8]) } else { dst = bytes.Clone(lhs[1:7]) }",
+                "lhs[1] = 255", "rhs[2] = 0", "total := 0", "var diff int"]
+        for i, (a, b) in enumerate(zip(left, right)):
+            if a == b:
+                body += [f"diff = dst[{i}] - {a}", "total = total + diff*diff"]
+            else:
+                # Treating either branch as the sole possible value would
+                # reject a valid calculation on the opposite branch.
+                body += [f"if takeRight {{ println(42/(dst[{i}]-{a})) }} "
+                         f"else {{ println(42/(dst[{i}]-{b})) }}"]
+        if mask != 63:
+            bad = "println(1 / total)"
+            lines = [*header.splitlines(), *body, bad, "}", "func main() {}"]
+            path.write_text("\n".join(lines))
+            reject(path, lines.index(bad)+1, bad.index("total")+1, "E107: integer division by zero")
+        functions += [*body, "println(1 / (total+1))", "for _, b := range dst { println(b) }",
+                      "println(int(wire.LittleEndian.Uint32(dst[1:])))",
+                      "println(int(wire.BigEndian.Uint32(dst[1:])))", "}"]
+        for take, data, other in (("true", right, left), ("false", left, right)):
+            calls.append(f"{name}({take})")
+            expected.extend(42 // (v-w) for v, w in zip(data, other) if v != w)
+            expected += [1, *data, int.from_bytes(data[1:5], "little"),
+                         int.from_bytes(data[1:5], "big")]
+    execute(directory, "\n".join([*functions, "func main() {", *calls, "}"]), expected,
+            allocations=3*len(calls), header=header)
+    return len(calls), len(expected)
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="gown words ") as tmp:
         root = Path(tmp)
@@ -288,3 +331,6 @@ if __name__ == "__main__":
         calls, results = literal_stores(root)
         print(f"literal word stores O0/O2: {calls//2} matching diagnostics, "
               f"{calls} controls, {results} results and {3*calls} releases")
+        calls, results = joined_packets(root)
+        print(f"joined packets O0/O2: 63 matching diagnostics, {calls} branches, "
+              f"{results} results and {3*calls} releases")

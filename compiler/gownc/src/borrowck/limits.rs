@@ -347,6 +347,7 @@ impl KnownBytes {
         }
         self.bytes.get(pos).copied()
     }
+
     fn store(&mut self, pos: usize, value: Option<u8>, append: bool) {
         if append {
             // A clone of a subrange can retain a hidden suffix. Discard
@@ -402,10 +403,48 @@ impl Contents {
     }
 
     fn common_words(&self, other: &Self, len: Option<i64>, limit: usize) -> Option<Self> {
-        let common = self
-            .relative_words(len)?
-            .intersection(&other.relative_words(len)?);
-        Self::from_words(common, limit)
+        let (literal, incoming) = match (self, other) {
+            (Self::Literal(a), b) | (b, Self::Literal(a)) => (a, b),
+            _ => {
+                let common = self
+                    .relative_words(len)?
+                    .intersection(&other.relative_words(len)?);
+                return Self::from_words(common, limit);
+            }
+        };
+        // String boundary diagnostics require a unique source literal.
+        if literal.is_text || matches!(incoming, Self::Literal(b) if b.is_text) {
+            return None;
+        }
+        // Iterate only the stored literal, even when the other view covers
+        // a small interval of a very large sparse allocation.
+        let n = usize::try_from(len?).ok()?;
+        let bytes = literal.bytes.get(literal.offset..)?.get(..n)?;
+        let mut unknown = Rc::clone(&literal.unknown);
+        for (i, &byte) in bytes.iter().enumerate() {
+            let pos = literal.offset + i;
+            if unknown.contains(&pos) {
+                continue;
+            }
+            let value = match incoming {
+                Self::Zeroes => Some(0),
+                Self::Literal(b) => b.byte(i as i64).map(i64::from),
+                Self::Words { values, offset } => values.get(offset.checked_add(i as i64)?),
+            };
+            if value != Some(i64::from(byte)) {
+                Rc::make_mut(&mut unknown).insert(pos);
+                if unknown.len() > limit {
+                    return None;
+                }
+            }
+        }
+        if Rc::ptr_eq(&unknown, &literal.unknown) {
+            return Some(Self::Literal(Rc::clone(literal)));
+        }
+        Some(Self::Literal(Rc::new(KnownBytes {
+            unknown,
+            ..(**literal).clone()
+        })))
     }
 
     fn from_words(common: Members, limit: usize) -> Option<Self> {

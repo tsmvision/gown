@@ -466,9 +466,11 @@ Phase 6 [literal word checks](../tests/byte_order.py) compare the owner and two 
 
 Phase 3 [mixed byte copies](../compiler/gownc/tests/byte_literals.rs) retain known values around a dynamic byte in a literal or sparse buffer. Phase 6 [checks](../tests/buffer_copy.py) compare 108 static locations and 7,128 native results across both storage forms.
 
+Phase 3 [literal joins](../compiler/gownc/tests/byte_literals.rs) retain agreed bytes at relative view offsets across literal and sparse storage. Phase 6 [branch checks](../tests/byte_order.py) cover all 64 disagreement patterns across six bytes. Every native build checks 1,536 results and 384 releases.
+
 ## Next implementation unit
 
-At phase 3 control-flow joins, preserve bytes that agree at the same relative positions of two known-length literal views. Keep different or unknown bytes dynamic. Test branch-specific stores, nonzero backing offsets, loops and clones with matching compiler diagnostics and executable controls.
+Verify phase 6 mixed byte joins with independent native controls. Use sparse and literal inputs in either order, varied backing offsets and unknown writes. Require agreement on established bytes, no stale constants on the other paths and one release per allocation at O0 and O2.
 
 ## API case priorities
 

@@ -593,3 +593,77 @@ fn copies_preserve_both_known_and_unknown_bytes_across_storage_kinds() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn literal_joins_compare_relative_offsets_and_preserve_only_agreed_bytes() {
+    let bad = include_str!("../../../tests/fail/byte-join.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!(emit_llvm(bad).unwrap_err(), d);
+    assert_eq!((d.code, d.span.line), ("E107", 10));
+    emit_llvm(&bad.replace("packet[1] - 22", "packet[2] - 33")).unwrap();
+    for paths in [
+        "if flag {data[0]=1}",
+        "if flag {data[0]=1} else {data[2]=1}",
+        "if flag {data[0]=i} else {data[2]=i}",
+        "if flag {data=[]byte{1,97,2}}",
+        "if flag {data=[]byte{1,97,2}} else {data=[]byte{2,97,1}}",
+        "x:=[]byte{9,8,7,97,5,4}; if flag {data=b.Clone(x[2:5])}",
+        "p:=b.Clone(data); if flag {p[2]=i; data=p}",
+        "for i>0 {data[0]=i; i--}",
+    ] {
+        reject(&format!("{paths}; println(1/(data[1]-97))"), "E107");
+        reject(&format!("{paths}; println(data[data[1]])"), "E104");
+        reject(
+            &format!("{paths}; println(1/b.IndexByte(data[1:2],97))"),
+            "E107",
+        );
+    }
+    for paths in [
+        "if flag {data[1]=0}",
+        "if flag {data[1]=i}",
+        "if flag {data[1]=i} else {data[1]=97}",
+        "x:=[]byte{9,97,7,8,5,4}; if flag {data=b.Clone(x[2:5])}",
+        "if flag {data=[]byte{1,0,2,3}}",
+        "if flag {data[1]=1} else {data[2]=1}",
+        "if flag {data[1]=i}; if i>0 {data[0]=99}",
+        "for i>0 {data[1]=i; i--}",
+        "if flag {data[i]=99}",
+    ] {
+        let src = program(&format!("{paths}; println(1/(data[1]-97))"));
+        emit_llvm(&src).unwrap_or_else(|d| panic!("{paths}: {d}"));
+    }
+}
+
+#[test]
+fn mixed_joins_align_sparse_and_literal_bytes_in_either_branch_order() {
+    for setup in [
+        "s:=make([]byte,3); s[1]=97",
+        "s:=make([]byte,3); s[0]=i; s[1]=97",
+        "raw:=make([]byte,1000000000); raw[999999998]=97; s:=b.Clone(raw[999999997:])",
+    ] {
+        for paths in [
+            "if flag {data=s}",
+            "var pick []byte; if flag {pick=s} else {pick=data}; data=pick",
+            "var pick []byte; if flag {pick=data} else {pick=s}; data=pick",
+        ] {
+            let prefix = format!("{setup}; {paths};");
+            reject(&format!("{prefix} println(1/(data[1]-97))"), "E107");
+            emit_llvm(&program(&format!("{prefix} println(1/(data[0]-32))"))).unwrap();
+        }
+    }
+    for body in [
+        "x:=[]byte{0,1,2}; if flag {x=make([]byte,3)}; println(1/x[0])",
+        "x:=make([]byte,3); if flag {x=[]byte{12,0,15}}; println(1/x[1])",
+        "x:=[]byte{0,0,0}; for i>0 {x=make([]byte,3); x[0]=i; i--}; println(1/x[2])",
+        "x:=make([]byte,3); if flag {y:=[]byte{11,0,1,2}; x=b.Clone(y[1:])}; println(1/x[0])",
+    ] {
+        reject(body, "E107");
+    }
+    for body in [
+        "x:=make([]byte,3); if flag {x=[]byte{1,2,3}}; println(1/x[0])",
+        "x:=make([]byte,3); if flag {x=[]byte{1,0,3}; x[1]=i}; println(1/x[1])",
+        "x:=[]byte{0,0,0}; for i>0 {x=make([]byte,3); x[0]=i; i--}; println(1/x[0])",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}
