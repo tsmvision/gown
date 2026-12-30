@@ -208,9 +208,11 @@ Phase 6 [generated generic calls](../tests/generics.py) compare 2,916 outputs ac
 
 Phase 7 [generic helpers behind C exports](platform-abi.md#generic-helpers-behind-c-exports) preserve the two scalar C signatures. The host and linked Thumb images pass 75 updates and skips each at O0 and O2. Physical board execution remains open.
 
+Phase 3 [allocation order](../tests/fail/make-order.gown) rejects impossible length and capacity pairs sourced from an integer or a buffer. The [bounds generator](../tests/bounds.py) checks 36 such failures alongside valid equal and spare capacities.
+
 ## Next implementation unit
 
-Reject phase 3 allocations whose length provably exceeds their capacity even when the sizes are unknown. Cover `make([]int, n + 1, n)`, copies, saved buffer bounds and offsets. Preserve equal sizes, genuine spare capacity and independent values, with identical diagnostics before code generation.
+Check phase 3 allocation sizes derived from a buffer length or capacity plus a known offset against a constant capacity and the maximum supported element count. Preserve reachable allocations from signed inputs, zero-length buffers and changed sources.
 
 ## API case priorities
 

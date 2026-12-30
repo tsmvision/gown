@@ -804,3 +804,51 @@ fn fresh_source_reads_and_changed_size_copies_keep_runtime_checks() {
         check_dynamic_access(body);
     }
 }
+
+#[test]
+fn incompatible_dynamic_dimensions_cannot_both_be_valid() {
+    let d = rejection(
+        include_str!("../../../tests/fail/make-order.gown"),
+        "E105",
+        "exceeds capacity by at least 1",
+    );
+    assert_eq!((d.span.line, d.span.column), (5, 10));
+    assert!(d.help.unwrap().contains("capacity"));
+    for body in [
+        "a := make([]byte, i + 1, i)",
+        "p := &i; a := make([]int, 2 + *p, i + 1)",
+        "n := i; a := make([]int, i + 9223372036854775807, n)",
+        "n := i + 3; if flag { n = 3 + i }; a := make([]byte, n, i + 1)",
+        "n := len(input); a := make([]int, n + 1, len(input))",
+        "n := cap(data); a := make([]int, n + 1, len(data))",
+        "v := data[:]; a := make([]byte, cap(v) + 2, cap(data) + 1)",
+        "b := list.Clone(data); a := make([]int, cap(data) + 1, len(b))",
+        "b := list.Clone(data); a := make([]int, len(data) + 1, cap(b))",
+        "b := make([]int, i, len(other)); a := make([]byte, cap(b) + 1, len(b))",
+        "n := len(data); change(&mut data); a := make([]int, n + 1, n)",
+        "n := len(data); m := n; data = append(data, 1); a := make([]int, m + 1, n)",
+        "n := len(text); a := make([]byte, n + 1, len(text))",
+    ] {
+        rejection(&size_program(body), "E105", "exceeds capacity");
+    }
+}
+
+#[test]
+fn possible_dynamic_dimensions_retain_runtime_checks() {
+    for body in [
+        "a := make([]int, i, i)",
+        "a := make([]byte, i + 1, 1 + i)",
+        "a := make([]byte, i + 1, i + 2)",
+        "a := make([]int, len(data) + 1, cap(data))",
+        "a := make([]int, cap(data), len(data))",
+        "a := make([]int, len(data) + 1, len(other))",
+        "n := len(data); change(&mut data); a := make([]int, n + 1, len(data))",
+        "n := i; adjust(&mut i); a := make([]byte, n + 1, i)",
+        "n := i; if flag { n = i + 2 }; a := make([]byte, i + 1, n)",
+        "n := i; for flag { n++ }; a := make([]int, i + 1, n)",
+        "n := i + 9223372036854775807; a := make([]int, n+9223372036854775807, i)",
+    ] {
+        let ir = emit_llvm(&size_program(body)).unwrap_or_else(|e| panic!("{body}: {e}"));
+        assert!(ir.contains("call %buf @buf.make"), "{body}");
+    }
+}

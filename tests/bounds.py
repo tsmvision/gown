@@ -192,6 +192,18 @@ def cases():
                         "\n    if flag { dst[end] = 67 }\n    println(dst[end])")
                 yield body, (67, 23), n, "println("
 
+    # A dynamic length may equal the capacity or leave genuine spare space.
+    for ty in ("int", "byte"):
+        for n in (0, 1, 9):
+            for extra in (0, 1, 3):
+                body = (f"saved := size + 1\n    dst := make([]{ty}, saved, size + {extra + 1})"
+                        "\n    if flag { dst[size] = 17 }\n    println(dst[size])")
+                yield body, (17, 0), n, "println("
+            body = (f"src := make([]{ty}, size, size + 2)"
+                    f"\n    dst := make([]{ty}, len(src) + 1, cap(src))"
+                    "\n    if flag { dst[size] = 71 }\n    println(dst[size])")
+            yield body, (71, 0), n, "println("
+
     for body, outcomes, size in clone_cases():
         yield body, outcomes, size, "println("
 
@@ -243,16 +255,26 @@ def clone_cases():
                 yield f"{init}\n    println(dup[{i}])", expected, n
 
 
-def check_rejection(path, source, marker):
+def impossible_dimensions():
+    for ty in ("int", "byte"):
+        for base in ("size", "len(src)", "cap(src)"):
+            for extra in (0, 1, 3):
+                for delta in (1, 2):
+                    body = (f"src := make([]{ty}, size, size + 3)\n    saved := {base}"
+                            f"\n    dst := make([]{ty}, saved + {extra + delta}, {base} + {extra})")
+                    yield HEADER + f"func bad(size int) {{\n    {body}\n}}\nfunc main() {{}}\n"
+
+
+def check_rejection(path, source, marker, code="E104"):
     path.write_text(source)
-    line = next(i for i, row in enumerate(source.splitlines(), 1) if "println(" in row)
+    line = next(i for i, row in enumerate(source.splitlines(), 1) if marker in row)
     column = source.splitlines()[line - 1].index(marker) + len(marker) + 1
     messages = []
     for action in ("check", "emit-llvm"):
         p = subprocess.run([CLI, action, path], text=True, capture_output=True, timeout=10)
         if (p.returncode != 1 or p.stdout or not p.stderr.startswith(f"{path}:{line}:{column}:")
-                or "E104:" not in p.stderr):
-            raise SystemExit(f"{action} expected E104 at {line}:{column}\n{source}\n{p.stderr}")
+                or f"{code}:" not in p.stderr):
+            raise SystemExit(f"{action} expected {code} at {line}:{column}\n{source}\n{p.stderr}")
         messages.append(p.stderr)
     if messages[0] != messages[1]:
         raise SystemExit(f"diagnostics differ\n{source}\n{messages}")
@@ -264,6 +286,9 @@ def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="bounds-") as tmp:
         work = Path(tmp)
         path, module, exe = work / "input.gown", work / "app.ll", work / "native"
+        dimensions = list(impossible_dimensions())
+        for source in dimensions:
+            check_rejection(path, source, "dst := ", "E105")
         for number, (body, outcomes, size, marker) in enumerate(cases()):
             function = f"func probe{number}(flag bool, size int) {{\n    {body}\n}}\n"
             if outcomes is None:
@@ -288,7 +313,7 @@ def main():
                 if got != want:
                     raise SystemExit(f"{level} {call} expected {want}, got {got}")
     print(f"bounds O0/O2: {len(sources)} functions, {len(calls)} results, "
-          f"{rejected} rejected with matching E104 locations")
+          f"{rejected} E104 and {len(dimensions)} E105 rejections at matching locations")
 
 
 if __name__ == "__main__":

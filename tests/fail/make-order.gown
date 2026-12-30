@@ -1,0 +1,9 @@
+package main
+
+func allocate(n int) {
+	size := n + 1
+	data := make([]int, size, n)
+	println(len(data))
+}
+
+func main() {}

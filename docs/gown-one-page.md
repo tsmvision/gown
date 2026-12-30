@@ -669,6 +669,8 @@ With caller-supplied `n` and `c`, `data := make([]byte, n, c)` followed by [`dat
 
 The third argument can come from another buffer. With `limit := cap(src)` and `dst := make([]int, n, limit)`, [`dst[limit]`](../tests/fail/capacity-source.gown) always fails the check. `dst[len(src)]` is valid when `len(src) < n`. The two buffers can grow independently.
 
+The [allocation order example](../tests/fail/make-order.gown) requests length `n + 1` with capacity `n`. This fails with `E105` for every input. If `n` is a valid capacity, the length exceeds it or wraps below zero. The same rule rejects `make([]byte, cap(src) + 1, len(src))`. `make([]byte, len(src) + 1, cap(src))` can succeed when `src` has spare capacity.
+
 The compiler rejects provably invalid indices, byte values and buffer dimensions. For example, `make([]int, 3, 2)` fails because the requested length exceeds capacity. The compiler preserves a known value at a branch or loop join only when the incoming paths agree. Dynamic access and allocation checks remain in the generated program. A failed runtime check traps.
 
 ```gown

@@ -374,6 +374,40 @@ impl State {
         })
     }
 
+    // A valid capacity is nonnegative. Adding a strictly positive difference
+    // either exceeds that capacity or wraps to a negative length. Unknown
+    // integer bases can be compared only when they still denote one value.
+    fn excess_length(&self, len: Operand, cap: Operand) -> Option<i64> {
+        let (Operand::Temp(n), Operand::Temp(c)) = (len, cap) else { return None };
+        let (n, c) = (self.temps.get(&n)?, self.temps.get(&c)?);
+        if let (Some(a), Some(b)) = (n.scalar(), c.scalar()) {
+            if a.slot == b.slot && a.offset > b.offset {
+                return Some(a.offset - b.offset);
+            }
+        }
+        let bound = |fact: &Fact| match *fact {
+            Fact::End {
+                owner,
+                capacity,
+                offset,
+                ..
+            } => {
+                let source = if capacity {
+                    self.capacity_source(owner)
+                } else {
+                    self.length_source(owner)
+                };
+                Some((owner, capacity, source, offset))
+            }
+            _ => None,
+        };
+        let (owner, _, a, x) = bound(n)?;
+        let (_, capacity, b, y) = bound(c)?;
+        // A buffer's capacity also bounds the length of a same-length clone.
+        let at_least = a == b || (!capacity && self.length_source(owner) == b);
+        (at_least && x > y).then_some(x - y)
+    }
+
     fn size_operand(&self, x: Operand, at: Span) -> Option<SizeArgument> {
         let Operand::Temp(t) = x else { return None };
         let value = self.temps.get(&t)?.scalar()?;
@@ -871,6 +905,10 @@ impl State {
                             .error("E105", format!("buffer length {n} exceeds capacity {c}"))
                             .help("reduce the length or reserve at least that many elements"));
                     }
+                } else if let Some(delta) = self.excess_length(x, y) {
+                    return Err(at
+                        .error("E105", format!("buffer length exceeds capacity by at least {delta} or wraps below zero"))
+                        .help("use a length no greater than the reserved capacity"));
                 }
             }
             Action::Store(p, x)

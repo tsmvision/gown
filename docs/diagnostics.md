@@ -86,6 +86,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [make-size.gown](../tests/fail/make-size.gown) | `5:9 E104` | The index equals the length supplied on line 4. Use a smaller nonnegative index. |
 | [make-capacity.gown](../tests/fail/make-capacity.gown) | `5:9 E104` | The index equals the capacity. Check against the initialized length. |
 | [capacity-source.gown](../tests/fail/capacity-source.gown) | `6:9 E104` | The capacity read on line 4 sets the new buffer's upper bound. |
+| [make-order.gown](../tests/fail/make-order.gown) | `5:10 E105` | The requested length `size` is one greater than the capacity `n`. Allocate `size` elements or reduce the length to `n`. |
 | [saved-allocation.gown](../tests/fail/saved-allocation.gown) | `7:9 E104` | The size saved on line 4 still sets the length of `dst` at line 5. Only `src` grew. |
 | [offset-size.gown](../tests/fail/offset-size.gown) | `5:9 E104` | The index adds one to the allocated length. A signed wrap would produce a negative index. |
 | [offset-end.gown](../tests/fail/offset-end.gown) | `6:9 E104` | The index adds 2 to a saved length. Check for nonempty input before using the last element. |
