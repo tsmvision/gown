@@ -1,0 +1,9 @@
+package main
+
+func read(n int) int {
+	data := make([]int, n)
+	r := &data[1]
+	return 42 / *r
+}
+
+func main() {}

@@ -456,6 +456,27 @@ struct State {
     temps: Temps,
 }
 
+fn reorders_elements(name: &str) -> bool {
+    matches!(
+        name,
+        "slices.Sort" | "slices.SortFunc" | "slices.SortStableFunc" | "slices.Reverse"
+    )
+}
+
+// Resolve scalar element references before inspecting buffer contents.
+// Keep direct indices into a view relative to that descriptor. For
+// alias checks root() would instead resolve the whole allocation.
+fn element_place(f: &Function, mut p: Place, loans: &[Option<Loan>]) -> Place {
+    while p.index.is_none() && f.locals[p.slot].ty.is_integer() {
+        let Some(loan) = loans[p.slot] else { break };
+        if f.ty(loan.owner) != f.locals[p.slot].ty {
+            break;
+        }
+        p = loan.owner;
+    }
+    p
+}
+
 // Full views of a buffer share its bounds. Two strings in one record
 // and a scanner's token and its reader can have unrelated lengths.
 fn extent_owner(f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
@@ -809,7 +830,7 @@ impl State {
         contents.as_ref()
     }
 
-    fn bytes_at(&self, owner: Slot, skip: Option<i64>) -> Option<Contents> {
+    fn contents_at(&self, owner: Slot, skip: Option<i64>) -> Option<Contents> {
         let Contents::Literal(text) = self.contents(owner)? else {return Some(Contents::Zeroes)};
         let skip = skip?;
         if skip == 0 {
@@ -827,7 +848,7 @@ impl State {
     fn dynamic_view(&self, owner: Slot, len: Option<i64>) -> Fact {
         let mut fact = Fact::buffer(len, None);
         if let Fact::Buffer { contents, .. } = &mut fact {
-            *contents = self.bytes_at(owner, None);
+            *contents = self.contents_at(owner, None);
         }
         fact
     }
@@ -855,7 +876,7 @@ impl State {
     }
 
     fn check_boundary(&self, owner: Slot, index: i64, at: Span) -> Result<()> {
-        if let Some(Contents::Literal(text)) = self.bytes_at(owner, Some(index)) {
+        if let Some(Contents::Literal(text)) = self.contents_at(owner, Some(index)) {
             if text.is_text && matches!(text.bytes.get(text.offset), Some(128..=191)) {
                 return Err(at
                     .error(
@@ -905,7 +926,7 @@ impl State {
         };
         Fact::Buffer {
             start: Some(lo),
-            contents: self.bytes_at(owner, Some(lo)),
+            contents: self.contents_at(owner, Some(lo)),
             len,
             cap,
             source,
@@ -996,7 +1017,7 @@ impl State {
         let sizes = self.sizes(owner);
         Fact::Buffer {
             start: skip,
-            contents: self.bytes_at(owner, skip),
+            contents: self.contents_at(owner, skip),
             len,
             cap,
             source: reduction.map(|n| origin(n, false)),
@@ -1219,13 +1240,12 @@ impl State {
     }
 
     fn load(&self, f: &Function, mut p: Place, loans: &[Option<Loan>]) -> Option<Fact> {
-        // A byte index is relative to this descriptor, including a nested
-        // subrange. Capture the unsigned value before any later mutation.
-        if matches!(f.locals[p.slot].ty, Ty::String | Ty::Buffer(Element::Byte)) {
+        p = element_place(f, p, loans);
+        if matches!(f.locals[p.slot].ty, Ty::String | Ty::Buffer(_)) {
             if let Some(index) = p.index {
                 let owner = extent_owner(f, p.slot, loans);
                 // Bounds validation precedes this load. Every successful
-                // read of a fresh byte allocation yields zero.
+                // read of a fresh integer or byte allocation yields zero.
                 if matches!(self.contents(owner), Some(Contents::Zeroes)) {
                     return Some(Fact::Integer(0));
                 }
@@ -1233,7 +1253,7 @@ impl State {
                 if !(0..self.buffer(owner).0?).contains(&n) {
                     return None;
                 }
-                let Contents::Literal(data) = self.bytes_at(owner, Some(n))? else {return None};
+                let Contents::Literal(data) = self.contents_at(owner, Some(n))? else {return None};
                 let byte = *data.bytes.get(data.offset)?;
                 return Some(Fact::Integer(i64::from(byte)));
             }
@@ -1308,7 +1328,7 @@ impl State {
         }
     }
 
-    fn forget_bytes(&mut self, mut slot: Slot, loans: &[Option<Loan>]) {
+    fn forget_contents(&mut self, mut slot: Slot, loans: &[Option<Loan>]) {
         // A write through a child also changes every containing view.
         // Other aliases cannot be live across this exclusive access.
         loop {
@@ -1332,8 +1352,9 @@ impl State {
         if let Action::Call(out, name, args) = &inst.op {
             for arg in args {
                 if let Argument::Borrow(p, true, _) = arg {
-                    if f.locals[p.slot].ty == Ty::Buffer(Element::Byte) {
-                        self.forget_bytes(p.slot, loans);
+                    let p = element_place(f, *p, loans);
+                    if matches!(f.locals[p.slot].ty, Ty::Buffer(_)) && !reorders_elements(name) {
+                        self.forget_contents(p.slot, loans);
                     }
                 }
             }
@@ -1414,17 +1435,14 @@ impl State {
                 return;
             }
             Action::Load(t, p) => (t, self.load(f, p, loans)),
-            Action::Store(p, _)
-                if p.index.is_some() && matches!(f.locals[p.slot].ty, Ty::Buffer(_)) =>
-            {
-                // A subrange index is relative to its own base. Updating
-                // an element leaves all buffer descriptors unchanged.
-                if f.locals[p.slot].ty == Ty::Buffer(Element::Byte) {
-                    self.forget_bytes(p.slot, loans);
-                }
-                return;
-            }
             Action::Store(p, x) => {
+                let p = element_place(f, p, loans);
+                if p.index.is_some() && matches!(f.locals[p.slot].ty, Ty::Buffer(_)) {
+                    // Element writes leave descriptor bounds intact, even
+                    // through an exclusive reference into a subrange.
+                    self.forget_contents(p.slot, loans);
+                    return;
+                }
                 let p = root(p, loans);
                 if let Some(index) = p.index {
                     self.write_member(f, p, index, self.number(x));
@@ -1490,11 +1508,11 @@ impl State {
                 }
                 (t, value.map(Integer))
             }
-            Action::Make(t, element, n, c) => (
+            Action::Make(t, _, n, c) => (
                 t,
                 Some(Buffer {
                     start: None,
-                    contents: (element == Element::Byte).then_some(Contents::Zeroes),
+                    contents: Some(Contents::Zeroes),
                     len: self.number(n),
                     cap: self.number(c),
                     source: self.size_source(n),
@@ -1683,17 +1701,13 @@ impl State {
             }
             // These routines only reorder elements. They preserve both
             // numeric bounds and saved ends of dynamically sized buffers.
-            Action::Call(_, ref name, _)
-                if matches!(
-                    name.as_str(),
-                    "slices.Sort" | "slices.SortFunc" | "slices.SortStableFunc" | "slices.Reverse"
-                ) =>
-            {
+            Action::Call(_, ref name, _) if reorders_elements(name) => {
                 return;
             }
             Action::Call(_, ref name, ref args) => {
                 for arg in args {
                     let Argument::Borrow(p,true,_) = arg else { continue };
+                    let p = element_place(f, *p, loans);
                     // A projected descriptor is independent of its owner.
                     if matches!(f.locals[p.slot].ty, Ty::Buffer(_))
                         && (p.index.is_some()
@@ -1701,7 +1715,7 @@ impl State {
                     {
                         continue;
                     }
-                    let p = root(*p, loans);
+                    let p = root(p, loans);
                     if let Some(index) = p.index {
                         self.write_member(f, p, index, None);
                         continue;

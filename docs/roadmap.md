@@ -350,9 +350,11 @@ Phase 3 [zero-filled searches](../compiler/gownc/src/borrowck/search.rs) evaluat
 
 Phase 3 [symbolic zero counts](../tests/fail/zero-count-end.gown) and last positions retain their relationship to the end of a dynamic buffer. [Equal-length zero fills](../compiler/gownc/tests/sequence_results.rs) compare equal even across independent allocations. Growth, changed sizes and nonzero writes have separate acceptance cases.
 
+Phase 3 [integer zero initialization](../compiler/gownc/tests/zero_int.rs) now covers scalar references, unknown sizes, nested views, clones, moves and reordering. [Writes through a mutable reference and a sliced argument](../tests/pass/zero-int.gown) invalidate the contents while preserving the length and capacity.
+
 ## Next implementation unit
 
-Extend phase 3 zero initialization checks to `make([]int, n)`. Follow selected elements through references, slices, clones and moves. Check that writes through element loans and mutable calls cannot leave stale values. Verify zero divisors and valid replacements through both compiler entry points.
+Track the effects of `copy` in phase 3. Preserve untouched destinations, propagate known bytes and zero fills on complete transfers, and discard stale contents on partial or unknown writes. Exercise strings cut within a UTF-8 encoding, subrange destinations, clones and later edits.
 
 ## API case priorities
 

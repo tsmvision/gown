@@ -68,6 +68,7 @@ CASES = {
     "examples/range-arrays.gown": "43\n22\n4294967295\n-4294967297\n42\n",
     "examples/index-byte.gown": "1\n3\n-1\n4\n1\n3\n0\n-1\n5\n5\n",
     "tests/pass/zero-byte.gown": "0\n6\n3\n0\n8\n",
+    "tests/pass/zero-int.gown": "7\n6\n0\n4\n8\n",
     "tests/pass/byte-values.gown": "41\n255\n42\n206\n187\n1\n",
     "tests/pass/trim-bytes-update.gown": "81\n65\n1\n2\n66\n187\n",
     "examples/trim-bytes.gown": "3\n7\n65\n0\n255\n66\n65\n3\n114\n0\n",

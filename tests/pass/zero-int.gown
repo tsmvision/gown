@@ -1,0 +1,19 @@
+package main
+
+import "slices"
+
+func fill(r &mut int) { *r = 7 }
+
+func main() {
+	data := make([]int, 4, 8)
+	copyOfTail := slices.Clone(data[1:])
+	r := &mut data[1]
+	*r = 6
+	part := &mut data[1:]
+	println(42 / part[0])
+	fill(&mut part[1])
+	println(42 / data[2])
+	println(copyOfTail[0])
+	println(len(data))
+	println(cap(data))
+}
