@@ -13,8 +13,37 @@ func Sort(a &mut []int) {
 }
 
 // SortFunc uses the sign of compare(x, y) to order the values in place.
+// Short runs use binary insertion. A sorted run needs no element moves.
 func SortFunc(a &mut []int, compare func(int, int) int) {
-	SortStableFunc(a, compare)
+	n := len(a)
+	if n <= 16 {
+		SortStableFunc(a, compare)
+		return
+	}
+	if IsSortedFunc(a, compare) { return }
+
+	// Build a max heap, then move each maximum to the sorted suffix.
+	for i := n / 2; i > 0; i-- {
+		siftDown(a, i - 1, n, compare)
+	}
+	for end := n - 1; end > 0; end-- {
+		a[0], a[end] = a[end], a[0]
+		siftDown(a, 0, end, compare)
+	}
+}
+
+func siftDown(a &mut []int, root, n int, compare func(int, int) int) {
+	value := a[root]
+	for root < n / 2 {
+		child := root * 2 + 1
+		if child + 1 < n && compare(a[child], a[child + 1]) < 0 {
+			child++
+		}
+		if compare(value, a[child]) >= 0 { break }
+		a[root] = a[child]
+		root = child
+	}
+	a[root] = value
 }
 
 // SortStableFunc inserts each value after all equivalent predecessors.

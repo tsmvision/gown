@@ -614,3 +614,27 @@ func reorder(data &mut []int, cmp func(int, int) int) {
         "E302"
     );
 }
+
+#[test]
+fn heap_maintenance_is_private_and_preserves_the_exclusive_borrow() {
+    let src = include_str!("../../../examples/comparator.gown");
+    let with_local = src.replace(
+        "func main() {",
+        "func siftDown() {}\nfunc main() { siftDown()",
+    );
+    let ir = emit_llvm(&with_local).unwrap();
+    assert!(ir.contains("call void @gown.slices.siftDown("));
+    assert!(ir.contains("call void @gown.siftDown()"));
+    let call = "slices.SortFunc(&mut values, descending)";
+    rejects(
+        &src.replace(call, "slices.siftDown(&mut values, 0, 3, descending)"),
+        "E101",
+    );
+    rejects(
+        &src.replace(
+            call,
+            "p := &values[0]; slices.SortFunc(&mut values, descending); println(*p)",
+        ),
+        "E201",
+    );
+}

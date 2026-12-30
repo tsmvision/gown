@@ -16,6 +16,7 @@ smoke: build
 	$(PYTHON) tests/byte_sequences.py "$(GOWN)"
 	$(PYTHON) tests/string_search.py "$(GOWN)"
 	$(PYTHON) tests/binary_search.py "$(GOWN)"
+	$(PYTHON) tests/sort_inputs.py "$(GOWN)"
 	$(PYTHON) tests/predicates.py "$(GOWN)"
 	$(PYTHON) tests/generics.py "$(GOWN)"
 	$(PYTHON) tests/logic.py "$(GOWN)"

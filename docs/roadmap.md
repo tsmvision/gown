@@ -214,9 +214,11 @@ Phase 3 [offset limits](../tests/fail/make-offset.gown) enforce a known capacity
 
 Phase 5 [stable comparator sorting](../examples/stable-sort.gown) preserves the order of tied values with constant working space. [Tests](../tests/binary_search.py) compare 128 stable sequences at O0 and O2, including the signed extremes.
 
+Phase 6 [integer sorting](../library/slices/slices.gown) bounds ordinary sorts to O(n log n) work. The [runner](../tests/sort_inputs.py) checks 288 cases against `qsort`. On 4,097 reversed elements, heap sort uses 52,738 element writes at O0 and O2. Stable binary insertion preserves ties with 8,394,752 writes on that input.
+
 ## Next implementation unit
 
-Bound the phase 6 worst-case work of `slices.Sort` and `slices.SortFunc` on large buffers while keeping small and ordered inputs inexpensive. Exercise sorted, reversed, repeated and mixed keys, compare with independent output and comparison counts, and preserve the separate stable ordering guarantee.
+Extend phase 3 scalar size relations to constant subtraction. Diagnose `make([]int, n, n - 1)` and indexes at a reduced allocation size. Preserve valid last-element reads, reassignment, joins, independent signed parameters and wrapping arithmetic.
 
 ## API case priorities
 
