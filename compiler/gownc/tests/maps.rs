@@ -172,3 +172,40 @@ fn map_copy_requires_disjoint_storage_and_an_exclusive_destination() {
         assert_eq!(emit_llvm(&s).unwrap_err(), d);
     }
 }
+
+#[test]
+fn map_predicates_are_typed_synchronous_and_shared() {
+    let example = include_str!("../../../examples/map-predicate.gown");
+    let ir = emit_llvm(example).unwrap();
+    let alias = example
+        .replace("\"maps\"", "dict \"maps\"")
+        .replace("maps.", "dict.");
+    assert_eq!(emit_llvm(&alias).unwrap(), ir);
+    let bad = include_str!("../../../tests/fail/map-predicate-result.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!((d.code, d.span.line, d.span.column), ("E102", 7, 23));
+    assert!(d.message.contains("func(int, int) bool"));
+    assert_eq!(emit_llvm(bad).unwrap_err(), d);
+    for test in [
+        "func(x int) bool { return true }",
+        "func(x int, y uint32) bool { return false }",
+        "func(x, y int) {}",
+        "func(x, y int) int { return 0 }",
+    ] {
+        let s = with_maps(&format!("maps.EqualFunc(m, m, {test})"));
+        let d = check(&s).expect_err(test);
+        assert_eq!(d.code, "E102", "{test}: {d}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), d);
+    }
+    for (prefix, suffix, code) in [
+        ("take(m);", "", "E204"),
+        ("p := &mut m;", "; set(p)", "E201"),
+    ] {
+        let s = with_maps(&format!(
+            "{prefix} maps.EqualFunc(m, m, func(x,y int) bool {{ return x == y }}){suffix}"
+        ));
+        let d = check(&s).expect_err(prefix);
+        assert_eq!(d.code, code);
+        assert_eq!(emit_llvm(&s).unwrap_err(), d);
+    }
+}

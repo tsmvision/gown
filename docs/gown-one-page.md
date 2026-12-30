@@ -757,6 +757,8 @@ Import `"maps"` and use `saved := maps.Clone(m)` to copy a `map[string]int`. The
 
 `maps.Equal(a, b)` borrows both maps for reading and returns a `bool`. Two maps are equal when they contain the same keys with the same values, regardless of insertion order. A missing key differs from a key with value zero. Passing the same map twice is valid.
 
+`maps.EqualFunc(a, b, eq)` uses `eq func(int, int) bool` for matching keys. Different lengths fail immediately. For each key in `a`, a missing key in `b` returns `false` without invoking `eq` for that key. Otherwise the predicate receives the left value first and the right value second. The first false result ends the comparison. Both maps are borrowed for reading. The predicate runs synchronously and key order is unspecified.
+
 `maps.Copy(&mut dst, src)` adds or replaces every entry from `src` in `dst`. Keys found only in `dst` keep their values. The function returns no result. It needs exclusive access to `dst` and shared access to `src`, so the two maps must be distinct.
 
 ```gown

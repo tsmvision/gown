@@ -35,7 +35,7 @@ def program():
         for k in KEYS
     )
     return f"""package main
-import "maps"
+import ("maps"; "cmp")
 {make_map(False)}
 {make_map(True)}
 func main() {{
@@ -45,6 +45,10 @@ func main() {{
         for j := 0; j < {len(ROWS)}; j++ {{
             b := right(j)
             if maps.Equal(a, b) {{ println(1) }} else {{ println(0) }}
+            if maps.EqualFunc(a, b, cmp.Less) {{ println(1) }} else {{ println(0) }}
+            if maps.EqualFunc(a, b, func(x, y int) bool {{
+                return (x < 0) == (y < 0)
+            }}) {{ println(1) }} else {{ println(0) }}
             maps.Copy(&mut b, a)
             println(len(b))
 {lookups}
@@ -66,18 +70,21 @@ def main():
             subprocess.run([CLANG, level, "-Wno-override-module", module, "-o", exe],
                            check=True, timeout=30)
             actual = subprocess.check_output([exe], text=True, timeout=10).splitlines()
-            width = 2 + len(KEYS)
+            width = 4 + len(KEYS)
             if len(actual) != len(pairs) * width:
                 raise SystemExit(f"{level} expected {len(pairs) * width} values, got {len(actual)}")
             for i, (a, b) in enumerate(pairs):
                 merged = dict(b)
                 merged.update(a)
-                expected = [str(int(a == b)), str(len(merged))]
+                same = a.keys() == b.keys()
+                less = same and all(a[k] < b[k] for k in a)
+                sign = same and all((a[k] < 0) == (b[k] < 0) for k in a)
+                expected = [str(int(x)) for x in (a == b, less, sign, len(merged))]
                 expected.extend(str(merged.get(key, "absent")) for key in KEYS)
                 observed = actual[i * width:(i + 1) * width]
                 if observed != expected:
                     raise SystemExit(f"{level} {a}, {b} expected {expected}, got {observed}")
-    print(f"maps O0/O2: {len(pairs)} comparisons and merges, {len(ROWS)} snapshots")
+    print(f"maps O0/O2: {len(pairs)} comparisons and merges, {2 * len(pairs)} predicate results, {len(ROWS)} snapshots")
 
 
 if __name__ == "__main__":

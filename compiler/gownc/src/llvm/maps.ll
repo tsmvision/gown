@@ -16,9 +16,20 @@ copy:
   ret %buf %clone
 }
 
+define internal i64 @map.same_value(i64 %x, i64 %y) {
+  %eq = icmp eq i64 %x, %y
+  %result = zext i1 %eq to i64
+  ret i64 %result
+}
+
+define internal i64 @gown.maps.Equal(ptr %lhs, ptr %rhs) {
+  %result = call i64 @gown.maps.EqualFunc(ptr %lhs, ptr %rhs, ptr @map.same_value)
+  ret i64 %result
+}
+
 ; An equal key count plus a match for every left key proves equality.
 ; map.get distinguishes a missing key from one whose value is zero.
-define internal i64 @gown.maps.Equal(ptr %lhs, ptr %rhs) {
+define internal i64 @gown.maps.EqualFunc(ptr %lhs, ptr %rhs, ptr %equal) {
 entry:
   %left = load %buf, ptr %lhs, align 8
   %right = load %buf, ptr %rhs, align 8
@@ -28,7 +39,7 @@ entry:
   %same = icmp eq i64 %n, %m
   br i1 %same, label %test, label %no
 test:
-  %i = phi i64 [ 0, %entry ], [ %next, %compare ]
+  %i = phi i64 [ 0, %entry ], [ %next, %apply ]
   %end = icmp eq i64 %i, %n
   br i1 %end, label %yes, label %compare
 compare:
@@ -40,8 +51,10 @@ compare:
   %y = extractvalue { i64, i64 } %found, 0
   %ok = extractvalue { i64, i64 } %found, 1
   %present = icmp ne i64 %ok, 0
-  %eq = icmp eq i64 %x, %y
-  %match = and i1 %present, %eq
+  br i1 %present, label %apply, label %no
+apply:
+  %result = call i64 %equal(i64 %x, i64 %y)
+  %match = icmp ne i64 %result, 0
   %next = add i64 %i, 2
   br i1 %match, label %test, label %no
 yes:

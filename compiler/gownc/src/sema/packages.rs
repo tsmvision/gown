@@ -87,30 +87,7 @@ impl Table {
                 "cmp" => include_str!("../../../../library/cmp/cmp.gown"),
                 "maps" => {
                     self.require_alloc(at)?;
-                    self.functions.insert(
-                        "maps.Clone".into(),
-                        Signature {
-                            args: vec![(Mode::Shared, Ty::StringIntMap)],
-                            ret: vec![Ty::StringIntMap],
-                        },
-                    );
-                    self.functions.insert(
-                        "maps.Copy".into(),
-                        Signature {
-                            args: vec![
-                                (Mode::Unique, Ty::StringIntMap),
-                                (Mode::Shared, Ty::StringIntMap),
-                            ],
-                            ret: vec![],
-                        },
-                    );
-                    self.functions.insert(
-                        "maps.Equal".into(),
-                        Signature {
-                            args: vec![(Mode::Shared, Ty::StringIntMap); 2],
-                            ret: vec![Ty::Bool],
-                        },
-                    );
+                    self.map_signatures();
                     continue;
                 }
                 "database/sql" | "context" => {

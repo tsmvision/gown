@@ -1,0 +1,36 @@
+package main
+
+import ("maps"; "cmp")
+
+func trace(a, b int) bool {
+	println(a)
+	println(b)
+	return a < b
+}
+
+func match(a, b &map[string]int, test func(int, int) bool) {
+	if maps.EqualFunc(a, b, test) {
+		println(1)
+	} else {
+		println(0)
+	}
+}
+
+func main() {
+	var a map[string]int
+	var b map[string]int
+	match(a, b, trace)
+	a["x"] = 7
+	match(a, b, trace)
+	b["y"] = 42
+	match(a, b, trace)
+	delete(b, "y")
+	b["x"] = 42
+	match(a, b, trace)
+	match(b, a, cmp.Less)
+	match(a, a, trace)
+	a["z"] = 7
+	b["z"] = 42
+	match(b, a, trace)
+	match(a, b, func(x, y int) bool { return x != y })
+}

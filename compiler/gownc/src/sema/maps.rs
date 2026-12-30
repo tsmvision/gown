@@ -1,6 +1,32 @@
 //! A map lookup copies an int. No references into resizable storage escape.
 use super::*;
 
+impl Table {
+    pub(super) fn map_signatures(&mut self) {
+        let shared = (Mode::Shared, Ty::StringIntMap);
+        let unique = (Mode::Unique, Ty::StringIntMap);
+        let mut parameters = [None; crate::Callback::MAX_INPUTS];
+        parameters[..2].fill(Some(Integer::Int));
+        let predicate = Ty::Callback(crate::Callback {
+            parameters,
+            output: Some(crate::CallbackResult::Bool),
+        });
+        for (name, args, ret) in [
+            ("Clone", vec![shared], vec![Ty::StringIntMap]),
+            ("Copy", vec![unique, shared], vec![]),
+            ("Equal", vec![shared, shared], vec![Ty::Bool]),
+            (
+                "EqualFunc",
+                vec![shared, shared, (Mode::Value, predicate)],
+                vec![Ty::Bool],
+            ),
+        ] {
+            self.functions
+                .insert(format!("maps.{name}"), Signature { args, ret });
+        }
+    }
+}
+
 impl Builder<'_> {
     fn map_write(&self, slot: Slot, at: Span) -> Result<()> {
         let local = &self.out.locals[slot];

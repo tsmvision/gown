@@ -51,7 +51,7 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 `maps.Clone` allocates exactly the live number of words and copies the pairs in linear time. Unused capacity and deleted pairs stay behind. An empty source produces a zero map even after deletions. A failed allocation traps before the copy starts.
 
-`maps.Equal` compares lengths first, then looks up each left key in the right map and checks both presence and value. The comparison uses constant extra space with no allocations. Equal maps with `n` entries require up to quadratic work because each lookup scans the right map.
+`maps.Equal` passes an integer equality predicate to `maps.EqualFunc`. The shared implementation compares lengths first, then looks up each left key in the right map and checks both presence and value. The predicate runs only after a successful lookup and a false result stops the loop. The comparison itself uses constant extra space with no allocations. A user predicate can allocate independently. Equal maps with `n` entries require up to quadratic work because each lookup scans the right map.
 
 `maps.Copy` visits each source entry once and uses the normal insertion or replacement path in the destination. An empty source requires no work. New keys can grow the destination through the resize hook. Both inputs retain ownership of their storage. A resize failure traps without unwinding.
 

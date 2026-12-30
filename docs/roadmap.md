@@ -238,9 +238,11 @@ Phase 5 [map equality](../examples/map-equal.gown) accepts shared aliases and di
 
 Phase 5 [map merging](../examples/map-copy.gown) checks disjoint borrows before emission. The [runner](../tests/maps.py) verifies 15,625 merges. The [allocator probe](../tests/memory.py) tests failure during destination growth.
 
+Phase 5 [map predicates](../examples/map-predicate.gown) use the existing callback checks. The [runner](../tests/maps.py) verifies 31,250 results per optimization level. The trace checks argument order, early return and skipped callbacks.
+
 ## Next implementation unit
 
-Implement phase 5 `maps.EqualFunc` with a synchronous integer predicate. Check key presence before calling the predicate, preserve argument order, stop on the first failure and test shared inputs, callbacks and invalid signatures.
+Extend phase 3 compile-time checks to indices, allocations and divisors derived from literal-key map lengths and lookups. Track insertion, overwrite, deletion, moves and independent clones. Preserve valid programs when a branch, loop or unknown writer can change the answer.
 
 ## API case priorities
 

@@ -440,7 +440,11 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         .any(|f| f.locals.iter().any(|l| l.ty == Ty::StringIntMap))
     {
         header.push_str(include_str!("map.ll"));
-        if calls("maps.Clone") || calls("maps.Copy") || calls("maps.Equal") {
+        if fs
+            .iter()
+            .flat_map(|f| &f.code)
+            .any(|i| matches!(&i.op, Action::Call(_, name, _) if name.starts_with("maps.")))
+        {
             header.push_str(include_str!("maps.ll"));
         }
     }
