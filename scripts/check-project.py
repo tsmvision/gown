@@ -106,6 +106,7 @@ def check_benchmarks():
         "record-reference.json": (1_000_000, -6810760605019663011),
         "guard-reference.json": (1_000_000, 9132153006560513886),
         "window-reference.json": (250_000, -5135931415858928417),
+        "words-reference.json": (250_000, -7359342544536105044),
     }
     memory = json.loads((ROOT / "tests/bench/rss-reference.json").read_bytes())
     require(memory["seed"] == 42 and memory["scope"] == "process" and memory["optimization"] == "O2",
@@ -122,6 +123,10 @@ def check_benchmarks():
                                         "releases_per_kernel": iterations,
                                         "bytes_per_buffer": 1024},
                     f"{file}: wrong allocation or release counts")
+        if file == "words-reference.json":
+            require(record["probe"] == {"allocations_per_kernel": 1, "releases_per_kernel": 1,
+                                        "bytes_per_buffer": 512},
+                    f"{file}: wrong word buffer size or allocation counts")
         if file == "window-reference.json":
             require(record["probe"] == {"allocations_per_kernel": 2, "releases_per_kernel": 2,
                                         "bytes_per_buffer": 4096},

@@ -19,7 +19,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 | 3. Ownership and borrowing | 1, 3, 4, 6 | [Move and view checks](../compiler/gownc/tests/buffers.rs), field loans, last uses across control flow and [release counts](../tests/memory.py) | Reject moved uses, invalidated views and escaping locals. Verify cleanup per exit. [Borrowed results](../compiler/gownc/tests/views.rs) support one surviving input. Read-only files support deferred closes and [record ownership](../examples/file-record.gown). [User-defined cleanup](../examples/cleanup.gown) runs before field release. [Fallible cleanup](../examples/fallible-cleanup.gown) returns its error on a direct call. |
 | 4. LLVM and platforms | 1, 5, 7, 8 | [Integer and pointer C bridge](../tests/platform/bridge.gown) tested in both directions at O0 and O2, [explicit record layouts](../tests/platform/layout.gown) and [typed callbacks](../tests/platform/callbacks.gown) | Integer and Boolean values, fixed array borrows, mixed-width borrowed structs and synchronous callbacks with up to eight inputs and an optional integer or Boolean result are covered. Additional layouts and callback signatures remain open. |
 | 5. Standard packages | 1, 3, 4, 8 | [Bundled packages and scalar generics](../examples/packages.gown), dynamic arrays, [allocator hooks](runtime.md) and three profiles | [Explicit scalar type sets](../examples/type-sets.gown) are supported. Explicit mappings, directory lookup and exact version selection support offline resolution. Extend cross-package signatures and library coverage. |
-| 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [ten measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
+| 6. Performance and robustness | 1, 4, 5, 6 | [Coverage-guided testing](../tests/fuzz/run.py), [fixed mutations](../compiler/gownc/tests/mutations.rs), ASan, allocation probes and [eleven measured workloads](testing.md) | Measure additional workloads and independent hosts. Extend the corpus as syntax grows. |
 | 7. Embedded and external integration | 1, 5, 6, 7 | [Gown-generated Cortex-M4 image](platform-abi.md) linked without system libraries, with [simulated device transfers](../tests/platform/device.gown) at O0 and O2 | Synthetic interruptions cover each transaction boundary. Verify a board-specific adapter and physical interrupt behavior on hardware. |
 
 [Field borrowing tests](../compiler/gownc/tests/aggregates.rs) distinguish separate fields, repeated access to one field and whole-struct access. The [API runner](../tests/api.py) also checks the original `TwoFields` and `TwoMutable` sources with simultaneous assignment.
@@ -458,9 +458,11 @@ Phase 3 [decoded words](../compiler/gownc/tests/byte_order.rs) retain the first 
 
 Phase 5 [32-bit writers](../examples/write-word.gown) require an exclusive destination and update four bytes through nested views. Both orders pass [2,560 writes](../tests/byte_order.py) at each optimization level. Eight dynamic length failures preserve all eight bytes of their packets.
 
+Phase 6 [byte order measurements](testing.md#word-encoding-and-decoding) compare 250,000 mixed reads and writes on a single packet in Gown, C, C++ and Rust. Each implementation has a verified checksum and one allocation and release. Results cover one host.
+
 ## Next implementation unit
 
-Measure phase 6 word encoding and decoding on a byte buffer under the same conditions in Gown, C, C++ and Rust. Include unaligned offsets, the high bit, an independent checksum, allocation counts, peak memory and timing samples. Keep the results scoped to the measured host.
+Preserve known phase 3 literal bytes outside an unknown store. A dynamic word written at offset 1 of `[]byte{99,0,0,0,0,88}` currently hides the known values at offsets 0 and 5. Diagnose division by those values minus 99 and 88, keep the four overwritten bytes dynamic and test nested windows and independent snapshots.
 
 ## API case priorities
 

@@ -83,6 +83,20 @@ def allocate_checksum(x, n):
     return total
 
 
+def word_checksum(x, n):
+    packet = bytearray(512)
+    total = 0
+    for i in range(n):
+        pos, at = abs(x) % 509, i % 509
+        put, get = ("little", "big") if i % 2 == 0 else ("big", "little")
+        packet[pos:pos+4] = (x & 0xffffffff).to_bytes(4, put)
+        total = signed(3 * total + int.from_bytes(packet[at:at+4], get))
+        x = signed(3 * x + i)
+    for byte in packet:
+        total = signed(3 * total + byte)
+    return total
+
+
 def window_checksum(x, n):
     # Compare complete transfers with a slice assignment, independently
     # of the native memcpy calls and the Gown buffer representation.
@@ -168,7 +182,7 @@ def instrument_allocations(ir):
     return ir
 
 
-def allocation_probe(work, sources, rust_ir, symbol, runtime, flags, iterations, expected, pair):
+def allocation_probe(work, sources, rust_ir, symbol, runtime, flags, iterations, expected, fixed_count):
     kernels = []
     for lang, src in sources:
         ir = output(CLANG, "-x", lang, "-O2", "-fwrapv", "-Wno-override-module",
@@ -182,16 +196,16 @@ def allocation_probe(work, sources, rust_ir, symbol, runtime, flags, iterations,
         files.append(path)
     exe = work / "counts"
     # Compile already optimized IR without optimizing the new counters.
-    defines = ["-DBUFFER_PAIR"] if pair else []
+    defines = ["-DBUFFER_PAIR"] if fixed_count == 2 else []
     output(CLANG, "-O0", "-Wno-override-module", "-Drust_kernel="+symbol, *defines,
            HERE/"count.c", *files, runtime, *flags, "-o", exe)
     for size in (0, 1, iterations):
         lines = output(exe, str(size), str(SEED)).splitlines()
         value = expected(SEED, size)
-        count = 2 if pair else size
+        count = size if fixed_count is None else fixed_count
         if lines != [f"{i},{value},{count},{count}" for i in range(4)]:
             raise SystemExit(f"unexpected allocation or release count: {lines}")
-    print(f"allocation probe: {count} allocations and releases per implementation")
+    print(f"allocation probe: {count} acquired and released per implementation")
 
 
 def peak_memory(exe, iterations, expected, orders):
@@ -215,7 +229,8 @@ def run(stem, workload, iterations, expected, filename, *, profile="core", extra
         ir = work / "kernel.ll"
         ir.write_text(output(CLI, "emit-llvm", HERE / f"{stem}.gown", "--lib", "--profile", profile))
         checked_ir = ir.read_text()
-        allocates = stem in ("allocate", "window")
+        fixed_count = {"window": 2, "words": 1}.get(stem)
+        allocates = stem == "allocate" or fixed_count is not None
         if profile == "alloc" and not allocates:
             # Unused string runtime helpers include allocator declarations.
             # Check what remains after the same optimization used for timing.
@@ -254,7 +269,7 @@ def run(stem, workload, iterations, expected, filename, *, profile="core", extra
                *objects, *link_flags, "-o", exe)
         if allocates:
             allocation_probe(work, sources, rust_ir, symbols[0], objects[3], link_flags,
-                             iterations, expected, stem == "window")
+                             iterations, expected, fixed_count)
         for seed, count in [(0, 0), (17, 1), (-42, 5), ((1 << 63) - 1, 17), *extra_cases]:
             answers = [int(line.split(",")[1]) for line in
                        output(exe, str(count), str(seed), "0123").splitlines()]
@@ -285,7 +300,9 @@ def run(stem, workload, iterations, expected, filename, *, profile="core", extra
                       clang=output(CLANG, "--version").splitlines()[0],
                       rust=output(RUSTC, "--version").strip(), gown=output(CLI, "--version").strip(),
                       options="O2, C/C++ -fwrapv, Rust wrapping arithmetic, no LTO")
-        if stem == "window":
+        if stem == "words":
+            result["probe"] = dict(allocations_per_kernel=1, releases_per_kernel=1, bytes_per_buffer=512)
+        elif stem == "window":
             result["probe"] = dict(allocations_per_kernel=2, releases_per_kernel=2, bytes_per_buffer=4096)
         elif stem == "allocate":
             result["probe"] = dict(allocations_per_kernel=iterations, releases_per_kernel=iterations,
@@ -315,6 +332,9 @@ def suite():
               extra_cases=[(i, 1) for i in range(len(TEXT) + 1)])
     yield run("allocate", "allocate, update, read and release a zeroed buffer of 128 signed integers",
               100_000, allocate_checksum, "benchmark-allocate.json", profile="alloc")
+    yield run("words", "alternating 32-bit stores and opposite-order reads in a 512-byte packet",
+              250_000, word_checksum, "benchmark-words.json", profile="alloc",
+              extra_cases=[(508, 1), (-508, 2), (0xffffffff, 509), (-(1 << 63), 510)])
     yield run("window", "variable-length copies between subranges of two 512-element integer buffers",
               250_000, window_checksum, "benchmark-window.json", profile="alloc",
               extra_cases=[(66048, 1), (-66048, 1), (0, 257), (-(1 << 63), 258)])

@@ -544,11 +544,28 @@ All four checksums were `-5135931415858928417` for seed 42. [Timings](../tests/b
 
 All absolute differences were within the 10% target for this workload on this host. The differences were smaller than the interquartile ranges.
 
+### Word encoding and decoding
+
+The [Gown workload](../tests/bench/words.gown) writes a 32-bit word to a 512-byte packet in alternating byte orders. It reads a word in the opposite order at an independently advancing offset. The 509 legal starting positions include unaligned offsets, partial overlaps and the final four bytes. Each implementation includes every byte of the final packet in its checksum. The [C and C++ implementations](../tests/bench/words.c) use byte shifts and the [Rust implementation](../tests/bench/words.rs) uses native byte conversions.
+
+The [runner](../tests/bench/run.py) compares all outputs against Python's `to_bytes` and `from_bytes`. Preflight cases cover both ends of the signed range, the high bit of the word, offset 508 and a complete pass through the packet. For zero, one and 250,000 iterations the separate allocation probe observed one acquisition and one release per call in all four languages. At seed 42 and 250,000 iterations the checksum is `-7359342544536105044`.
+
+The [recorded measurements](../tests/bench/words-reference.json) include allocation, encoding, decoding, the checksum and cleanup. Medians use 15 runs after three warmups on one macOS arm64 host. Local reruns write `target/benchmark-words.json`.
+
+| Implementation | Median (ms) | Interquartile range (ms) | Gown time relative to baseline |
+|---|---:|---:|---:|
+| Gown | 0.505 | 0.007 | — |
+| C | 0.514 | 0.003 | −1.75% |
+| C++ | 0.515 | 0.005 | −1.94% |
+| Rust | 0.482 | 0.003 | +4.77% |
+
+All three absolute differences were within 10% for this workload on this host.
+
 ### Peak resident memory
 
 On macOS and Linux, `make bench` measures peak resident set size in five fresh processes for each implementation and workload. Each process runs one variant and checks its result through the Python runner. The [native harness](../tests/bench/measure.c) rejects multiple variants with `--peak-rss`, reads `getrusage(RUSAGE_SELF)` after execution and reports bytes. It uses the macOS value directly and multiplies the Linux value by 1,024. Timing samples come from separate runs.
 
-The [200 observations](../tests/bench/rss-reference.json) on one macOS arm64 host include process startup, linked code, the harness and inputs. The median peaks below are in KiB. These process totals cannot isolate the cost of an individual allocation. The [buffer probe](#buffer-allocation-and-release) measures allocation calls separately.
+The [220 observations](../tests/bench/rss-reference.json) on one macOS arm64 host include process startup, linked code, the harness and inputs. The median peaks below are in KiB. These process totals cannot isolate the cost of an individual allocation. The [buffer probe](#buffer-allocation-and-release) measures allocation calls separately.
 
 | Workload | Gown | C | C++ | Rust |
 |---|---:|---:|---:|---:|
@@ -562,6 +579,7 @@ The [200 observations](../tests/bench/rss-reference.json) on one macOS arm64 hos
 | Record | 1,408 | 1,408 | 1,408 | 1,408 |
 | Guarded writes | 1,408 | 1,408 | 1,408 | 1,408 |
 | Subrange copies | 1,456 | 1,440 | 1,440 | 1,488 |
+| 32-bit byte order | 1,408 | 1,408 | 1,408 | 1,424 |
 
 Local reruns write `target/benchmark-rss.json` on supported hosts. `make contracts` checks each recorded input, checksum, sample count and median. Linux measurements and an independent second host remain open.
 
