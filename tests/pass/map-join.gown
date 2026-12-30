@@ -1,0 +1,26 @@
+package main
+
+import "maps"
+
+func read(flag bool) {
+	var m map[string]int
+	if flag {
+		m["first"] = 7
+	} else {
+		m["second"] = 8
+	}
+	saved := maps.Clone(m)
+	println(len(m))
+	m["first"] = 9
+	delete(saved, "first")
+	values := [3]int{11, 22, 33}
+	println(values[len(m)])
+	println(values[len(saved)])
+	maps.Copy(&mut saved, m)
+	println(values[len(saved)])
+}
+
+func main() {
+	read(true)
+	read(false)
+}

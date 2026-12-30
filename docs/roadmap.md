@@ -250,9 +250,11 @@ Phase 3 [dynamic map counts](../tests/fail/map-end.gown) identify invalid indice
 
 Phase 3 [minimum map lengths](../tests/pass/map-min.gown) count distinct keys guaranteed to be present. The checker rejects [impossible indices](../tests/fail/map-min-index.gown) and [oversized allocations](../tests/fail/map-min-length.gown) before emission.
 
+Phase 3 [counts at joins](../tests/pass/map-join.gown) preserve lower bounds and exact counts independently of key identity. The [compiler tests](../compiler/gownc/tests/maps.rs) cover all 64 pairs of three-key sets and updates after branches and loops.
+
 ## Next implementation unit
 
-Keep phase 3 map counts across branches with different key sets. Preserve equal lengths independently of entry identity, keep a common lower bound for unequal lengths and test later insertion, removal, merging and loops for stale assumptions.
+Extend phase 4 host ABI checks to every ordering of one through six `int64` and `uint32` fields in a borrowed `@repr(C)` struct. Exercise both call directions, field offsets, alignment, stride and untouched surrounding data. Verify invalid layout and alias cases before emission.
 
 ## API case priorities
 

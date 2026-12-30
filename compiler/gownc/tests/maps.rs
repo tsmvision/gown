@@ -591,3 +591,81 @@ fn only_distinct_guaranteed_entries_contribute_to_the_lower_bound() {
         emit_llvm(&dynamic(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn branch_cardinality_matches_every_pair_of_three_key_sets() {
+    let assignments = |mask: u32| {
+        (0..3)
+            .filter(|i| (mask & (1 << i)) != 0)
+            .map(|i| format!("m[\"key{i}\"] = n; "))
+            .collect::<String>()
+    };
+    for left in 0u32..8 {
+        for right in 0u32..8 {
+            let body = format!(
+                "if flag {{ {} }} else {{ {} }};",
+                assignments(left),
+                assignments(right)
+            );
+            let (x, y) = (left.count_ones(), right.count_ones());
+            let min = x.min(y);
+            let division = bounds(&format!("{body} println(42 / (len(m) - {min}))"));
+            if x == y {
+                let d = check(&division).expect_err(&division);
+                assert_eq!(d.code, "E107");
+                assert_eq!(emit_llvm(&division).unwrap_err(), d);
+            } else {
+                emit_llvm(&division).unwrap_or_else(|d| panic!("{division}: {d}"));
+            }
+            let access = |len| {
+                bounds(&format!(
+                    "{body} data := make([]int, {len}); println(data[len(m)])"
+                ))
+            };
+            let bad = access(min);
+            let d = check(&bad).expect_err(&bad);
+            assert_eq!(d.code, "E104");
+            assert_eq!(emit_llvm(&bad).unwrap_err(), d);
+            let reachable = access(min + 1);
+            emit_llvm(&reachable).unwrap_or_else(|d| panic!("{reachable}: {d}"));
+        }
+    }
+}
+
+#[test]
+fn changes_after_a_join_update_only_proven_counts() {
+    let bad = include_str!("../../../tests/fail/map-join.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!((d.code, d.span.line, d.span.column), ("E107", 10, 14));
+    assert_eq!(emit_llvm(bad).unwrap_err(), d);
+    let joined = r#"if flag { m["x"]++ } else { m["y"]++ };"#;
+    for (body, code) in [
+        ("c := maps.Clone(m); println(1 / (len(c) - 1))", "E107"),
+        (
+            "var c map[string]int; maps.Copy(&mut c, m); println(1 / (len(c) - 1))",
+            "E107",
+        ),
+        (r#"m["x"] = n; data := make([]int, len(m), 0)"#, "E105"),
+        (r#"m["k"] = n; m["x"] = n; println(a[len(m)])"#, "E104"),
+        (
+            r#"for i := 0; i < n; i++ { m["k"]++ }; data := make([]int, len(m), 0)"#,
+            "E105",
+        ),
+    ] {
+        let s = bounds(&format!("{joined} {body}"));
+        let d = check(&s).expect_err(body);
+        assert_eq!(d.code, code, "{body}: {d}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), d);
+    }
+    for body in [
+        r#"m["x"] = 7; println(1 / (len(m) - 1))"#,
+        r#"delete(m, "y"); println(1 / (len(m) - 1))"#,
+        r#"var c map[string]int; c["x"]++; maps.Copy(&mut m, c); println(1 / (len(m) - 1))"#,
+        r#"for i := 0; i < n; i++ { delete(m, "x") }; data := make([]int, len(m), 0)"#,
+        r#"change(&mut m); println(1 / (len(m) - 1))"#,
+        r#"delete(m, "x"); m["x"] = 1; println(a[len(m)])"#,
+    ] {
+        let s = bounds(&format!("{joined} {body}"));
+        emit_llvm(&s).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

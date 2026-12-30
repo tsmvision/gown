@@ -1,0 +1,15 @@
+package main
+
+func read(flag bool) int {
+	var m map[string]int
+	if flag {
+		m["first"] = 7
+	} else {
+		m["second"] = 8
+	}
+	return 42 / (len(m) - 1)
+}
+
+func main() {
+	println(read(true))
+}

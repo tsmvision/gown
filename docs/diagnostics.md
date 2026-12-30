@@ -162,6 +162,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [record-borrow.gown](../tests/fail/record-borrow.gown) | Line 6, `E201` | Replace the field after the last use of its shared reference. |
 | [json-output.gown](../tests/fail/json-output.gown) | Line 8, `E102` | Pass `&mut n` for the output integer. |
 | [map-partial.gown](../tests/fail/map-partial.gown) | `5:14 E107` | Deleting a key guarantees a zero lookup even for a borrowed input. Use a nonzero divisor. |
+| [map-join.gown](../tests/fail/map-join.gown) | `10:14 E107` | Each branch inserts one key, so subtracting one from the count gives a zero divisor. |
 | [map-min-index.gown](../tests/fail/map-min-index.gown) | `7:14 E104` | Two distinct entries guarantee a length of at least two. The array permits only indices 0 and 1. |
 | [map-min-length.gown](../tests/fail/map-min-length.gown) | `6:10 E105` | The map has at least one key. Adding two requires a capacity of at least three. |
 | [map-end.gown](../tests/fail/map-end.gown) | `9:9 E104` | The snapshot contains as many keys as the buffer has elements. Use a smaller index or allocate one more element. |

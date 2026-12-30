@@ -52,34 +52,54 @@ enum Entry {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct MapFacts {
-    complete: bool,
+    // A join can agree on the number of entries without agreeing on names.
+    // 'present' counts the individually identified subset of 'minimum'.
+    minimum: usize,
+    exact: bool,
+    present: usize,
     entries: BTreeMap<String, Entry>,
 }
 
 impl MapFacts {
     fn empty() -> Self {
         Self {
-            complete: true,
+            exact: true,
             ..Self::default()
         }
     }
 
-    fn minimum_len(&self) -> i64 {
-        self.entries
-            .values()
-            .filter(|v| matches!(v, Entry::Present(_)))
-            .count() as i64
+    fn complete(&self) -> bool {
+        self.exact && self.present == self.minimum
     }
 
     fn get(&self, key: &str) -> Option<Entry> {
         self.entries
             .get(key)
             .copied()
-            .or(self.complete.then_some(Entry::Missing))
+            .or(self.complete().then_some(Entry::Missing))
     }
 
     fn set(&mut self, key: &str, entry: Entry) {
-        if self.complete && entry == Entry::Missing {
+        let old = self.get(key);
+        match (old, entry) {
+            (Some(Entry::Missing), Entry::Present(_)) => self.minimum += 1,
+            (Some(Entry::Present(_)), Entry::Missing) => self.minimum -= 1,
+            // An unidentified key might already be among the counted keys.
+            (None, Entry::Present(_)) => self.exact = false,
+            (None, Entry::Missing) => {
+                self.exact = false;
+                self.minimum = self.minimum.saturating_sub(1);
+            }
+            _ => {}
+        }
+        if matches!(old, Some(Entry::Present(_))) {
+            self.present -= 1;
+        }
+        if matches!(entry, Entry::Present(_)) {
+            self.present += 1;
+        }
+        self.minimum = self.minimum.max(self.present);
+        if self.complete() && entry == Entry::Missing {
             self.entries.remove(key);
         } else {
             self.entries.insert(key.to_string(), entry);
@@ -87,33 +107,49 @@ impl MapFacts {
     }
 
     fn copy_from(&mut self, src: &Self) {
-        // Only a key known to be absent from src is safe from overwrite.
-        if !src.complete {
-            self.complete = false;
-            self.entries
-                .retain(|key, _| src.get(key) == Some(Entry::Missing));
+        if self.exact && self.minimum == 0 {
+            self.clone_from(src);
+            return;
+        }
+        if !src.complete() {
+            // Copy can overwrite values but cannot remove destination keys.
+            self.exact = false;
+            self.entries.retain(|key, value| {
+                if src.get(key) == Some(Entry::Missing) {
+                    return true;
+                }
+                if let Entry::Present(n) = value {
+                    *n = None;
+                    return true;
+                }
+                false
+            });
         }
         for (key, &entry) in &src.entries {
             if matches!(entry, Entry::Present(_)) {
                 self.set(key, entry);
             }
         }
+        self.minimum = self.minimum.max(src.minimum);
     }
 
     fn intersection(&self, other: &Self) -> Self {
-        let complete =
-            self.complete && other.complete && self.entries.keys().eq(other.entries.keys());
         let mut common = Self {
-            complete,
+            minimum: self.minimum.min(other.minimum),
+            exact: self.exact && other.exact && self.minimum == other.minimum,
             ..Self::default()
         };
         for key in self.entries.keys().chain(other.entries.keys()) {
+            if common.entries.contains_key(key) {
+                continue;
+            }
             let entry = match (self.get(key), other.get(key)) {
                 (Some(a), Some(b)) if a == b => a,
                 (Some(Entry::Present(_)), Some(Entry::Present(_))) => Entry::Present(None),
                 _ => continue,
             };
-            common.set(key, entry);
+            common.present += usize::from(matches!(entry, Entry::Present(_)));
+            common.entries.insert(key.clone(), entry);
         }
         common
     }
@@ -424,9 +460,7 @@ impl State {
 
     fn buffer(&self, s: Slot) -> (Option<i64>, Option<i64>) {
         match self.locals.get(&s) {
-            Some(Fact::Map { keys, .. }) if keys.complete => {
-                (Some(keys.entries.len() as i64), None)
-            }
+            Some(Fact::Map { keys, .. }) if keys.exact => (Some(keys.minimum as i64), None),
             Some(Fact::Buffer { len, cap, .. }) => (*len, *cap),
             _ => (None, None),
         }
@@ -503,7 +537,7 @@ impl State {
     // Reads of an unknown length remain live only until a possible count
     // change. Multiple writes to a single key contribute at most one.
     fn map_minimum(&self, owner: Slot) -> i64 {
-        self.map_keys(owner).map_or(0, MapFacts::minimum_len)
+        self.map_keys(owner).map_or(0, |m| m.minimum as i64)
     }
 
     fn check_access(
@@ -879,21 +913,20 @@ impl State {
                 let [Argument::Borrow(dst, true, _), Argument::Borrow(src, false, _)] = args.as_slice() else { unreachable!() };
                 let dst = root(*dst, loans).slot;
                 let src = root(*src, loans).slot;
-                if let Some(Fact::Map { keys, .. }) = self.locals.get(&src).cloned() {
-                    let old = self.map_keys(dst);
-                    if !keys.complete
-                        || keys
-                            .entries
-                            .keys()
-                            .any(|k| !matches!(old.and_then(|m| m.get(k)), Some(Entry::Present(_))))
-                    {
-                        self.forget_map_length(dst);
-                    }
-                    self.map_mut(dst).copy_from(&keys);
-                } else {
-                    self.forget_extent(dst);
-                    self.locals.remove(&dst);
+                let keys = match self.locals.get(&src) {
+                    Some(Fact::Map { keys, .. }) => Rc::clone(keys),
+                    _ => Rc::default(),
+                };
+                let old = self.map_keys(dst);
+                if !keys.complete()
+                    || keys.entries.iter().any(|(k, entry)| {
+                        matches!(entry, Entry::Present(_))
+                            && !matches!(old.and_then(|m| m.get(k)), Some(Entry::Present(_)))
+                    })
+                {
+                    self.forget_map_length(dst);
                 }
+                self.map_mut(dst).copy_from(&keys);
                 return;
             }
             Action::Call(ref results, ref name, ref args) if name == "maps.Clone" => {

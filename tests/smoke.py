@@ -19,6 +19,7 @@ PASS = {
     "tests/pass/short-cleanup.gown": "7\n1\n8\n2\n3\n",
     "examples/compare-func.gown": "7\n8\n29\n7\n3\n0\n-1\n-1\n7\n8\n9\n1\n",
     "examples/predicate-search.gown": "8\n5\n1\n8\n5\n1\n0\n-1\n",
+    "tests/pass/map-join.gown": "1\n22\n11\n22\n1\n33\n22\n33\n",
     "tests/pass/map-min.gown": "7\n3\n11\n4\n",
     "tests/pass/map-end.gown": "17\n17\n23\n17\n17\n23\n",
     "tests/pass/map-partial.gown": "2\n6\n2\n3\n6\n2\n",
@@ -92,7 +93,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"map-min-index": (7, "E104"), "map-min-length": (6, "E105"), "map-end": (9, "E104"), "map-partial": (5, "E107"), "map-copy-size": (12, "E105"), "map-index": (11, "E104"), "map-divisor": (8, "E107"), "map-predicate-result": (7, "E102"), "map-copy-alias": (7, "E201"), "map-equal-move": (8, "E204"), "map-clone-loan": (8, "E201"), "empty-min": (8, "E104"), "compare-constraint": (6, "E102"), "generic-forward": (6, "E102"), "offset-array": (6, "E104"), "bound-limit": (6, "E104"),
+FAIL = {"map-join": (10, "E107"), "map-min-index": (7, "E104"), "map-min-length": (6, "E105"), "map-end": (9, "E104"), "map-partial": (5, "E107"), "map-copy-size": (12, "E105"), "map-index": (11, "E104"), "map-divisor": (8, "E107"), "map-predicate-result": (7, "E102"), "map-copy-alias": (7, "E201"), "map-equal-move": (8, "E204"), "map-clone-loan": (8, "E201"), "empty-min": (8, "E104"), "compare-constraint": (6, "E102"), "generic-forward": (6, "E102"), "offset-array": (6, "E104"), "bound-limit": (6, "E104"),
         "wide-size": (5, "E104"), "narrow-end": (5, "E104"),
         "reduced-size": (5, "E104"), "reduced-capacity": (4, "E105"),
         "stable-loan": (8, "E201"), "make-offset": (5, "E105"), "make-order": (5, "E105"), "generic-input-alias": (10, "E201"), "generic-result": (4, "E103"), "generic-local": (4, "E102"), "saved-allocation": (7, "E104"), "offset-size": (5, "E104"), "offset-end": (6, "E104"), "capacity-source": (6, "E104"), "make-capacity": (5, "E104"), "make-size": (5, "E104"), "short-move": (8, "E204"), "capacity-index": (5, "E104"), "make-end": (6, "E104"), "compare-func-loan": (9, "E201"), "predicate-loan": (8, "E201"), "predicate-result": (7, "E102"), "clone-end": (8, "E104"), "clone-bounds": (7, "E104"), "string-clone-loan": (8, "E201"), "comparator-loan": (14, "E201"), "string-search-loan": (8, "E201"), "atoi-moved": (8, "E204"), "if-result-scope": (8, "E101"), "discard-all": (6, "E101"), "search-loan": (8, "E201"), "divide-zero": (5, "E107"), "remainder-zero": (4, "E107"), "saved-length": (5,"E104"), "generic-callback": (7,"E102"), "callback-void": (4,"E102"), "abi-array-alias": (10,"E201"), "close-reserved": (12,"E206"), "close-moved": (11,"E204"), "close-loan": (11,"E201"),
@@ -147,7 +148,7 @@ def main():
                             "examples/first-line.gown", "tests/pass/scanner.gown",
                             "examples/load-user.gown", "tests/pass/owned-record.gown", "examples/read-file.gown", "tests/pass/strings.gown",
                             "tests/pass/results.gown", "examples/json.gown", "examples/json-uint32.gown",
-                            "examples/maps.gown", "tests/pass/map-min.gown", "tests/pass/map-end.gown", "tests/pass/map-partial.gown", "tests/pass/map-bounds.gown", "examples/map-predicate.gown", "examples/map-copy.gown", "examples/map-equal.gown", "examples/map-clone.gown", "tests/pass/map-keys.gown",
+                            "examples/maps.gown", "tests/pass/map-join.gown", "tests/pass/map-min.gown", "tests/pass/map-end.gown", "tests/pass/map-partial.gown", "tests/pass/map-bounds.gown", "examples/map-predicate.gown", "examples/map-copy.gown", "examples/map-equal.gown", "examples/map-clone.gown", "tests/pass/map-keys.gown",
                             "examples/packages.gown", "examples/buffers.gown",
                             "examples/views.gown", "tests/pass/cleanup.gown"):
                 assert "@calloc" not in ir and "@malloc" not in ir
