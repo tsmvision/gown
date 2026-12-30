@@ -21,3 +21,14 @@ export "C" func choose_flag(enabled bool, tag uint32, delta int64) bool {
 export "C" func test_flag(test func(uint32, int64) bool, tag uint32, delta int64) bool {
 	return test(tag, delta)
 }
+
+export "C" func mix_flags(f func(bool, uint32, int64, bool) uint32, first bool, tag uint32, second bool) uint32 {
+	return f(first, tag, -4294967297, second)
+}
+
+export "C" func flag_value(first bool, tag uint32, delta int64, second bool) uint32 {
+	if delta != -4294967297 { return 0 }
+	if first { tag++ }
+	if second { tag = tag + 2 }
+	return tag
+}

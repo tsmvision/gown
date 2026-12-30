@@ -13,7 +13,8 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
     callbacks = ("probe_read", "probe_report", "probe_done")
     packet_callbacks = ("probe_combine", "probe_packet_report")
     wide_callbacks = ("probe_wide",)
-    probes = callbacks + packet_callbacks + wide_callbacks + ("probe_tail", "probe_test")
+    mixed = ("probe_compose", "flag_value")
+    probes = mixed + callbacks + packet_callbacks + wide_callbacks + ("probe_tail", "probe_test")
     entries = {symbols[name] & ~1: name for name in probes}
 
     # Return to the reset address as a sentinel. No startup code runs here.
@@ -41,7 +42,11 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
                 if reg.get_sp() % 8:
                     raise SystemExit(f"{level} {name}: unaligned stack on entry to {entries[pc]}")
                 if entries[pc] == "probe_tail":
-                    check_tail(name, reg, mem)
+                    check_arguments(name, reg, mem, *layouts[name])
+                elif entries[pc] in mixed:
+                    _, first, tag, second = args
+                    check_arguments(name, reg, mem, (first, tag, 0xffffffff, 0xfffffffe),
+                                    ((0, "I", second),))
                 observed.append(entries[pc])
             offset = pc - flash_base
             if not 0 <= offset <= len(code) - 2:
@@ -90,8 +95,7 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
                          (24, "I", 0x80000000), (32, "q", 17179869191))),
     }
 
-    def check_tail(name, reg, mem):
-        registers, fields = layouts[name]
+    def check_arguments(name, reg, mem, registers, fields):
         for i, expected in enumerate(registers):
             if expected is not None and reg.get(i) != expected:
                 raise SystemExit(f"{level} {name}: r{i} expected {expected:#x}, got {reg.get(i):#x}")
@@ -204,6 +208,16 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
                 invoke("choose_flag", args, guard, guard, truth)
                 invoke("probe_flag", args, guard, guard, truth * 0xffffffff)
     print(f"Cortex-M4 {level}: 20 internal predicate calls and 80 Boolean ABI calls passed, 40 predicate callbacks passed")
+
+    # The signed pair fills r2:r3, forcing the final Boolean onto the stack.
+    for caller, callback in (("mix_flags", "probe_compose"), ("probe_select", "flag_value")):
+        for tag in (0, 1, 2**31, 2**32 - 1):
+            for first in (0, 1):
+                for second in (0, 1):
+                    args = (symbols[callback], first, tag, second)
+                    want = (tag + first + 2 * second) & 0xffffffff
+                    invoke(caller, args, guard, guard, want, calls=(callback,))
+    print(f"Cortex-M4 {level}: 32 mixed Boolean callbacks in registers and on the stack passed")
 
     # The generic helpers return two scalars inside Gown. Only the old
     # integer (or zero for a skipped write) crosses the C boundary.

@@ -394,9 +394,11 @@ Phase 6 [integer window tests](../tests/buffer_copy.py) check 225 pairs of subra
 
 Phase 4 [Boolean callback arguments](../examples/boolean-callbacks.gown) share one calling convention across direct and indirect invocations, including specialized functions. The [host probe](../tests/platform/callbacks.c) checks 180 mixed calls at each optimization level.
 
+Phase 7 [mixed Thumb callbacks](../tests/platform/core_calls.py) check 32 calls per optimization level between C and Gown. The emulator inspects both flags on entry, one in a register and one on the stack. It checks the full signed argument, result, alignment and preserved state.
+
 ## Next implementation unit
 
-Extend phase 7 callback execution on the linked Cortex-M4 image to mixed Boolean and integer inputs. Check a C callback called from Gown and a Gown callback called from C, including flags that cross the register boundary. Verify the argument values, stack alignment and preserved state at O0 and O2.
+Extend the phase 6 predicate generator to place Boolean arguments in every nonempty subset of up to eight input positions. Exercise both integer widths alongside them. Compare direct and forwarded calls at O0 and O2, and check diagnostic locations when the wrong type replaces a flag or an integer.
 
 ## API case priorities
 

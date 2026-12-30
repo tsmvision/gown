@@ -41,3 +41,14 @@ _Bool probe_test(uint32_t tag, int64_t delta) {
 uint32_t probe_predicate(uint32_t tag, int64_t delta) {
     return test_flag(probe_test, tag, delta) ? UINT32_MAX : 0;
 }
+
+uint32_t probe_compose(_Bool first, uint32_t tag, int64_t delta, _Bool second) {
+    if (delta != -INT64_C(4294967297))
+        return 0;
+    return tag + first + 2u * second;
+}
+
+uint32_t probe_select(uint32_t (*f)(_Bool, uint32_t, int64_t, _Bool),
+                      _Bool first, uint32_t tag, _Bool second) {
+    return f(first, tag, -INT64_C(4294967297), second);
+}
