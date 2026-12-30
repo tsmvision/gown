@@ -54,6 +54,17 @@ Run the common population three times per mode on each host. The separate pooled
 
 Preserve raw timings, thread counts, memory and completions per second in the hosted log. Shared runner loads and host clock resolution vary. Compare modes within a job. Never turn one timing difference into a general language performance claim.
 
+### Initial measurements
+
+The following measurements use `331aa96`. Each cell shows the native baseline followed by the pooled scheduler. Both programs ran in the same job on each host. Times and counters are independent medians of three 64-task runs. The first batch has eight sends. The peak includes the whole process up to the readiness barrier. The runner's previous peak can obscure small changes.
+
+| Job | Process threads | Peak bytes | First completion (ns) | Through group cleanup (ns) | Completions/s |
+|---|---|---|---|---|---|
+| [Windows](https://github.com/tsmvision/gown/actions/runs/52861509498/job/163643942556) | 65 → 3 | 4,501,504 → 3,948,544 | 229,200 → 24,100 | 2,324,500 → 463,700 | 27,533 → 138,020 |
+| [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52861509498/job/163643942470) | 65 → 3 | 17,170,432 → 17,170,432 | 178,546 → 15,479 | 2,031,887 → 616,518 | 31,498 → 103,809 |
+
+Both jobs confirmed 10,000 waiting tasks before the first batch, three process threads including the main caller, one completion per ID and zero live tasks at the end. The separate [single-worker test](../tests/scheduler/nested.gown) requires suspension inside a group wait and timer. Ubuntu also passed the [early handoff](../tests/scheduler/early.gown) with four allocations and four releases at both O0 and O2.
+
 ## Upstream channel chain
 
 [Go 1.27.5 test/chan/goroutines.go](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/test/chan/goroutines.go) at `f5502b774a978526436e7e00b1ddcdd37467d183` supplies the [unmodified fixture](../tests/scheduler/upstream/test/chan/goroutines.go). The fixture directory includes the upstream [license](../tests/scheduler/upstream/LICENSE) and [patent grant](../tests/scheduler/upstream/PATENTS) from that revision.
