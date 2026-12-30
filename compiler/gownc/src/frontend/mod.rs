@@ -907,14 +907,34 @@ impl Parser {
         };
         Ok(Stmt { at, kind })
     }
+    // A blank can stand for a missing binding only before a multi-result :=.
+    // Keep it out of the expression grammar, even in a parenthesized read.
+    fn simple_target(&mut self) -> Result<Expr> {
+        if self.is("_") {
+            let at = self.take().at;
+            return Ok(Expr {
+                at,
+                kind: Value::Read(Path {
+                    name: "_".into(),
+                    part: Part::Whole,
+                }),
+            });
+        }
+        self.expr(0, 0)
+    }
     fn simple(&mut self) -> Result<Stmt> {
-        let left = self.expr(0, 0)?;
+        let left = self.simple_target()?;
+        if matches!(&left.kind, Value::Read(p) if p.name == "_") && !self.is(",") {
+            return Err(left
+                .at
+                .error("E002", "use '_' in a multiple-result declaration"));
+        }
         let at = left.at;
         let kind = if self.is(",") {
             let Value::Read(first)=left.kind else{return Err(at.error("E002","expected assignment target"))};
             let mut dst = vec![first];
             while self.eat(",") {
-                let Value::Read(p)=self.expr(0,0)?.kind else{return Err(at.error("E002","expected assignment target"))};
+                let Value::Read(p)=self.simple_target()?.kind else{return Err(at.error("E002","expected assignment target"))};
                 dst.push(p)
             }
             if self.eat(":=") {
@@ -926,6 +946,9 @@ impl Parser {
                     at,
                     kind: Statement::Unpack(names, self.expr(0, 0)?),
                 });
+            }
+            if dst.iter().any(|p| p.name == "_") {
+                return Err(at.error("E002", "use '_' in a multiple-result declaration with ':='"));
             }
             self.expect("=")?;
             let mut values = vec![self.expr(0, 0)?];

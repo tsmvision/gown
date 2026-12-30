@@ -151,3 +151,48 @@ fn bare_returns_check_moves_on_each_path() {
     let reserved = "package main\nimport \"os\"\nfunc f() (file os.File) { defer file.Close(); return }\nfunc main() {}";
     bad_result(reserved, "E206");
 }
+
+#[test]
+fn blank_results_are_evaluated_once_and_do_not_bind_locals() {
+    let src = include_str!("../../../examples/discard-results.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir.matches("@gown.produce(").count(), 2);
+    assert_eq!(ir.matches("call { i64, i64 } @map.get(").count(), 2);
+    let bad = include_str!("../../../tests/fail/discard-all.gown");
+    let err = bad_result(bad, "E101");
+    assert_eq!((err.span.line, err.span.column), (6, 2));
+    assert!(err.help.unwrap().contains("call statement"));
+    for (body, code) in [
+        ("_, _ := m[\"k\"]", "E101"),
+        ("_, n, n := triple()", "E101"),
+        ("x := 1; x, _ := m[\"k\"]", "E101"),
+        ("_, n := triple()", "E102"),
+        ("_ := 4", "E002"),
+        ("n, _ := m[\"k\"]; println(_)", "E002"),
+        ("n := 1; n, _ = 2, 3", "E002"),
+        ("_, n := m[\"k\"]; _++", "E002"),
+        ("_, n := m[\"k\"]; if _ { return }", "E002"),
+    ] {
+        let source = format!("package main\nfunc triple() (int, int, int) {{ return 1, 2, 3 }}\nfunc main() {{ var m map[string]int; {body} }}");
+        bad_result(&source, code);
+    }
+}
+
+#[test]
+fn discarding_other_results_never_restores_a_moved_input() {
+    let src = r#"package main
+func split(a []int) ([]int, int) { n := len(a); return a, n }
+func main() {
+    data := []int{1, 2}
+    _, size := split(data)
+    println(size)
+}"#;
+    check(src).unwrap();
+    let invalid = src.replace("println(size)", "println(len(data))");
+    let d = bad_result(&invalid, "E204");
+    assert_eq!((d.span.line, d.related[0].0.line), (6, 5));
+    let invalid = src
+        .replace("_, size :=", "view := data[:]; _, size :=")
+        .replace("println(size)", "println(len(view))");
+    bad_result(&invalid, "E201");
+}

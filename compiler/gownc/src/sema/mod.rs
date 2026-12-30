@@ -969,6 +969,11 @@ impl Builder<'_> {
         Ok(false)
     }
     fn unpack(&mut self, names: Vec<String>, expr: Expr, at: Span) -> Result<()> {
+        if names.iter().all(|name| name == "_") {
+            return Err(at
+                .error("E101", "a short declaration needs at least one new name")
+                .help("bind a result or use a call statement to discard every result"));
+        }
         let Value::Call(recv, name, args) = expr.kind else {
             if names.len() == 2 {
                 let mut it = names.into_iter();
@@ -990,9 +995,21 @@ impl Builder<'_> {
                 format!("{} names for {} results", names.len(), values.len()),
             ));
         }
+        // Bind the retained values first, then release discarded owners in
+        // the same reverse result order as a standalone call statement.
+        let mut discarded = Vec::new();
         for (name, (t, ty)) in names.into_iter().zip(values) {
-            let dst = self.declare(name, ty, Mode::Value, at)?;
-            self.emit(at, Action::Store(Place::local(dst), Operand::Temp(t)));
+            if name == "_" {
+                if ty.needs_release() {
+                    discarded.push((t, ty));
+                }
+            } else {
+                let dst = self.declare(name, ty, Mode::Value, at)?;
+                self.emit(at, Action::Store(Place::local(dst), Operand::Temp(t)));
+            }
+        }
+        for (t, ty) in discarded.into_iter().rev() {
+            self.emit(at, Action::Discard(t, ty));
         }
         Ok(())
     }

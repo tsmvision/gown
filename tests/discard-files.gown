@@ -1,0 +1,24 @@
+package main
+
+import "os"
+
+extern "C" {
+	func probe_drop(open int)
+}
+
+func main() {
+	_, first := os.Open("one")
+	if first != nil { return }
+	probe_drop(0)
+
+	kept, _ := os.Open("two")
+	defer kept.Close()
+	probe_drop(1)
+	_, missing := os.Open("missing")
+	if missing != nil { println("missing") }
+	probe_drop(1)
+	_, other := os.Open("fail-close")
+	if other != nil { return }
+	probe_drop(1)
+	println("done")
+}

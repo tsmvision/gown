@@ -23,7 +23,7 @@ Functions can refer to declarations anywhere in the file. Every path through a f
 
 ## Lexical rules
 
-- Names match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. A lone `_` discards an entry in a constant group and is reserved elsewhere. `//` starts a line comment.
+- Names match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. A lone `_` discards a constant group entry or a position in a multiple-result short declaration. It never introduces a name. `//` starts a line comment.
 - Spaces and tabs separate tokens. Both LF and CRLF work. Insert a semicolon after a line ending in a word, including a keyword, an integer, a text literal, a field tag, `)`, `]`, `}`, `++` or `--`. Apply this rule to a final line without a newline too.
 - Keep the opening brace on the same line as the signature or condition. A semicolon is optional before the closing brace. Separate statements on one line with `;`. Empty statements and trailing argument commas are invalid. Composite literals allow a trailing comma.
 - The [parser](../compiler/gownc/src/frontend/mod.rs) reserves these names, including some for future syntax.
@@ -83,7 +83,8 @@ If         = "if" [ Name ":=" Expr ";" ] Expr Block [ "else" ( If | Block ) ] .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
            | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
-           | Name "," Name { "," Name } ":=" Expr .
+           | Binding "," Binding { "," Binding } ":=" Expr .
+Binding    = Name | "_" .
 Expr       = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" ) Product } .
 Product    = Prefix { ( "*" | "/" | "%" ) Prefix } .
@@ -238,6 +239,8 @@ Passing a reference reborrows it within its permissions for the call. A borrowed
 ## Multiple results and error values
 
 Write multiple result types in parentheses after the parameters. An explicit return supplies the same number of expressions in order. `n, err := decode(data)` binds both results to fresh names. A single expression cannot consume a list of results. To forward results, bind them first and write `return n, err`. A call statement discards all its results. Each owned result moves to its new binding or is released if discarded. Borrowed views require a single result. C and generic functions retain their single-result restrictions.
+
+Use `_` for a result you do not need. In `_, values, _ := produce()` the call runs once. The two discarded owners run cleanup in reverse result order before the next statement. The middle result belongs to `values`. Each nonblank name must be new and at least one is required. To discard every result of a call, write `produce()` as a statement. See the [complete example](../examples/discard-results.gown).
 
 Named results are zero-initialized local variables. Put all names and types in parentheses, even for one result. `func bounds() (low, high int)` declares two integer results. `func packet(code int) (data []byte, err error)` starts with an empty buffer and `nil`. A bare `return` reads those variables in declaration order. An explicit `return data, nil` supplies the returned values directly. Every path must still return.
 
@@ -440,7 +443,7 @@ See the [complete program](../examples/views.gown).
 
 Use `m := make(map[string]int)` or `var m map[string]int` for an empty, writable map. Both forms allocate on the first insertion. Keys must be string literals. `m["k"] = 3` inserts or replaces an entry. `m["k"]++` and `m["k"]--` update a count, starting from zero if absent. `len(m)` counts keys. `delete(m, "k")` removes a key if present. Maps have no `cap` operation.
 
-A lookup copies an `int`. A missing key yields zero. Use `value, ok := m["k"]` to distinguish a missing key from a stored zero. Both names must be new. The second result is a `bool`.
+A lookup copies an `int`. A missing key yields zero. Use `value, ok := m["k"]` to distinguish a missing key from a stored zero. The second result is a `bool`. Use `_, ok := m["k"]` to keep only the presence flag or `value, _ := m["k"]` to keep only the value. Each bound name must be new.
 
 Passing or assigning a map by value moves it. Borrow with `&map[string]int` for reading or `&mut map[string]int` for updates. You cannot take the address of a map entry. Finish reading a shared map borrow before changing any key.
 
@@ -498,7 +501,7 @@ The [import example](../examples/imports.gown) uses aliases for `slices` and `cm
 | `list.IsSorted(a)` | Whether elements are in nondecreasing order | Shared |
 | `list.Reverse(&mut a)` | Reverse in place, with no result | Exclusive |
 
-Use `i, found := list.BinarySearch(a, x)` on a buffer or view sorted in nondecreasing order. It returns the first index whose element is at least `x`, or `len(a)` when all elements are smaller. The flag is true for an exact match. For an empty input the result is `0, false`. The [search example](../examples/binary-search.gown) finds the first of three equal elements and inserts no data.
+Use `i, found := list.BinarySearch(a, x)` on a buffer or view sorted in nondecreasing order. It returns the first index whose element is at least `x`, or `len(a)` when all elements are smaller. The flag is true for an exact match. Use `i, _ := list.BinarySearch(a, x)` for the insertion index alone. For an empty input the result is `0, false`. The [search example](../examples/binary-search.gown) finds the first of three equal elements and inserts no data.
 
 ```gown
 package main

@@ -1,0 +1,27 @@
+package main
+
+import "slices"
+
+@drop(Release)
+type Item struct { label string }
+
+func (item &Item) Release() {
+	println(item.label)
+}
+
+func produce() (Item, []int, Item) {
+	println("produce")
+	return Item{label: "first"}, []int{1, 3, 3, 7}, Item{label: "last"}
+}
+
+func main() {
+	_, values, _ := produce()
+	index, _ := slices.BinarySearch(values, 3)
+	println(index)
+
+	var counts map[string]int
+	counts["hits"] = 42
+	_, exists := counts["hits"]
+	value, _ := counts["hits"]
+	if exists { println(value) }
+}

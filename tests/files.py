@@ -130,6 +130,16 @@ def run():
                         raise SystemExit(f"{mode} {opt}: {output!r}")
         record_closes(work, "file-records.gown", RECORD_CLOSES)
         record_closes(work, "close-records.gown", EXPLICIT_CLOSES)
+        record_closes(work, "discard-files.gown", """close one 0
+drop 0
+drop 1
+missing
+drop 1
+close fail-close 0
+drop 1
+done
+close two 0
+""")
         print("ReadFile O0/O2: empty, binary, missing, partial read and close failure passed")
 
 

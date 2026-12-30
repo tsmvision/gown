@@ -284,7 +284,7 @@ details{display:none}
 <p>This section covers the complete language accepted by Gown 0.1.0. Each full program starts with <code>package main</code>. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.</p>
 <div class="topic" id="source-files-and-names"><h3><span class="num">01</span>Source files and names</h3>
 <p>An executable has one UTF-8 entry file and may import local source packages. Start with <code>package main</code>. Declare exactly one <code>func main()</code> with no parameters or result. Other functions can appear before or after it. File scope accepts constants, functions, struct declarations and methods. Imports precede these declarations. Library mode accepts a package name without an entry point.</p>
-<p>Identifiers match <code>[A-Za-z_][A-Za-z0-9_]*</code> and are case-sensitive. Names such as <code>size2</code> and <code>_count</code> work. A lone underscore discards an entry in a constant group and is reserved elsewhere. Each block has a local scope. Only an <code>if</code> initializer may shadow a local or parameter. Types, functions and built-ins cannot be shadowed. Declare a local before reading it. The initializer is evaluated before its new name becomes available.</p>
+<p>Identifiers match <code>[A-Za-z_][A-Za-z0-9_]*</code> and are case-sensitive. Names such as <code>size2</code> and <code>_count</code> work. A lone <code>_</code> discards a constant group entry or a position in a multiple-result short declaration. It never introduces a name. Each block has a local scope. Only an <code>if</code> initializer may shadow a local or parameter. Types, functions and built-ins cannot be shadowed. Declare a local before reading it. The initializer is evaluated before its new name becomes available.</p>
 <p>The parser reserves every word below. Reservation alone does not enable a feature.</p>
 <figure class="example"><figcaption class="bar">Reference<button type="button" hidden data-copy="ex1">Copy</button></figcaption><pre><code id="ex1">_       break     case       chan       const      continue
 default defer     else       fallthrough for        func
@@ -395,6 +395,7 @@ func show() {
 </div>
 <div class="topic" id="multiple-results-and-error-values"><h3><span class="num">06</span>Multiple results and error values</h3>
 <p>Write multiple result types in parentheses after the parameters. An explicit return supplies the same number of expressions in order. <code>n, err := decode(data)</code> binds both results to fresh names. A single expression cannot consume a list of results. To forward results, bind them first and write <code>return n, err</code>. A call statement discards all its results. Each owned result moves to its new binding or is released if discarded. Borrowed views require a single result. C and generic functions retain their single-result restrictions.</p>
+<p>Use <code>_</code> for a result you do not need. In <code>_, values, _ := produce()</code> the call runs once. The two discarded owners run cleanup in reverse result order before the next statement. The middle result belongs to <code>values</code>. Each nonblank name must be new and at least one is required. To discard every result of a call, write <code>produce()</code> as a statement. See the <a href="../examples/discard-results.gown">complete example</a>.</p>
 <p>Named results are zero-initialized local variables. Put all names and types in parentheses, even for one result. <code>func bounds() (low, high int)</code> declares two integer results. <code>func packet(code int) (data []byte, err error)</code> starts with an empty buffer and <code>nil</code>. A bare <code>return</code> reads those variables in declaration order. An explicit <code>return data, nil</code> supplies the returned values directly. Every path must still return.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex7">Copy</button></figcaption><pre><code id="ex7">package main
 
@@ -795,7 +796,7 @@ func main() {
 </div>
 <div class="topic" id="owned-maps-and-comma-ok-lookups"><h3><span class="num">18</span>Owned maps and comma-ok lookups</h3>
 <p>Use <code>m := make(map[string]int)</code> or <code>var m map[string]int</code> for an empty, writable map. Both forms allocate on the first insertion. Keys must be string literals. <code>m[&quot;k&quot;] = 3</code> inserts or replaces an entry. <code>m[&quot;k&quot;]++</code> and <code>m[&quot;k&quot;]--</code> update a count, starting from zero if absent. <code>len(m)</code> counts keys. <code>delete(m, &quot;k&quot;)</code> removes a key if present. Maps have no <code>cap</code> operation.</p>
-<p>A lookup copies an <code>int</code>. A missing key yields zero. Use <code>value, ok := m[&quot;k&quot;]</code> to distinguish a missing key from a stored zero. Both names must be new. The second result is a <code>bool</code>.</p>
+<p>A lookup copies an <code>int</code>. A missing key yields zero. Use <code>value, ok := m[&quot;k&quot;]</code> to distinguish a missing key from a stored zero. The second result is a <code>bool</code>. Use <code>_, ok := m[&quot;k&quot;]</code> to keep only the presence flag or <code>value, _ := m[&quot;k&quot;]</code> to keep only the value. Each bound name must be new.</p>
 <p>Passing or assigning a map by value moves it. Borrow with <code>&amp;map[string]int</code> for reading or <code>&amp;mut map[string]int</code> for updates. You cannot take the address of a map entry. Finish reading a shared map borrow before changing any key.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex21">Copy</button></figcaption><pre><code id="ex21">package main
 
@@ -899,7 +900,7 @@ println(*v)
 | <code>list.Equal(a, b)</code> | Equal lengths and elements | Both shared |
 | <code>list.IsSorted(a)</code> | Whether elements are in nondecreasing order | Shared |
 | <code>list.Reverse(&amp;mut a)</code> | Reverse in place, with no result | Exclusive |</p>
-<p>Use <code>i, found := list.BinarySearch(a, x)</code> on a buffer or view sorted in nondecreasing order. It returns the first index whose element is at least <code>x</code>, or <code>len(a)</code> when all elements are smaller. The flag is true for an exact match. For an empty input the result is <code>0, false</code>. The <a href="../examples/binary-search.gown">search example</a> finds the first of three equal elements and inserts no data.</p>
+<p>Use <code>i, found := list.BinarySearch(a, x)</code> on a buffer or view sorted in nondecreasing order. It returns the first index whose element is at least <code>x</code>, or <code>len(a)</code> when all elements are smaller. The flag is true for an exact match. Use <code>i, _ := list.BinarySearch(a, x)</code> for the insertion index alone. For an empty input the result is <code>0, false</code>. The <a href="../examples/binary-search.gown">search example</a> finds the first of three equal elements and inserts no data.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex29">Copy</button></figcaption><pre><code id="ex29">package main
 
 import list &quot;slices&quot;
@@ -1108,7 +1109,8 @@ If         = &quot;if&quot; [ Name &quot;:=&quot; Expr &quot;;&quot; ] Expr Bloc
 For        = &quot;for&quot; [ Expr | [ Simple ] &quot;;&quot; [ Expr ] &quot;;&quot; [ Simple ] ] Block .
 Simple     = Expr [ &quot;:=&quot; Expr | &quot;=&quot; Expr | &quot;++&quot; | &quot;--&quot; ]
            | Expr &quot;,&quot; Expr { &quot;,&quot; Expr } &quot;=&quot; Expr { &quot;,&quot; Expr }
-           | Name &quot;,&quot; Name { &quot;,&quot; Name } &quot;:=&quot; Expr .
+           | Binding &quot;,&quot; Binding { &quot;,&quot; Binding } &quot;:=&quot; Expr .
+Binding    = Name | &quot;_&quot; .
 Expr       = Sum { ( &quot;==&quot; | &quot;!=&quot; | &quot;&lt;&quot; | &quot;&lt;=&quot; | &quot;&gt;&quot; | &quot;&gt;=&quot; ) Sum } .
 Sum        = Product { ( &quot;+&quot; | &quot;-&quot; ) Product } .
 Product    = Prefix { ( &quot;*&quot; | &quot;/&quot; | &quot;%&quot; ) Prefix } .

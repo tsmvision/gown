@@ -112,9 +112,11 @@ Integer [division and remainder](../examples/division.gown) support checked cons
 
 Phase 5 [binary search](../examples/binary-search.gown) accepts shared sorted integer buffers and views. A [linear reference](../tests/binary_search.py) checks the first matching or insertion index and the presence flag in 1,536 cases at each optimization level. [An early write](../tests/fail/search-loan.gown) fails before emission.
 
+[Partial result discards](../examples/discard-results.gown) accept `_` for individual results of calls and map lookups. Retained names are fresh. The [ownership tests](../compiler/gownc/tests/results.rs) reject reusing moved arguments. The [handle probe](../tests/discard-files.gown) verifies immediate cleanup before the next statement.
+
 ## Next implementation unit
 
-Support discarded positions in multiple-result short declarations. Permit `index, _ := slices.BinarySearch(values, key)` and `_, ok := m["key"]`. Require a fresh named binding. Verify immediate, exactly-once cleanup of discarded owners and preserve evaluation order.
+Extend `if` initializers to multiple-result declarations. Cover comma-ok lookups, sorted searches and owned file results. Check visibility in both branches, early returns, shadowing rules, exactly-once cleanup and invalid reuse after the conditional.
 
 ## API case priorities
 

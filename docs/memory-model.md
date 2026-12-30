@@ -45,6 +45,10 @@ Value arguments are computed before simultaneous call borrows begin. In `add(&mu
 
 An [imported struct](../examples/local/tickets.gown) keeps its move and cleanup obligations under aliases and across function results. In the [caller](../examples/local/records.gown), `consume(first)` transfers both the label and the cleanup obligation. A live borrow of `first.ID` blocks an exclusive call to `first.Use()` because the receiver covers the entire struct. Reusing `first` after the transfer fails even when only a copyable field is read.
 
+### Discarded results
+
+The [partial discard example](../examples/discard-results.gown) returns two records and a buffer from one call. `_, values, _ := produce()` keeps the buffer. It runs cleanup for the last record and then the first before reaching the next statement. Passing an owner by value still consumes it even if the returned owner is discarded. [File tests](../tests/discard-files.gown) check immediate close, failed acquisition and a retained file with a deferred close.
+
 ## Moves and full views
 
 The [move analysis](../compiler/gownc/src/borrowck/moves.rs) tracks possibly moved owners forward along reachable edges. A move adds a slot. Full initialization removes it. At a join, union the possibly moved slots from incoming paths. This requires initialization on every path before a use. The analysis includes the previous loop iteration. If a path returns, its state cannot reach a later join. See [buffer tests](../compiler/gownc/tests/buffers.rs).

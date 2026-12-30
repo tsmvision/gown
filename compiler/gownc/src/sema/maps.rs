@@ -57,12 +57,16 @@ impl Builder<'_> {
         };
         let Value::Read(path) = expr.kind else { return Err(error()) };
         let (s, key) = self.map_entry(&path, expr.at, false)?.ok_or_else(error)?;
-        let ok = self.temp();
-        let result = self.map_lookup(s, key, Some(ok), expr.at);
-        let dst = self.declare(name, Ty::Int, Mode::Value, at)?;
-        let flag = self.declare(found, Ty::Bool, Mode::Value, at)?;
-        self.emit(at, Action::Store(Place::local(dst), result));
-        self.emit(at, Action::Store(Place::local(flag), Operand::Temp(ok)));
+        let ok = (found != "_").then(|| self.temp());
+        let result = self.map_lookup(s, key, ok, expr.at);
+        if name != "_" {
+            let dst = self.declare(name, Ty::Int, Mode::Value, at)?;
+            self.emit(at, Action::Store(Place::local(dst), result));
+        }
+        if let Some(ok) = ok {
+            let flag = self.declare(found, Ty::Bool, Mode::Value, at)?;
+            self.emit(at, Action::Store(Place::local(flag), Operand::Temp(ok)));
+        }
         Ok(())
     }
 
