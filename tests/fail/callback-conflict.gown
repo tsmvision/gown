@@ -1,0 +1,12 @@
+package main
+
+func change[T any](read func() T, step func(T) T) T {
+	return step(read())
+}
+
+func ready() bool { return true }
+func add(n int) int { return n + 1 }
+
+func main() {
+	change(ready, add)
+}

@@ -1,0 +1,44 @@
+package main
+
+func Load[T any](read func() T) T {
+	return read()
+}
+
+func Map[T any](change func(T) T, read func() T) T {
+	return change(read())
+}
+
+func Apply[T any](change func(T) T) T {
+	var zero T
+	return change(zero)
+}
+
+func Keep[T any](value T) T { return value }
+func Word() uint32 { return 4294967295 }
+func Ready() bool { return true }
+func Flip(value bool) bool { return !value }
+
+func Relay[T any](read func() T) T {
+	return Load(read)
+}
+
+func mark(trace &mut int, value int) int {
+	*trace = *trace * 10 + value
+	return value
+}
+
+func between[T any](left int, read func() T, right int) T {
+	return read()
+}
+
+func main() {
+	println(Load(func() int { return -4294967297 }))
+	println(Map(Keep, Word))
+	if Map(Flip, Ready) { println(0) } else { println(1) }
+	if Relay(Ready) { println(2) }
+	println(Apply[int](Keep))
+	println(Apply(Keep[uint32]))
+	trace := 0
+	println(between(mark(&mut trace, 1), Word, mark(&mut trace, 2)))
+	println(trace)
+}

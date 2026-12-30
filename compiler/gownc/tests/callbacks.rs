@@ -763,7 +763,7 @@ fn callback_types_follow_the_first_scalar_input_of_the_generic() {
         .contains("input 1 requires 'bool', found 'int'"));
     emit_llvm(&bad.replace("count func(int)", "count func(bool)")).unwrap();
     reject(
-        "package main\nfunc noAnchor[T int](f func(T) T) {}\nfunc main() {}",
+        "package main\nfunc noAnchor[T int](f func(int) int) {}\nfunc main() {}",
         "E102",
     );
 }
@@ -924,4 +924,59 @@ fn callback_errors_show_the_supplied_signature_and_first_difference() {
     for arg in ["bad".to_owned(), format!("func{good}")] {
         emit_llvm(&app(good, &arg)).unwrap();
     }
+}
+
+#[test]
+fn infer_scalar_instances_from_callback_inputs_and_results() {
+    let src = include_str!("../../../examples/callback-inference.gown");
+    let explicit = src
+        .replace("Load(func", "Load[int](func")
+        .replace("Map(Keep, Word)", "Map[uint32](Keep[uint32], Word)")
+        .replace("Map(Flip, Ready)", "Map[bool](Flip, Ready)")
+        .replace("Relay(Ready)", "Relay[bool](Ready)")
+        .replace("Load(read)", "Load[T](read)")
+        .replace("Apply(Keep[uint32])", "Apply[uint32](Keep)");
+    assert_eq!(emit_llvm(src).unwrap(), emit_llvm(&explicit).unwrap());
+    let consume = "package main\nfunc consume[T any](f func(T)) { var n T; f(n) }\nfunc main() { consume(func(x bool) {}) }";
+    assert!(emit_llvm(consume)
+        .unwrap()
+        .contains("call void @gown.consume.bool("));
+    for (from, to, code) in [
+        ("Load(read)", "Load(missing)", "E101"),
+        ("Load(read)", "Load()", "E102"),
+        ("Apply[int](Keep)", "Apply(Keep)", "E102"),
+        ("Apply[int](Keep)", "Apply(Ready)", "E102"),
+        ("Map(Keep, Word)", "Map(Flip, Word)", "E102"),
+        ("Map(Keep, Word)", "Map[bool](Keep, Word)", "E102"),
+        ("func Map[T any]", "func Map[T uint32]", "E102"),
+        ("func() T", "&func() T", "E102"),
+    ] {
+        reject(&src.replace(from, to), code);
+    }
+}
+
+#[test]
+fn callback_inference_reports_ambiguity_and_conflicts_at_the_call() {
+    let ambiguous = include_str!("../../../tests/fail/callback-ambiguous.gown");
+    reject(ambiguous, "E102");
+    let d = check(ambiguous).unwrap_err();
+    assert_eq!(
+        (d.span.line, d.span.column, d.related[0].0.line),
+        (11, 10, 3)
+    );
+    assert!(d.related[0].1.contains("int | uint32 | bool"));
+    assert!(d.help.unwrap().contains("apply[int]"));
+    check(&ambiguous.replace("apply(keep)", "apply(keep[int])")).unwrap();
+
+    let conflict = include_str!("../../../tests/fail/callback-conflict.gown");
+    reject(conflict, "E102");
+    let d = check(conflict).unwrap_err();
+    assert_eq!((d.span.line, d.span.column), (11, 16));
+    assert_eq!((d.related[0].0.line, d.related[1].0.column), (8, 9));
+    assert!(d.help.unwrap().contains("requires 'bool', found 'int'"));
+    check(&conflict.replace(
+        "add(n int) int { return n + 1 }",
+        "add(n bool) bool { return !n }",
+    ))
+    .unwrap();
 }

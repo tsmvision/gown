@@ -400,9 +400,11 @@ Phase 6 [mixed predicate tests](../tests/predicates.py) cover all 502 nonempty f
 
 Phase 5 [callback diagnostics](../compiler/gownc/src/sema/services.rs) identify the first incompatible input mode, type, count or result. The [mapped package tests](../compiler/gownc/tests/local_packages.rs) keep notes in the caller's file. Generic diagnostics distinguish each eligible instance.
 
+Phase 5 [callback inference](../examples/callback-inference.gown) intersects the permitted types across dependent callbacks when no direct scalar input selects an instance. [Ambiguity](../tests/fail/callback-ambiguous.gown) and [incompatible choices](../tests/fail/callback-conflict.gown) fail before code generation. Explicit selection and both package orders have matching results.
+
 ## Next implementation unit
 
-Extend phase 5 scalar inference to a type parameter used only in callback signatures among the inputs. Require a unique matching specialization, allow explicit selection and diagnose conflicting or ambiguous callbacks. Preserve the existing rule for direct scalar inputs and verify evaluation order and mapped imports.
+Extend phase 6 generic tests with an independent matrix of callback type sets. Compare inferred and explicit instances when one type survives. Check which callback first eliminates all candidates, distinguish ambiguity and validate that rejected programs produce no code.
 
 ## API case priorities
 

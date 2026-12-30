@@ -827,3 +827,36 @@ func main() {
         reject(&main.replace("one,false", "one,0"), &files, None, "E102");
     }
 }
+
+#[test]
+fn infer_from_mapped_callbacks_in_either_package_order() {
+    let api = Package {
+        path: "lib/api",
+        source: r#"package api
+func Apply[T any](step func(T) T) T { var zero T; return step(zero) }
+func Read[T any](read func() T) T { return read() }"#,
+    };
+    let values = Package {
+        path: "lib/values",
+        source: r#"package values
+func Get() uint32 { return 42 }
+func Flip(x bool) bool { return !x }
+func Same[V any](x V) V { return x }"#,
+    };
+    let src = r#"package main
+import a "lib/api"
+import v "lib/values"
+func main() { if a.Apply(v.Flip) { println(a.Read(v.Get)) } }"#;
+    for files in [[api, values], [values, api]] {
+        let explicit = src
+            .replace("a.Apply(", "a.Apply[bool](")
+            .replace("a.Read(", "a.Read[uint32](");
+        let ir = |text| emit_llvm_with_packages(text, Options::default(), &files).unwrap();
+        assert_eq!(ir(src), ir(&explicit));
+        let err = reject(&src.replace("v.Flip", "v.Same"), &files, None, "E102").diagnostic;
+        assert!(err.message.contains("a.Apply") && !err.message.contains("local."));
+        assert_eq!(err.related[0].0.line, 2);
+        assert!(err.help.unwrap().contains("a.Apply[int]"));
+        reject(&src.replace("v.Flip", "v.missing"), &files, None, "E101");
+    }
+}

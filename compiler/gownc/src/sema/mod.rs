@@ -25,12 +25,20 @@ struct Signature {
 #[derive(Clone)]
 struct Generic {
     parameter: String,
-    // A type-dependent callback needs the concrete signature selected
-    // by the first scalar argument. Its position is marked with None.
-    prefix: Vec<Option<(Mode, Ty)>>,
-    infer_mode: Mode,
+    inference: Inference,
     at: Span,
     types: Vec<&'static str>,
+}
+#[derive(Clone)]
+enum Inference {
+    // Type-dependent callbacks before the first direct input are marked
+    // with None. Their code pointers are resolved once its type is known.
+    Scalar {
+        prefix: Vec<Option<(Mode, Ty)>>,
+        mode: Mode,
+    },
+    // No direct input. Each listed callback mentions the type parameter.
+    Callbacks(Vec<usize>),
 }
 #[derive(Default)]
 struct Table {
@@ -1877,9 +1885,14 @@ impl Builder<'_> {
             }
         }
         let mut pending_callbacks = Vec::new();
-        if let Some(generic) = self.table.generics.get(&name) {
-            let mode = generic.infer_mode;
-            let index = generic.prefix.len();
+        let generic = self.table.generics.get(&name);
+        if let Some(Generic {
+            inference: Inference::Scalar { prefix, mode },
+            ..
+        }) = generic
+        {
+            let mode = *mode;
+            let index = prefix.len();
             if args.len() <= index {
                 return Err(at.error(
                     "E102",
@@ -1889,7 +1902,7 @@ impl Builder<'_> {
             // Evaluate values and compute addresses once, in source order.
             // Resolving a code pointer has no runtime effects and can wait
             // for the selected scalar width.
-            for (i, (arg, param)) in args.drain(..index).zip(&generic.prefix).enumerate() {
+            for (i, (arg, param)) in args.drain(..index).zip(prefix).enumerate() {
                 let Some((mode, ty)) = *param else {
                     pending_callbacks.push((i, arg));
                     continue;
@@ -1919,6 +1932,10 @@ impl Builder<'_> {
             };
             name = format!("{name}.{kind}");
             operands.push(argument);
+        } else if let Some(generic) = generic {
+            let display = imported_name.as_deref().unwrap_or(&name);
+            let kind = self.infer_callbacks(generic, &name, display, &args, at)?;
+            name = format!("{name}.{kind}");
         }
         if let Some((base, kind)) = name.rsplit_once('.') {
             if let Some(generic) = self.table.generics.get(base) {

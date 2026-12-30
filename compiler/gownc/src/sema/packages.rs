@@ -379,17 +379,44 @@ impl Table {
                     "generic inputs must be scalar values, scalar borrows or callbacks",
                 ));
             }
-            let Some(infer) = f.args.iter().position(|p| matches!(&p.ty, Type::Named(n) if n == &param)) else {
-                return Err(f.at.error("E102", format!("at least one input must use the type parameter '{param}'"))
-                    .help(format!("declare a parameter of type {param}, &{param} or &mut {param}")));
-            };
-            let prefix = f.args[..infer]
+            let inference = if let Some(i) = f
+                .args
                 .iter()
-                .map(|p| match &p.ty {
-                    Type::Callback(sig) if sig.uses(&param) => Ok(None),
-                    _ => self.parameter(p).map(Some),
-                })
-                .collect::<Result<Vec<_>>>()?;
+                .position(|p| matches!(&p.ty, Type::Named(n) if n == &param))
+            {
+                let prefix = f.args[..i]
+                    .iter()
+                    .map(|p| match &p.ty {
+                        Type::Callback(sig) if sig.uses(&param) => Ok(None),
+                        _ => self.parameter(p).map(Some),
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                Inference::Scalar {
+                    prefix,
+                    mode: f.args[i].mode,
+                }
+            } else {
+                let sites: Vec<_> = f
+                    .args
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, arg)| {
+                        matches!(&arg.ty, Type::Callback(sig) if sig.uses(&param)).then_some(i)
+                    })
+                    .collect();
+                if sites.is_empty() {
+                    return Err(f
+                        .at
+                        .error(
+                            "E102",
+                            format!("at least one input must use the type parameter '{param}'"),
+                        )
+                        .help(format!(
+                            "use {param} in a scalar input, a borrow or a callback signature"
+                        )));
+                }
+                Inference::Callbacks(sites)
+            };
 
             if f.name == "main"
                 || builtin(&f.name)
@@ -424,8 +451,7 @@ impl Table {
                 f.name,
                 Generic {
                     parameter: param,
-                    prefix,
-                    infer_mode: f.args[infer].mode,
+                    inference,
                     at: terms[0].1,
                     types,
                 },

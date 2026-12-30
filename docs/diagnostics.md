@@ -142,6 +142,8 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [slice-join.gown](../tests/fail/slice-join.gown) | `6:14 E107` | Both incoming paths leave element 1 equal to zero. A change to element 0 cannot change that divisor. |
 | [element-call.gown](../tests/fail/element-call.gown) | `11:14 E107` | The reference captured index 1. Calling through it cannot change the zero in element 0. |
 | [copy-int-prefix.gown](../tests/fail/copy-int-prefix.gown) | `8:15 E107` | The first element copied into the writable suffix is zero. Reading it through the owner produces a zero divisor. |
+| [callback-ambiguous.gown](../tests/fail/callback-ambiguous.gown) | `11:10 E102` | All three scalar types match the generic function. Specify `apply[int]` or `keep[int]`. |
+| [callback-conflict.gown](../tests/fail/callback-conflict.gown) | `11:16 E102` | The first callback produces a Boolean. The second requires an integer. Choose a matching pair. |
 | [search-full.gown](../tests/fail/search-full.gown) | `8:9 E104` | The nested slices cover the whole input, so its last match starts at zero. |
 | [search-self.gown](../tests/fail/search-self.gown) | `8:9 E104` | The first occurrence of a view in itself starts at zero. Subtracting one gives an invalid index. |
 | [compare-self.gown](../tests/fail/compare-self.gown) | `9:13 E107` | The same record field compares equal to itself. Check the other operand before dividing. |

@@ -379,6 +379,92 @@ impl Builder<'_> {
         }
         Ok(Argument::Function(name))
     }
+    // Signature matching is side-effect free. Leave fixed arguments,
+    // including calls and borrows, for the usual left-to-right pass.
+    pub(super) fn infer_callbacks(
+        &self,
+        generic: &Generic,
+        name: &str,
+        display: &str,
+        args: &[Expr],
+        at: Span,
+    ) -> Result<&'static str> {
+        let Inference::Callbacks(sites) = &generic.inference else { unreachable!() };
+        let mut candidates = generic.types.clone();
+        let mut narrowed = None;
+        for &i in sites {
+            let Some(arg) = args.get(i) else {
+                return Err(at.error("E102", format!("type inference needs argument {}", i + 1)));
+            };
+            let mut failures = Vec::new();
+            candidates.retain(|kind| {
+                let parameter = self.table.functions[&format!("{name}.{kind}")].args[i].1;
+                match self.callback_argument(arg.clone(), parameter) {
+                    Ok(_) => true,
+                    Err(error) => {
+                        failures.push((parameter, error));
+                        false
+                    }
+                }
+            });
+            if candidates.is_empty() {
+                // Preserve unknown identifiers, invalid type arguments and
+                // a precise signature diagnostic once a type is selected.
+                if failures.iter().all(|(_, error)| error == &failures[0].1) {
+                    let mut error = failures.remove(0).1;
+                    if let Some(previous) = narrowed {
+                        error = error.note(
+                            previous,
+                            "the earlier callback narrowed the type argument here",
+                        );
+                    }
+                    return Err(error);
+                }
+                let signatures = failures
+                    .iter()
+                    .map(|(ty, _)| self.type_name(*ty))
+                    .collect::<Vec<_>>()
+                    .join(" or ");
+                return Err(arg
+                    .at
+                    .error(
+                        "E102",
+                        format!(
+                            "callback argument {} matches no instance of '{display}'",
+                            i + 1
+                        ),
+                    )
+                    .note(
+                        generic.at,
+                        format!("allowed types are {}", generic.types.join(" | ")),
+                    )
+                    .help(format!("expected {signatures}")));
+            }
+            if !failures.is_empty() {
+                narrowed = Some(arg.at);
+            }
+        }
+        if let [kind] = candidates.as_slice() {
+            return Ok(*kind);
+        }
+        Err(at
+            .error(
+                "E102",
+                format!(
+                    "cannot infer '{}' for '{display}' from these callbacks",
+                    generic.parameter
+                ),
+            )
+            .note(
+                generic.at,
+                format!("matching types are {}", candidates.join(" | ")),
+            )
+            .help(format!(
+                "specify a type argument such as {display}[{}]",
+                candidates[0]
+            )))
+    }
+
     pub(super) fn callback_argument(&self, mut arg: Expr, ty: Ty) -> Result<Argument> {
         let explicit = match arg.kind {
             Value::Instance(path, kind, at) => {
