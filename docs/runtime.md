@@ -69,6 +69,8 @@ The [object scanner](../library/encoding/json/object.gown) accepts flat signed i
 
 Search functions in the [`strings` package](../library/strings/strings.gown) accept two `&string` arguments in `alloc` and `std`. Either argument can refer to the same owner. First and last search return an `int` byte offset. Containment, prefix and suffix checks return a `bool`. Calls keep no reference and use constant extra space. The substring searches compare each candidate byte window and may examine the full pattern at each position. Empty patterns match both ends.
 
+`strings.Compare(a, b &string) int` compares unsigned bytes until a difference or the end of an input. Equal prefixes are ordered by length. It returns `-1`, `0` or `1` without allocating or retaining a reference. The comparison stops before indexing past the shorter string.
+
 `strings.Count(text, part &string) int` advances by the full pattern length after a match and one byte after a miss. With an empty pattern it counts each UTF-8 leading byte and adds one for the end. Valid strings need no separate decoding buffer. Both paths allocate nothing.
 
 ## Owned strings and host file reads

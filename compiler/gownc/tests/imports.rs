@@ -296,7 +296,7 @@ func locate(s &string) int { return strings.LastIndex(s, s) }"#;
 }
 
 #[test]
-fn count_accepts_shared_aliases_but_rejects_moves_and_live_writes() {
+fn counting_and_comparison_accept_aliases_but_reject_moves_and_live_writes() {
     let src = r#"package main
 import find "strings"
 func main() {
@@ -305,24 +305,27 @@ func main() {
     println(find.Count(text, view))
     text = "done"
 }"#;
-    let ir = emit_llvm(src).unwrap();
-    assert!(ir.contains("call i64 @gown.strings.Count(ptr"));
-    for args in ["text", "text, 1", "&mut text, view", "view, &mut text"] {
-        rejects(&src.replace("text, view", args), "E102");
-    }
-    let moved = src.replace("view := &text", "view := text");
-    for args in ["text, view", "view, text"] {
-        rejects(&moved.replace("text, view", args), "E204");
-    }
-    let bad = include_str!("../../../tests/fail/string-search-loan.gown").replace("Index", "Count");
-    for pair in ["view, \"b\"", "\"b\", view"] {
-        let input = bad.replace("view, \"b\"", pair);
-        rejects(&input, "E201");
-        let d = check(&input).unwrap_err();
-        assert_eq!(
-            (d.span.line, d.related[0].0.line, d.related[1].0.line),
-            (8, 7, 9)
-        );
+    for op in ["Count", "Compare"] {
+        let src = src.replace("Count", op);
+        let ir = emit_llvm(&src).unwrap();
+        assert!(ir.contains(&format!("call i64 @gown.strings.{op}(ptr")));
+        for args in ["text", "text, 1", "&mut text, view", "view, &mut text"] {
+            rejects(&src.replace("text, view", args), "E102");
+        }
+        let moved = src.replace("view := &text", "view := text");
+        for args in ["text, view", "view, text"] {
+            rejects(&moved.replace("text, view", args), "E204");
+        }
+        let bad = include_str!("../../../tests/fail/string-search-loan.gown").replace("Index", op);
+        for pair in ["view, \"b\"", "\"b\", view"] {
+            let input = bad.replace("view, \"b\"", pair);
+            rejects(&input, "E201");
+            let d = check(&input).unwrap_err();
+            assert_eq!(
+                (d.span.line, d.related[0].0.line, d.related[1].0.line),
+                (8, 7, 9)
+            );
+        }
     }
 }
 

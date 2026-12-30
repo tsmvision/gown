@@ -41,6 +41,7 @@ func main() {
             println(bit(find.HasPrefix(text, part)))
             println(bit(find.HasSuffix(text, part)))
             println(find.Count(text, part))
+            println(find.Compare(text, part))
         }
     }
     for i := 0; i < COUNT; i++ {
@@ -56,6 +57,12 @@ func main() {
 """.replace("COUNT", str(len(TEXT)))
 
 
+def operations(text, part):
+    data, pat = text.encode(), part.encode()
+    return [data.find(pat), data.rfind(pat), int(pat in data), int(data.startswith(pat)),
+            int(data.endswith(pat)), text.count(part), (data > pat) - (data < pat)]
+
+
 def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="str-") as tmp:
         src, ir, exe = [Path(tmp) / s for s in ("search.gown", "search.ll", "search")]
@@ -68,14 +75,13 @@ def main():
             for item in TEXT:
                 data = item.encode()
                 expected.extend([len(data), *data])
-            assert output[len(TEXT)**2 * 6:] == expected, opt
+            width = len(operations("", ""))
+            assert output[len(TEXT)**2 * width:] == expected, opt
             for i, (text, part) in enumerate(product(TEXT, repeat=2)):
-                data, pat = text.encode(), part.encode()
-                want = [data.find(pat), data.rfind(pat), int(pat in data),
-                        int(data.startswith(pat)), int(data.endswith(pat)), text.count(part)]
-                got = output[6*i:6*i+6]
+                want = operations(text, part)
+                got = output[width*i:width*(i+1)]
                 assert got == want, (opt, text, part, got, want)
-    print(f"string search O0/O2: {len(TEXT)**2} UTF-8 pairs, six searches each, {len(TEXT)} independent clones")
+    print(f"string search O0/O2: {len(TEXT)**2} UTF-8 pairs, {width} operations each, {len(TEXT)} independent clones")
 
 
 if __name__ == "__main__":

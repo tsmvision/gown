@@ -192,9 +192,11 @@ Phase 7 [eight-input callbacks](platform-abi.md#stack-arguments-in-callbacks) pr
 
 Phase 3 [offset indices](../tests/fail/offset-end.gown) reject nonnegative additions to live length and capacity bounds. [Tests](../compiler/gownc/tests/diagnostics.rs) cover signed wrapping and allocation sizes that genuinely extend the valid range.
 
+Phase 5 [string comparison](../examples/string-search.gown) returns a three-way ordering over unsigned UTF-8 bytes. The [independent runner](../tests/string_search.py) covers all 2,500 pairs at O0 and O2. The [allocation check](../tests/memory.py) still reports two acquisitions and two releases.
+
 ## Next implementation unit
 
-Implement phase 5 `strings.Compare` with two shared string arguments and unsigned UTF-8 byte order. Check equality, prefix ordering, multibyte input, borrowed aliases, moves, writes and allocation counts. Compare every pair in the independent string runner at O0 and O2.
+Extend phase 3 offset checks to unchanged scalar arguments of `make`. Reject `data[n + 1]` when `n` supplied the length or capacity. Test signed wrapping, saved operands, changes to the source integer, actual growth and valid larger allocations.
 
 ## API case priorities
 

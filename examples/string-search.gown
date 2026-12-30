@@ -17,6 +17,9 @@ func main() {
 	println(strings.Count(text, "λ"))
 	println(strings.Count(text, ""))
 	println(strings.Count("aaaaa", "aa"))
+	println(strings.Compare("λabc", text))
+	println(strings.Compare(text, text))
+	println(strings.Compare("猫", text))
 	text = "updated"
 	println(text)
 }

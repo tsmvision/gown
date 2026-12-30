@@ -919,6 +919,8 @@ Use `import "slices"` or a parenthesized group after the package clause. The com
 
 Use `import "strings"` to search borrowed strings. The [string search example](../examples/string-search.gown) finds `"abc"` at byte offsets 2 and 7 in `"λabcλabc"`. Both arguments accept literals, owners or shared references. The functions compare UTF-8 bytes exactly. They perform no case folding or normalization.
 
+`strings.Compare(a, b)` returns `-1`, `0` or `1` in unsigned UTF-8 byte order. If one input is a prefix of the other, the shorter string sorts first. For example, `strings.Compare("λabc", "λabcλabc")` returns `-1`. Passing the same owner twice returns `0`. The comparison takes two shared inputs and allocates nothing.
+
 | Call | Result | Empty pattern |
 |---|---|---|
 | `strings.Index(s, part)` | First matching byte offset or `-1` | `0` |
