@@ -116,6 +116,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [range-array.gown](../tests/fail/range-array.gown) | Line 6, `E201` | Even an index-only range loop borrows the fixed array. Use an ordinary counted loop for in-place writes. |
 | [pattern-count.gown](../tests/fail/pattern-count.gown) | `9:10 E104` | Three empty matches give an index equal to the byte length. |
 | [pattern-order.gown](../tests/fail/pattern-order.gown) | `8:15 E107` | The two string views compare equal, so their comparison result is a zero divisor. |
+| [search-full.gown](../tests/fail/search-full.gown) | `8:9 E104` | The nested slices cover the whole input, so its last match starts at zero. |
 | [search-self.gown](../tests/fail/search-self.gown) | `8:9 E104` | The first occurrence of a view in itself starts at zero. Subtracting one gives an invalid index. |
 | [compare-self.gown](../tests/fail/compare-self.gown) | `9:13 E107` | The same record field compares equal to itself. Check the other operand before dividing. |
 | [pattern-length.gown](../tests/fail/pattern-length.gown) | `7:9 E104` | The last empty match equals the length even for a string parameter. |

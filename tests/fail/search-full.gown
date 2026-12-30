@@ -1,0 +1,11 @@
+package main
+
+import "strings"
+
+func test(input &string) int {
+	v := input[:]
+	pos := strings.LastIndex(v[:], input)
+	return input[pos-1]
+}
+
+func main() {}

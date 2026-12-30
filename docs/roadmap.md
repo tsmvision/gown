@@ -334,9 +334,11 @@ Phase 6 [sequence result checks](../tests/sequence_results.py) compare 5,600 kno
 
 Phase 3 [identity checks](../compiler/gownc/tests/sequence_results.rs) recognize a repeated descriptor or record field, including a shared alias and a named subrange. Different fields, equal-length slices and modified clones keep independent values. [Subtracting one](../tests/fail/search-self.gown) from an initial match fails before emission.
 
+Phase 3 [full slices](../compiler/gownc/tests/sequence_results.rs) retain identity through repeated whole-range borrows, including a saved end and a forwarded call. The [nested example](../tests/fail/search-full.gown) fails before emission. Independent allocations of the same length remain distinct.
+
 ## Next implementation unit
 
-Extend phase 3 sequence identity to a full slice of an unchanged input, including nested full slices and forwarding through a shared result. Check explicit and omitted bounds. Keep distinct ranges, replaced inputs and independent copies separate, even if their lengths agree.
+Extend phase 3 identity checks to two separate shared slices of the same owner with equal, known endpoints. Compare nested ranges using their offsets from a common source. Preserve independent runtime checks for differing offsets, unknown starts and unrelated owners.
 
 ## API case priorities
 

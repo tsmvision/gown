@@ -247,3 +247,36 @@ func main() {}"#;
     emit_llvm(fields).unwrap();
     reject(&fields.replace("p.B", "p.A"), "E107");
 }
+
+#[test]
+fn full_views_match_the_original_only_along_actual_loans() {
+    for body in [
+        "println(1/raw.Compare(other[:],other))",
+        "println(1/raw.Index(other[0:len(other)],other))",
+        "v := dynamic[:]; w := v[:]; println(1/text.LastIndex(w,dynamic))",
+        "v := other[n:]; println(1/(raw.Count(v[:],v)-1))",
+        "x := raw.Clone(other); println(1/raw.Index(x[0:],x[:len(x)]))",
+        "x := make([]byte,3); x[0] = n; println(1/raw.Compare(x[0:3],x))",
+        "end := text.LastIndex(dynamic,\"\"); println(1/text.Compare(dynamic[:end],dynamic))",
+    ] {
+        reject(&program(body), "E107");
+    }
+    for body in [
+        "x := raw.Clone(other); x[0]=3; println(1/raw.Compare(x[:],other[:]))",
+        "v := make([]byte,len(other)); println(1/raw.Index(other[:],v[:]))",
+        "v := other[:2]; w := other[1:3]; println(1/raw.Compare(v[:],w[:]))",
+        "x := text.Clone(dynamic); x = \"xy\"; println(1/text.Compare(x[:],dynamic[:]))",
+        "println(1/text.Compare(dynamic[n:],dynamic[:]))",
+        "println(1/raw.LastIndex(other[:],other[:n]))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+    let src = r#"package main
+import "strings"
+func full(s &string) &string { return s[0:len(s)] }
+func pass(s &string) &string { return full(s) }
+func test(s &string) { v := pass(s[:]); println(1/strings.Compare(s,v)) }
+func main() {}"#;
+    reject(src, "E107");
+    emit_llvm(&src.replace("s[0:len(s)]", "s[1:len(s)]")).unwrap();
+}

@@ -1207,6 +1207,28 @@ impl State {
         }
     }
 
+    // A successful subrange with its parent's length covers the whole
+    // parent. Compare only along a real loan, never across two owners
+    // merely because an allocation or clone copied the same length.
+    fn sequence_origin(&self, f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
+        let mut current = extent_owner(f, slot, loans);
+        while let Some(loan) = loans[current] {
+            if loan.bounds.is_none() || loan.owner.index.is_some() {
+                break;
+            }
+            let parent = extent_owner(f, loan.owner.slot, loans);
+            let equal = match (self.buffer(current).0, self.buffer(parent).0) {
+                (Some(a), Some(b)) => a == b,
+                _ => self.length_source(current) == self.length_source(parent),
+            };
+            if !equal {
+                break;
+            }
+            current = parent;
+        }
+        current
+    }
+
     fn sequence_result(
         &self,
         op: search::Operation,
@@ -1228,7 +1250,9 @@ impl State {
         // subrange distinct and preserve field numbers within records.
         if let (Argument::Borrow(a, false, _), Argument::Borrow(b, false, _)) = (data, part) {
             let same = match (a.index, b.index) {
-                (None, None) => extent_owner(f, a.slot, loans) == extent_owner(f, b.slot, loans),
+                (None, None) => {
+                    self.sequence_origin(f, a.slot, loans) == self.sequence_origin(f, b.slot, loans)
+                }
                 (Some(Operand::Literal(i)), Some(Operand::Literal(j))) => {
                     a.slot == b.slot && i == j
                 }
