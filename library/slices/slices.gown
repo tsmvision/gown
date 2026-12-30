@@ -1,12 +1,24 @@
 package slices
 
+// Comparing directly avoids overflow when the inputs have opposite signs.
+func ascending(x, y int) int {
+	if x < y { return -1 }
+	if x > y { return 1 }
+	return 0
+}
+
 // Sort orders integers in place without allocating.
 func Sort(a &mut []int) {
+	SortFunc(a, ascending)
+}
+
+// SortFunc uses the sign of compare(x, y) to order the values in place.
+func SortFunc(a &mut []int, compare func(int, int) int) {
 	for i := 1; i < len(a); i++ {
 		x := a[i]
 		j := i
 		for j > 0 {
-			if a[j - 1] <= x { break }
+			if compare(a[j - 1], x) <= 0 { break }
 			a[j] = a[j - 1]
 			j--
 		}
@@ -34,18 +46,25 @@ func Index(a &[]int, value int) int {
 // BinarySearch returns the first position at which value could be inserted
 // and whether it is already there. The input must be in nondecreasing order.
 func BinarySearch(a &[]int, value int) (int, bool) {
+	index, found := BinarySearchFunc(a, value, ascending)
+	return index, found
+}
+
+// BinarySearchFunc finds the first element that does not precede the target.
+// The input must already be sorted using the same ordering.
+func BinarySearchFunc(a &[]int, value int, compare func(int, int) int) (int, bool) {
 	low := 0
 	high := len(a)
 	for low < high {
 		mid := low + (high - low) / 2
-		if a[mid] < value {
+		if compare(a[mid], value) < 0 {
 			low = mid + 1
 		} else {
 			high = mid
 		}
 	}
 	if low == len(a) { return low, false }
-	return low, a[low] == value
+	return low, compare(a[low], value) == 0
 }
 
 func Contains(a &[]int, value int) bool {
@@ -69,8 +88,12 @@ func Equal(a, b &[]int) bool {
 }
 
 func IsSorted(a &[]int) bool {
+	return IsSortedFunc(a, ascending)
+}
+
+func IsSortedFunc(a &[]int, compare func(int, int) int) bool {
 	for i := 1; i < len(a); i++ {
-		if a[i] < a[i - 1] { return false }
+		if compare(a[i - 1], a[i]) > 0 { return false }
 	}
 	return true
 }

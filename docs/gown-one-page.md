@@ -896,11 +896,16 @@ The [import example](../examples/imports.gown) uses aliases for `slices` and `cm
 |---|---|---|
 | `list.Index(a, x)` | First index of `x` or `-1` | Shared |
 | `list.BinarySearch(a, x)` | Insertion index and presence flag for sorted integers | Shared |
+| `list.BinarySearchFunc(a, x, cmp)` | First insertion index and equivalence flag under `cmp` | Shared |
+| `list.IsSortedFunc(a, cmp)` | Whether elements follow `cmp` | Shared |
+| `list.SortFunc(&mut a, cmp)` | Sort in place under `cmp` | Exclusive |
 | `list.Contains(a, x)` | Whether `x` occurs in `a` | Shared |
 | `list.Compare(a, b)` | Lexicographic comparison yielding `-1`, `0` or `1` | Both shared |
 | `list.Equal(a, b)` | Equal lengths and elements | Both shared |
 | `list.IsSorted(a)` | Whether elements are in nondecreasing order | Shared |
 | `list.Reverse(&mut a)` | Reverse in place, with no result | Exclusive |
+
+Pass `cmp` as a synchronous `func(int, int) int`. A negative result places the first value before the second, zero treats them as equivalent and a positive result places the second first. Use a consistent ordering for sorting and searching. The [descending example](../examples/comparator.gown) sorts `3, -2, 7, 3` into `7, 3, 3, -2`. Searching for `3` returns `1, true`. Searching for `2` returns `3, false`. Finish reading views before sorting the owner again.
 
 Use `i, found := list.BinarySearch(a, x)` on a buffer or view sorted in nondecreasing order. It returns the first index whose element is at least `x`, or `len(a)` when all elements are smaller. The flag is true for an exact match. Use `i, _ := list.BinarySearch(a, x)` for the insertion index alone. For an empty input the result is `0, false`. The [search example](../examples/binary-search.gown) finds the first of three equal elements and inserts no data.
 

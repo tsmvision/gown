@@ -198,19 +198,35 @@ impl Table {
                 );
             }
             let mut functions = lower_module(module, package_scope)?;
-            for f in &mut functions {
-                let public = f.name.starts_with(|c: char| c.is_ascii_uppercase());
-                f.name = if package == "json" && f.name == "unmarshalWord" {
+            // The same declaration may be called directly or passed as a
+            // callback. Both references must stay in the defining package.
+            let mut symbols = HashMap::new();
+            for f in &functions {
+                let target = if package == "json" && f.name == "unmarshalWord" {
                     json::WORD.into()
                 } else {
                     format!("{package}.{}", f.name)
                 };
+                symbols.insert(f.name.clone(), target);
+            }
+            if objects {
+                symbols.insert("decodedText".into(), "internal.decodedText".into());
+            }
+            let qualify = |name: &mut String| {
+                if let Some(symbol) = symbols.get(name) {
+                    name.clone_from(symbol);
+                }
+            };
+            for f in &mut functions {
+                let public = f.name.starts_with(|c: char| c.is_ascii_uppercase());
+                qualify(&mut f.name);
                 for inst in &mut f.code {
-                    if let Action::Call(_, name, _) = &mut inst.op {
-                        if objects && name == "decodedText" {
-                            *name = "internal.decodedText".into();
-                        } else if !name.contains('.') {
-                            *name = format!("{package}.{name}");
+                    if let Action::Call(_, name, args) = &mut inst.op {
+                        qualify(name);
+                        for arg in args {
+                            if let Argument::Function(target) = arg {
+                                qualify(target);
+                            }
                         }
                     }
                 }

@@ -284,3 +284,67 @@ func locate(s &string) int { return strings.LastIndex(s, s) }"#;
     assert_eq!(err.code, "E302");
     assert_eq!(err, emit_llvm_with(lib, core).unwrap_err());
 }
+
+#[test]
+fn comparator_calls_preserve_borrows_and_private_package_symbols() {
+    let src = include_str!("../../../examples/comparator.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir, emit_llvm(&rename(src, "slices", "seq")).unwrap());
+    assert_eq!(ir.matches("ptr @gown.slices.ascending)").count(), 3);
+    assert!(!ir.contains("ptr @gown.ascending)"));
+    let bad = include_str!("../../../tests/fail/comparator-loan.gown");
+    rejects(bad, "E201");
+    let d = check(bad).unwrap_err();
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (14, 13, 15)
+    );
+    for (old, new, expected) in [
+        ("&mut values, descending", "values, descending", "E203"),
+        ("view, 3, descending", "view, 3, slices.ascending", "E101"),
+        (
+            "view, 3, descending",
+            "view, 3, func(x, y int) int { return values[0] }",
+            "E101",
+        ),
+        (
+            "view, 2, descending",
+            "view, 2, func(a, b uint32) int { return 0 }",
+            "E102",
+        ),
+        (
+            "view, descending",
+            "view, func(a, b int) uint32 { return 0 }",
+            "E102",
+        ),
+        (
+            "slices.SortFunc",
+            "moved := values; slices.SortFunc",
+            "E204",
+        ),
+    ] {
+        rejects(&src.replace(old, new), expected);
+    }
+    let library = r#"package test
+import "slices"
+func reorder(data &mut []int, cmp func(int, int) int) {
+    slices.SortFunc(data, cmp)
+}"#;
+    for profile in [Profile::Alloc, Profile::Core] {
+        let options = Options {
+            library: true,
+            profile,
+            ..Options::default()
+        };
+        if profile == Profile::Alloc {
+            check_with(library, options).unwrap();
+            assert!(emit_llvm_with(library, options)
+                .unwrap()
+                .contains("@gown.slices.SortFunc(ptr %a0, ptr %a1)"));
+        } else {
+            let d = check_with(library, options).unwrap_err();
+            assert_eq!(d.code, "E302");
+            assert_eq!(d, emit_llvm_with(library, options).unwrap_err());
+        }
+    }
+}

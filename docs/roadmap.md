@@ -142,9 +142,11 @@ Phase 4 [mixed-width callbacks](../examples/multi-callbacks.gown) now take up to
 
 Phase 7 [stack arguments](platform-abi.md#stack-arguments-in-callbacks) cover mixed-width callbacks with three and four inputs. Both linked Thumb images preserve the signed result and the caller's state in all five cases.
 
+Phase 5 [comparator operations](../examples/comparator.gown) extend sorting, order checks and binary search to typed synchronous callbacks. The [runner](../tests/binary_search.py) checks 128 sort round trips and 4,608 searches per optimization level. Bundled callback symbols retain their defining package.
+
 ## Next implementation unit
 
-Extend the phase 5 `slices` package with comparator-based sorting and binary search over integer buffers. Use synchronous typed callbacks. Check duplicates, reversed order, integer boundaries, view lifetimes and cleanup against independent expectations.
+Implement the [explicit string copy](go-api.md) as `strings.Clone`. Borrow the source and return an independent owner. Check UTF-8 byte preservation, empty inputs, repeated moves and cleanup, allocation failure and diagnostics for invalidated borrows.
 
 ## API case priorities
 

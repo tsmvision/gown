@@ -26,6 +26,20 @@ def program():
     return """package main
 import s "slices"
 
+// Deliberately collide with the private slices helper. This local function
+// orders values in reverse and uses magnitudes other than one.
+func ascending(a, b int) int {
+    if a > b { return -17 }
+    if a < b { return 29 }
+    return 0
+}
+
+func sign(x int) int {
+    if x < 0 { return -1 }
+    if x > 0 { return 1 }
+    return 0
+}
+
 func row(n int) []int {
 """ + "\n".join(rows) + """
     return []int{}
@@ -35,11 +49,29 @@ func main() {
     keys := KEYS
     for i := 0; i < ROWS; i++ {
         values := row(i)
+        if s.IsSortedFunc(values, ascending) { println(1) } else { println(0) }
+        s.SortFunc(&mut values, ascending)
         view := values[:]
+        if s.IsSortedFunc(view, ascending) { println(1) } else { println(0) }
+        for k := 0; k < len(view); k++ { println(view[k]) }
         for j := 0; j < len(keys); j++ {
-            at, found := s.BinarySearch(view, keys[j])
+            at, found := s.BinarySearchFunc(view, keys[j], ascending)
             println(at)
             if found { println(1) } else { println(0) }
+        }
+        s.Sort(&mut values)
+        sortedView := values[:]
+        if s.IsSorted(values) { println(1) } else { println(0) }
+        for k := 0; k < len(values); k++ { println(values[k]) }
+        for j := 0; j < len(keys); j++ {
+            at, found := s.BinarySearch(sortedView, keys[j])
+            println(at)
+            if found { println(1) } else { println(0) }
+            pos, hit := s.BinarySearchFunc(values, keys[j], func(x, y int) int {
+                return sign(x) - sign(y)
+            })
+            println(pos)
+            if hit { println(1) } else { println(0) }
         }
     }
 }
@@ -55,14 +87,24 @@ def main():
             subprocess.run([CLANG, level, "-Wno-override-module", ir, "-o", exe],
                            timeout=45, check=True)
             values = list(map(int, subprocess.check_output([exe], timeout=15).splitlines()))
-            assert len(values) == 2 * len(ROWS) * len(KEYS)
-            for i, row in enumerate(ROWS):
-                for j, key in enumerate(KEYS):
-                    start = 2 * (i * len(KEYS) + j)
-                    expected = [sum(x < key for x in row), int(key in row)]
-                    actual = values[start:start + 2]
-                    assert actual == expected, (level, row, key, actual, expected)
-    print(f"binary search O0/O2: {len(ROWS) * len(KEYS)} insertion indices and presence flags passed")
+            cursor = 0
+            for row in ROWS:
+                descending = sorted(row, reverse=True)
+                expected = [int(list(row) == descending), 1, *descending]
+                for key in KEYS:
+                    expected.extend([sum(x > key for x in row), int(key in row)])
+                expected.extend([1, *row])
+                ranks = [(x > 0) - (x < 0) for x in row]
+                for key in KEYS:
+                    rank = (key > 0) - (key < 0)
+                    expected.extend([sum(x < key for x in row), int(key in row),
+                                     sum(x < rank for x in ranks), int(rank in ranks)])
+                actual = values[cursor:cursor + len(expected)]
+                assert actual == expected, (level, row, actual, expected)
+                cursor += len(expected)
+            assert cursor == len(values)
+    print(f"binary search O0/O2: {len(ROWS)} sort round trips, "
+          f"{3 * len(ROWS) * len(KEYS)} searches by value, reverse order and sign")
 
 
 if __name__ == "__main__":
