@@ -464,10 +464,15 @@ fn boolean_scalars_use_c_widths_at_the_call_boundary() {
     assert!(ir.contains("call zeroext i1 %a0("));
     assert!(ir.contains("define i32 @flag_value(i1 zeroext %a0, i32 %a1, i64 %a2, i1 zeroext %a3)"));
     assert!(ir.contains("call i32 %a0(i1 zeroext "));
+    assert!(ir.contains("define i32 @wide_flag_value(i1 zeroext %a0, i1 zeroext %a1, i64 %a2, i1 zeroext %a3, i32 %a4, i1 zeroext %a5, i64 %a6, i32 %a7)"));
     let mixed = include_str!("../../../tests/platform/predicates.gown");
     for (from, to) in [
         ("f(first, tag,", "f(1, tag,"),
         ("-4294967297, second)", "-4294967297, tag)"),
+        ("f(first, second,", "f(tag, second,"),
+        ("f(first, second,", "f(first, tag,"),
+        ("tag < 2147483648, tag,", "tag, tag,"),
+        ("tag % 2 == 1, 8589934595", "tag, 8589934595"),
     ] {
         reject(&mixed.replace(from, to), thumb, "E102");
     }

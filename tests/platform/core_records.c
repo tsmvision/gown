@@ -52,3 +52,17 @@ uint32_t probe_select(uint32_t (*f)(_Bool, uint32_t, int64_t, _Bool),
                       _Bool first, uint32_t tag, _Bool second) {
     return f(first, tag, -INT64_C(4294967297), second);
 }
+
+uint32_t probe_wide_compose(_Bool first, _Bool second, int64_t delta, _Bool third,
+                            uint32_t tag, _Bool fourth, int64_t offset, uint32_t mark) {
+    if (delta != -INT64_C(4294967297) || offset != INT64_C(8589934595) || mark != UINT32_MAX)
+        return 0;
+    return tag + first + 2u * second + 4u * third + 8u * fourth;
+}
+
+uint32_t probe_wide_select(uint32_t (*f)(_Bool, _Bool, int64_t, _Bool, uint32_t,
+                                         _Bool, int64_t, uint32_t),
+                           _Bool first, uint32_t tag, _Bool second) {
+    return f(first, second, -INT64_C(4294967297), tag < UINT32_C(2147483648), tag,
+             tag % 2 == 1, INT64_C(8589934595), UINT32_MAX);
+}

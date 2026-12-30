@@ -89,6 +89,8 @@ For `test func(uint32, int64) bool` declare `_Bool (*test)(uint32_t, int64_t)` i
 
 In the [mixed callback test](../tests/platform/predicates.gown), `mix_flags` passes two flags to C and `probe_select` does the same with a Gown callback. The first flag occupies `r0`, the tag occupies `r1` and −4294967297 fills `r2:r3`, low word first. The second flag occupies a four-byte stack slot at the incoming stack pointer. The emulator inspects the four registers and that slot before the callback executes. It checks the returned tag plus one for the first flag and two for the second, modulo 2³².
 
+The eight-input [flag callback](../tests/platform/predicates.gown) uses `r0` and `r1` for its first two flags and `r2:r3` for −4294967297. The two remaining flags occupy stack offsets 0 and 8 with the unsigned tag at 4. Padding at 12 aligns 8589934595 at offset 16. The final unsigned word at 24 is 4294967295. The emulator checks all four flags and both wide integers at callback entry. The result adds the four flag bits to the tag with unsigned wraparound. The [C caller and callee](../tests/platform/core_records.c) exchange roles with Gown to exercise all 16 flag combinations in each direction.
+
 The [linked Thumb probe](../tests/platform/core_records.c) passes a C predicate to a [Gown export](../tests/platform/predicates.gown) that invokes it synchronously. The emulator checks 20 input pairs directly and through a C caller. It verifies exactly one callback entry per call and checks both false and true results.
 
 The [callback module](../tests/platform/callbacks.gown) passes an internal function, an exported function, a C import and a noncapturing literal to `host_apply`. The [C caller](../tests/platform/callbacks.c) checks the result and exact call count. It also forwards a C function through Gown and checks conversion functions with different argument and return widths. A callback takes up to eight integer or Boolean values and returns at most one integer or Boolean. For example, `func(uint32) int` corresponds to `int64_t (*)(uint32_t)`.
@@ -241,6 +243,8 @@ The harness saves the suspended instruction address, condition flags, link regis
 The harness supplies exception entry and return. The linked adapter and handler execute as Thumb instructions. Physical interrupt delivery, priority, nesting, latency and a board-specific peripheral map remain unverified.
 
 ### Thumb decoder checks
+
+At O2 the C callback used `bfi r12, r1, #1, #1` to combine its first two flags. Armulator 1.1.3 read bit 1 of the source and lost a true second flag. The [test CPU](../tests/platform/embedded.py) checks a conditional BFI only when its condition holds. It accepts a correct result, corrects only the reproduced source-position error and rejects any other result. A separate [assembly probe](../tests/platform/branches.s) checks four fields including a high bit and a source equal to the destination. It compares results with explicit constants and checks the carry flag. The dependency and the firmware under test are unchanged by the correction.
 
 Armulator 1.1.3 doubles the Thumb `CBZ` and `CBNZ` displacement. The [test runner](../tests/platform/embedded.py) corrects that specific decoding discrepancy in its CPU subclass. An independent [assembly probe](../tests/platform/branches.s) checks taken and untaken branches against the positions of assembler-generated breakpoint markers before either firmware run. The installed dependency stays unchanged.
 

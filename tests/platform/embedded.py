@@ -71,6 +71,7 @@ def load_flash(elf):
         "five_event", "six_event", "seven_event", "probe_tail",
         "test_flag", "probe_test", "probe_predicate",
         "mix_flags", "flag_value", "probe_compose", "probe_select",
+        "mix_wide_flags", "wide_flag_value", "probe_wide_compose", "probe_wide_select",
         "probe_packet_report", "classify", "choose_flag", "probe_flag", "replace_word", "replace_signed",
     }
     expected.update(thumb_records.functions())
@@ -102,6 +103,7 @@ def check_immediate_decode(opcode, *, has_carry):
 
 def thumb_cpu(code):
     from armulator.armv6.arm_v6 import ArmV6
+    from armulator.armv6.opcodes.concrete.bfi_t1 import BfiT1
     from armulator.armv6.opcodes.concrete.cbz_t1 import CbzT1
     from armulator.armv6.opcodes.concrete.cmp_immediate_t2 import CmpImmediateT2
     from armulator.armv6.opcodes.concrete.mov_immediate_t2 import MovImmediateT2
@@ -124,6 +126,23 @@ def thumb_cpu(code):
                 check_immediate_decode(opcode, has_carry=True)
             elif isinstance(opcode, CmpImmediateT2):
                 check_immediate_decode(opcode, has_carry=False)
+            elif isinstance(opcode, BfiT1) and self.condition_passed():
+                # Armulator 1.1.3 reads the destination field positions
+                # from the source instead of inserting its low bits.
+                lo, hi = opcode.lsbit, opcode.msbit
+                if not 0 <= lo <= hi < 32:
+                    raise SystemExit("unexpected Thumb BFI field")
+                mask = (1 << (hi + 1)) - (1 << lo)
+                keep = self.registers.get(opcode.d) & ~mask
+                source = self.registers.get(opcode.n)
+                want = keep | ((source << lo) & mask)
+                super().execute_instruction(opcode)
+                got = self.registers.get(opcode.d)
+                if got != want:
+                    if got != (keep | (source & mask)):
+                        raise SystemExit(f"unexpected Thumb BFI result {got:#x}")
+                    self.registers.set(opcode.d, want)
+                return
             super().execute_instruction(opcode)
 
     cpu = Thumb()
@@ -169,6 +188,29 @@ def check_immediates(code):
                 raise SystemExit(f"Thumb MOV r{rd}: got {got:#x}, C={cpu.registers.cpsr.c}, "
                                  f"expected {value:#x}, C={flag}")
     print("Thumb decoder: twelve MOV immediate and carry checks passed")
+
+
+def check_insertions(code):
+    start = code.index(b"\x03\xbe") + 2
+    for source in (0, 1, 2, 3):
+        cpu, _ = thumb_cpu(code)
+        reg = cpu.registers
+        reg.branch_to(FLASH + start)
+        reg.set(12, 0xaaaafffd)
+        reg.set(1, source)
+        reg.set(4, 0xffffc1ff)
+        reg.set(3, 0x15)
+        reg.set(5, 0x80000001)
+        reg.set(2, 0x80000000)
+        reg.set(6, 0xbeef1234)
+        reg.cpsr.c = source & 1
+        for rd, want in ((12, 0xaaaaffff if source & 1 else 0xaaaafffd),
+                         (4, 0xffffebff), (5, 1), (6, 0x12341234)):
+            cpu.emulate_cycle()
+            if reg.get(rd) != want or reg.cpsr.c != (source & 1):
+                raise SystemExit(f"Thumb BFI r{rd}: got {reg.get(rd):#x}, expected {want:#x}, "
+                                 f"carry {reg.cpsr.c}")
+    print("Thumb execution: sixteen bit-field insertions and carry checks passed")
 
 
 def check_rotations(flags, zig):
@@ -283,6 +325,7 @@ def run():
     probes = (WORK/"branches.bin").read_bytes()
     check_branches(probes)
     check_immediates(probes)
+    check_insertions(probes)
     check_rotations(flags, zig)
     output(*flags, HERE/"startup.s", "-o", "startup.o")
     for level in ("-O0", "-O2"):

@@ -438,9 +438,11 @@ Phase 6 [sparse search comparisons](../tests/sequence_results.py) cover all inte
 
 Phase 4 [host callback checks](../tests/platform/callback_widths.py) cover every nonempty set of Boolean positions through eight inputs. The two polarities, five result cases and both directions produce 10,040 additional calls at each optimization level. All 234 mismatched signatures fail at the expected locations.
 
+Phase 7 [eight-input flag callbacks](platform-abi.md#synchronous-callbacks) pass all 16 combinations in both directions in the linked Cortex-M4 emulator at O0 and O2. Sixteen [assembly checks](platform-abi.md#thumb-decoder-checks) cover a reproduced bit-field insertion error in Armulator. Physical board execution remains unverified.
+
 ## Next implementation unit
 
-Extend the phase 7 [Thumb callback probe](../tests/platform/core_calls.py) to an eight-input callback with multiple flags on the stack and in registers. Exercise both C and Gown callees. Check each argument at entry, both flag values, the result, stack alignment and preserved state at O0 and O2. Keep the emulation results separate from board execution.
+Extend phase 3 `bytes.TrimSpace` diagnostics to sparsely edited zero-filled buffers. Check the boundaries of the selected view, retain exact offsets and capacity where provable, and account for incomplete UTF-8 and unknown bytes at either edge. Avoid scanning long implicit runs or allocating storage proportional to the declared length.
 
 ## API case priorities
 

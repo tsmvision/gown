@@ -32,3 +32,18 @@ export "C" func flag_value(first bool, tag uint32, delta int64, second bool) uin
 	if second { tag = tag + 2 }
 	return tag
 }
+
+export "C" func mix_wide_flags(f func(bool, bool, int64, bool, uint32, bool, int64, uint32) uint32, first bool, tag uint32, second bool) uint32 {
+	return f(first, second, -4294967297, tag < 2147483648, tag, tag % 2 == 1, 8589934595, 4294967295)
+}
+
+export "C" func wide_flag_value(first bool, second bool, delta int64, third bool, tag uint32, fourth bool, offset int64, mark uint32) uint32 {
+	if delta != -4294967297 { return 0 }
+	if offset != 8589934595 { return 0 }
+	if mark != 4294967295 { return 0 }
+	if first { tag++ }
+	if second { tag = tag + 2 }
+	if third { tag = tag + 4 }
+	if fourth { tag = tag + 8 }
+	return tag
+}

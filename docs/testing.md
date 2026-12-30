@@ -212,6 +212,8 @@ The [generic call generator](../tests/generics.py) places a type parameter in ea
 
 The [linked Cortex-M4 test](../tests/platform/core_calls.py) checks four unsigned tags and four flag combinations in each direction across the C boundary. Each of the 32 calls must reach its designated callback once, with the expected register words and stack argument, an eight-byte aligned stack and intact caller state on return. The [compiler tests](../compiler/gownc/tests/platform.rs) reject integer substitutions in either flag position before LLVM emission.
 
+The [eight-input Thumb test](../tests/platform/core_calls.py) checks all 16 flag combinations in both directions with two Boolean arguments in registers and two on the stack. Before either image runs, 16 assembly checks exercise bit-field insertion and carry preservation. The [platform regressions](../compiler/gownc/tests/platform.rs) substitute an integer for each flag independently. Both compilation paths must reject every substitution with `E102`.
+
 [Boolean bridge tests](../tests/platform/bridge.c) check imported and exported values and a C function invoked through a Gown predicate parameter. [Thumb checks](../tests/platform/core_calls.py) compare 40 direct results with 40 calls through C. The negative cases cover integer substitution, borrowed Booleans and multiple results.
 
 The [C export tests](platform-abi.md#generic-helpers-behind-c-exports) use the same 75 input combinations on the host and in each linked Thumb image. The [platform suite](../compiler/gownc/tests/platform.rs) rejects generic exports, borrowed Boolean inputs and multiple results on the C boundary. It checks the permissions of the internal helper separately.

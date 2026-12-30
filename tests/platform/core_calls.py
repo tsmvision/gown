@@ -14,7 +14,9 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
     packet_callbacks = ("probe_combine", "probe_packet_report")
     wide_callbacks = ("probe_wide",)
     mixed = ("probe_compose", "flag_value")
-    probes = mixed + callbacks + packet_callbacks + wide_callbacks + ("probe_tail", "probe_test")
+    wide_mixed = ("probe_wide_compose", "wide_flag_value")
+    probes = (mixed + wide_mixed + callbacks + packet_callbacks + wide_callbacks
+              + ("probe_tail", "probe_test"))
     entries = {symbols[name] & ~1: name for name in probes}
 
     # Return to the reset address as a sentinel. No startup code runs here.
@@ -47,6 +49,14 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
                     _, first, tag, second = args
                     check_arguments(name, reg, mem, (first, tag, 0xffffffff, 0xfffffffe),
                                     ((0, "I", second),))
+                elif entries[pc] in wide_mixed:
+                    _, first, tag, second = args
+                    # One padding word separates the last flag from the
+                    # eight-byte aligned signed value at stack offset 16.
+                    check_arguments(name, reg, mem, (first, second, 0xffffffff, 0xfffffffe),
+                                    ((0, "I", int(tag < 2**31)), (4, "I", tag),
+                                     (8, "I", tag & 1), (16, "q", 8589934595),
+                                     (24, "I", 0xffffffff)))
                 observed.append(entries[pc])
             offset = pc - flash_base
             if not 0 <= offset <= len(code) - 2:
@@ -218,6 +228,18 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
                     want = (tag + first + 2 * second) & 0xffffffff
                     invoke(caller, args, guard, guard, want, calls=(callback,))
     print(f"Cortex-M4 {level}: 32 mixed Boolean callbacks in registers and on the stack passed")
+
+    # The high and low bits of tag select the two stacked flags, giving
+    # all sixteen flag combinations independently for each direction.
+    for caller, callback in (("mix_wide_flags", "probe_wide_compose"),
+                             ("probe_wide_select", "wide_flag_value")):
+        for tag in (0, 1, 2**31, 2**32 - 1):
+            for first in (0, 1):
+                for second in (0, 1):
+                    args = (symbols[callback], first, tag, second)
+                    mask = first + 2 * second + 4 * (tag < 2**31) + 8 * (tag & 1)
+                    invoke(caller, args, guard, guard, (tag + mask) & 0xffffffff, calls=(callback,))
+    print(f"Cortex-M4 {level}: 32 eight-input callbacks with four flags passed")
 
     # The generic helpers return two scalars inside Gown. Only the old
     # integer (or zero for a skipped write) crosses the C boundary.
