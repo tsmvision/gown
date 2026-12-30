@@ -33,6 +33,22 @@ make verify
 
 Set `GOWN_CLANG` to one executable name or path without flags. Override Make variables with commands such as `make contracts PYTHON=python3.12`. If Cargo uses a custom target directory, pass the corresponding executable path as `GOWN`.
 
+### Ubuntu on OrbStack
+
+From the project root, stream the committed revision into a fresh Ubuntu container. This requires a running OrbStack engine and its Docker CLI. The container installs its own packages, uses no host mounts and exits after the [desktop checks](docs/testing.md#ubuntu-on-orbstack). Uncommitted edits stay on the host.
+
+```sh
+git archive --format=tar HEAD | docker --context orbstack run --rm -i \
+  --workdir /gown --env DEBIAN_FRONTEND=noninteractive ubuntu:24.04 bash -ec '
+    tar -xf -
+    apt-get update -qq
+    apt-get install -y --no-install-recommends build-essential cargo clang python3 rustc
+    python3 tests/desktop.py
+  '
+```
+
+The container uses the native Linux architecture by default. For the full Make suite, include rustfmt and Clippy. Add the Clang sanitizer runtime for `make sanitize`. The tested formatting baseline is Rust 1.68.0. The compiler also builds with newer Rust toolchains, whose formatting rules can differ.
+
 ## CLI
 
 `make build` produces `target/debug/gown` and `make release` produces `target/release/gown`. The release target optimizes the compiler itself. Both versions compile generated Gown programs at `-O2`.

@@ -27,6 +27,12 @@ The [desktop suite](../tests/desktop.py) passed on all three systems at [`63952e
 
 The local macOS baseline also passed `make verify` with 113 native cases and 215 diagnostic checks. Separate runs covered 75 AddressSanitizer cases and 512 compiler mutations. The table records the configurations tested. It makes no claim about other CPU architectures, OS versions or graphical applications.
 
+### Ubuntu on OrbStack
+
+A separate [OrbStack run](../CONTRIBUTING.md#ubuntu-on-orbstack) used [`b72339f`](https://github.com/tsmvision/gown/commit/b72339fb51561087b05d44d485f613f9120b46b4) on Ubuntu 24.04.5 LTS arm64. The container received the Git archive without a host mount. Rust 1.75.0 and Clang 18.1.3 passed the desktop suite, including all 387 Rust tests. The [packet example](../examples/append-word.gown) produced an AArch64 ELF64 executable. The [conflicting loan](../tests/fail/binary-append-loan.gown) failed at line 8, column 41 with `E201` and produced no executable.
+
+Ubuntu's rustfmt 1.7.0 reported formatting differences with `make verify`. On the same source, Rust 1.68.0 with rustfmt 1.5.1 passed the full `make verify` suite, including 113 native cases, 215 diagnostics and the 25 original API cases. The sanitizer suite passed 75 native cases. The compiler mutation run covered 277 seeds and 512 mutations. All 625 tracked files matched the original archive. A fresh container repeated the desktop checks with the documented command.
+
 ## Choosing a check
 
 Follow the [environment setup](../CONTRIBUTING.md) and run commands at the project root. `make verify` includes `test`, `smoke`, `bounds`, `memory`, `api`, `contracts` and `lint`. Use `make desktop` to launch the shared runner from Make. The optional `make platform` and `make embedded` checks cover separate experiments.
