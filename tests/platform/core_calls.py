@@ -95,6 +95,15 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
         invoke("narrow_input", (n, n >> 32), guard, guard, trap)
     print(f"Cortex-M4 {level}: five conversion round trips and four narrowing traps passed")
 
+    # The integer-only C entry calls a Gown Boolean predicate internally.
+    # r1 is an unused word between the tag and the aligned signed argument.
+    for tag in (0, 2**31 - 1, 2**31, 2**32 - 1):
+        for delta in (-(2**63), -(2**32) - 1, -(2**32), 0, 2**32 + 3):
+            want = delta if tag >= 2**31 and delta < -(2**32) else 2**32 + 1
+            invoke("classify", (tag, 0xdeadbeef, delta, delta >> 32),
+                   guard, guard, want, wide=True)
+    print(f"Cortex-M4 {level}: 20 internal predicate calls passed")
+
     targets = tuple(symbols[name] for name in callbacks)
     for word in (0, 1, 2**31, 2**32 - 1):
         before = struct.pack("<6I", 71, word, 13, 17, 19, 73)

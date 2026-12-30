@@ -56,6 +56,8 @@ The [freestanding C record test](platform-abi.md#freestanding-c-records) shares 
 
 The [event callbacks](../tests/platform/events.gown) run under the [C caller](../tests/platform/callbacks.c) at O0 and O2. The host checks arguments and ordering for callbacks with zero through four inputs, with and without results. The [Cortex-M4 probe](platform-abi.md#emulated-event-callbacks) also checks four three-call sequences per optimization level in the linked image.
 
+The [internal predicate probe](platform-abi.md#internal-predicates) checks five calls from host C and 20 calls in each emulated Cortex-M4 image. Inputs include the signed minimum and unsigned maximum. The successful and unsuccessful paths both return 64-bit values with nonzero high words.
+
 The [stack argument probe](platform-abi.md#stack-arguments-in-callbacks) in `make embedded` checks five return values and two callback entries per value at O0 and O2. The assembly callbacks record the register and stack arguments in RAM for an independent byte comparison.
 
 The [C array harness](../tests/platform/arrays.c) in `make platform` checks signed and unsigned arrays, alignment, whole-array copies, adjacent rows and calls in both directions at O0 and O2. The runner separately checks the ARM object headers for both levels. The [emulator](../tests/platform/core_calls.py) calls the linked exports and checks four successful updates and four traps at each level.

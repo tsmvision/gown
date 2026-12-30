@@ -145,6 +145,12 @@ The [event probe](../tests/platform/core_calls.py) passes the linked addresses o
 
 For each input 0, 1, 2147483648 and 4294967295, the reporter stores `r0`, `r1` and `r2` in guarded RAM. Decoding those words must yield the signed value -4294967297 followed by the input. The last callback returns without a result. The probe accepts either a direct return or a tail call that restores the caller's stack and saved registers.
 
+### Internal predicates
+
+The [classify export](../tests/platform/predicates.gown) receives an unsigned tag in `r0` and a signed 64-bit value in `r2:r3`. A Gown helper calls a predicate that requires the high bit of the tag and a value strictly below −4294967296. A match returns the original value. A miss returns 4294967297. Only integer values cross the C boundary.
+
+The [emulator](../tests/platform/core_calls.py) places a nonzero word in the unused `r1` slot and checks both result words, stack balance, callee-saved registers and memory guards. Four tags and five signed values cover both sides of each threshold at O0 and O2. The optimized image may inline the predicate. These runs exercise the linked Thumb code in emulation.
+
 ### Stack arguments in callbacks
 
 The [packet export](../tests/platform/multi.gown) runs in both linked Cortex-M4 images. The first [assembly callback](../tests/platform/startup.s) saves its unsigned tag from `r0` and signed value from `r2:r3`. It reads the next word at the stack pointer and the final signed pair eight bytes above it. The second callback observes the first result in `r0:r1`, an unsigned tag in `r2` and a signed pair at the stack pointer. Both callbacks must enter with eight-byte stack alignment.

@@ -62,7 +62,7 @@ def load_flash(elf):
                         "record_irq", "copy_words", "update_signed", "narrow_input", "widen_input",
                         "notify", "probe_read", "probe_report", "probe_done", "alter_packet",
                         "copy_record", "probe_packet", "probe_local", "probe_words",
-                        "packet_event", "probe_combine", "probe_packet_report"}:
+                        "packet_event", "probe_combine", "probe_packet_report", "classify"}:
         raise SystemExit(f"unexpected public symbols: {symbols}")
     return (bytes(flash), sp, reset), symbols
 
@@ -170,7 +170,7 @@ def run():
         raise SystemExit("Install the optional project-local tools from docs/platform-abi.md")
     WORK.mkdir(parents=True, exist_ok=True)
     flags = [CLANG, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb", "-c"]
-    modules = ("core", "callback", "device", "arrays", "conversions", "events", "core_records", "multi")
+    modules = ("core", "callback", "device", "arrays", "conversions", "events", "core_records", "multi", "predicates")
     for stem in modules:
         ir = output(CLI, "emit-llvm", HERE/f"{stem}.gown", "--lib", "--target", "thumbv7em-none-eabi")
         (WORK/f"{stem}.ll").write_bytes(ir)

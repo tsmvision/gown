@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
 
+int64_t classify(uint32_t, int64_t);
 int64_t via_host(int64_t);
 int64_t forwarded(int64_t, int64_t (*)(int64_t));
 int64_t wide(uint32_t, int64_t (*)(uint32_t));
@@ -125,6 +126,11 @@ int main(void) {
     assert(packet_event(packet_value, packet_report) == -INT64_C(4294967299));
     assert(calls == 2);
     assert(via_packet() == INT64_C(8589934663));
+    assert(classify(UINT32_MAX, INT64_MIN) == INT64_MIN);
+    assert(classify(INT32_MAX, INT64_MIN) == INT64_C(4294967297));
+    assert(classify(UINT32_C(2147483648), -INT64_C(4294967297)) == -INT64_C(4294967297));
+    assert(classify(UINT32_MAX, -INT64_C(4294967296)) == INT64_C(4294967297));
+    assert(classify(UINT32_MAX, INT64_C(4294967299)) == INT64_C(4294967297));
     assert(calls == 3);
     return 0;
 }

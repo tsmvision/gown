@@ -162,9 +162,11 @@ Phase 5 [pairwise comparisons](../examples/compare-func.gown) accept two shared 
 
 Phase 6 [predicate generation](../tests/predicates.py) executes 31 signatures with direct and forwarded callbacks. Each optimization level produces 124 checked results. Another 129 invalid signatures fail at the expected source locations before emission.
 
+Phase 7 [internal predicates](platform-abi.md#internal-predicates) preserve the integer-only C interface. Five host cases and 20 emulated Cortex-M4 cases check both outcomes at O0 and O2. Physical board execution remains open.
+
 ## Next implementation unit
 
-Check phase 7 internal Gown predicates in the linked Cortex-M4 image. Keep all C-facing arguments and results integer-only. Exercise high-bit unsigned inputs, signed values outside 32 bits and both Boolean outcomes at O0 and O2. Verify return registers and the caller's state in the emulator.
+Extend phase 3 bounds analysis to `make([]byte, len(input))` and `make([]int, len(input))` with a dynamic input length. Reject the unchanged input's end as an index of the new buffer. Preserve independence after growth and replacement, and distinguish a length from a capacity used as the requested size.
 
 ## API case priorities
 

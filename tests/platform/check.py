@@ -58,6 +58,7 @@ define ptr @next_{name}(ptr %base) {{
         callbacks = emit("callbacks")
         events = emit("events", "--profile", "core")
         multi = emit("multi", "--profile", "core")
+        predicates = emit("predicates", "--profile", "core")
         device = emit("device", "--profile", "core")
         conversions = emit("conversions", "--profile", "core")
         division = emit("division", "--profile", "core")
@@ -114,9 +115,9 @@ define ptr @next_{name}(ptr %base) {{
                 run(exe)
                 print(f"host {level}: C -> {name} -> C callback and struct update passed", flush=True)
             exe = work / f"callbacks{level}"
-            run(clang, level, "-Wno-override-module", HERE / "callbacks.c", callbacks, events, multi, "-o", exe)
+            run(clang, level, "-Wno-override-module", HERE / "callbacks.c", callbacks, events, multi, predicates, "-o", exe)
             run(exe)
-            print(f"host {level}: Gown callbacks with 0–4 inputs, optional results and ordered events passed", flush=True)
+            print(f"host {level}: Gown callbacks with 0–4 inputs, internal predicates, optional results and ordered events passed", flush=True)
 
         flags = [clang, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb",
                  "-O2", "-Wno-override-module", HERE / "thumb.ll"]

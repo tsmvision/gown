@@ -1,0 +1,15 @@
+package predicates
+
+func accepts(tag uint32, delta int64) bool {
+	if tag < 2147483648 { return false }
+	return delta < -4294967296
+}
+
+func selectDelta(test func(uint32, int64) bool, tag uint32, delta int64) int64 {
+	if test(tag, delta) { return delta }
+	return 4294967297
+}
+
+export "C" func classify(tag uint32, delta int64) int64 {
+	return selectDelta(accepts, tag, delta)
+}
