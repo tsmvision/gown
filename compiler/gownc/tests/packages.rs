@@ -155,3 +155,54 @@ fn type_set_inference_preserves_borrows_and_side_effects() {
     let source = include_str!("../../../examples/type-sets.gown");
     generic_error(&source.replace("Raise(&mut word,", "Raise(word,"), "E203");
 }
+
+#[test]
+fn typed_locals_are_specialized_only_in_their_declaring_function() {
+    let src = include_str!("../../../examples/generic-locals.gown");
+    let ir = emit_llvm(src).unwrap();
+    for ty in ["int", "uint32", "bool"] {
+        assert!(ir.contains(&format!("@gown.Take.{ty}(")));
+    }
+    assert!(!ir.contains("@calloc"));
+    let nested = "package main
+type Item struct { n int }
+func Pick[Item any](x Item) Item {
+    var result Item
+    for i := 0; i < 1; i++ {
+        var saved Item = x
+        var yes bool = true
+        if yes {
+            var copy Item = saved
+            result = copy
+        } else {
+            var empty Item
+            result = empty
+        }
+    }
+    return result
+}
+func main() { var row Item; row.n = Pick(42); println(row.n) }";
+    emit_llvm(nested).unwrap();
+    generic_error(
+        &nested.replace("var empty Item", "var empty Missing"),
+        "E101",
+    );
+    generic_error(
+        &src.replace("return saved", "p := &saved; saved = empty; return *p"),
+        "E201",
+    );
+    check(&src.replace("return saved", "p := &saved; saved = *p; return saved")).unwrap();
+}
+
+#[test]
+fn invalid_generic_local_points_to_the_initializer_and_unused_instance() {
+    let src = include_str!("../../../tests/fail/generic-local.gown");
+    generic_error(src, "E102");
+    let d = check(src).unwrap_err();
+    assert_eq!((d.span.line, d.span.column), (4, 16));
+    assert!(d.message.contains("expected 'bool'"));
+    assert!(d
+        .related
+        .iter()
+        .any(|(at, note)| at.line == 3 && note.contains("One[bool]")));
+}

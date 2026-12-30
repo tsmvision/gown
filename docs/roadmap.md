@@ -198,9 +198,11 @@ Phase 3 [scalar offsets](../tests/fail/offset-size.gown) reject indices above an
 
 Phase 3 [saved allocation sizes](../tests/fail/saved-allocation.gown) survive changes to the original buffer. [Tests](../compiler/gownc/tests/diagnostics.rs) cover moves, replacement, mutable calls, copies, offsets and control-flow joins while preserving valid fresh reads and independent growth.
 
+Phase 5 [generic locals](../examples/generic-locals.gown) support zero initialization and explicit initializers in nested blocks. [Tests](../compiler/gownc/tests/packages.rs) check shadowing, live loans, imported bodies and errors in unused instances.
+
 ## Next implementation unit
 
-Allow phase 5 scalar generic functions to declare local variables using their type parameter, including zero values and explicit initializers in nested blocks. Cover local package imports, all scalar types, unused ill-typed instances, borrow conflicts and execution at O0 and O2.
+Support multiple scalar results in phase 5 generic functions, including named returns, mixed `(T, bool)` pairs and local package exports. Exercise destructuring, discards, wrong return types and borrowed inputs at O0 and O2.
 
 ## API case priorities
 

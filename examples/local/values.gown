@@ -7,8 +7,9 @@ func Raise[T int | uint32](dst &mut T, value T) {
 }
 
 func Max[T order.Ordered](a, b T) T {
-	if a > b { return a }
-	return b
+	var best T = b
+	if a > b { best = a }
+	return best
 }
 
 func Same[T comparable](a, b &T) bool {

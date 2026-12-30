@@ -1006,7 +1006,20 @@ func main() {
 }
 ```
 
-The result is **2**, **5** and **7**. A generic function takes one type parameter. Use one or more parameters of type `T`, `&T` or `&mut T`. Return `T`, return `bool` or omit the result. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Use `:=` for locals whose type depends on the parameter. Imported generic functions retain the same constraints and argument modes. Generic methods and explicit type parameters in local `var` declarations remain outside this subset.
+The result is **2**, **5** and **7**. A generic function takes one type parameter. Use one or more parameters of type `T`, `&T` or `&mut T`. Return `T`, return `bool` or omit the result. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or let the first argument determine it. The compiler checks one body per permitted scalar type. Imported generic functions retain the same constraints and argument modes. Generic methods remain outside this subset.
+
+Inside a generic function, `var empty T` gives each instance its zero value, either `0` or `false`. Use `var saved T = value` to check an initializer against that instance, or `saved := value` to infer the local type. These rules also apply inside branches and loops. The [Take example](../examples/generic-locals.gown) saves a scalar, clears the caller’s slot and returns the saved value.
+
+```library
+package main
+
+func Take[Item any](slot &mut Item) Item {
+    var saved Item = *slot
+    var empty Item
+    *slot = empty
+    return saved
+}
+```
 
 Use an explicit type set to restrict a parameter to one or more scalar types. For example, `T int | uint32` permits the two integer widths, and `T bool` permits only Booleans. `int64` names the same type as `int`. Listing both in one set gives `E102` with both locations. Use a named constraint such as `cmp.Ordered` on its own. The `|` token separates constraint terms only.
 

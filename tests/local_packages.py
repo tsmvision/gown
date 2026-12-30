@@ -304,6 +304,16 @@ func main() { println(pick(v.Max)) }
         choose.write_text(choose.read_text().replace("v.Max", "v.Raise"))
         message = check_failure(work, choose, 4, "E102", entry=choose, flags=mapping)
         assert "v.Raise" in message and f"note: {choose}:2:" in message
+        bad_local = work / "bad-local.gown"
+        bad_local.write_text("""package values
+func One[T int | bool](a T) T {
+    var value T = 1
+    return value
+}
+""")
+        message = check_failure(work, bad_local, 3, "E102", entry=generic,
+                                flags=["--package", f"demo/values={bad_local}"])
+        assert f"note: {bad_local}:2:" in message and "One[bool]" in message
         invalid = work / "constraint.gown"
         invalid.write_text(generic.read_text().replace("v.Max[int64](42, 7)", "v.Max[bool](true, false)"))
         message = check_failure(work, invalid, 7, "E102", entry=invalid, flags=mapping)

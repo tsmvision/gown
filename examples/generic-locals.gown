@@ -1,0 +1,19 @@
+package main
+
+func Take[Item any](slot &mut Item) Item {
+	var saved Item = *slot
+	var empty Item
+	*slot = empty
+	return saved
+}
+
+func main() {
+	n := -7
+	println(Take(&mut n))
+	println(n)
+	var word uint32 = 4294967295
+	println(Take[uint32](&mut word))
+	println(word)
+	flag := true
+	if Take(&mut flag) && !flag { println(1) }
+}

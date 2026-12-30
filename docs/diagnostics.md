@@ -115,6 +115,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [slice-alias.gown](../tests/fail/slice-alias.gown) | `8:2 E201` | Finish using the view before reversing the buffer. |
 | [set-duplicate.gown](../tests/fail/set-duplicate.gown) | `3:32 E102` | Remove the repeated signed integer type. `int64` and `int` denote one type. |
 | [set-mismatch.gown](../tests/fail/set-mismatch.gown) | `8:2 E102` | Select a type in the declared set. Inference chose `bool` for an integer-only parameter. |
+| [generic-local.gown](../tests/fail/generic-local.gown) | `4:16 E102` | `One[bool]` cannot initialize a Boolean from `1`. Use `sample` for a value of type `T` or restrict the constraint to integers. |
 | [generic-alias.gown](../tests/fail/generic-alias.gown) | `9:2 E201` | Supply disjoint destinations for `Swap`. |
 | [compare-func-loan.gown](../tests/fail/compare-func-loan.gown) | `9:2 E201` | The second argument still needs the view. Finish the comparison before writing to `b`. |
 | [predicate-loan.gown](../tests/fail/predicate-loan.gown) | `8:2 E201` | Move the write after the final search through the view on line 9. |

@@ -2,6 +2,30 @@
 use super::*;
 use crate::frontend::Function as Decl;
 
+fn specialize_type(ty: &mut Type, param: &str, concrete: &str) {
+    if let Type::Named(name) = ty {
+        if name == param {
+            concrete.clone_into(name);
+        }
+    }
+}
+
+// Only block statements can introduce typed locals. If and for headers use
+// simple statements, and function literals have independent declarations.
+fn specialize_locals(block: &mut [Stmt], param: &str, concrete: &str) {
+    for stmt in block {
+        match &mut stmt.kind {
+            Statement::Var(_, ty, _) => specialize_type(ty, param, concrete),
+            Statement::If(_, _, yes, no) => {
+                specialize_locals(yes, param, concrete);
+                specialize_locals(no, param, concrete);
+            }
+            Statement::For(_, _, _, body) => specialize_locals(body, param, concrete),
+            _ => {}
+        }
+    }
+}
+
 impl Table {
     pub(super) fn package(&self, name: &str) -> Option<&str> {
         self.packages.get(name).map(String::as_str)
@@ -327,11 +351,12 @@ impl Table {
                 let mut instance = f.clone();
                 instance.name = format!("{}.{name}", f.name);
                 for arg in &mut instance.args {
-                    arg.ty = Type::Named(name.into())
+                    specialize_type(&mut arg.ty, &param, name);
                 }
-                if matches!(f.ret.as_slice(), [Type::Named(t)] if t == &param) {
-                    instance.ret = vec![Type::Named(name.into())];
+                for result in &mut instance.ret {
+                    specialize_type(result, &param, name);
                 }
+                specialize_locals(&mut instance.body, &param, name);
                 expanded.push(instance)
             }
             self.generics.insert(

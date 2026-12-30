@@ -34,6 +34,7 @@ SEEDS = [
     "tests/fail/offset-end.gown", "tests/fail/offset-size.gown",
     "tests/fail/make-size.gown", "tests/fail/make-capacity.gown", "tests/fail/capacity-source.gown",
     "tests/fail/capacity-index.gown", "tests/fail/make-end.gown", "tests/fail/saved-length.gown", "tests/fail/clone-end.gown",
+    "examples/generic-locals.gown", "tests/fail/generic-local.gown",
     "examples/generic-callbacks.gown", "tests/fail/generic-callback.gown",
     "examples/callback-events.gown", "tests/fail/callback-void.gown",
     "tests/fail/abi-array-alias.gown",
