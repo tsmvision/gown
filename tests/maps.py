@@ -30,6 +30,10 @@ def make_map(reverse):
 
 
 def program():
+    lookups = "\n".join(
+        f'            if v, ok := b[{json.dumps(k, ensure_ascii=False)}]; ok {{ println(v) }} else {{ println("absent") }}'
+        for k in KEYS
+    )
     return f"""package main
 import "maps"
 {make_map(False)}
@@ -41,6 +45,9 @@ func main() {{
         for j := 0; j < {len(ROWS)}; j++ {{
             b := right(j)
             if maps.Equal(a, b) {{ println(1) }} else {{ println(0) }}
+            maps.Copy(&mut b, a)
+            println(len(b))
+{lookups}
         }}
         if !maps.Equal(saved, a) {{ println(-1) }}
     }}
@@ -59,12 +66,18 @@ def main():
             subprocess.run([CLANG, level, "-Wno-override-module", module, "-o", exe],
                            check=True, timeout=30)
             actual = subprocess.check_output([exe], text=True, timeout=10).splitlines()
-            if len(actual) != len(pairs):
-                raise SystemExit(f"{level} expected {len(pairs)} comparisons, got {len(actual)}")
-            for (a, b), result in zip(pairs, actual):
-                if result != str(int(a == b)):
-                    raise SystemExit(f"{level} Equal({a}, {b}) gave {result}")
-    print(f"maps O0/O2: {len(pairs)} comparisons, {len(ROWS)} snapshots")
+            width = 2 + len(KEYS)
+            if len(actual) != len(pairs) * width:
+                raise SystemExit(f"{level} expected {len(pairs) * width} values, got {len(actual)}")
+            for i, (a, b) in enumerate(pairs):
+                merged = dict(b)
+                merged.update(a)
+                expected = [str(int(a == b)), str(len(merged))]
+                expected.extend(str(merged.get(key, "absent")) for key in KEYS)
+                observed = actual[i * width:(i + 1) * width]
+                if observed != expected:
+                    raise SystemExit(f"{level} {a}, {b} expected {expected}, got {observed}")
+    print(f"maps O0/O2: {len(pairs)} comparisons and merges, {len(ROWS)} snapshots")
 
 
 if __name__ == "__main__":

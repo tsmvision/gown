@@ -816,6 +816,7 @@ func main() {
 <p>Passing or assigning a map by value moves it. Borrow with <code>&amp;map[string]int</code> for reading or <code>&amp;mut map[string]int</code> for updates. You cannot take the address of a map entry. Finish reading a shared map borrow before changing any key.</p>
 <p>Import <code>&quot;maps&quot;</code> and use <code>saved := maps.Clone(m)</code> to copy a <code>map[string]int</code>. The call borrows <code>m</code> for reading. Both maps remain writable and changes to either leave the other unchanged. Cloning an empty map requires no allocation. The package requires <code>alloc</code> or <code>std</code>.</p>
 <p><code>maps.Equal(a, b)</code> borrows both maps for reading and returns a <code>bool</code>. Two maps are equal when they contain the same keys with the same values, regardless of insertion order. A missing key differs from a key with value zero. Passing the same map twice is valid.</p>
+<p><code>maps.Copy(&amp;mut dst, src)</code> adds or replaces every entry from <code>src</code> in <code>dst</code>. Keys found only in <code>dst</code> keep their values. The function returns no result. It needs exclusive access to <code>dst</code> and shared access to <code>src</code>, so the two maps must be distinct.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex21">Copy</button></figcaption><pre><code id="ex21">package main
 
 func add(counts &amp;mut map[string]int) {

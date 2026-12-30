@@ -236,9 +236,11 @@ Phase 5 [map snapshots](../examples/map-clone.gown) preserve key identity and re
 
 Phase 5 [map equality](../examples/map-equal.gown) accepts shared aliases and distinguishes a missing key from a stored zero. The [dictionary model](../tests/maps.py) checks all 15,625 ordered pairs of 125 inputs, including both signed limits.
 
+Phase 5 [map merging](../examples/map-copy.gown) checks disjoint borrows before emission. The [runner](../tests/maps.py) verifies 15,625 merges. The [allocator probe](../tests/memory.py) tests failure during destination growth.
+
 ## Next implementation unit
 
-Implement phase 5 `maps.Copy(&mut dst, src)` for literal-key maps. Merge source entries into an existing destination, preserve unrelated keys, diagnose overlapping borrows before emission and check growth and failed resizing.
+Implement phase 5 `maps.EqualFunc` with a synchronous integer predicate. Check key presence before calling the predicate, preserve argument order, stop on the first failure and test shared inputs, callbacks and invalid signatures.
 
 ## API case priorities
 

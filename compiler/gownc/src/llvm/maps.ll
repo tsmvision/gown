@@ -49,3 +49,27 @@ yes:
 no:
   ret i64 0
 }
+
+; The exclusive destination cannot alias the shared source. Resizing dst
+; in map.set leaves the source data pointer valid throughout the loop.
+define internal void @gown.maps.Copy(ptr %dst, ptr %src) {
+entry:
+  %source = load %buf, ptr %src, align 8
+  %n = extractvalue %buf %source, 1
+  %data = extractvalue %buf %source, 0
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %copy ]
+  %end = icmp eq i64 %i, %n
+  br i1 %end, label %done, label %copy
+copy:
+  %p = getelementptr i64, ptr %data, i64 %i
+  %pair = load [2 x i64], ptr %p, align 8
+  %key = extractvalue [2 x i64] %pair, 0
+  %v = extractvalue [2 x i64] %pair, 1
+  call void @map.set(ptr %dst, i64 %key, i64 %v)
+  %next = add i64 %i, 2
+  br label %test
+done:
+  ret void
+}

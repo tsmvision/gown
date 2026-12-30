@@ -1,0 +1,32 @@
+package main
+
+import "maps"
+
+func merge(dst &mut map[string]int, src &map[string]int) {
+	maps.Copy(dst, src)
+}
+
+func main() {
+	var dst map[string]int
+	dst["old"] = 5
+	dst["stay"] = 17
+	var src map[string]int
+	merge(&mut dst, src)
+	println(len(dst))
+
+	src["old"] = 0
+	src["new"] = -3
+	src["日"] = 42
+	merge(&mut dst, src)
+	maps.Copy(&mut dst, src)
+	println(len(dst))
+	println(dst["stay"])
+	if n, ok := dst["old"]; ok {
+		println(n)
+	}
+	println(dst["new"])
+	src["日"]++
+	delete(dst, "new")
+	println(dst["日"])
+	println(src["new"])
+}

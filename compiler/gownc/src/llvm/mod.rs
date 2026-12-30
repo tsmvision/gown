@@ -440,7 +440,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         .any(|f| f.locals.iter().any(|l| l.ty == Ty::StringIntMap))
     {
         header.push_str(include_str!("map.ll"));
-        if calls("maps.Clone") || calls("maps.Equal") {
+        if calls("maps.Clone") || calls("maps.Copy") || calls("maps.Equal") {
             header.push_str(include_str!("maps.ll"));
         }
     }

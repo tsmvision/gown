@@ -95,6 +95,16 @@ impl Table {
                         },
                     );
                     self.functions.insert(
+                        "maps.Copy".into(),
+                        Signature {
+                            args: vec![
+                                (Mode::Unique, Ty::StringIntMap),
+                                (Mode::Shared, Ty::StringIntMap),
+                            ],
+                            ret: vec![],
+                        },
+                    );
+                    self.functions.insert(
                         "maps.Equal".into(),
                         Signature {
                             args: vec![(Mode::Shared, Ty::StringIntMap); 2],

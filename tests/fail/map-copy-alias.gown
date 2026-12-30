@@ -1,0 +1,8 @@
+package main
+
+import dict "maps"
+
+func main() {
+	var counts map[string]int
+	dict.Copy(&mut counts, counts)
+}

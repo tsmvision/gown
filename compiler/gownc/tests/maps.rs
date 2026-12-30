@@ -57,6 +57,10 @@ fn zero_maps_and_explicit_borrows_work_in_alloc_only() {
     assert!(!basic.contains("@gown.maps."));
 }
 
+fn with_maps(body: &str) -> String {
+    program(body).replace("package main", "package main\nimport \"maps\"")
+}
+
 #[test]
 fn map_clones_borrow_the_source_and_return_independent_owners() {
     let source = include_str!("../../../examples/map-clone.gown");
@@ -67,11 +71,10 @@ fn map_clones_borrow_the_source_and_return_independent_owners() {
     assert_eq!(emit_llvm(&aliased).unwrap(), ir);
     assert!(!gownc::is_local_package_path("maps"));
 
-    let source = program(
+    let source = with_maps(
         r#"r := &m; other := maps.Clone(r); set(&mut other);
-                             read(r); take(other); m = maps.Clone(m); set(&mut m)"#,
-    )
-    .replace("package main", "package main\nimport \"maps\"");
+        read(r); take(other); m = maps.Clone(m); set(&mut m)"#,
+    );
     let mut opts = Options {
         profile: Profile::Alloc,
         ..Options::default()
@@ -98,7 +101,7 @@ fn map_clone_errors_precede_llvm_emission() {
         ("maps.Clone(1)", "E102"),
         ("var data []int; maps.Clone(data)", "E102"),
     ] {
-        let s = program(body).replace("package main", "package main\nimport \"maps\"");
+        let s = with_maps(body);
         let d = check(&s).expect_err(body);
         assert_eq!(d.code, code, "{body}: {d}");
         assert_eq!(emit_llvm(&s).unwrap_err(), d);
@@ -107,7 +110,6 @@ fn map_clone_errors_precede_llvm_emission() {
 
 #[test]
 fn map_equality_accepts_shared_aliases_and_rejects_invalid_access() {
-    let with_maps = |body| program(body).replace("package main", "package main\nimport \"maps\"");
     let source =
         with_maps("r := &m; same := maps.Equal(m, r); if same && maps.Equal(r, r) { set(&mut m) }");
     let opts = Options {
@@ -134,6 +136,37 @@ fn map_equality_accepts_shared_aliases_and_rejects_invalid_access() {
         ("maps.Equal(m)", "E102"),
     ] {
         let s = with_maps(body);
+        let d = check(&s).expect_err(body);
+        assert_eq!(d.code, code, "{body}: {d}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), d);
+    }
+}
+
+#[test]
+fn map_copy_requires_disjoint_storage_and_an_exclusive_destination() {
+    let good =
+        with_maps("var n map[string]int; p := &mut m; r := &n; maps.Copy(p, r); read(r); set(p)");
+    let opts = Options {
+        profile: Profile::Alloc,
+        ..Options::default()
+    };
+    gownc::emit_llvm_with(&good, opts).unwrap();
+    let alias = include_str!("../../../tests/fail/map-copy-alias.gown");
+    let d = check(alias).unwrap_err();
+    assert_eq!((d.code, d.span.line), ("E201", 7));
+    assert_eq!((d.related[0].0.column, d.related[1].0.column), (12, 25));
+    assert_eq!(emit_llvm(alias).unwrap_err(), d);
+    for (body, code) in [
+        ("maps.Copy(m, n)", "E203"),
+        ("r := &m; maps.Copy(r, n)", "E203"),
+        ("maps.Copy(&mut m, &mut n)", "E102"),
+        ("maps.Copy(&mut m, 42)", "E102"),
+        ("p := &m; maps.Copy(&mut m, n); read(p)", "E201"),
+        ("p := &mut n; maps.Copy(&mut m, n); set(p)", "E201"),
+        ("take(n); maps.Copy(&mut m, n)", "E204"),
+        ("take(m); maps.Copy(&mut m, n)", "E204"),
+    ] {
+        let s = with_maps(&format!("var n map[string]int; {body}"));
         let d = check(&s).expect_err(body);
         assert_eq!(d.code, code, "{body}: {d}");
         assert_eq!(emit_llvm(&s).unwrap_err(), d);

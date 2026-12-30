@@ -14,6 +14,8 @@ void *gown_alloc_zeroed(uint64_t n, uint64_t width) {
 }
 
 void *gown_resize(void *old, uint64_t size) {
+    const char *at = getenv("GOWN_TEST_FAIL_RESIZE_AT");
+    if (old && at && strtol(at, NULL, 10) == resized + 1) return NULL;
     int fresh = old == NULL;
     void *p = realloc(old, size);
     if (p) {
