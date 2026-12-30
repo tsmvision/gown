@@ -537,8 +537,11 @@ Use `import "strings"` to search borrowed strings. The [string search example](.
 | `strings.Index(s, part)` | First matching byte offset or `-1` | `0` |
 | `strings.LastIndex(s, part)` | Last matching byte offset or `-1` | `len(s)` |
 | `strings.Contains(s, part)` | Whether `part` occurs in `s` | `true` |
+| `strings.Count(s, part)` | Number of non-overlapping matches | One plus the number of Unicode code points in `s` |
 | `strings.HasPrefix(s, part)` | Whether `s` begins with `part` | `true` |
 | `strings.HasSuffix(s, part)` | Whether `s` ends with `part` | `true` |
+
+`strings.Count("aaaaa", "aa")` returns `2`. Each match consumes the entire pattern. The empty pattern also matches at both ends, so `strings.Count("λ猫", "")` returns `3` even though `len("λ猫")` is `5`. An empty string has one such boundary.
 
 Use `import "strconv"` and `n, err := strconv.Atoi(text)` to parse a decimal `int`. The [example](../examples/atoi.gown) reads `"+0042"` as `42` and prints the original string afterward. The parameter is `text &string`. A literal or borrowed string requires no copy. The operation is available in `alloc` and `std`.
 

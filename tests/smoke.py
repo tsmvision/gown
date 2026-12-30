@@ -11,7 +11,7 @@ PASS = {
     "examples/predicates.gown": "-7\n0\n42\n1\n",
     "tests/pass/clone-bounds.gown": "2\n42\n7\n99\n187\n",
     "examples/string-clone.gown": "0\nλ猫\nλ猫\n5\nnew\n",
-    "examples/string-search.gown": "2\n7\n-1\n10\nupdated\n",
+    "examples/string-search.gown": "2\n7\n-1\n10\n2\n9\n2\nupdated\n",
     "examples/atoi.gown": "42\n+0042\ninvalid decimal syntax\n-9223372036854775808\ndecimal integer out of range\n",
     "examples/if-results.gown": "42\n41\n7\nabsent\n3\n",
     "examples/discard-results.gown": "produce\nlast\nfirst\n1\n42\n",

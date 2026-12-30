@@ -46,3 +46,28 @@ func LastIndex(text, part &string) int {
 func Contains(text, part &string) bool {
 	return Index(text, part) >= 0
 }
+
+// Count reports non-overlapping matches. An empty pattern matches before
+// each UTF-8 code point and once more at the end of the string.
+func Count(text, part &string) int {
+	if len(part) == 0 {
+		count := 1
+		for i := 0; i < len(text); i++ {
+			b := text[i]
+			if b < 128 || b >= 192 { count++ }
+		}
+		return count
+	}
+	count := 0
+	pos := 0
+	last := len(text) - len(part)
+	for pos <= last {
+		if matchAt(text, part, pos) {
+			count++
+			pos = pos + len(part)
+		} else {
+			pos++
+		}
+	}
+	return count
+}

@@ -40,6 +40,7 @@ func main() {
             println(bit(find.Contains(text, part)))
             println(bit(find.HasPrefix(text, part)))
             println(bit(find.HasSuffix(text, part)))
+            println(find.Count(text, part))
         }
     }
     for i := 0; i < COUNT; i++ {
@@ -67,14 +68,14 @@ def main():
             for item in TEXT:
                 data = item.encode()
                 expected.extend([len(data), *data])
-            assert output[len(TEXT)**2 * 5:] == expected, opt
+            assert output[len(TEXT)**2 * 6:] == expected, opt
             for i, (text, part) in enumerate(product(TEXT, repeat=2)):
                 data, pat = text.encode(), part.encode()
                 want = [data.find(pat), data.rfind(pat), int(pat in data),
-                        int(data.startswith(pat)), int(data.endswith(pat))]
-                got = output[5*i:5*i+5]
+                        int(data.startswith(pat)), int(data.endswith(pat)), text.count(part)]
+                got = output[6*i:6*i+6]
                 assert got == want, (opt, text, part, got, want)
-    print(f"string search O0/O2: {len(TEXT)**2} UTF-8 pairs, five searches each, {len(TEXT)} independent clones")
+    print(f"string search O0/O2: {len(TEXT)**2} UTF-8 pairs, six searches each, {len(TEXT)} independent clones")
 
 
 if __name__ == "__main__":

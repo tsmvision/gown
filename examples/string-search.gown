@@ -14,6 +14,9 @@ func main() {
 		println(strings.Index(text, "missing"))
 	}
 	println(strings.LastIndex(text, ""))
+	println(strings.Count(text, "λ"))
+	println(strings.Count(text, ""))
+	println(strings.Count("aaaaa", "aa"))
 	text = "updated"
 	println(text)
 }

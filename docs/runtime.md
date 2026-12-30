@@ -68,6 +68,8 @@ The [object scanner](../library/encoding/json/object.gown) accepts flat signed i
 
 Search functions in the [`strings` package](../library/strings/strings.gown) accept two `&string` arguments in `alloc` and `std`. Either argument can refer to the same owner. First and last search return an `int` byte offset. Containment, prefix and suffix checks return a `bool`. Calls keep no reference and use constant extra space. The substring searches compare each candidate byte window and may examine the full pattern at each position. Empty patterns match both ends.
 
+`strings.Count(text, part &string) int` advances by the full pattern length after a match and one byte after a miss. With an empty pattern it counts each UTF-8 leading byte and adds one for the end. Valid strings need no separate decoding buffer. Both paths allocate nothing.
+
 ## Owned strings and host file reads
 
 [Owned strings](../compiler/gownc/src/llvm/string.ll) store UTF-8 bytes followed by a zero outside their logical length. A direct literal argument to `&string` uses static storage. A named owner moves like a buffer. Embedded NUL is rejected. Printing, equality, length and indexing only read the string.

@@ -176,9 +176,11 @@ Phase 7 [conditional array access](platform-abi.md#emulated-array-access) checks
 
 Phase 6 [guarded writes](testing.md#guarded-writes) exercise 193 possible starting indices and one million attempted updates. All four implementations agreed with the independent checksum. Median differences from C, C++ and Rust were within 2% on one macOS arm64 host.
 
+Phase 5 [string counting](../library/strings/strings.gown) handles non-overlapping matches and empty patterns at Unicode code point boundaries. The [runner](../tests/string_search.py) compares 2,500 input pairs at O0 and O2. The [example](../examples/string-search.gown) retains its two allocations and two releases.
+
 ## Next implementation unit
 
-Add phase 5 `strings.Count` with shared inputs. Count non-overlapping matches and handle the empty pattern at Unicode code point boundaries. Check multibyte inputs, overlapping matches, moves, aliasing, diagnostics, allocation counts and O0/O2 behavior.
+Add phase 5 `bytes.Count` on borrowed binary inputs. Match bytes exactly and count Unicode boundaries for an empty pattern, treating each malformed byte as a separate code point. Exercise invalid encodings, overlap, byte views, aliasing, allocation counts and rejected mutations.
 
 ## API case priorities
 
