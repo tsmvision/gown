@@ -436,9 +436,11 @@ Phase 3 [single-byte searches after sparse writes](../compiler/gownc/tests/byte_
 
 Phase 6 [sparse search comparisons](../tests/sequence_results.py) cover all intervals of 16 four-byte buffers with matching guards. Clones and edited sources match the byte array model on 2,880 results at each optimization level. Both compiler paths reject all 240 zero divisors at the expected position.
 
+Phase 4 [host callback checks](../tests/platform/callback_widths.py) cover every nonempty set of Boolean positions through eight inputs. The two polarities, five result cases and both directions produce 10,040 additional calls at each optimization level. All 234 mismatched signatures fail at the expected locations.
+
 ## Next implementation unit
 
-Expand the phase 4 host [callback signature runner](../tests/platform/callback_widths.py) to cover Boolean inputs at every nonempty set of positions through arity eight, interleaved with both integer widths. Check C and Gown callers, the two flag polarities, ordered argument values, results and located rejections for mismatched types.
+Extend the phase 7 [Thumb callback probe](../tests/platform/core_calls.py) to an eight-input callback with multiple flags on the stack and in registers. Exercise both C and Gown callees. Check each argument at entry, both flag values, the result, stack alignment and preserved state at O0 and O2. Keep the emulation results separate from board execution.
 
 ## API case priorities
 

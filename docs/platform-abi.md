@@ -103,6 +103,8 @@ The [eight-input export](../tests/platform/multi.gown) forwards a callback with 
 
 The [host signature generator](../tests/platform/callback_widths.py) enumerates all 511 lists of zero through eight `int64` or `uint32` inputs. Each list runs with a signed result, an unsigned result, both Boolean values and no result. First C passes a function to a Gown export. Then a Gown function crosses an imported C entry that invokes it. A C observer checks the signature ID, every received integer in order, the number of observations and the returned value. Position-specific negative values extend below −4294967296 and unsigned values approach 4294967295. The generated C and LLVM modules compile and link separately at O0 and O2.
 
+The same generator selects all 502 nonempty sets of flag positions through eight arguments. Non-Boolean positions alternate between signed 64-bit and unsigned 32-bit values. A separate flag on the caller inverts the alternating Boolean arguments for the second call. The C observer checks each received value against its position and the expected polarity. Both directions run all five result cases at each optimization level, for 10,040 mixed calls in addition to 5,110 integer-only calls. These counts describe the host C boundary.
+
 The caller supplies a non-null function pointer with a matching C calling convention. Calls execute on the current thread and finish before control returns to the caller. No side may retain the pointer or unwind across this boundary. Gown rejects captures and checks forwarded signatures. An invocation or forwarding attempt under `go` fails with `E207`. Foreign exceptions must be caught on the foreign side. Return an integer status to report failure.
 
 ### Comparing generated and handwritten IR
