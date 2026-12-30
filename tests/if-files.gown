@@ -1,0 +1,39 @@
+package main
+
+import "os"
+
+extern "C" {
+	func probe_drop(open int)
+}
+
+func early(path &string) {
+	if f, err := os.Open(path); err == nil {
+		probe_drop(1)
+		return
+	} else {
+		probe_drop(0)
+	}
+}
+
+func main() {
+	early("one")
+	probe_drop(0)
+	early("missing")
+	for i := 0; i < 3; i++ {
+		if f, err := os.Open("two"); err == nil {
+			probe_drop(1)
+			if i == 0 { continue }
+			break
+		}
+	}
+	probe_drop(0)
+	if f, err := os.Open("fail-close"); err != nil {
+		return
+	} else {
+		probe_drop(1)
+	}
+	probe_drop(0)
+	if _, err := os.Open("three"); err == nil {
+		probe_drop(0)
+	}
+}

@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	var m map[string]int
+	if v, ok := m["count"]; ok {
+		println(v)
+	}
+	println(v)
+}

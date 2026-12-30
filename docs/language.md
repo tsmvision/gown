@@ -79,7 +79,8 @@ Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
            | If | For | "break" | "continue" | "defer" Name "." Name "(" ")"
            | "go" Call [ "." Name Arguments ] .
-If         = "if" [ Name ":=" Expr ";" ] Expr Block [ "else" ( If | Block ) ] .
+If         = "if" [ IfInit ";" ] Expr Block [ "else" ( If | Block ) ] .
+IfInit     = ( Name | Binding "," Binding { "," Binding } ) ":=" Expr .
 For        = "for" [ Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" ]
            | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
@@ -261,7 +262,9 @@ func main() {
 
 In the [buffer example](../examples/named-results.gown), a bare return transfers the named buffer to the caller. On an explicit return of another buffer, the previous owner is released. A moved result must be reinitialized on every path to a bare return. A bare return also fails when an inner binding hides a result name. Use distinct names for parameters and results. Keep borrowed results and imported C prototype results unnamed.
 
-An `if` initializer such as `if err := read(); err != nil { return err }` evaluates the right side in the surrounding scope. Its new name lasts through both branches. It can hide a scalar or error binding. Names bound to types with owned storage cannot be hidden.
+An `if` initializer such as `if err := read(); err != nil { return err }` evaluates the right side in the surrounding scope. The new names are visible in the condition and both branches. An initializer may hide outer scalar or error bindings. It cannot hide an owner or a view. The outer bindings become visible again after the conditional.
+
+For a [multiple-result initializer](../examples/if-results.gown), use `if v, ok := m["count"]; ok { println(v) }` or `if _, found := slices.BinarySearch(values, key); found { return }`. The initializer runs once. Any owners still held by its bindings are cleaned up when control leaves the conditional, including a return or a jump out of the block.
 
 An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause and the latest prefix. `errors.Is` compares causes. `println(err)` prints the prefix and cause, or `<nil>` for success. Wrapping `nil` preserves `nil`.
 

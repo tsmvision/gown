@@ -196,3 +196,52 @@ func main() {
         .replace("println(size)", "println(len(view))");
     bad_result(&invalid, "E201");
 }
+
+#[test]
+fn conditional_results_obey_scope_visibility_and_cleanup_rules() {
+    let src = include_str!("../../../examples/if-results.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir.matches("@gown.pair(").count(), 2);
+    let d = bad_result(
+        include_str!("../../../tests/fail/if-result-scope.gown"),
+        "E101",
+    );
+    assert_eq!((d.span.line, d.span.column), (8, 10));
+    for (from, to, code) in [
+        ("if n, ok", "if n, n", "E101"),
+        ("if n, ok", "if _, _", "E101"),
+        ("if n, ok", "if n, ok, other", "E102"),
+        (
+            "if n, ok := pair(n, ok); ok",
+            "if n, ok := pair(n, ok); n",
+            "E102",
+        ),
+        ("if value, found", "if m, found", "E101"),
+        ("if at, found", "if values, found", "E101"),
+        ("if at, found", "v := values[:]; if v, found", "E101"),
+    ] {
+        bad_result(&src.replace(from, to), code);
+    }
+    let named = r#"package main
+func f() (n int) {
+    var m map[string]int
+    if n, ok := m["key"]; ok { return }
+    return
+}
+func main() {}"#;
+    let d = bad_result(named, "E103");
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (4, 2, 4)
+    );
+    check(&named.replace("ok { return }", "ok { return n }")).unwrap();
+    let moved = r#"package main
+func take(a []int) (int, bool) { return len(a), true }
+func main() {
+    a := []int{1, 2}
+    if x, ok := take(a); ok { println(x) }
+    println(len(a))
+}"#;
+    let d = bad_result(moved, "E204");
+    assert_eq!((d.span.line, d.related[0].0.line), (6, 5));
+}

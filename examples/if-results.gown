@@ -1,0 +1,32 @@
+package main
+
+import "slices"
+
+func pair(n int, ok bool) (int, bool) {
+	return n + 1, !ok
+}
+
+func main() {
+	n := 41
+	ok := false
+	if n, ok := pair(n, ok); ok {
+		println(n)
+	}
+	if !ok { println(n) }
+
+	var m map[string]int
+	m["count"] = 7
+	if value, found := m["count"]; found {
+		println(value)
+	}
+	if _, found := m["missing"]; !found {
+		println("absent")
+	}
+
+	values := []int{1, 3, 3, 7}
+	if at, found := slices.BinarySearch(values, 4); found {
+		println(values[at])
+	} else {
+		println(at)
+	}
+}

@@ -32,42 +32,22 @@ impl Builder<'_> {
         Ok(Some((s, text.clone())))
     }
 
-    pub(super) fn map_lookup(
-        &mut self,
-        s: Slot,
-        key: String,
-        ok: Option<Temp>,
-        at: Span,
-    ) -> Operand {
+    pub(super) fn map_lookup(&mut self, s: Slot, key: String, ok: Option<Temp>, at: Span) -> Temp {
         let result = self.temp();
         self.emit(at, Action::MapLookup(result, ok, s, key));
-        Operand::Temp(result)
+        result
     }
 
-    pub(super) fn comma_ok(
-        &mut self,
-        name: String,
-        found: String,
-        expr: Expr,
-        at: Span,
-    ) -> Result<()> {
+    pub(super) fn comma_ok(&mut self, expr: Expr) -> Result<Vec<(Temp, Ty)>> {
         let error = || {
             expr.at
                 .error("E102", "two-name declaration requires a map lookup")
         };
         let Value::Read(path) = expr.kind else { return Err(error()) };
         let (s, key) = self.map_entry(&path, expr.at, false)?.ok_or_else(error)?;
-        let ok = (found != "_").then(|| self.temp());
-        let result = self.map_lookup(s, key, ok, expr.at);
-        if name != "_" {
-            let dst = self.declare(name, Ty::Int, Mode::Value, at)?;
-            self.emit(at, Action::Store(Place::local(dst), result));
-        }
-        if let Some(ok) = ok {
-            let flag = self.declare(found, Ty::Bool, Mode::Value, at)?;
-            self.emit(at, Action::Store(Place::local(flag), Operand::Temp(ok)));
-        }
-        Ok(())
+        let ok = self.temp();
+        let value = self.map_lookup(s, key, Some(ok), expr.at);
+        Ok(vec![(value, Ty::Int), (ok, Ty::Bool)])
     }
 
     pub(super) fn delete(&mut self, args: &[Expr], at: Span) -> Result<()> {

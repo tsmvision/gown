@@ -114,9 +114,11 @@ Phase 5 [binary search](../examples/binary-search.gown) accepts shared sorted in
 
 [Partial result discards](../examples/discard-results.gown) accept `_` for individual results of calls and map lookups. Retained names are fresh. The [ownership tests](../compiler/gownc/tests/results.rs) reject reusing moved arguments. The [handle probe](../tests/discard-files.gown) verifies immediate cleanup before the next statement.
 
+[Multiple-result conditional initializers](../examples/if-results.gown) scope a single call or map lookup to the condition and its branches. The [file probe](../tests/if-files.gown) checks early returns, loop exits, failed acquisition and immediate discards. [Scope errors](../tests/fail/if-result-scope.gown) stop code generation.
+
 ## Next implementation unit
 
-Extend `if` initializers to multiple-result declarations. Cover comma-ok lookups, sorted searches and owned file results. Check visibility in both branches, early returns, shadowing rules, exactly-once cleanup and invalid reuse after the conditional.
+Exercise phase 6 ownership checks over generated combinations of multiple-result calls, discarded positions and branch exits. Compare observed cleanup order and allocation counts with independent expectations. Include invalid transfers and escaping locals in the rejection set.
 
 ## API case priorities
 

@@ -704,7 +704,7 @@ impl Builder<'_> {
                     },
                 )
             }
-            Statement::Unpack(names, expr) => self.unpack(names, expr, at)?,
+            Statement::Unpack(names, expr) => self.unpack(names, expr, at, None)?,
             Statement::Multi(paths, exprs) => {
                 if paths.len() != exprs.len() {
                     return Err(at.error("E102", "assignment count mismatch"));
@@ -752,7 +752,7 @@ impl Builder<'_> {
             }
             Statement::Step(path, op) => {
                 if let Some((s, key)) = self.map_entry(&path, at, true)? {
-                    let old = self.map_lookup(s, key.clone(), None, at);
+                    let old = Operand::Temp(self.map_lookup(s, key.clone(), None, at));
                     let new = self.compute(at, op, old, Operand::Literal(1), Ty::Int);
                     self.emit(at, Action::MapSet(s, key, Some(new)));
                     return Ok(false);
@@ -874,25 +874,26 @@ impl Builder<'_> {
             }
             Statement::If(init, cond, yes, no) => {
                 let start = self.out.locals.len();
-                let mut outer = None;
+                let mut outer = Vec::new();
                 if let Some(init) = init {
-                    let Statement::Let(name, expr) = init.kind else {
-                        return Err(init.at.error("E102", "an if initializer requires one short declaration"));
-                    };
-                    // Resolve the RHS in the enclosing scope before shadowing.
-                    let (val, ty) = self.value(expr)?;
-                    if let Some(prev) = self.vars.remove(&name) {
-                        if self.out.locals[prev].ty.needs_release() {
-                            return Err(init.at.error(
-                                "E101",
-                                "cannot shadow an owner or a view in an if initializer",
-                            ));
+                    match init.kind {
+                        Statement::Let(name, expr) => {
+                            let (val, ty) = self.value(expr)?;
+                            self.hide_for_if(&name, init.at, &mut outer)?;
+                            let slot = self.declare(name, ty, Mode::Value, init.at)?;
+                            self.emit(init.at, Action::Store(Place::local(slot), val));
                         }
-                        outer = Some((name.clone(), prev));
+                        Statement::Unpack(names, expr) => {
+                            self.unpack(names, expr, init.at, Some(&mut outer))?
+                        }
+                        _ => {
+                            return Err(init
+                                .at
+                                .error("E102", "an if initializer requires a short declaration"))
+                        }
                     }
-                    let slot = self.declare(name, ty, Mode::Value, init.at)?;
-                    self.emit(init.at, Action::Store(Place::local(slot), val));
                 }
+
                 let test = self.expected(cond, Ty::Bool)?;
                 let (then_label, else_label, join) = (self.label(), self.label(), self.label());
                 self.emit(at, Action::Branch(test, then_label, else_label));
@@ -911,9 +912,7 @@ impl Builder<'_> {
                     self.release_from(start, at);
                 }
                 self.vars.retain(|_, s| *s < start);
-                if let Some((name, prev)) = outer {
-                    self.vars.insert(name, prev);
-                }
+                self.vars.extend(outer);
                 return Ok(a && b);
             }
             Statement::For(init, cond, step, body) => {
@@ -968,32 +967,63 @@ impl Builder<'_> {
         }
         Ok(false)
     }
-    fn unpack(&mut self, names: Vec<String>, expr: Expr, at: Span) -> Result<()> {
+    // Always evaluate the entire initializer in the outer scope first.
+    fn hide_for_if(&mut self, name: &str, at: Span, outer: &mut Vec<(String, Slot)>) -> Result<()> {
+        if let Some(prev) = self.vars.remove(name) {
+            let local = &self.out.locals[prev];
+            if local.ty.needs_release() || matches!(local.ty, Ty::View(_)) {
+                return Err(at
+                    .error(
+                        "E101",
+                        "cannot shadow an owner or a view in an if initializer",
+                    )
+                    .note(local.at, format!("'{name}' is declared here"))
+                    .help("choose a different name for the inner binding"));
+            }
+            outer.push((name.to_owned(), prev));
+        }
+        Ok(())
+    }
+    fn unpack(
+        &mut self,
+        names: Vec<String>,
+        expr: Expr,
+        at: Span,
+        outer: Option<&mut Vec<(String, Slot)>>,
+    ) -> Result<()> {
         if names.iter().all(|name| name == "_") {
             return Err(at
                 .error("E101", "a short declaration needs at least one new name")
                 .help("bind a result or use a call statement to discard every result"));
         }
-        let Value::Call(recv, name, args) = expr.kind else {
-            if names.len() == 2 {
-                let mut it = names.into_iter();
-                return self.comma_ok(it.next().unwrap(),it.next().unwrap(),expr,at);
+        let values = if let Value::Call(recv, name, args) = expr.kind {
+            if recv.is_none() && builtin(&name) {
+                return Err(expr
+                    .at
+                    .error("E102", "this built-in does not return multiple values"));
             }
-            return Err(expr.at.error("E102", "expected a call with multiple results"));
-        };
-        if recv.is_none() && builtin(&name) {
+            let CallResult::Many(values) = self.call(recv,name,args,expr.at)? else {
+                return Err(expr.at.error("E102", "expected a call with multiple results"));
+            };
+            values
+        } else if names.len() == 2 {
+            self.comma_ok(expr)?
+        } else {
             return Err(expr
                 .at
-                .error("E102", "this built-in does not return multiple values"));
-        }
-        let CallResult::Many(values) = self.call(recv,name,args,expr.at)? else {
-            return Err(expr.at.error("E102", "expected a call with multiple results"));
+                .error("E102", "expected a call with multiple results"));
         };
+
         if names.len() != values.len() {
             return Err(at.error(
                 "E102",
                 format!("{} names for {} results", names.len(), values.len()),
             ));
+        }
+        if let Some(hidden) = outer {
+            for name in &names {
+                self.hide_for_if(name, at, hidden)?;
+            }
         }
         // Bind the retained values first, then release discarded owners in
         // the same reverse result order as a standalone call statement.
@@ -1223,7 +1253,7 @@ impl Builder<'_> {
                     return Ok((Operand::Literal(value.value), value.ty));
                 }
                 if let Some((s, key)) = self.map_entry(&path, at, false)? {
-                    return Ok((self.map_lookup(s, key, None, at), Ty::Int));
+                    return Ok((Operand::Temp(self.map_lookup(s, key, None, at)), Ty::Int));
                 }
                 let p = self.place(path, at, false)?;
                 let ty = self.out.ty(p);

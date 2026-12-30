@@ -140,6 +140,21 @@ drop 1
 done
 close two 0
 """)
+        record_closes(work, "if-files.gown", """drop 1
+close one 0
+drop 0
+drop 0
+drop 1
+close two 0
+drop 1
+close two 0
+drop 0
+drop 1
+close fail-close 0
+drop 0
+close three 0
+drop 0
+""")
         print("ReadFile O0/O2: empty, binary, missing, partial read and close failure passed")
 
 

@@ -13,6 +13,7 @@ PACKAGE_FLAGS = {
     "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
 }
 CASES = {
+    "examples/if-results.gown": "42\n41\n7\nabsent\n3\n",
     "examples/discard-results.gown": "produce\nlast\nfirst\n1\n42\n",
     "examples/binary-search.gown": "1\n4\n1\n",
     "examples/deferred-cleanup.gown": "first\n2\nsecond\n0\nfirst\n2\nupdated\n0\n",
