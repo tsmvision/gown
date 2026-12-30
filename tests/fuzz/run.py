@@ -112,6 +112,8 @@ def local_cases():
     def example(stem):
         return (ROOT / "examples/local" / (stem + ".gown")).read_text(encoding="utf-8")
 
+    yield (("", example("main")), ("demo/math", example("math")), ("demo/counter", example("counter")))
+    yield (("", example("discovery")), ("values", example("values")))
     for entry, libraries in LOCAL:
         yield (("", example(entry)), *((f"demo/{lib}", example(lib)) for lib in libraries))
 
@@ -177,10 +179,15 @@ def test(driver, cases, seed):
         corpus.append(case)
         valid_cases.append(case)
         coverage.update(hits)
-    # Exercise errors in the entry and in the second source mapping.
-    main, counter, math = mapped[0]
+    # Exercise errors in the entry and both dependencies, including incomplete graphs.
+    main, counter, math = next(case for case in mapped if case[1][0] == "demo/counter")
     for invalid, location in [
         ((("", main[1].replace("&mut n", "n")), counter, math), b"entry"),
+        ((main, counter), b"package 0"),
+        ((main, math), b"entry"),
+        ((main, counter, (math[0], "package math\nfunc Add(\n")), b"package 1"),
+        ((("", main[1].replace('m "demo/math"', 'm "demo/math"\n x "demo/math"')), counter, math), b"entry"),
+        ((main, (counter[0], 'package counter\nimport "../math"\n'), math), b"package 0"),
         ((main, counter, (math[0], '// λ\r\npackage math\r\nimport "demo/counter"\r\n')), b"package 1"),
     ]:
         with tempfile.TemporaryDirectory(dir=WORK) as saved:

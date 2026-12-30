@@ -106,9 +106,11 @@ Phase 7 [freestanding C calls](platform-abi.md#freestanding-c-records) cover bot
 
 Phase 5 [offline discovery](../examples/local/discovery.gown) accepts `--package-root DIR` with all four CLI actions. Explicit mappings take precedence. [Loader tests](../compiler/gownc/tests/local_packages.rs) verify that shared dependencies load once and that errors in discovered files preserve the correct source index.
 
+Phase 6 [package discovery fuzzing](../tests/fuzz/driver.rs) compares the in-memory loader with explicit mappings, including graphs that visit packages in a different order. The runner starts with six valid and seven invalid graphs in addition to single-file inputs. A 4,096-mutation run with seed 2741 accepted 959 and rejected 3,137 inputs without a mismatch.
+
 ## Next implementation unit
 
-Extend phase 6 fuzzing to the optional source loader. Compare checks and emission with explicit mappings when source order is the same. Exercise missing names, cycles, repeated imports and malformed dependencies without filesystem access from the compiler.
+Extend phase 5 integer slice operations with `slices.BinarySearch`. Check first-match and insertion indices on sorted data, including duplicates, empty inputs and signed extremes. Exercise shared views, loan conflicts and allocation counts.
 
 ## API case priorities
 
