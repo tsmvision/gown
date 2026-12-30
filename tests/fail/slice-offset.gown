@@ -1,0 +1,9 @@
+package main
+
+func bad(data &[]int) int {
+	tail := data[1:]
+	end := len(data) - 1
+	return tail[end]
+}
+
+func main() {}

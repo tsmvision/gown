@@ -114,6 +114,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [copy-end.gown](../tests/fail/copy-end.gown) | Line 8, `E104` | The clone has exactly as many bytes as the input. Check that the count is positive and subtract one to read the last byte. |
 | [copy-string.gown](../tests/fail/copy-string.gown) | Line 5, `E102` | Use a `[]byte` destination to receive the UTF-8 bytes of a string. |
 | [range-array.gown](../tests/fail/range-array.gown) | Line 6, `E201` | Even an index-only range loop borrows the fixed array. Use an ordinary counted loop for in-place writes. |
+| [slice-offset.gown](../tests/fail/slice-offset.gown) | `6:9 E104` | A tail starting at index 1 is one element shorter than the source. The saved index equals the length of the tail. |
 | [slice-bounds.gown](../tests/fail/slice-bounds.gown) | `6:16 E104` | The upper bound is 3 and the initialized length is 2. Spare capacity cannot extend a shared view. |
 | [slice-borrow.gown](../tests/fail/slice-borrow.gown) | `10:16 E201` | Finish using the returned subrange before appending or clone the view. |
 | [range-loan.gown](../tests/fail/range-loan.gown) | Line 6, `E201` | The next iteration still needs the view. Write to a separate destination or use an indexed loop for in-place updates. |

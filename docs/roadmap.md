@@ -272,9 +272,11 @@ Phase 3 [borrowed result storage](../tests/pass/view-results.gown) keeps each de
 
 Phase 3 [shared subranges](language.md#shared-subranges) support half-open bounds, omitted endpoints, reborrowing, returned views, copies and range loops. [Checks](../compiler/gownc/tests/subranges.rs) cover both widths, invalid endpoints, aliasing and lifetime errors. Eight additional runtime cases trap at each optimization level.
 
+Phase 3 [symbolic slice lengths](../tests/fail/slice-offset.gown) account for offsets from the same scalar or buffer bound. The [generator](../tests/bounds.py) adds 48 invalid accesses and 80 valid results per build.
+
 ## Next implementation unit
 
-Extend phase 3 bounds analysis to retain slice lengths from matching symbolic endpoints, offsets from the input length and known returned subranges. Reject the first invalid index through local and imported forwarding functions. Check legitimate uses after a shorter view, unrelated replacements and branch joins.
+Preserve known lengths and capacities for returned subranges through direct calls, branches, local forwarding functions and mapped packages. Reject the first invalid index of a known result. Keep different return lengths conservative and cover recursive dependencies.
 
 ## API case priorities
 

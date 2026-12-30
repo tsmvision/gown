@@ -45,6 +45,18 @@ def cases():
                 # the indexed access starting at the container name.
                 yield body, outcomes, n, "println(data[" if fixed else "println("
 
+    for ty in ("byte", "int"):
+        start = f"a := make([]{ty}, size + 5, size + 9)"
+        for width in (1, 2, 3, 4):
+            for limits in (f"size:size+{width}", f"len(a)-{width}:", f"size+1:{width+1}+size"):
+                body = f"{start}\n    v := a[{limits}]"
+                for delta in (0, 1):
+                    yield f"{body}\n    println(v[{width + delta}])", None, 3, "println("
+            for n in (0, 1, 2, 5, 9):
+                body = (f"{start}\n    if flag {{ a[size+{width}-1] = 93 }}"
+                        f"\n    v := a[size:size+{width}]\n    println(v[{width-1}])")
+                yield body, (93, 0), n, "println("
+
     for ty, package in (("byte", "bytes"), ("int", "list")):
         base = f"a := make([]{ty}, size, size + 3)"
         for source in ("a", "a[:]"):

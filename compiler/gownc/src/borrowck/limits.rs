@@ -213,6 +213,7 @@ impl Scalar {
 struct SizeArgument {
     value: Scalar,
     at: Span,
+    from_slice: bool,
 }
 
 // Scalar arguments can change independently of one another and of the
@@ -637,40 +638,88 @@ impl State {
         Ok(())
     }
 
-    fn slice_fact(&self, owner: Slot, low: Operand, high: Operand, pos: Span) -> Fact {
-        let lo = self.number(low);
-        let hi = self.number(high);
-        let len = match (lo, hi) {
-            (Some(start), Some(end)) => end.checked_sub(start),
-            (_, Some(0)) => Some(0),
-            _ => {
-                let same = matches!((self.size_operand(low, pos), self.size_operand(high, pos)),
-                    (Some(a), Some(b)) if a.value == b.value)
-                    || matches!((self.size_source(low), self.size_source(high)),
-                        (Some(a), Some(b)) if a == b);
-                same.then_some(0)
-            }
-        };
-        let cap = self
-            .buffer(owner)
-            .1
-            .zip(lo)
-            .and_then(|(cap, n)| cap.checked_sub(n));
-        // A prefix keeps its upper endpoint as its length. Preserve the
-        // source capacity independently, including for empty prefixes.
-        if lo == Some(0) {
-            return Fact::Buffer {
-                len,
-                cap,
-                source: self.size_source(high),
-                cap_source: Some(self.capacity_source(owner)),
-                sizes: Sizes {
-                    length: self.size_operand(high, pos),
-                    capacity: self.sizes(owner).capacity,
-                },
-            };
+    fn slice_length(&self, low: Operand, high: Operand) -> Option<i64> {
+        if let (Some(start), Some(end)) = (self.number(low), self.number(high)) {
+            return end.checked_sub(start);
         }
-        Fact::buffer(len, cap)
+        if self.number(high) == Some(0) {
+            return Some(0);
+        }
+        // Both endpoints must lie within a single live buffer. A common
+        // base cancels regardless of its numeric value.
+        let (Operand::Temp(lo), Operand::Temp(hi)) = (low, high) else { return None };
+        let (lo, hi) = (self.temps.get(&lo)?, self.temps.get(&hi)?);
+        if let (Some(a), Some(b)) = (lo.scalar(), hi.scalar()) {
+            if a.slot == b.slot {
+                return b.offset.checked_sub(a.offset);
+            }
+        }
+        let end = |fact: &Fact| {
+            let Fact::End { owner, capacity, offset, .. } = *fact else { return None };
+            let base = if capacity {
+                self.capacity_source(owner)
+            } else {
+                self.length_source(owner)
+            };
+            Some((base, offset))
+        };
+        let (a, start) = end(lo)?;
+        let (b, stop) = end(hi)?;
+        (a == b).then(|| stop.checked_sub(start))?
+    }
+
+    fn slice_fact(&self, owner: Slot, low: Operand, high: Operand, pos: Span) -> Fact {
+        let len = self.slice_length(low, high);
+        let Some(lo) = self.number(low) else { return Fact::buffer(len, None) };
+        let cap = self.buffer(owner).1.and_then(|c| c.checked_sub(lo));
+        let shift = |arg: SizeArgument| {
+            let mut value = arg.value;
+            value.offset = value.offset.checked_sub(lo)?;
+            Some(SizeArgument {
+                value,
+                at: pos,
+                from_slice: true,
+            })
+        };
+        let source = match self.operand_fact(high) {
+            Some(Fact::End {
+                owner,
+                capacity,
+                offset,
+                ..
+            }) => offset.checked_sub(lo).map(|offset| {
+                if offset != 0 {
+                    Extent::Offset {
+                        owner,
+                        capacity,
+                        offset,
+                    }
+                } else if capacity {
+                    self.capacity_source(owner)
+                } else {
+                    self.length_source(owner)
+                }
+            }),
+            _ => None,
+        };
+        Fact::Buffer {
+            len,
+            cap,
+            source,
+            cap_source: if lo == 0 {
+                Some(self.capacity_source(owner))
+            } else {
+                lo.checked_neg().map(|offset| Extent::Offset {
+                    owner,
+                    capacity: true,
+                    offset,
+                })
+            },
+            sizes: Sizes {
+                length: self.size_operand(high, pos).and_then(shift),
+                capacity: self.sizes(owner).capacity.and_then(shift),
+            },
+        }
     }
 
     fn check_slice(
@@ -792,7 +841,11 @@ impl State {
     fn size_operand(&self, x: Operand, at: Span) -> Option<SizeArgument> {
         let Operand::Temp(t) = x else { return None };
         let value = self.temps.get(&t)?.scalar()?;
-        Some(SizeArgument { value, at })
+        Some(SizeArgument {
+            value,
+            at,
+            from_slice: false,
+        })
     }
 
     fn size_source(&self, size: Operand) -> Option<Extent> {
@@ -1258,7 +1311,7 @@ impl State {
                 if larger.value == size.value || larger.value.excess(size.value).is_some() {
                     return Some((
                         "index is at least the length",
-                        format!("this {what} reaches the size passed to make"),
+                        format!("this {what} reaches the upper bound of the target"),
                     ));
                 }
             }
@@ -1312,6 +1365,19 @@ impl State {
                         let sizes = self.sizes(s);
                         // An exact match explains the failure more directly than
                         // the difference from the other allocation argument.
+                        for (kind, size) in [("length", sizes.length), ("capacity", sizes.capacity)]
+                        {
+                            let Some(arg) = size.filter(|s| s.from_slice) else { continue };
+                            if x == arg.value || x.excess(arg.value).is_some() {
+                                return Err(at
+                                    .error(
+                                        "E104",
+                                        format!("index reaches or exceeds the slice {kind}"),
+                                    )
+                                    .note(arg.at, format!("the slice sets this {kind}"))
+                                    .help("use an index strictly less than the length"));
+                            }
+                        }
                         if let Some(n) = sizes.length.filter(|n| n.value == x) {
                             return Err(at
                                 .error("E104", "index equals the length passed to make")
@@ -1350,6 +1416,15 @@ impl State {
                             .into_iter()
                             .any(|bound| bound.reached_by(owner, capacity, offset))
                         {
+                            if matches!(loans[s], Some(loan) if loan.own_bounds) {
+                                return Err(at
+                                    .error("E104", "index reaches or exceeds the slice bounds")
+                                    .note(
+                                        read,
+                                        "this bound and the offset reach the end of the slice",
+                                    )
+                                    .help("use an index strictly less than the length"));
+                            }
                             return Err(at
                                 .error("E104", "index reaches or exceeds the size passed to make")
                                 .note(

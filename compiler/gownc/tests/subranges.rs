@@ -131,3 +131,51 @@ func main() { a := []int{1,2}; part := first(a); println(a[len(part)]) }";
         emit_llvm_with_packages(&s, options, &[pkg]).unwrap_err()
     );
 }
+
+fn dynamic(body: &str) -> String {
+    format!("package main\nfunc test(data &[]int, n int, flag bool) {{ {body} }}\nfunc main() {{}}")
+}
+
+#[test]
+fn slice_lengths_cancel_matching_bases_and_retain_offsets() {
+    for body in [
+        "v := data[n:n+3]; println(v[3])",
+        "v := data[n+1:4+n]; println(v[3])",
+        "v := data[len(data)-3:len(data)-1]; println(v[2])",
+        "v := data[len(data)-3:]; println(v[3])",
+        "v := data[1:]; println(v[len(data)-1])",
+        "v := data[1:]; println(v[cap(data)-1])",
+        "v := data[1:n]; println(v[n-1])",
+        "v := data[2:n+1]; println(v[n])",
+        "v := data[1:len(data)-2]; println(v[len(data)-3])",
+        "v := data[n:n+3]; w := v[:]; n++; println(w[3])",
+        "v := data[1:]; end := len(data)-1; if flag { println(end) }; println(v[end])",
+        "v := data[n:n+2]; w := v[1:]; println(w[1])",
+        "v := data[n:n+2]; w := v[:3]",
+    ] {
+        let s = dynamic(body);
+        let e = check(&s).expect_err(body);
+        assert_eq!(e.code, "E104", "{body}: {e}");
+        assert_eq!(emit_llvm(&s).unwrap_err().to_string(), e.to_string());
+    }
+    let e = check(include_str!("../../../tests/fail/slice-offset.gown")).unwrap_err();
+    assert_eq!((e.span.line, e.related[0].0.line), (6, 5));
+    assert!(e.message.contains("slice"));
+}
+
+#[test]
+fn slice_offsets_do_not_reject_valid_last_elements_or_changed_bases() {
+    for body in [
+        "v := data[n:n+3]; println(v[2])",
+        "v := data[len(data)-3:]; println(v[2])",
+        "v := data[1:]; println(v[len(data)-2])",
+        "v := data[1:n]; println(v[n-2])",
+        "v := data[1:n]; n--; println(v[n-1])",
+        "v := data[2:n+1]; if flag { n = 1 }; println(v[n-1])",
+        "v := data[1:]; println(data[len(v)])",
+        "v := data[:n]; w := data[1:n]; println(v[len(w)])",
+        "other := make([]int,n); v := data[1:]; println(v[len(other)-1])",
+    ] {
+        check(&dynamic(body)).unwrap();
+    }
+}
