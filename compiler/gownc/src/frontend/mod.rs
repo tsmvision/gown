@@ -1137,7 +1137,17 @@ impl Parser {
             };
             Statement::Var(n, ty, init)
         } else if self.eat("go") {
-            let call = self.expr(0)?;
+            let call = if self.is("func") {
+                let site = self.take().at;
+                let Value::Function(name) = self.literal(site)? else { unreachable!() };
+                self.expect("(")?;
+                Expr {
+                    at: site,
+                    kind: Value::Call(None, name, self.list(")", 0)?),
+                }
+            } else {
+                self.expr(0)?
+            };
             if !matches!(call.kind, Value::Call(..)) {
                 return Err(call
                     .at

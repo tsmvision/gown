@@ -84,7 +84,7 @@ Array      = "[" Expr "]" Integer .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
            | If | Switch | Select | For | "break" | "continue" | "defer" Call
-           | "go" Call [ "." Name Arguments ] .
+           | "go" ( Call [ "." Name Arguments ] | "func" Signature Block Arguments ) .
 If         = "if" [ HeaderInit ";" ] Expr Block [ "else" ( If | Block ) ] .
 HeaderInit     = ( Name | Binding "," Binding { "," Binding } ) ":=" Expr .
 Select     = "select" "{" { CommClause } "}" .
@@ -615,6 +615,23 @@ func main() {
     }
 }
 ```
+
+Use `go func() { ... }()` to start a worker literal. Explicit arguments are checked like arguments of a named worker. The [closure example](../examples/closure.gown) prints `41`, `2` and `42`. The worker keeps the launch-time value of `step`. Incrementing the caller's copy does not change the worker's copy.
+
+```gown
+package main
+
+func main() {
+    ch := make(chan int)
+    n := 40
+    go func(delta int) {
+        ch <- n + delta
+    }(2)
+    println(<-ch)
+}
+```
+
+A name bound inside the literal stays local. For a free local name, copy a scalar, retain a shared handle or move an eligible owner at launch. Using that owner again fails with `E204`. A worker cannot capture a borrow, request writer or callback parameter, even when the caller waits for its output. `E207` identifies the launch, original binding and captured use. Nested literals and captures in ordinary callback arguments remain unsupported.
 
 The worker blocks until the receiver accepts `42`. Closing the channel ends the loop. Receiving the final value does not imply that the worker has returned.
 

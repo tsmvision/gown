@@ -92,7 +92,12 @@ pub(super) fn decoders(
         private.functions.insert(symbol.clone(), signature(ty));
         let mut decoder = frontend::parse(&source(record), true)?.functions.remove(0);
         decoder.name = symbol;
-        result.push(lower_body(decoder, &private)?);
+        result.push(lower_body(
+            decoder,
+            &private,
+            &mut Tasks::default(),
+            vec![],
+        )?);
     }
     Ok(())
 }

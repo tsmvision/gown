@@ -13,7 +13,9 @@ mod selection;
 use selection::Control;
 mod services;
 mod sources;
+mod tasks;
 pub(crate) use sources::{lower, valid_path};
+use tasks::Tasks;
 mod views;
 use crate::frontend::{self, Expr, Logic, Part, Path, Receiver, Statement, Stmt, Type, Value};
 use crate::mir::*;
@@ -407,20 +409,27 @@ fn lower_declarations(
     if !options.library && !table.functions.contains_key("main") {
         return Err(Span { line: 1, column: 1 }.error("E101", "missing func main()"));
     }
+    let mut tasks = Tasks::new(&functions);
     for f in functions {
+        if tasks.captured.contains(&f.name) {
+            continue;
+        }
         let instance = f.name.split_once('.').and_then(|(base, ty)| {
             table
                 .generics
                 .get(base)
                 .map(|generic| (generic.at, format!("while checking {base}[{ty}]")))
         });
-        result.push(lower_body(f, table).map_err(|mut error| {
-            if let Some(note) = instance {
-                error.related.push(note);
-            }
-            error
-        })?);
+        result.push(
+            lower_body(f, table, &mut tasks, vec![]).map_err(|mut error| {
+                if let Some(note) = instance {
+                    error.related.push(note);
+                }
+                error
+            })?,
+        );
     }
+    result.extend(tasks.generated);
     if json {
         json::decoders(table, &module.records, bundled, &mut result)?;
     }
@@ -429,6 +438,7 @@ fn lower_declarations(
 
 struct Builder<'a> {
     table: &'a Table,
+    tasks: &'a mut Tasks,
     vars: HashMap<String, Slot>,
     out: Function,
     next: Temp,
@@ -437,10 +447,16 @@ struct Builder<'a> {
     deferred: Vec<(Deferred, Span)>,
     named_results: Vec<Slot>,
 }
-fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
+fn lower_body(
+    f: frontend::Function,
+    table: &Table,
+    tasks: &mut Tasks,
+    captured: Vec<Local>,
+) -> Result<Function> {
     let sig = &table.functions[&f.name];
     let mut b = Builder {
         table,
+        tasks,
         vars: HashMap::new(),
         next: 0,
         labels: 0,
@@ -453,13 +469,16 @@ fn lower_body(f: frontend::Function, table: &Table) -> Result<Function> {
             linkage: f.linkage,
             name: f.name,
             ret: sig.ret.clone(),
-            params: f.args.len(),
+            params: f.args.len() + captured.len(),
             locals: vec![],
             code: vec![],
         },
     };
     for (p, &(mode, ty)) in f.args.into_iter().zip(&sig.args) {
         b.declare(p.name, ty, mode, p.at)?;
+    }
+    for local in captured {
+        b.declare(local.name, local.ty, Mode::Value, local.at)?;
     }
     if f.linkage == Linkage::Import {
         return Ok(b.out);
@@ -2303,7 +2322,11 @@ impl Builder<'_> {
                         _ => unreachable!(),
                     })
                     .collect();
-                self.emit(start, Action::Launch(name, values));
+                if name.starts_with("literal.") {
+                    self.launch_literal(name, values, start)?;
+                } else {
+                    self.emit(start, Action::Launch(name, values));
+                }
             } else {
                 // Give the borrow checker the original arguments so it can
                 // point out the exact loan before a general task diagnostic.

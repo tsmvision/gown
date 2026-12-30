@@ -1,0 +1,265 @@
+//! A worker literal is specialized in its enclosing scope. Captures are
+//! additional by-value parameters in first-use order, never frame pointers.
+use super::*;
+
+#[derive(Default)]
+pub(super) struct Tasks {
+    literals: HashMap<String, frontend::Function>,
+    pub(super) captured: HashSet<String>,
+    pub(super) generated: Vec<Function>,
+}
+
+impl Tasks {
+    pub(super) fn new(functions: &[frontend::Function]) -> Self {
+        let literals = functions
+            .iter()
+            .filter(|f| f.name.starts_with("literal."))
+            .map(|f| (f.name.clone(), f.clone()))
+            .collect();
+        Self {
+            literals,
+            ..Self::default()
+        }
+    }
+}
+
+impl Builder<'_> {
+    pub(super) fn launch_literal(
+        &mut self,
+        name: String,
+        mut args: Vec<(Operand, Ty)>,
+        at: Span,
+    ) -> Result<()> {
+        let literal = self.tasks.literals[&name].clone();
+        self.tasks.captured.insert(name.clone());
+        let mut free = Free::default();
+        free.bound
+            .extend(literal.args.iter().map(|p| p.name.clone()));
+        free.bound
+            .extend(literal.result_names.iter().map(|(_, n)| n.clone()));
+        free.block(&literal.body);
+        let mut captures = Vec::new();
+        for (n, pos) in free.names {
+            let Some(&slot) = self.vars.get(&n) else { continue };
+            let local = &self.out.locals[slot];
+            let ty = local.ty;
+            if local.mode != Mode::Value
+                || matches!(
+                    ty,
+                    Ty::Writer
+                        | Ty::Request
+                        | Ty::Header
+                        | Ty::Callback(..)
+                        | Ty::Reader
+                        | Ty::Scanner
+                )
+            {
+                let subject = if ty == Ty::Writer {
+                    "response writer"
+                } else {
+                    "borrow"
+                };
+                return Err(at
+                    .error(
+                        "E207",
+                        format!("worker could outlive captured {subject} '{n}'"),
+                    )
+                    .note(local.at, "binding belongs to the enclosing function")
+                    .note(pos, "capture crosses the task boundary here")
+                    .help("pass an independent value or keep this operation synchronous"));
+            }
+            if !ty.shared_handle() && crate::Message::from_ty(ty).is_none() {
+                return Err(at
+                    .error("E303", format!("'{n}' cannot be transferred to a worker"))
+                    .note(pos, "used by this worker"));
+            }
+            captures.push(Local {
+                name: n.clone(),
+                at: pos,
+                ty,
+                mode: Mode::Value,
+            });
+            let path = Path {
+                name: n,
+                part: Part::Whole,
+            };
+            let (value, _) = self.value(Expr {
+                at,
+                kind: Value::Read(path),
+            })?;
+            args.push((value, ty));
+        }
+        let mut body = lower_body(literal, self.table, self.tasks, captures)?;
+        body.name = format!("{name}.{}", self.out.name);
+        self.emit(at, Action::Launch(body.name.clone(), args));
+        self.tasks.generated.push(body);
+        Ok(())
+    }
+}
+
+// Walk lexical bindings, including short declarations in a clause or a
+// loop header. A declaration takes effect only after its initializer.
+#[derive(Default)]
+struct Free {
+    bound: Vec<String>,
+    names: Vec<(String, Span)>,
+    seen: HashSet<String>,
+}
+
+impl Free {
+    fn use_name(&mut self, n: &str, at: Span) {
+        if !self.bound.iter().any(|b| b == n) && self.seen.insert(n.into()) {
+            self.names.push((n.into(), at));
+        }
+    }
+    fn path(&mut self, p: &Path, at: Span) {
+        self.use_name(&p.name, at);
+        if let Part::Index(e) = &p.part {
+            self.expr(e)
+        }
+    }
+    fn expr(&mut self, e: &Expr) {
+        use Value::*;
+        match &e.kind {
+            Read(p) | Address(p, _) => self.path(p, e.at),
+            View(n, lo, hi, _) => {
+                self.use_name(n, e.at);
+                for bound in lo.iter().chain(hi) {
+                    self.expr(bound)
+                }
+            }
+            Binary(_, a, b) => {
+                self.expr(a);
+                self.expr(b);
+            }
+            Logical(_, args) | Make(_, args) | Buffer(_, args) | Array(_, _, args) => {
+                self.exprs(args)
+            }
+            Not(inner) | Convert(_, inner) | Receive(inner) => self.expr(inner),
+            Call(recv, n, args) => {
+                match recv {
+                    None => self.use_name(n, e.at),
+                    Some(Receiver::Name(owner)) => self.use_name(owner, e.at),
+                    Some(Receiver::Result(inner)) => self.expr(inner),
+                    Some(Receiver::Member(_)) => (),
+                }
+                self.exprs(args);
+            }
+            Record(_, fields) => {
+                for (_, _, v) in fields {
+                    self.expr(v)
+                }
+            }
+            MakeChannel(_, Some(size)) => self.expr(size),
+            Nil
+            | Int(_)
+            | Bool(_)
+            | Text(_)
+            | Function(_)
+            | Instance(..)
+            | MakeMap
+            | Signal
+            | MakeChannel(_, None) => (),
+        }
+    }
+    fn exprs(&mut self, exprs: &[Expr]) {
+        for e in exprs {
+            self.expr(e)
+        }
+    }
+    fn block(&mut self, body: &[Stmt]) {
+        let mark = self.bound.len();
+        for s in body {
+            self.statement(s);
+        }
+        self.bound.truncate(mark);
+    }
+    fn statement(&mut self, s: &Stmt) {
+        use Statement::*;
+        let mark = self.bound.len();
+        match &s.kind {
+            Let(n, e) => {
+                self.expr(e);
+                self.bound.push(n.clone());
+                return;
+            }
+            Var(n, _, init) => {
+                if let Some(e) = init {
+                    self.expr(e)
+                }
+                self.bound.push(n.clone());
+                return;
+            }
+            Unpack(names, e) => {
+                self.expr(e);
+                self.bound.extend(names.iter().cloned());
+                return;
+            }
+            Assign(p, e) => {
+                self.path(p, s.at);
+                self.expr(e);
+            }
+            Multi(paths, values) => {
+                for p in paths {
+                    self.path(p, s.at)
+                }
+                self.exprs(values);
+            }
+            Step(p, _) => self.path(p, s.at),
+            Eval(e) | Defer(e) | Go(e) => self.expr(e),
+            Return(es) => self.exprs(es),
+            Send(ch, _, v) => {
+                self.expr(ch);
+                self.expr(v);
+            }
+            If(init, test, yes, no) => {
+                if let Some(i) = init {
+                    self.statement(i)
+                }
+                self.expr(test);
+                self.block(yes);
+                self.block(no);
+            }
+            Switch(init, tag, cases) => {
+                if let Some(i) = init {
+                    self.statement(i)
+                }
+                if let Some(t) = tag {
+                    self.expr(t)
+                }
+                for c in cases {
+                    self.exprs(&c.matches);
+                    self.block(&c.body);
+                }
+            }
+            Select(cases) => {
+                for c in cases {
+                    if let Some(comm) = &c.comm {
+                        self.statement(comm)
+                    }
+                    self.block(&c.body);
+                    self.bound.truncate(mark);
+                }
+            }
+            For(init, test, step, body) => {
+                if let Some(i) = init {
+                    self.statement(i)
+                }
+                if let Some(t) = test {
+                    self.expr(t)
+                }
+                if let Some(i) = step {
+                    self.statement(i)
+                }
+                self.block(body);
+            }
+            Range(names, e, body) => {
+                self.expr(e);
+                self.bound.extend(names.iter().map(|(_, n)| n.clone()));
+                self.block(body);
+            }
+            Break | Continue => (),
+        }
+        self.bound.truncate(mark);
+    }
+}

@@ -184,6 +184,10 @@ For scalar operands of `Make`, `Sizes` records the length and capacity separatel
 
 For integer conversions, the builder checks literal ranges and emits `ZeroExtend` or `CheckedNarrow` only for a change in width. The value analysis propagates known integers through both actions and rejects invalid narrowing. LLVM uses an unsigned `i64` comparison with `4294967295` to catch negative and oversized inputs in one branch. Only its success path executes `trunc`.
 
+### Worker literals
+
+The [capture pass](../compiler/gownc/src/sema/tasks.rs) walks bindings in source order. It visits initializers before binding names and restores each clause's scope. The enclosing function resolves free names to checked local types. The compiler appends the captures to the explicit parameters of a private worker and emits the same launch operation used for named tasks. A generic instantiation gets its own worker. Ordinary callback literals keep their separate rules.
+
 ## Tracing counter.gown
 
 The [example](../examples/counter.gown) declares `n`, `v` and `p` in that order. This illustrative trace substitutes variable names for slot numbers and omits source locations and optional pointers. The CLI currently has no MIR dump option.

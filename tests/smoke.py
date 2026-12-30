@@ -9,6 +9,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
     "examples/defer.gown": "1\n3\n2\n42\n11\n13\n7\n1\n4\n2\n42\n11\n14\n7\n",
+    "examples/closure.gown": "41\n2\n42\n",
     "examples/cancel.gown": "7\n",
     "tests/pass/deadlines.gown": "1\n2\n3\n4\n0\n0\n5\n",
     "examples/select.gown": "-1\n21\n42\n0\n",
@@ -159,6 +160,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "select-default": (6, "E002"), "select-moved": (11, "E204"),
         "select-closed": (10, "E208"),
         "defer-owner": (8, "E204"), "defer-loan": (8, "E201"),
+        "capture-owner": (8, "E204"), "capture-borrow": (6, "E207"),
         "cancel-move": (12, "E204"), "cancel-close": (8, "E102"),
         "channel-moved": (7, "E204"), "channel-loan": (7, "E201"),
         "byte-pattern-suffix": (10, "E107"),
@@ -267,7 +269,9 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path in ("examples/defer.gown", "examples/cancel.gown", "tests/pass/deadlines.gown"):
+            if path == "examples/closure.gown":
+                assert "call void @task.launch.literal." in ir
+            elif path in ("examples/defer.gown", "examples/cancel.gown", "tests/pass/deadlines.gown"):
                 assert "@time.observe(" in ir and "call void @gown.context.cancel(" in ir
             elif path in ("examples/select.gown", "tests/pass/select-workers.gown", "tests/pass/select-owners.gown"):
                 assert "call i64 @choice.run(" in ir and "@choice.pending" in ir

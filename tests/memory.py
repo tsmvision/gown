@@ -184,6 +184,7 @@ def check_workers(work):
         (ROOT / "tests/pass/channel-payloads.gown", 1, 15),
         (ROOT / "tests/pass/select-workers.gown", 1, 6),
         (ROOT / "tests/pass/select-owners.gown", 0, 7),
+        (ROOT / "examples/closure.gown", 2, 5),
         (ROOT / "examples/cancel.gown", 1, 5),
         (ROOT / "tests/pass/deadlines.gown", 0, 6),
         (ROOT / "tests/clock.gown", 2, 10),

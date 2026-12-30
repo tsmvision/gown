@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	n := 42
+	p := &n
+	go func() {
+		println(*p)
+	}()
+}
