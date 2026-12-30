@@ -688,3 +688,29 @@ func main() {
     assert!(!ir.contains("call i64 @gown.Less("));
     assert!(!ir.contains("@calloc"));
 }
+
+#[test]
+fn a_saved_sequence_result_identifies_the_call_in_its_own_file() {
+    let main = "package main\nimport m \"demo/find\"\nfunc main() {println(m.Probe())}";
+    let dep = Package {
+        path: "demo/find",
+        source: "package find\nimport t \"strings\"\nfunc Probe() int {\n    pos := t.Index(\"λ\", \"x\")\n    s := \"abc\"\n    return s[pos]\n}",
+    };
+    for (i, files) in [[dep, MATH], [MATH, dep]].iter().enumerate() {
+        let d = reject(main, files, Some(i), "E104").diagnostic;
+        assert_eq!((d.span.line, d.span.column), (6, 12));
+        let (at, note) = &d.related[0];
+        assert_eq!((at.line, at.column), (4, 12));
+        assert!(note.contains("strings.Index returns -1"));
+    }
+    let good = dep.source.replace("\"x\"", "\"λ\"");
+    check_with_packages(
+        main,
+        Options::default(),
+        &[Package {
+            source: &good,
+            ..dep
+        }],
+    )
+    .unwrap();
+}

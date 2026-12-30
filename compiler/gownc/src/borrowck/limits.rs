@@ -2,7 +2,7 @@
 //! every dynamic access, including cases where the compiler lacks a fact.
 use super::interval::Upper;
 use super::*;
-use crate::{Element, Op, Ty};
+use crate::{Diagnostic, Element, Op, Ty};
 use std::collections::{BTreeSet, VecDeque};
 use std::rc::Rc;
 
@@ -279,6 +279,11 @@ fn trim_bounds(input: &[u8]) -> (usize, usize) {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Fact {
     Integer(i64),
+    // Index into this function's MIR. Copies retain the exact call site.
+    SequenceResult {
+        value: i64,
+        call: usize,
+    },
     // The value is a local integer plus a known signed offset.
     Scalar(Scalar),
     Aggregate(Rc<Members>),
@@ -310,6 +315,13 @@ enum Fact {
 }
 
 impl Fact {
+    fn integer(&self) -> Option<i64> {
+        match self {
+            Self::Integer(n) | Self::SequenceResult { value: n, .. } => Some(*n),
+            _ => None,
+        }
+    }
+
     fn buffer(len: Option<i64>, cap: Option<i64>) -> Self {
         Self::Buffer {
             start: None,
@@ -510,10 +522,32 @@ impl State {
         match x {
             Operand::Nil => None,
             Operand::Literal(n) => Some(n),
-            Operand::Temp(t) => match self.temps.get(&t) {
-                Some(Fact::Integer(n)) => Some(*n),
-                _ => None,
-            },
+            Operand::Temp(t) => self.temps.get(&t)?.integer(),
+        }
+    }
+
+    fn explain(&self, f: &Function, x: Operand, mut d: Diagnostic) -> Diagnostic {
+        let Operand::Temp(t) = x else { return d };
+        let Some(&Fact::SequenceResult { value, call }) = self.temps.get(&t) else { return d };
+        let inst = &f.code[call];
+        let Action::Call(_, name, _) = &inst.op else { return d };
+        let comparison = matches!(
+            search::Operation::resolve(name),
+            Some(search::Operation::Compare)
+        );
+        let reason = if value == -1 && !comparison {
+            " because the search found no match"
+        } else if value == 0 && comparison {
+            " because the inputs compare equal"
+        } else {
+            ""
+        };
+        let cause = format!("{name} returns {value}{reason}");
+        if d.span == inst.at {
+            d.message.push_str(&format!(" ({cause})"));
+            d
+        } else {
+            d.note(inst.at, cause)
         }
     }
 
@@ -1355,11 +1389,12 @@ impl State {
     fn apply(
         &mut self,
         f: &Function,
-        inst: &Instruction,
+        i: usize,
         loans: &[Option<Loan>],
         results: &view_bounds::Results,
     ) {
         use Fact::{Buffer, Integer};
+        let inst = &f.code[i];
         if let Action::Call(out, name, args) = &inst.op {
             for arg in args {
                 if let Argument::Borrow(p, true, _) = arg {
@@ -1372,13 +1407,23 @@ impl State {
                 if let ([(t, Ty::Int)], Some(index)) =
                     (out.as_slice(), self.find_byte(search, args, f, loans))
                 {
-                    self.temps.insert(*t, Integer(index));
+                    self.temps.insert(
+                        *t,
+                        Fact::SequenceResult {
+                            value: index,
+                            call: i,
+                        },
+                    );
                 }
                 return;
             }
             if let Some(op) = search::Operation::resolve(name) {
                 if let [(t, Ty::Int)] = out.as_slice() {
                     if let Some(fact) = self.sequence_result(op, args, inst.at, f, loans) {
+                        let fact = match fact {
+                            Integer(value) => Fact::SequenceResult { value, call: i },
+                            other => other,
+                        };
                         self.extent_sources.extend(fact.dependencies());
                         self.temps.insert(*t, fact);
                     }
@@ -1939,7 +1984,8 @@ impl State {
             if let (Ty::Buffer(_) | Ty::String, Some(index)) = (f.locals[p.slot].ty, p.index) {
                 let s = extent_owner(f, p.slot, loans);
                 let (len, cap) = self.buffer(s);
-                self.check_access(at, index, len, cap)?;
+                self.check_access(at, index, len, cap)
+                    .map_err(|d| self.explain(f, index, d))?;
                 if let Operand::Temp(t) = index {
                     if let Some(&Fact::Scalar(x)) = self.temps.get(&t) {
                         let sizes = self.sizes(s);
@@ -2067,7 +2113,7 @@ impl State {
                 }
             }
             Action::Compute(_, op @ (Op::Div | Op::Rem), _, y, _) if self.number(y) == Some(0) => {
-                return Err(op.zero_divisor(at));
+                return Err(self.explain(f, y, op.zero_divisor(at)));
             }
             Action::CheckedNarrow(_, x) => {
                 if let Some(n) = self.number(x) {
@@ -2082,7 +2128,9 @@ impl State {
                 }
             }
             Action::CheckByte(x) => check_byte(x)?,
-            Action::Bounds(x, n) => self.check_access(at, x, Some(n as i64), None)?,
+            Action::Bounds(x, n) => self
+                .check_access(at, x, Some(n as i64), None)
+                .map_err(|d| self.explain(f, x, d))?,
             Action::Make(_, _, x, y) => {
                 let (len, cap) = (self.number(x), self.number(y));
                 for (name, value) in [("length", len), ("capacity", cap)] {
@@ -2168,6 +2216,16 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
         let other = incoming.get(s);
         if other == Some(fact) {
             return true;
+        }
+        // The value can agree across a join even when the calls differ.
+        if let Some(n) = fact.integer() {
+            if other.and_then(Fact::integer) == Some(n) {
+                if !matches!(fact, Fact::Integer(_)) {
+                    *fact = Fact::Integer(n);
+                    changed = true;
+                }
+                return true;
+            }
         }
         if let (
             Fact::End {
@@ -2374,7 +2432,7 @@ pub(super) fn check(
         let mut state = State::entry(entries[&start].clone(), track_sizes);
         let mut end = start;
         while falls_through(end) {
-            state.apply(f, &f.code[end], loans, results);
+            state.apply(f, end, loans, results);
             end += 1;
         }
         state
@@ -2403,7 +2461,7 @@ pub(super) fn check(
             state = State::entry(entries.remove(&i).unwrap_or_default(), track_sizes);
         }
         state.validate(f, i, &access[i], loans, results)?;
-        state.apply(f, inst, loans, results);
+        state.apply(f, i, loans, results);
     }
     Ok(())
 }

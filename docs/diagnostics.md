@@ -33,6 +33,8 @@ Lexing covers the entire file before parsing. Signature collection, body lowerin
 
 The caret marks the primary location. A `note` points to a related operation, such as the original move, an overlapping argument, the start of a borrow or its later use. A `help` line suggests a correction when one is available.
 
+When a saved search, count or comparison supplies an invalid index or zero divisor, follow the note to the call. In [search-miss.gown](../tests/fail/search-miss.gown), `bytes.IndexByte` on line 7 returns −1. Line 8 uses that result as an index. Handle the miss without indexing. If the call is itself the failing expression, the primary message includes the result. When two paths produce the same number at different sites, the compiler reports the number without naming either site.
+
 ## Diagnostic codes
 
 | Code | Stage | Example | Remedy |

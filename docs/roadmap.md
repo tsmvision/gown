@@ -340,9 +340,11 @@ Phase 3 [nested ranges](../tests/fail/search-nested.gown) retain known offsets r
 
 Phase 6 [nested comparisons](../tests/sequence_results.py) cover all 252 nonempty child ranges across the chosen binary and UTF-8 inputs. Both entry points reject division by the comparison result. Moving the comparison window in either direction gives 420 valid native results per optimization level.
 
+Phase 3 [sequence diagnostics](diagnostics.md#locations-and-priority) identify the call that supplied an invalid index or a zero divisor. Both entry points retain the correct file for imports, and conflicting call sites lose only the note.
+
 ## Next implementation unit
 
-Improve phase 3 diagnostics for known results of byte and string operations. When an index or divisor comes from a saved search, comparison or count, show the source call and its result alongside the failing use. Keep numeric facts at control-flow joins without attributing them to a single path unless all paths agree.
+Extend phase 3 source notes to computed offsets, slice endpoints, byte stores and checked conversions. Retain a proven originating operation across simple arithmetic. Distinguish the original result from the computed value, and avoid blaming one of two unrelated inputs.
 
 ## API case priorities
 

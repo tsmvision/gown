@@ -316,3 +316,80 @@ func main() {}"#;
     reject(calls, "E107");
     emit_llvm(&calls.replace("window(v,1,2)", "window(v,2,2)")).unwrap();
 }
+
+#[test]
+fn explain_saved_offsets_counts_and_zero_divisors_at_the_original_call() {
+    for (body, code, note) in [
+        (
+            "pos := raw.IndexByte(data,42)\nprintln(data[pos])",
+            "E104",
+            "bytes.IndexByte returns -1 because the search found no match",
+        ),
+        (
+            "pos := text.LastIndex(s,\"\")\ncopy := pos\ns = \"xy\"\nprintln(s[copy])",
+            "E104",
+            "strings.LastIndex returns 8",
+        ),
+        (
+            "pos := text.LastIndexByte(s, 7)\nvar a [2]int\nprintln(a[pos])",
+            "E104",
+            "strings.LastIndexByte returns -1",
+        ),
+        (
+            "pos := raw.Compare(pat,data)\nprintln(s[pos])",
+            "E104",
+            "bytes.Compare returns -1",
+        ),
+        (
+            "pos := text.Compare(s,s)\nprintln(1%pos)",
+            "E107",
+            "strings.Compare returns 0 because the inputs compare equal",
+        ),
+        (
+            "pos := raw.Count(pat,data)\nprintln(1/pos)",
+            "E107",
+            "bytes.Count returns 0",
+        ),
+        (
+            "pos := raw.Index(data,pat)\nif n==0 { data[0]=1 }\nprintln(1/pos)",
+            "E107",
+            "bytes.Index returns 0",
+        ),
+    ] {
+        let src = program(body);
+        let d = check(&src).unwrap_err();
+        assert_eq!(d, emit_llvm(&src).unwrap_err());
+        assert_eq!(d.code, code, "{body}: {d}");
+        assert_eq!(d.span.line, 7 + body.lines().count(), "{body}");
+        assert_eq!(d.related.len(), 1, "{body}: {d:?}");
+        let (at, cause) = &d.related[0];
+        assert_eq!((at.line, at.column), (8, 12), "{body}");
+        assert!(cause.contains(note), "{cause}");
+        if body.contains("Compare(pat") {
+            assert!(!cause.contains("no match"));
+        }
+    }
+    let d = check(include_str!("../../../tests/fail/search-nested.gown")).unwrap_err();
+    assert!(d.message.contains("inputs compare equal"));
+    assert!(d.related.is_empty());
+}
+
+#[test]
+fn different_origins_keep_only_a_common_value_and_never_a_wrong_note() {
+    for change in ["pos = -1", "pos = raw.LastIndexByte(data,17)"] {
+        let src = program(&format!(
+            "pos := raw.IndexByte(data,42); if n==0 {{ {change} }}; println(data[pos])"
+        ));
+        let d = check(&src).unwrap_err();
+        assert_eq!(d.code, "E104");
+        assert_eq!(d, emit_llvm(&src).unwrap_err());
+        assert!(d.related.is_empty(), "{d:?}");
+    }
+    for body in [
+        "pos := raw.IndexByte(data,42); pos = 0; println(data[pos])",
+        "pos := raw.IndexByte(data,42); if n==0 {pos=0}; println(data[pos])",
+        "pos := raw.IndexByte(data,42); pos = n; println(data[pos])",
+    ] {
+        emit_llvm(&program(body)).unwrap();
+    }
+}
