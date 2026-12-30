@@ -378,9 +378,11 @@ Phase 3 [integer searches and extrema](../compiler/gownc/tests/int_sequences.rs)
 
 Phase 3 [integer comparisons](../compiler/gownc/tests/int_sequences.rs) now use signed ordering and prefix lengths. A [comparison of equal nested views](../tests/fail/int-compare.gown) reports the originating call and the zero divisor even when the outer view has a dynamic offset.
 
+Phase 6 [integer sequence coverage](../tests/sequence_results.py) pairs 48 static rejections with accepted controls. At O0 and O2, native code matches 1,920 independent positions, signed extrema and comparison results for every subrange of six short inputs.
+
 ## Next implementation unit
 
-In phase 6, compare integer slice operations with independent host expectations. Check first matches, signed extrema and lexicographic order across all subranges of short buffers with repeated and negative elements. Pair static rejections with accepted controls and native results at O0 and O2.
+Check the insertion index returned by `slices.BinarySearch` in phase 3. Require a proven ascending input, account for duplicate values and use sparse ranges for large zero fills. Preserve uncertainty for unknown order and custom comparators. Test use of a past-the-end result as an index and preserve the call location.
 
 ## API case priorities
 

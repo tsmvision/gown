@@ -37,15 +37,14 @@ def cases(item):
 
 
 def static_checks(path, package, literal, rows):
-    # Each difference is small. A zero sum of squares requires all four
+    # Each difference is small. A zero sum of squares requires all
     # operations on every pair to have a known, correct result.
     source = ["package main", f'import seq "{package}"', "func main() {",
               f"x := {literal}", "var diff int", "var total int"]
     first = len(source)
-    for (a, b, c, d), values in rows:
-        for name, want in zip(FUNCTIONS, values):
-            source.append(f"diff = seq.{name}(x[{a}:{b}],x[{c}:{d}]) - ({want})")
-            source.append("total = total + diff*diff")
+    for expr, want in rows:
+        source.append(f"diff = {expr} - ({want})")
+        source.append("total = total + diff*diff")
     line = len(source) + 1
     source.extend(["println(1 / total)", "}"])
     path.write_text("\n".join(source), encoding="utf-8")
@@ -125,6 +124,48 @@ def nested_checks(path, ir, exe):
     print(f"nested searches O0/O2: {rejected} matching rejections, {len(answers)} shifted views")
 
 
+def integer_checks(path, ir, exe):
+    # Derive each view directly from the host tuple. Dynamic indices on the
+    # native path keep every operation independent of the compile-time proof.
+    header = ['package main', 'import seq "slices"']
+    functions = [
+        "func order(x &[]int, a,b,c,d int) { println(seq.Compare(x[a:b],x[c:d])) }",
+        "func find(x &[]int, a,b,v int) { println(seq.Index(x[a:b],v)) }",
+        "func ends(x &[]int, a,b int) { println(seq.Min(x[a:b])); println(seq.Max(x[a:b])) }",
+    ]
+    calls, answers = ["func main() {"], []
+    batches = 0
+    targets = (-3, -1, 0, 2, 7)
+    intervals = list(combinations_with_replacement(range(5), 2))
+    samples = [(0, 0, 0, 0), (-1, 2, 0, -1), (7, 7, -3, -3),
+               (-3, 0, 0, 2), (2, -1, 2, -1), (0, 7, 0, 7)]
+    for i, values in enumerate(samples):
+        rows = []
+        literal = "[]int{" + ",".join(map(str, values)) + "}"
+        calls.append(f"x{i} := {literal}")
+        for a, b in intervals:
+            left = values[a:b]
+            view = f"x[{a}:{b}]"
+            for target in targets:
+                want = left.index(target) if target in left else -1
+                rows.append((f"seq.Index({view},{target})", want))
+                calls.append(f"find(x{i},{a},{b},{target})")
+            if left:
+                rows.extend([(f"seq.Min({view})", min(left)), (f"seq.Max({view})", max(left))])
+                calls.append(f"ends(x{i},{a},{b})")
+            for c, d in intervals:
+                right = values[c:d]
+                rows.append((f"seq.Compare({view},x[{c}:{d}])", (left > right) - (left < right)))
+                calls.append(f"order(x{i},{a},{b},{c},{d})")
+        answers.extend((values, expr, want) for expr, want in rows)
+        for j in range(0, len(rows), 40):
+            static_checks(path, "slices", literal, rows[j:j + 40])
+            batches += 1
+    path.write_text("\n".join(header + functions + calls + ["}"]), encoding="utf-8")
+    run_native(path, ir, exe, answers)
+    print(f"integer sequences O0/O2: {len(answers)} results, {batches} matching rejections and controls")
+
+
 def main():
     header = ['package main', 'import (strings "strings"; bytes "bytes")']
     for package, typ in (("strings", "string"), ("bytes", "[]byte")):
@@ -139,7 +180,10 @@ def main():
         for i, item in enumerate(INPUTS):
             package, literal, rows = cases(item)
             for j in range(0, len(rows), 25):
-                static_checks(path, package, literal, rows[j:j + 25])
+                checks = [(f"seq.{op}(x[{a}:{b}],x[{c}:{d}])", want)
+                          for (a, b, c, d), values in rows[j:j + 25]
+                          for op, want in zip(FUNCTIONS, values)]
+                static_checks(path, package, literal, checks)
                 batches += 1
             calls.append(f"v{i} := {literal}")
             for bounds, values in rows:
@@ -148,6 +192,7 @@ def main():
         path.write_text("\n".join(header + calls + ["}"]), encoding="utf-8")
         run_native(path, ir, exe, expected)
         nested_checks(path, ir, exe)
+        integer_checks(path, ir, exe)
 
     print(f"sequence results O0/O2: {len(expected)} static and dynamic results, "
           f"{batches} matching diagnostics and accepted controls")
