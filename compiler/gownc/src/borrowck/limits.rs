@@ -935,6 +935,23 @@ impl State {
         }
 
         match inst.op {
+            Action::Call(_, ref name, ref args)
+                if matches!(
+                    name.as_str(),
+                    "slices.Min" | "slices.Max" | "slices.MinFunc" | "slices.MaxFunc"
+                ) =>
+            {
+                if let Some(Argument::Borrow(p, false, _)) = args.first() {
+                    let slot = extent_owner(f, p.slot, loans);
+                    let (len, cap) = self.buffer(slot);
+                    if len == Some(0) || cap == Some(0) {
+                        return Err(at
+                            .error("E104", format!("{name} requires a nonempty input"))
+                            .note(f.locals[slot].at, "the input buffer is declared here")
+                            .help("provide at least one element before selecting an extremum"));
+                    }
+                }
+            }
             Action::Call(_, ref name, ref args) if name == "http.ResponseWriter.WriteHeader" => {
                 if let Some(Argument::Value(code, Ty::Int)) = args.last() {
                     if let Some(n) = self.number(*code) {

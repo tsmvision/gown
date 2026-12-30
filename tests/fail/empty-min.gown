@@ -1,0 +1,9 @@
+package main
+
+import list "slices"
+
+func main() {
+	data := make([]int, 0, 4)
+	view := data[:]
+	println(list.Min(view))
+}

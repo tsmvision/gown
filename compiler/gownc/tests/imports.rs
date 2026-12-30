@@ -682,3 +682,53 @@ func main() {
     assert!(ir.contains("ptr @gown.cmp.Compare.int"));
     assert!(ir.contains("ptr @gown.cmp.Less.int"));
 }
+
+#[test]
+fn extrema_borrow_inputs_and_reject_provably_empty_buffers_before_emission() {
+    let src = include_str!("../../../examples/extrema.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir, emit_llvm(&rename(src, "slices", "items")).unwrap());
+    let empty = include_str!("../../../tests/fail/empty-min.gown");
+    let d = check(empty).unwrap_err();
+    assert_eq!((d.span.line, d.span.column), (8, 10));
+    assert_eq!(d.related[0].0.line, 6);
+    assert!(d.message.contains("nonempty"));
+    for op in ["Min", "Max", "MinFunc", "MaxFunc"] {
+        let call = if op.ends_with("Func") {
+            format!("list.{op}(view, func(x, y int) int {{ return 0 }})")
+        } else {
+            format!("list.{op}(view)")
+        };
+        let program = empty.replace("list.Min(view)", &call);
+        rejects(&program, "E104");
+        rejects(&program.replace("make([]int, 0, 4)", "[]int{}"), "E104");
+        rejects(
+            &program.replace("view := data[:]", "view := list.Clone(data)"),
+            "E104",
+        );
+        rejects(
+            &program.replace("data := make([]int, 0, 4)", "var data []int"),
+            "E104",
+        );
+        let grown = program.replace(
+            "view := data[:]",
+            "data = append(data, 42); view := data[:]",
+        );
+        emit_llvm(&grown).unwrap();
+    }
+    for (old, new, code) in [
+        ("MinFunc(view, group)", "MinFunc(view, cmp.Less)", "E102"),
+        ("Min(view)", "Min(&mut data)", "E102"),
+        ("view := data[:]", "moved := data; view := data[:]", "E204"),
+        (
+            "println(slices.Min(view))",
+            "p := &mut data[0]; println(slices.Min(data)); println(*p)",
+            "E201",
+        ),
+    ] {
+        rejects(&src.replace(old, new), code);
+    }
+    let code = "package main\nimport l \"slices\"\nfunc run(n int) int { a := make([]int, n, 0); return l.Max(a) }\nfunc main() {}";
+    rejects(code, "E104");
+    emit_llvm(&code.replace("n, 0", "n, 1")).unwrap();
+}

@@ -1,0 +1,16 @@
+package main
+
+import ("cmp"; "slices")
+
+func group(a, b int) int {
+	return cmp.Compare(a / 10, b / 10)
+}
+
+func main() {
+	data := []int{31, 11, 33, 12, 21}
+	view := data[:]
+	println(slices.Min(view))
+	println(slices.Max(data))
+	println(slices.MinFunc(view, group))
+	println(slices.MaxFunc(data, group))
+}

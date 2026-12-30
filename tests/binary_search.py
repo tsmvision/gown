@@ -75,6 +75,12 @@ func main() {
             println(at)
             if found { println(1) } else { println(0) }
         }
+        if len(view) > 0 {
+            println(s.Min(view))
+            println(s.Max(values))
+            println(s.MinFunc(values, func(x, y int) int { return sign(x) - sign(y) }))
+            println(s.MaxFunc(view, func(x, y int) int { return sign(x) - sign(y) }))
+        }
         s.SortStableFunc(&mut values, func(x, y int) int { return sign(x) - sign(y) })
         for k := 0; k < len(values); k++ { println(values[k]) }
         s.Sort(&mut values)
@@ -122,7 +128,13 @@ def main():
                 expected.extend([int(list(row) == descending), 1, *descending])
                 for key in KEYS:
                     expected.extend([sum(x > key for x in row), int(key in row)])
-                expected.extend(sorted(descending, key=lambda x: (x > 0) - (x < 0)))
+                def sign(value):
+                    return (value > 0) - (value < 0)
+
+                if descending:
+                    expected.extend([min(descending), max(descending),
+                                     min(descending, key=sign), max(descending, key=sign)])
+                expected.extend(sorted(descending, key=sign))
                 expected.extend([1, *row])
                 ranks = [(x > 0) - (x < 0) for x in row]
                 for key in KEYS:
@@ -136,6 +148,7 @@ def main():
                 cursor += len(expected)
             assert cursor == len(values)
     print(f"binary search O0/O2: {len(ROWS)} sort round trips, {len(ROWS)} stable orderings, "
+          f"{4 * sum(bool(row) for row in ROWS)} extrema, "
           f"{3 * len(ROWS) * len(KEYS)} searches by value, reverse order and sign, "
           f"{2 * len(ROWS)} predicate pairs, {len(ROWS)**2} pairwise comparisons")
 

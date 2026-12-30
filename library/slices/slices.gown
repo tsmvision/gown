@@ -69,6 +69,32 @@ func SortStableFunc(a &mut []int, compare func(int, int) int) {
 	}
 }
 
+// Min and Max require a nonempty input. The first read also enforces this
+// when the input length is only known at runtime.
+func Min(a &[]int) int { return MinFunc(a, ascending) }
+
+func Max(a &[]int) int { return MaxFunc(a, ascending) }
+
+func MinFunc(a &[]int, compare func(int, int) int) int {
+	return extremum(a, compare, false)
+}
+
+func MaxFunc(a &[]int, compare func(int, int) int) int {
+	return extremum(a, compare, true)
+}
+
+func extremum(a &[]int, compare func(int, int) int, largest bool) int {
+	best := a[0]
+	for i := 1; i < len(a); i++ {
+		next := a[i]
+		order := compare(next, best)
+		if largest && order > 0 || !largest && order < 0 {
+			best = next
+		}
+	}
+	return best
+}
+
 // Clone returns an independent owner.
 func Clone(a &[]int) []int {
 	b := make([]int, len(a))

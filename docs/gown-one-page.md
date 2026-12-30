@@ -955,6 +955,8 @@ The [import example](../examples/imports.gown) uses aliases for `slices` and `cm
 | Call | Result | Permission |
 |---|---|---|
 | `list.Index(a, x)` | First index of `x` or `-1` | Shared |
+| `list.Min(a)` and `list.Max(a)` | Smallest and largest elements of a nonempty buffer | Shared |
+| `list.MinFunc(a, cmp)` and `list.MaxFunc(a, cmp)` | First minimum or maximum under the comparator | Shared |
 | `list.IndexFunc(a, test)` | First index for which `test` returns true, or `-1` | Shared |
 | `list.ContainsFunc(a, test)` | Whether `test` returns true for any element | Shared |
 | `list.BinarySearch(a, x)` | Insertion index and presence flag for sorted integers | Shared |
@@ -969,6 +971,8 @@ The [import example](../examples/imports.gown) uses aliases for `slices` and `cm
 | `list.EqualFunc(a, b, eq)` | Equal lengths and all pairs satisfy `eq` | Both shared |
 | `list.IsSorted(a)` | Whether elements are in nondecreasing order | Shared |
 | `list.Reverse(&mut a)` | Reverse in place, with no result | Exclusive |
+
+For [`31, 11, 33, 12, 21`](../examples/extrema.gown), `slices.Min` returns `11` and `slices.Max` returns `33`. A comparator that groups by tens makes `31` and `33` equivalent. Then `slices.MaxFunc` returns `31`, the first maximum. All four operations require a nonempty input. A known empty input fails with `E104`. When the length is unknown, check `len(a) > 0` before the call to avoid a runtime trap.
 
 The [pairwise example](../examples/compare-func.gown) compares `7, 8, 9` with `7, 3, 4`. The first differing pair produces `29`, which `CompareFunc` returns unchanged. If the common prefix compares equal, the shorter input comes first and the result is `-1`, `0` or `1`. `EqualFunc` takes a `func(int, int) bool`. It rejects different lengths without calling the predicate and stops at the first false result. Either operation accepts the same buffer twice.
 

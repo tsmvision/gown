@@ -230,9 +230,11 @@ Phase 5 [explicit type forwarding](../examples/generic-forward.gown) supports lo
 
 Phase 5 [`cmp.Compare` and `cmp.Less`](../library/cmp/cmp.gown) support both integer widths and all three profiles. The [runner](../tests/generics.py) checks 89 pairs directly and through callbacks. Imported constraint failures use the caller’s alias.
 
+Phase 5 [integer extrema](../examples/extrema.gown) use shared owners and views. [Tests](../tests/binary_search.py) cover 508 results, including first ties. Known empty inputs fail at compile time and four dynamic cases reach the checked trap at both optimization levels.
+
 ## Next implementation unit
 
-Add phase 5 `slices.Min`, `slices.Max`, `slices.MinFunc` and `slices.MaxFunc` for shared integer buffers and views. Return the first tied value, reject provably empty inputs before emission, retain runtime checks for unknown lengths and verify allocation behavior at O0 and O2.
+Implement the phase 5 [explicit map clone](go-api.md) for `map[string]int`. Borrow the source, create an independent owner, preserve values and key identity, and prove that empty inputs, mutations, moves, cleanup and failed allocations obey the profile and ownership rules.
 
 ## API case priorities
 
