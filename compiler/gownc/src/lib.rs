@@ -127,14 +127,15 @@ impl Integer {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Callback {
-    first: Option<Integer>,
-    second: Option<Integer>,
+    parameters: [Option<Integer>; Callback::MAX_INPUTS],
     output: Option<Integer>,
 }
 
 impl Callback {
+    const MAX_INPUTS: usize = 4;
+
     fn inputs(self) -> impl Iterator<Item = Integer> {
-        self.first.into_iter().chain(self.second)
+        self.parameters.into_iter().flatten()
     }
 }
 

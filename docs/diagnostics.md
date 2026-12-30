@@ -107,6 +107,7 @@ The compiler tracks exact integers in scalars, fixed arrays and struct fields, a
 | [generic-callback.gown](../tests/fail/generic-callback.gown) | Line 7, `E102` | The signed constraint excludes `uint32`. Pass a function that accepts and returns the requested width. |
 | [callback-void.gown](../tests/fail/callback-void.gown) | Line 4, `E102` | `done()` returns no value. Call it as a statement. |
 | [callback-width.gown](../tests/fail/callback-width.gown) | `10:14 E102` | Match the second parameter to `uint32`. |
+| [callback-fourth.gown](../tests/fail/callback-fourth.gown) | `8:6 E102` | Match the fourth input to `uint32` when forwarding the callback. |
 | [callback-forward.gown](../tests/fail/callback-forward.gown) | `6:16 E102` | Use the same parameter order in the forwarded callback and the receiving signature. |
 | [callback-escape.gown](../tests/fail/callback-escape.gown) | `4:2 E207` | Invoke the parameter within its caller’s lifetime. |
 | [abi-array-alias.gown](../tests/fail/abi-array-alias.gown) | Line 10, `E201` | Finish reading the borrowed element before allowing C to overwrite the array. |

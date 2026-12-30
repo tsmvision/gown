@@ -1,0 +1,25 @@
+package main
+
+func next(n &mut int) int {
+	*n++
+	return *n
+}
+
+func sequence(f func(int, int, int, int) int) {
+	n := 0
+	println(f(next(&mut n), next(&mut n), next(&mut n), next(&mut n)))
+	println(n)
+}
+
+func total(f func(uint32, int, uint32) int) int {
+	return f(20, -1, 23)
+}
+
+func sum(a uint32, b int, c uint32) int {
+	return int(a) + b + int(c)
+}
+
+func main() {
+	sequence(func(a, b, c, d int) int { return 1000 * a + 100 * b + 10 * c + d })
+	println(total(sum))
+}

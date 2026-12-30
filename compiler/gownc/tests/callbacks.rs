@@ -208,7 +208,7 @@ fn empty_callback_positions_check_results_captures_and_escapes() {
         "func(int,)",
         "func() bool",
         "func(bool)",
-        "func(int,int,int)",
+        "func(int,int,int,int,int)",
     ] {
         reject(&failure.replace("func()", sig), "E002");
     }
@@ -247,4 +247,88 @@ fn generic_callbacks_match_the_full_expected_signature() {
     }
     let app = "package main\nfunc ignore[T any](n T) {}\nfunc call(done func()) { done() }\nfunc main() { call(ignore) }";
     reject(app, "E102");
+}
+
+#[test]
+fn three_and_four_inputs_preserve_every_width_and_result() {
+    for arity in 3..=4 {
+        for mask in 0..1 << arity {
+            let words: Vec<_> = (0..arity).map(|i| mask & (1 << i) != 0).collect();
+            let types = words
+                .iter()
+                .map(|w| if *w { "uint32" } else { "int64" })
+                .collect::<Vec<_>>()
+                .join(", ");
+            let args = words
+                .iter()
+                .map(|w| if *w { "4294967295" } else { "-4294967297" })
+                .collect::<Vec<_>>()
+                .join(", ");
+            let params = words
+                .iter()
+                .map(|w| {
+                    if *w {
+                        "i32 4294967295"
+                    } else {
+                        "i64 -4294967297"
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            for (result, width) in [("", "void"), (" int", "i64"), (" uint32", "i32")] {
+                let src = format!("package main\nfunc use(f func({types}){result}) {{ f({args}) }}\nfunc main() {{}}");
+                let ir = emit_llvm(&src).unwrap();
+                assert!(ir.contains(&format!("call {width} %a0({params})")), "{src}");
+                assert!(!ir.contains("= call void") && !ir.contains("@calloc"));
+            }
+        }
+    }
+    let src = include_str!("../../../tests/platform/multi.gown");
+    for target in [Target::Host, Target::CortexM4] {
+        let opts = Options {
+            library: true,
+            profile: Profile::Core,
+            target,
+            ..Options::default()
+        };
+        let ir = emit_llvm_with(src, opts).unwrap();
+        assert!(ir.contains("call i64 %a0(i32 4294967295, i64 -4294967297, i32 7, i64 8589934595)"));
+        assert!(ir.contains("call void %a1(i64 %t1, i32 4294967295, i64 -8589934593)"));
+        assert!(!ir.contains("%buf"));
+    }
+}
+
+#[test]
+fn wide_callback_errors_point_to_the_argument_or_signature() {
+    let bad = include_str!("../../../tests/fail/callback-fourth.gown");
+    reject(bad, "E102");
+    let d = check(bad).unwrap_err();
+    assert_eq!((d.span.line, d.span.column, d.related[0].0.line), (8, 6, 7));
+    assert!(d.message.contains("func(int, uint32, int, uint32)"));
+    assert!(d.related[0].1.contains("func(int, uint32, int, int)"));
+    check(&bad.replace("uint32, int, int)", "uint32, int, uint32)")).unwrap();
+    for (expr, code) in [
+        ("f(1, 2, 3)", "E102"),
+        ("f(1, 2, 3, 4, 5)", "E102"),
+        ("f(1, 2, false, 4)", "E102"),
+        ("f(1, 2, 3, 4294967296)", "E102"),
+        ("go f(1, 2, 3, 4)", "E207"),
+    ] {
+        let src = format!("package main\nfunc send(f func(int, uint32, int, uint32)) {{ {expr} }}\nfunc main() {{}}");
+        reject(&src, code);
+    }
+    let capture = include_str!("../../../examples/multi-callbacks.gown")
+        .replace("sequence(func", "n := 1; sequence(func")
+        .replace("10 * c + d", "10 * c + d + n");
+    reject(&capture, "E101");
+
+    let src =
+        "package main\r\nfunc pass(f func(int, uint32, int, uint32, int)) {}\r\nfunc main() {}";
+    reject(src, "E002");
+    let d = check(src).unwrap_err();
+    assert_eq!(
+        (d.span.line, d.span.column),
+        (2, src.lines().nth(1).unwrap().rfind("int").unwrap() + 1)
+    );
+    assert!(d.message.contains("at most 4"));
 }

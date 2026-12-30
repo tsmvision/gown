@@ -79,6 +79,28 @@ void host_run(uint32_t (*read)(void), void (*emit)(uint32_t), void (*done)(void)
     assert(calls == 2);
 }
 
+typedef int64_t (*combine_fn)(uint32_t, int64_t, uint32_t, int64_t);
+int64_t packet_event(combine_fn, void (*)(int64_t, uint32_t, int64_t));
+int64_t via_packet(void);
+
+static int64_t packet_value(uint32_t a, int64_t b, uint32_t c, int64_t d) {
+    assert(calls == 0 && a == UINT32_MAX && b == -INT64_C(4294967297));
+    assert(c == 7 && d == INT64_C(8589934595));
+    ++calls;
+    return -INT64_C(4294967299);
+}
+
+static void packet_report(int64_t value, uint32_t tag, int64_t last) {
+    assert(calls == 1 && value == -INT64_C(4294967299));
+    assert(tag == UINT32_MAX && last == -INT64_C(8589934593));
+    ++calls;
+}
+
+int64_t host_packet(combine_fn f) {
+    ++calls;
+    return f(UINT32_MAX, -INT64_C(4294967297), 7, INT64_C(8589934595));
+}
+
 int main(void) {
     assert(via_host(5) == 52 && calls == 4);
     assert(forwarded(-INT64_C(4294967297), negate) == INT64_C(4294967297));
@@ -98,6 +120,11 @@ int main(void) {
     assert(calls == 3);
     calls = 0;
     events_via_host(host_done);
+    assert(calls == 3);
+    calls = 0;
+    assert(packet_event(packet_value, packet_report) == -INT64_C(4294967299));
+    assert(calls == 2);
+    assert(via_packet() == INT64_C(8589934663));
     assert(calls == 3);
     return 0;
 }

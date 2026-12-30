@@ -641,6 +641,36 @@ impl Parser {
         false
     }
 
+    fn callback_type(&mut self) -> Result<Type> {
+        self.expect("(")?;
+        let mut parameters = [None; Callback::MAX_INPUTS];
+        if !self.is(")") {
+            let mut slots = parameters.iter_mut();
+            loop {
+                let slot = slots.next().ok_or_else(|| {
+                    self.peek().at.error(
+                        "E002",
+                        format!(
+                            "a callback accepts at most {} integer parameters",
+                            Callback::MAX_INPUTS
+                        ),
+                    )
+                })?;
+                *slot = Some(self.integer_type()?);
+                if !self.eat(",") {
+                    break;
+                }
+            }
+        }
+        self.expect(")")?;
+        let output = if self.is(")") || self.is(",") {
+            None
+        } else {
+            Some(self.integer_type()?)
+        };
+        Ok(Type::Callback(Callback { parameters, output }))
+    }
+
     fn signature(&mut self, linkage: Linkage) -> Result<Signature> {
         self.expect("(")?;
         let mut args = vec![];
@@ -652,28 +682,7 @@ impl Parser {
                 }
                 let mode = self.mode();
                 let ty = if self.eat("func") {
-                    self.expect("(")?;
-                    let first = if self.is(")") {
-                        None
-                    } else {
-                        Some(self.integer_type()?)
-                    };
-                    let second = if first.is_some() && self.eat(",") {
-                        Some(self.integer_type()?)
-                    } else {
-                        None
-                    };
-                    self.expect(")")?;
-                    let output = if self.is(")") || self.is(",") {
-                        None
-                    } else {
-                        Some(self.integer_type()?)
-                    };
-                    Type::Callback(Callback {
-                        first,
-                        second,
-                        output,
-                    })
+                    self.callback_type()?
                 } else {
                     self.type_name()?
                 };

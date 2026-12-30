@@ -1028,7 +1028,7 @@ func main() {
 	println(snapshot.Count)
 	println(p.Count)
 }</code></pre></figure>
-<p>A callback parameter accepts zero, one or two integer arguments and returns either one integer or no value. Each position can independently use <code>int</code>, <code>int64</code> or <code>uint32</code>. The C declaration for <code>f func(int) int</code> is <code>int64_t (*f)(int64_t)</code>. For <code>f func(int, uint32) int</code>, use <code>int64_t (*f)(int64_t, uint32_t)</code>. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.</p>
+<p>A callback parameter accepts zero through four integer arguments and returns either one integer or no value. Each position can independently use <code>int</code>, <code>int64</code> or <code>uint32</code>. The C declaration for <code>f func(int) int</code> is <code>int64_t (*f)(int64_t)</code>. For <code>f func(int, uint32) int</code>, use <code>int64_t (*f)(int64_t, uint32_t)</code>. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex35">Copy</button></figcaption><pre><code id="ex35">package main
 
 func twice(n int, f func(int) int) int {
@@ -1046,6 +1046,7 @@ func main() {
 <p>This prints <code>42</code> and <code>81</code>. The second call squares its input twice.</p>
 <p>Pass a scalar generic function by name when one of its instances matches the entire callback signature. In the <a href="../examples/generic-callbacks.gown">generic callback example</a>, <code>run(Add, Show)</code> chooses <code>int</code> and <code>words(Add, Show)</code> chooses <code>uint32</code>. The same rule applies to an imported function such as <code>v.Max</code>. A borrowed parameter cannot satisfy a value parameter. If the constraint excludes the required type, <code>E102</code> identifies the callback argument and points to the constraint or import.</p>
 <p>The <a href="../examples/callback-events.gown">event callback example</a> reads a value from <code>func() uint32</code>, sends it to <code>func(uint32)</code> and calls <code>func()</code> to signal completion. It prints <code>4294967295</code> and <code>done</code>. Use a call with no result as a statement. Assigning its result fails with <code>E102</code>. The program entry point <code>main</code> cannot serve as a callback.</p>
+<p>In the <a href="../examples/multi-callbacks.gown">four-argument example</a>, <code>sequence</code> takes <code>f func(int, int, int, int) int</code>. Four successive increments supply the digits of <code>1234</code>. The counter finishes at <code>4</code>. The same program passes a named function to <code>total(f func(uint32, int, uint32) int)</code> and prints <code>42</code>. A fifth parameter in a callback type fails at its declaration with <code>E002</code>.</p>
 <p>The <a href="../examples/binary-callbacks.gown">binary callback example</a> prints <code>42</code> twice. Gown evaluates each argument once from left to right. A forwarded callback must match the expected parameter count, argument order, widths and result type.</p>
 <figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex36">Copy</button></figcaption><pre><code id="ex36">package main
 
@@ -1106,7 +1107,7 @@ Function   = [ &quot;export&quot; Text ] &quot;func&quot; [ &quot;(&quot; Name M
 Constraint = Name [ &quot;.&quot; Name ] | Scalar { &quot;|&quot; Scalar } .
 Scalar     = Integer | &quot;bool&quot; .
 Group      = Names ( Mode Type | Callback ) .
-Callback   = &quot;func&quot; &quot;(&quot; [ Integer [ &quot;,&quot; Integer ] ] &quot;)&quot; [ Integer ] .
+Callback   = &quot;func&quot; &quot;(&quot; [ Integer [ &quot;,&quot; Integer [ &quot;,&quot; Integer [ &quot;,&quot; Integer ] ] ] ] &quot;)&quot; [ Integer ] .
 Mode       = [ &quot;&amp;&quot; [ &quot;mut&quot; ] ] .
 Type       = Integer | &quot;bool&quot; | &quot;error&quot; | &quot;string&quot; | Name [ &quot;.&quot; Name ] | Array | Buffer | Map .
 Map        = &quot;map&quot; &quot;[&quot; &quot;string&quot; &quot;]&quot; Signed .

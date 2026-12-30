@@ -57,6 +57,7 @@ define ptr @next_{name}(ptr %base) {{
         callback = emit("callback")
         callbacks = emit("callbacks")
         events = emit("events", "--profile", "core")
+        multi = emit("multi", "--profile", "core")
         device = emit("device", "--profile", "core")
         conversions = emit("conversions", "--profile", "core")
         division = emit("division", "--profile", "core")
@@ -113,9 +114,9 @@ define ptr @next_{name}(ptr %base) {{
                 run(exe)
                 print(f"host {level}: C -> {name} -> C callback and struct update passed", flush=True)
             exe = work / f"callbacks{level}"
-            run(clang, level, "-Wno-override-module", HERE / "callbacks.c", callbacks, events, "-o", exe)
+            run(clang, level, "-Wno-override-module", HERE / "callbacks.c", callbacks, events, multi, "-o", exe)
             run(exe)
-            print(f"host {level}: Gown callbacks with 0–2 inputs, optional results and ordered events passed", flush=True)
+            print(f"host {level}: Gown callbacks with 0–4 inputs, optional results and ordered events passed", flush=True)
 
         flags = [clang, "--target=thumbv7em-none-eabi", "-mcpu=cortex-m4", "-mthumb",
                  "-O2", "-Wno-override-module", HERE / "thumb.ll"]
@@ -134,6 +135,13 @@ define ptr @next_{name}(ptr %base) {{
         run(*flags[:-1], thumb_events, "-c", "-o", "events.o")
         if (work / "events.o").read_bytes()[:20] != header:
             raise SystemExit("invalid ARM event callback object")
+        thumb_multi = emit("multi", "--target", "thumbv7em-none-eabi")
+        for level in ("-O0", "-O2"):
+            obj = work / f"multi{level}.o"
+            run(*flags[:4], level, "-Wno-override-module", thumb_multi, "-c", "-o", obj)
+            if obj.read_bytes()[:20] != header:
+                raise SystemExit(f"invalid ARM multi-input callback object at {level}")
+        print("Cortex-M4: three- and four-input callbacks compiled at O0 and O2")
         thumb_arrays = emit("arrays", "--target", "thumbv7em-none-eabi")
         for level in ("-O0", "-O2"):
             obj = work / f"arrays{level}.o"
