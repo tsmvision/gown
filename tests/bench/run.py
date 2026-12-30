@@ -1,4 +1,4 @@
-"""Check allocation-free kernels before measuring them with a common native timer."""
+"""Check each kernel before measuring it with a common native timer."""
 import json
 import os
 from pathlib import Path
@@ -60,6 +60,16 @@ def text_checksum(x, n):
     return total
 
 
+def allocate_checksum(x, n):
+    # Exactly one element differs from the initial zeroes.
+    total = 0
+    for i in range(n):
+        x = signed(3*x + i)
+        value = x if abs(x) % 128 == i % 128 else 0
+        total = signed(3*total + value)
+    return total
+
+
 def sum_checksum(x, n):
     # Reduce the exact sum once, independently of the repeated native calls.
     values = []
@@ -100,25 +110,74 @@ def matrix_checksum(x, n):
     return signed(total)
 
 
+def instrument_allocations(ir):
+    # Insert counters before optimized calls without altering the allocator ABI.
+    for calls, counter in (("calloc|\\w*__rust_alloc_zeroed\\w*", "acquire"),
+                           ("free|\\w*__rust_dealloc\\w*", "release")):
+        pattern = rf"^  [^\n]*\bcall\b[^\n@]*@(?:{calls})\("
+        ir, sites = re.subn(pattern, rf"  call void @bench_{counter}()\n\g<0>", ir, flags=re.M)
+        if not sites:
+            raise SystemExit(f"missing optimized {counter} call in allocation benchmark")
+        ir += f"\ndeclare void @bench_{counter}()\n"
+    return ir
+
+
+def allocation_probe(work, sources, rust_ir, symbol, runtime, flags, iterations, expected):
+    kernels = []
+    for lang, src in sources:
+        ir = output(CLANG, "-x", lang, "-O2", "-fwrapv", "-Wno-override-module",
+                    "-S", "-emit-llvm", src, "-o", "-")
+        kernels.append(ir)
+    kernels.append(rust_ir.read_text())
+    files = []
+    for i, kernel in enumerate(kernels):
+        path = work / f"probe{i}.ll"
+        path.write_text(instrument_allocations(kernel))
+        files.append(path)
+    exe = work / "counts"
+    # Compile already optimized IR without optimizing the new counters.
+    output(CLANG, "-O0", "-Wno-override-module", "-Drust_kernel="+symbol,
+           HERE/"count.c", *files, runtime, *flags, "-o", exe)
+    for size in (0, 1, iterations):
+        lines = output(exe, str(size), str(SEED)).splitlines()
+        value = expected(SEED, size)
+        if lines != [f"{i},{value},{size},{size}" for i in range(4)]:
+            raise SystemExit(f"unexpected allocation or release count: {lines}")
+    print(f"allocation probe: {iterations} allocations and releases per implementation")
+
+
 def run(stem, workload, iterations, expected, filename, *, profile="core", extra_cases=()):
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="bench-") as tmp:
         work = Path(tmp)
         ir = work / "kernel.ll"
         ir.write_text(output(CLI, "emit-llvm", HERE / f"{stem}.gown", "--lib", "--profile", profile))
         checked_ir = ir.read_text()
-        if profile == "alloc":
+        if profile == "alloc" and stem != "allocate":
             # Unused string runtime helpers include allocator declarations.
             # Check what remains after the same optimization used for timing.
             checked_ir = output(CLANG, "-x", "ir", "-O2", "-fwrapv", "-Wno-override-module",
                                 "-S", "-emit-llvm", ir, "-o", "-")
-        if re.search(r"@(calloc|malloc|free|realloc|gown_alloc_zeroed|gown_resize|gown_release)\b", checked_ir):
+        allocators = r"@(calloc|malloc|free|realloc|gown_alloc_zeroed|gown_resize|gown_release)\b"
+        if stem != "allocate" and re.search(allocators, checked_ir):
             raise SystemExit(f"unexpected allocator reference in {stem}")
         objects = [work / f"k{i}.o" for i in range(4)]
-        for lang, src, obj in zip(("ir", "c", "c++"), [ir, HERE/f"{stem}.c", HERE/f"{stem}.c"], objects):
+        sources = [("ir", ir), ("c", HERE/f"{stem}.c"), ("c++", HERE/f"{stem}.c")]
+        for (lang, src), obj in zip(sources, objects):
             output(CLANG, "-x", lang, "-O2", "-fwrapv", "-Wno-override-module", "-c", src, "-o", obj)
-        rust_ir = work / "rust.ll"
-        output(RUSTC, "--edition=2021", "-Copt-level=2", "-Cpanic=abort", "--crate-type=lib",
-               f"--emit=obj={objects[3]},llvm-ir={rust_ir}", HERE/f"{stem}.rs")
+        rust = [RUSTC, "--edition=2021", "-Copt-level=2", "-Cpanic=abort"]
+        link_flags = []
+        if stem == "allocate":
+            # Include Vec's runtime. The rlib preserves the public, mangled kernel symbol.
+            rust_ir = work / "allocate.ll"
+            objects[3] = work / "liballocate.a"
+            output(*rust, "--crate-type=rlib,staticlib", "-Cembed-bitcode=no", "-Ccodegen-units=1",
+                   "--emit=llvm-ir,link", "--out-dir", work, HERE/"allocate.rs")
+            if sys.platform.startswith("linux"):
+                link_flags = ["-ldl", "-lpthread", "-lm"]
+        else:
+            rust_ir = work / "rust.ll"
+            output(*rust, "--crate-type=lib", f"--emit=obj={objects[3]},llvm-ir={rust_ir}",
+                   HERE/f"{stem}.rs")
         # Use the symbol emitted for the C-ABI function without overriding Rust mangling.
         symbols = re.findall(r"^define [^@]*@([A-Za-z_][A-Za-z0-9_]*rust_kernel[A-Za-z0-9_]*)[(]",
                              rust_ir.read_text(), re.M)
@@ -126,7 +185,11 @@ def run(stem, workload, iterations, expected, filename, *, profile="core", extra
             raise SystemExit("expected one Rust kernel symbol")
         exe = work / "measure"
         timer_flags = ["-DARRAY_SUM", "-fwrapv"] if stem == "sum" else []
-        output(CLANG, "-O2", *timer_flags, "-Drust_kernel="+symbols[0], HERE/"measure.c", *objects, "-o", exe)
+        output(CLANG, "-O2", *timer_flags, "-Drust_kernel="+symbols[0], HERE/"measure.c",
+               *objects, *link_flags, "-o", exe)
+        if stem == "allocate":
+            allocation_probe(work, sources, rust_ir, symbols[0], objects[3], link_flags,
+                             iterations, expected)
         for seed, count in [(0, 0), (17, 1), (-42, 5), ((1 << 63) - 1, 17), *extra_cases]:
             answers = [int(line.split(",")[1]) for line in
                        output(exe, str(count), str(seed), "0123").splitlines()]
@@ -157,6 +220,9 @@ def run(stem, workload, iterations, expected, filename, *, profile="core", extra
                       clang=output(CLANG, "--version").splitlines()[0],
                       rust=output(RUSTC, "--version").strip(), gown=output(CLI, "--version").strip(),
                       options="O2, C/C++ -fwrapv, Rust wrapping arithmetic, no LTO")
+        if stem == "allocate":
+            result["probe"] = dict(allocations_per_kernel=iterations, releases_per_kernel=iterations,
+                                   bytes_per_buffer=1024)
         dest = ROOT / "target" / filename
         dest.write_text(json.dumps(result, indent=2)+"\n")
         print(f"{stem}: verified {x}, median ns {medians}, difference % {result['gown_difference_pct']}")
@@ -177,3 +243,5 @@ if __name__ == "__main__":
     run("text", "first UTF-8 byte match from a variable start in a 90-byte string",
         100_000, text_checksum, "benchmark-text.json", profile="alloc",
         extra_cases=[(i, 1) for i in range(len(TEXT) + 1)])
+    run("allocate", "allocate, update, read and release a zeroed buffer of 128 signed integers",
+        100_000, allocate_checksum, "benchmark-allocate.json", profile="alloc")

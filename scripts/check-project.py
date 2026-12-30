@@ -102,12 +102,18 @@ def check_benchmarks():
         "lookup-reference.json": (250_000, -475944711392454273),
         "sum-reference.json": (4096, -7981377345502052352),
         "text-reference.json": (100_000, 8858151659821770334),
+        "allocate-reference.json": (100_000, -41085871570218318),
     }
     for file, (iterations, checksum) in records.items():
         record = json.loads((ROOT / "tests/bench" / file).read_bytes())
         require(record["seed"] == 42 and record["iterations"] == iterations,
                 f"{file}: wrong benchmark input")
         require(record["checksum"] == checksum, f"{file}: unexpected benchmark result")
+        if file == "allocate-reference.json":
+            require(record["probe"] == {"allocations_per_kernel": iterations,
+                                        "releases_per_kernel": iterations,
+                                        "bytes_per_buffer": 1024},
+                    f"{file}: wrong allocation or release counts")
         names = record["index_order"]
         samples = record["nanoseconds"]
         orders = record["orders"]

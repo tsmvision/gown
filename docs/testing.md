@@ -152,7 +152,7 @@ The [sorting observations](../tests/bench/sort-reference.json) record all 60 tim
 
 The [matrix kernel](../tests/bench/matrix.gown) multiplies 5,000 pairs of 8×8 matrices using signed 64-bit wrapping arithmetic and row-major storage. Each output cell contributes its value times its one-based row-major index to the checksum. The timer includes input generation and accumulation. The independent Python calculation transposes the second matrix, computes exact dot products and reduces the final weighted sum to a signed 64-bit value. For seed 42 all implementations returned `-4053430605867311104`.
 
-[Matrix observations](../tests/bench/matrix-reference.json) from one macOS arm64 host include 15 measured samples per implementation after three warmups. The runner writes new samples to `target/benchmark-matrix.json`. `make contracts` checks the input, checksum and run orders and recomputes timing statistics for all six workloads.
+[Matrix observations](../tests/bench/matrix-reference.json) from one macOS arm64 host include 15 measured samples per implementation after three warmups. The runner writes new samples to `target/benchmark-matrix.json`. `make contracts` checks the input, checksum and run orders and recomputes timing statistics for all seven workloads.
 
 | Implementation | Median (ms) | Interquartile range (ms) | Gown time relative to baseline |
 |---|---:|---:|---:|
@@ -210,11 +210,28 @@ Gown passes the literals by shared reference to a function in the `alloc` profil
 
 All three absolute differences fell within the 10% target for this run. This test measures byte search over static literals. It excludes string construction and Unicode normalization.
 
+### Buffer allocation and release
+
+Each iteration of the [allocation kernel](../tests/bench/allocate.gown) acquires 128 zeroed signed integers, writes a value at an input-dependent index, reads at the loop index modulo 128, then releases the buffer. The independent Python calculation compares the indices to decide whether the read sees the stored value or zero. All implementations returned `-41085871570218318` for seed 42 after 100,000 iterations.
+
+The [probe](../tests/bench/count.c) runs separately from the timer. The runner inserts counters before zeroed allocation and release calls in a copy of each optimized LLVM module. It checks alternating calls, totals and checksums at zero, one and 100,000 iterations. Each implementation made 100,000 allocation and 100,000 release calls in the full probe. The timed binaries use the original objects. Rust links a static library for its `Vec` runtime. A toolchain that changes the allocator symbols or eliminates the calls will fail the probe and needs separate inspection.
+
+[Recorded samples](../tests/bench/allocate-reference.json) cover one macOS arm64 host. Local runs write `target/benchmark-allocate.json`.
+
+| Implementation | Median (ms) | Interquartile range (ms) | Gown time relative to baseline |
+|---|---:|---:|---:|
+| Gown | 2.880 | 0.007 | — |
+| C | 2.890 | 0.009 | −0.35% |
+| C++ | 2.885 | 0.012 | −0.17% |
+| Rust | 2.934 | 0.010 | −1.84% |
+
+All three absolute differences fell within 10% for this run. These counts describe calls to the allocators. The operating system can reuse memory across calls.
+
 ## Benchmark plan
 
 The small examples check correctness. Avoid timing constant expressions or console output as a language comparison.
 
-1. Add allocation and release and struct passing as features become available. Match algorithms, widths, sizes, initial data and errors with C, C++ and Rust. Keep Go as a separate reference.
+1. Add struct passing to the measured workloads. Match algorithms, widths, sizes, initial data and errors with C, C++ and Rust. Keep Go as a separate reference.
 2. Compare results or checksums first. Exclude setup, output and compilation from the timed work. Check generated code for constant folding that removes the workload.
 3. Record the host, OS, compiler versions, optimization levels, CPU options, linking and repetition count. Warm up, vary run order and repeat. Record medians, dispersion, peak memory and allocations separately.
 4. Report `100 × (Gown median / baseline median − 1)` for each baseline. A positive value means Gown took longer. Judge the proposed 10% goal by absolute differences per workload and baseline. Preserve signed values and raw data even for faster runs.
