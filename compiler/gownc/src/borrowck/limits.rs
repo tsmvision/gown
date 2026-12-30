@@ -346,7 +346,16 @@ struct State {
 // Full views of a buffer share its bounds. Two strings in one record
 // and a scanner's token and its reader can have unrelated lengths.
 fn extent_owner(f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
-    let owner = root(Place::local(slot), loans);
+    let mut owner = Place::local(slot);
+    while let Some(loan) = loans[owner.slot] {
+        if loan.own_bounds {
+            return owner.slot;
+        }
+        owner = Place {
+            slot: loan.owner.slot,
+            index: loan.owner.index.or(owner.index),
+        };
+    }
     if owner.index.is_none()
         && matches!(
             f.locals[owner.slot].ty,
@@ -628,6 +637,95 @@ impl State {
         Ok(())
     }
 
+    fn slice_fact(&self, owner: Slot, low: Operand, high: Operand, pos: Span) -> Fact {
+        let lo = self.number(low);
+        let hi = self.number(high);
+        let len = match (lo, hi) {
+            (Some(start), Some(end)) => end.checked_sub(start),
+            (_, Some(0)) => Some(0),
+            _ => {
+                let same = matches!((self.size_operand(low, pos), self.size_operand(high, pos)),
+                    (Some(a), Some(b)) if a.value == b.value)
+                    || matches!((self.size_source(low), self.size_source(high)),
+                        (Some(a), Some(b)) if a == b);
+                same.then_some(0)
+            }
+        };
+        let cap = self
+            .buffer(owner)
+            .1
+            .zip(lo)
+            .and_then(|(cap, n)| cap.checked_sub(n));
+        // A prefix keeps its upper endpoint as its length. Preserve the
+        // source capacity independently, including for empty prefixes.
+        if lo == Some(0) {
+            return Fact::Buffer {
+                len,
+                cap,
+                source: self.size_source(high),
+                cap_source: Some(self.capacity_source(owner)),
+                sizes: Sizes {
+                    length: self.size_operand(high, pos),
+                    capacity: self.sizes(owner).capacity,
+                },
+            };
+        }
+        Fact::buffer(len, cap)
+    }
+
+    fn check_slice(
+        &self,
+        owner: Slot,
+        lower: (Operand, Span),
+        upper: (Operand, Span),
+    ) -> Result<()> {
+        let (low, start) = lower;
+        let (high, end) = upper;
+        let (len, cap) = self.buffer(owner);
+        let limit = len.or(cap).unwrap_or(MAX_CAP);
+        let help = "use bounds satisfying 0 <= low <= high <= len(buffer)";
+        for (which, (value, at)) in [("lower", lower), ("upper", upper)] {
+            if let Some(n) = self.number(value) {
+                if n < 0 || n > limit {
+                    return Err(at
+                        .error(
+                            "E104",
+                            format!("slice {which} bound {n} is outside 0..={limit}"),
+                        )
+                        .help(help));
+                }
+            }
+            if let Some((_, offset, read, source)) = self.bound_offset(value) {
+                let reaches_end = match self.operand_fact(value) {
+                    Some(Fact::End { capacity, .. }) => {
+                        self.invalid_end(owner, source, capacity).is_some()
+                    }
+                    _ => false,
+                };
+                if (offset > 0 && reaches_end)
+                    || self.map_minimum(source).saturating_add(offset) > limit
+                {
+                    return Err(at
+                        .error(
+                            "E104",
+                            format!("slice {which} bound cannot fit within the buffer length"),
+                        )
+                        .note(read, "the bound is based on this length or capacity")
+                        .help(help));
+                }
+            }
+        }
+        if matches!((self.number(low), self.number(high)), (Some(a), Some(b)) if a > b)
+            || self.excess_length(low, high).is_some()
+        {
+            return Err(start
+                .error("E104", "slice lower bound exceeds the upper bound")
+                .note(end, "this is the exclusive upper bound")
+                .help(help));
+        }
+        Ok(())
+    }
+
     fn check_size_offset(
         &self,
         at: Span,
@@ -787,10 +885,20 @@ impl State {
     fn apply(&mut self, f: &Function, inst: &Instruction, loans: &[Option<Loan>]) {
         use Fact::{Buffer, Integer};
         let (t, fact) = match inst.op {
-            Action::Bind(s, ..) => {
-                // A loop can bind a fresh token or field to the same slot.
+            Action::Bind(s, _, descriptor) => {
+                // A loop can bind a fresh token, field or subrange to the same slot.
                 self.forget_extent(s);
+                self.locals.remove(&s);
+                if let Some(t) = descriptor {
+                    if let Some(fact @ Buffer { .. }) = self.temps.get(&t) {
+                        self.locals.insert(s, fact.clone());
+                    }
+                }
                 return;
+            }
+            Action::Slice(t, slot, (low, _), (high, pos)) => {
+                let owner = extent_owner(f, slot, loans);
+                (t, Some(self.slice_fact(owner, low, high, pos)))
             }
             Action::Zero(s) => {
                 self.forget_extent(s);
@@ -1272,6 +1380,9 @@ impl State {
         }
 
         match inst.op {
+            Action::Slice(_, slot, lower, upper) => {
+                self.check_slice(extent_owner(f, slot, loans), lower, upper)?;
+            }
             Action::Call(_, ref name, ref args)
                 if matches!(
                     name.as_str(),
@@ -1529,7 +1640,9 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>]) -> Vec<usize> {
             }
         }
         match inst.op {
-            Action::Make(_, _, x, y)
+            Action::Bind(_, _, Some(t)) => record(Operand::Temp(t)),
+            Action::Slice(_, _, (x, _), (y, _))
+            | Action::Make(_, _, x, y)
             | Action::Append(_, _, x, y)
             | Action::Compute(_, _, x, y, _) => {
                 record(x);
@@ -1571,7 +1684,9 @@ pub(super) fn check(
     let track_sizes = f.code.iter().any(|inst| {
         matches!(
             inst.op,
-            Action::Make(_, _, Operand::Temp(_), _) | Action::Make(_, _, _, Operand::Temp(_))
+            Action::Slice(..)
+                | Action::Make(_, _, Operand::Temp(_), _)
+                | Action::Make(_, _, _, Operand::Temp(_))
         )
     });
     let last = last_uses(f, access);

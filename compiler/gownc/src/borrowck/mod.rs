@@ -3,12 +3,13 @@ mod limits;
 mod moves;
 use crate::mir::*;
 use crate::{Mode, Result, Span};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 #[derive(Clone, Copy)]
 struct Loan {
     owner: Place,
     unique: bool,
+    own_bounds: bool,
     start: Span,
 }
 
@@ -22,7 +23,7 @@ fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
         }
         Action::Move(_, s) => vec![(Place::local(*s), true)],
         Action::PrintString(p) => vec![(*p, false)],
-        Action::Length(_, s, _) | Action::MapLookup(_, _, s, _) => {
+        Action::Length(_, s, _) | Action::Slice(_, s, ..) | Action::MapLookup(_, _, s, _) => {
             vec![(Place::local(*s), false)]
         }
         Action::MapSet(s, ..) => vec![(Place::local(*s), true)],
@@ -92,7 +93,13 @@ fn root(mut p: Place, loans: &[Option<Loan>]) -> Place {
     while let Some(loan) = loans[p.slot] {
         p = Place {
             slot: loan.owner.slot,
-            index: loan.owner.index.or(p.index),
+            // An index in a subrange is relative to its new base. Treat
+            // it as an access to the source unless disjointness is known.
+            index: if loan.own_bounds {
+                None
+            } else {
+                loan.owner.index.or(p.index)
+            },
         };
     }
     p
@@ -160,10 +167,54 @@ fn detached(
     .help("use a synchronous call")
 }
 
-pub(crate) fn check(f: &Function) -> Result<()> {
+// A view result may have a different length from its origin. Propagate
+// this property to forwarding functions including recursive call chains.
+pub(crate) fn collect_subranges(fs: &[Function], partial: &mut HashSet<String>) {
+    let mut callers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut work = Vec::new();
+    for f in fs {
+        if !matches!(f.ret.as_slice(), [crate::Ty::View(_)]) {
+            continue;
+        }
+        for inst in &f.code {
+            match &inst.op {
+                Action::Slice(..) => work.push(f.name.as_str()),
+                Action::Call(results, name, _)
+                    if matches!(results.as_slice(), [(_, crate::Ty::View(_))]) =>
+                {
+                    if partial.contains(name) {
+                        work.push(f.name.as_str());
+                    } else {
+                        callers.entry(name).or_default().push(&f.name);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    while let Some(name) = work.pop() {
+        if partial.insert(name.to_owned()) {
+            work.extend(callers.remove(name).unwrap_or_default());
+        }
+    }
+}
+
+pub(crate) fn check(f: &Function, partial: &HashSet<String>) -> Result<()> {
     let mut loans = vec![None; f.locals.len()];
     let mut access = Vec::new();
+    let mut subranges = HashSet::new();
     for inst in &f.code {
+        match &inst.op {
+            Action::Slice(t, ..) => {
+                subranges.insert(*t);
+            }
+            Action::Call(results, name, _) if partial.contains(name) => {
+                if let [(t, _)] = results.as_slice() {
+                    subranges.insert(*t);
+                }
+            }
+            _ => {}
+        }
         access.push(accesses(f, &inst.op));
         if let Action::Bind(dst, owner, _)
         | Action::Reader(dst, owner, _)
@@ -171,6 +222,7 @@ pub(crate) fn check(f: &Function) -> Result<()> {
         {
             loans[dst] = Some(Loan {
                 owner,
+                own_bounds: matches!(inst.op, Action::Bind(_, _, Some(t)) if subranges.contains(&t)),
                 unique: f.locals[dst].mode == Mode::Unique
                     || matches!(inst.op, Action::Scanner(..)),
                 start: inst.at,

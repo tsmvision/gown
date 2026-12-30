@@ -625,17 +625,13 @@ impl Builder<'_> {
             Statement::Let(
                 name,
                 Expr {
-                    kind: Value::View(owner),
-                    ..
+                    kind: Value::View(owner, low, high),
+                    at: pos,
                 },
             ) => {
-                let src = self.slot(&owner, at)?;
-                let local = &self.out.locals[src];
-                if !matches!(local.ty, Ty::Buffer(_)) {
-                    return Err(at.error("E102", "a full view needs a buffer"));
-                }
-                let dst = self.declare(name, local.ty, Mode::Shared, at)?;
-                self.emit(at, Action::Bind(dst, Place::local(src), None));
+                let (source, kind, descriptor) = self.slice(owner, low, high, pos)?;
+                let dst = self.declare(name, Ty::Buffer(kind), Mode::Shared, at)?;
+                self.emit(at, Action::Bind(dst, source, descriptor));
             }
             Statement::Let(
                 name,
@@ -1475,7 +1471,7 @@ impl Builder<'_> {
                 self.emit(at, Action::Make(t, kind, len, cap));
                 (Operand::Temp(t), Ty::Buffer(kind))
             }
-            Value::View(_) | Value::Address(..) => {
+            Value::View(..) | Value::Address(..) => {
                 return Err(at.error("E205", "a borrowed view cannot escape as an owned value"))
             }
             Value::Call(None, name, args) if name == "append" => {
@@ -1541,7 +1537,7 @@ impl Builder<'_> {
                         self.emit(at, Action::Bind(slot, p, None));
                         slot
                     }
-                    Value::Call(..) | Value::View(_) => {
+                    Value::Call(..) | Value::View(..) => {
                         self.view_slot(args.into_iter().next().unwrap(), at)?
                     }
                     _ => return Err(at.error("E102", "expected an array, buffer or view")),
@@ -1935,7 +1931,7 @@ impl Builder<'_> {
                 operands.push(Argument::Value(self.expected(arg, ty)?, ty));
                 continue;
             }
-            if mode == Mode::Shared && matches!(arg.kind, Value::Call(..) | Value::View(_)) {
+            if mode == Mode::Shared && matches!(arg.kind, Value::Call(..) | Value::View(..)) {
                 let pos = arg.at;
                 let s = self.view_slot(arg, pos)?;
                 if self.out.locals[s].ty != ty {

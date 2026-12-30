@@ -270,9 +270,11 @@ Phase 2, 4 and 7 [fixed array loops](../examples/range-arrays.gown) preserve sig
 
 Phase 3 [borrowed result storage](../tests/pass/view-results.gown) keeps each descriptor in the caller, preserving the original loan and bounds. Twenty thousand forwarding calls share a single allocation.
 
+Phase 3 [shared subranges](language.md#shared-subranges) support half-open bounds, omitted endpoints, reborrowing, returned views, copies and range loops. [Checks](../compiler/gownc/tests/subranges.rs) cover both widths, invalid endpoints, aliasing and lifetime errors. Eight additional runtime cases trap at each optimization level.
+
 ## Next implementation unit
 
-Implement phase 3 shared [buffer subranges](go-api.md#slices-maps-and-iteration). Accept `data[lo:hi]` with omitted bounds, compare against the current length and diagnose invalid constant bounds before emission. Preserve the owner through nested views, calls, range loops, clones and copies. Ensure returned views cannot refer to a dead local descriptor.
+Extend phase 3 bounds analysis to retain slice lengths from matching symbolic endpoints, offsets from the input length and known returned subranges. Reject the first invalid index through local and imported forwarding functions. Check legitimate uses after a shorter view, unrelated replacements and branch joins.
 
 ## API case priorities
 

@@ -139,7 +139,7 @@ pub(crate) enum Value {
     Text(String),
     Read(Path),
     Address(Path, bool),
-    View(String),
+    View(String, Option<Box<Expr>>, Option<Box<Expr>>),
     Binary(Op, Box<Expr>, Box<Expr>),
     Logical(Logic, Vec<Expr>),
     Not(Box<Expr>),
@@ -1228,13 +1228,6 @@ impl Parser {
                         }
                         Value::Record(name, fields)
                     } else if self.is("[")
-                        && matches!(self.tokens[self.idx + 1].kind, Kind::Sym(":"))
-                    {
-                        self.expect("[")?;
-                        self.expect(":")?;
-                        self.expect("]")?;
-                        Value::View(name)
-                    } else if self.is("[")
                         && self.type_argument(&self.tokens[self.idx + 1]).is_some()
                         && matches!(
                             self.tokens.get(self.idx + 2).map(|t| &t.kind),
@@ -1246,6 +1239,27 @@ impl Parser {
                         )
                     {
                         self.typed_call(None, name, depth)?
+                    } else if self.eat("[") {
+                        let low = if self.is(":") {
+                            None
+                        } else {
+                            Some(Box::new(self.expr(depth + 1)?))
+                        };
+                        if self.eat(":") {
+                            let high = if self.is("]") {
+                                None
+                            } else {
+                                Some(Box::new(self.expr(depth + 1)?))
+                            };
+                            self.expect("]")?;
+                            Value::View(name, low, high)
+                        } else {
+                            self.expect("]")?;
+                            Value::Read(Path {
+                                name,
+                                part: Part::Index(low.unwrap()),
+                            })
+                        }
                     } else {
                         let path = self.path(name, depth)?;
                         if self.is("(") || (self.is("[") && matches!(path.part, Part::Field(_))) {

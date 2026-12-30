@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	data := make([]byte, 2, 7)
+	limit := len(data) + 1
+	view := data[:limit]
+	println(len(view))
+}

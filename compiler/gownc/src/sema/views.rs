@@ -39,6 +39,41 @@ impl CallResult {
 }
 
 impl Builder<'_> {
+    pub(super) fn slice(
+        &mut self,
+        name: String,
+        low: Option<Box<Expr>>,
+        high: Option<Box<Expr>>,
+        at: Span,
+    ) -> Result<(Place, Element, Option<Temp>)> {
+        let slot = self.slot(&name, at)?;
+        let Ty::Buffer(kind) = self.out.locals[slot].ty else {
+            return Err(at.error("E102", "a view needs an integer or byte buffer"));
+        };
+        let source = Place::local(slot);
+        if low.is_none() && high.is_none() {
+            return Ok((source, kind, None));
+        }
+        // Evaluate each written bound exactly once, from left to right.
+        let lower = if let Some(value) = low {
+            let pos = value.at;
+            (self.wide_integer(*value)?, pos)
+        } else {
+            (Operand::Literal(0), at)
+        };
+        let upper = if let Some(value) = high {
+            let pos = value.at;
+            (self.wide_integer(*value)?, pos)
+        } else {
+            let t = self.temp();
+            self.emit(at, Action::Length(t, slot, false));
+            (Operand::Temp(t), at)
+        };
+        let result = self.temp();
+        self.emit(at, Action::Slice(result, slot, lower, upper));
+        Ok((source, kind, Some(result)))
+    }
+
     // An inline view must participate in last-use analysis just like a named
     // reference. An anonymous local has no source-level name or cleanup duty.
     pub(super) fn view_slot(&mut self, expr: Expr, at: Span) -> Result<Slot> {
@@ -50,13 +85,7 @@ impl Builder<'_> {
                 };
                 (source, kind, Some(descriptor))
             }
-            Value::View(name) => {
-                let s = self.slot(&name, at)?;
-                let Ty::Buffer(kind)=self.out.locals[s].ty else{
-                    return Err(at.error("E102","expected a buffer"))
-                };
-                (Place::local(s), kind, None)
-            }
+            Value::View(name, low, high) => self.slice(name, low, high, expr.at)?,
             _ => return Err(at.error("E205", "expected a shared buffer view")),
         };
         Ok(self.inline_view(source, Ty::Buffer(kind), descriptor, at))
@@ -112,7 +141,7 @@ impl Builder<'_> {
                         .help("bind an owned buffer to a local before copying from it"))
                 }
             },
-            Value::View(_) => {
+            Value::View(..) => {
                 let slot = self.view_slot(expr, at)?;
                 (borrowed(slot), self.out.locals[slot].ty)
             }
@@ -147,7 +176,7 @@ impl Builder<'_> {
                 name,
                 part: Part::Whole,
             }) => self.slot(&name, at)?,
-            Value::View(_) | Value::Call(..) => self.view_slot(expr, at)?,
+            Value::View(..) | Value::Call(..) => self.view_slot(expr, at)?,
             _ => return Err(at.error("E205", "return a view of one borrowed input")),
         };
         if self.out.locals[s].ty != Ty::Buffer(kind) {

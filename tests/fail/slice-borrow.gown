@@ -1,0 +1,12 @@
+package main
+
+func part(data &[]int) &[]int {
+	return data[1:2]
+}
+
+func main() {
+	data := []int{1, 2, 3}
+	view := part(data)
+	data = append(data, 4)
+	println(view[0])
+}

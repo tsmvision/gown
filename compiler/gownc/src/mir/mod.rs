@@ -74,6 +74,7 @@ pub(crate) enum Action {
     Zero(Slot),
     Move(Temp, Slot),
     Length(Temp, Slot, bool),
+    Slice(Temp, Slot, (Operand, Span), (Operand, Span)),
     // Map entries are copied out and never produce addressable places.
     MapLookup(Temp, Option<Temp>, Slot, String),
     MapSet(Slot, String, Option<Operand>), // None deletes a key.

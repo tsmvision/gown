@@ -90,7 +90,7 @@ Prefer passing small copyable values by value for reading and calculation. For e
 
 ### Slices, maps and iteration
 
-`[]T` owns a buffer. `&[]T` is a read view and `&mut []T` a write view. Neither view owns the allocation. `a[i:j]` borrows for reading and `&mut a[i:j]` borrows for writing. Prevent reallocation or movement of the owner while the view remains live.
+`[]T` owns a buffer. `&[]T` is a read view and `&mut []T` a write view. Neither view owns the allocation. [`a[i:j]`](language.md#shared-subranges) borrows initialized elements for reading. Writable subranges with `&mut a[i:j]` remain proposed. Prevent reallocation or movement of the owner while the view remains live.
 
 ```go
 a := []int{3, 1, 2}

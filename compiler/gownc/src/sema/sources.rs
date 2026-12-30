@@ -250,6 +250,7 @@ pub(crate) fn lower(
     };
     let mut exports: HashMap<usize, Exports> = HashMap::new();
     let mut linked = HashSet::new();
+    let mut partial = HashSet::new();
     let mut result = Vec::new();
     for Unit { id, mut module, .. } in ordered {
         let report = |e| located(id, e);
@@ -303,18 +304,19 @@ pub(crate) fn lower(
         let mut functions = lower_declarations(module, &mut table, &bundled).map_err(report)?;
         for f in bundled {
             if linked.insert(f.name.clone()) {
-                borrowck::check(&f).map_err(report)?;
+                borrowck::check(&f, &partial).map_err(report)?;
                 result.push(f);
             }
-        }
-        for f in &functions {
-            borrowck::check(f).map_err(report)?;
         }
         if let Some(id) = id {
             exports.insert(
                 id,
                 qualify(&mut functions, &mut table, &format!("local.{id}")),
             );
+        }
+        borrowck::collect_subranges(&functions, &mut partial);
+        for f in &functions {
+            borrowck::check(f, &partial).map_err(report)?;
         }
         result.extend(functions);
     }

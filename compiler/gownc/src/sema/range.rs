@@ -16,7 +16,7 @@ impl Builder<'_> {
                 }
                 Ok(self.inline_view(Place::local(slot), ty, None, at))
             }
-            Value::View(_) | Value::Call(..) => self.view_slot(expr, at),
+            Value::View(..) | Value::Call(..) => self.view_slot(expr, at),
             _ => Err(at
                 .error(
                     "E102",

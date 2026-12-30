@@ -103,7 +103,7 @@ Prefix     = ( "-" | "!" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
            | "make" "(" Map ")"
-           | Name "[" ":" "]" .
+           | Name "[" [ Expr ] ":" [ Expr ] "]" .
 Call       = Name [ "." Name ] [ "[" TypeArg "]" ] Arguments .
 TypeArg    = Scalar | Name .
 Arguments  = "(" [ Expr { "," Expr } ] ")" .
@@ -509,8 +509,38 @@ See the [buffer example](../examples/buffers.gown). In `v := a[:]` the view borr
 
 - Assignment, value arguments and returns transfer buffer ownership. Read or update a moved variable only after fully initializing it again on every incoming path. Moving from a borrowed buffer is invalid.
 - Pass `a` to an `&[]int` parameter for reading or `&mut a` to an `&mut []int` parameter for element updates. Only the owner can replace the buffer. A live view or element borrow blocks movement, growth and replacement, even with spare capacity.
-- Use `a[i]` to read or write. Byte reads produce an integer. Byte stores and appends require a value from 0 through 255 or they trap. A byte cannot be borrowed as an `&int`. A full view can bind a local, supply a shared argument or serve as a borrowed result. Subranges remain proposed.
+- Use `a[i]` to read or write. Byte reads produce an integer. Byte stores and appends require a value from 0 through 255 or they trap. A byte cannot be borrowed as an `&int`. A full or partial view can bind a local, supply a shared argument or serve as a borrowed result.
 - Normal scope exits release remaining storage in reverse declaration order. Transfers clear the old owner. Reassignment releases the previous allocation, and discarding an owned function result releases it immediately. Traps end the program without unwinding.
+
+## Shared subranges
+
+`data[lo:hi]` borrows the elements from `lo` up to but excluding `hi`. The source must be a named `[]int` or `[]byte` buffer or a reference to one. You can slice a named view again. The bounds can be `int` or `uint32` expressions. Gown evaluates them once, left to right.
+
+| Form | Length | Capacity |
+|---|---|---|
+| `data[:]` | `len(data)` | `cap(data)` |
+| `data[:hi]` | `hi` | `cap(data)` |
+| `data[lo:]` | `len(data) - lo` | `cap(data) - lo` |
+| `data[lo:hi]` | `hi - lo` | `cap(data) - lo` |
+
+Require `0 <= lo <= hi <= len(data)`. Equal bounds yield an empty view, even at the end of the buffer. A bound that reaches into spare capacity fails. The compiler reports `E104` for provably invalid bounds and checks the remaining cases at run time.
+
+```gown
+package main
+
+func tail(data &[]int) &[]int {
+	return data[1:]
+}
+
+func main() {
+	data := []int{9, 40, 2, 8}
+	pair := tail(data[:3])
+	println(pair[0] + pair[1])
+	data[1]++
+}
+```
+
+This prints **42**. The first element of `pair` is `data[1]`. The view keeps the original allocation borrowed through its last use, including through another function. A shared view blocks writes to the entire owner. Use `bytes.Clone` or `slices.Clone` for independent storage.
 
 ## Copying buffer elements
 

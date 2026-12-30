@@ -430,6 +430,13 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             header.push_str(runtime)
         }
     }
+    if fs
+        .iter()
+        .flat_map(|f| &f.code)
+        .any(|i| matches!(i.op, Action::Slice(..)))
+    {
+        header.push_str(include_str!("slice.ll"));
+    }
     if calls("internal.copyInt") || calls("internal.copyByte") {
         header.push_str(include_str!("copy.ll"));
     }
@@ -579,6 +586,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     format!("%t{t} = load {kind}, ptr %s{s}, align 8\n  store {kind} zeroinitializer, ptr %s{s}, align 8")
                 }
                 Action::Make(t,e,n,c)=>format!("%t{t} = call %buf @buf.make(i64 {}, i64 {}, i64 {})",value(n),value(c),width(*e)),
+                Action::Slice(t, slot, (low, _), (high, _)) => {
+                    let Ty::Buffer(element) = f.locals[*slot].ty else { unreachable!() };
+                    format!("%t{t} = call %buf @buf.slice(ptr {}, i64 {}, i64 {}, i64 {})", addr[*slot], value(low), value(high), width(element))
+                }
                 Action::Append(t,e,buf,x)=>format!("%t{t} = call %buf @buf.append(%buf {}, i64 {}, i64 {})",value(buf),value(x),width(*e)),
                 // Fixed array lengths are static. The MIR read keeps the
                 // array loan live without loading any bytes through the pointer.
