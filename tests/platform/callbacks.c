@@ -143,6 +143,23 @@ _Bool host_is_negative(uint32_t tag, int64_t delta) {
     return tag != 0 && delta < 0;
 }
 
+typedef int64_t (*select_fn)(_Bool, uint32_t, _Bool, int64_t);
+int64_t selected(select_fn, _Bool, uint32_t, _Bool, int64_t);
+int64_t via_selected(_Bool, uint32_t, _Bool, int64_t);
+int64_t via_literal(_Bool, uint32_t, _Bool, int64_t);
+
+static unsigned selected_calls, selector_calls;
+
+static int64_t selector(_Bool a, uint32_t tag, _Bool b, int64_t value) {
+    ++selector_calls;
+    return !a && b ? value : (int64_t)tag;
+}
+
+int64_t host_select(select_fn f, _Bool a, uint32_t tag, _Bool b, int64_t value) {
+    ++selected_calls;
+    return f(a, tag, b, value);
+}
+
 int main(void) {
     const uint32_t tags[] = {0, 1, UINT32_MAX};
     const int64_t deltas[] = {INT64_MIN, -INT64_C(4294967296), -1, 0, INT64_MAX};
@@ -150,6 +167,13 @@ int main(void) {
         for (unsigned j = 0; j < 5; ++j) {
             uint32_t tag = tags[i];
             int64_t delta = deltas[j];
+            for (unsigned bits = 0; bits < 4; ++bits) {
+                _Bool a = bits & 1;
+                _Bool b = bits & 2;
+                assert(selected(selector, a, tag, b, delta) == (!a && b ? delta : (int64_t)tag));
+                assert(via_selected(a, tag, b, delta) == (a != b ? delta : (int64_t)tag));
+                assert(via_literal(a, tag, b, delta) == (a && !b ? delta : (int64_t)tag));
+            }
             _Bool expected = tag != 0 && delta < 0;
             assert(test_flag(host_is_negative, tag, delta) == expected);
             assert(forward_predicate(tag, delta, host_is_negative) == expected);
@@ -157,6 +181,7 @@ int main(void) {
             assert(literal_predicate(tag, delta) == (tag == UINT32_MAX && delta < -INT64_C(4294967296)));
         }
     }
+    assert(selected_calls == 120 && selector_calls == 60);
     assert(host_calls == 45 && predicate_calls == 45);
     assert(choose_flag(1, UINT32_MAX, INT64_MIN));
     assert(!choose_flag(0, UINT32_MAX, INT64_MIN));

@@ -24,6 +24,7 @@ SEEDS = [
     "tests/fail/append-value.gown",
     "tests/fail/int-slice-value.gown",
     "tests/fail/range-zero.gown",
+    "examples/boolean-callbacks.gown",
     "examples/generic-transform.gown",
     "tests/fail/generic-callback-input.gown",
     "examples/generic-predicate.gown",

@@ -70,7 +70,7 @@ func main() {{ n := 1; apply({arg}) }}"#
         "E102",
     );
     reject(
-        "package main\nfunc test(f func(bool) int) {}\nfunc main() {}",
+        "package main\nfunc test(f func(string) int) {}\nfunc main() {}",
         "E002",
     );
 }
@@ -207,7 +207,7 @@ fn empty_callback_positions_check_results_captures_and_escapes() {
         "func(,int)",
         "func(int,)",
         "func() string",
-        "func(bool)",
+        "func(&bool)",
         "func(int,int,int,int,int,int,int,int,int)",
     ] {
         reject(&failure.replace("func()", sig), "E002");
@@ -368,7 +368,7 @@ fn wide_callback_errors_point_to_the_argument_or_signature() {
         .unwrap()
         .contains("input 8 requires 'uint32', found 'int'"));
     for (changed, help) in [
-        ("int, uint32, int)", "8 integer inputs"),
+        ("int, uint32, int)", "8 scalar inputs"),
         (
             "int, uint32, int, uint32) bool",
             "expected callback result 'none', found 'bool'",
@@ -745,9 +745,14 @@ fn callback_types_follow_the_first_scalar_input_of_the_generic() {
     let bad = include_str!("../../../tests/fail/generic-callback-input.gown");
     reject(bad, "E102");
     let d = check(bad).unwrap_err();
-    assert_eq!((d.span.line, d.span.column), (3, 30));
-    assert!(d.message.contains("bool") && d.related[0].1.contains("transform[bool]"));
-    emit_llvm(&bad.replace("T any", "T int | uint32")).unwrap();
+    assert_eq!((d.span.line, d.span.column), (8, 19));
+    assert!(d.message.contains("func(bool) bool"));
+    assert_eq!(d.related[0].0.line, 7);
+    assert!(d
+        .help
+        .unwrap()
+        .contains("input 1 requires 'bool', found 'int'"));
+    emit_llvm(&bad.replace("count func(int)", "count func(bool)")).unwrap();
     reject(
         "package main\nfunc noAnchor[T int](f func(T) T) {}\nfunc main() {}",
         "E102",
@@ -799,4 +804,59 @@ func main() {
         &src.replace("return mix(1, f", "return mix(1, func(x V) V { return x }"),
         "E101",
     );
+}
+
+#[test]
+fn boolean_arguments_use_one_calling_convention_for_direct_and_forwarded_calls() {
+    let src = include_str!("../../../examples/boolean-callbacks.gown");
+    let opts = Options::default();
+    let ir = emit_llvm_with(src, opts).unwrap();
+    assert!(ir.contains("@gown.flip(i1"));
+    assert!(ir.contains("@gown.decide(i1"));
+    assert!(ir.contains("call i64 %a1(i1"));
+    assert!(ir.contains("call i64 @gown.decide(i1"));
+    assert!(ir.contains("zext i1 %a0 to i64"));
+    assert!(!ir.contains("@calloc"));
+    assert_eq!(
+        ir,
+        emit_llvm_with(
+            &src.replace("apply(flip, true)", "apply[bool](flip, true)"),
+            opts
+        )
+        .unwrap()
+    );
+    for (from, to, code) in [
+        ("send(enabled, tag", "send(1, tag", "E102"),
+        ("tag, !enabled, -4294967297", "tag, 1, -4294967297", "E102"),
+        ("func flip(enabled bool)", "func flip(enabled int)", "E102"),
+        (
+            "func(x bool) bool { return x }",
+            "func(x int) bool { return true }",
+            "E102",
+        ),
+        (
+            "func(bool, uint32, bool, int64)",
+            "func(bool, uint32, &bool, int64)",
+            "E002",
+        ),
+        (
+            "func(bool, uint32, bool, int64)",
+            "func(bool, uint32, bool, int64, bool, bool, bool, bool, bool)",
+            "E002",
+        ),
+    ] {
+        reject(&src.replace(from, to), code);
+    }
+}
+
+#[test]
+fn boolean_input_mismatches_identify_the_forwarded_argument_position() {
+    let src = "package main\nfunc take(f func(uint32, bool, int)) {}\nfunc pass(g func(uint32, int, int)) { take(g) }\nfunc main() {}";
+    reject(src, "E102");
+    let d = check(src).unwrap_err();
+    assert_eq!(d.span.line, 3);
+    assert!(d
+        .help
+        .unwrap()
+        .contains("input 2 requires 'bool', found 'int'"));
 }

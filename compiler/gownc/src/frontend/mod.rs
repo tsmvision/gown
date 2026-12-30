@@ -42,7 +42,7 @@ pub(crate) struct Field {
     pub(crate) key: String,
 }
 // Keep the original input positions until the enclosing generic has been
-// specialized. Only concrete integer widths reach a MIR callback.
+// specialized. Only concrete scalar types reach a MIR callback.
 #[derive(Clone)]
 pub(crate) struct CallbackType {
     pub(crate) inputs: Vec<(String, Span)>,
@@ -673,11 +673,14 @@ impl Parser {
         false
     }
 
-    fn callback_integer(&mut self, parameter: Option<&str>) -> Result<String> {
+    fn callback_scalar(&mut self, parameter: Option<&str>) -> Result<String> {
         if let Some(name) = parameter {
             if self.eat(name) {
                 return Ok(name.into());
             }
+        }
+        if self.eat("bool") {
+            return Ok("bool".into());
         }
         Ok(self.integer_type()?.name().into())
     }
@@ -692,12 +695,12 @@ impl Parser {
                     return Err(at.error(
                         "E002",
                         format!(
-                            "a callback accepts at most {} integer parameters",
+                            "a callback accepts at most {} scalar parameters",
                             Callback::MAX_INPUTS
                         ),
                     ));
                 }
-                inputs.push((self.callback_integer(parameter)?, at));
+                inputs.push((self.callback_scalar(parameter)?, at));
                 if !self.eat(",") {
                     break;
                 }
@@ -706,10 +709,8 @@ impl Parser {
         self.expect(")")?;
         let result = if self.is(")") || self.is(",") {
             None
-        } else if self.eat("bool") {
-            Some("bool".into())
         } else {
-            Some(self.callback_integer(parameter)?)
+            Some(self.callback_scalar(parameter)?)
         };
         Ok(Type::Callback(CallbackType { inputs, result }))
     }

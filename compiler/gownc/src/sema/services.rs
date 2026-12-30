@@ -22,28 +22,26 @@ impl frontend::CallbackType {
     }
 
     pub(super) fn resolve(&self) -> Result<Ty> {
-        use crate::{Callback, CallbackResult};
+        use crate::{Callback, CallbackScalar};
+        let scalar = |name: &str| match name {
+            "int" => Some(CallbackScalar::Integer(Integer::Int)),
+            "uint32" => Some(CallbackScalar::Integer(Integer::Uint32)),
+            "bool" => Some(CallbackScalar::Bool),
+            _ => None,
+        };
         let mut parameters = [None; Callback::MAX_INPUTS];
         for ((name, at), input) in self.inputs.iter().zip(&mut parameters) {
-            *input = Some(match name.as_str() {
-                "int" => Integer::Int,
-                "uint32" => Integer::Uint32,
-                _ => {
-                    return Err(at
-                        .error(
-                            "E102",
-                            format!("callback inputs require integer types, found '{name}'"),
-                        )
-                        .help("restrict the type parameter to int | uint32 or cmp.Ordered"))
-                }
-            });
+            *input = Some(scalar(name).ok_or_else(|| {
+                at.error(
+                    "E102",
+                    format!("callback input '{name}' must be int, uint32 or bool"),
+                )
+            })?);
         }
-        let output = self.result.as_deref().map(|name| match name {
-            "int" => CallbackResult::Integer(Integer::Int),
-            "uint32" => CallbackResult::Integer(Integer::Uint32),
-            "bool" => CallbackResult::Bool,
-            _ => unreachable!("callback results have already been specialized"),
-        });
+        let output = self
+            .result
+            .as_deref()
+            .map(|name| scalar(name).expect("callback results have already been specialized"));
         Ok(Ty::Callback(Callback { parameters, output }))
     }
 }
@@ -201,7 +199,7 @@ impl Table {
                         ret: callback
                             .output
                             .into_iter()
-                            .map(crate::CallbackResult::ty)
+                            .map(crate::CallbackScalar::ty)
                             .collect(),
                     },
                     callback_signature.as_str(),
@@ -370,8 +368,8 @@ impl Builder<'_> {
         }
         // Materialize each argument exactly once, in source order.
         let mut operands = Vec::with_capacity(count);
-        for (arg, width) in args.into_iter().zip(callback.inputs()) {
-            operands.push(self.expected(arg, width.ty())?);
+        for (arg, input) in args.into_iter().zip(callback.inputs()) {
+            operands.push(self.expected(arg, input.ty())?);
         }
         if let Some(start) = detached {
             let name = self.out.locals[slot].name.clone();

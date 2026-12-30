@@ -1271,7 +1271,7 @@ func main() {
 
 The result is **2**, **5** and **7**. A generic function takes one type parameter. At least one input must use `T`, `&T` or `&mut T`. Fixed inputs of type `int`, `int64`, `uint32` or `bool` can appear anywhere, by value or by borrow. Each result may use `T`, `int`, `int64`, `uint32` or `bool`. A function may also omit its results. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or infer it from the first direct `T`, `&T` or `&mut T` input. The compiler checks one body per permitted scalar type. Imported generic functions retain the same constraints and argument modes. Generic methods remain outside this subset.
 
-Use the enclosing type parameter in callback signatures such as `func(T) T` or `func(T, T) bool`. Each callback input must become an integer, so constrain `T` to `int | uint32` or `cmp.Ordered` when it occurs there. An [unused Boolean instance](../tests/fail/generic-callback-input.gown) still fails. A callback result may become `bool`. In `WithDefault[T any](read func() T, fallback T, ok bool) T` the value of `fallback` determines `T`. See the [transformation example](../examples/generic-transform.gown).
+Use the enclosing type parameter in callback signatures such as `func(T) T` or `func(T, T) bool`. A callback input or result may become `bool`. In the [Boolean example](../examples/boolean-callbacks.gown), `apply(flip, true)` selects `func(bool) bool`. A [forwarded function accepting an integer](../tests/fail/generic-callback-input.gown) fails with `E102` at the callback argument. In `WithDefault[T any](read func() T, fallback T, ok bool) T` the value of `fallback` determines `T`. See the [transformation example](../examples/generic-transform.gown).
 
 A generic function can accept a fixed callback before or after a scalar parameter. In `Choose[T any](test func(int) bool, n int, a, b T) T` the argument for `a` determines `T`. The [predicate example](../examples/generic-predicate.gown) evaluates three calls from left to right, forwards a predicate for an unsigned choice and passes a function literal for a Boolean choice. Each callback must match its declared signature.
 
@@ -1395,11 +1395,11 @@ func main() {
 }
 ```
 
-A callback accepts zero through eight integer arguments. Each argument can independently use `int`, `int64` or `uint32`. A Gown callback can return one integer, one `bool` or no value.
+A callback accepts zero through eight scalar arguments. Each argument can independently use `int`, `int64`, `uint32` or `bool`. A Gown callback can return one integer, one `bool` or no value.
 
 In the [predicate example](../examples/predicates.gown), `pick(n int, test func(int) bool)` calls `test(n)` in a condition. `forward(-7, negative)` returns `-7` and `forward(3, negative)` returns `0`. A named function, a matching generic instance or a noncapturing literal can supply the predicate. An integer result cannot stand in for `bool`.
 
-Callbacks in `extern "C"` and `export "C"` signatures return one integer, one `bool` or no value. For `test func(uint32, int64) bool` use `_Bool (*test)(uint32_t, int64_t)`. A [forwarded integer result](../tests/fail/abi-predicate-result.gown) fails with `E102`. The C declaration for `f func(int) int` is `int64_t (*f)(int64_t)`. For `f func(int, uint32) int`, use `int64_t (*f)(int64_t, uint32_t)`. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.
+Callbacks in `extern "C"` and `export "C"` signatures return one integer, one `bool` or no value. For `f func(bool, uint32, bool, int64) int64` use `int64_t (*f)(_Bool, uint32_t, _Bool, int64_t)`. For `test func(uint32, int64) bool` use `_Bool (*test)(uint32_t, int64_t)`. A [forwarded integer result](../tests/fail/abi-predicate-result.gown) fails with `E102`. The C declaration for `f func(int) int` is `int64_t (*f)(int64_t)`. For `f func(int, uint32) int`, use `int64_t (*f)(int64_t, uint32_t)`. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.
 
 ```gown
 package main
@@ -1503,8 +1503,8 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
 Constraint = Name [ "." Name ] | Scalar { "|" Scalar } .
 Scalar     = Integer | "bool" .
 Group      = Names ( Mode Type | Callback ) .
-Callback   = "func" "(" [ Inputs ] ")" [ InputType | "bool" ] .
-InputType  = Integer | Name .
+Callback   = "func" "(" [ Inputs ] ")" [ InputType ] .
+InputType  = Integer | "bool" | Name .
 Inputs     = OneToFour | InputType "," InputType "," InputType "," InputType "," OneToFour .
 OneToFour  = InputType [ "," InputType [ "," InputType [ "," InputType ] ] ] .
 Mode       = [ "&" [ "mut" ] ] .

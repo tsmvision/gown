@@ -1,0 +1,30 @@
+package main
+
+func flip(enabled bool) bool { return !enabled }
+
+func apply[T any](f func(T) T, v T) T {
+	return f(v)
+}
+
+func route(tag uint32, send func(bool, uint32, bool, int64) int, enabled bool) int {
+	return send(enabled, tag, !enabled, -4294967297)
+}
+
+func relay(send func(bool, uint32, bool, int64) int, enabled bool) int {
+	return route(4294967295, send, enabled)
+}
+
+func decide(enabled bool, tag uint32, fallback bool, delta int64) int {
+	if enabled && tag == 4294967295 && !fallback { return delta }
+	return int(tag)
+}
+
+func main() {
+	if flip(false) { println(1) }
+	if apply(flip, true) { println(1) } else { println(0) }
+	if apply[bool](func(x bool) bool { return x }, true) { println(1) }
+	println(relay(decide, true))
+	println(relay(decide, false))
+	println(decide(true, 4294967295, false, -7))
+	println(apply(func(x int) int { return x + 1 }, 41))
+}

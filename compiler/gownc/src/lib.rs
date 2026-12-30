@@ -133,12 +133,12 @@ impl Integer {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) enum CallbackResult {
+pub(crate) enum CallbackScalar {
     Integer(Integer),
     Bool,
 }
 
-impl CallbackResult {
+impl CallbackScalar {
     fn name(self) -> &'static str {
         match self {
             Self::Integer(width) => width.name(),
@@ -156,14 +156,14 @@ impl CallbackResult {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Callback {
-    parameters: [Option<Integer>; Callback::MAX_INPUTS],
-    output: Option<CallbackResult>,
+    parameters: [Option<CallbackScalar>; Callback::MAX_INPUTS],
+    output: Option<CallbackScalar>,
 }
 
 impl Callback {
     const MAX_INPUTS: usize = 8;
 
-    fn inputs(self) -> impl Iterator<Item = Integer> {
+    fn inputs(self) -> impl Iterator<Item = CallbackScalar> {
         self.parameters.into_iter().flatten()
     }
 
@@ -171,7 +171,7 @@ impl Callback {
         let count = self.inputs().count();
         if count != actual.inputs().count() {
             let noun = if count == 1 { "input" } else { "inputs" };
-            return format!("forward a callback with {count} integer {noun}");
+            return format!("forward a callback with {count} scalar {noun}");
         }
         for (i, (expected, found)) in self.inputs().zip(actual.inputs()).enumerate() {
             if expected != found {
@@ -185,8 +185,8 @@ impl Callback {
         }
         format!(
             "expected callback result '{}', found '{}'",
-            self.output.map_or("none", CallbackResult::name),
-            actual.output.map_or("none", CallbackResult::name)
+            self.output.map_or("none", CallbackScalar::name),
+            actual.output.map_or("none", CallbackScalar::name)
         )
     }
 }

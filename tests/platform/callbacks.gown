@@ -1,6 +1,7 @@
 package callbacks
 
 extern "C" {
+	func host_select(f func(bool, uint32, bool, int64) int64, enabled bool, tag uint32, reverse bool, value int64) int64
 	func host_predicate(tag uint32, delta int64, test func(uint32, int64) bool) bool
 	func host_is_negative(tag uint32, delta int64) bool
 	func host_apply(n int, callback func(int) int) int
@@ -84,4 +85,24 @@ export "C" func literal_predicate(tag uint32, delta int64) bool {
 
 export "C" func imported_predicate(tag uint32, delta int64) bool {
 	return host_predicate(tag, delta, host_is_negative)
+}
+
+func select_value(enabled bool, tag uint32, reverse bool, value int64) int64 {
+	if enabled != reverse { return value }
+	return int(tag)
+}
+
+export "C" func selected(f func(bool, uint32, bool, int64) int64, a bool, tag uint32, b bool, value int64) int64 {
+	return f(a, tag, b, value)
+}
+
+export "C" func via_selected(a bool, tag uint32, b bool, value int64) int64 {
+	return host_select(select_value, a, tag, b, value)
+}
+
+export "C" func via_literal(a bool, tag uint32, b bool, value int64) int64 {
+	return host_select(func(one bool, u uint32, two bool, i int64) int64 {
+		if one && !two { return i }
+		return int(u)
+	}, a, tag, b, value)
 }

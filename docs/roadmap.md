@@ -364,7 +364,7 @@ Phase 5 [explicit callback arguments](../examples/explicit-callbacks.gown) selec
 
 Phase 5 [fixed callbacks on generic functions](../examples/generic-predicate.gown) preserve inference from a later scalar input. [Package tests](../compiler/gownc/tests/local_packages.rs) check inferred and explicit instances, forwarding and mutable argument requirements.
 
-Phase 5 [callback specialization](../examples/generic-transform.gown) resolves parameterized inputs and results after selecting a scalar instance. [An unavailable Boolean input](../tests/fail/generic-callback-input.gown) points to the type and enclosing constraint. Inferred and explicit calls agree across both mapped package orders.
+Phase 5 [callback specialization](../examples/generic-transform.gown) resolves parameterized inputs and results after selecting a scalar instance. A [mismatched Boolean input](../tests/fail/generic-callback-input.gown) points to the argument and forwarded declaration. Inferred and explicit calls agree across both mapped package orders.
 
 Phase 6 [generic callback traces](../tests/generics.py) verify all 120 argument orders for two widths and two forms of inference. Each optimization level checks 2,880 additional outputs. All four CLI paths reject 48 additional programs without a backend.
 
@@ -392,9 +392,11 @@ Phase 3 [partial integer copies](../compiler/gownc/tests/copy.rs) preserve unaff
 
 Phase 6 [integer window tests](../tests/buffer_copy.py) check 225 pairs of subranges against Python lists, including later source changes. Both compiler paths reject a zero divisor for every pair and native builds agree on all 1,575 additional outputs.
 
+Phase 4 [Boolean callback arguments](../examples/boolean-callbacks.gown) share one calling convention across direct and indirect invocations, including specialized functions. The [host probe](../tests/platform/callbacks.c) checks 180 mixed calls at each optimization level.
+
 ## Next implementation unit
 
-Extend the phase 4 callback signature to accept Boolean values in any input position. Preserve mixed-width scalar types in direct calls, forwarded callbacks, literal bodies and generic specializations. Validate C interoperability in both directions and retain early diagnostics for mismatches.
+Extend phase 7 callback execution on the linked Cortex-M4 image to mixed Boolean and integer inputs. Check a C callback called from Gown and a Gown callback called from C, including flags that cross the register boundary. Verify the argument values, stack alignment and preserved state at O0 and O2.
 
 ## API case priorities
 

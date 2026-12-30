@@ -130,7 +130,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [abi-predicate-result.gown](../tests/fail/abi-predicate-result.gown) | `8:9 E102` | The C predicate requires a Boolean result. The forwarded callback returns an integer. |
 | [explicit-callback.gown](../tests/fail/explicit-callback.gown) | `8:10 E102` | The selected unsigned predicate cannot receive two signed integers. The compiler honors the explicit type. |
 | [generic-predicate.gown](../tests/fail/generic-predicate.gown) | `7:15 E102` | The first parameter of this generic function is a predicate. The supplied function returns an integer. |
-| [generic-callback-input.gown](../tests/fail/generic-callback-input.gown) | `3:30 E102` | The constraint includes bool. That instance would place a Boolean in a callback input, which requires an integer. |
+| [generic-callback-input.gown](../tests/fail/generic-callback-input.gown) | `8:19 E102` | The Boolean instance needs `func(bool) bool`. The forwarded callback takes an integer as its first argument. |
 | [range-zero.gown](../tests/fail/range-zero.gown) | `6:16 E107` | Each iteration reads a zero from the new integer buffer, so the divisor is always zero. |
 | [int-slice-value.gown](../tests/fail/int-slice-value.gown) | `8:10 E104` | A nested writable view stores 4 in element 2. Using that value as an index reaches the end of a four-element buffer. |
 | [append-value.gown](../tests/fail/append-value.gown) | `8:15 E107` | The clone ends before the second source element. Appending a zero makes the new divisor zero. |
@@ -206,7 +206,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [callback-void.gown](../tests/fail/callback-void.gown) | Line 4, `E102` | `done()` returns no value. Call it as a statement. |
 | [callback-width.gown](../tests/fail/callback-width.gown) | `10:14 E102` | Match the second parameter to `uint32`. |
 | [callback-eighth.gown](../tests/fail/callback-eighth.gown) | `8:6 E102` | Input 8 must be `uint32`. The note shows the forwarded declaration on line 7. |
-| [callback-ninth.gown](../tests/fail/callback-ninth.gown) | `3:57 E002` | A callback accepts at most eight integer inputs. |
+| [callback-ninth.gown](../tests/fail/callback-ninth.gown) | `3:57 E002` | A callback accepts at most eight scalar inputs. |
 | [callback-fourth.gown](../tests/fail/callback-fourth.gown) | `8:6 E102` | Match the fourth input to `uint32` when forwarding the callback. |
 | [callback-forward.gown](../tests/fail/callback-forward.gown) | `6:16 E102` | Use the same parameter order in the forwarded callback and the receiving signature. |
 | [callback-escape.gown](../tests/fail/callback-escape.gown) | `4:2 E207` | Invoke the parameter within its caller’s lifetime. |

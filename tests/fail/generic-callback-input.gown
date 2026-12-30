@@ -4,4 +4,8 @@ func transform[T any](f func(T) T, x T) T {
 	return f(x)
 }
 
+func caller(count func(int) bool) bool {
+	return transform(count, true)
+}
+
 func main() {}

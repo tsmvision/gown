@@ -111,7 +111,7 @@ fn signature(f: &Function, abi: &BoolAbi<'_>) -> String {
         .iter()
         .enumerate()
         .map(|(i, s)| {
-            let t = if f.linkage != Linkage::Internal && s.ty == Ty::Bool {
+            let t = if s.ty == Ty::Bool && s.mode == Mode::Value && abi.takes_i1(&f.name) {
                 abi.param.into()
             } else if s.mode == Mode::Value {
                 ty(s.ty)
@@ -586,7 +586,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 let t = ty(l.ty);
                 writeln!(out, "  %s{i} = alloca {t}, align 8").unwrap();
                 if i < f.params {
-                    if f.linkage != Linkage::Internal && l.ty == Ty::Bool {
+                    if l.ty == Ty::Bool && abi.takes_i1(&f.name) {
                         writeln!(out, "  %arg{i} = zext i1 %a{i} to i64").unwrap();
                         writeln!(out, "  store i64 %arg{i}, ptr %s{i}, align 8").unwrap();
                     } else {
@@ -696,8 +696,14 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::CheckedNarrow(t,x)=>format!("%fits{id} = icmp ule i64 {v}, 4294967295\n  br i1 %fits{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:\n  %t{t} = trunc i64 {v} to i32",v=value(x)),
                 Action::Invoke(dst, slot, args) => {
                     let Ty::Callback(callback) = f.locals[*slot].ty else {unreachable!()};
-                    let params = callback.inputs().zip(args)
-                        .map(|(width, arg)| format!("{} {}", ty(width.ty()), value(arg)))
+                    let params = callback.inputs().zip(args).enumerate()
+                        .map(|(index, (input, arg))| {
+                            if input.ty() == Ty::Bool {
+                                abi.argument(&mut out, id, index, arg)
+                            } else {
+                                format!("{} {}", ty(input.ty()), value(arg))
+                            }
+                        })
                         .collect::<Vec<_>>().join(", ");
                     match dst {
                         Some((t, Ty::Bool)) => abi.call(*t, &format!("{}({params})",addr[*slot])),
@@ -717,10 +723,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                                 format!("ptr @{prefix}{name}")
                             }
                             Argument::Forward(slot, _) => format!("ptr {}", addr[*slot]),
-                            Argument::Value(x,Ty::Bool,_) if foreign => {
-                                writeln!(conversions, "  %bool{id}.{index} = icmp ne i64 {}, 0", value(x)).unwrap();
-                                format!("{} %bool{id}.{index}", abi.param)
-                            }
+                            Argument::Value(x,Ty::Bool,_) if abi.takes_i1(name) => abi.argument(&mut conversions, id, index, x),
                             Argument::Value(x,t,_) => format!("{} {}",ty(*t), value(x)),
                             Argument::Borrow(s, ..) => format!("ptr {}", ptr(*s)),
                             Argument::Text(text) => {

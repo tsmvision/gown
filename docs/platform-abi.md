@@ -83,11 +83,13 @@ The executable path calls a Gown export with two distinct records. Gown copies t
 
 ### Synchronous callbacks
 
+For `select func(bool, uint32, bool, int64) int64` use `int64_t (*select)(_Bool, uint32_t, _Bool, int64_t)`. The [host caller](../tests/platform/callbacks.c) tests all four flag combinations, three unsigned tags and five signed deltas. C supplies one callback to Gown and calls both a named Gown function and a literal via an imported function, for 180 calls at each optimization level.
+
 For `test func(uint32, int64) bool` declare `_Bool (*test)(uint32_t, int64_t)` in C. The [host checks](../tests/platform/callbacks.c) exercise direct calls to C, forwarding a C pointer through Gown, passing an imported function back to C and passing a Gown literal to C. All 15 input pairs run on all four paths. [Forwarding an integer result](../tests/fail/abi-predicate-result.gown) fails with `E102`.
 
 The [linked Thumb probe](../tests/platform/core_records.c) passes a C predicate to a [Gown export](../tests/platform/predicates.gown) that invokes it synchronously. The emulator checks 20 input pairs directly and through a C caller. It verifies exactly one callback entry per call and checks both false and true results.
 
-The [callback module](../tests/platform/callbacks.gown) passes an internal function, an exported function, a C import and a noncapturing literal to `host_apply`. The [C caller](../tests/platform/callbacks.c) checks the result and exact call count. It also forwards a C function through Gown and checks conversion functions with different argument and return widths. A callback takes up to eight integers and returns at most one integer or Boolean. For example, `func(uint32) int` corresponds to `int64_t (*)(uint32_t)`.
+The [callback module](../tests/platform/callbacks.gown) passes an internal function, an exported function, a C import and a noncapturing literal to `host_apply`. The [C caller](../tests/platform/callbacks.c) checks the result and exact call count. It also forwards a C function through Gown and checks conversion functions with different argument and return widths. A callback takes up to eight integer or Boolean values and returns at most one integer or Boolean. For example, `func(uint32) int` corresponds to `int64_t (*)(uint32_t)`.
 
 The [event example](../tests/platform/events.gown) receives `read func() uint32`, `report func(int, uint32)` and `done func()`. Their C types are `uint32_t (*)(void)`, `void (*)(int64_t, uint32_t)` and `void (*)(void)`. The host checks the order and count of all three calls, then invokes Gown literals through a C function. The entry point has a special ABI and cannot be passed as `func()`.
 
