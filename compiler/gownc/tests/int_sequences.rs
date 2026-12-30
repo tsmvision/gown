@@ -106,3 +106,52 @@ fn negative_minimum_is_distinct_from_a_failed_search() {
         assert_eq!(error.related[0].1, expected);
     }
 }
+
+#[test]
+fn comparisons_use_the_first_unequal_signed_value_then_length() {
+    for (expr, expected) in [
+        ("list.Compare(x[:3],x[3:])", 1),
+        ("list.Compare(x[3:],x[:3])", -1),
+        ("list.Compare(x[2:3],x[5:])", 0),
+        ("list.Compare(x[:0],x[3:])", -1),
+        ("list.Compare(x[3:],x[:0])", 1),
+        ("list.Compare(x[2:2],x[:0])", 0),
+        ("list.Compare(input,input[:])", 0),
+        ("list.Compare(input[2:4],input[2:5])", -1),
+        ("list.Compare(input[2:5],input[2:4])", 1),
+        ("list.Compare(input[2:4],input[2:4])", 0),
+    ] {
+        verify(expr, expected);
+    }
+    for body in [
+        "a:=[]int{-9223372036854775807}; b:=[]int{9223372036854775807}; println(1/(list.Compare(a,b)+1))",
+        "a:=[]int{4,n}; b:=[]int{-1,n}; println(1/(list.Compare(a,b)-1))",
+        "a:=[]int{0,n}; b:=[]int{0}; println(1/(list.Compare(a,b)-1))",
+        "a:=make([]int,n); b:=make([]int,n); println(1/list.Compare(a,b))",
+        "a:=make([]int,1152921504606846975); b:=list.Clone(a); a[1152921504606846974]=7; b[9]=1; println(1/(list.Compare(a,b)+1))",
+        "a:=make([]int,1152921504606846975); b:=list.Clone(a); a[1]=-1; b[2]=1; println(1/(list.Compare(a,b)+1))",
+        "a:=make([]int,1152921504606846975); a[9]=7; b:=list.Clone(a); println(1/list.Compare(a,b))",
+        "a:=input[n:]; b:=a[1:5]; println(1/list.Compare(b[1:3],a[2:4]))",
+        "a:=list.Clone(x[1:4]); v:=list.Compare(x[1:4],a); x[2]=1; println(1/v)",
+    ] {
+        let src=program(body);
+        let error=check(&src).expect_err(body);
+        assert_eq!(error.code,"E107","{body}: {error}");
+        assert_eq!(error,emit_llvm(&src).unwrap_err());
+    }
+}
+
+#[test]
+fn comparison_stops_at_an_unknown_before_any_later_difference() {
+    for body in [
+        "a:=[]int{n,1}; b:=[]int{0,2}; println(1/(list.Compare(a,b)+1))",
+        "a:=list.Clone(input); a[0]=7; println(1/list.Compare(a,input))",
+        "a:=list.Clone(x); x[3]=0; println(1/list.Compare(a,x))",
+        "a:=input[n:]; b:=a[1:5]; println(1/list.Compare(b[1:3],a[1:3]))",
+        "a:=make([]int,n); b:=make([]int,n+1); println(1/list.Compare(a,b))",
+        "println(1/list.Compare(input[1:3],input[2:4]))",
+        "println(1/list.CompareFunc(x,x,func(a,b int) int {return 7}))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

@@ -194,6 +194,47 @@ impl State {
         }))
     }
 
+    fn compare_integers(
+        &self,
+        a: Slot,
+        b: Slot,
+        f: &Function,
+        loans: &[Option<Loan>],
+    ) -> Option<i64> {
+        let lengths = self.buffer(a).0.zip(self.buffer(b).0);
+        // Two views starting at the same element have a common prefix of
+        // the shorter length, even when their elements come from a caller.
+        let zero = |s| matches!(self.contents(s), Some(Contents::Zeroes));
+        if (zero(a) && zero(b))
+            || self.sequence_origin(f, a, loans) == self.sequence_origin(f, b, loans)
+        {
+            if self.same_length(a, b) {
+                return Some(0);
+            }
+            let (n, m) = lengths?;
+            return Some(n.cmp(&m) as i64);
+        }
+        let (n, m) = lengths?;
+        let common = n.min(m);
+        let mut left = self.integer_runs(a, common)?.peekable();
+        let mut right = self.integer_runs(b, common)?.peekable();
+        // Stop at the first unequal element. Consume only the run that
+        // ended, so a sparse update cannot skip an earlier edit on the other side.
+        while let (Some(&(i, x)), Some(&(j, y))) = (left.peek(), right.peek()) {
+            let order = x?.cmp(&y?);
+            if !order.is_eq() {
+                return Some(order as i64);
+            }
+            if i <= j {
+                left.next();
+            }
+            if j <= i {
+                right.next();
+            }
+        }
+        Some(n.cmp(&m) as i64)
+    }
+
     fn integer_result(
         &self,
         name: &str,
@@ -206,6 +247,10 @@ impl State {
         let (len, cap) = self.buffer(owner);
         let zeroes = matches!(self.contents(owner), Some(Contents::Zeroes));
         match name {
+            "slices.Compare" => {
+                let Argument::Borrow(q, false, _) = args.get(1)? else {return None};
+                self.compare_integers(owner, extent_owner(f, q.slot, loans), f, loans)
+            }
             "slices.Index" | "slices.IndexFunc" => {
                 if len == Some(0) || cap == Some(0) {
                     return Some(-1);

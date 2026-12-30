@@ -667,12 +667,10 @@ impl State {
         let ResultOrigin::Call { instruction, result } = call else { return d };
         let inst = &f.code[instruction];
         let Action::Call(_, name, _) = &inst.op else { return d };
-        let comparison = matches!(
-            search::Operation::resolve(name),
-            Some(search::Operation::Compare)
-        );
+        let op = search::Operation::resolve(name);
+        let comparison = name == "slices.Compare" || matches!(op, Some(search::Operation::Compare));
         let position = matches!(
-            search::Operation::resolve(name),
+            op,
             Some(search::Operation::Index | search::Operation::LastIndex)
         ) || ByteSearch::resolve(name).is_some()
             || matches!(name.as_str(), "slices.Index" | "slices.IndexFunc");

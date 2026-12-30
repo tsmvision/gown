@@ -376,9 +376,11 @@ Phase 3 [integer append checks](../compiler/gownc/tests/zero_int.rs) preserve kn
 
 Phase 3 [integer searches and extrema](../compiler/gownc/tests/int_sequences.rs) use sparse ranges and signed values. [An invalid saved search position](../tests/fail/int-search.gown) now identifies the originating call even after a write. An empty `IndexFunc` input needs no predicate evaluation.
 
+Phase 3 [integer comparisons](../compiler/gownc/tests/int_sequences.rs) now use signed ordering and prefix lengths. A [comparison of equal nested views](../tests/fail/int-compare.gown) reports the originating call and the zero divisor even when the outer view has a dynamic offset.
+
 ## Next implementation unit
 
-Extend phase 3 result checks to `slices.Compare`. Compare sparse runs with independent boundaries, track equivalent subranges and stop at the first difference. Exercise equal values, prefix order, signed extremes and unknown inputs.
+In phase 6, compare integer slice operations with independent host expectations. Check first matches, signed extrema and lexicographic order across all subranges of short buffers with repeated and negative elements. Pair static rejections with accepted controls and native results at O0 and O2.
 
 ## API case priorities
 

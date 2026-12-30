@@ -1,0 +1,12 @@
+package main
+
+import "slices"
+
+func test(input &[]int, offset int) int {
+	a := input[offset:]
+	b := a[1:5]
+	sign := slices.Compare(b[1:3], a[2:4])
+	return 42 / sign
+}
+
+func main() {}
