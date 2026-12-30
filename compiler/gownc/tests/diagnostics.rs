@@ -852,3 +852,40 @@ fn possible_dynamic_dimensions_retain_runtime_checks() {
         assert!(ir.contains("call %buf @buf.make"), "{body}");
     }
 }
+
+#[test]
+fn nonnegative_bounds_and_offsets_must_fit_known_allocation_limits() {
+    let d = rejection(
+        include_str!("../../../tests/fail/make-offset.gown"),
+        "E105",
+        "length cannot fit within 4 elements",
+    );
+    assert_eq!((d.span.line, d.span.column), (5, 10));
+    assert_eq!((d.related[0].0.line, d.related[0].0.column), (4, 10));
+    assert!(d.related[0].1.contains("at least zero"));
+    for body in [
+        "a := make([]int, 4+len(input), 3)",
+        "a := make([]int, cap(data)+1, 0)",
+        "v := data[:]; n := cap(v); a := make([]byte, n+4+1, 4)",
+        "n := len(text); a := make([]int, n+9223372036854775807)",
+        "a := make([]int, len(other)+1152921504606846976, i)",
+        "limit := 2; a := make([]byte, 3+len(data), limit)",
+    ] {
+        rejection(&size_program(body), "E105", "length cannot fit");
+    }
+    rejection(
+        &size_program("a := make([]int, 1, cap(input)+1152921504606846976)"),
+        "E105",
+        "capacity cannot fit",
+    );
+    for body in [
+        "a := make([]int, i+5, 4)",
+        "a := make([]int, len(data)+5, 5)",
+        "a := make([]int, 1, len(other)+1152921504606846975)",
+        "n := len(input); adjust(&mut n); a := make([]int, n+5, 4)",
+        "n := len(data); if flag { n = -1 }; a := make([]int, n+5, 4)",
+        "n := len(data)+9223372036854775807; a := make([]int, n+9223372036854775807, 4)",
+    ] {
+        emit_llvm(&size_program(body)).unwrap_or_else(|e| panic!("{body}: {e}"));
+    }
+}

@@ -94,6 +94,8 @@ The third argument can come from another buffer. With `limit := cap(src)` and `d
 
 The [allocation order example](../tests/fail/make-order.gown) requests length `n + 1` with capacity `n`. This fails with `E105` for every input. If `n` is a valid capacity, the length exceeds it or wraps below zero. The same rule rejects `make([]byte, cap(src) + 1, len(src))`. `make([]byte, len(src) + 1, cap(src))` can succeed when `src` has spare capacity.
 
+Lengths and capacities are nonnegative. A request for [`len(src) + 5` elements with capacity `4`](../tests/fail/make-offset.gown) always fails. The compiler reports `E105` at `make` and points to the source bound. The same check applies to offsets above the element limit of `1152921504606846975`. A signed argument `n` can be negative, so `make([]int, n + 5, 4)` still works for `n = -1`.
+
 The compiler rejects provably invalid indices, byte values and buffer dimensions. For example, `make([]int, 3, 2)` fails because the requested length exceeds capacity. The compiler preserves a known value at a branch or loop join only when the incoming paths agree. Dynamic access and allocation checks remain in the generated program. A failed runtime check traps.
 
 The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar values, lengths and capacities through moves and aliases. Mutable calls invalidate affected facts. The analysis runs to a fixed point before diagnosing a loop. See [diagnostic tests](../compiler/gownc/tests/diagnostics.rs).

@@ -210,9 +210,11 @@ Phase 7 [generic helpers behind C exports](platform-abi.md#generic-helpers-behin
 
 Phase 3 [allocation order](../tests/fail/make-order.gown) rejects impossible length and capacity pairs sourced from an integer or a buffer. The [bounds generator](../tests/bounds.py) checks 36 such failures alongside valid equal and spare capacities.
 
+Phase 3 [offset limits](../tests/fail/make-offset.gown) enforce a known capacity and the element limit for nonnegative source bounds. [Tests](../compiler/gownc/tests/diagnostics.rs) accept empty inputs at the limit, signed parameters and changed values.
+
 ## Next implementation unit
 
-Check phase 3 allocation sizes derived from a buffer length or capacity plus a known offset against a constant capacity and the maximum supported element count. Preserve reachable allocations from signed inputs, zero-length buffers and changed sources.
+Add phase 5 `slices.SortStableFunc` with a documented guarantee that equivalent integers retain their input order. Verify tagged ties, signed extremes, integer comparison callbacks, exclusive access, unchanged bounds and allocation counts at O0 and O2.
 
 ## API case priorities
 

@@ -374,6 +374,31 @@ impl State {
         })
     }
 
+    fn check_size_offset(
+        &self,
+        at: Span,
+        dimension: &str,
+        value: Operand,
+        limit: i64,
+    ) -> Result<()> {
+        let Operand::Temp(t) = value else { return Ok(()) };
+        let Some(&Fact::End { capacity, offset, at: read, .. }) = self.temps.get(&t) else {
+            return Ok(());
+        };
+        // Only live lengths and capacities are known to be nonnegative.
+        // A plain integer may be negative and cancel a positive offset.
+        if offset > limit {
+            let bound = if capacity { "capacity" } else { "length" };
+            return Err(at.error(
+                "E105",
+                format!("buffer {dimension} cannot fit within {limit} elements after adding {offset} to a nonnegative {bound}"),
+            )
+            .note(read, format!("this {bound} is at least zero"))
+            .help("reduce the offset or check the requested dimensions before allocation"));
+        }
+        Ok(())
+    }
+
     // A valid capacity is nonnegative. Adding a strictly positive difference
     // either exceeds that capacity or wraps to a negative length. Unknown
     // integer bases can be compared only when they still denote one value.
@@ -899,6 +924,8 @@ impl State {
                         }
                     }
                 }
+                self.check_size_offset(at, "length", x, cap.unwrap_or(MAX_CAP))?;
+                self.check_size_offset(at, "capacity", y, MAX_CAP)?;
                 if let (Some(n), Some(c)) = (len, cap) {
                     if n > c {
                         return Err(at

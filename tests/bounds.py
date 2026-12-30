@@ -204,6 +204,16 @@ def cases():
                     "\n    if flag { dst[size] = 71 }\n    println(dst[size])")
             yield body, (71, 0), n, "println("
 
+    for ty in ("int", "byte"):
+        for bound in ("len", "cap"):
+            for limit in (0, 1, 5):
+                body = (f"src := make([]{ty}, size)\n    dst := make([]{ty}, {bound}(src) + {limit}, {limit})"
+                        "\n    println(len(dst))")
+                yield body, (limit, limit), 0, "println("
+        for n in (-4, -1, 0):
+            body = f"dst := make([]{ty}, size + 4, 4)\n    println(len(dst))"
+            yield body, (n + 4, n + 4), n, "println("
+
     for body, outcomes, size in clone_cases():
         yield body, outcomes, size, "println("
 
@@ -257,6 +267,13 @@ def clone_cases():
 
 def impossible_dimensions():
     for ty in ("int", "byte"):
+        for bound in ("len(src)", "cap(src)"):
+            for limit in (0, 1, 5):
+                body = f"dst := make([]{ty}, {bound} + {limit + 1}, {limit})"
+                yield HEADER + f"func bad(src &[]{ty}) {{\n    {body}\n}}\nfunc main() {{}}\n"
+            for dims in (f"{bound} + {2**60}", f"1, {bound} + {2**60}"):
+                body = f"dst := make([]{ty}, {dims})"
+                yield HEADER + f"func bad(src &[]{ty}) {{\n    {body}\n}}\nfunc main() {{}}\n"
         for base in ("size", "len(src)", "cap(src)"):
             for extra in (0, 1, 3):
                 for delta in (1, 2):

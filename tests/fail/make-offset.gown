@@ -1,0 +1,9 @@
+package main
+
+func allocate(src &[]int) {
+	size := len(src) + 5
+	data := make([]int, size, 4)
+	println(len(data))
+}
+
+func main() {}
