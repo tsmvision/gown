@@ -1155,6 +1155,10 @@ When the input length and the first four bytes are known, the compiler can check
 
 The input needs at least four initialized bytes. Extra capacity does not count. A known short input fails with `E104`. A dynamic short input traps, so test `len(data) >= 4` before decoding untrusted data. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. This two-period call form selects a method of a bundled byte order. The order cannot be stored as a value.
 
+Use [`binary.LittleEndian.PutUint32(&mut data, word)`](../examples/write-word.gown) or `binary.BigEndian.PutUint32(&mut data, word)` to replace the first four bytes of a writable buffer or view. The call takes a `uint32` and returns no value. For example, `binary.BigEndian.PutUint32(&mut data[1:5], 16909060)` writes bytes `1, 2, 3, 4` and leaves the surrounding bytes untouched. An existing writable reference goes directly into the call.
+
+The destination needs four initialized bytes. A known short destination fails with `E104`. A dynamic short destination traps before any byte changes. Use `uint32(n)` for a signed variable after checking its range.
+
 Use `cmp.Compare(x, y)` to obtain `-1`, `0` or `1` when `x` is less than, equal to or greater than `y`. Use `cmp.Less(x, y)` for the Boolean test `x < y`. Both inputs must have the same integer type. The [comparison example](../examples/compare.gown) uses `order.Compare[uint32](4294967295, 4294967295)` and passes `order.Less` as a predicate. You can also pass `cmp.Compare` directly to `slices.SortFunc`.
 
 Use `import "strings"` to search borrowed strings. The [string search example](../examples/string-search.gown) finds `"abc"` at byte offsets 2 and 7 in `"λabcλabc"`. Both arguments accept literals, owners or shared references. The functions compare UTF-8 bytes exactly. They perform no case folding or normalization.

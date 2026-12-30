@@ -456,9 +456,11 @@ Phase 6 [byte order comparisons](../tests/byte_order.py) match both orders acros
 
 Phase 3 [decoded words](../compiler/gownc/tests/byte_order.rs) retain the first four known bytes in the selected order. The [saved word](../tests/fail/binary-value.gown) explains a zero divisor after the packet changes. Unknown data inside a word retains runtime checks. Phase 6 [reference comparisons](../tests/byte_order.py) cover 84 matching rejection locations and 168 native results.
 
+Phase 5 [32-bit writers](../examples/write-word.gown) require an exclusive destination and update four bytes through nested views. Both orders pass [2,560 writes](../tests/byte_order.py) at each optimization level. Eight dynamic length failures preserve all eight bytes of their packets.
+
 ## Next implementation unit
 
-Extend the phase 5 [byte order API](go-api.md#4-standard-package-names-and-call-contracts) with `LittleEndian.PutUint32` and `BigEndian.PutUint32`. Require a mutable four-byte destination, check its full extent before changing the first byte and update known contents through nested views. Test both successful writes and compile-time rejections.
+Measure phase 6 word encoding and decoding on a byte buffer under the same conditions in Gown, C, C++ and Rust. Include unaligned offsets, the high bit, an independent checksum, allocation counts, peak memory and timing samples. Keep the results scoped to the measured host.
 
 ## API case priorities
 

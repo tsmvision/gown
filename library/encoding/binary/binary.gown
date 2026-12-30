@@ -8,3 +8,20 @@ func LittleEndianUint32(data &[]byte) uint32 {
 func BigEndianUint32(data &[]byte) uint32 {
 	return uint32(data[3] + 256 * (data[2] + 256 * (data[1] + 256 * data[0])))
 }
+
+// Store index 3 first so every length failure precedes the first write.
+func LittleEndianPutUint32(data &mut []byte, value uint32) {
+	word := int(value)
+	data[3] = word / 16777216
+	data[2] = word / 65536 % 256
+	data[1] = word / 256 % 256
+	data[0] = word % 256
+}
+
+func BigEndianPutUint32(data &mut []byte, value uint32) {
+	word := int(value)
+	data[3] = word % 256
+	data[2] = word / 256 % 256
+	data[1] = word / 65536 % 256
+	data[0] = word / 16777216
+}

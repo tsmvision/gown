@@ -216,3 +216,87 @@ fn decoded_words_follow_only_proven_bytes_across_writes_and_joins() {
         }
     }
 }
+
+#[test]
+fn writes_require_an_exclusive_destination_and_a_word() {
+    emit_llvm(include_str!("../../../examples/write-word.gown")).unwrap();
+    let src = include_str!("../../../tests/fail/binary-write-short.gown");
+    let d = check(src).unwrap_err();
+    assert_eq!(emit_llvm(src).unwrap_err(), d);
+    assert_eq!((d.code, d.span.line, d.span.column), ("E104", 7, 29));
+    assert_eq!(d.related[0].0.line, 6);
+    assert!(d.message.contains("destination has at most 3"));
+    for order in ["LittleEndian", "BigEndian"] {
+        let put = format!("order.{order}.PutUint32");
+        for (body, code) in [
+            ("put(data, 1)", "E203"),
+            ("put(&data, 1)", "E102"),
+            ("a:=data[:]; put(a, 1)", "E203"),
+            ("moved:=data; put(&mut data, 1)", "E204"),
+            ("a:=data[:]; put(&mut data[1:], 1); println(len(a))", "E201"),
+            ("put(&mut data, n)", "E102"),
+            ("put(&mut data, 4294967296)", "E102"),
+            ("put(&mut data, -1)", "E102"),
+            ("put(&mut data)", "E102"),
+            ("put(&mut data, 1, 2)", "E102"),
+            ("small:=make([]byte, n, 3); put(&mut small, 1)", "E104"),
+            ("var empty []byte; put(&mut empty, 1)", "E104"),
+        ] {
+            reject(&program(&body.replace("put", &put)), code);
+        }
+        for n in 0..4 {
+            reject(&program(&format!("{put}(&mut data[n:n+{n}], 1)")), "E104");
+        }
+        for body in [
+            "put(&mut data, 4294967295)",
+            "put(&mut data[n:], uint32(n))",
+            "p:=&mut data[1:]; put(p, 1); data[1]=0",
+            "a:=data[:]; println(len(a)); put(&mut data[1:5], 1)",
+        ] {
+            emit_llvm(&program(&body.replace("put", &put))).unwrap();
+        }
+    }
+    reject(
+        &program("order.LittleEndianPutUint32(&mut data, 1)"),
+        "E101",
+    );
+}
+
+#[test]
+fn writes_update_the_selected_four_bytes_in_all_enclosing_views() {
+    for (order, other, raw) in [
+        ("LittleEndian", "BigEndian", [4, 3, 2, 1]),
+        ("BigEndian", "LittleEndian", [1, 2, 3, 4]),
+    ] {
+        let put = format!("order.{order}.PutUint32");
+        let prefix = format!("a:=&mut data[1:7]; b:=&mut a[1:]; {put}(b,16909060);");
+        for (i, v) in raw.iter().enumerate() {
+            for (base, start) in [("data", 2), ("a", 1), ("b", 0)] {
+                let body = format!("{prefix} println(1/({base}[{}]-{v}))", start + i);
+                reject(&program(&body), "E107");
+            }
+        }
+        for (reader, value) in [(order, 16909060), (other, 67305985)] {
+            let body =
+                format!("{prefix} println(1/(int(order.{reader}.Uint32(data[2:]))-{value}))");
+            reject(&program(&body), "E107");
+        }
+        for i in 0..8 {
+            let src = program(&format!(
+                "{put}(&mut data[2:], uint32(n)); println(1/data[{i}])"
+            ));
+            if (2..6).contains(&i) {
+                emit_llvm(&src).unwrap();
+            } else {
+                reject(&src, "E107");
+            }
+        }
+        for body in [
+            "put(&mut data[n:n+4], 16909060); println(1/data[3])",
+            "if n>0 {put(&mut data[1:], 16909060)}; println(1/data[3])",
+            "p:=&mut data[1:]; put(&mut p[1:], uint32(n)); println(1/data[4])",
+        ] {
+            emit_llvm(&program(&body.replace("put", &put))).unwrap();
+        }
+    }
+}

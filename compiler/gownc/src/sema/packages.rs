@@ -279,6 +279,8 @@ impl Table {
                     ("json", "unmarshalWord") => json::WORD.into(),
                     ("binary", "LittleEndianUint32") => "binary.LittleEndian.Uint32".into(),
                     ("binary", "BigEndianUint32") => "binary.BigEndian.Uint32".into(),
+                    ("binary", "LittleEndianPutUint32") => "binary.LittleEndian.PutUint32".into(),
+                    ("binary", "BigEndianPutUint32") => "binary.BigEndian.PutUint32".into(),
                     _ => format!("{package}.{}", f.name),
                 };
                 symbols.insert(f.name.clone(), target);

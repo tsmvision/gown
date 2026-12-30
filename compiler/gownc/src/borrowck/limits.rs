@@ -24,6 +24,22 @@ impl ByteOrder {
         }
     }
 
+    fn writer(name: &str) -> Option<Self> {
+        match name {
+            "binary.LittleEndian.PutUint32" => Some(Self::Little),
+            "binary.BigEndian.PutUint32" => Some(Self::Big),
+            _ => None,
+        }
+    }
+
+    fn encode(self, value: i64) -> Option<[u8; 4]> {
+        let value = u32::try_from(value).ok()?;
+        Some(match self {
+            Self::Little => value.to_le_bytes(),
+            Self::Big => value.to_be_bytes(),
+        })
+    }
+
     fn decode(self, contents: &Contents) -> Option<i64> {
         // Read exactly the first four bytes of the view. Unknown neighbors
         // and the size of a sparse allocation cannot affect this result.
@@ -1643,6 +1659,18 @@ impl State {
                 }
                 return;
             }
+            if let (
+                Some(order),
+                [Argument::Borrow(dst, true, _), Argument::Value(x, Ty::Uint32, _)],
+            ) = (ByteOrder::writer(name), args.as_slice())
+            {
+                let bytes = self.number(*x).and_then(|v| order.encode(v));
+                for i in 0..4 {
+                    let value = bytes.map(|b| i64::from(b[i]));
+                    self.store_word(f, dst.slot, Some(i as i64), value, loans);
+                }
+                return;
+            }
             for arg in args {
                 if let Argument::Borrow(p, true, _) = arg {
                     let p = element_place(f, *p, loans);
@@ -2353,18 +2381,27 @@ impl State {
                     }
                 }
             }
-            Action::Call(_, ref name, ref args) if ByteOrder::reader(name).is_some() => {
-                if let [Argument::Borrow(p, false, pos)] = args.as_slice() {
+            Action::Call(_, ref name, ref args)
+                if ByteOrder::reader(name).is_some() || ByteOrder::writer(name).is_some() =>
+            {
+                if let Some(Argument::Borrow(p, write, pos)) = args.first() {
                     let slot = extent_owner(f, p.slot, loans);
                     let (len, cap) = self.buffer(slot);
                     if let Some(limit) = len.or(cap).filter(|&n| n < 4) {
+                        let (buffer, operation) = if *write {
+                            ("destination", "encoding")
+                        } else {
+                            ("input", "decoding")
+                        };
                         return Err(pos
                             .error(
                                 "E104",
-                                format!("{name} requires 4 bytes, input has at most {limit}"),
+                                format!("{name} requires 4 bytes, {buffer} has at most {limit}"),
                             )
-                            .note(f.locals[slot].at, "the input is bound here")
-                            .help("check the input length before decoding a 32-bit word"));
+                            .note(f.locals[slot].at, format!("the {buffer} is bound here"))
+                            .help(format!(
+                                "check the {buffer} length before {operation} a 32-bit word"
+                            )));
                     }
                 }
             }

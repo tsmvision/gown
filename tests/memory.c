@@ -5,6 +5,9 @@
 #include <assert.h>
 
 static int acquired, released, resized;
+#ifdef GOWN_TEST_TRAP_BYTES
+static uint8_t *watched;
+#endif
 
 /* Supply slice bounds at runtime even when a caller has constant arguments. */
 int64_t external_bound(int64_t n) { return n; }
@@ -12,6 +15,10 @@ int64_t external_bound(int64_t n) { return n; }
 void *gown_alloc_zeroed(uint64_t n, uint64_t width) {
     if (getenv("GOWN_TEST_FAIL")) return NULL;
     void *p = calloc(n, width);
+#ifdef GOWN_TEST_TRAP_BYTES
+    assert(!watched && n == GOWN_TEST_TRAP_BYTES && width == 1);
+    watched = p;
+#endif
     if (p) acquired++;
     return p;
 }
@@ -39,6 +46,10 @@ static void report(void) {
 }
 
 _Noreturn void count_trap(void) {
+#ifdef GOWN_TEST_TRAP_BYTES
+    assert(watched && acquired == 1 && !released && !resized);
+    for (int i = 0; i < GOWN_TEST_TRAP_BYTES; i++) printf("%d\n", watched[i]);
+#endif
     report();
     exit(77);
 }

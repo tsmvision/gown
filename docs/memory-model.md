@@ -176,6 +176,8 @@ Appending a known byte to a cloned literal first excludes the original bytes bey
 
 Each [byte order read](../examples/byte-order.gown) takes a shared borrow during the call. The result has no loan, so the owner can be changed or moved after the last use of the input. A length or capacity known to be below four rejects the call even if the caller discards the result. Otherwise the ordinary indexed reads retain their runtime guards.
 
+A [word write](../examples/write-word.gown) requires an exclusive view of the destination for the duration of the call. A live shared view prevents the write. When both the start and word are known, the bounds pass records four new bytes at the corresponding positions of each containing view. An unknown word invalidates the overwritten values. An unknown start can invalidate additional positions.
+
 The bounds pass reads four known bytes at the start of a valid view and interprets them in the selected byte order. A saved word keeps its unsigned value and the location of the call across subsequent writes. Changes to neighboring bytes do not affect the result. Unknown bytes within the word prevent the inference. A sparse allocation requires at most four element lookups, regardless of its length.
 
 For a sparsely edited buffer, `bytes.TrimSpace` reads complete whitespace characters inward from the two edges of the selected interval. A zero or an invalid UTF-8 byte stops that edge. The remaining length excludes both trimmed ends. Capacity decreases only by the number of bytes removed from the front. Unknown bytes in the interior do not affect established boundaries. An unknown byte needed to decide a boundary leaves the check to runtime.

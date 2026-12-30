@@ -1,0 +1,13 @@
+package main
+
+import "encoding/binary"
+
+func main() {
+	packet := []byte{99, 0, 0, 0, 0, 88}
+	binary.LittleEndian.PutUint32(&mut packet[1:5], uint32(16909060))
+	println(int(binary.BigEndian.Uint32(packet[1:])))
+	binary.BigEndian.PutUint32(&mut packet[1:], uint32(4278321924))
+	for _, b := range packet {
+		println(b)
+	}
+}

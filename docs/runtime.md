@@ -19,6 +19,8 @@ The [case suite](../tests/contracts/go-api.json) names `core` and `std` profiles
 
 The [32-bit decoders](../library/encoding/binary/binary.gown) in `encoding/binary` accept an `&[]byte` and return a `uint32`. They combine four byte reads in a signed 64-bit integer before converting the result. This works at any byte offset and does not depend on the host byte order. They allocate nothing, retain no reference and require the `alloc` or `std` profile for the input buffer.
 
+The [word writers](../examples/write-word.gown) `LittleEndian.PutUint32` and `BigEndian.PutUint32` take `(&mut []byte, uint32)`. Neither allocates or retains a borrow. Both write index 3 first, so the highest required index is checked before any store. The other three indices are then within the same unchanged descriptor. Like the readers, both require `alloc` or `std`.
+
 ### External allocation hooks
 
 Select `--allocator external` on the host with `alloc` or `std`. The generated IR then requires the following host C ABI. The default `--allocator system` uses the C runtime. Do not declare these reserved symbols as Gown functions.

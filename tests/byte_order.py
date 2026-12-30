@@ -19,16 +19,17 @@ extern "C" { func external_bound(n int) int }
 """
 
 
-def execute(directory, source, expected, trap=False, allocations=1):
+def execute(directory, source, expected, trap=False, allocations=1, watch=0):
     path, ir, exe = [directory / name for name in ("word.gown", "word.ll", "word")]
     path.write_text(HEADER + source)
     subprocess.run([CLI, "check", path], check=True, timeout=20)
     code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
                                    text=True, timeout=20)
     ir.write_text(instrument(code))
+    flags = [f"-DGOWN_TEST_TRAP_BYTES={watch}"] if watch else []
     counts = f"acquired={allocations} released={0 if trap else allocations} resized=0"
     for opt in ("-O0", "-O2"):
-        subprocess.run([CLANG, opt, "-Wno-override-module", ir, ROOT / "tests/memory.c", "-o", exe],
+        subprocess.run([CLANG, opt, *flags, "-Wno-override-module", ir, ROOT / "tests/memory.c", "-o", exe],
                        check=True, timeout=30)
         run = subprocess.run([exe], text=True, capture_output=True, timeout=10)
         rows = run.stdout.splitlines()
@@ -178,6 +179,54 @@ def known_words(directory):
     return len(calls), allocations
 
 
+def write_words(directory):
+    source = """
+func store(packet &mut []byte, pos, value int) {
+    outer := &mut packet[1:9]
+    target := &mut outer[pos:pos+4]
+    wire.BigEndian.PutUint32(target, uint32(value))
+    for _, b := range packet { println(b) }
+    wire.LittleEndian.PutUint32(&mut packet[1+pos:], uint32(value))
+    for _, b := range packet { println(b) }
+    println(int(wire.BigEndian.Uint32(packet[1+pos:])))
+    println(int(wire.LittleEndian.Uint32(packet[1+pos:])))
+}
+
+func main() {
+    packet := []byte{7,8,9,10,11,12,13,14,15,16}
+    for i := 0; i < 256; i++ {
+        store(&mut packet, i%5, i*16843009)
+        for j := 1; j < 4294967296; j = j * 256 {
+            store(&mut packet, i%5, i*j)
+        }
+    }
+}
+"""
+    expected = []
+    packet = bytearray(range(7, 17))
+    for i in range(256):
+        start = i % 5 + 1
+        for value in (i * 16843009, i, i << 8, i << 16, i << 24):
+            for order in ("big", "little"):
+                packet[start:start+4] = value.to_bytes(4, order)
+                expected.extend(packet)
+            expected.append(int.from_bytes(packet[start:start+4], "big"))
+            expected.append(value)
+    execute(directory, source, expected)
+    for order, size in product(ORDERS, range(4)):
+        # The allocator prints the eight bytes at the trap. An early write
+        # to the valid prefix would be visible even though the call failed.
+        short = f"""func main() {{
+    packet := []byte{{7,8,9,10,11,12,13,14}}
+    view := &mut packet[2:2+external_bound({size})]
+    println(len(view))
+    wire.{order}.PutUint32(view, 16909060)
+}}
+"""
+        execute(directory, short, [size, *range(7, 15)], trap=True, watch=8)
+    return len(expected)
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="gown words ") as tmp:
         root = Path(tmp)
@@ -188,3 +237,5 @@ if __name__ == "__main__":
         checks, allocated = known_words(root)
         print(f"known words O0/O2: {checks} E107 diagnostics and controls, "
               f"{2*checks} results, {allocated} releases")
+        results = write_words(root)
+        print(f"word stores O0/O2: 2560 writes, {results} results, 8 traps before mutation")

@@ -150,6 +150,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [byte-append.gown](../tests/fail/byte-append.gown) | `9:15 E107` | The owned clone ends before the source's final byte. Appending zero sets the divisor at index 2 of the new owner. |
 | [byte-edit-search.gown](../tests/fail/byte-edit-search.gown) | `11:14 E107` | The write puts 255 at index 2. The subsequent search finds it there, so subtracting 2 gives a zero divisor. |
 | [binary-value.gown](../tests/fail/binary-value.gown) | `10:15 E107` | The read on line 8 returns `2147483648`. The later store leaves the saved word unchanged, so subtracting that value produces a zero divisor. |
+| [binary-write-short.gown](../tests/fail/binary-write-short.gown) | `7:29 E104` | A four-byte store exceeds the initialized length of three. Grow or replace the buffer first. |
 | [binary-short.gown](../tests/fail/binary-short.gown) | `7:41 E104` | Decoding a word needs four initialized bytes. The input has length three and capacity eight. |
 | [byte-pattern-count.gown](../tests/fail/byte-pattern-count.gown) | `11:15 E107` | The selected interval contains exactly one zero byte. The note on line 10 identifies the count used to form the divisor. |
 | [byte-sparse-trim.gown](../tests/fail/byte-sparse-trim.gown) | `10:10 E104` | A space and a tab leave one NUL in the view. Index 1 equals the remaining length. |
