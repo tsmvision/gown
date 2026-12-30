@@ -280,9 +280,11 @@ Phase 6 [nested view checks](../tests/subranges.py) cover 6,006 endpoint combina
 
 Phase 3 [writable subranges](language.md#writable-subranges) permit named and inline exclusive borrows, including nested reborrows. [Compiler tests](../compiler/gownc/tests/mutable_slices.rs) reject shared origins, interference, replacement, growth and invalid indices before emission.
 
+Phase 6 [writable view checks](../tests/subranges.py) compare the same 6,006 combinations after nested mutation and restoration. Both builds agree with Python on 186,296 output values and 9,108 releases. Validation and emission agree on 248 diagnostic locations.
+
 ## Next implementation unit
 
-Extend the phase 6 [subrange generator](../tests/subranges.py) to writable views. Check nested updates, exclusive parameters, empty views, unchanged neighboring elements, capacity, allocation counts and overlapping calls for both widths. Include invalid permission and lifetime cases at exact locations.
+Use the checked `copy` operation for `slices.Clone` and `bytes.Clone` in phase 5. Check subranges of each element width, empty results, exact allocation counts, independence after an update and package name resolution.
 
 ## API case priorities
 

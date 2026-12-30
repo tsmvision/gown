@@ -18,7 +18,30 @@ LIMIT = len(TEXT.encode("utf-8"))
 def functions(kind):
     init = (f'copy(&mut data, "{TEXT}")' if kind == "byte" else
             "for j := 0; j < n; j++ { data[j] = j * 4294967311 - 17000000001 }")
+    # Reflect twice around a fixed sum to restore the original for the next case.
+    total = 255 if kind == "byte" else 2**35 + 9
     return f"""
+func reflect{kind}(a &mut []{kind}) {{
+    for j := 0; j < len(a); j++ {{
+        a[j] = {total} - a[j]
+    }}
+}}
+
+func edit{kind}(data &mut []{kind}, lo, left, right, hi int) {{
+    outer := &mut data[lo:hi]
+    sub := &mut outer[left-lo:right-lo]
+    reflect{kind}(sub)
+    println(len(sub))
+    println(cap(sub))
+    println(len(outer))
+    println(cap(outer))
+    for _, x := range data {{ println(x) }}
+    reflect{kind}(&mut data[left:right])
+    println(len(data))
+    println(cap(data))
+    for _, x := range data {{ println(x) }}
+}}
+
 func clip{kind}(source &[]{kind}, start, stop int) &[]{kind} {{
     return source[start:stop]
 }}
@@ -62,6 +85,7 @@ func all{kind}(n int) {{
             for right := left; right <= n; right++ {{
                 for hi := right; hi <= n; hi++ {{
                     probe{kind}(data, lo, left, right, hi)
+                    edit{kind}(&mut data, lo, left, right, hi)
                 }}
             }}
         }}
@@ -94,7 +118,15 @@ def generate():
                     values.extend((i, value))
                 allocations += min(4, len(sub))
                 result = sub[3] if left % 2 == 0 and len(sub) >= 4 else sum(sub[:3:2])
-                events.append(((kind, n, lo, left, right, hi), values + [result]))
+                values.append(result)
+                total = 255 if kind == "byte" else 2**35 + 9
+                changed = raw.copy()
+                changed[left:right] = [total - v for v in sub]
+                values.extend((len(sub), n + 3 - left, hi - lo, n + 3 - lo))
+                values.extend(changed)
+                values.extend((n, n + 3))
+                values.extend(raw)
+                events.append(((kind, n, lo, left, right, hi), values))
             events.append(((kind, n), raw))
     return source, events, allocations
 
@@ -129,7 +161,12 @@ def rejections(path):
                 body = f"{outer}n := {n-lo}\n    println(part[n])"
                 reject(path, body, "part[n]", "E104")
                 reject(path, f"{outer}data = append(data, 3)\n    println(len(part))", "data, 3", "E201")
-                count += 2
+                reject(path, f"{outer}p := &mut part[:]", "&mut part", "E203")
+                unique = f"{start}v := &mut data[{lo}:]\n    "
+                reject(path, f"{unique}v[{n-lo}]++", f"v[{n-lo}]", "E104")
+                reject(path, f"{unique}println(len(data))\n    println(len(v))", "len(data)", "E201")
+                reject(path, f"{start}copy(&mut data[{lo}:], data[:{lo}])", f"data[:{lo}]", "E201")
+                count += 6
     return count
 
 
@@ -155,7 +192,7 @@ def main():
             if list(actual) != [f"acquired={count} released={count} resized=0"]:
                 raise SystemExit(f"{level} expected exactly {count} allocations and releases")
     pairs = sum(len(case) == 6 for case, _ in events)
-    print(f"slices O0/O2: {pairs} nested views, {sum(len(v) for _, v in events)} outputs, "
+    print(f"slices O0/O2: {pairs} shared and {pairs} writable subranges, {sum(len(v) for _, v in events)} outputs, "
           f"{count} releases and {rejected} matching diagnostics")
 
 
