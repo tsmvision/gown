@@ -1,0 +1,11 @@
+package main
+
+import "bytes"
+
+func probe(input &[]byte) int {
+	tail := input[1:]
+	pos := bytes.Index(tail, input)
+	return input[pos]
+}
+
+func main() {}

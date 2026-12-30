@@ -1,0 +1,10 @@
+package main
+
+import "strings"
+
+func last(input &string) int {
+	end := strings.LastIndex(input, "")
+	return input[end]
+}
+
+func main() {}

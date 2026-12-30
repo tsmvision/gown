@@ -1207,6 +1207,63 @@ impl State {
         }
     }
 
+    fn sequence_result(
+        &self,
+        op: search::Operation,
+        args: &[Argument],
+        at: Span,
+        f: &Function,
+        loans: &[Option<Loan>],
+    ) -> Option<Fact> {
+        use search::Operation::*;
+        let [data, part] = args else { return None };
+        if let (Some(bytes), Some(pattern)) = (
+            self.known_bytes(data, f, loans),
+            self.known_bytes(part, f, loans),
+        ) {
+            return Some(Fact::Integer(op.evaluate(bytes, pattern)));
+        }
+        // Shared fields in the same record may have different lengths.
+        let dimensions = |arg: &Argument| match arg {
+            Argument::StaticString(text) => Some((None, Some(text.len() as i64), None)),
+            Argument::Borrow(p, false, _) if p.index.is_none() => {
+                let slot = extent_owner(f, p.slot, loans);
+                let (len, cap) = self.buffer(slot);
+                Some((Some(slot), len, cap))
+            }
+            _ => None,
+        };
+        let (pattern, size, _) = dimensions(part)?;
+        if size == Some(0) && matches!(op, Index) {
+            return Some(Fact::Integer(0));
+        }
+        let (source, len, cap) = dimensions(data)?;
+        if size == Some(0) && matches!(op, LastIndex) {
+            return Some(self.bound_fact(source?, false, at));
+        }
+        // Compare depends on the first unequal byte. Equal lengths alone
+        // cannot prove the order or the number of UTF-8 boundaries.
+        if matches!(op, Compare) {
+            return match (len, size) {
+                (Some(0), Some(n)) if n > 0 => Some(Fact::Integer(-1)),
+                (Some(n), Some(0)) if n > 0 => Some(Fact::Integer(1)),
+                _ => None,
+            };
+        }
+        let too_long = match (len.or(cap), size) {
+            (Some(max), Some(n)) => n > max,
+            _ => match (source, pattern) {
+                (Some(a), Some(b)) => {
+                    self.reaches_extent(self.length_source(a), b, false, -1)
+                        || matches!(self.length_source(b), Extent::Offset { owner, offset, .. }
+                        if offset > 0 && owner == a)
+                }
+                _ => false,
+            },
+        };
+        too_long.then_some(Fact::Integer(if matches!(op, Count) { 0 } else { -1 }))
+    }
+
     fn find_byte(
         &self,
         search: ByteSearch,
@@ -1264,17 +1321,15 @@ impl State {
                 return;
             }
             if let Some(op) = search::Operation::resolve(name) {
-                if let ([(t, Ty::Int)], [left, right]) = (out.as_slice(), args.as_slice()) {
-                    if let (Some(data), Some(part)) = (
-                        self.known_bytes(left, f, loans),
-                        self.known_bytes(right, f, loans),
-                    ) {
-                        let value = op.evaluate(data, part);
-                        self.temps.insert(*t, Integer(value));
+                if let [(t, Ty::Int)] = out.as_slice() {
+                    if let Some(fact) = self.sequence_result(op, args, inst.at, f, loans) {
+                        self.extent_sources.extend(fact.dependencies());
+                        self.temps.insert(*t, fact);
                     }
                 }
                 return;
             }
+
             if matches!(name.as_str(), "strings.TrimSpace" | "bytes.TrimSpace") {
                 if let ([(t, Ty::View(_))], [Argument::Borrow(p, false, _)]) =
                     (out.as_slice(), args.as_slice())

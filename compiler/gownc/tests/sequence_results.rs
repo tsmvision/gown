@@ -140,3 +140,72 @@ fn counted_matches_and_comparison_signs_feed_scalar_checks() {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn empty_and_oversized_patterns_only_need_dimensions() {
+    for (body, code) in [
+        ("println(1/text.Index(dynamic,\"\"))", "E107"),
+        (
+            "var empty []byte; println(1/raw.Index(other,empty))",
+            "E107",
+        ),
+        ("println(dynamic[text.LastIndex(dynamic,\"\")])", "E104"),
+        (
+            "v := other[1:]; end := raw.LastIndex(v,other[:0]); println(v[end])",
+            "E104",
+        ),
+        (
+            "v := raw.Clone(other); end := raw.LastIndex(other,v[:0]); println(v[end])",
+            "E104",
+        ),
+        (
+            "v := raw.Clone(other); end := raw.LastIndex(v,other[:0]); v[0]=45; println(v[end])",
+            "E104",
+        ),
+        (
+            "v := make([]byte,n,2); println(v[raw.Index(v,pat)])",
+            "E104",
+        ),
+        ("v := make([]byte,2); println(1/raw.Count(v,pat))", "E107"),
+        (
+            "v := make([]byte,len(other)+1); println(data[raw.LastIndex(other,v)])",
+            "E104",
+        ),
+        (
+            "v := make([]byte,cap(other)+1); println(1/raw.Count(other,v))",
+            "E107",
+        ),
+        ("println(1/text.Count(dynamic[1:],dynamic))", "E107"),
+        (
+            "tail := other[1:]; println(1/raw.Count(tail[1:],other))",
+            "E107",
+        ),
+        (
+            "q := make([]byte,1); println(1/(raw.Compare(q,q[:0])-1))",
+            "E107",
+        ),
+        (
+            "q := make([]byte,1); println(1/(raw.Compare(q[:0],q)+1))",
+            "E107",
+        ),
+    ] {
+        reject(&program(body), code);
+    }
+    for body in [
+        "end := text.LastIndex(dynamic,\"\"); println(dynamic[:end])",
+        "end := text.LastIndex(dynamic,\"\"); println(s[end])",
+        "x := text.Clone(dynamic); end := text.LastIndex(x,\"\"); x = \"hello\"; println(x[end])",
+        "x := raw.Clone(other); end := raw.LastIndex(x,x[:0]); x=append(x,11); println(x[end])",
+        "x := raw.Clone(other); end := raw.LastIndex(x,x[:0]); change(&mut x); println(x[end])",
+        "x := raw.Clone(other); end := raw.LastIndex(other,x[:0]); x=append(x,11); println(x[end])",
+        "v := make([]byte,n,3); println(v[raw.Index(v,pat)])",
+        "v := make([]byte,3); println(1/raw.Count(v,pat))",
+        "v := make([]byte,len(other)); println(data[raw.LastIndex(other,v)])",
+        "println(other[raw.Index(other,other[1:])])",
+        "println(other[raw.LastIndex(other,other[n:])])",
+        "println(1/text.Compare(dynamic[:2],s[:2]))",
+        "v := make([]byte,2); v[0]=n; v[1]=128; println(1/(raw.Count(v,v[:0])-3))",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

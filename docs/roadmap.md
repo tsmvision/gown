@@ -328,9 +328,11 @@ Phase 3 [pattern searches](../compiler/gownc/src/borrowck/search.rs) check first
 
 Phase 3 [counts and comparisons](../compiler/gownc/tests/sequence_results.rs) supply exact integers for known inputs. Compiler tests check 65,025 pairs and all 65,536 two-byte inputs for the empty-pattern rule. The CLI rejects [invalid indexing](../tests/fail/pattern-count.gown) and [division by zero](../tests/fail/pattern-order.gown) before code generation.
 
+Phase 3 [search dimensions](../compiler/gownc/tests/sequence_results.rs) use empty patterns, known lengths, capacities and relative sizes to detect invalid accesses. A [saved match](../tests/fail/pattern-length.gown) preserves the end of its view through element writes. Replacing the owner invalidates the relationship.
+
 ## Next implementation unit
 
-Use known dimensions for phase 3 searches on unknown contents. An empty pattern starts at zero and ends at the length. A longer pattern always misses. Preserve the source of a dynamic length through saved search results and invalidate it when the descriptor changes.
+Cross-check phase 3 sequence results against independent phase 6 expectations. Generate known and dynamic calls on the same inputs, including malformed byte sequences, multibyte text, repeated patterns and overlapping views. Compare first and last positions, counts and ordering signs, and verify rejection locations before emission.
 
 ## API case priorities
 
