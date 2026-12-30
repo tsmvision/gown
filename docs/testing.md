@@ -2,6 +2,8 @@
 
 ## Desktop acceptance
 
+The [scheduler checks](scheduler.md#acceptance) start with the [adapted Go relay](scheduler.md#upstream-channel-chain) and the [native workload](../tests/scheduler/load.gown). Preserve every raw timing, peak memory reading and thread count in the hosted log. The readiness barrier counts live tasks. Measure actual parking separately.
+
 For [reused Go cases](go-reuse.md), record the tag, commit, source path, modifications and expected behavior. Count only code actually executed by Gown as a Gown result. Keep the [proposed language coverage measure](go-language-plan.md#measuring-100-percent) separate from current desktop acceptance and 1.0.0 progress.
 
 [GitHub Actions](https://github.com/tsmvision/gown/actions/workflows/desktop.yml) is the default test environment. Each push to `release/**` or `main` runs the [workflow](../.github/workflows/desktop.yml) on Windows Server 2025, Ubuntu 24.04 and macOS 15. Select the run for the commit under review. All three jobs must pass for that revision. A queued job is still pending. Reuse successful results for the same SHA. Verify the final [release branch](../CONTRIBUTING.md#release-branches) tip before integration. A fast-forward preserves that commit. If the resulting SHA changes, run the matrix on that revision before tagging.

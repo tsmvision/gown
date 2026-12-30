@@ -525,7 +525,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.6.0` match their verified remote revisions.
 
-[0.6.0 worker completion](release-plan.md#060-completion-tests) passed on all three hosts and is merged and tagged. Work on `release/0.7.0`. Define the [lightweight scheduler](release-plan.md#070-lightweight-tasks) suspension points, stack lifetime and host transitions. Compare with the native-thread baseline. Reuse the Go channel chain to check handoff, then exercise the existing corpus and the parked-task stress case.
+[0.6.0 worker completion](release-plan.md#060-completion-tests) passed on all three hosts and is merged and tagged. Work on `release/0.7.0`. Check the [native reference and adapted Go relay](scheduler.md#native-reference) on each host. Implement the [scheduler transitions](scheduler.md#transitions), then replay the existing concurrency cases and the parked-task stress test with bounded workers.
 
 ## API case priorities
 

@@ -116,6 +116,40 @@ def check_workers(work):
         raise SystemExit(f"nil channel {name} returned early: {result}")
 
 
+def channel_chain(work, count):
+    """Use Go's pinned relay verbatim. Only adapt the CLI and final observation."""
+    upstream = ROOT / "tests/scheduler/upstream/test/chan/goroutines.go"
+    src = upstream.read_text(encoding="utf-8")
+    imports = src[src.index("import ("):src.index("func f(")]
+    parse = src[src.index("var n ="):src.index("leftmost :=")]
+    src = src.replace(imports, "").replace(parse, f"n := {count}\n\t")
+    expect("upstream observation", src.count("\t<-leftmost\n"), 1)
+    program = work / f"chain-{count}.gown"
+    program.write_text(src.replace("\t<-leftmost\n", "\tprintln(<-leftmost)\n"), encoding="utf-8")
+    return program
+
+
+def measure_tasks(work):
+    source = "tests/scheduler/load.gown"
+    ir = invoke(CLI, "emit-llvm", source).stdout
+    exe = work / f"load-native{EXT}"
+    module = work / "load.ll"
+    module.write_text(ir, encoding="utf-8")
+    flags = ["-Xlinker", "legacy_stdio_definitions.lib", "-Xlinker", "psapi.lib"] if EXT else ["-pthread"]
+    invoke(os.getenv("GOWN_CLANG", "clang"), "-O2", "-Wno-override-module", module,
+           "tests/scheduler/probe.c", "-o", exe, *flags)
+    for trial in range(3):
+        sample = invoke(exe, cwd=work).stdout.split()
+        if len(sample) != 5:
+            raise SystemExit(f"unexpected native sample: {sample}")
+        threads, peak, count, first, total = map(int, sample)
+        if count != 64 or not (0 <= first <= total and total > 0 and threads >= count and peak > 0):
+            raise SystemExit(f"bad native counters: {sample}")
+        print(f"native tasks={count} trial={trial} threads={threads} peak_bytes={peak} "
+              f"first_batch_ns={first} elapsed_ns={total} per_second={count * 1e9 / total:.1f}",
+              flush=True)
+
+
 def check_errors(work):
     for name in ERRORS:
         path = f"tests/fail/{name}.gown"
@@ -152,6 +186,8 @@ def main():
         check_programs(work)
         check_workers(work)
         check_errors(work)
+        expect("native channel chain", invoke(CLI, "run", channel_chain(work, 64)).stdout, "1\n")
+        measure_tasks(work)
     print(f"Desktop passed: {len(PROGRAMS)} run/build pairs, local imports, default output, "
           f"overwrite protection, {len(ERRORS)} rejections across all four commands, "
           "8 producer trials, 8 select trials, 4 timer trials, 3 concurrent close traps, 4 blocked operations")

@@ -1,0 +1,51 @@
+# Lightweight task runtime
+
+The [0.7.0 milestone](release-plan.md#070-lightweight-tasks) keeps the source rules for channels, cancellation, deferred calls and group completion. Only a program that launches a worker needs the scheduler. Measure against the [native-thread implementation](../compiler/gownc/src/llvm/threads-posix.ll) on the same host and workload.
+
+## Ownership and execution
+
+A launch evaluates its arguments on the caller. It publishes the typed argument packet exactly once. The task owns the packet, its stack and the right to run its worker function. The worker first releases the packet, then calls the function with the transferred arguments. The task may yield inside a helper called by the worker. Keep the entire stack live, including worker locals, scratch slots, deferred call stacks and pending selections.
+
+A worker thread runs one task at a time. A newly submitted task can go to any worker. Pin it to its first worker after creating its stack. The scheduler records the active task in thread-local state, restores that state on every resumption and clears it on the scheduler stack. No task inherits a pointer to a submitter's stack. Destroy a finished task from its worker's scheduler stack. Returning from `main` retains its current process-exit behavior.
+
+## Transitions
+
+| State | Transition | Invariant |
+|---|---|---|
+| Submitted | A worker creates the initial context. | The launch packet has one consumer. |
+| Running | A communication can finish immediately, or the task registers a wait. | Never suspend while holding a runtime lock. |
+| Waiting | A peer, close, cancellation or timer makes the task eligible to retry. | The stack and every channel handle in the selection are still live. |
+| Runnable | The original worker removes the task from its ready queue. | At most one queue membership. An early wake remains observable. |
+| Finished | The entry function returns and control switches to the scheduler stack. | Normal cleanup has run. No pending wait refers to this stack. |
+
+Acquire the communication lock before the scheduler lock when both are required. A failed selection installs its waiter before releasing the communication lock. The scheduler must accept a wake between registration and suspension. Never hold the scheduler lock across a context switch, user code or a call into the channel runtime. Matching a peer commits one case. On resumption, remove the registration before reusing its scratch slots. A wake only permits rechecking the predicate. Multiple cases or repeated cancellation may signal the same task.
+
+A timer uses monotonic time. Keep an idle pool asleep while no work is ready. A task waiting for a timer or group completion releases its worker until it can retry. A native caller outside a scheduled task can wait without a task context. A busy loop without a suspension point remains cooperative.
+
+## Host boundaries
+
+Use a separate guarded stack per live task. On Linux and macOS, create the context on its assigned worker and supply a zero-argument entry function. Pass no pointer through a variadic integer argument. The scheduler context must outlive the task. See the [Linux context interface](https://man7.org/linux/man-pages/man3/makecontext.3.html) and [Apple context interface](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/makecontext.3.html).
+
+On Windows, convert the worker into a scheduler fiber. Create a task fiber for each initial entry. Explicitly switch back to the scheduler before releasing the finished fiber. Reuse a fiber only from its assigned thread. See [Windows fibers](https://learn.microsoft.com/en-us/windows/win32/procthread/fibers).
+
+Treat blocking file and foreign calls separately from cooperative waits. An opaque foreign call can hold a native thread indefinitely. A blocked call must leave execution capacity for independent work. Classify launch targets by the functions they can call, including cleanup, before submitting the packet. Assign potentially blocking tasks to a separate bounded set of native workers. Never move a suspended C frame to another thread. This protects independent channel tasks. It cannot guarantee progress when every blocking worker depends on another blocking call. Preserve the native runtime as an explicit comparison mode and for probes that replace thread creation and detachment.
+
+## Acceptance
+
+1. Run the 0.2.0–0.6.0 workload with one and several workers on all desktop hosts. Include the unbuffered handoff, selected send ownership, cancellation, early returns and grouped cleanup.
+2. Block a task in a foreign call. An independent task must still signal it. Run this with a single ordinary worker and a bounded timeout.
+3. Park 10,000 tasks on two ordinary workers. Confirm every task has registered before waking batches. Check a unique identity for every completion. Bound the test and report the first failing phase.
+4. Measure a common smaller population in both scheduling modes. Record host, workload, task count, worker thread count, peak memory, wake latency and throughput. Keep measurements separate from pass criteria.
+5. Inspect a sequential program for the absence of scheduler symbols and startup calls. Retain the native allocation and startup-failure probes. Report scheduler storage separately from Gown values.
+
+## Native reference
+
+The [load program](../tests/scheduler/load.gown) launches 64 tasks. Each reports readiness and waits for a token. The caller releases batches of eight and requires each task ID exactly once. The [probe](../tests/scheduler/probe.c) counts process threads and reads peak resident bytes after the readiness barrier. The first interval ends when the caller receives the first completion after sending eight tokens. The second ends after group cleanup. Both use monotonic time and exclude process startup. This barrier measures live tasks. The separate scheduler stress test must observe actual parked tasks before sending tokens.
+
+Run the program three times per host. Preserve raw timings, thread counts, memory and completions per second in the hosted log. Shared runner loads and host clock resolution vary. Compare modes within a job. Never turn one timing difference into a general language performance claim.
+
+## Upstream channel chain
+
+[Go 1.27.5 test/chan/goroutines.go](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/test/chan/goroutines.go) at `f5502b774a978526436e7e00b1ddcdd37467d183` supplies the [unmodified fixture](../tests/scheduler/upstream/test/chan/goroutines.go). The fixture directory includes the upstream [license](../tests/scheduler/upstream/LICENSE) and [patent grant](../tests/scheduler/upstream/PATENTS) from that revision.
+
+The [desktop driver](../tests/desktop.py) keeps the channel relay, launch loop and final sender intact. It generates a temporary Gown input under `target`. It supplies the count directly because the Go argument parser uses APIs outside the current Gown library, and prints the received token so the driver can check it. Use 64 relays for the native baseline. Use the original 10,000 for the bounded scheduler. A lost wakeup times out. An incorrect token fails the output assertion. This is an adapted Gown execution. It needs no Go installation.

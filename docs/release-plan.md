@@ -110,7 +110,7 @@ Run a worker pool, cancel it and verify that `Wait` returns after all worker cle
 
 ### 0.7.0 Lightweight tasks
 
-Replace one native thread per task with an M:N scheduler, where many tasks share a bounded set of worker threads. Park tasks waiting on channels and timers. Keep blocking calls from exhausting the workers. Define safe suspension points, stack lifetimes, thread-local state and platform transitions before changing the backend.
+Replace one native thread per task with an M:N scheduler, where many tasks share a bounded set of worker threads. Park tasks waiting on channels and timers. Keep blocking calls from exhausting the workers. Define [safe suspension points, stack lifetimes, thread-local state and platform transitions](scheduler.md) before changing the backend.
 
 Replay the 0.2–0.6 cases with one and several workers. As a proposed stress test, park 10,000 tasks on two workers and wake them in batches. Record thread counts, peak memory, wake latency and throughput against the native-thread implementation at a common load. Fail on lost wakeups, duplicate completions or a parked task occupying a worker. Sequential programs must still start without a scheduler.
 

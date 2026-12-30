@@ -3,3 +3,4 @@
 *.ll text eol=lf
 tests/data/*.json text eol=lf
 tests/data/*.txt text eol=lf
+tests/scheduler/upstream/** text eol=lf

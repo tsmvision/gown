@@ -1,0 +1,48 @@
+package main
+
+import "sync"
+
+extern "C" {
+	func snapshot()
+	func tick() int
+}
+
+const Count = 64
+const Batch = 8
+
+func main() {
+	var group sync.WaitGroup
+	ready := make(chan int, Count)
+	gate := make(chan int)
+	done := make(chan int, Count)
+	for i := 0; i < Count; i++ {
+		group.Go(func() {
+			ready <- 1
+			select {
+			case <-gate:
+				done <- i
+			}
+		})
+	}
+	for i := 0; i < Count; i++ { <-ready }
+	snapshot()
+	seen := make([]int, Count)
+	start := tick()
+	first := 0
+	for i := 0; i < Count; i = i + Batch {
+		for j := 0; j < Batch; j++ { gate <- 1 }
+		for j := 0; j < Batch; j++ {
+			id := <-done
+			if first == 0 { first = tick() }
+			seen[id] = seen[id] + 1
+		}
+	}
+	group.Wait()
+	end := tick()
+	for _, times := range seen {
+		if times != 1 { println(-1); return }
+	}
+	println(Count)
+	println(first - start)
+	println(end - start)
+}
