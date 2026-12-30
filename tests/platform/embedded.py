@@ -8,6 +8,8 @@ import sys
 import core_calls
 import device
 import interrupt
+import thumb_records
+from layout_cases import rejections
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -58,15 +60,19 @@ def load_flash(elf):
             if not address & 1 or not FLASH <= (address & ~1) < FLASH + len(flash):
                 raise SystemExit(f"invalid Thumb entry for {ident}")
             symbols[ident] = address
-    if set(symbols) != {"Reset_Handler", "add_one", "increment_word", "update", "transfer",
-                        "record_irq", "copy_words", "update_signed", "guarded_and", "guarded_or",
-                        "narrow_input", "widen_input",
-                        "notify", "probe_read", "probe_report", "probe_done", "alter_packet",
-                        "copy_record", "probe_packet", "probe_local", "probe_words",
-                        "packet_event", "wide_event", "probe_wide", "probe_combine",
-                        "five_event", "six_event", "seven_event", "probe_tail",
-                        "probe_packet_report", "classify", "replace_word", "replace_signed"}:
-        raise SystemExit(f"unexpected public symbols: {symbols}")
+    expected = {
+        "Reset_Handler", "add_one", "increment_word", "update", "transfer",
+        "record_irq", "copy_words", "update_signed", "guarded_and", "guarded_or",
+        "narrow_input", "widen_input",
+        "notify", "probe_read", "probe_report", "probe_done", "alter_packet",
+        "copy_record", "probe_packet", "probe_local", "probe_words",
+        "packet_event", "wide_event", "probe_wide", "probe_combine",
+        "five_event", "six_event", "seven_event", "probe_tail",
+        "probe_packet_report", "classify", "replace_word", "replace_signed",
+    }
+    expected.update(thumb_records.functions())
+    if set(symbols) != expected:
+        raise SystemExit(f"missing {expected - symbols.keys()}, unexpected {symbols.keys() - expected}")
     return (bytes(flash), sp, reset), symbols
 
 
@@ -239,6 +245,12 @@ def run():
     for stem in modules:
         ir = output(CLI, "emit-llvm", HERE/f"{stem}.gown", "--lib", "--target", "thumbv7em-none-eabi")
         (WORK/f"{stem}.ll").write_bytes(ir)
+    rejections(CLI, WORK/"invalid_layout.gown", "thumbv7em-none-eabi")
+    print("Cortex-M4: 12 layout, 6 alias and 6 profile rejections passed")
+    thumb_records.generate(WORK)
+    (WORK/"layouts.ll").write_bytes(output(CLI, "emit-llvm", "layouts.gown", "--lib",
+                                            "--target", "thumbv7em-none-eabi"))
+    modules += ("layouts",)
     sys.path.insert(0, str(ROOT / "target/arm-tools"))
     output(*flags, HERE/"branches.s", "-o", "branches.o")
     output(zig, "ld.lld", "--oformat=binary", "-Ttext=0", "--entry=branch_probe",
@@ -252,12 +264,15 @@ def run():
         suffix = "-O0" if level == "-O0" else ""
         for stem in modules:
             output(*flags, level, "-Wno-override-module", f"{stem}.ll", "-o", f"{stem}{suffix}.o")
-        caller = f"record_caller{suffix}.o"
-        output(*flags, level, "-ffreestanding", "-std=c11", "-Wall", "-Wextra", "-Werror",
-               HERE/"core_records.c", "-o", caller)
+        callers = []
+        for source in (HERE/"core_records.c", WORK/"layout_callers.c"):
+            caller = f"{source.stem}_caller{suffix}.o"
+            output(*flags, level, "-ffreestanding", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                   source, "-o", caller)
+            callers.append(caller)
         elf = f"firmware{suffix}.elf"
         output(zig, "ld.lld", "--no-undefined", "-T", HERE/"cortex-m4.ld",
-               f"-Map=firmware{suffix}.map", "startup.o", caller, *(f"{s}{suffix}.o" for s in modules),
+               f"-Map=firmware{suffix}.map", "startup.o", *callers, *(f"{s}{suffix}.o" for s in modules),
                "-o", elf)
         image, symbols = load_flash((WORK/elf).read_bytes())
         core_calls.run(level, image, symbols, thumb_cpu, FLASH, RAM)

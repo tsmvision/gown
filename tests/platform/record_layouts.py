@@ -1,47 +1,15 @@
 """Cross-check borrowed integer record layouts against the host C compiler."""
-from itertools import product
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
+from layout_cases import LAYOUTS, fields, rejections
+
 ROOT = Path(__file__).resolve().parents[2]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
-LAYOUTS = [ts for count in range(1, 7) for ts in product(("uint32", "int64"), repeat=count)]
-
-
-def fields(types):
-    return "; ".join(f"v{i} {ty}" for i, ty in enumerate(types))
-
-
-def reject(path, source, location, reason):
-    path.write_text(source)
-    messages = []
-    for action in ("check", "emit-llvm"):
-        p = subprocess.run([CLI, action, path, "--lib"], text=True, capture_output=True, timeout=15)
-        if (p.returncode != 1 or p.stdout or not p.stderr.startswith(f"{path}:{location}:")
-                or reason not in p.stderr):
-            raise SystemExit(f"{action} expected {location} and {reason}\n{source}\n{p.stderr}")
-        messages.append(p.stderr)
-    if messages[0] != messages[1]:
-        raise SystemExit(f"inconsistent diagnostics\n{source}")
-
-
-def rejections(path):
-    for count in range(1, 7):
-        types = ("int64", "uint32") * 3
-        header = f"package layouts\n@repr(C)\ntype Item struct {{ {fields(types[:count])} }}\n"
-        reject(path, header + 'export "C" func send(a Item) {}\n',
-               "4:22: E301", "passed by reference")
-        reject(path, header.replace("@repr(C)", "") + 'export "C" func send(a &Item) {}\n',
-               "4:22: E301", "no C layout guarantee")
-        reject(path, header + '''extern "C" { func visit(a &mut Item, b &Item) }
-func send(a &mut Item) {
-    visit(a, a)
-}
-''', "6:5: E201", "overlapping arguments")
 
 
 def generate():
@@ -123,7 +91,7 @@ def generate():
 def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="layouts-") as tmp:
         src, ir, host, exe = (Path(tmp) / name for name in ("records.gown", "records.ll", "host.c", "test"))
-        rejections(src)
+        rejections(CLI, src, "host")
         print("record ABI: 12 layout and 6 alias rejections passed", flush=True)
         gown, probes, oracle = generate()
         src.write_text(gown)

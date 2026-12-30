@@ -66,6 +66,8 @@ The [host record generator](../tests/platform/record_layouts.py) runs as part of
 
 The [freestanding C record test](platform-abi.md#freestanding-c-records) shares its C layout assertions with the host test. At each optimization level it checks four borrowed records, four stack-local records and two copies in the Thumb emulator.
 
+The [Thumb record generator](../tests/platform/thumb_records.py) exercises all 126 field orders in the linked firmware, including four-byte alignment for all-`uint32` records. It checks 1,284 field updates per optimization level. [Shared rejection tests](../tests/platform/layout_cases.py) also cover six unsupported foreign imports in `core`, twelve layout failures and six alias conflicts before emission.
+
 The [event callbacks](../tests/platform/events.gown) run under the [C caller](../tests/platform/callbacks.c) at O0 and O2. The host checks arguments and ordering for callbacks with zero through four inputs, with and without results. An [eight-input callback](../tests/platform/multi.gown) also checks alternating widths in both directions. The [Cortex-M4 probe](platform-abi.md#emulated-event-callbacks) also checks four three-call sequences per optimization level in the linked image.
 
 The [short-circuit array probes](platform-abi.md#emulated-array-access) verify four conditional writes and ten skipped accesses per optimization level on the host and in the linked Cortex-M4 image. The emulator separately requires traps for the same unguarded operation on four invalid inputs. Integer conditions and constant invalid indices fail before emission on both targets.

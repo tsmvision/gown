@@ -1,6 +1,8 @@
 """Exercise core exports in linked Thumb images with integer AAPCS arguments."""
 import struct
 
+import thumb_records
+
 
 def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
     from armulator.armv6.memory_controller_hub import MemoryController
@@ -101,6 +103,8 @@ def run(level, image, symbols, thumb_cpu, flash_base, ram_base):
             value, = struct.unpack("<" + fmt, mem.read(pos, size))
             if value != expected:
                 raise SystemExit(f"{level} {name}: sp+{offset} expected {expected}, got {value}")
+
+    thumb_records.run(level, ram_base, invoke)
 
     for name in layouts:
         for raw in (0, -4294967297, 2**31, -(2**63), 2**63 - 1):

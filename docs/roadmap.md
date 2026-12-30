@@ -254,9 +254,11 @@ Phase 3 [counts at joins](../tests/pass/map-join.gown) preserve lower bounds and
 
 Phase 4 [host record coverage](../tests/platform/record_layouts.py) checks 126 layouts and 642 field offsets, including calls through C and Gown locals. Eighteen invalid programs fail before emission.
 
+Phase 7 [linked record layouts](platform-abi.md#freestanding-c-records) cover 252 calls through C and 1,284 field updates per optimization level on emulated Cortex-M4. The [negative suite](../tests/platform/layout_cases.py) includes 24 target diagnostics. Physical execution remains open.
+
 ## Next implementation unit
 
-Extend phase 7 linked Cortex-M4 checks to the same 126 integer record layouts. Exercise C array strides, field updates, padding and neighboring data in emulation at O0 and O2. Keep physical board validation separate.
+Implement the phase 5 [explicit buffer copy](go-api.md#slices-maps-and-iteration) operation `copy(&mut dst, src)` for matching integer and byte buffers. Accept shared source views, preserve lengths and capacities, return the smaller length and reject overlapping or incompatible inputs before lowering to LLVM. Check empty inputs, allocation counts and data at O0 and O2.
 
 ## API case priorities
 
