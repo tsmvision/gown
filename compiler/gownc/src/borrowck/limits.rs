@@ -299,6 +299,8 @@ enum Fact {
     },
     Buffer {
         contents: Option<Rc<KnownBytes>>,
+        // Relative to the loan's immediate parent, even with unknown bytes.
+        start: Option<i64>,
         len: Option<i64>,
         cap: Option<i64>,
         source: Option<Extent>,
@@ -310,6 +312,7 @@ enum Fact {
 impl Fact {
     fn buffer(len: Option<i64>, cap: Option<i64>) -> Self {
         Self::Buffer {
+            start: None,
             contents: None,
             len,
             cap,
@@ -325,6 +328,7 @@ impl Fact {
 
     fn literal(value: &[u8], is_text: bool, at: Span) -> Self {
         Self::Buffer {
+            start: None,
             contents: Some(Rc::new(KnownBytes {
                 bytes: Rc::from(value),
                 is_text,
@@ -796,6 +800,7 @@ impl State {
             _ => None,
         };
         Fact::Buffer {
+            start: Some(lo),
             contents: self.bytes_at(owner, lo),
             len,
             cap,
@@ -886,6 +891,7 @@ impl State {
         };
         let sizes = self.sizes(owner);
         Fact::Buffer {
+            start: skip,
             contents: skip.and_then(|n| self.bytes_at(owner, n)),
             len,
             cap,
@@ -1207,26 +1213,33 @@ impl State {
         }
     }
 
-    // A successful subrange with its parent's length covers the whole
-    // parent. Compare only along a real loan, never across two owners
-    // merely because an allocation or clone copied the same length.
-    fn sequence_origin(&self, f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
-        let mut current = extent_owner(f, slot, loans);
+    fn same_length(&self, a: Slot, b: Slot) -> bool {
+        match (self.buffer(a).0, self.buffer(b).0) {
+            (Some(n), Some(m)) => n == m,
+            _ => self.length_source(a) == self.length_source(b),
+        }
+    }
+
+    // Follow only actual loans. An independent clone can share the
+    // length of another buffer without sharing any of its storage.
+    fn sequence_origin(&self, f: &Function, slot: Slot, loans: &[Option<Loan>]) -> (Slot, i64) {
+        let mut current = slot;
+        let mut offset = 0_i64;
         while let Some(loan) = loans[current] {
             if loan.bounds.is_none() || loan.owner.index.is_some() {
                 break;
             }
             let parent = extent_owner(f, loan.owner.slot, loans);
-            let equal = match (self.buffer(current).0, self.buffer(parent).0) {
-                (Some(a), Some(b)) => a == b,
-                _ => self.length_source(current) == self.length_source(parent),
-            };
-            if !equal {
-                break;
+            // A successful view as long as its parent covers the whole
+            // parent. Otherwise, keep an unknown start as a local base.
+            if !self.same_length(current, parent) {
+                let Some(Fact::Buffer { start: Some(skip), .. }) = self.locals.get(&current) else { break };
+                let Some(sum) = offset.checked_add(*skip) else { break };
+                offset = sum;
             }
             current = parent;
         }
-        current
+        (current, offset)
     }
 
     fn sequence_result(
@@ -1251,7 +1264,10 @@ impl State {
         if let (Argument::Borrow(a, false, _), Argument::Borrow(b, false, _)) = (data, part) {
             let same = match (a.index, b.index) {
                 (None, None) => {
-                    self.sequence_origin(f, a.slot, loans) == self.sequence_origin(f, b.slot, loans)
+                    let a = extent_owner(f, a.slot, loans);
+                    let b = extent_owner(f, b.slot, loans);
+                    self.same_length(a, b)
+                        && self.sequence_origin(f, a, loans) == self.sequence_origin(f, b, loans)
                 }
                 (Some(Operand::Literal(i)), Some(Operand::Literal(j))) => {
                     a.slot == b.slot && i == j
@@ -1514,6 +1530,7 @@ impl State {
             Action::Make(t, _, n, c) => (
                 t,
                 Some(Buffer {
+                    start: None,
                     contents: None,
                     len: self.number(n),
                     cap: self.number(c),
@@ -1673,6 +1690,7 @@ impl State {
                                 fact
                             }
                             None => Buffer {
+                                start: None,
                                 contents: self.bytes_at(owner, 0),
                                 len: None,
                                 cap: None,
@@ -2218,6 +2236,7 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
         if let (
             Fact::Buffer {
                 contents,
+                start,
                 len,
                 cap,
                 source,
@@ -2226,6 +2245,7 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
             },
             Some(Fact::Buffer {
                 contents: other_contents,
+                start: other_start,
                 len: other_len,
                 cap: other_cap,
                 source: other_source,
@@ -2236,6 +2256,10 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
         {
             // Length, its origin and capacity can agree independently.
             changed |= sizes.intersect(*other_sizes);
+            if start.is_some() && start != other_start {
+                *start = None;
+                changed = true;
+            }
             if contents.is_some() && contents != other_contents {
                 *contents = None;
                 changed = true;

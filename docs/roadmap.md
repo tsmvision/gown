@@ -336,9 +336,11 @@ Phase 3 [identity checks](../compiler/gownc/tests/sequence_results.rs) recognize
 
 Phase 3 [full slices](../compiler/gownc/tests/sequence_results.rs) retain identity through repeated whole-range borrows, including a saved end and a forwarded call. The [nested example](../tests/fail/search-full.gown) fails before emission. Independent allocations of the same length remain distinct.
 
+Phase 3 [nested ranges](../tests/fail/search-nested.gown) retain known offsets relative to a common source. This also works for children of a shared view with a dynamic start. [Tests](../compiler/gownc/tests/sequence_results.rs) distinguish shifted intervals, variable starts, unequal lengths and changed clones.
+
 ## Next implementation unit
 
-Extend phase 3 identity checks to two separate shared slices of the same owner with equal, known endpoints. Compare nested ranges using their offsets from a common source. Preserve independent runtime checks for differing offsets, unknown starts and unrelated owners.
+Generate phase 6 cases for nested shared ranges. Compare each pair of equivalent slices with independently calculated offsets. Verify that invalid divisions fail at their source locations and shifted equal-length windows compile and run at both optimization levels.
 
 ## API case priorities
 

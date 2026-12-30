@@ -280,3 +280,39 @@ func main() {}"#;
     reject(src, "E107");
     emit_llvm(&src.replace("s[0:len(s)]", "s[1:len(s)]")).unwrap();
 }
+
+#[test]
+fn compare_offsets_from_a_shared_ancestor_even_without_known_bytes() {
+    for body in [
+        "a := other[1:5]; b := a[1:3]; println(1/raw.Compare(b,other[2:4]))",
+        "a := other[1:5]; b := other[2:]; println(1/raw.Index(a[1:3],b[:2]))",
+        "a := dynamic[1:5]; b := a[1:3]; println(1/text.LastIndex(b,dynamic[2:4]))",
+        "a := dynamic[n:]; b := a[1:5]; println(1/(text.Count(b[1:3],a[2:4])-1))",
+        "a := other[1:]; b := a[:]; println(1/raw.Compare(b[1:3],other[2:4]))",
+        "a := other[:4]; println(1/raw.Index(a,other[0:4]))",
+        "lo := 1; if n == 0 { lo=1 }; a := other[lo:5]; println(1/raw.Compare(a[1:3],other[2:4]))",
+    ] {
+        reject(&program(body), "E107");
+    }
+    for body in [
+        "a := other[1:5]; println(1/raw.Compare(a[1:3],other[1:3]))",
+        "a := other[1:5]; println(1/raw.Compare(a[1:3],other[2:5]))",
+        "a := dynamic[n:]; println(1/text.Compare(a[1:3],dynamic[2:4]))",
+        "a := raw.Clone(other); a[2]=3; println(1/raw.Compare(a[2:4],other[2:4]))",
+        "lo := 1; if n == 0 { lo=2 }; a := other[lo:5]; println(1/raw.Compare(a[1:3],other[2:4]))",
+        "a := other[n:n+2]; println(1/raw.Compare(a,other[1:3]))",
+        "a := dynamic[1:]; b := dynamic[2:]; println(1/text.Compare(a[:2],b[:2]))",
+        "for i := 0; i < n; i++ { a := other[i:i+2]; println(1/raw.Compare(a,other[:2])) }",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+
+    let calls = r#"package main
+import "bytes"
+func window(b &[]byte,start,size int) &[]byte { return b[start:start+size] }
+func prefix(b &[]byte) &[]byte { return b[1:5] }
+func test(b &[]byte) { v := prefix(b); w := window(v,1,2); println(1/bytes.Compare(w,b[2:4])) }
+func main() {}"#;
+    reject(calls, "E107");
+    emit_llvm(&calls.replace("window(v,1,2)", "window(v,2,2)")).unwrap();
+}

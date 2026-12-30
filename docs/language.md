@@ -784,7 +784,7 @@ For `Index` and `LastIndex` in both packages, the compiler checks uses of the re
 
 Even with unknown bytes, a pattern longer than the input cannot match. The compiler can also use `strings.LastIndex(s, "")` as `len(s)`. Using this offset to index `s` fails at compile time. The same rule applies to `bytes.LastIndex` with an empty byte view.
 
-When both arguments are the same sequence, `Index` and `LastIndex` return zero, `Count` returns one and `Compare` returns zero. This holds for empty inputs too. The compiler uses these results even when the bytes are unknown. A full slice such as `s[:]` or `s[0:len(s)]` covers the same sequence as `s`.
+When both arguments are the same sequence, `Index` and `LastIndex` return zero, `Count` returns one and `Compare` returns zero. This holds for empty inputs too. The compiler uses these results even when the bytes are unknown. A full slice such as `s[:]` or `s[0:len(s)]` covers the same sequence as `s`. The compiler also checks matching subranges of a shared source. With `outer := s[1:5]`, the views `outer[1:3]` and `s[2:4]` both select bytes 2 and 3. Comparing them gives zero.
 
 Known inputs also determine `Count` and `Compare` in both packages. For example, `strings.Compare("λ", "λ")` returns zero. Dividing by that result gives `E107` at compile time. A later change to either input leaves the saved result intact.
 

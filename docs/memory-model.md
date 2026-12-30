@@ -142,6 +142,8 @@ The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar va
 
 [Sequence identity](../compiler/gownc/tests/sequence_results.rs) follows full shared borrows to the same descriptor. A named slice has its own descriptor. If its length equals its parent's length, a successful slice must cover the entire parent. The compiler follows that relationship through nested full slices and shared results. It requires a loan connecting each child to its parent. The checker compares field numbers when both operands select a field of the same record. Sharing a length with an independent clone gives no guarantee about subsequent contents.
 
+For [nested views](../tests/fail/search-nested.gown), the compiler adds known offsets along the chain of loans and checks both lengths. When an offset is unknown, the current view can still be a common source for two children. A clone starts an independent chain. Knowing that two slices select the same bytes grants no additional permission to modify them.
+
 [Searches with empty patterns](../tests/fail/pattern-length.gown) can establish length relationships even on inputs with unknown bytes. The last match has the same bound as a length read on the selected view. An element write preserves the length. Replacement, growth or a mutable call that can replace storage breaks the relationship. Searching a [strictly shorter suffix](../tests/fail/pattern-longer.gown) for the original input always returns −1.
 
 [Single-byte search results](../compiler/gownc/tests/index_byte.rs) use the current view's start and length. A search of an empty view always misses, even with an unknown valid needle. Changing a buffer can affect future searches. A previously saved index keeps its value and carries no loan.

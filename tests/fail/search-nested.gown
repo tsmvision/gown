@@ -1,0 +1,12 @@
+package main
+
+import "bytes"
+
+func compare(data &[]byte) int {
+	outer := data[1:5]
+	inside := outer[1:3]
+	direct := data[2:4]
+	return 1 / bytes.Compare(inside, direct)
+}
+
+func main() {}
