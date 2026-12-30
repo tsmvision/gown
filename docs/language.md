@@ -282,6 +282,8 @@ See the [integer example](../examples/json.gown) and [tagged record example](../
 
 An owned `string` holds immutable UTF-8 bytes. `var s string` starts empty. Assigning a string to another name, returning it or passing it by value transfers ownership. Pass a named string or a literal to a parameter such as `path &string` for shared access. A literal used directly as a shared argument has static storage.
 
+Use `copy := strings.Clone(s)` to get a separate owner. The signature is `func Clone(text &string) string`. A literal, an owner or a shared reference can supply the input. A nonempty result owns a UTF-8 copy. An empty result needs no allocation. In the [clone example](../examples/string-clone.gown), replacing the original leaves the copy of `λ猫` intact with a length of five bytes.
+
 For a named string or string reference `s`, `len(s)` counts bytes and `s[i]` reads one byte as an `int`. `println(s)` borrows the string. Compare names and literals with `==` or `!=`. Strings have no `cap` and their individual bytes cannot be changed or borrowed. Use `[]byte` for mutable contents. Map keys, `WriteString` and `errors.New` still require literals.
 
 On macOS and Linux, `import "os"` provides `os.ReadFile(path)` in the `std` profile. It borrows the path and returns an owned `[]byte` and an `error`. An empty file succeeds with length zero. A failed read or close returns an empty buffer and a non-nil error. Import `"errors"` and use `errors.Is(err, os.ErrNotExist)` to distinguish a missing file.

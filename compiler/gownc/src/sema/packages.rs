@@ -187,12 +187,20 @@ impl Table {
                 },
                 ..Table::default()
             };
-            if objects {
-                // Only the bundled decoder can copy already validated UTF-8.
+            // Only the bundled JSON decoder can pass validated bytes. The
+            // strings package can copy an existing UTF-8 string, never bytes.
+            let text_copy = if objects {
+                Some(("decodedText", Ty::Buffer(Element::Byte)))
+            } else if package == "strings" {
+                Some(("cloneText", Ty::String))
+            } else {
+                None
+            };
+            if let Some((name, ty)) = text_copy {
                 package_scope.functions.insert(
-                    "decodedText".into(),
+                    name.into(),
                     Signature {
-                        args: vec![(Mode::Shared, Ty::Buffer(Element::Byte))],
+                        args: vec![(Mode::Shared, ty)],
                         ret: vec![Ty::String],
                     },
                 );
@@ -209,8 +217,8 @@ impl Table {
                 };
                 symbols.insert(f.name.clone(), target);
             }
-            if objects {
-                symbols.insert("decodedText".into(), "internal.decodedText".into());
+            if let Some((name, _)) = text_copy {
+                symbols.insert(name.into(), "internal.decodedText".into());
             }
             let qualify = |name: &mut String| {
                 if let Some(symbol) = symbols.get(name) {

@@ -13,6 +13,7 @@ PACKAGE_FLAGS = {
     "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
 }
 CASES = {
+    "examples/string-clone.gown": "0\nλ猫\nλ猫\n5\nnew\n",
     "examples/string-search.gown": "2\n7\n-1\n10\nupdated\n",
     "examples/atoi.gown": "42\n+0042\ninvalid decimal syntax\n-9223372036854775808\ndecimal integer out of range\n",
     "examples/if-results.gown": "42\n41\n7\nabsent\n3\n",

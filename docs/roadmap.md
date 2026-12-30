@@ -144,9 +144,11 @@ Phase 7 [stack arguments](platform-abi.md#stack-arguments-in-callbacks) cover mi
 
 Phase 5 [comparator operations](../examples/comparator.gown) extend sorting, order checks and binary search to typed synchronous callbacks. The [runner](../tests/binary_search.py) checks 128 sort round trips and 4,608 searches per optimization level. Bundled callback symbols retain their defining package.
 
+Phase 5 [`strings.Clone`](../examples/string-clone.gown) returns independent UTF-8 storage. The [runner](../tests/string_search.py) checks 50 inputs after moves and replacement. Allocation probes check both success and a forced failure.
+
 ## Next implementation unit
 
-Implement the [explicit string copy](go-api.md) as `strings.Clone`. Borrow the source and return an independent owner. Check UTF-8 byte preservation, empty inputs, repeated moves and cleanup, allocation failure and diagnostics for invalidated borrows.
+Extend phase 3 static bounds checks through explicit string, byte and integer buffer clones. Preserve known lengths without retaining aliases. Reject out-of-bounds accesses at the source index before IR emission and retain runtime checks when the length is unknown.
 
 ## API case priorities
 

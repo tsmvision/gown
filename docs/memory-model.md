@@ -76,6 +76,8 @@ The compiler rejects provably invalid indices, byte values and buffer dimensions
 
 The [range checks](../compiler/gownc/src/borrowck/limits.rs) propagate scalar values, lengths and capacities through moves and aliases. Mutable calls invalidate affected facts. The analysis runs to a fixed point before diagnosing a loop. See [diagnostic tests](../compiler/gownc/tests/diagnostics.rs).
 
+A call to [`strings.Clone`](../examples/string-clone.gown) borrows its source until the call completes. Moving the result transfers its own cleanup obligation. Replacing the source after the last read leaves the copy valid. Replacing it before cloning through an existing reference fails with `E201`.
+
 ## Cleanup paths
 
 A struct containing strings, files or a `@drop` annotation owns its fields. A whole-value transfer clears all fields in the source. Replacing a field requires exclusive access to that field. An outstanding loan of a different field can survive the write. Replacing the entire struct requires exclusive access to it. Partial moves fail with `E205`.

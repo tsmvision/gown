@@ -1,0 +1,23 @@
+package main
+
+import "strings"
+
+func snapshot(text &string) string {
+	return strings.Clone(text)
+}
+
+func main() {
+	var empty string
+	blank := strings.Clone(empty)
+	println(len(blank))
+
+	source := strings.Clone("λ猫")
+	view := &source
+	saved := snapshot(view)
+	println(source)
+	source = "new"
+	moved := saved
+	println(moved)
+	println(len(moved))
+	println(source)
+}

@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PASS = {
+    "examples/string-clone.gown": "0\nλ猫\nλ猫\n5\nnew\n",
     "examples/string-search.gown": "2\n7\n-1\n10\nupdated\n",
     "examples/atoi.gown": "42\n+0042\ninvalid decimal syntax\n-9223372036854775808\ndecimal integer out of range\n",
     "examples/if-results.gown": "42\n41\n7\nabsent\n3\n",
@@ -70,7 +71,7 @@ PASS = {
     "tests/pass/utf8.gown": '안녕, Gown! "100%"\n5\n',
     "tests/pass/alias-end.gown": "40\n42\n",
 }
-FAIL = {"comparator-loan": (14, "E201"), "string-search-loan": (8, "E201"), "atoi-moved": (8, "E204"), "if-result-scope": (8, "E101"), "discard-all": (6, "E101"), "search-loan": (8, "E201"), "divide-zero": (5, "E107"), "remainder-zero": (4, "E107"), "saved-length": (5,"E104"), "generic-callback": (7,"E102"), "callback-void": (4,"E102"), "abi-array-alias": (10,"E201"), "close-reserved": (12,"E206"), "close-moved": (11,"E204"), "close-loan": (11,"E201"),
+FAIL = {"string-clone-loan": (8, "E201"), "comparator-loan": (14, "E201"), "string-search-loan": (8, "E201"), "atoi-moved": (8, "E204"), "if-result-scope": (8, "E101"), "discard-all": (6, "E101"), "search-loan": (8, "E201"), "divide-zero": (5, "E107"), "remainder-zero": (4, "E107"), "saved-length": (5,"E104"), "generic-callback": (7,"E102"), "callback-void": (4,"E102"), "abi-array-alias": (10,"E201"), "close-reserved": (12,"E206"), "close-moved": (11,"E204"), "close-loan": (11,"E201"),
         "array-index": (6,"E104"), "record-value": (8,"E105"),
         "narrow-known": (6,"E105"), "narrow-negative": (4,"E102"),
         "result-duplicate": (3,"E101"), "result-moved": (8,"E204"), "result-shadow": (5,"E103"),
@@ -114,7 +115,7 @@ def main():
             invoke(cli, "check", path)
             ir = invoke(cli, "emit-llvm", path).stdout
             assert "define i32 @main()" in ir
-            if path not in ("examples/string-search.gown", "examples/atoi.gown", "examples/if-results.gown", "examples/discard-results.gown", "examples/comparator.gown", "examples/binary-search.gown", "examples/deferred-cleanup.gown", "examples/fallible-cleanup.gown", "tests/pass/close-paths.gown",
+            if path not in ("examples/string-clone.gown", "examples/string-search.gown", "examples/atoi.gown", "examples/if-results.gown", "examples/discard-results.gown", "examples/comparator.gown", "examples/binary-search.gown", "examples/deferred-cleanup.gown", "examples/fallible-cleanup.gown", "tests/pass/close-paths.gown",
                             "examples/named-results.gown", "examples/bytes.gown", "tests/pass/drop-fields.gown", "examples/file-record.gown", "examples/imports.gown", "tests/pass/slices.gown",
                             "examples/sql.gown", "tests/pass/sql-rows.gown",
                             "examples/http.gown", "tests/pass/http-routes.gown",
@@ -152,7 +153,7 @@ def main():
                 assert Path(path).read_text().splitlines()[line-1] in r.stderr, r
                 reports.append(r.stderr)
             assert len(set(reports)) == 1, reports
-            if name in ("comparator-loan", "saved-length", "generic-callback", "abi-array-alias", "close-reserved", "close-loan", "close-moved", "result-duplicate", "result-moved", "result-shadow", "const-repeat", "const-cycle", "const-write", "bytes-reset", "set-duplicate", "set-mismatch", "abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
+            if name in ("string-clone-loan", "comparator-loan", "saved-length", "generic-callback", "abi-array-alias", "close-reserved", "close-loan", "close-moved", "result-duplicate", "result-moved", "result-shadow", "const-repeat", "const-cycle", "const-write", "bytes-reset", "set-duplicate", "set-mismatch", "abi-field-loan", "drop-moved", "drop-direct", "file-partial-move", "file-field", "alias-import", "slice-alias", "generic-alias", "callback-escape", "abi-alias", "moved", "escape", "alias", "argument", "view", "writer-escape", "sql-out", "sql-moved", "http-header"):
                 assert "note: " in reports[0] and "help: " in reports[0], reports[0]
         out = root/"output with spaces"
         invoke(cli, "build","examples/hello.gown","-o",out)

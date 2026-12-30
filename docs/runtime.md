@@ -52,15 +52,19 @@ An `error` is a copyable status with `nil` for success. `errors.New` accepts a l
 
 The bundled [integer decoder](../library/encoding/json/json.gown) is written in Gown. `json.Unmarshal(data, &mut n)` borrows the input and updates `n` after validating the entire token. It accepts the signed 64-bit minimum by accumulating a negative value. For [unsigned outputs](../examples/json-uint32.gown), the decoder rejects a leading minus before scanning and checks the upper bound before conversion. A negative sign on zero is an error for `uint32`. A malformed or out-of-range integer leaves the old destination untouched. The decoder uses no additional heap allocation.
 
-The [object scanner](../library/encoding/json/object.gown) accepts flat signed integer, `uint32` and string fields. It decodes JSON escapes, checks UTF-8 and rejects embedded NUL. Only this bundled module can use the private text conversion helper. Each string result receives its own storage. A failed decode releases temporary fields and preserves the caller’s record. On success the previous destination is released and replaced. See [LoadUser](../examples/load-user.gown).
+The [object scanner](../library/encoding/json/object.gown) accepts flat signed integer, `uint32` and string fields. It decodes JSON escapes, checks UTF-8 and rejects embedded NUL. Only this bundled module may pass validated byte buffers to the private text conversion helper. Each string result receives its own storage. A failed decode releases temporary fields and preserves the caller’s record. On success the previous destination is released and replaced. See [LoadUser](../examples/load-user.gown).
 
 ### Signed decimal conversion
 
 [`strconv.Atoi(text &string) (int, error)`](../library/strconv/strconv.gown) reads the complete input once, uses constant space and retains no borrow. Both failure paths use static error messages. The decoder accumulates a nonpositive integer, checks the next digit against the appropriate limit and stops arithmetic on overflow. It continues checking the remaining bytes so malformed syntax takes priority. Invalid syntax returns zero. A range failure returns the nearest signed 64-bit endpoint.
 
+### Explicit string copies
+
+[`strings.Clone(text &string) string`](../library/strings/strings.gown) returns the zero string for an empty input. Otherwise the runtime copies the input bytes into one new allocation with a trailing zero. The caller owns the result, and the call retains no borrow. Allocation failure follows the buffer trap path. The private helper in this package accepts only a shared string. Users cannot call it or pass unvalidated bytes.
+
 ### Shared string searches
 
-The [`strings` package](../library/strings/strings.gown) accepts two `&string` arguments in `alloc` and `std`. Either argument can refer to the same owner. First and last search return an `int` byte offset. Containment, prefix and suffix checks return a `bool`. Calls keep no reference and use constant extra space. The substring searches compare each candidate byte window and may examine the full pattern at each position. Empty patterns match both ends.
+Search functions in the [`strings` package](../library/strings/strings.gown) accept two `&string` arguments in `alloc` and `std`. Either argument can refer to the same owner. First and last search return an `int` byte offset. Containment, prefix and suffix checks return a `bool`. Calls keep no reference and use constant extra space. The substring searches compare each candidate byte window and may examine the full pattern at each position. Empty patterns match both ends.
 
 ## Owned strings and host file reads
 

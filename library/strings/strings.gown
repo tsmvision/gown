@@ -1,5 +1,14 @@
 package strings
 
+// Clone copies nonempty UTF-8 text into independent storage.
+func Clone(text &string) string {
+	if len(text) == 0 {
+		var empty string
+		return empty
+	}
+	return cloneText(text)
+}
+
 // Callers pass a complete candidate window inside text.
 func matchAt(text, part &string, start int) bool {
 	for i := 0; i < len(part); i++ {

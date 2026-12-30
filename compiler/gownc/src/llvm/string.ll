@@ -20,7 +20,7 @@ entry:
   ret ptr %result
 }
 
-; Private to bundled decoders that validate UTF-8 and reject NUL first.
+; Copy an existing string or a byte buffer already checked for UTF-8 and NUL.
 define internal %buf @gown.internal.decodedText(ptr %bytes) {
   %data = call ptr @string.data(ptr %bytes)
   %bufval = load %buf, ptr %bytes, align 8

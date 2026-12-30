@@ -348,3 +348,52 @@ func reorder(data &mut []int, cmp func(int, int) int) {
         }
     }
 }
+
+#[test]
+fn string_clone_returns_an_owner_and_keeps_raw_copy_private() {
+    let src = include_str!("../../../examples/string-clone.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir, emit_llvm(&rename(src, "strings", "textops")).unwrap());
+    assert!(ir.contains("call %buf @gown.strings.Clone(ptr"));
+    assert!(ir.contains("call %buf @gown.internal.decodedText(ptr"));
+    let invalid = include_str!("../../../tests/fail/string-clone-loan.gown");
+    rejects(invalid, "E201");
+    let d = check(invalid).unwrap_err();
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (8, 7, 9)
+    );
+    for (body, code) in [
+        ("a := text; strings.Clone(text)", "E204"),
+        ("a := strings.Clone(text); b := a; println(a)", "E204"),
+        ("strings.Clone(&mut text)", "E102"),
+        ("bytes := []byte{255}; strings.Clone(bytes)", "E102"),
+        ("strings.Clone(1)", "E102"),
+        ("strings.Clone()", "E102"),
+        ("strings.cloneText(text)", "E101"),
+        ("cloneText(text)", "E101"),
+        ("strings.decodedText(text)", "E101"),
+    ] {
+        rejects(
+            &format!("package main\nimport \"strings\"\nfunc main() {{ text := \"ok\"; {body} }}"),
+            code,
+        );
+    }
+    let lib = r#"package names
+import "strings"
+type Row struct { Name string }
+func snapshot(r &Row) string { return strings.Clone(r.Name) }"#;
+    let opts = Options {
+        library: true,
+        profile: Profile::Alloc,
+        ..Options::default()
+    };
+    check_with(lib, opts).unwrap();
+    let opts = Options {
+        profile: Profile::Core,
+        ..opts
+    };
+    let d = check_with(lib, opts).unwrap_err();
+    assert_eq!(d.code, "E302");
+    assert_eq!(d, emit_llvm_with(lib, opts).unwrap_err());
+}
