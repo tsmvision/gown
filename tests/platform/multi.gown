@@ -13,3 +13,16 @@ func dispatch(f func(uint32, int64, uint32, int64, uint32, int64, uint32, int64)
 export "C" func wide_event(f func(uint32, int64, uint32, int64, uint32, int64, uint32, int64) int64) int64 {
 	return dispatch(f)
 }
+
+// Exercise different register gaps, stack padding and result widths.
+export "C" func five_event(f func(int64, uint32, uint32, uint32, int64) uint32) uint32 {
+	return f(-4294967297, 4294967295, 2147483648, 7, 8589934595)
+}
+
+export "C" func six_event(f func(uint32, uint32, uint32, int64, int64, uint32) int64) int64 {
+	return f(4294967295, 2147483648, 9, -4294967297, 8589934595, 11)
+}
+
+export "C" func seven_event(f func(uint32, int64, int64, uint32, int64, uint32, int64)) {
+	f(4294967295, -4294967297, 8589934595, 7, -8589934593, 2147483648, 17179869191)
+}

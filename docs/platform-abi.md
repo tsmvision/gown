@@ -169,6 +169,16 @@ The [packet export](../tests/platform/multi.gown) runs in both linked Cortex-M4 
 
 The [emulator test](../tests/platform/core_calls.py) checks both calls in order. The second callback clears both volatile return registers. The Gown caller must still return the first callback's signed result intact for zero, two values outside the 32-bit range and both signed 64-bit extremes. Guard bytes in RAM and on the caller's stack, the flash contents, the saved registers and the final stack pointer must all match their expected values. This exercises a linked image in the emulator. Board execution remains open.
 
+The [five-, six- and seven-input exports](../tests/platform/multi.gown) call the same assembly probe with three different layouts. The emulator reads the live arguments at probe entry before any register is modified. It checks the positions of data on either side of each alignment gap. The unused padding bytes have no required value.
+
+| Entry | Registers in argument order | Stack offsets in bytes | Result |
+|---|---|---|---|
+| `five_event` | `r0:r1`, `r2`, `r3` | 0, 8 | `uint32` in `r0` |
+| `six_event` | `r0`, `r1`, `r2` | 0, 8, 16 | `int64` in `r0:r1` |
+| `seven_event` | `r0`, `r2:r3` | 0, 8, 16, 24, 32 | None |
+
+Each entry runs five times at each optimization level. The probe returns two words selected by the test, including signed extremes. The unsigned caller checks just the low word. The void caller must leave memory and the caller’s saved state intact.
+
 The separate `wide_event` call forwards the eight-input callback once. The [assembly callee](../tests/platform/startup.s) records the first word in `r0` and the next pair in `r2:r3`. Three more unsigned words start at stack offsets 0, 16 and 32. The three remaining signed pairs start at offsets 8, 24 and 40. Each of five calls has a different signed return value in RAM. A byte comparison checks the eight arguments, padding in the capture area and both guards. The caller's stack guard, saved registers and final stack pointer must also survive.
 
 ### Freestanding C records

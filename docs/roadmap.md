@@ -224,9 +224,11 @@ Phase 3 [unrelated bounds](../tests/fail/offset-array.gown) reject offsets at or
 
 Phase 4 [native callback coverage](../tests/platform/callback_widths.py) includes all 511 input width lists and three result forms. All 3,066 calls per optimization level pass in the host C harness, and 54 incompatible forwarders fail before emission.
 
+Phase 7 [mixed callback layouts](platform-abi.md#stack-arguments-in-callbacks) add 15 calls per linked image with five, six and seven inputs. The emulator checks live arguments at entry, guard bytes and saved registers at return. Physical interrupt and board tests remain open.
+
 ## Next implementation unit
 
-Complete phase 7 mixed-width callback coverage for five, six and seven arguments in linked Cortex-M4 images. Verify register order, stack alignment, padding, callee-saved registers and unsigned, signed and absent results. Keep hardware execution separate from emulation.
+Support explicit forwarding of a phase 5 scalar type parameter in calls such as `Identity[T](value)` inside a generic function. Cover imported calls, constraints, independent function literal scopes, indexed borrows and diagnostics for unused invalid instances.
 
 ## API case priorities
 

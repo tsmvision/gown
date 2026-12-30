@@ -211,6 +211,18 @@ probe_wide:
     bx lr
 .size probe_wide, .-probe_wide
 
+@ The emulator observes the live register and stack arguments on entry.
+@ Return both words of a caller-selected result without touching the stack.
+.global probe_tail
+.type probe_tail,%function
+.thumb_func
+probe_tail:
+    ldr r3, .Lpacket_ram
+    ldr r0, [r3, #72]
+    ldr r1, [r3, #76]
+    bx lr
+.size probe_tail, .-probe_tail
+
 .balign 4
 .Lpacket_ram:
     .word 0x20000000

@@ -497,3 +497,38 @@ fn forwarded_predicates_locate_every_changed_input_or_result() {
     }
     assert_eq!(rejected, 4097);
 }
+
+#[test]
+fn stack_callbacks_preserve_return_widths_and_reject_wrong_tail_arguments() {
+    let src = include_str!("../../../tests/platform/multi.gown");
+    for target in [Target::Host, Target::CortexM4] {
+        let options = Options {
+            target,
+            library: true,
+            profile: Profile::Core,
+            ..Options::default()
+        };
+        let ir = emit_llvm_with(src, options).unwrap();
+        for call in [
+            "call i32 %a0(i64 -4294967297, i32 4294967295, i32 2147483648, i32 7, i64 8589934595)",
+            "call i64 %a0(i32 4294967295, i32 2147483648, i32 9, i64 -4294967297, i64 8589934595, i32 11)",
+            "call void %a0(i32 4294967295, i64 -4294967297, i64 8589934595, i32 7, i64 -8589934593, i32 2147483648, i64 17179869191)",
+        ] {
+            assert!(ir.contains(call), "{call}");
+        }
+        for (from, to) in [
+            ("2147483648, 7, 8589934595", "2147483648, 7, false"),
+            ("8589934595, 11)", "8589934595, -1)"),
+            ("2147483648, 17179869191)", "2147483648, true)"),
+        ] {
+            let invalid = src.replace(from, to);
+            let d = gownc::check_with(&invalid, options).unwrap_err();
+            assert_eq!(d.code, "E102");
+            assert_eq!(
+                d.span.line,
+                src.lines().position(|line| line.contains(from)).unwrap() + 1
+            );
+            assert_eq!(d, emit_llvm_with(&invalid, options).unwrap_err());
+        }
+    }
+}

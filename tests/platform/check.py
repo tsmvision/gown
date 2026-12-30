@@ -148,7 +148,7 @@ define ptr @next_{name}(ptr %base) {{
             run(*flags[:4], level, "-Wno-override-module", thumb_multi, "-c", "-o", obj)
             if obj.read_bytes()[:20] != header:
                 raise SystemExit(f"invalid ARM multi-input callback object at {level}")
-        print("Cortex-M4: three-, four- and eight-input callbacks compiled at O0 and O2")
+        print("Cortex-M4: callbacks with three through eight inputs compiled at O0 and O2")
         thumb_arrays = emit("arrays", "--target", "thumbv7em-none-eabi")
         for level in ("-O0", "-O2"):
             obj = work / f"arrays{level}.o"
