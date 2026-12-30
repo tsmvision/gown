@@ -1,0 +1,28 @@
+package main
+
+import "maps"
+
+func clearKey(m &mut map[string]int) {
+	delete(m, "key")
+}
+
+func read(m &mut map[string]int) {
+	m["key"] = 42
+	n := len(m)
+	snapshot := maps.Clone(m)
+	data := make([]int, n, n + 1)
+	data[n - 1] = 17
+	delete(snapshot, "key")
+	println(data[len(snapshot)])
+	clearKey(m)
+	println(data[len(m)])
+	data = append(data, 23)
+	println(data[n])
+}
+
+func main() {
+	var m map[string]int
+	read(&mut m)
+	m["other"] = 3
+	read(&mut m)
+}

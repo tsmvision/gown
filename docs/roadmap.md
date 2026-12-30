@@ -246,9 +246,11 @@ Phase 3 [map merges](../compiler/gownc/tests/maps.rs) preserve known keys and ap
 
 Phase 3 [partially known maps](../tests/pass/map-partial.gown) retain individual entries after joins and track writes and deletions through borrowed parameters. [Tests](../compiler/gownc/tests/maps.rs) verify conservative handling of unknown keys, lengths and merge inputs.
 
+Phase 3 [dynamic map counts](../tests/fail/map-end.gown) identify invalid indices through aliases, saved sizes and independent clones. [Working examples](../tests/pass/map-end.gown) cover changed counts and growth.
+
 ## Next implementation unit
 
-Extend phase 3 bounds checks to dynamic map lengths. When a buffer is allocated with `len(m)`, diagnose an access at the same end even when the count is unknown. Check saved lengths, borrowed aliases, cloning and mutation invalidation with both valid and invalid programs.
+Extend phase 3 bounds checks to the minimum number of keys present in a partially known map. Reject impossible indices and allocations, test unknown values, deletions, control-flow joins and opaque writes, and keep legal cases executable.
 
 ## API case priorities
 

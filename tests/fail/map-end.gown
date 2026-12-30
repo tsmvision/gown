@@ -1,0 +1,16 @@
+package main
+
+import dict "maps"
+
+func read(m &map[string]int) int {
+	n := len(m)
+	data := make([]int, n)
+	snapshot := dict.Clone(m)
+	return data[len(snapshot)]
+}
+
+func main() {
+	var m map[string]int
+	m["x"] = 42
+	println(read(m))
+}

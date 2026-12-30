@@ -749,7 +749,7 @@ This prints `2`, `111` and `1`. The clone keeps the original two bytes. Moving `
 
 Use `m := make(map[string]int)` or `var m map[string]int` for an empty, writable map. Both forms allocate on the first insertion. Keys must be string literals. `m["k"] = 3` inserts or replaces an entry. `m["k"]++` and `m["k"]--` update a count, starting from zero if absent. `len(m)` counts keys. `delete(m, "k")` removes a key if present. Maps have no `cap` operation.
 
-A lookup copies an `int`. A missing key yields zero. The compiler uses known lengths and lookup values to reject invalid indices, sizes and zero divisors before emission. Use `value, ok := m["k"]` to distinguish a missing key from a stored zero. The second result is a `bool`. Use `_, ok := m["k"]` to keep only the presence flag or `value, _ := m["k"]` to keep only the value. Each bound name must be new.
+A lookup copies an `int`. A missing key yields zero. The compiler uses known lengths and lookup values to reject invalid indices, sizes and zero divisors before emission. After `data := make([]int, len(m))`, `data[len(m)]` fails with `E104` even for an unknown key count if the count has stayed the same. Use `value, ok := m["k"]` to distinguish a missing key from a stored zero. The second result is a `bool`. Use `_, ok := m["k"]` to keep only the presence flag or `value, _ := m["k"]` to keep only the value. Each bound name must be new.
 
 Passing or assigning a map by value moves it. Borrow with `&map[string]int` for reading or `&mut map[string]int` for updates. You cannot take the address of a map entry. Finish reading a shared map borrow before changing any key.
 

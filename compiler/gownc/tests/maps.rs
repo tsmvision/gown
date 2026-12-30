@@ -440,3 +440,67 @@ fn partial_maps_never_default_an_unknown_key_or_infer_a_total_length() {
         emit_llvm(&bounds(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+fn dynamic(body: &str) -> String {
+    format!(
+        r#"package main
+import dict "maps"
+func change(m &mut map[string]int) {{ delete(m, "k") }}
+func test(m &mut map[string]int, other &map[string]int, flag bool) {{
+    {body}
+}}
+func main() {{}}"#
+    )
+}
+
+#[test]
+fn dynamic_map_lengths_identify_the_end_of_independent_allocations() {
+    let bad = include_str!("../../../tests/fail/map-end.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!((d.code, d.span.line, d.span.column), ("E104", 9, 9));
+    assert_eq!(d.related[0].0.column, 14);
+    assert_eq!(emit_llvm(bad).unwrap_err(), d);
+    for body in [
+        "a := make([]int, len(m)); println(a[len(m)])",
+        "a := make([]int, len(m) + 2); println(a[len(m) + 2])",
+        "a := make([]byte, 0, len(m)); a[len(m)] = 7",
+        "c := dict.Clone(m); a := make([]byte, len(c)); a[len(m)] = 7",
+        "c := dict.Clone(m); d := dict.Clone(c); a := make([]byte, len(m)); a[len(d)] = 7",
+        "c := dict.Clone(m); r := &c; a := make([]int, len(r)); println(a[len(c)])",
+        r#"m["k"] = 3; a := make([]int, len(m)); m["k"]++; println(a[len(m)])"#,
+        r#"delete(m, "k"); a := make([]int, len(m)); delete(m, "k"); println(a[len(m)])"#,
+        r#"m["k"] = 1; a := make([]int, len(m)); var u map[string]int; u["k"] = 2; dict.Copy(m, u); println(a[len(m)])"#,
+        r#"n := len(m); a := make([]int, n); delete(m, "k"); println(a[n])"#,
+        "a := make([]int, len(m)); if flag { dict.Equal(m, other) }; println(a[len(m)])",
+        "a := make([]int, 3); println(a[len(m) + 3])",
+    ] {
+        let s = dynamic(body);
+        let d = check(&s).expect_err(body);
+        assert_eq!(d.code, "E104", "{body}: {d}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), d);
+    }
+    let s = dynamic("c := dict.Clone(m); a := make([]byte, len(c) + 1, len(m))");
+    let d = check(&s).unwrap_err();
+    assert_eq!(d.code, "E105");
+    assert_eq!(emit_llvm(&s).unwrap_err(), d);
+}
+
+#[test]
+fn a_changed_map_count_cannot_stand_in_for_an_earlier_read() {
+    for body in [
+        "a := make([]int, len(m)); println(a[len(other)])",
+        "a := make([]int, len(m) + 1); println(a[len(m)])",
+        "a := make([]int, len(m)); println(a[len(m) - 1])",
+        r#"a := make([]int, len(m)); delete(m, "k"); println(a[len(m)])"#,
+        r#"c := dict.Clone(m); a := make([]int, len(m)); delete(c, "k"); println(a[len(c)])"#,
+        r#"c := dict.Clone(m); a := make([]int, len(c)); delete(m, "k"); println(a[len(m)])"#,
+        r#"c := dict.Clone(m); a := make([]int, len(m)); if flag { delete(c, "k") }; println(a[len(c)])"#,
+        r#"c := dict.Clone(m); a := make([]int, len(c)); c = make(map[string]int); println(a[len(c)])"#,
+        r#"c := dict.Clone(m); dict.Copy(&mut c, other); a := make([]int, len(c)); println(a[len(m)])"#,
+        r#"c := dict.Clone(m); c["extra"] = 1; a := make([]int, len(c)); println(a[len(m)])"#,
+        r#"c := dict.Clone(m); change(m); a := make([]int, len(c)); println(a[len(m)])"#,
+        "n := len(m); a := make([]int, n); a = append(a, 42); println(a[n])",
+    ] {
+        emit_llvm(&dynamic(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

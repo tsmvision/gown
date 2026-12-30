@@ -215,7 +215,11 @@ enum Fact {
     // The value is a local integer plus a known signed offset.
     Scalar(Scalar),
     Aggregate(Rc<Members>),
-    Map(Rc<MapFacts>),
+    Map {
+        keys: Rc<MapFacts>,
+        // An independently owned clone can share the original count.
+        source: Option<Slot>,
+    },
     // An unknown length or capacity is still at least the length of that
     // same, unchanged buffer. Preserve the read site for diagnostics.
     End {
@@ -246,6 +250,13 @@ impl Fact {
         }
     }
 
+    fn empty_map() -> Self {
+        Self::Map {
+            keys: Rc::new(MapFacts::empty()),
+            source: None,
+        }
+    }
+
     fn scalar(&self) -> Option<Scalar> {
         match self {
             Self::Scalar(value) => Some(*value),
@@ -257,6 +268,7 @@ impl Fact {
     fn dependencies(&self) -> impl Iterator<Item = Slot> {
         let sources = match self {
             Self::Scalar(s) => [Some(s.slot), None, None, None],
+            Self::Map { source, .. } => [*source, None, None, None],
             Self::End { owner, saved, .. } => [Some(*owner), saved.map(|s| s.slot), None, None],
             Self::Buffer {
                 source,
@@ -295,7 +307,7 @@ fn extent_owner(f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
     if owner.index.is_none()
         && matches!(
             f.locals[owner.slot].ty,
-            Ty::Buffer(_) | Ty::String | Ty::ByteBuffer
+            Ty::Buffer(_) | Ty::String | Ty::ByteBuffer | Ty::StringIntMap
         )
     {
         owner.slot
@@ -357,6 +369,9 @@ impl State {
                             }
                         }
                     }
+                    Fact::Map { source, .. } if *source == Some(slot) => {
+                        *source = None;
+                    }
                     Fact::Buffer {
                         sizes,
                         source,
@@ -402,6 +417,9 @@ impl State {
 
     fn buffer(&self, s: Slot) -> (Option<i64>, Option<i64>) {
         match self.locals.get(&s) {
+            Some(Fact::Map { keys, .. }) if keys.complete => {
+                (Some(keys.entries.len() as i64), None)
+            }
             Some(Fact::Buffer { len, cap, .. }) => (*len, *cap),
             _ => (None, None),
         }
@@ -413,6 +431,10 @@ impl State {
                 source: Some(origin),
                 ..
             }) => *origin,
+            Some(Fact::Map {
+                source: Some(original),
+                ..
+            }) => Extent::Length(*original),
             _ => Extent::Length(s),
         }
     }
@@ -590,13 +612,29 @@ impl State {
         members.get(self.number(index)?).map(Fact::Integer)
     }
 
+    fn map_keys(&self, owner: Slot) -> Option<&MapFacts> {
+        match self.locals.get(&owner)? {
+            Fact::Map { keys, .. } => Some(keys),
+            _ => None,
+        }
+    }
+
+    // Invalidate both reads of this map's old length and the link from
+    // a modified snapshot to its original. The key facts remain useful.
+    fn forget_map_length(&mut self, owner: Slot) {
+        self.forget_extent(owner);
+        if let Some(Fact::Map { source, .. }) = self.locals.get_mut(&owner) {
+            *source = None;
+        }
+    }
+
     fn map_mut(&mut self, owner: Slot) -> &mut MapFacts {
-        let fact = self
-            .locals
-            .entry(owner)
-            .or_insert_with(|| Fact::Map(Rc::default()));
-        let Fact::Map(map) = fact else { unreachable!() };
-        Rc::make_mut(map)
+        let fact = self.locals.entry(owner).or_insert_with(|| Fact::Map {
+            keys: Rc::default(),
+            source: None,
+        });
+        let Fact::Map { keys, .. } = fact else { unreachable!() };
+        Rc::make_mut(keys)
     }
 
     fn write_member(&mut self, f: &Function, p: Place, index: Operand, value: Option<i64>) {
@@ -639,7 +677,7 @@ impl State {
                             ..Members::default()
                         }))
                     }
-                    Ty::StringIntMap => Fact::Map(Rc::new(MapFacts::empty())),
+                    Ty::StringIntMap => Fact::empty_map(),
                     Ty::Buffer(_) | Ty::ByteBuffer | Ty::String => Fact::buffer(Some(0), Some(0)),
                     _ => return,
                 };
@@ -658,7 +696,7 @@ impl State {
                         if f.locals[p.slot].ty == Ty::StringIntMap
                             && matches!(fact, Buffer { len: Some(0), .. })
                         {
-                            fact = Fact::Map(Rc::new(MapFacts::empty()));
+                            fact = Fact::empty_map();
                         }
                         if let Fact::End { ref mut saved, .. } = fact {
                             if self.track_sizes && saved.is_none() {
@@ -686,12 +724,20 @@ impl State {
             Action::MapSet(s, ref key, value) => {
                 let owner = root(Place::local(s), loans).slot;
                 let entry = value.map_or(Entry::Missing, |x| Entry::Present(self.number(x)));
+                let old = self.map_keys(owner).and_then(|map| map.get(key));
+                if !matches!(
+                    (old, entry),
+                    (Some(Entry::Present(_)), Entry::Present(_))
+                        | (Some(Entry::Missing), Entry::Missing)
+                ) {
+                    self.forget_map_length(owner);
+                }
                 self.map_mut(owner).set(key, entry);
                 return;
             }
             Action::MapLookup(t, ok, s, ref key) => {
                 let owner = root(Place::local(s), loans).slot;
-                let Some(Fact::Map(map)) = self.locals.get(&owner) else { return };
+                let Some(map) = self.map_keys(owner) else { return };
                 let (present, value) = match map.get(key) {
                     Some(Entry::Missing) => (false, Some(0)),
                     Some(Entry::Present(value)) => (true, value),
@@ -701,11 +747,6 @@ impl State {
                     self.temps.insert(flag, Integer(i64::from(present)));
                 }
                 (t, value.map(Integer))
-            }
-            Action::Length(t, s, _) if f.locals[s].ty == Ty::StringIntMap => {
-                let owner = root(Place::local(s), loans).slot;
-                let Some(Fact::Map(map)) = self.locals.get(&owner) else { return };
-                (t, map.complete.then_some(Integer(map.entries.len() as i64)))
             }
             Action::Make(t, _, n, c) => (
                 t,
@@ -801,9 +842,19 @@ impl State {
                 let [Argument::Borrow(dst, true, _), Argument::Borrow(src, false, _)] = args.as_slice() else { unreachable!() };
                 let dst = root(*dst, loans).slot;
                 let src = root(*src, loans).slot;
-                if let Some(Fact::Map(source)) = self.locals.get(&src).cloned() {
-                    self.map_mut(dst).copy_from(&source);
+                if let Some(Fact::Map { keys, .. }) = self.locals.get(&src).cloned() {
+                    let old = self.map_keys(dst);
+                    if !keys.complete
+                        || keys
+                            .entries
+                            .keys()
+                            .any(|k| !matches!(old.and_then(|m| m.get(k)), Some(Entry::Present(_))))
+                    {
+                        self.forget_map_length(dst);
+                    }
+                    self.map_mut(dst).copy_from(&keys);
                 } else {
+                    self.forget_extent(dst);
                     self.locals.remove(&dst);
                 }
                 return;
@@ -811,8 +862,13 @@ impl State {
             Action::Call(ref results, ref name, ref args) if name == "maps.Clone" => {
                 let [(dst, _)] = results.as_slice() else { return };
                 let [Argument::Borrow(p, false, _)] = args.as_slice() else { return };
-                // A later write to either map detaches the shared analysis data.
-                (*dst, self.locals.get(&root(*p, loans).slot).cloned())
+                let owner = root(*p, loans).slot;
+                let keys = match self.locals.get(&owner) {
+                    Some(Fact::Map { keys, .. }) => Rc::clone(keys),
+                    _ => Rc::default(),
+                };
+                let source = Some(self.length_source(owner).owner());
+                (*dst, Some(Fact::Map { keys, source }))
             }
             // The bundled clones allocate independent storage. Only the
             // source length carries over, even if it has spare capacity.
@@ -1223,7 +1279,18 @@ fn intersect<K: Ord>(known: &mut BTreeMap<K, Fact>, incoming: &BTreeMap<K, Fact>
                 return true;
             }
         }
-        if let (Fact::Map(a), Some(Fact::Map(b))) = (&mut *fact, other) {
+        if let (
+            Fact::Map { keys: a, source },
+            Some(Fact::Map {
+                keys: b,
+                source: incoming,
+            }),
+        ) = (&mut *fact, other)
+        {
+            if source.is_some() && source != incoming {
+                *source = None;
+                changed = true;
+            }
             let common = a.intersection(b);
             if **a != common {
                 *a = Rc::new(common);
