@@ -504,3 +504,90 @@ fn a_changed_map_count_cannot_stand_in_for_an_earlier_read() {
         emit_llvm(&dynamic(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
     }
 }
+
+#[test]
+fn known_keys_bound_an_unknown_map_length_from_below() {
+    for (s, code, pos, note, min) in [
+        (
+            include_str!("../../../tests/fail/map-min-index.gown"),
+            "E104",
+            (7, 14),
+            7,
+            2,
+        ),
+        (
+            include_str!("../../../tests/fail/map-min-length.gown"),
+            "E105",
+            (6, 10),
+            5,
+            1,
+        ),
+    ] {
+        let d = check(s).unwrap_err();
+        assert_eq!((d.code, (d.span.line, d.span.column)), (code, pos));
+        assert_eq!(d.related[0].0.line, note);
+        assert!(d.related[0].1.ends_with(&format!("at least {min}")));
+        assert_eq!(emit_llvm(s).unwrap_err(), d);
+    }
+    for (body, code) in [
+        (
+            r#"m["x"] = other["y"]; a := []int{7}; println(a[len(m)])"#,
+            "E104",
+        ),
+        (
+            r#"m["x"]++; m[""]--; a := []int{0}; println(a[len(m) - 1])"#,
+            "E104",
+        ),
+        (
+            r#"m["x"]++; n := len(m); m["x"]--; a := "hi"; println(a[n + 1])"#,
+            "E104",
+        ),
+        (
+            r#"m["x"]++; a := make([]int, len(other), 1); println(a[len(m)])"#,
+            "E104",
+        ),
+        (
+            r#"m["x"]++; c := dict.Clone(m); delete(m, "x"); a := []int{7}; println(a[len(c)])"#,
+            "E104",
+        ),
+        (
+            r#"if flag { m["k"] = 1 } else { m["k"] = 2 }; a := make([]byte, len(m), 0)"#,
+            "E105",
+        ),
+        (
+            r#"m["k"] = 0; if flag { m["x"]++ }; a := make([]byte, 0, len(m) + 1152921504606846975)"#,
+            "E105",
+        ),
+        (
+            r#"var src map[string]int; src["k"]++; dict.Copy(m, src); a := make([]int, len(m), 0)"#,
+            "E105",
+        ),
+        (
+            r#"m["k"]++; m["x"]--; a := make([]int, len(m) - 1, 0)"#,
+            "E105",
+        ),
+    ] {
+        let s = dynamic(body);
+        let d = check(&s).expect_err(body);
+        assert_eq!(d.code, code, "{body}: {d}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), d);
+    }
+}
+
+#[test]
+fn only_distinct_guaranteed_entries_contribute_to_the_lower_bound() {
+    for body in [
+        r#"m["k"]++; m["k"]++; a := [2]int{}; println(a[len(m)])"#,
+        r#"m["k"]++; m["other"]--; delete(m, "k"); a := make([]byte, len(m), 1)"#,
+        r#"if flag { m["k"]++ }; a := make([]int, len(m), 0)"#,
+        r#"m["k"]++; change(m); a := []int{0}; println(a[len(m)])"#,
+        r#"m["k"]++; a := []int{0}; println(a[len(m) - 1])"#,
+        r#"m["k"]++; a := make([]byte, len(m) + 2, 3)"#,
+        r#"m["k"]++; a := make([]byte, 0, len(m) + 1152921504606846974)"#,
+        r#"m["k"]++; c := dict.Clone(m); delete(c, "k"); a := make([]int, len(c), 0)"#,
+        r#"n := len(m); m["k"]++; a := []int{0}; println(a[n])"#,
+        r#"m["k"]++; a := []int{0}; println(a[len(other)])"#,
+    ] {
+        emit_llvm(&dynamic(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
+    }
+}

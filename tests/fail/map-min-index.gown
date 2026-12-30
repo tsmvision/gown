@@ -1,0 +1,10 @@
+package main
+
+func read(m &mut map[string]int, value int) int {
+	m["x"] = value
+	m["y"] = 0
+	data := [2]int{7, 8}
+	return data[len(m)]
+}
+
+func main() {}

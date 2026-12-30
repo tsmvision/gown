@@ -64,6 +64,13 @@ impl MapFacts {
         }
     }
 
+    fn minimum_len(&self) -> i64 {
+        self.entries
+            .values()
+            .filter(|v| matches!(v, Entry::Present(_)))
+            .count() as i64
+    }
+
     fn get(&self, key: &str) -> Option<Entry> {
         self.entries
             .get(key)
@@ -482,10 +489,21 @@ impl State {
         })
     }
 
-    fn bound_offset(&self, value: Operand) -> Option<(&'static str, i64, Span)> {
+    fn bound_offset(&self, value: Operand) -> Option<(&'static str, i64, Span, Slot)> {
         let Operand::Temp(t) = value else { return None };
-        let &Fact::End { capacity, offset, at, .. } = self.temps.get(&t)? else { return None };
-        Some((if capacity { "capacity" } else { "length" }, offset, at))
+        let &Fact::End { owner, capacity, offset, at, .. } = self.temps.get(&t)? else { return None };
+        Some((
+            if capacity { "capacity" } else { "length" },
+            offset,
+            at,
+            owner,
+        ))
+    }
+
+    // Reads of an unknown length remain live only until a possible count
+    // change. Multiple writes to a single key contribute at most one.
+    fn map_minimum(&self, owner: Slot) -> i64 {
+        self.map_keys(owner).map_or(0, MapFacts::minimum_len)
     }
 
     fn check_access(
@@ -499,7 +517,7 @@ impl State {
         let Some((kind, limit)) = len.map(|n| ("length", n)).or_else(|| cap.map(|n| ("capacity", n))) else {
             return Ok(());
         };
-        let Some((source, offset, read)) = self.bound_offset(index) else { return Ok(()) };
+        let Some((source, offset, read, owner)) = self.bound_offset(index) else { return Ok(()) };
         // The source may be unrelated to this target. Its size is nonnegative,
         // so adding at least the target limit either reaches it or wraps below zero.
         if offset >= limit {
@@ -507,6 +525,17 @@ impl State {
                 .error("E104", format!("index adds {offset} to a nonnegative {source} and cannot fit within {kind} {limit}"))
                 .note(read, format!("this {source} is at least zero"))
                 .help("choose an index below the target length and check the source size first"));
+        }
+        let minimum = self.map_minimum(owner);
+        let smallest = minimum.saturating_add(offset);
+        if smallest >= limit {
+            return Err(at
+                .error(
+                    "E104",
+                    format!("index is at least {smallest}, out of bounds for {kind} {limit}"),
+                )
+                .note(read, format!("the map length here is at least {minimum}"))
+                .help("choose a smaller index or increase the length of the indexed value"));
         }
         Ok(())
     }
@@ -518,7 +547,7 @@ impl State {
         value: Operand,
         limit: i64,
     ) -> Result<()> {
-        let Some((bound, offset, read)) = self.bound_offset(value) else { return Ok(()) };
+        let Some((bound, offset, read, owner)) = self.bound_offset(value) else { return Ok(()) };
         // Only live lengths and capacities are known to be nonnegative.
         // A plain integer may be negative and cancel a positive offset.
         if offset > limit {
@@ -528,6 +557,14 @@ impl State {
             )
             .note(read, format!("this {bound} is at least zero"))
             .help("reduce the offset or check the requested dimensions before allocation"));
+        }
+        let minimum = self.map_minimum(owner);
+        let smallest = minimum.saturating_add(offset);
+        if smallest > limit {
+            return Err(at
+                .error("E105", format!("buffer {dimension} is at least {smallest}, exceeding the limit of {limit} elements"))
+                .note(read, format!("the map length here is at least {minimum}"))
+                .help("reduce the requested length or increase the available capacity"));
         }
         Ok(())
     }

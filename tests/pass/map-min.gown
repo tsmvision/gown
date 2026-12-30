@@ -1,0 +1,19 @@
+package main
+
+func read(m &mut map[string]int, value int) {
+	m["x"] = 0
+	m["x"] = value
+	m["y"] = 0
+	delete(m, "y")
+	data := [3]int{5, 7, 11}
+	println(data[len(m)])
+	b := make([]byte, len(m) + 2, 4)
+	println(len(b))
+}
+
+func main() {
+	var m map[string]int
+	read(&mut m, 16)
+	m["other"] = 1
+	read(&mut m, 17)
+}

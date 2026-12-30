@@ -248,9 +248,11 @@ Phase 3 [partially known maps](../tests/pass/map-partial.gown) retain individual
 
 Phase 3 [dynamic map counts](../tests/fail/map-end.gown) identify invalid indices through aliases, saved sizes and independent clones. [Working examples](../tests/pass/map-end.gown) cover changed counts and growth.
 
+Phase 3 [minimum map lengths](../tests/pass/map-min.gown) count distinct keys guaranteed to be present. The checker rejects [impossible indices](../tests/fail/map-min-index.gown) and [oversized allocations](../tests/fail/map-min-length.gown) before emission.
+
 ## Next implementation unit
 
-Extend phase 3 bounds checks to the minimum number of keys present in a partially known map. Reject impossible indices and allocations, test unknown values, deletions, control-flow joins and opaque writes, and keep legal cases executable.
+Keep phase 3 map counts across branches with different key sets. Preserve equal lengths independently of entry identity, keep a common lower bound for unequal lengths and test later insertion, removal, merging and loops for stale assumptions.
 
 ## API case priorities
 

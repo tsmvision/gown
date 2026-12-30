@@ -1,0 +1,10 @@
+package main
+
+func allocate(m &mut map[string]int) {
+	m["x"]++
+	n := len(m) + 2
+	data := make([]byte, n, 2)
+	println(len(data))
+}
+
+func main() {}
