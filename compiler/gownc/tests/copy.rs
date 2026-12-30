@@ -173,3 +173,76 @@ fn dynamic_count_can_index_longer_grown_or_unrelated_storage() {
         check(&dynamic(body)).unwrap();
     }
 }
+
+#[test]
+fn byte_copy_borrows_utf8_without_a_terminator_or_a_move() {
+    let s = include_str!("../../../examples/copy-string.gown");
+    let ir = emit_llvm(s).unwrap();
+    assert_eq!(ir.matches("call %buf @gown.strings.Clone(").count(), 1);
+    let literal = emit_llvm(&source(
+        r#"dst := make([]byte,3); copy(&mut dst,"λ"); println(dst[2])"#,
+    ))
+    .unwrap();
+    assert!(literal.contains("call i64 @gown.internal.copyByte("));
+    let main = literal.split_once("define i32 @main()").unwrap().1;
+    assert!(!main.contains("call %buf @string.own("));
+    assert!(main.contains("ptr @.literal0.buf"));
+    for body in [
+        r#"dst := make([]byte,2); s := "hi"; copy(&mut dst,&s); println(s)"#,
+        r#"dst := make([]byte,1); s := "hi"; r := &s; copy(&mut dst,r); println(len(r))"#,
+        r#"dst := make([]byte,1); s := "hi"; p := &mut s; copy(&mut dst,p)"#,
+        r#"dst := make([]byte,5); k := copy(&mut dst, "λ"); println(dst[k])"#,
+    ] {
+        check(&source(body)).unwrap();
+    }
+}
+
+#[test]
+fn invalid_string_copies_fail_before_emission() {
+    for (body, code) in [
+        (r#"copy(&mut a, "bad")"#, "E102"),
+        (
+            r#"dst := make([]byte,2); s := "hi"; copy(&mut s,dst)"#,
+            "E102",
+        ),
+        (
+            r#"dst := make([]byte,2); s := "hi"; copy(&mut dst,&mut s)"#,
+            "E102",
+        ),
+        (
+            r#"dst := make([]byte,2); s := "hi"; moved := s; copy(&mut dst,s)"#,
+            "E204",
+        ),
+        (
+            r#"dst := make([]byte,2); v := dst[:]; copy(&mut dst,"hi"); println(v[0])"#,
+            "E201",
+        ),
+        (
+            r#"dst := make([]byte,2); k := copy(&mut dst, "λ猫"); println(dst[k])"#,
+            "E104",
+        ),
+        (
+            r#"dst := make([]byte,8); s := "λ"; k := copy(&mut dst,s); println(s[k])"#,
+            "E104",
+        ),
+        (
+            r#"dst := make([]byte,8); k := copy(&mut dst,"猫"); println(dst[k+5])"#,
+            "E104",
+        ),
+        (
+            r#"dst := make([]byte,2); println(1/copy(&mut dst,""))"#,
+            "E107",
+        ),
+    ] {
+        reject(body, code);
+    }
+    for body in [
+        r#"dst := make([]byte,n,4); k := copy(&mut dst,"λ猫"); println(dst[k])"#,
+        r#"dst := make([]byte,len(s)); k := copy(&mut dst,s); println(dst[k])"#,
+    ] {
+        let s = format!("package main\nfunc test(s &string, n int) {{ {body} }}\nfunc main() {{}}");
+        let err = check(&s).unwrap_err();
+        assert_eq!(err.code, "E104");
+        assert_eq!(emit_llvm(&s).unwrap_err().to_string(), err.to_string());
+    }
+}

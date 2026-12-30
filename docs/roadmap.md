@@ -260,9 +260,11 @@ Phase 5 [buffer copy](language.md#copying-buffer-elements) accepts matching inte
 
 Phase 3 [dynamic copy counts](../tests/fail/copy-end.gown) track the shorter input through clones, allocation sizes, views and spare capacity. [Generated checks](../tests/bounds.py) add 48 rejections and 60 native results at each optimization level.
 
+Phase 5 [string to byte copying](../examples/copy-string.gown) supports literals, string owners, fields, references and returned strings. [Compiler tests](../compiler/gownc/tests/copy.rs) check UTF-8 byte counts, bounds, permissions and ownership. Both native builds release all four allocations.
+
 ## Next implementation unit
 
-Implement the phase 5 byte copy from a string. Support borrowed strings and literals as sources for `copy(&mut dst, text)`, with UTF-8 byte counts and no trailing terminator. Cover returned strings, partial code points, empty values, alias and type errors, bounds and allocation counts.
+Extend phase 6 coverage of `copy` across both element widths and UTF-8. Compare destination and source contents, count, capacity and tail bytes with an independent model at O0 and O2. Exercise shared views, empty inputs, unaligned byte counts, growth boundaries and invalid arguments.
 
 ## API case priorities
 

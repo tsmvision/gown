@@ -1,0 +1,38 @@
+package main
+
+import "strings"
+
+type Message struct {
+	Text string
+}
+
+func write(dst &mut []byte, text &string) int {
+	return copy(dst, text)
+}
+
+func main() {
+	data := []byte{11, 22, 33, 44}
+	println(copy(&mut data, "猫"))
+	println(data[0])
+	println(data[1])
+	println(data[2])
+	println(data[3])
+
+	text := "λ猫"
+	println(write(&mut data, text))
+	println(data[0])
+	println(data[1])
+	println(data[2])
+	println(data[3])
+	println(len(text))
+
+	msg := Message{Text: "ok"}
+	println(copy(&mut data, msg.Text))
+	println(data[1])
+	println(copy(&mut data, strings.Clone("xy")))
+	println(data[0])
+	println(copy(&mut data, ""))
+	var empty string
+	println(copy(&mut data, empty))
+	println(data[1])
+}

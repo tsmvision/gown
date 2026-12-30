@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	dst := []int{0, 0}
+	copy(&mut dst, "hi")
+}

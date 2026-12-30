@@ -59,6 +59,16 @@ impl Builder<'_> {
             }
             _ => return Err(at.error("E205", "expected a shared buffer view")),
         };
+        Ok(self.inline_view(source, kind, pointer, at))
+    }
+
+    fn inline_view(
+        &mut self,
+        source: Place,
+        kind: Element,
+        pointer: Option<Temp>,
+        at: Span,
+    ) -> Slot {
         let s = self.out.locals.len();
         self.out.locals.push(Local {
             at,
@@ -67,7 +77,62 @@ impl Builder<'_> {
             mode: Mode::Shared,
         });
         self.emit(at, Action::Bind(s, source, pointer));
-        Ok(s)
+        s
+    }
+
+    // A call in source position can lend a buffer or return an owned
+    // string. Evaluate it once, then keep that loan or owner for copy.
+    pub(super) fn copy_source(
+        &mut self,
+        expr: Expr,
+        dst: Ty,
+        strings: &mut Vec<Place>,
+    ) -> Result<(Argument, Ty)> {
+        let at = expr.at;
+        let borrowed = |slot| Argument::Borrow(Place::local(slot), false, at);
+        let (arg, ty) = match expr.kind {
+            Value::Text(text) => (Argument::StaticString(text), Ty::String),
+            Value::Call(recv, name, args) => match self.call(recv, name, args, at)? {
+                CallResult::Value(value, Ty::String) => {
+                    let p = self.temporary_string(value, at);
+                    strings.push(p);
+                    (Argument::Borrow(p, false, at), Ty::String)
+                }
+                CallResult::View {
+                    source,
+                    kind,
+                    pointer,
+                } => {
+                    let slot = self.inline_view(source, kind, Some(pointer), at);
+                    (borrowed(slot), Ty::Buffer(kind))
+                }
+                _ => {
+                    return Err(at
+                        .error("E102", "copy expects a shared buffer view or a string")
+                        .help("bind an owned buffer to a local before copying from it"))
+                }
+            },
+            Value::View(_) => {
+                let slot = self.view_slot(expr, at)?;
+                (borrowed(slot), self.out.locals[slot].ty)
+            }
+            _ => self.borrow_argument(expr, Mode::Shared, None, false)?,
+        };
+        if ty != dst && !(dst == Ty::Buffer(Element::Byte) && ty == Ty::String) {
+            let expected = if dst == Ty::Buffer(Element::Byte) {
+                "[]byte or string"
+            } else {
+                "[]int"
+            };
+            return Err(at.error(
+                "E102",
+                format!(
+                    "copy expects {expected} as its source, got '{}'",
+                    self.type_name(ty)
+                ),
+            ));
+        }
+        Ok((arg, ty))
     }
 
     pub(super) fn return_view(

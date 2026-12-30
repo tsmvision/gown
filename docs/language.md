@@ -483,7 +483,7 @@ See the [buffer example](../examples/buffers.gown). In `v := a[:]` the view borr
 
 ## Copying buffer elements
 
-`copy(&mut dst, src)` returns the smaller of the two lengths as an `int`. Both buffers must contain the same element type, either `int` or `byte`. The call overwrites that many elements at the start of `dst`. It preserves the remaining elements, both lengths and both capacities. An empty input gives zero. The operation needs no allocation.
+`copy(&mut dst, src)` returns the smaller of the two lengths as an `int`. For two buffers the element types must match, either `int` or `byte`. The call overwrites that many elements at the start of `dst`. It preserves the remaining elements, both lengths and both capacities. An empty input gives zero. The operation needs no allocation.
 
 Use a separate owner for each input. Pass a shared view such as `src[:]` or `buf.Bytes()` directly. A destination that is already an exclusive reference needs no extra `&mut`. The compiler rejects a source that borrows the destination, even for an empty input. A declaration named `copy` takes precedence over the predeclared function.
 
@@ -500,6 +500,8 @@ func main() {
 ```
 
 This prints **2** and **9**. The third element keeps its old value.
+
+A `[]byte` destination also accepts a `string` source. For example, `copy(&mut data, "λ猫")` copies up to five UTF-8 bytes. A four-byte destination receives `206, 187, 231, 140`. A copy can stop in the middle of a character. The trailing zero used for string storage stays outside the count. The source remains readable. You can also pass a string field, a shared string reference or a function that returns a string.
 
 ## Returned views and byte buffers
 

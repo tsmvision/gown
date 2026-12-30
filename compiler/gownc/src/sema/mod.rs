@@ -1868,9 +1868,10 @@ impl Builder<'_> {
                 _ => return Err(pos.error("E102", "copy destination must be []int or []byte")),
             }
             .into();
-            operands.push(operand);
+            let (source, src_ty) = self.copy_source(args.remove(0), ty, &mut temporary_strings)?;
+            operands.extend([operand, source]);
             Signature {
-                args: vec![(Mode::Unique, ty), (Mode::Shared, ty)],
+                args: vec![(Mode::Unique, ty), (Mode::Shared, src_ty)],
                 ret: vec![Ty::Int],
             }
         } else {

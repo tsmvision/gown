@@ -950,10 +950,30 @@ impl State {
                 if matches!(name.as_str(), "internal.copyInt" | "internal.copyByte") =>
             {
                 let [(t, _)] = results.as_slice() else { unreachable!() };
-                let [Argument::Borrow(dst, true, _), Argument::Borrow(src, false, _)] = args.as_slice() else { unreachable!() };
+                let [Argument::Borrow(dst, true, _), source] = args.as_slice() else { unreachable!() };
                 let dst = extent_owner(f, dst.slot, loans);
-                let src = extent_owner(f, src.slot, loans);
-                (*t, self.copy_count(dst, src, inst.at))
+                let count = match source {
+                    Argument::StaticString(text) => {
+                        let n = text.len() as i64;
+                        let (len, cap) = self.buffer(dst);
+                        match len {
+                            Some(d) => Some(Integer(d.min(n))),
+                            None if n == 0 => Some(Integer(0)),
+                            None if matches!(cap, Some(c) if c <= n) => {
+                                Some(self.bound_fact(dst, false, inst.at))
+                            }
+                            None => None,
+                        }
+                    }
+                    Argument::Borrow(p, false, _) if p.index.is_none() => {
+                        let src = extent_owner(f, p.slot, loans);
+                        self.copy_count(dst, src, inst.at)
+                    }
+                    // A string field has its own extent within the record.
+                    Argument::Borrow(..) => (self.buffer(dst).0 == Some(0)).then_some(Integer(0)),
+                    _ => unreachable!(),
+                };
+                (*t, count)
             }
 
             Action::Call(_, ref name, ref args) if name == "maps.Copy" => {
