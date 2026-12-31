@@ -59,6 +59,7 @@ BAD = [
     ("ref:=&mut c; c.Close(); ref.Write(p)", "E201"),
     ("c.Close(); c.Read(&mut p)", "E204"),
     ("defer c.Close(); go consume(c)", "E206"),
+    ("if len(p) > 0 { defer c.Close() }", "E206"),
     ("ref:=&mut c; go consume(c); ref.Write(p)", "E201"),
     ("view:=&p; c.Read(&mut p); println(len(view))", "E201"),
     ("pview:=&mut p; c.Write(p); pview[0]=1", "E201"),
@@ -104,7 +105,7 @@ def run(cli, work):
                 result = call(area, exe)
                 assert result == expected, (source, tasks, result)
     counted(cli, area)
-    print("TCP: 24 loopback trials, deadlines, cancellation, EOF, 11 rejections, 3 and 49 closes at O0/O2")
+    print("TCP: 24 loopback trials, deadlines, cancellation, EOF, 12 rejections, 3 and 49 closes at O0/O2")
 
 
 if __name__ == "__main__":

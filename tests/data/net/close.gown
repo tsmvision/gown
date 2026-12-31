@@ -6,6 +6,10 @@ import (
 	"time"
 )
 
+func deferredClose(c net.Conn) {
+	defer c.Close()
+}
+
 // The worker owns the client. The peer can read EOF, never the client's
 // descriptor. Alternate explicit, deferred and ordinary scope cleanup.
 func finish(c net.Conn, mode int, done chan<- int) {
@@ -15,7 +19,7 @@ func finish(c net.Conn, mode int, done chan<- int) {
 		return
 	}
 	if mode == 1 {
-		defer c.Close()
+		deferredClose(c)
 		done <- 1
 		return
 	}
