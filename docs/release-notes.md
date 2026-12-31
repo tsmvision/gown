@@ -18,6 +18,7 @@
 - `encoding/pem` reads and writes Base64 blocks. A trailing space or tab on a label, header or body line no longer interferes with decoding. The caller owns each field and retains the original input.
 - `encoding/asn1` reads and writes signed integers. Length checks accept a four-byte length up to 2,147,483,647 and reject a leading zero or an overflow.
 - The in-memory SQL driver accepts commands with integer arguments. `DB.Exec` returns a conversion error before invoking the command callback.
+- The `time` package supplies all 15 Go 1.0.1 layout strings. Both `RFC822` and `RFC822Z` separate the hour and minute with a colon.
 
 ## Inherited behavior under review
 

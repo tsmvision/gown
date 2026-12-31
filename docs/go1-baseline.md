@@ -95,4 +95,4 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | reflect | 2 | Require TypeOf(nil) to return nil. Check equality where either or both inputs are nil. |
 | runtime | 1 | Record Caller skip 1 as the caller's caller and distinguish Callers. |
 | text/template | 3 | Use the element type for a final piped argument to a variadic function. Check apostrophe escaping. |
-| time | 4 | Verify RFC822 and RFC822Z with a colon, a single fractional digit, Windows zones without transitions and UnixNano range documentation. |
+| time | 4 | Check the [15 layouts](testing.md#go-101-time-layouts), including the colon in RFC822 and RFC822Z. Verify parsing with a single fractional digit, Windows zones without transitions and UnixNano range documentation separately. |

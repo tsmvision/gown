@@ -12,6 +12,12 @@ The upstream [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e03
 
 [runVersion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/version.go) supplies the no-argument rule and output format in the [CLI](../cmd/gown/src/main.rs). Substitute the tool name and use the embedded value. Check both the normal command and an extra argument in the [desktop suite](../tests/desktop.py). Keep Gown's existing short options and validate the installation separately in [clean extraction tests](../tests/installed.py).
 
+## Time layouts in go1.0.1
+
+[Layout registration](../compiler/gownc/src/sema/services.rs) and the [native cases](../tests/pass/go-time-layouts.gown) use the [complete public layout table](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/time/format.go#L40-L57). Preserve the spacing, the number of fractional digits and both corrected colons. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).
+
+[Resolve the import](../compiler/gownc/src/sema/constants.rs) before looking up a layout. Use the existing string literal rules for a shared argument, an owned copy or a map key. Reject writes at the source location and point back to the import. Keep the calendar and zone checks separate from the layout table.
+
 ## SQL execution in go1.0.1
 
 The [command adapter](../compiler/gownc/src/llvm/sql.ll) follows the early return in [DB.Exec](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/database/sql/sql.go#L328-L343). The [conversion code](../compiler/gownc/src/sema/services.rs) follows [subsetTypeArgs](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/database/sql/convert.go#L20-L30) and the integer cases in [DefaultParameterConverter](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/database/sql/driver/types.go). Record the one-based argument position and preserve the first failure. No callback can receive an invalid argument. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).

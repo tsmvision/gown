@@ -1,0 +1,7 @@
+package main
+
+import "time"
+
+func main() {
+	time.RFC822 = "02 Jan 06 1504 MST"
+}

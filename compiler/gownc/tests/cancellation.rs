@@ -11,6 +11,19 @@ fn reject(src: &str, code: &str) -> Diagnostic {
 }
 
 #[test]
+fn time_layouts_are_qualified_immutable_strings() {
+    let source = include_str!("../../../tests/pass/go-time-layouts.gown");
+    let ir = emit_llvm(source).unwrap();
+    assert!(ir.contains("call void @gown.expect("));
+    let bad = include_str!("../../../tests/fail/time-constant.gown");
+    let d = reject(bad, "E202");
+    assert_eq!((d.span.line, d.related[0].0.line), (6, 3));
+    let missing = source.replace("clock.RFC822Z", "clock.UnknownLayout");
+    let err = check(&missing).unwrap_err();
+    assert_eq!(emit_llvm(&missing).unwrap_err(), err);
+}
+
+#[test]
 fn cancellation_does_not_undo_an_ownership_transfer() {
     let d = reject(include_str!("../../../tests/fail/cancel-move.gown"), "E204");
     assert_eq!((d.span.line, d.related[0].0.line), (12, 10));

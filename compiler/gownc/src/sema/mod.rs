@@ -59,6 +59,7 @@ struct Table {
     local_imports: HashMap<String, String>,
     types: HashMap<String, Ty>,
     constants: HashMap<String, constants::Constant>,
+    text_constants: HashMap<String, (&'static str, Span)>,
     record_base: usize,
     interfaces: Vec<interfaces::Spec>,
     interface_base: usize,
@@ -1259,7 +1260,7 @@ impl Builder<'_> {
                     if args.len() != 1 {
                         return Err(at.error("E102", "println takes one argument"));
                     }
-                    let arg = args.pop().unwrap();
+                    let arg = self.table.resolve_text(args.pop().unwrap());
                     if let Value::Text(t) = arg.kind {
                         self.emit(at, Action::Text(t))
                     } else if let Some(slot) = self.string_place(&arg) {
@@ -1518,8 +1519,8 @@ impl Builder<'_> {
         (self.out.ty(place) == Ty::String).then_some(place)
     }
     fn string_arg(&self, e: &Expr) -> Option<Argument> {
-        if let Value::Text(text) = &e.kind {
-            return Some(Argument::StaticString(text.clone()));
+        if let Some(text) = self.table.text(e) {
+            return Some(Argument::StaticString(text.into()));
         }
         self.string_place(e)
             .map(|p| Argument::Borrow(p, false, e.at))
@@ -1540,14 +1541,19 @@ impl Builder<'_> {
         Ok(dest)
     }
     fn place(&mut self, path: Path, at: Span, borrow: bool) -> Result<Place> {
-        if let Some(value) = self.table.constant(&path) {
+        let declaration = self
+            .table
+            .constant(&path)
+            .map(|value| value.at)
+            .or_else(|| self.table.text_constant(&path).map(|(_, site)| site));
+        if let Some(site) = declaration {
             let error = if borrow {
                 at.error("E102", "a constant has no storage to borrow")
             } else {
                 at.error("E202", "cannot assign to a constant")
             };
             return Err(error
-                .note(value.at, "constant introduced here")
+                .note(site, "constant introduced here")
                 .help("initialize a local variable from the constant first"));
         }
         let slot = self.slot(&path.name, at)?;
@@ -1606,7 +1612,7 @@ impl Builder<'_> {
         Operand::Temp(t)
     }
     fn argument_type(&self, dst: &Expr) -> Option<Ty> {
-        if let Value::Text(_) = &dst.kind {
+        if self.table.text(dst).is_some() {
             return Some(Ty::String);
         }
         let (Value::Address(p,_)|Value::Read(p))=&dst.kind else{return None};
@@ -1825,6 +1831,7 @@ impl Builder<'_> {
         Ok((Operand::Temp(result), ty))
     }
     fn value(&mut self, e: Expr) -> Result<(Operand, Ty)> {
+        let e = self.table.resolve_text(e);
         let at = e.at;
         Ok(match e.kind {
             Value::Spread(_) => {
@@ -2292,10 +2299,12 @@ impl Builder<'_> {
 
             Value::Call(None, op, args) if op == "len" || op == "cap" => {
                 let [expr]=args.as_slice() else{return Err(at.error("E102","expected one array or buffer name"))};
-                let s = match &expr.kind {
-                    Value::Text(text) if op == "len" => {
-                        return Ok((Operand::Literal(text.len() as i64), Ty::INT))
+                if op == "len" {
+                    if let Some(text) = self.table.text(expr) {
+                        return Ok((Operand::Literal(text.len() as i64), Ty::INT));
                     }
+                }
+                let s = match &expr.kind {
                     Value::Read(Path {
                         name,
                         part: Part::Whole,
@@ -2830,6 +2839,7 @@ impl Builder<'_> {
         let lends_text = sig.ret == [Ty::View(ViewKind::Text)];
         let rest = sig.args.into_iter().skip(operands.len());
         for (i, (arg, (mode, ty))) in args.into_iter().zip(rest).enumerate() {
+            let arg = self.table.resolve_text(arg);
             if name == "sql.DB.Exec" && mode == Mode::Value && ty == Ty::Buffer(Element::Int) {
                 let pos = arg.at;
                 let mut failure = Operand::Nil;

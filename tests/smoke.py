@@ -153,6 +153,7 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-time-layouts.gown": "02 Jan 06 15:04 MST\n02 Jan 06 15:04 -0700\n3:04PM\n",
     "tests/pass/sql-exec.gown": (
         "sql: converting argument #2's type: uint64 values with high bit set are not supported\n"
         "sql: converting argument #1's type: uint64 values with high bit set are not supported\n"
@@ -276,6 +277,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "pem-moved": (8, "E204"),
         "asn1-target": (8, "E203"),
         "sql-exec-moved": (9, "E204"),
+        "time-constant": (6, "E202"),
         "variadic-moved": (8, "E204"),
         "base64-short": (8, "E104"),
         "ascii85-short": (8, "E104"),
@@ -437,6 +439,8 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-time-layouts.gown":
+                assert ir.count("call void @gown.expect(") == 15
             elif path == "tests/pass/sql-exec.gown":
                 assert "call %error @gown.sql.checkArgument(" in ir
                 for op in ("DB.Exec", "Result.LastInsertId", "Result.RowsAffected"):

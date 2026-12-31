@@ -162,6 +162,7 @@ impl Builder<'_> {
     ) -> Result<(Argument, Ty)> {
         let at = expr.at;
         let borrowed = |slot| Argument::Borrow(Place::local(slot), false, at);
+        let expr = self.table.resolve_text(expr);
         let (arg, ty) = match expr.kind {
             Value::Text(text) => (Argument::StaticString(text), Ty::String),
             Value::Call(recv, name, args) => match self.call(recv, name, args, at)? {

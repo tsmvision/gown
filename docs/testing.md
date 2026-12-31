@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 time layouts
+
+[Check every exported layout](../tests/pass/go-time-layouts.gown) with an import alias. Compare the strings byte for byte, test the old compact spelling, read a map key, copy into a writable slice and print after deferral. Expect `02 Jan 06 15:04 MST`, `02 Jan 06 15:04 -0700` and `3:04PM` on successive lines. Run under both optimization levels and the address sanitizer.
+
+[An assignment to a layout](../tests/fail/time-constant.gown) must fail with `E202` on line 6. Require the same diagnostic from checking and emission with a note on the import. The [compiler tests](../compiler/gownc/tests/cancellation.rs) also reject an unknown layout.
+
 ## Go 1.0.1 SQL commands
 
 The [command driver](../tests/pass/sql-exec.gown) prints a failure marker if dispatch happens after an invalid conversion. Require the first invalid argument number even if several values exceed the signed limit. With no driver, conversion failure takes priority over the missing callback. Check success at the signed maximum, an empty list, a transferred slice, an unsuccessful command and a subsequent row query. Require exact output on all three hosts and check cleanup on Ubuntu and macOS.

@@ -1300,6 +1300,8 @@ func main() {
 | `time.Now()`, `time.Since(start)` | Read an opaque monotonic `time.Time` or the elapsed `time.Duration`. |
 | `time.After(d)` | Return a receive-only `<-chan time.Time`. It delivers one timestamp when due and stays open. Both `len` and `cap` report zero. |
 
+The `time` package exports 15 layout strings. Use `time.RFC822` for `"02 Jan 06 15:04 MST"` and `time.RFC822Z` for `"02 Jan 06 15:04 -0700"`. Other layouts include `ANSIC`, `UnixDate`, `RubyDate`, `RFC850`, `RFC1123`, `RFC1123Z`, `RFC3339`, `RFC3339Nano`, `Kitchen`, `Stamp`, `StampMilli`, `StampMicro` and `StampNano`. Qualify each name with the imported package name. A shared string parameter can read a layout directly. The assignment `s := time.RFC822` gives `s` its own string. Assigning to the constant fails with `E202`.
+
 `time.Duration` is currently an alias for signed `int` nanoseconds. Use `time.Duration(n)` or multiply by `time.Nanosecond`, `time.Microsecond`, `time.Millisecond`, `time.Second`, `time.Minute` or `time.Hour`. A signal has type `struct{}` and value `struct{}{}`. Use `ch := make(chan struct{}, 1)` and `ch <- struct{}{}` for an explicit notification.
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.

@@ -408,6 +408,32 @@ impl<'a> Evaluator<'a> {
 }
 
 impl Table {
+    pub(super) fn text_constant(&self, path: &Path) -> Option<(&'static str, Span)> {
+        let Part::Field(member) = &path.part else { return None };
+        let prefix = self.package(&path.name)?;
+        self.text_constants
+            .get(&format!("{prefix}.{member}"))
+            .copied()
+    }
+
+    pub(super) fn text<'a>(&self, e: &'a Expr) -> Option<&'a str> {
+        match &e.kind {
+            Value::Text(text) => Some(text),
+            Value::Read(path) => self.text_constant(path).map(|(s, _)| s),
+            _ => None,
+        }
+    }
+
+    // Preserve the source position and reuse the literal's ownership rules.
+    pub(super) fn resolve_text(&self, mut e: Expr) -> Expr {
+        if let Value::Read(path) = &e.kind {
+            if let Some((text, _)) = self.text_constant(path) {
+                e.kind = Value::Text(text.into());
+            }
+        }
+        e
+    }
+
     pub(super) fn constant(&self, path: &Path) -> Option<Constant> {
         match &path.part {
             Part::Whole => self.constants.get(&path.name).copied(),

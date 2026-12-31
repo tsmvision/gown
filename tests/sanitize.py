@@ -120,6 +120,7 @@ CASES = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-time-layouts.gown": "02 Jan 06 15:04 MST\n02 Jan 06 15:04 -0700\n3:04PM\n",
     "tests/pass/sql-exec.gown": (
         "sql: converting argument #2's type: uint64 values with high bit set are not supported\n"
         "sql: converting argument #1's type: uint64 values with high bit set are not supported\n"

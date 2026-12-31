@@ -58,8 +58,8 @@ impl Builder<'_> {
         if ty.key != Key::Text {
             return self.expected(e.clone(), ty.key.ty()).map(MapKey::Scalar);
         }
-        if let Value::Text(text) = &e.kind {
-            return Ok(MapKey::Literal(text.clone()));
+        if let Some(text) = self.table.text(e) {
+            return Ok(MapKey::Literal(text.into()));
         }
         if write {
             return self.expected(e.clone(), Ty::String).map(MapKey::Transfer);

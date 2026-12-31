@@ -65,7 +65,7 @@ impl Builder<'_> {
             if args.len() != 1 {
                 return Err(at.error("E102", "println takes one argument"));
             }
-            let arg = args.pop().unwrap();
+            let arg = self.table.resolve_text(args.pop().unwrap());
             if let Value::Text(t) = arg.kind {
                 Deferred::Text(t)
             } else if let Some(p) = self.string_place(&arg) {

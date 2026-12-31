@@ -1,0 +1,43 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// Reference layouts from go1.0.1 src/pkg/time/format.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import clock "time"
+
+func expect(layout, want &string) {
+	if layout != want { println(layout) }
+}
+
+func main() {
+	expect(clock.ANSIC, "Mon Jan _2 15:04:05 2006")
+	expect(clock.UnixDate, "Mon Jan _2 15:04:05 MST 2006")
+	expect(clock.RubyDate, "Mon Jan 02 15:04:05 -0700 2006")
+	expect(clock.RFC822, "02 Jan 06 15:04 MST")
+	expect(clock.RFC822Z, "02 Jan 06 15:04 -0700")
+	expect(clock.RFC850, "Monday, 02-Jan-06 15:04:05 MST")
+	expect(clock.RFC1123, "Mon, 02 Jan 2006 15:04:05 MST")
+	expect(clock.RFC1123Z, "Mon, 02 Jan 2006 15:04:05 -0700")
+	expect(clock.RFC3339, "2006-01-02T15:04:05Z07:00")
+	expect(clock.RFC3339Nano, "2006-01-02T15:04:05.999999999Z07:00")
+	expect(clock.Kitchen, "3:04PM")
+	expect(clock.Stamp, "Jan _2 15:04:05")
+	expect(clock.StampMilli, "Jan _2 15:04:05.000")
+	expect(clock.StampMicro, "Jan _2 15:04:05.000000")
+	expect(clock.StampNano, "Jan _2 15:04:05.000000000")
+	owned := clock.RFC822
+	if owned != clock.RFC822 { println("copy") }
+	if clock.RFC822 == "02 Jan 06 1504 MST" { println("old layout") }
+	if len(clock.RFC822Z) != 21 { println("length") }
+	buffer := make([]byte, 21)
+	if copy(&mut buffer, clock.RFC822Z) != 21 { println("short") }
+	index := make(map[string]int)
+	index[clock.RFC822] = 42
+	if index[clock.RFC822] != 42 { println("index") }
+	defer println(clock.Kitchen)
+	println(clock.RFC822)
+	println(clock.RFC822Z)
+}
