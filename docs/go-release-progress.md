@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify flag declarations in alloc and std with native, rejection and cleanup checks. Collect the corrected route and conversion results. Review TCP close semantics next. |
+| First open checks | Rerun the flag suite with an explicit exchange. Continue the descriptor lifetime test and check the compact route counters. |
 
 ## go1.0.1 work log
 
@@ -301,6 +301,10 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - Adapted [the corrected declaration example](language.md#command-line-flags) to explicit typed names and a shared read of a local flag set. Preserve the dash and equals forms, the argument suffix and distinct visit counts. Each Parse takes the argument slice by value. [Compiler cases](../compiler/gownc/tests/flags.rs) cover aliases, invalid defaults, profile gating and use after transfer.
 - The first implementation uses three value kinds and explicit argument vectors. The set clones its existing columns as declarations are added. Global command-line state, other numeric values, usage callbacks and custom value implementations still need work.
 - The earlier [file run](https://github.com/tsmvision/gown/actions/runs/53055669225) failed its ordinary route allocation assertion. The [combined fix](https://github.com/tsmvision/gown/actions/runs/53056540877) includes the original memory expectations and complete unsigned overflow comparison.
+
+### 2026-12-31 · Exchange a flag value under an exclusive loan
+
+- The [Ubuntu compilation](https://github.com/tsmvision/gown/actions/runs/53056962484/job/164292465374) correctly rejected replacing an owned string through a borrowed collection using normal assignment at `flag.gown` line 80. Use the existing `slices.Exchange` operation to preserve initialization and release the old value. The compiler's `E102` rule remains intact.
 
 ## Standing instructions
 

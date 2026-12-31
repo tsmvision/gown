@@ -77,7 +77,10 @@ func find(names &[]string, name &string) int {
 
 func textAt(data &[]string, i int) string { return strings.Clone(data[i]) }
 func kindAt(data &[]int, i int) int { return data[i] }
-func update(data &mut []string, i int, value string) { data[i] = value }
+func update(data &mut []string, i int, value string) {
+	// The returned owner is discarded and released after the exchange.
+	slices.Exchange(data, i, value)
+}
 func mark(seen &mut []int, i int) int {
 	if seen[i] != 0 { return 0 }
 	seen[i] = 1
