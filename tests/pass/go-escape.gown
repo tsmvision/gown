@@ -1,0 +1,65 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// Adapted from go1.0.1 src/pkg/net/url/url_test.go. See upstream/go1.0.1
+// for LICENSE and PATENTS. Also check the five replacements from html/escape.go.
+package main
+
+import (
+	"html"
+	"net/url"
+)
+
+func escape(s, want &string) {
+	got := url.QueryEscape(s)
+	if got != want { println("escape"); println(got) }
+	decoded, err := url.QueryUnescape(got)
+	if err != nil || decoded != s { println("round trip"); println(s) }
+}
+
+func unescape(s, want &string, fail bool) {
+	got, err := url.QueryUnescape(s)
+	if got != want || (err != nil) != fail { println("unescape"); println(s) }
+}
+
+func checkHTML(s, want &string) {
+	got := html.EscapeString(s)
+	if got != want { println("html"); println(got) }
+}
+
+func main() {
+	escape("", "")
+	escape("abc", "abc")
+	escape("one two", "one+two")
+	escape("10%", "10%25")
+	escape(" ?&=#+%!<>#\"{}|\\^[]`☺\t:/@$'()*,;", "+%3F%26%3D%23%2B%25%21%3C%3E%23%22%7B%7D%7C%5C%5E%5B%5D%60%E2%98%BA%09%3A%2F%40%24%27%28%29%2A%2C%3B")
+	unescape("", "", false)
+	unescape("abc", "abc", false)
+	unescape("1%41", "1A", false)
+	unescape("1%41%42%43", "1ABC", false)
+	unescape("%4a", "J", false)
+	unescape("%6F", "o", false)
+	unescape("%", "", true)
+	unescape("%a", "", true)
+	unescape("%1", "", true)
+	unescape("123%45%6", "", true)
+	unescape("%zzzzz", "", true)
+	escape("aZ-_.~09", "aZ-_.~09")
+	escape("λ +/", "%CE%BB+%2B%2F")
+	unescape("+%2b+", " + ", false)
+	unescape("%00", "", true)
+	unescape("%c0%80", "", true)
+	unescape("%F0%9F", "", true)
+	unescape("%ED%A0%80", "", true)
+	unescape("%F4%90%80%80", "", true)
+	checkHTML("", "")
+	checkHTML("λ猫", "λ猫")
+	checkHTML("猫<&>'\"", "猫&lt;&amp;&gt;&#39;&#34;")
+	checkHTML("'&amp;'", "&#39;&amp;amp;&#39;")
+	input := "xλ?y"
+	encoded := url.QueryEscape(input[1:4])
+	input = "replaced"
+	if encoded != "%CE%BB%3F" { println("input retained") }
+	println("ok")
+}

@@ -60,6 +60,7 @@ PASS = {
     "examples/defer.gown": "1\n3\n2\n42\n11\n13\n7\n1\n4\n2\n42\n11\n14\n7\n",
     "examples/closure.gown": "41\n2\n42\n",
     "tests/pass/nested-capture.gown": "42\n",
+    "tests/pass/go-escape.gown": "ok\n",
     "examples/wait-group.gown": "4\n48\n1\n",
     "examples/cancel.gown": "7\n",
     "tests/pass/deadlines.gown": "1\n2\n3\n4\n0\n0\n5\n",
@@ -241,6 +242,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "defer-owner": (8, "E204"), "defer-loan": (8, "E201"),
         "capture-owner": (8, "E204"), "capture-borrow": (6, "E207"),
         "nested-capture-owner": (10, "E204"), "nested-capture-borrow": (6, "E207"),
+        "escape-input-moved": (8, "E204"),
         "group-writer": (11, "E207"), "group-copy": (8, "E205"),
         "cancel-move": (12, "E204"), "cancel-close": (8, "E102"),
         "channel-moved": (7, "E204"), "channel-loan": (7, "E201"),
@@ -395,6 +397,9 @@ def main():
                 for order in ("LittleEndian", "BigEndian"):
                     for bits in (16, 32, 64):
                         assert main.count(f"call %buf @gown.binary.{order}.AppendUint{bits}(") == 1
+            elif path == "tests/pass/go-escape.gown":
+                for name in ("html.EscapeString", "url.QueryEscape", "url.QueryUnescape"):
+                    assert f"@gown.{name}(" in ir
             elif path in ("examples/closure.gown", "tests/pass/nested-capture.gown"):
                 assert "call void @task.launch.literal." in ir
             elif path == "examples/wait-group.gown":

@@ -1,6 +1,34 @@
 use gownc::{check, emit_llvm};
 
 #[test]
+fn escaping_preserves_the_input_and_keeps_byte_conversion_private() {
+    let src = include_str!("../../../tests/pass/go-escape.gown");
+    check(src).unwrap();
+    let aliased = src
+        .replace("\"net/url\"", "query \"net/url\"")
+        .replace("url.", "query.");
+    emit_llvm(&aliased).unwrap();
+    for call in [
+        "html.decodedText(data)",
+        "url.decodedText(data)",
+        "url.valid(data)",
+        "html.cloneText(\"bad\")",
+    ] {
+        let program = format!(
+            "package main\nimport (\"html\"; \"net/url\")\nfunc main() {{ var data []byte; {call} }}"
+        );
+        generic_error(&program, "E101");
+    }
+    generic_error(
+        include_str!("../../../tests/fail/escape-input-moved.gown"),
+        "E204",
+    );
+    for path in ["html", "net/url"] {
+        assert!(!gownc::is_local_package_path(path));
+    }
+}
+
+#[test]
 fn generic_calls_are_checked_and_specialized() {
     let source = include_str!("../../../examples/packages.gown");
     let ir = emit_llvm(source).unwrap();

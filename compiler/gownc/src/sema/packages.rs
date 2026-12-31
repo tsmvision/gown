@@ -183,6 +183,12 @@ impl Table {
                     include_str!("../../../../library/os/file.gown")
                 }
                 "path" => include_str!("../../../../library/path/path.gown"),
+                "html" => include_str!("../../../../library/html/escape.gown"),
+                "net/url" => concat!(
+                    include_str!("../../../../library/net/url/url.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/utf8.gown")
+                ),
                 "fmt" => {
                     self.functions.insert(
                         "fmt.Errorf".into(),
@@ -284,29 +290,22 @@ impl Table {
                 },
                 ..Table::default()
             };
-            // JSON validates UTF-8 and strconv emits ASCII decimal digits.
-            // The strings package can only copy existing UTF-8 strings.
-            let text_copy = if objects {
-                Some(("decodedText", Ty::Buffer(Element::Byte)))
-            } else if package == "strings" {
-                Some(("cloneText", Ty::String))
-            } else {
-                None
+            // Only trusted package bodies can turn checked bytes into strings.
+            // JSON and URL decoders validate UTF-8 and NUL. The other byte
+            // producers preserve UTF-8 or generate ASCII.
+            let bytes = Ty::Buffer(Element::Byte);
+            let text_copies: &[(&str, Ty)] = match package {
+                "json" => &[("decodedText", bytes), ("copyKey", Ty::String)],
+                "html" | "url" => &[("decodedText", bytes), ("cloneText", Ty::String)],
+                "path" => &[("pathText", bytes), ("cloneText", Ty::String)],
+                "strings" => &[("cloneText", Ty::String)],
+                _ => &[],
             };
-            if let Some((name, ty)) = text_copy {
+            for &(name, ty) in text_copies {
                 package_scope.functions.insert(
                     name.into(),
                     Signature {
                         args: vec![(Mode::Shared, ty)],
-                        ret: vec![Ty::String],
-                    },
-                );
-            }
-            if objects {
-                package_scope.functions.insert(
-                    "copyKey".into(),
-                    Signature {
-                        args: vec![(Mode::Shared, Ty::String)],
                         ret: vec![Ty::String],
                     },
                 );
@@ -320,21 +319,6 @@ impl Table {
                         ret: vec![Ty::File, Ty::Error],
                     },
                 );
-            }
-            // Every output byte is copied from a UTF-8 path element or is ASCII.
-            if package == "path" {
-                for (name, ty) in [
-                    ("pathText", Ty::Buffer(Element::Byte)),
-                    ("cloneText", Ty::String),
-                ] {
-                    package_scope.functions.insert(
-                        name.into(),
-                        Signature {
-                            args: vec![(Mode::Shared, ty)],
-                            ret: vec![Ty::String],
-                        },
-                    );
-                }
             }
             if package == "io" {
                 package_scope.packages.insert("io".into(), "io".into());
@@ -368,19 +352,11 @@ impl Table {
                 };
                 symbols.insert(f.name.clone(), target);
             }
-            if let Some((name, _)) = text_copy {
+            for &(name, _) in text_copies {
                 symbols.insert(name.into(), "internal.decodedText".into());
-            }
-            if objects {
-                symbols.insert("copyKey".into(), "internal.decodedText".into());
             }
             if package == "os" {
                 symbols.insert("openWrite".into(), "os.openWrite".into());
-            }
-            if package == "path" {
-                for name in ["pathText", "cloneText"] {
-                    symbols.insert(name.into(), "internal.decodedText".into());
-                }
             }
             if package == "strconv" {
                 for name in [

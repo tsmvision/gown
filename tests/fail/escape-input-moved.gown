@@ -1,0 +1,10 @@
+package main
+
+import "net/url"
+
+func main() {
+	query := "x+y"
+	moved := query
+	println(url.QueryEscape(query))
+	println(moved)
+}

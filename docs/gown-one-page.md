@@ -549,6 +549,35 @@ Use `"tcp"` or `"tcp4"`, an IPv4 literal or `localhost` and a decimal port. An e
 
 `start.Add(d)` returns a new `time.Time`. A zero `time.Time` clears a deadline. Expiration returns `context.DeadlineExceeded` and cancellation returns `context.Canceled`. Process the completed prefix even on error. An orderly disconnect returns `io.EOF` on a nonempty read. The [framed echo example](../examples/tcp.gown) moves a connection to a worker and loops over short reads via `io.Reader`. Connections also implement `io.Writer`.
 
+### HTML text and URL queries
+
+The [escaping cases](../tests/pass/go-escape.gown) use the `alloc` or `std` profile. All three operations borrow a string and return an independent owner. The result stays valid after its input is replaced.
+
+- `html.EscapeString(s &string) string` escapes ampersands, angle brackets and both quotes. The apostrophe and double quote become the numeric references `&#39;` and `&#34;`.
+- `url.QueryEscape(s &string) string` encodes a query component from UTF-8 bytes. Letters and digits in ASCII and the four characters `-_.~` pass through. A space becomes `+` and a literal plus becomes `%2B`. Each other byte becomes a percent sign and two uppercase hex digits.
+- `url.QueryUnescape(s &string) (string, error)` maps plus to space and accepts either case for hex digits. A short or malformed percent sequence returns an empty string and an error. Decoded text must be valid UTF-8 without NUL. All failures discard partial output.
+
+```gown
+package main
+
+import (
+    "html"
+    "net/url"
+)
+
+func main() {
+    input := "A+B & C"
+    println(html.EscapeString(input))
+    encoded := url.QueryEscape(input)
+    println(encoded)
+    decoded, err := url.QueryUnescape(encoded)
+    if err != nil { println(err); return }
+    println(decoded)
+}
+```
+
+The three lines are `A+B &amp; C`, `A%2BB+%26+C` and `A+B & C`.
+
 ### Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
@@ -559,7 +588,7 @@ Use `f, err := os.Open(path)` to open a binary file for reading. A failed open r
 
 `n, err := io.Copy(&mut dst, &mut src)` borrows an `io.Writer` and an `io.Reader` and uses a 32 KiB scratch buffer. It returns the count of accepted bytes. Both endpoints remain owned by the caller. The [copy example](../examples/copy-file.gown) reports output close errors. Run it in a disposable directory with `input file.bin` and an `output` subdirectory. It replaces `output/copy file.bin` and `output/second file.bin`.
 
-Import `"path"` for lexical slash-separated paths on all three hosts. `path.Clean(name)` removes redundant separators and dot elements. It preserves leading unresolved `..` in relative paths. `path.Join(dir, file)` accepts two elements. `path.Dir` and `path.Base` return owned strings, and `dir, file := path.Split(name)` copies both components including the last slash in `dir`. `path.Ext(name)` borrows the suffix starting at the last dot in the final component. `path.IsAbs(name)` tests for a leading slash. These functions treat backslashes and drive prefixes as ordinary characters and never resolve symbolic links.
+Import `"path"` for lexical slash-separated paths on all three hosts. `path.Clean(name)` removes redundant separators and dot elements. It preserves leading unresolved `..` in relative paths. Only the root `/` keeps a trailing slash. `path.Join(dir, file)` accepts two elements. `path.Dir` and `path.Base` return owned strings, and `dir, file := path.Split(name)` copies both components including the last slash in `dir`. `path.Ext(name)` borrows the suffix starting at the last dot in the final component. `path.IsAbs(name)` tests for a leading slash. These functions treat backslashes and drive prefixes as ordinary characters and never resolve symbolic links.
 
 A struct can own one or more files in the `std` profile. Move an open handle into the struct with `job := Input{File: file}`. Borrow its field directly with `bufio.NewScanner(&mut job.File)`. A live scanner prevents replacement of that file and transfer of the whole struct. Other fields remain available. Replacing an active file closes it. Cleanup closes the remaining files in reverse declaration order. An omitted handle starts inactive. A struct containing a file cannot cross the C interface or serve as a JSON destination. File fields cannot have JSON tags.
 

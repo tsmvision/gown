@@ -16,9 +16,13 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 HTML and query escaping
+
+[Run the upstream fixture](../tests/pass/go-escape.gown) on all three desktop jobs. Expect only `ok`. Check all five query escape vectors and eleven decode vectors from the tag. Test round trips, both hex cases, truncated escapes, literal plus, a UTF-8 subslice, invalid text, NUL and the five HTML replacements. Check that the returned string survives replacement of the input. Run both the CLI and the independent executable. Reject [a moved argument](../tests/fail/escape-input-moved.gown) at line 8 with E204. [Package tests](../compiler/gownc/tests/packages.rs) verify alias lookup and ensure that private helpers cannot turn arbitrary bytes into text.
+
 ## Go 1.0.1 nested workers
 
-The [nested worker](../tests/pass/nested-capture.gown) prints 42 on a pool with one or three workers. In the [native memory probe](../tests/memory.py), expect two workers, one channel, two argument packets and one byte buffer. Count four allocations and four releases at O0 and O2. Trace the one-byte allocation separately, disallow resizing and join both workers before checking the final totals. The [compiler tests](../compiler/gownc/tests/closures.rs) cover local shadowing, a transfer inside the parent, an ordinary callback launching a direct child and the block nesting limit. Reject [a moved buffer](../tests/fail/nested-capture-owner.gown) and [an escaping borrow](../tests/fail/nested-capture-borrow.gown) through the CLI with no generated output.
+The original [closure](../examples/closure.gown) still requires five allocations and five releases. Its outermost deferred close needs no queue packet. The [nested worker](../tests/pass/nested-capture.gown) prints 42 on a pool with one or three workers. In the [native memory probe](../tests/memory.py), expect two workers, one channel, two argument packets and one byte buffer. Count four allocations and four releases at O0 and O2. Trace the one-byte allocation separately, disallow resizing and join both workers before checking the final totals. The [compiler tests](../compiler/gownc/tests/closures.rs) cover local shadowing, a transfer inside the parent, an ordinary callback launching a direct child and the block nesting limit. Reject [a moved buffer](../tests/fail/nested-capture-owner.gown) and [an escaping borrow](../tests/fail/nested-capture-borrow.gown) through the CLI with no generated output.
 
 ## Go 1.0.1 field names
 

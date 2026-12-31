@@ -143,6 +143,8 @@ Expose ordinary imports such as `import "bytes"`. Internally, `core` allows oper
 | `io` | `r.Read(&mut p)`, `w.Write(p)`, `io.Copy(&mut dst, &mut src)` | Process data when `n > 0` before checking `io.EOF` or another error. |
 | `os`, `io/fs`, `path/filepath` | `os.Open(path)`, `os.Create(path)`, `os.WriteFile(path, data, 384)`, `path.Join(dir, name)` | Files are owned handles. Small interfaces such as `fs.FS` allow test substitutes. |
 | `encoding/json` | `json.Marshal(u)`, `json.Unmarshal(data, &mut u)` | Resolve exported fields and `json` tags at compile time. Decoded values are independent of input by default. |
+| `html` | [`html.EscapeString(text)`](../library/html/escape.gown) | Borrow UTF-8 input and return independently owned HTML text. |
+| `net/url` | [`url.QueryEscape(value)` and `url.QueryUnescape(encoded)`](../library/net/url/url.gown) | Escape one component. Check the decoding error before consuming the owned output. |
 | `encoding/binary` | [`binary.LittleEndian.Uint32(p)`](../examples/byte-order.gown), `binary.BigEndian.Uint32(p)` | Read four bytes through a shared borrow and return a `uint32`. Use [`PutUint32(&mut p, word)`](../examples/write-word.gown) on either order to write through an exclusive borrow. Check the length before either operation. [`p = binary.BigEndian.AppendUint32(p, word)`](../examples/append-word.gown) moves and grows an owner in either byte order. |
 | `slices`, `maps` | `slices.Sort(&mut xs)`, `maps.Clone(m)` | Make mutation and cloning visible at the call site. |
 | `time`, `context` | `ctx, cancel := context.WithTimeout(parent, 2*time.Second)` | Schedule `defer cancel()`. New service functions take `ctx` first. Store cancellation state in explicitly shared handles. |

@@ -26,6 +26,14 @@ The [record case](../tests/data/json/tagkeys.gown) adapts [TestStructTagObjectKe
 
 Gown's [capture walk](../compiler/gownc/src/sema/tasks.rs) follows the same value flow at each launch. [Gown ownership](memory-model.md#nested-worker-captures) transfers an available owner in a task packet and rejects an escaping borrow. No implicit heap promotion extends a loan. [Compiler cases](../compiler/gownc/tests/closures.rs) check original and intermediate bindings, parameter shadowing and callbacks. The adapted cases cover directly launched children. General function values and synchronous closures still need separate baseline review. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).
 
+## HTML and query escaping in go1.0.1
+
+[escape and EscapeString](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/html/escape.go#L202) supply the [HTML implementation](../library/html/escape.gown). Keep the five replacements and scan to the first affected byte. The input is borrowed. The unchanged path explicitly copies it into the owned result. The other path uses a byte buffer in place of Go's writer.
+
+[shouldEscape, escape and unescape](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/net/url/url.go#L67) supply [query component encoding](../library/net/url/url.gown). The first pass counts replacements or checks percent syntax. The second fills a pre-sized output buffer. The [existing UTF-8 validator](../library/internal/utf8.gown) checks the decoded buffer before promotion to text. The borrowed input survives success and failure. Gown reports malformed escapes through a static error. Go's typed EscapeError with the offending bytes, other URL modes and HTML unescaping remain open.
+
+[Sixteen Go cases](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/net/url/url_test.go#L308) retain the original input, output and error expectations in the [Gown fixture](../tests/pass/go-escape.gown). Include [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS) with the adaptation.
+
 ## Choose the source
 
 For each [release after 1.0.0](go-language-plan.md#release-workflow), the [matching Go tag](go-release-index.md) determines the source and the complete feature set. For example, use `golang/go` at `go1.1` to produce `tsmvision/gown` at `go1.1`. Read the [Go 1.1 notes](https://go.dev/doc/go1.1) and compare the source and tests with `go1.0.3`. For each [change](go-language-plan.md#adapting-a-source-change), locate the corresponding Gown code before editing. Keep a working port, adapt additions and fixes with their tests, and follow verified removals or replacements.
