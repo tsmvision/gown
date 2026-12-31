@@ -124,7 +124,7 @@ The [host program](../tests/pass/go-mime.gown) runs all 38 parser rows, three ma
 
 ## Go 1.0.1 integer and boolean parsing
 
-The [native cases](../tests/pass/go-parse-values.gown) adapt all 94 rows of the six integer tables and all 14 boolean cases. Check the 32-bit tables with an explicit width and narrow the unsigned result just as the tagged test does. Include both sign endpoints, explicit and inferred bases, invalid widths, overflow, a consumed append destination and malformed spellings. A [moved string](../tests/fail/parse-bool-moved.gown) must give `E204` at line 8 without output from the compiler.
+The [native cases](../tests/pass/go-parse-values.gown) adapt all 94 rows of the six integer tables and all 14 boolean cases. Check the 32-bit tables with an explicit width. Compare the full all-ones `uint64` result on unsigned overflow. An unchecked truncation to `uint32` would trap in Gown. Include both sign endpoints, explicit and inferred bases, invalid widths, overflow, a consumed append destination and malformed spellings. A [moved string](../tests/fail/parse-bool-moved.gown) must give `E204` at line 8 without output from the compiler.
 
 ## Go 1.0.1 integer formatting
 

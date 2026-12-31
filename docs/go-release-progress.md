@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Run integer and boolean conversion cases for the tagged flag example. Collect the MIME and file handler checks, then implement checked flag declarations and parsing. |
+| First open checks | Verify full-width results for the tagged unsigned overflow cases. Finish collecting the HTTP MIME and file handler results. Implement the FlagSet API. |
 
 ## go1.0.1 work log
 
@@ -284,6 +284,10 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [b817a84](https://github.com/tsmvision/gown/commit/b817a845da8a43b288ba38f3f6ba2f71683f5cf8) passed [run 125](https://github.com/tsmvision/gown/actions/runs/53054766562), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53054766562/job/164289044165). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53054766562/job/164285367501) and [installation](https://github.com/tsmvision/gown/actions/runs/53054766562/job/164288936381) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53054766562/job/164285367573) and [installation](https://github.com/tsmvision/gown/actions/runs/53054766562/job/164288936306) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53054766562/job/164285367161) and [installation](https://github.com/tsmvision/gown/actions/runs/53054766562/job/164288936360) passed. This verifies the redirect implementation and loopback counters after disambiguating the path import. The result was available by 18:32 New York.
 - Adapted the [integer and boolean parsers](go-reuse.md#integer-and-boolean-parsing-in-go101) needed for Go 1.0.1 flag values. The native suite uses six tagged integer tables and all boolean spellings with extra checks for invalid widths, narrow overflow, consumed byte buffers and moved strings. The existing decimal parser preserves its previous diagnostics.
 - [Run 126](https://github.com/tsmvision/gown/actions/runs/53055032021) is checking MIME and content signatures. [Run 127](https://github.com/tsmvision/gown/actions/runs/53055669225) reached the extended suites on Ubuntu and macOS for file mounts. The flag API and example are the next implementation steps.
+
+### 2026-12-31 · Compare the complete unsigned overflow result
+
+- [Ubuntu](https://github.com/tsmvision/gown/actions/runs/53056124442/job/164289743668) and [macOS](https://github.com/tsmvision/gown/actions/runs/53056124442/job/164289743758) passed the compiler tests and exited during the native conversion test. Go's 32-bit test narrows the all-ones unsigned result to its low word. Gown checks narrowing at runtime. Check the exact 64-bit value returned on overflow and retain the error assertion. The parser itself and the language's conversion checks are unchanged.
 
 ## Standing instructions
 
