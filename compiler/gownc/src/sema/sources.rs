@@ -50,7 +50,13 @@ fn bundled_source(path: &str) -> Option<(&'static str, &'static str)> {
         )),
         "text/template" => Some((
             "template",
-            include_str!("../../../../library/text/template/funcs.gown"),
+            concat!(
+                include_str!("../../../../library/text/template/funcs.gown"),
+                "\n",
+                include_str!("../../../../library/text/template/parse.gown"),
+                "\n",
+                include_str!("../../../../library/text/template/exec.gown")
+            ),
         )),
         _ => None,
     }

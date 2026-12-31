@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Recheck the template string and writer fixture. Keep the [pipeline regressions](go1-baseline.md#first-patch-review) open. |
+| First open checks | Verify template parsing and execution. Check invalid final operands before dispatch. Continue [the remaining first patch paths](go1-baseline.md#first-patch-review). |
 
 ## go1.0.1 work log
 
@@ -210,6 +210,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [Run 115](https://github.com/tsmvision/gown/actions/runs/53050887776) reported E102 on Ubuntu at line 46 of the template fixture. Equality can borrow a named string owner. Bind the second output before comparison and keep the same literal and byte expectations. Comparing an unnamed string result remains a language gap.
 - The 17:00 New York report went out at 22:00:09 UTC. The active release was `go1.0.1`, 1 of 296 at 20%, with 0 accepted in this series. The 17:12–17:30 SQL verification window was met at 17:13. The provisional release estimate remained May–December 2027. Keep the [hourly report](roadmap.md#hourly-report) independent of the current job.
+
+### 2026-12-31 · Template parsing and execution
+
+- [a31cb0b](https://github.com/tsmvision/gown/commit/a31cb0b89c52402e80225cd6ca8e1301fe843e7b) passed [run 112](https://github.com/tsmvision/gown/actions/runs/53049857025), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53049857025/job/164273974748). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53049857025/job/164269302704) and [installation](https://github.com/tsmvision/gown/actions/runs/53049857025/job/164273796608) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53049857025/job/164269302562) and [installation](https://github.com/tsmvision/gown/actions/runs/53049857025/job/164273796601) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53049857025/job/164269302333) and [installation](https://github.com/tsmvision/gown/actions/runs/53049857025/job/164273796617) passed. This confirms nested MIME, final delimiters and the stalled-read limit.
+- [Run 114](https://github.com/tsmvision/gown/actions/runs/53050487235) passed Windows and Ubuntu. [Run 116](https://github.com/tsmvision/gown/actions/runs/53051051078) passed Windows and both Unix native steps. Recheck outstanding regression and installation results.
+- Exercise [the interpreter](go-reuse.md#template-execution-in-go101) against the [pipeline, writer and ownership tests](testing.md#go-101-template-execution). Keep the exact function-map cases open.
 
 ## Standing instructions
 

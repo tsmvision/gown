@@ -20,7 +20,11 @@ The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and
 
 The [template fixture](../tests/pass/go-template.gown) checks the Go script example, adjacent replacements, UTF-8, empty text and arbitrary bytes. Compare both the writer's byte stream and its call count. A writer returning a short count or an error still receives subsequent chunks. The [incorrect writer](../tests/fail/template-writer.gown) requests a mutable byte slice and must fail with `E102` on line 12. Check alias resolution, one shared HTML implementation, private helpers and the `core` profile in the [interface tests](../compiler/gownc/tests/interfaces.rs).
 
-Template execution still needs the upstream `bug8a` and `bug8b` tests. Calling an escape helper directly cannot establish pipeline argument validation.
+## Go 1.0.1 template execution
+
+Use the [native template cases](../tests/pass/go-template.gown) for literal text, raw quoted delimiters, repeated execution and reparsing. Check the previous program after a failed parse, output errors and short counts. The [moved owner](../tests/fail/template-moved.gown) fails both compiler paths with `E204` on line 8.
+
+Require successful parsing followed by a failed execution and zero writes for `{{3|len}}` and `{{"four"|printf "%d"}}`. They exercise fixed and variadic type mismatches separately. `{{5|printf "%d:%d" 4}}` must write `4:5`. Other cases check quoted format-only input, an explicit argument mismatch and the upstream `bug7a` non-callable value. The exact `bug8a` and `bug8b` names and signatures still need user function maps.
 
 ## Go 1.0.1 compound assignments
 

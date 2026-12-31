@@ -288,6 +288,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "time-unix": (6, "E102"),
         "time-parse": (6, "E102"),
         "os-permission": (6, "E102"),
+        "template-moved": (8, "E204"),
         "template-writer": (12, "E102"),
         "assign-shared": (4, "E202"),
         "multipart-moved": (8, "E204"),
@@ -454,6 +455,7 @@ def main():
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
             elif path == "tests/pass/go-template.gown":
                 assert "@gown.template.HTMLEscape(" in ir and "@gown.template.HTMLEscapeString(" in ir
+                assert "@gown.template.evalCall(" in ir and "@gown.template.validateType(" in ir
             elif path == "tests/pass/go-assign.gown":
                 assert ir.count("call i64 @gown.index(") == 2
                 assert ir.count("call i64 @gown.mask(") == 1

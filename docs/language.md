@@ -682,6 +682,14 @@ func main() {
 
 `EncodeToMemory` borrows the three fields and returns the complete byte buffer. `pem.Encode(&mut dst, label, headers, payload)` writes to an `io.Writer` and returns an error for a failed or short write. Each Base64 line holds at most 64 characters. Like the tagged reader, `Decode` recognizes the closing marker by its prefix. This operation parses text and bytes only.
 
+## Text templates
+
+Import `"text/template"` with `alloc` or `std`. Use `t := template.New("greeting")` and check the error from `t.Parse("Hello {{. | html}}")`. A successful parse replaces the owned source and instructions. A failed parse preserves the previous program. `t.Name()` returns an independent string. Calling a method on a [moved template](../tests/fail/template-moved.gown) fails with `E204`.
+
+Call `t.Execute(&mut w, "A&B")` with an `io.Writer` to write `Hello A&amp;B`. Check the returned error. Earlier writes survive a later execution error. A template can be executed repeatedly. Syntax and argument errors in a template supplied as data are returned by `Parse` and `Execute` respectively.
+
+The [supported actions](../tests/pass/go-template.gown) use string data (`.`), decimal integers, plain double-quoted strings or raw strings between backticks. `len` counts string bytes. `html` and `urlquery` each escape one input. `printf` takes a format string and integer arguments. The pipe supplies the final argument, so `{{5 | printf "%d:%d" 4}}` produces `4:5`. The engine rejects a mismatched fixed argument or variadic element before calling the function. Escaped string literals, user function maps, variables, conditionals, loops and nested templates are still unsupported.
+
 ## HTML text and URL queries
 
 The [escaping cases](../tests/pass/go-escape.gown) use the `alloc` or `std` profile. The string functions borrow text and return independent owners. The result stays valid after its input is replaced.

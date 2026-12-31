@@ -30,7 +30,7 @@ ERRORS = ("interface-missing", "interface-mut", "interface-result", "interface-v
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
           "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close",
           "defer-owner", "defer-loan", "defer-nested", "group-writer", "group-copy", "capture-owner", "capture-borrow",
-          "nested-capture-owner", "nested-capture-borrow", "escape-input-moved", "ascii85-short", "base64-short", "filepath-loan", "variadic-moved", "fmt-moved", "mime-loan", "pem-moved", "asn1-target", "sql-exec-moved", "time-constant", "time-unix", "time-parse", "os-permission", "multipart-moved", "assign-shared", "template-writer")
+          "nested-capture-owner", "nested-capture-borrow", "escape-input-moved", "ascii85-short", "base64-short", "filepath-loan", "variadic-moved", "fmt-moved", "mime-loan", "pem-moved", "asn1-target", "sql-exec-moved", "time-constant", "time-unix", "time-parse", "os-permission", "multipart-moved", "assign-shared", "template-writer", "template-moved")
 
 
 def invoke(*args, cwd=ROOT, reject=False, **settings):

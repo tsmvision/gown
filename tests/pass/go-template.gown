@@ -51,7 +51,73 @@ func check(s, want &string, calls int) {
 	}
 }
 
+func render(src, dot, want &string) {
+	t := template.New("test")
+	name := t.Name()
+	if name != "test" { println("name") }
+	if parse := t.Parse(src); parse != nil { println(parse); return }
+	w := Writer{want: raw(want)}
+	if err := t.Execute(&mut w, dot); err != nil { println(err); return }
+	if w.pos != len(w.want) { println("output") }
+}
+
+func invalid(src &string) {
+	t := template.New("invalid")
+	if err := t.Parse(src); err == nil { println("accepted syntax") }
+}
+
+func wrong(src &string) {
+	t := template.New("argument")
+	if parse := t.Parse(src); parse != nil { println("early failure"); return }
+	var w Writer
+	if err := t.Execute(&mut w, ""); err == nil || w.calls != 0 { println("function called") }
+}
+
+func lifecycle() {
+	t := template.New("reuse")
+	var unused Writer
+	if t.Execute(&mut unused, "") == nil { println("unparsed") }
+	src := "{{.}}"
+	if t.Parse(src) != nil { println("parse") }
+	src = "changed"
+	if t.Parse("{{") == nil { println("broken parse") }
+	for mode := 0; mode < 3; mode++ {
+		w := Writer{want: raw("dot"), fail: mode}
+		err := t.Execute(&mut w, "dot")
+		if (err == nil) != (mode == 0) || w.calls != 1 { println("writer") }
+	}
+	if t.Parse("new") != nil { println("reparse") }
+	target := Writer{want: raw("new")}
+	if t.Execute(&mut target, "") != nil || target.pos != 3 { println("replacement") }
+}
+
 func main() {
+	render("", "", "")
+	render("hello {{. | html}}!", "<λ>", "hello &lt;λ&gt;!")
+	render("{{. | len | printf \"%03d\"}}", "λ", "002")
+	render("{{\"hello world\"|urlquery}}", "", "hello+world")
+	render("{{5|printf \"%d:%d\" 4}}/{{-1}}", "", "4:5/-1")
+	render("{{printf \"%d\" 3 | html}}", "", "3")
+	render("{{`|}}`}}", "", "|}}")
+	render("{{printf `<script>alert(\"XSS\");</script>` | html}}", "", "&lt;script&gt;alert(&#34;XSS&#34;);&lt;/script&gt;")
+	render("{{\"%d\" | printf}}", "", "%d(MISSING)")
+	// As in the upstream bug8a and bug8b cases the last argument is piped.
+	// Use fixed and variadic built-ins in the absence of user function maps.
+	wrong("{{3|len}}")
+	wrong("{{\"four\"|printf \"%d\"}}")
+	wrong("{{3|printf}}")
+	wrong("{{printf \"%d\" \"bad\"}}")
+	wrong("{{html}}")
+	wrong("{{3 2}}")
+	invalid("{{}}")
+	invalid("{{ . | }}")
+	invalid("{{.||len}}")
+	invalid("{{unknown}}")
+	invalid("{{. | 3}}")
+	invalid("{{.}")
+	invalid("{{\"no end}}")
+	invalid("{{08}}")
+	lifecycle()
 	check("", "", 1)
 	check("hello λ", "hello λ", 1)
 	check("<script>alert(\"XSS\");</script>", "&lt;script&gt;alert(&#34;XSS&#34;);&lt;/script&gt;", 13)

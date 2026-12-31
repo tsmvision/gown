@@ -7,8 +7,13 @@
 package template
 
 import (
+	"errors"
+	"fmt"
 	"html"
 	"io"
+	"net/url"
+	"strconv"
+	"strings"
 )
 
 // HTMLEscape has no error result. Preserve the upstream write boundaries

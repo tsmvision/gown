@@ -139,10 +139,12 @@ fn template_writer_borrows_bytes_and_keeps_shared_dependencies_unique() {
         1
     );
     let alias = src
-        .replace("\"text/template\"", "t \"text/template\"")
-        .replace("template.", "t.");
+        .replace("\"text/template\"", "tpl \"text/template\"")
+        .replace("template.", "tpl.");
     assert_eq!(ir, emit_llvm(&alias).unwrap());
     assert!(!gownc::is_local_package_path("text/template"));
+    let moved = include_str!("../../../tests/fail/template-moved.gown");
+    assert_eq!(reject(moved, "E204").span.line, 8);
     let bad = include_str!("../../../tests/fail/template-writer.gown");
     assert_eq!(reject(bad, "E102").span.line, 12);
     let private = "package main\nimport \"text/template\"\nfunc main() { template.write() }";

@@ -1,0 +1,10 @@
+package main
+
+import "text/template"
+
+func main() {
+	t := template.New("example")
+	other := t
+	name := t.Name()
+	println(name)
+}
