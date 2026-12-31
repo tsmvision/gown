@@ -53,6 +53,18 @@ def check_docs():
                     for name in ("language.md", "gown-one-page.md")]
     require(grammar.findall(spec) == grammar.findall(manual) and grammar.search(spec),
             "Grammar differs between the manual and language specification")
+    # Catch a new production without an example before compiling the matrix.
+    productions = set(re.findall(r"^([A-Za-z][A-Za-z0-9]*) +=", grammar.search(spec)[1], re.M))
+    matrix = (ROOT / "docs/compatibility.md").read_text(encoding="utf-8")
+    rows = matrix.split("| Area | Productions | Accepted | Rejected | Code |\n", 1)[1]
+    covered = set()
+    for row in rows.splitlines()[1:]:
+        if not row.startswith("| "):
+            break
+        covered.update(row.split("|")[2].split())
+    covered.discard("—")
+    require(productions and productions == covered,
+            f"Check production coverage in compatibility.md: {sorted(productions ^ covered)}")
     print(f"project: {len(ROLES)} agent definitions, local links in {len(docs)} documents")
 
 

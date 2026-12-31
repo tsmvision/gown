@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Confirm multipart boundaries and compound assignment. Continue the [first patch review](go1-baseline.md#first-patch-review) and inherited Go 1 inventory. |
+| First open checks | Verify multipart and the complete compound assignment matrix on all hosts. Compare the template changes and remaining [Go 1.0.1 paths](go1-baseline.md#first-patch-review). |
 
 ## go1.0.1 work log
 
@@ -195,6 +195,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [2d32420](https://github.com/tsmvision/gown/commit/2d324208fdda5cbe1992019c5a84b05b1634e1f7) passed [run 110](https://github.com/tsmvision/gown/actions/runs/53048769190), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164269636818). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164265762032) and [installation](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164269462593) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164265761844) and [installation](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164269462602) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164265762084) and [installation](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164269462647) passed. This covers permission, existence and missing-file classification.
 - [Run 112](https://github.com/tsmvision/gown/actions/runs/53049857025) passed the Windows job and the other two native steps. Check the remaining multipart jobs.
 - Exercise [single evaluation and numeric updates](testing.md#go-101-compound-assignments). Reuse the [Go 1 scanner, assignment grammar and regression inputs](go-reuse.md#compound-assignment-in-go101). Keep the earlier time normalization case in the log as the source of the gap.
+
+### 2026-12-31 · Assignment grammar coverage
+
+- [Run 113](https://github.com/tsmvision/gown/actions/runs/53050331137) passed the new valid and invalid update tests on Ubuntu but failed the grammar coverage check. The manual and specification both included `AssignOp`. The [matrix](compatibility.md) lacked its example row.
+- Pair the updated [bit clearing example](../examples/bits.gown) with [a write through a shared reference](../tests/fail/assign-shared.gown). Check production names in `scripts/check-project.py` as well as compiling the matrix in the hosted suite.
 
 ## Standing instructions
 

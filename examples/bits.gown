@@ -29,5 +29,6 @@ func main() {
 	data := 7
 	r := &data
 	println(*r & count)
-	println((data &^ count) | 2)
+	data &^= count
+	println(data | 2)
 }

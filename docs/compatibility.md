@@ -45,6 +45,7 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 | Select and receive | Select CommClause Receive | [select](../examples/select.gown) | [select-default](../tests/fail/select-default.gown) | E002 |
 | Switch | Switch Clause | [switch](../examples/switch.gown) | [switch-case](../tests/fail/switch-case.gown) | E102 |
 | Iteration | For Range | [range](../examples/range.gown) | [range-loan](../tests/fail/range-loan.gown) | E201 |
+| Compound assignment | AssignOp | [bits](../examples/bits.gown) | [assign-shared](../tests/fail/assign-shared.gown) | E202 |
 | Assignment | Simple Binding | [discard-results](../examples/discard-results.gown) | [discard-all](../tests/fail/discard-all.gown) | E101 |
 | Boolean operations | Expr AndExpr Comparison | [short-circuit](../examples/short-circuit.gown) | [compare-constraint](../tests/fail/compare-constraint.gown) | E102 |
 | Arithmetic and bits | Sum Product Prefix | [bits](../examples/bits.gown) | [negative-shift](../tests/fail/negative-shift.gown) | E108 |
