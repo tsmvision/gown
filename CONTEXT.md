@@ -15,9 +15,11 @@
 
 ## Plan to 1.0
 
-The [release plan](docs/release-plan.md) is active through 1.0.0. Track the current implementation unit in the [roadmap](docs/roadmap.md#next-implementation-unit) separately from the completed 0.1.0 baseline. It covers concurrency, types, libraries, project tools, networking, native integration and installation. The [worker example](examples/worker.gown) sends integers through buffered and unbuffered channels. Use the [language specification](docs/language.md) for implemented behavior.
+The [release plan](docs/release-plan.md) is complete through [1.0.0](docs/release-plan.md#final-distribution). It covers concurrency, types, libraries, project tools, networking, native integration and installation. The [worker example](examples/worker.gown) sends integers through buffered and unbuffered channels. Use the [language specification](docs/language.md) for implemented behavior.
 
-The [Go language plan](docs/go-language-plan.md) and [release index](docs/go-release-index.md) are proposals for after 1.0.0. Preserve the current numbers through 1.0.0. Subsequent releases would take confirmed Go numbers and adapt the matching code to Gown's language and memory model. Complete and save 1.0.0 before ending development. Only a new owner decision can activate later work.
+## After 1.0.0
+
+Keep the existing releases through 1.0.0. Each later Gown version must have the [exact number and functionality](docs/go-language-plan.md#version-policy) of the corresponding [official Go release](docs/go-release-index.md). Start with the matching Go sources, release notes and tests. Carry forward unchanged functionality and adapt only the changes needed for that version and Gown's safety and native access rules. Check for both missing and premature features. This plan requires a new owner decision before implementation.
 
 ## Continuing development
 

@@ -8,7 +8,7 @@ This version targets **Windows, Linux and macOS**. The [verified releases](docs/
 
 The [release plan from 0.1.0 to 1.0.0](docs/release-plan.md) starts with [Go-style tasks and channels](docs/concurrency.md). The [worker example](examples/worker.gown) sends `42` with channel capacities zero, one and eight.
 
-Development is scoped through **1.0.0**. The [proposed Go language plan](docs/go-language-plan.md) maps later versions to [official Go releases and source](docs/go-release-index.md). These targets remain outside active work.
+[Gown 1.0.0](docs/release-plan.md#final-distribution) is the latest completed release. The [plan after 1.0.0](docs/go-language-plan.md) pairs each Gown version with the **same Go release number and feature set**. For example, [Gown 1.1](docs/go-language-plan.md#gown-11-from-go-11) would adapt Go 1.1 source and tests to Gown's ownership rules. The [version index](docs/go-release-index.md) lists future targets. Implementation has not started.
 
 ## A first program
 

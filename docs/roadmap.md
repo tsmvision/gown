@@ -21,7 +21,9 @@ Use phases 1 through 6 for the existing language and compiler baseline. Phase 7 
 
 Track each target with its own [release evidence](release-plan.md#release-evidence). The 0.1.0 completion figure applies only to the seven phases below. Advance each version only after its own tests pass.
 
-The [Go adaptation plan](go-language-plan.md) maps later versions to [confirmed releases](go-release-index.md). Keep Gown's ownership and low-level rules authoritative. This is planning only. End implementation after verifying, merging and tagging 1.0.0. Save that result and wait for the project owner's decision on later releases. Keep the 26-version denominator unchanged.
+## After 1.0.0
+
+The [published 1.0.0 release](release-plan.md#final-distribution) completes all 26 milestones. Later targets use the [exact Go numbers in publication order](go-release-index.md). Each Gown version must match the features of the same Go version. Start from the matching tagged code, review its release notes and [adapt only the changes](go-language-plan.md#adapting-a-source-change) to Gown's safety and native interfaces. The first three patches are `1.0.1`, `1.0.2` and `1.0.3`, followed by [`1.1`](go-language-plan.md#gown-11-from-go-11). These targets remain outside the completed queue.
 
 ## How to continue
 
@@ -519,7 +521,7 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 ## Next implementation unit
 
-The implementation boundary is 1.0.0. The [distribution record](release-plan.md#final-distribution) identifies the release assets and the exact hosted run. After verifying those assets and confirming the remote tag, preserve the checkpoint. Subsequent development needs a new owner decision.
+There is no active implementation unit. The [distribution record](release-plan.md#final-distribution) identifies the published 1.0.0 assets and hosted checks. Keep routine Git checks active. The [next plan](go-language-plan.md) starts only when the owner requests development.
 
 [0.2.0 native workers](release-plan.md#020-native-workers) and [0.3.0 owned messages](release-plan.md#030-transfer-tests) passed the desktop criteria. The [verified parser fix](https://github.com/tsmvision/gown/actions/runs/52849038718) includes the original overflow input and a nested-block variant. Keep the existing expression limit and default test stack.
 

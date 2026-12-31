@@ -80,4 +80,6 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 
 ## Public interface freeze
 
-The [migration guide](migration.md) documents the transition from 0.1. The 1.x source contract covers the documented Gown syntax, value and lifetime rules, cleanup, supported package signatures, module lookup, CLI flags and status, diagnostic codes and JSON fields, and documented C interoperability on each supported host. Existing applications may require a rebuild. A fix can reject previously accepted unsafe programs. Each such fix needs a reproducer and migration example. Experimental options have separate release notes.
+The [migration guide](migration.md) documents the transition from 0.1. The 1.x source contract published with 1.0.0 covers the documented Gown syntax, value and lifetime rules, cleanup, supported package signatures, module lookup, CLI flags and status, diagnostic codes and JSON fields, and documented C interoperability on each supported host. Existing applications may require a rebuild. A fix can reject previously accepted unsafe programs. Each such fix needs a reproducer and migration example. Experimental options have separate release notes.
+
+This matrix records 1.0.0. The [plan for later versions](release-plan.md#compatibility-after-100) identifies where matching a historical Go release would require existing Gown applications to migrate. For example, Gown 1.0.0 supports generic declarations that would first appear in the aligned series at 1.18.

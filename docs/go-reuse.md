@@ -1,12 +1,14 @@
 # Reusing Go code in Gown
 
-Apply this policy to current work through [1.0.0](release-plan.md) and to any subsequently authorized release. The [later language plan](go-language-plan.md) remains a proposal. Reuse applies to implementation, fixtures, tables, tests and tools. A reused test is evidence about that case only.
+This guide records the sources used in [Gown 1.0.0](release-plan.md#final-distribution) and the adaptation rules for [later releases](go-language-plan.md). Reuse applies to implementation, fixtures, tables, tests and tools. A reused test is evidence about that case only.
 
 Start from the Go implementation. Keep working algorithms and change their data flow to satisfy Gown's ownership, borrowing and low-level requirements. Go source compatibility is outside the goal. Gown has one language and one safety model. A runtime design that depends on implicit aliasing must be adapted before it can be used.
 
 ## Choose the source
 
-For a release with an official Go counterpart, use its [exact source revision](go-release-index.md). Read the release notes first. Check the changed code and tests when the description is incomplete. For earlier Gown versions, choose a suitable stable Go revision and record it with the change. Keep existing Gown release numbers and earlier passing behavior.
+After 1.0.0 the [matching Go tag](go-release-index.md) determines the source and the complete feature set. For example, use `go1.1` to produce Gown `1.1`. Read the notes and review the actual changes against `go1.0.3`. Adapt each added or changed operation with its tests. Preserve unchanged implementations that match the target. Follow upstream removals and replacements only where applicable. Record any necessary change to ownership, borrowing, cleanup or the native boundary.
+
+The Go 1.27.5 references below document the origin of existing Gown code. The target version determines which features are public. Validate the [inherited baseline](go-language-plan.md#inherited-work) first. Track both the original port and the source for the requested version.
 
 Start with the narrowest working unit. Inspect its imports, generated inputs, initialization, target assumptions, memory model, build tags and license. Compare it with the smallest example required by Gown. Record the source path and commit before editing. Do not fetch from a moving branch during a build.
 

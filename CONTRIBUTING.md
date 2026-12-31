@@ -9,7 +9,9 @@ Use one `release/<version>` branch for each release, including patches and prere
 3. **Integrate.** Confirm all [release evidence](docs/release-plan.md#release-evidence) for the exact remote branch tip. Recheck both remote heads. If `main` advanced independently, integrate it into the release branch first, resolve any conflicts without discarding others' work and verify the resulting revision again. Fast-forward `main` to the verified tip and confirm the remote after pushing. A changed tip requires a fresh check.
 4. **Tag.** Create and push the annotated `v<version>` tag only after the verified revision is on remote `main`. Compare the dereferenced remote tag with the tested SHA. Keep the tag and record the commit and hosted check links.
 5. **Remove the completed branch.** Check that the local and remote tips of `release/<version>` still equal the tagged commit and that both copies of `main` contain it. Delete that specific remote branch with a lease on its verified SHA, then delete its local branch with `git branch -d`. Confirm both are gone and the remote tag still resolves to the same commit. If a tip has advanced, preserve the new work and check it before any deletion. When resuming, skip a copy already removed. Never delete unrelated branches or move a published tag.
-6. **Continue.** Start the next active release from the merged `main` through 1.0.0. After the final `v1.0.0` verification, save the result and end implementation. The [later numbering and maintenance proposal](docs/go-language-plan.md#version-policy) requires a new decision.
+6. **Continue.** The implementation queue ends at the verified `v1.0.0` tag. Starting later releases requires a new owner decision.
+
+For future authorized work, take `<version>` verbatim from the [official Go release number](docs/go-language-plan.md#version-policy). For example, `go1.1` maps to `release/1.1` and `v1.1`. Use `release/1.21.0` and `v1.21.0` for `go1.21.0`. Never derive a public number from Cargo. For a [patch to an older series](docs/go-language-plan.md#maintenance-on-an-older-series), branch from that series' prior tag and verify its integration separately. Tag the tested maintenance commit after confirming it is included on remote `main`.
 
 The ordinary path for a new branch uses these commands after checking that local `main` agrees with the remote.
 
@@ -52,7 +54,7 @@ git ls-remote --heads origin refs/heads/release/0.6.0
 
 ## Reusing Go code
 
-Use the [Go reuse guide](docs/go-reuse.md) before implementing a new feature or porting a fix. Start with the pinned implementation, keep the useful logic and adapt it to Gown. Use Gown's safety and systems programming requirements as acceptance criteria. Include the source revision, actual changes, required notices, regression case and comparison results in the review. Keep upstream code separate from build caches and personal files.
+Use the [Go reuse guide](docs/go-reuse.md) and [source comparison](docs/go-release-index.md) for the exact target. Read the notes and diff the two tagged trees. Carry forward unchanged functionality. Adapt the changed source and its tests to Gown's safety and native access rules. Include both revisions, actual changes, required notices, regression cases and comparison results in the review. Check the complete target for missing functionality and accidental exposure of later features.
 
 ## Hosted verification
 

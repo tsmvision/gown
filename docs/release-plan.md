@@ -1,12 +1,12 @@
 # Gown release plan from 0.1.0 to 1.0.0
 
-**1.0.0 should let a developer install Gown on Windows, Linux or macOS, build and test a multi-package application, and run concurrent programs with documented ownership rules.** The developer should be able to upgrade to a compatible 1.x compiler without rewriting that application.
+**Gown 1.0.0 lets a developer install Gown on Windows, Linux or macOS, build and test a multi-package application, and run concurrent programs with documented ownership rules.** See [compatibility after 1.0.0](#compatibility-after-100) for the impact of following historical Go versions.
 
-**Implementation boundary.** Follow the [Go reuse guide](go-reuse.md) throughout development. End implementation after the final 1.0.0 checks, integration and tag. The [later Go plan](go-language-plan.md) and [numbered release index](go-release-index.md) are proposals. They require a separate decision and do not extend this queue.
+**Implementation boundary.** The [1.0.0 release](#final-distribution) completes this plan. Each later Gown version targets the same number and functionality as its [official Go release](go-release-index.md). The [adaptation plan](go-language-plan.md) requires a separate decision to begin development.
 
 ### Language direction
 
-Start with Go code for the relevant feature. Adapt it to Gown's Rust-style ownership and borrowing and [C/C++-style low-level control](go-reuse.md#systems-programming). The acceptance criteria below apply to Gown programs. Go source compatibility is outside the goal. The 1.x compatibility commitment covers existing Gown programs.
+Start with Go code for the relevant feature. Adapt it to Gown's Rust-style ownership and borrowing and [C/C++-style low-level control](go-reuse.md#systems-programming). The acceptance criteria below apply to Gown programs. Go source compatibility is outside the goal.
 
 ## Starting point
 
@@ -16,7 +16,7 @@ At the 0.1.0 baseline the compiler checked detached calls. Borrowed locals faile
 
 ## Verified milestones
 
-The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the desktop baseline at `4255ce9`. The [v0.2.0 tag](https://github.com/tsmvision/gown/tree/v0.2.0) uses the later [verified 0.2.0 revision](https://github.com/tsmvision/gown/actions/runs/52849038718) at `1f37106`, including the parser fix and initial owner transfers. The feature evidence below records when each behavior first passed. The version on a release tag always matches the workspace.
+The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the desktop baseline at `4255ce9`. The [v0.2.0 tag](https://github.com/tsmvision/gown/tree/v0.2.0) uses the later [verified 0.2.0 revision](https://github.com/tsmvision/gown/actions/runs/52849038718) at `1f37106`, including the parser fix and initial owner transfers. The feature evidence below records when each behavior first passed. Through 1.0.0 the public version matches the Cargo workspace.
 
 | Tag | Verified revision | Desktop checks |
 |---|---|---|
@@ -44,6 +44,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v1.0.0-alpha.1](https://github.com/tsmvision/gown/tree/v1.0.0-alpha.1) | `3951a8a` | [472 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52904498675) |
 | [v1.0.0-beta.1](https://github.com/tsmvision/gown/tree/v1.0.0-beta.1) | `6692bca` | [472 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52906358549) |
 | [v1.0.0-rc.1](https://github.com/tsmvision/gown/tree/v1.0.0-rc.1) | `c9329f5` | [472 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52907985718) |
+| [v1.0.0](https://github.com/tsmvision/gown/tree/v1.0.0) | `ca03753` | [Desktop, installation and archive checks](https://github.com/tsmvision/gown/actions/runs/52911036923) and [publication](https://github.com/tsmvision/gown/actions/runs/52913377884) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -408,7 +409,9 @@ The [Gown 1.0.0 release](https://github.com/tsmvision/gown/releases/tag/v1.0.0) 
 
 The 1.0 contract covers documented source behavior, ownership and cleanup rules, public package signatures, stable CLI flags, exit status, machine-readable diagnostics and the supported C boundary on each named target. Rebuilding may be necessary. Compiler internals, MIR, emitted IR, exact diagnostic wording, scheduler order and experimental APIs remain outside the contract.
 
-Use patch releases for compatible fixes and minor releases for compatible additions. Reserve incompatible public changes for the next major version. When correcting unsound acceptance of invalid code, explain the affected rule and publish migration examples. Keep a corpus of supported 1.0 programs to check later compilers. This policy draws on [Semantic Versioning](https://semver.org/) and [Go's source compatibility policy](https://go.dev/doc/go1compat).
+The [published 1.0.0 contract](https://github.com/tsmvision/gown/blob/v1.0.0/docs/compatibility.md) promised compatible 1.x upgrades. Matching [each historical Go release](go-language-plan.md#version-policy) can conflict with that promise. For example, Gown 1.0.0 already has generic declarations, whereas Go first introduced them in 1.18. A Gown 1.1 compiler exposing them would exceed the Go 1.1 feature set.
+
+Preserve the 1.0.0 tag, downloads and compatibility cases. For later releases use the exact Go feature set as the acceptance target. Run earlier Gown programs to identify affected users, retain compatible behavior where possible and document each incompatibility with a migration example. Identify unsafe programs separately. Do not advertise an unchanged upgrade path where the compiler rejects previously supported features.
 
 ## Release evidence
 
