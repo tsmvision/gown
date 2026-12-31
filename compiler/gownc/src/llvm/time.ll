@@ -48,13 +48,15 @@ define internal ptr @time.create(ptr %parent, i64 %when, i64 %cause) {
 entry:
   %timer = icmp eq i64 %cause, 3
   %cap = zext i1 %timer to i64
-  ; Use four words for one payload and its private metadata, then set
-  ; the public transfer width to one word before publishing the handle.
-  %p = call ptr @chan.make(i64 %cap, i64 4, ptr null)
+  ; Keep all three private words outside the public payload.
+  %words = select i1 %timer, i64 6, i64 1
+  %allocation = add i64 %words, 3
+  %p = call ptr @chan.make(i64 %cap, i64 %allocation, ptr null)
   %stride = getelementptr i64, ptr %p, i64 6
-  store i64 1, ptr %stride, align 8
+  store i64 %words, ptr %stride, align 8
   %field = getelementptr i64, ptr %p, i64 1
-  %meta = getelementptr i64, ptr %p, i64 9
+  %slot = getelementptr i64, ptr %p, i64 8
+  %meta = getelementptr i64, ptr %slot, i64 %words
   store ptr %meta, ptr %field, align 8
   store ptr %parent, ptr %meta, align 8
   %deadline = getelementptr i64, ptr %meta, i64 1
@@ -91,7 +93,11 @@ tick:
   br i1 %due, label %fire, label %done
 fire:
   %data = getelementptr i64, ptr %p, i64 8
-  store i64 %limit, ptr %data, align 8
+  ; If observation was delayed, report the scheduled time.
+  %wall = call %instant @clock.wall(i64 %now)
+  %lag = sub i64 %limit, %now
+  %stamp.due = call %instant @time.shift(%instant %wall, i64 %lag)
+  store %instant %stamp.due, ptr %data, align 8
   %count = getelementptr i64, ptr %p, i64 4
   store i64 1, ptr %count, align 8
   store i64 4, ptr %state, align 8
@@ -213,26 +219,88 @@ none:
   ret %error zeroinitializer
 }
 
-define internal i64 @gown.time.Now() {
-  %now = call i64 @clock.now()
-  ret i64 %now
+; Seconds from year 1, nanoseconds, offset and zone, monotonic reading and
+; validity. A separate flag preserves a valid zero reading at system boot.
+define internal %instant @gown.time.compose(i64 %sec, i64 %ns, i64 %offset, i64 %zone, i64 %mono, i64 %live) {
+  %a = insertvalue %instant zeroinitializer, i64 %sec, 0
+  %b = insertvalue %instant %a, i64 %ns, 1
+  %c = insertvalue %instant %b, i64 %offset, 2
+  %d = insertvalue %instant %c, i64 %zone, 3
+  %e = insertvalue %instant %d, i64 %mono, 4
+  %out = insertvalue %instant %e, i64 %live, 5
+  ret %instant %out
 }
 
+define internal { i64, i64, i64, i64, i64, i64 } @gown.time.parts(ptr %t) {
+  %out = load { i64, i64, i64, i64, i64, i64 }, ptr %t, align 8
+  ret { i64, i64, i64, i64, i64, i64 } %out
+}
+
+define internal %instant @gown.time.Now() {
+  %now = call i64 @clock.now()
+  %stamp = call %instant @clock.wall(i64 %now)
+  ret %instant %stamp
+}
+
+; Calendar normalization from go1.0.1 src/pkg/time/time.go, Time.Add.
+; Copyright 2009 The Go Authors. See upstream/go1.0.1/LICENSE.
 declare i64 @llvm.sadd.sat.i64(i64, i64)
-define internal i64 @gown.time.Time.Add(ptr %instant, i64 %delay) {
-  %start = load i64, ptr %instant, align 8
-  %sum = call i64 @llvm.sadd.sat.i64(i64 %start, i64 %delay)
-  ret i64 %sum
+define internal %instant @time.shift(%instant %start, i64 %delay) {
+  %sec = extractvalue %instant %start, 0
+  %ns = extractvalue %instant %start, 1
+  %mono = extractvalue %instant %start, 4
+  %live = extractvalue %instant %start, 5
+  %whole = sdiv i64 %delay, 1000000000
+  %part = srem i64 %delay, 1000000000
+  %seconds = add i64 %sec, %whole
+  %sum = add i64 %ns, %part
+  %over = icmp sge i64 %sum, 1000000000
+  %under = icmp slt i64 %sum, 0
+  %carry = zext i1 %over to i64
+  %adjust = select i1 %under, i64 -1, i64 %carry
+  %delta = mul i64 %adjust, 1000000000
+  %newsec = add i64 %seconds, %adjust
+  %newns = sub i64 %sum, %delta
+  %ticks = call i64 @llvm.sadd.sat.i64(i64 %mono, i64 %delay)
+  %valid = icmp ne i64 %live, 0
+  %reading = select i1 %valid, i64 %ticks, i64 0
+  %a = insertvalue %instant %start, i64 %newsec, 0
+  %b = insertvalue %instant %a, i64 %newns, 1
+  %out = insertvalue %instant %b, i64 %reading, 4
+  ret %instant %out
+}
+
+define internal %instant @gown.time.Time.Add(ptr %instant.ptr, i64 %delay) {
+  %start = load %instant, ptr %instant.ptr, align 8
+  %out = call %instant @time.shift(%instant %start, i64 %delay)
+  ret %instant %out
 }
 
 define internal i64 @gown.time.Duration(i64 %n) {
   ret i64 %n
 }
 
-define internal i64 @gown.time.Since(i64 %start) {
+define internal i64 @gown.time.Since(%instant %start) {
+entry:
   %now = call i64 @clock.now()
-  %elapsed = sub i64 %now, %start
+  %live = extractvalue %instant %start, 5
+  %valid = icmp ne i64 %live, 0
+  br i1 %valid, label %monotonic, label %calendar
+monotonic:
+  %begin = extractvalue %instant %start, 4
+  %elapsed = sub i64 %now, %begin
   ret i64 %elapsed
+calendar:
+  %wall = call %instant @clock.wall(i64 %now)
+  %sec = extractvalue %instant %wall, 0
+  %ns = extractvalue %instant %wall, 1
+  %from = extractvalue %instant %start, 0
+  %part = extractvalue %instant %start, 1
+  %seconds = sub i64 %sec, %from
+  %base = mul i64 %seconds, 1000000000
+  %delta = sub i64 %ns, %part
+  %duration = add i64 %base, %delta
+  ret i64 %duration
 }
 
 define internal ptr @gown.time.After(i64 %duration) {

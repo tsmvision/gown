@@ -49,7 +49,8 @@ fn record_type(id: usize, layout: RecordLayout) -> (String, Option<usize>) {
 
 fn ty(t: Ty) -> String {
     match t {
-        Ty::Bool | Ty::Signal | Ty::Instant | Ty::CorruptInput(_) => "i64".into(),
+        Ty::Bool | Ty::Signal | Ty::CorruptInput(_) => "i64".into(),
+        Ty::Instant => "%instant".into(),
         Ty::Number(k) => format!("i{}", k.bits()),
         Ty::Float(k) => format!("i{}", k.bits()),
         Ty::Owners(..)
@@ -463,6 +464,16 @@ fn compute(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
         Op::Gt => "sgt",
         Op::Ge => "sge",
     };
+    if kind == Ty::Instant {
+        // Go 1 compares the calendar instant and location. Clock samples
+        // are private metadata for elapsed time and socket deadlines.
+        let mut code = String::new();
+        let join = if matches!(op, Op::Eq) { "and" } else { "or" };
+        for i in 0..4 {
+            write!(code, "%x{t}.{i} = extractvalue %instant {}, {i}\n  %y{t}.{i} = extractvalue %instant {}, {i}\n  %eq{t}.{i} = icmp {cmp} i64 %x{t}.{i}, %y{t}.{i}\n  ", value(x), value(y)).unwrap();
+        }
+        return format!("{code}%wall{t} = {join} i1 %eq{t}.0, %eq{t}.1\n  %zone{t} = {join} i1 %eq{t}.2, %eq{t}.3\n  %cmp{t} = {join} i1 %wall{t}, %zone{t}\n  %t{t} = zext i1 %cmp{t} to i64");
+    }
     if kind == Ty::Error {
         let join = if matches!(op, Op::Eq) { "and" } else { "or" };
         let mut code = String::new();
@@ -639,6 +650,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
         writeln!(header, "%record.{id} = type {{ {members} }}").unwrap();
     }
     header.push_str("%error = type { ptr, ptr, i64 }\ndeclare void @llvm.trap()\n");
+    header.push_str("%instant = type { i64, i64, i64, i64, i64, i64 }\n");
     if fs.iter().flat_map(|f| &f.code).any(|i| {
         matches!(
             i.op,

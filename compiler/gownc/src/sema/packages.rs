@@ -127,13 +127,19 @@ impl Table {
                     self.map_signatures();
                     continue;
                 }
-                "database/sql" | "context" | "time" | "sync" => {
+                "time" => {
+                    if self.options.profile != Profile::Std {
+                        return Err(at.error("E302", "time requires the std profile"));
+                    }
+                    self.time_signatures(at);
+                    include_str!("../../../../library/time/time.gown")
+                }
+                "database/sql" | "context" | "sync" => {
                     if self.options.profile != Profile::Std {
                         return Err(at.error("E302", format!("{path} requires the std profile")));
                     }
                     match package {
                         "context" => self.context_signatures(),
-                        "time" => self.time_signatures(at),
                         "sync" => self.sync_signatures(),
                         _ => self.sql_signatures(),
                     }
@@ -332,6 +338,12 @@ impl Table {
                 },
                 ..Table::default()
             };
+            if package == "time" {
+                let word = (Mode::Value, Ty::INT);
+                package_scope.types.insert("Time".into(), Ty::Instant);
+                package_scope.register("compose", &[word; 6], &[Ty::Instant]);
+                package_scope.register("parts", &[(Mode::Shared, Ty::Instant)], &[Ty::INT; 6]);
+            }
             if package == "filepath" {
                 let (separator, list) = if cfg!(windows) { (92, 59) } else { (47, 58) };
                 for (name, value) in [("Separator", separator), ("ListSeparator", list)] {
@@ -409,6 +421,10 @@ impl Table {
             for f in &functions {
                 let target = match (package, f.name.as_str()) {
                     ("json", "unmarshalWord") => json::WORD.into(),
+                    ("time", name) => match name.strip_prefix("Time") {
+                        Some(method) => format!("time.Time.{method}"),
+                        None => format!("time.{name}"),
+                    },
                     ("base64", name) => match name.split_once("Encoding") {
                         Some((alphabet @ ("Std" | "URL"), method)) => {
                             format!("base64.{alphabet}Encoding.{method}")
@@ -424,6 +440,10 @@ impl Table {
                     _ => format!("{package}.{}", f.name),
                 };
                 symbols.insert(f.name.clone(), target);
+            }
+            if package == "time" {
+                symbols.insert("compose".into(), "time.compose".into());
+                symbols.insert("parts".into(), "time.parts".into());
             }
             if codec.is_some() {
                 symbols.insert("corrupt".into(), format!("{package}.corrupt"));

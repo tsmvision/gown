@@ -1,0 +1,55 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Unix round trips and TestAddToExactSecond from go1.0.1 src/pkg/time/time_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func roundTrip(ns int64) {
+	local := time.Unix(0, ns)
+	utc := local.UTC()
+	if utc.UnixNano() != ns || utc.Nanosecond() < 0 || utc.Nanosecond() >= time.Second { println("range") }
+	if !local.Equal(utc) || local == utc { println("location") }
+	again := utc.Local()
+	if again != local { println("local") }
+}
+
+func main() {
+	var zero time.Time
+	if !zero.IsZero() || zero.Unix() != -62135596800 { println("zero") }
+	roundTrip(-9223372036854775808)
+	roundTrip(-1000000001)
+	roundTrip(-1)
+	roundTrip(0)
+	roundTrip(1233810057012345600)
+	roundTrip(9223372036854775807)
+	epoch := time.Unix(1, -1000000000)
+	if epoch.Unix() != 0 || epoch.IsZero() { println("epoch") }
+	prev := epoch.Add(-1)
+	if prev.Unix() != -1 || prev.Nanosecond() != 999999999 { println("borrow") }
+	if !epoch.After(prev) || !prev.Before(epoch) || epoch.Sub(prev) != 1 { println("order") }
+	back := prev.Add(1)
+	if back != epoch { println("carry") }
+	ch := make(chan time.Time, 2)
+	ch <- prev
+	ch <- epoch
+	first := <-ch
+	if first != prev { println("send") }
+	select {
+	case second := <-ch:
+		if second != epoch { println("select") }
+	default:
+		println("missing")
+	}
+	start := time.Now()
+	if start.Unix() < 1000000000 || start.Unix() > 10000000000 { println("clock") }
+	d := time.Second - start.Nanosecond()
+	next := start.Add(d)
+	if next.Nanosecond() != 0 || next.Sub(start) != d || next.Unix() != start.Unix()+1 { println("second") }
+	tick := <-time.After(0)
+	if time.Since(tick) < 0 || tick.Unix() < 1000000000 || time.Since(epoch) <= 0 { println("timer") }
+	println("ok")
+}

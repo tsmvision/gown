@@ -271,6 +271,12 @@ A shared byte slice plus an exclusive receiver gives `os.File.Write` the same si
 
 Generated causes are static addresses. [Typed inspection](../compiler/gownc/src/llvm/issues.rs) checks each emitted cause and writes a descriptor only on a match. `fmt.Errorf` can replace the printable prefix while retaining the same cause pointer. The internal `%error` now holds two static pointers and a 64-bit position. Ordinary errors use zero in the third field. [Codec errors](../compiler/gownc/src/llvm/codec-error.ll) store the byte offset plus one. Assignment and wrapping preserve it. Equality checks all three fields. `errors.Is` ignores the prefix. `errors.As` selects a nominal target at compile time and matches the private cause address before writing its offset. A user literal with identical spelling has a separate address.
 
+## Clock lowering
+
+A `time.Time` value occupies six 64-bit words. The first four hold whole seconds since year 1, normalized nanoseconds, offset and location. The last two store a monotonic sample and its validity flag. This makes a reading at tick zero usable. Only the [time package](../library/time/time.gown) can assemble and inspect these words with the private `compose` and `parts` functions. Timer channels place their three metadata words after the complete timestamp. Context signals keep a one-word payload.
+
+[Socket deadline conversion](../compiler/gownc/src/llvm/net.ll) reuses a monotonic sample if available. With a calendar value it widens before subtracting the current time, saturates a distant future deadline and stores an already-expired tick for the past. The zero calendar value disarms a deadline.
+
 ## TCP lowering
 
 The [signature table](../compiler/gownc/src/sema/services.rs) gives each handle a distinct move-only type. Both lower to an encoded handle and two 64-bit deadlines. The [LLVM wrappers](../compiler/gownc/src/llvm/net.ll) construct results and preserve the identities of EOF, cancellation and deadline errors. [Native code](../compiler/gownc/src/llvm/net.c) takes pointers and fixed-width integers. Only programs with a networking declaration in their emitted IR need the socket runtime. The CLI compiles it with the selected Clang and adds Winsock on Windows.

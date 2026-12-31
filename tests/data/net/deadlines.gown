@@ -44,7 +44,7 @@ func main() {
     peer, openErr := l.Accept()
     if openErr != nil { println(openErr); return }
     payload := []byte{42}
-    client.SetWriteDeadline(start)
+    client.SetWriteDeadline(time.Unix(0, 0))
     n, writeErr := client.Write(payload)
     if n == 0 && writeErr == context.DeadlineExceeded { println("write deadline") }
     client.SetWriteDeadline(zero)

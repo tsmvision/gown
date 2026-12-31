@@ -234,7 +234,8 @@ impl Message {
     // Payload bytes stay in their original allocation across every handoff.
     pub(crate) fn words(self, fields: &[mir::RecordInfo]) -> i64 {
         let words = match self {
-            Self::Scalar(_) | Self::Signal | Self::Instant => 1,
+            Self::Scalar(_) | Self::Signal => 1,
+            Self::Instant => 6,
             Self::Buffer(_) | Self::String => 3,
             Self::Record(id, _) => fields[id].integers.len(),
             Self::OwnedRecord(_, layout) => {

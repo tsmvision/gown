@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Confirm SQL command dispatch and the 15 time layouts. Continue with calendar and monotonic clock behavior, then the remaining [patch cases](go1-baseline.md#first-patch-review), inherited API gaps and migrations for later features. |
+| First open checks | Confirm time layout constants and Unix timestamps on each host. Continue with calendar parsing, fractional seconds, no-transition zones and the remaining [patch cases](go1-baseline.md#first-patch-review). |
 
 ## go1.0.1 work log
 
@@ -147,6 +147,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [1a02377](https://github.com/tsmvision/gown/commit/1a02377f4e6bfe599bab43d0dfa7dbab1ffd1eaf) passed [run 102](https://github.com/tsmvision/gown/actions/runs/53044558071), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53044558071/job/164256515506). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53044558071/job/164251884718) and [installation](https://github.com/tsmvision/gown/actions/runs/53044558071/job/164256370256) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53044558071/job/164251884788) and [installation](https://github.com/tsmvision/gown/actions/runs/53044558071/job/164256370132) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53044558071/job/164251884449) and [installation](https://github.com/tsmvision/gown/actions/runs/53044558071/job/164256370069) passed. This verifies the corrected PEM example and ASN.1 integer cases.
 - [SQL run 103](https://github.com/tsmvision/gown/actions/runs/53045284741) passed the Windows and Ubuntu desktop checks. Verify the rest of this run before recording the SQL change as complete.
 - Compare the [layout strings](go-reuse.md#time-layouts-in-go101) from the pinned tag on all three platforms. Check [aliases, ownership and immutable assignment](testing.md#go-101-time-layouts). Retain the monotonic clock for timers and network deadlines when adding calendar time.
+
+### 2026-12-31 · Unix timestamps and timer delivery
+
+- [c4de2f7](https://github.com/tsmvision/gown/commit/c4de2f72270592a170ba9b7ab6cc92915d63ffd6) passed [run 103](https://github.com/tsmvision/gown/actions/runs/53045284741), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164258749262). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164254293757) and [installation](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164258592314) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164254293795) and [installation](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164258592432) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164254293556) and [installation](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164258592301) passed. This verifies the SQL conversion and callback changes.
+- [Layout run 104](https://github.com/tsmvision/gown/actions/runs/53046048659) passed Windows and the native step on Ubuntu and macOS. Check the remaining jobs.
+- The [calendar port](go-reuse.md#unix-time-in-go101) keeps monotonic readings separate from civil time and widens timer messages. Check [timestamp round trips and deadlines](testing.md#go-101-unix-time), then compare tagged calendar layouts and parsing.
 
 ## Standing instructions
 

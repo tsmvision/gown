@@ -1,0 +1,77 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/time/time.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package time
+
+// Internal seconds start on 1 January of year 1. Zone -1 means Local,
+// zero means UTC. The last two words belong only to the monotonic clock.
+const unixToInternal = (1969*365 + 1969/4 - 1969/100 + 1969/400) * 86400
+
+func Unix(sec, nsec int64) Time {
+	sec += nsec / 1000000000
+	nsec = nsec % 1000000000
+	if nsec < 0 {
+		nsec += 1000000000
+		sec--
+	}
+	return compose(sec + unixToInternal, nsec, 0, -1, 0, 0)
+}
+
+func TimeUnix(t &Time) int64 {
+	sec, _, _, _, _, _ := parts(t)
+	return sec - unixToInternal
+}
+
+// The result is undefined when the nanoseconds do not fit in int64.
+func TimeUnixNano(t &Time) int64 {
+	sec, nsec, _, _, _, _ := parts(t)
+	return (sec - unixToInternal)*1000000000 + nsec
+}
+
+func TimeNanosecond(t &Time) int {
+	_, nsec, _, _, _, _ := parts(t)
+	return nsec
+}
+
+func TimeIsZero(t &Time) bool {
+	sec, nsec, _, _, _, _ := parts(t)
+	return sec == 0 && nsec == 0
+}
+
+func TimeUTC(t &Time) Time {
+	sec, nsec, _, _, mono, live := parts(t)
+	return compose(sec, nsec, 0, 0, mono, live)
+}
+
+func TimeLocal(t &Time) Time {
+	sec, nsec, _, _, mono, live := parts(t)
+	return compose(sec, nsec, 0, -1, mono, live)
+}
+
+func TimeAfter(t &Time, u Time) bool {
+	ts, tn, _, _, _, _ := parts(t)
+	us, un, _, _, _, _ := parts(u)
+	return ts > us || ts == us && tn > un
+}
+
+func TimeBefore(t &Time, u Time) bool {
+	ts, tn, _, _, _, _ := parts(t)
+	us, un, _, _, _, _ := parts(u)
+	return ts < us || ts == us && tn < un
+}
+
+func TimeEqual(t &Time, u Time) bool {
+	ts, tn, _, _, _, _ := parts(t)
+	us, un, _, _, _, _ := parts(u)
+	return ts == us && tn == un
+}
+
+func TimeSub(t &Time, u Time) int {
+	ts, tn, _, _, tm, tl := parts(t)
+	us, un, _, _, um, ul := parts(u)
+	if tl != 0 && ul != 0 { return tm - um }
+	return (ts - us)*1000000000 + (tn - un)
+}

@@ -19,6 +19,7 @@
 - `encoding/asn1` reads and writes signed integers. Length checks accept a four-byte length up to 2,147,483,647 and reject a leading zero or an overflow.
 - The in-memory SQL driver accepts commands with integer arguments. `DB.Exec` returns a conversion error before invoking the command callback.
 - The `time` package supplies all 15 Go 1.0.1 layout strings. Both `RFC822` and `RFC822Z` separate the hour and minute with a colon.
+- `time.Unix` normalizes negative and oversized nanoseconds. Timestamps carry calendar time and retain the monotonic reading used for timers and network deadlines.
 
 ## Inherited behavior under review
 

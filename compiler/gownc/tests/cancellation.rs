@@ -11,6 +11,21 @@ fn reject(src: &str, code: &str) -> Diagnostic {
 }
 
 #[test]
+fn calendar_stamps_preserve_clock_readings_across_channels() {
+    let source = include_str!("../../../tests/pass/go-time.gown");
+    let ir = emit_llvm(source).unwrap();
+    assert!(ir.contains("@chan.make(i64 2, i64 6, ptr null)"));
+    assert!(ir.contains("call %instant @clock.wall("));
+    assert!(ir.contains(if cfg!(windows) {
+        "@GetSystemTimeAsFileTime"
+    } else {
+        "@clock_gettime(i32 0,"
+    }));
+    let d = reject(include_str!("../../../tests/fail/time-unix.gown"), "E102");
+    assert_eq!(d.span.line, 6);
+}
+
+#[test]
 fn time_layouts_are_qualified_immutable_strings() {
     let source = include_str!("../../../tests/pass/go-time-layouts.gown");
     let ir = emit_llvm(source).unwrap();

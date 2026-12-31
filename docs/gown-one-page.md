@@ -560,7 +560,7 @@ func main() {
 | `net.Listen(network, address)`, `net.Dial(network, address)` | Return a `net.Listener` or `net.Conn` owner and an error. Check the error before using the handle. |
 | `l.Addr()`, `l.Accept()` | Borrow the listener to get an owned address string. Accept requires exclusive access and returns a connection and an error. |
 | `c.Read(&mut data)`, `c.Write(data)` | Borrow the connection exclusively. A read exclusively borrows its output and returns the available prefix. A write borrows its input until it finishes or fails. Both return a byte count and an error. |
-| `l.SetDeadline(at)`, `c.SetDeadline(at)` | Set an absolute monotonic deadline for accepts or both directions of I/O. `c.SetReadDeadline(at)` and `c.SetWriteDeadline(at)` affect one direction. Each returns an error. |
+| `l.SetDeadline(at)`, `c.SetDeadline(at)` | Set an absolute deadline for accepts or both directions of I/O. The socket converts calendar times to the monotonic clock when you set the deadline. `c.SetReadDeadline(at)` and `c.SetWriteDeadline(at)` affect one direction. Each returns an error. |
 | `net.DialContext(ctx, network, address)`, `l.AcceptContext(ctx)`, `c.ReadContext(ctx, &mut data)`, `c.WriteContext(ctx, data)` | Borrow a context during the operation and observe cancellation while waiting. |
 | `l.Close()`, `c.Close()` | Consume the owner and return a status. Use `defer` for cleanup on function exit. |
 
@@ -1297,7 +1297,12 @@ func main() {
 | `ctx, cancel := context.WithTimeout(parent, d)` | The earlier of parent cancellation and the child's timeout applies. Nonpositive durations expire immediately. |
 | `ctx.Done()` | Return a receive-only `<-chan struct{}`. Closing it signals cancellation to all receivers. |
 | `ctx.Err()` | Return `nil` while active. The first observed cancellation cause remains `context.Canceled` or `context.DeadlineExceeded`. |
-| `time.Now()`, `time.Since(start)` | Read an opaque monotonic `time.Time` or the elapsed `time.Duration`. |
+| `time.Now()`, `time.Since(start)` | Read the current `time.Time` or the elapsed `time.Duration`. Elapsed time uses the monotonic clock when the starting value includes a reading. |
+| `time.Unix(sec, nsec)` | Construct a local `time.Time` from seconds and nanoseconds since 1970-01-01 UTC. Either argument may be negative. |
+| `t.Unix()`, `t.UnixNano()`, `t.Nanosecond()` | Read Unix seconds, total Unix nanoseconds or the nonnegative fractional nanoseconds. The `UnixNano` result is undefined if it cannot fit in `int64`, including for the zero time. |
+| `t.UTC()`, `t.Local()` | Return the same instant with the UTC or local location. |
+| `t.IsZero()`, `t.Equal(u)`, `t.Before(u)`, `t.After(u)` | The zero value is 0001-01-01 00:00:00 UTC. These methods compare instants. The operators `==` and `!=` also compare locations. |
+| `t.Add(d)`, `t.Sub(u)` | Shift a timestamp by a duration or get the elapsed duration between two timestamps. `Sub` uses the monotonic clock when both values carry a reading. |
 | `time.After(d)` | Return a receive-only `<-chan time.Time`. It delivers one timestamp when due and stays open. Both `len` and `cap` report zero. |
 
 The `time` package exports 15 layout strings. Use `time.RFC822` for `"02 Jan 06 15:04 MST"` and `time.RFC822Z` for `"02 Jan 06 15:04 -0700"`. Other layouts include `ANSIC`, `UnixDate`, `RubyDate`, `RFC850`, `RFC1123`, `RFC1123Z`, `RFC3339`, `RFC3339Nano`, `Kitchen`, `Stamp`, `StampMilli`, `StampMicro` and `StampNano`. Qualify each name with the imported package name. A shared string parameter can read a layout directly. The assignment `s := time.RFC822` gives `s` its own string. Assigning to the constant fails with `E202`.

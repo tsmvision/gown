@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 Unix time
+
+[Exercise both signed nanosecond endpoints](../tests/pass/go-time.gown), fractional borrow and carry across the Unix epoch, equality and location identity. Require a six-word slot for a timestamp sent through a buffered channel and read through `select`. Verify the host clock, timer delivery and the next exact second with the same program. [A Boolean nanosecond argument](../tests/fail/time-unix.gown) must fail with `E102` before emission on line 6.
+
+Use the [deterministic clock](../tests/clock.gown) for elapsed time and the [TCP program](../tests/data/net/deadlines.gown) for both deadline paths. The Unix epoch is already expired, while a zero `time.Time` clears a deadline. Keep cancellation, ownership and sanitizer checks enabled.
+
 ## Go 1.0.1 time layouts
 
 [Check every exported layout](../tests/pass/go-time-layouts.gown) with an import alias. Compare the strings byte for byte, test the old compact spelling, read a map key, copy into a writable slice and print after deferral. Expect `02 Jan 06 15:04 MST`, `02 Jan 06 15:04 -0700` and `3:04PM` on successive lines. Run under both optimization levels and the address sanitizer.
