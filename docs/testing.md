@@ -764,3 +764,7 @@ Check the digest, architecture, version, revision, offline links, runtime and Go
 ## Compatibility cases
 
 The [matrix](compatibility.md) names a program and a rejection for each topic. The [Rust test](../compiler/gownc/tests/compatibility.rs) checks the published grammar against the manual, requires an example group for every production, and compares the error index with the stable diagnostic list. Each positive example passes validation and emits IR. Its negative partner must return the listed diagnostic with identical details from validation and emission. The desktop CLI suite independently checks that a failure never creates an executable.
+
+## Installed consumers
+
+Verify the five [earlier consumers](migration.md#earlier-consumers) on all three fresh runners. Each source must match the SHA-256 of its tagged version after converting CRLF to LF. Compile the archived Gown examples with the installed CLI and run the resulting binaries independently. Recreate the C header before compiling the original C caller. Exercise both successful conversion and rejection of a missing required field without changing the previous output. A mismatch blocks a release.

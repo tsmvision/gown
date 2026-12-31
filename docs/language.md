@@ -1,4 +1,4 @@
-# Gown 1.0.0-alpha.1 language specification
+# Gown 1.0.0-beta.1 language specification
 
 This document covers the current bootstrap compiler. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 

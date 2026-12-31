@@ -36,7 +36,7 @@ In the [borrowing example](examples/borrowing.gown), `r := &a` grants read-only 
 
 ## Compatibility
 
-The [1.0 support matrix](docs/compatibility.md) connects the grammar and stable errors to working examples and rejected programs. Experimental features and deferred proposals are labeled separately.
+See [migrating to Gown 1.0](docs/migration.md) for the changes since 0.1.0. The [1.0 support matrix](docs/compatibility.md) connects the grammar and stable errors to working examples and rejected programs. Experimental features and deferred proposals are labeled separately.
 
 ## Install a distribution
 

@@ -41,6 +41,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.21.0](https://github.com/tsmvision/gown/tree/v0.21.0) | `c213a35` | [469 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52899160654) |
 | [v0.22.0](https://github.com/tsmvision/gown/tree/v0.22.0) | `795b092` | [469 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52900797317) |
 | [v0.23.0](https://github.com/tsmvision/gown/tree/v0.23.0) | `4cc9020` | [470 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52903181141) |
+| [v1.0.0-alpha.1](https://github.com/tsmvision/gown/tree/v1.0.0-alpha.1) | `3951a8a` | [472 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52904498675) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -194,6 +195,16 @@ At `4cc9020`, [Windows](https://github.com/tsmvision/gown/actions/runs/529031811
 | [Windows](https://github.com/tsmvision/gown/actions/runs/52903181141/job/163786311302) | gown-0.23.0-windows-amd64.tar.gz | `d2925e30e8764bf50451678d178062159cfa2361adf08bf4a848a415ecde522d` |
 | [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52903181141/job/163786311337) | gown-0.23.0-linux-amd64.tar.gz | `8cb2053d17c998000ecfdae669154cc3ec59da98c18c847fa2bd32c8470963ec` |
 | [macOS](https://github.com/tsmvision/gown/actions/runs/52903181141/job/163786311335) | gown-0.23.0-darwin-arm64.tar.gz | `fe9b005e2302c5276ed784bc479452cdc57c222725bd1c3b4433cc3b1aac01ea` |
+
+### 1.0.0-alpha.1 feature freeze verification
+
+At `3951a8a`, [Windows](https://github.com/tsmvision/gown/actions/runs/52904498675/job/163786939086), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52904498675/job/163786939145) and [macOS](https://github.com/tsmvision/gown/actions/runs/52904498675/job/163786938828) passed 472 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. The [compatibility matrix](compatibility.md) covers 69 grammar productions and 22 diagnostic identifiers. Each of 45 working examples produced IR and its rejection agreed across checking and emission. No source changes are required.
+
+| Fresh installation | Archive | SHA-256 |
+|---|---|---|
+| [Windows](https://github.com/tsmvision/gown/actions/runs/52904498675/job/163792370200) | gown-1.0.0-alpha.1-windows-amd64.tar.gz | `ddf1d00c0cb40be2be2670bc4acdb119c1c6bc5083bcfc480577be1042ea9d30` |
+| [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52904498675/job/163792370332) | gown-1.0.0-alpha.1-linux-amd64.tar.gz | `e0496f408998a140b44490183a6cef091a5c652dc49694e8809f78de92c73181` |
+| [macOS](https://github.com/tsmvision/gown/actions/runs/52904498675/job/163792370351) | gown-1.0.0-alpha.1-darwin-arm64.tar.gz | `80a9e5656a572f30897e4b50f3dd6d10f10a0d35fd6d6b868f01043b90fabb17` |
 
 ## Release sequence
 

@@ -77,3 +77,7 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 - Workers and network programs use `context`, `sync`, `time`, `net`, `net/http` and `net/http/httptest`. The [concurrency checks](testing.md) include cancellation, shutdown and limits. The `database/sql` fixture remains experimental.
 - The [module tests](../tests/modules.py) cover multi-file initialization, package roots, version pinning and inaccessible paths. The [test harness](../tests/tooling.py) covers formatting, `testing` entry points and timeouts.
 - The [host tests](../tests/desktop.py) check the CLI and C boundary. The command surface comprises `check`, `emit-llvm`, `emit-header`, `doc`, `build`, `run`, `fmt`, `test`, `--help` and `--version`. Success returns zero. Compiler errors return one, leave the output path untouched and identify the cause. A launched program can return its own status. JSON diagnostics use one-based UTF-8 byte locations.
+
+## Public interface freeze
+
+The [migration guide](migration.md) documents the transition from 0.1. The 1.x source contract covers the documented Gown syntax, value and lifetime rules, cleanup, supported package signatures, module lookup, CLI flags and status, diagnostic codes and JSON fields, and documented C interoperability on each supported host. Existing applications may require a rebuild. A fix can reject previously accepted unsafe programs. Each such fix needs a reproducer and migration example. Experimental options have separate release notes.

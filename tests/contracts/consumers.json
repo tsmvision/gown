@@ -1,0 +1,36 @@
+{
+  "v0.1.0": {
+    "revision": "4255ce9b3ef18dccb3b1128490a3d69915d47bbb",
+    "files": {
+      "local/generic.gown": "a74ec72afdc82a458024502baf89794a7b8804ba4a2994a8b7083fd87698c195",
+      "local/values.gown": "2a8ebb72570b6026b26780b09caa35ee9f76d1faf3e2de165a1fc9a23c848fbc"
+    }
+  },
+  "v0.6.0": {
+    "revision": "37162f207ec121bbfd66ac210c1f8fbe4314954c",
+    "files": {
+      "wait-group.gown": "3d753cfc58ab0a9d48987479cd1a7340aaea0770ca49e54edd6c7e317f603905"
+    }
+  },
+  "v0.17.0": {
+    "revision": "5fe8892855eec763249c3d34d74bea38a0fffcfc",
+    "files": {
+      "convert/main.gown": "f2c4b8f986b7588a229c9dd1e46177a2b6722fb45ed0e0a15967145a4646f44c",
+      "convert/config/convert.gown": "0c6b8c9fe7e6f23ab053ff46d71bf45271f3efd623d48cedc73905db3a87ee41",
+      "convert/gown.mod": "2255196be26f5ffdcb5c75a5208c239899505ff415e42d2862cadfdc1b94d2c1"
+    }
+  },
+  "v0.19.0": {
+    "revision": "9c494c3d0937cdb078c017f74a980ae6404e4ffa",
+    "files": {
+      "service.gown": "478d54b1aeadcb558096ddf7e558bfb02a76e5454835fdf13035e992c65ea8ce"
+    }
+  },
+  "v0.20.0": {
+    "revision": "779434673b5f525412ac8796cc0344a8c4b194f5",
+    "files": {
+      "native/native.gown": "9b50fcb359a68b4cd8d92bb477d4cf7913377b2920f8dc55f2ad6234622d89a9",
+      "native/caller.c": "b2390c1d0f965a7e98fb1b59dea050fd269c231c6374bf8a5c40cae4edc7d547"
+    }
+  }
+}

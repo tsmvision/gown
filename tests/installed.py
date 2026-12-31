@@ -47,6 +47,50 @@ def cli(path):
     return path / "bin" / ("gown" + EXT)
 
 
+def consumers(stable):
+    """Build the historical sources exactly as pinned, normalizing checkout line endings."""
+    cases = json.loads((stable / "tests/contracts/consumers.json").read_text(encoding="utf-8"))
+    assert set(cases) == {"v0.1.0", "v0.6.0", "v0.17.0", "v0.19.0", "v0.20.0"}
+    root = WORK / "older projects"
+    root.mkdir()
+    for tag, case in cases.items():
+        assert re.fullmatch("[0-9a-f]{40}", case["revision"])
+        for source, digest in case["files"].items():
+            body = (stable / "examples" / source).read_bytes().replace(b"\r\n", b"\n")
+            assert hashlib.sha256(body).hexdigest() == digest, (tag, source)
+            dest = root / source
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(body)
+    gown = cli(stable)
+
+    def build(path, expected, *args):
+        exe = root / (path.stem + "-program" + EXT)
+        call(gown, "build", path, *args, "-o", exe)
+        assert call(exe).stdout == expected
+        return exe
+
+    build(root / "local/generic.gown", "42\n4294967295\n1\n7\n4294967295\n",
+          "--package", "demo/values=" + str(root / "local/values.gown"))
+    build(root / "wait-group.gown", "4\n48\n1\n")
+    build(root / "service.gown", "200\ntext/plain\n42\n0\n")
+    payload = b'{"profile":{"name":"Jo","id":42},"values":[1,2],"tags":["x"]}'
+    (WORK / "input.json").write_bytes(payload)
+    convert = build(root / "convert", f"{len(payload)}\n")
+    assert (WORK / "output.json").read_bytes() == payload
+    (WORK / "input.json").write_bytes(b'{"profile":{"id":0}}')
+    assert call(convert).stdout == "decode config: missing JSON field\n1\n$.profile.name\n"
+    assert (WORK / "output.json").read_bytes() == payload
+
+    native = root / "native"
+    flags = ("--lib", "--allocator", "external")
+    for action, suffix in (("emit-header", ".h"), ("emit-llvm", ".ll")):
+        (native / ("native" + suffix)).write_text(call(gown, action, native, *flags).stdout, encoding="utf-8")
+    exe = native / ("bridge" + EXT)
+    call("clang", "-std=c11", "-O2", "-Wno-override-module", native / "caller.c", native / "native.ll", "-o", exe)
+    assert call(exe).stdout == "offsets=0,8,16 size=24 amount=42 callbacks=2 allocations=1 releases=1\n"
+    print("Consumers: generic library, worker pool, file converter, HTTP and C bridge, 0 source edits")
+
+
 def verify():
     assert not (DIST.parent / "Cargo.toml").exists()
     WORK.mkdir()
@@ -94,6 +138,7 @@ def verify():
     exe = WORK / ("answer" + EXT)
     call(gown, "build", app, "-o", exe)
     assert call(exe).stdout == "42\n"
+    consumers(stable)
     print("Verified archive", archive.name, sha, manifest["revision"])
 
     other = extract(archive, WORK / "upgrade candidate")

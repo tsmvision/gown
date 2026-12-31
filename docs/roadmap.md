@@ -525,7 +525,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.6.0` match their verified remote revisions.
 
-[0.23.0 installable toolchain](release-plan.md#0230-installable-toolchain-verification) passed on Windows, Ubuntu and macOS and is merged and tagged. Continue [1.0.0-alpha.1 feature freeze](release-plan.md#stabilization) on `release/1.0.0-alpha.1`. Audit the grammar, the CLI and all bundled packages. Merge, tag and clean up after acceptance. Then begin [1.0.0-beta.1 public interface freeze](release-plan.md#stabilization).
+[1.0.0-alpha.1 feature freeze](release-plan.md#100-alpha1-feature-freeze-verification) passed on Windows, Ubuntu and macOS and is merged and tagged. Continue [1.0.0-beta.1 public interface freeze](release-plan.md#stabilization) on `release/1.0.0-beta.1`. Rebuild five historical consumers from installed tools and publish the migration guide. Merge, tag and clean up after acceptance. Then qualify the release candidate.
 
 ## API case priorities
 

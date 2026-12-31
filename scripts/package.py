@@ -37,7 +37,7 @@ def package():
     shutil.copy2(binary, stage / "bin" / binary.name)
     llvm = "compiler/gownc/src/llvm/"
     tracked = output("git", "ls-files", "library", "examples", "tests/pass", "tests/fail", "tests/platform/*.gown",
-                     "tests/data", llvm + "scheduler", llvm + "net.c", "docs/*.md",
+                     "tests/data", "tests/contracts/consumers.json", llvm + "scheduler", llvm + "net.c", "docs/*.md",
                      "docs/gown-one-page.html").splitlines()
     for path in tracked:
         if path.startswith("docs/history/"):
