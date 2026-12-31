@@ -61,26 +61,6 @@ fn suffix(ty: Ty) -> String {
 }
 
 impl Builder<'_> {
-    fn json_type(&self, dst: &Expr) -> Option<Ty> {
-        if let Value::Text(_) = &dst.kind {
-            return Some(Ty::String);
-        }
-        let (Value::Address(p,_)|Value::Read(p))=&dst.kind else{return None};
-        let slot = *self.vars.get(&p.name)?;
-        let ty = self.out.locals[slot].ty;
-        match &p.part {
-            Part::Whole => Some(ty),
-            Part::Field(field) => {
-                let i = self.table.field(ty, field, dst.at).ok()?;
-                Some(
-                    self.out
-                        .ty(Place::element(slot, Operand::Literal(i as i64))),
-                )
-            }
-            Part::Index(_) if matches!(ty, Ty::Array(_, Integer::Uint32)) => Some(Ty::UINT32),
-            _ => None,
-        }
-    }
     pub(super) fn json_adapter(
         &self,
         func: &mut String,
@@ -99,7 +79,7 @@ impl Builder<'_> {
             return Err(at.error("E102", format!("'{func}' expects {} arguments", index + 1)));
         }
         let input = &args[index];
-        let Some(ty)=self.json_type(input) else{
+        let Some(ty)=self.argument_type(input) else{
             if func=="json.Unmarshal"{return Ok(None)}
             return Err(input.at.error("E102","expected a named JSON value"));
         };

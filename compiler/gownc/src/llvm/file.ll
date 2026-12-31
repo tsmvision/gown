@@ -55,7 +55,7 @@ close:
   %ok = icmp eq i32 %status, 0
   br i1 %ok, label %success, label %failed
 failed:
-  ret %error { ptr @.close_error, ptr null }
+  ret %error { ptr @.close_error, ptr null, i64 0 }
 success:
   ret %error zeroinitializer
 }
@@ -66,7 +66,7 @@ entry:
   %inactive = icmp eq ptr %file, null
   br i1 %inactive, label %failed, label %start
 failed:
-  ret { i64, %error } { i64 0, %error { ptr @.read_error, ptr null } }
+  ret { i64, %error } { i64 0, %error { ptr @.read_error, ptr null, i64 0 } }
 start:
   %bufval = load %buf, ptr %dst, align 8
   %data = extractvalue %buf %bufval, 0

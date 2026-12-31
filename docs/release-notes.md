@@ -8,6 +8,7 @@
 - A worker literal can directly launch a child worker. Ownership follows the original binding through both launches. An escaping borrow reports the launch, binding and captured use.
 - The new `html.EscapeString`, `url.QueryEscape` and `url.QueryUnescape` functions borrow their input and return owned text. The decoder rejects invalid percent escapes, malformed UTF-8 and NUL.
 - `encoding/ascii85` now advances past each group of four zero bytes. The buffer API checks proven destination shortages and rejected aliases before emission.
+- `encoding/base64` supplies standard and URL alphabet buffer and string calls. `errors.As` recovers the original input position from both Base64 and ASCII85 corruption errors, even after wrapping.
 
 ## Inherited behavior under review
 

@@ -95,6 +95,17 @@ impl Table {
                 continue;
             }
             self.packages.insert(local, package.to_owned());
+            let codec = match path.as_str() {
+                "encoding/ascii85" => Some(crate::Codec::Ascii85),
+                "encoding/base64" => Some(crate::Codec::Base64),
+                _ => None,
+            };
+            if let Some(codec) = codec {
+                self.types.insert(
+                    format!("{package}.CorruptInputError"),
+                    Ty::CorruptInput(codec),
+                );
+            }
             let objects = path == "encoding/json";
             if objects {
                 self.types
@@ -226,6 +237,9 @@ impl Table {
                 "encoding/ascii85" => {
                     include_str!("../../../../library/encoding/ascii85/ascii85.gown")
                 }
+                "encoding/base64" => {
+                    include_str!("../../../../library/encoding/base64/base64.gown")
+                }
                 "encoding/binary" => {
                     include_str!("../../../../library/encoding/binary/binary.gown")
                 }
@@ -293,6 +307,16 @@ impl Table {
                 },
                 ..Table::default()
             };
+            // Only the corresponding decoder can create a typed input error.
+            if codec.is_some() {
+                package_scope.functions.insert(
+                    "corrupt".into(),
+                    Signature {
+                        args: vec![(Mode::Value, Ty::INT)],
+                        ret: vec![Ty::Error],
+                    },
+                );
+            }
             // Only trusted package bodies can turn checked bytes into strings.
             // JSON and URL decoders validate UTF-8 and NUL. The other byte
             // producers preserve UTF-8 or generate ASCII.
@@ -301,6 +325,7 @@ impl Table {
             const BYTES: Ty = Ty::Buffer(Element::Byte);
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
+                "base64" => &[("decodedText", BYTES)],
                 "html" | "url" => &[("decodedText", BYTES), ("cloneText", Ty::String)],
                 "path" => &[("pathText", BYTES), ("cloneText", Ty::String)],
                 "strings" => &[("cloneText", Ty::String)],
@@ -347,6 +372,12 @@ impl Table {
             for f in &functions {
                 let target = match (package, f.name.as_str()) {
                     ("json", "unmarshalWord") => json::WORD.into(),
+                    ("base64", name) => match name.split_once("Encoding") {
+                        Some((alphabet @ ("Std" | "URL"), method)) => {
+                            format!("base64.{alphabet}Encoding.{method}")
+                        }
+                        _ => format!("base64.{name}"),
+                    },
                     ("binary", name) => match name.split_once("Endian") {
                         Some((order @ ("Little" | "Big"), method)) => {
                             format!("binary.{order}Endian.{method}")
@@ -356,6 +387,9 @@ impl Table {
                     _ => format!("{package}.{}", f.name),
                 };
                 symbols.insert(f.name.clone(), target);
+            }
+            if codec.is_some() {
+                symbols.insert("corrupt".into(), format!("{package}.corrupt"));
             }
             for &(name, _) in text_copies {
                 symbols.insert(name.into(), "internal.decodedText".into());

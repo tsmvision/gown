@@ -104,7 +104,23 @@ pub(crate) enum Ty {
     View(ViewKind), // Borrowed result. Locals use the underlying type and Mode.
     TextLiteral,
     DecodeError,
+    CorruptInput(Codec),
     Error,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Codec {
+    Ascii85,
+    Base64,
+}
+
+impl Codec {
+    pub(crate) fn package(self) -> &'static str {
+        match self {
+            Self::Ascii85 => "ascii85",
+            Self::Base64 => "base64",
+        }
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

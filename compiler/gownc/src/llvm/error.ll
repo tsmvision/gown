@@ -7,7 +7,11 @@ define internal %error @gown.errors.New(ptr %message, i64 %length) {
 define internal i64 @gown.errors.Is(%error %a, %error %b) {
   %left = extractvalue %error %a, 0
   %right = extractvalue %error %b, 0
-  %same = icmp eq ptr %left, %right
+  %cause = icmp eq ptr %left, %right
+  %x = extractvalue %error %a, 2
+  %y = extractvalue %error %b, 2
+  %position = icmp eq i64 %x, %y
+  %same = and i1 %cause, %position
   %v = zext i1 %same to i64
   ret i64 %v
 }

@@ -1,0 +1,132 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/encoding/base64/base64_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"encoding/ascii85"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"bytes"
+)
+
+func data(s &string) []byte {
+	out := make([]byte, len(s))
+	copy(&mut out, s)
+	return out
+}
+
+func pair(src &[]byte, want &string) {
+	text := base64.StdEncoding.EncodeToString(src)
+	if text != want { println("encoded string"); println(want) }
+	buf := make([]byte, base64.StdEncoding.EncodedLen(len(src)))
+	base64.StdEncoding.Encode(&mut buf, src)
+	expect := data(want)
+	if !bytes.Equal(buf, expect) { println("encoded buffer") }
+	out, err := base64.StdEncoding.DecodeString(want)
+	if err != nil || !bytes.Equal(out, src) { println("decoded string") }
+	restored := make([]byte, base64.StdEncoding.DecodedLen(len(buf)))
+	n, problem := base64.StdEncoding.Decode(&mut restored, buf)
+	if problem != nil || n != len(src) || !bytes.Equal(restored[:n], src) {
+		println("decoded buffer")
+	}
+}
+
+func textPair(s, want &string) {
+	src := data(s)
+	pair(src, want)
+}
+
+func newline(s &string) {
+	out, err := base64.StdEncoding.DecodeString(s)
+	expected := data("sure")
+	if err != nil || !bytes.Equal(out, expected) { println("line break") }
+}
+
+func invalid(s &string, count, offset int) {
+	src := data(s)
+	dst := make([]byte, base64.StdEncoding.DecodedLen(len(src)))
+	n, err := base64.StdEncoding.Decode(&mut dst, src)
+	var cause base64.CorruptInputError
+	if n != count || !errors.As(err, &mut cause) || int(cause) != offset {
+		println("corrupt offset"); println(s)
+	}
+	prefix, problem := base64.StdEncoding.DecodeString(s)
+	wrapped := fmt.Errorf("input: %w", problem)
+	if len(prefix) != count || !bytes.Equal(prefix, dst[:n]) || !errors.Is(wrapped, err) {
+		println("prefix")
+	}
+	if !errors.As(wrapped, &mut cause) || int(cause) != offset { println("wrapped") }
+	var unrelated ascii85.CorruptInputError
+	if errors.As(wrapped, &mut unrelated) { println("wrong codec") }
+	plain := errors.New("illegal base64 data at input byte ")
+	if errors.As(plain, &mut cause) || int(cause) != offset { println("forged") }
+	if errors.As(nil, &mut cause) || int(cause) != offset { println("nil target") }
+}
+
+func main() {
+	bin0 := []byte{20, 251, 156, 3, 217, 126}
+	pair(bin0, "FPucA9l+")
+	bin1 := []byte{20, 251, 156, 3, 217}
+	pair(bin1, "FPucA9k=")
+	bin2 := []byte{20, 251, 156, 3}
+	pair(bin2, "FPucAw==")
+	textPair("", "")
+	textPair("f", "Zg==")
+	textPair("fo", "Zm8=")
+	textPair("foo", "Zm9v")
+	textPair("foob", "Zm9vYg==")
+	textPair("fooba", "Zm9vYmE=")
+	textPair("foobar", "Zm9vYmFy")
+	textPair("sure.", "c3VyZS4=")
+	textPair("sure", "c3VyZQ==")
+	textPair("sur", "c3Vy")
+	textPair("su", "c3U=")
+	textPair("leasure.", "bGVhc3VyZS4=")
+	textPair("easure.", "ZWFzdXJlLg==")
+	textPair("asure.", "YXN1cmUu")
+	textPair("sure.", "c3VyZS4=")
+	invalid("!!!!", 0, 0)
+	invalid("x===", 0, 1)
+	invalid("AA=A", 0, 2)
+	invalid("AAA=AAAA", 0, 3)
+	invalid("AAAAA", 3, 4)
+	invalid("AAAAAA", 3, 4)
+	invalid("A=", 0, 1)
+	invalid("AA=", 0, 3)
+	invalid("AAAAAA=", 3, 7)
+	newline("c3VyZQ==")
+	newline("c3VyZQ==\r")
+	newline("c3VyZQ==\n")
+	newline("c3VyZQ==\r\n")
+	newline("c3VyZ\r\nQ==")
+	newline("c3V\ryZ\nQ==")
+	newline("c3V\nyZ\rQ==")
+	newline("c3VyZ\nQ==")
+	newline("c3VyZQ\n==")
+	high := []byte{251, 255}
+	pair(high, "+/8=")
+	url := base64.URLEncoding.EncodeToString(high)
+	if url != "-_8=" { println("URL alphabet") }
+	buf := make([]byte, base64.URLEncoding.EncodedLen(len(high)))
+	base64.URLEncoding.Encode(&mut buf, high)
+	raw := make([]byte, base64.URLEncoding.DecodedLen(len(buf)))
+	n, err := base64.URLEncoding.Decode(&mut raw, buf)
+	if n != 2 || err != nil || !bytes.Equal(raw[:n], high) { println("URL buffer") }
+	restored, failure := base64.URLEncoding.DecodeString(url)
+	if failure != nil || !bytes.Equal(restored, high) { println("URL string") }
+	_, first := base64.URLEncoding.DecodeString("+/8=")
+	_, second := base64.StdEncoding.DecodeString("AA=")
+	if first == second || errors.Is(first, second) { println("different offsets") }
+	println(first)
+	println(fmt.Errorf("input: %w", second))
+	input := []byte{90, 103, 61, 61}
+	short := make([]byte, 1)
+	size, issue := base64.StdEncoding.Decode(&mut short, input)
+	if issue != nil || size != 1 || short[0] != 102 { println("padded output") }
+	println("ok")
+}

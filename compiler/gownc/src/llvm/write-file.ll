@@ -28,7 +28,7 @@ define internal { ptr, %error } @gown.os.openWrite(ptr %path, i64 %perm) {
   %valid = icmp ule i64 %perm, 511
   br i1 %valid, label %open, label %invalid
 invalid:
-  ret { ptr, %error } { ptr null, %error { ptr @.invalid_perm, ptr null } }
+  ret { ptr, %error } { ptr null, %error { ptr @.invalid_perm, ptr null, i64 0 } }
 open:
   %mode = trunc i64 %perm to i32
   %v = call { ptr, %error } @file.open(ptr %path, ptr @.write, i32 %mode)
@@ -70,7 +70,7 @@ entry:
   %inactive = icmp eq ptr %stream, null
   br i1 %inactive, label %failed, label %start
 failed:
-  ret { i64, %error } { i64 0, %error { ptr @.write_error, ptr null } }
+  ret { i64, %error } { i64 0, %error { ptr @.write_error, ptr null, i64 0 } }
 start:
   %data = load %buf, ptr %src, align 8
   %length = extractvalue %buf %data, 1

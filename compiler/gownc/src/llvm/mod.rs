@@ -49,7 +49,7 @@ fn record_type(id: usize, layout: RecordLayout) -> (String, Option<usize>) {
 
 fn ty(t: Ty) -> String {
     match t {
-        Ty::Bool | Ty::Signal | Ty::Instant => "i64".into(),
+        Ty::Bool | Ty::Signal | Ty::Instant | Ty::CorruptInput(_) => "i64".into(),
         Ty::Number(k) => format!("i{}", k.bits()),
         Ty::Float(k) => format!("i{}", k.bits()),
         Ty::Owners(..)
@@ -464,11 +464,11 @@ fn compute(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
     if kind == Ty::Error {
         let join = if matches!(op, Op::Eq) { "and" } else { "or" };
         let mut code = String::new();
-        for i in 0..2 {
-            write!(code, "%x{t}.{i} = extractvalue %error {}, {i}\n  %y{t}.{i} = extractvalue %error {}, {i}\n  %eq{t}.{i} = icmp {cmp} ptr %x{t}.{i}, %y{t}.{i}\n  ", value(x),value(y)).unwrap();
+        for (i, kind) in ["ptr", "ptr", "i64"].iter().enumerate() {
+            write!(code, "%x{t}.{i} = extractvalue %error {}, {i}\n  %y{t}.{i} = extractvalue %error {}, {i}\n  %eq{t}.{i} = icmp {cmp} {kind} %x{t}.{i}, %y{t}.{i}\n  ", value(x),value(y)).unwrap();
         }
         return format!(
-            "{code}%cmp{t} = {join} i1 %eq{t}.0, %eq{t}.1\n  %t{t} = zext i1 %cmp{t} to i64"
+            "{code}%either{t} = {join} i1 %eq{t}.0, %eq{t}.1\n  %cmp{t} = {join} i1 %either{t}, %eq{t}.2\n  %t{t} = zext i1 %cmp{t} to i64"
         );
     }
     let mut result = format!("%cmp{t} = icmp {cmp} {args}\n  %t{t} = zext i1 %cmp{t} to i64");
@@ -636,7 +636,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
             .join(", ");
         writeln!(header, "%record.{id} = type {{ {members} }}").unwrap();
     }
-    header.push_str("%error = type { ptr, ptr }\ndeclare void @llvm.trap()\n");
+    header.push_str("%error = type { ptr, ptr, i64 }\ndeclare void @llvm.trap()\n");
     if fs.iter().flat_map(|f| &f.code).any(|i| {
         matches!(
             i.op,
@@ -948,6 +948,19 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
         };
         header.push_str(&include_str!("net.ll").replace("HOST_PAUSE", pause));
     }
+    let mut text_seq = 0;
+    for codec in [crate::Codec::Ascii85, crate::Codec::Base64] {
+        let name = codec.package();
+        if calls(&format!("{name}.corrupt")) || calls(&format!("errors.As.{name}")) {
+            let message = format!("illegal {name} data at input byte ");
+            let cause = text_constant(&mut header, &message, &mut text_seq);
+            header.push_str(
+                &include_str!("codec-error.ll")
+                    .replace("CODEC", name)
+                    .replace("CAUSE", &cause),
+            );
+        }
+    }
     if uses(Ty::DecodeError) {
         header.push_str(include_str!("decode-error.ll"));
     }
@@ -967,7 +980,6 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
     let mut keys = std::collections::HashMap::new();
 
     let mut issues = issues::Issues::default();
-    let mut text_seq = 0;
     let mut out = String::new();
     let mut seq = 0;
     for f in fs {

@@ -13,7 +13,7 @@ entry:
   %missing = icmp eq ptr %driver, null
   br i1 %missing, label %fail, label %invoke
 fail:
-  ret { %buf, %error } { %buf zeroinitializer, %error { ptr @.no_driver, ptr null } }
+  ret { %buf, %error } { %buf zeroinitializer, %error { ptr @.no_driver, ptr null, i64 0 } }
 invoke:
   %row = call { %buf, %error } %driver(ptr %context, ptr %query, i64 %id)
   ret { %buf, %error } %row

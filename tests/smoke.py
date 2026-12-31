@@ -60,6 +60,9 @@ PASS = {
     "examples/defer.gown": "1\n3\n2\n42\n11\n13\n7\n1\n4\n2\n42\n11\n14\n7\n",
     "examples/closure.gown": "41\n2\n42\n",
     "tests/pass/nested-capture.gown": "42\n",
+    "tests/pass/go-base64.gown": (
+        "illegal base64 data at input byte 0\ninput: illegal base64 data at input byte 3\nok\n"
+    ),
     "tests/pass/go-ascii85.gown": "ok\n",
     "tests/pass/go-escape.gown": "ok\n",
     "examples/wait-group.gown": "4\n48\n1\n",
@@ -243,6 +246,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "defer-owner": (8, "E204"), "defer-loan": (8, "E201"),
         "capture-owner": (8, "E204"), "capture-borrow": (6, "E207"),
         "nested-capture-owner": (10, "E204"), "nested-capture-borrow": (6, "E207"),
+        "base64-short": (8, "E104"),
         "ascii85-short": (8, "E104"),
         "escape-input-moved": (8, "E204"),
         "group-writer": (11, "E207"), "group-copy": (8, "E205"),
@@ -399,6 +403,11 @@ def main():
                 for order in ("LittleEndian", "BigEndian"):
                     for bits in (16, 32, 64):
                         assert main.count(f"call %buf @gown.binary.{order}.AppendUint{bits}(") == 1
+            elif path == "tests/pass/go-base64.gown":
+                for alphabet in ("StdEncoding", "URLEncoding"):
+                    for op in ("Encode", "Decode", "EncodeToString", "DecodeString", "EncodedLen", "DecodedLen"):
+                        assert f"@gown.base64.{alphabet}.{op}(" in ir
+                assert "@gown.errors.As.base64(" in ir
             elif path == "tests/pass/go-ascii85.gown":
                 for name in ("MaxEncodedLen", "Encode", "Decode"):
                     assert f"@gown.ascii85.{name}(" in ir

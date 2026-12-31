@@ -26,7 +26,7 @@ close:
   br i1 %ok, label %success, label %discard
 discard:
   call void @buf.drop(%buf %data)
-  ret { %buf, %error } { %buf zeroinitializer, %error { ptr @.read_error, ptr null } }
+  ret { %buf, %error } { %buf zeroinitializer, %error { ptr @.read_error, ptr null, i64 0 } }
 success:
   %result = insertvalue { %buf, %error } zeroinitializer, %buf %data, 0
   ret { %buf, %error } %result

@@ -1,0 +1,9 @@
+package main
+
+import "encoding/base64"
+
+func main() {
+	src := []byte{65, 65, 65, 65}
+	dst := make([]byte, 2, 3)
+	base64.StdEncoding.Decode(&mut dst, src)
+}

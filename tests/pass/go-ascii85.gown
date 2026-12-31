@@ -7,7 +7,10 @@
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package main
 
-import "encoding/ascii85"
+import (
+	"encoding/ascii85"
+	"errors"
+)
 
 func data(s &string) []byte {
 	out := make([]byte, len(s))
@@ -39,7 +42,18 @@ func decode(s &string, capacity int, flush bool, wantWritten, wantRead int, fail
 	}
 }
 
+func invalid(s &string, offset int) {
+	src := data(s)
+	dst := make([]byte, 16)
+	_, _, err := ascii85.Decode(&mut dst, src, true)
+	var cause ascii85.CorruptInputError
+	if !errors.As(err, &mut cause) || int(cause) != offset { println("offset") }
+}
+
 func main() {
+	invalid("v", 0)
+	invalid("!z!!!!!!!!!", 1)
+	invalid("z!", 2)
 	if ascii85.MaxEncodedLen(0) != 0 || ascii85.MaxEncodedLen(1) != 5 ||
 		ascii85.MaxEncodedLen(4) != 5 || ascii85.MaxEncodedLen(5) != 10 { println("size") }
 	src := data("Man is distinguished, not only by his reason, but by this singular passion from other animals, which is a lust of the mind, that by a perseverance of delight in the continued and indefatigable generation of knowledge, exceeds the short vehemence of any carnal pleasure.")

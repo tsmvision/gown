@@ -10,6 +10,8 @@ The [25 API cases](../tests/contracts/go-api.json) define acceptance criteria. S
 
 The [ASCII85 buffer API](language.md#ascii85-buffers) uses an exclusive destination and a shared source. `Encode` reports the output length. `Decode` also reports the consumed prefix and an error. The caller retains both owners.
 
+[Base64](language.md#base64-buffers-and-strings) follows the same loan rules. Both built-in alphabets expose string and buffer operations. `errors.As` writes a matching `CorruptInputError` through a unique borrow. Read the original byte offset with `int`.
+
 ## 1. A first example for Go developers
 
 ```go

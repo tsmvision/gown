@@ -43,14 +43,14 @@ entry:
   %nil = icmp eq ptr %state, null
   br i1 %nil, label %none, label %claim
 none:
-  ret { ptr, %error } { ptr null, %error { ptr @.http.nil, ptr null } }
+  ret { ptr, %error } { ptr null, %error { ptr @.http.nil, ptr null, i64 0 } }
 claim:
   %flag = getelementptr %http.state, ptr %state, i32 0, i32 2
   %claimed = cmpxchg ptr %flag, i64 0, i64 1 acq_rel acquire
   %ok = extractvalue { i64, i1 } %claimed, 1
   br i1 %ok, label %ready, label %closed
 closed:
-  ret { ptr, %error } { ptr null, %error { ptr @.http.closed, ptr null } }
+  ret { ptr, %error } { ptr null, %error { ptr @.http.closed, ptr null, i64 0 } }
 ready:
   %slot = getelementptr %http.state, ptr %state, i32 0, i32 1
   %ctx = load ptr, ptr %slot, align 8
@@ -65,7 +65,7 @@ entry:
   %nil = icmp eq ptr %state, null
   br i1 %nil, label %none, label %stop
 none:
-  ret %error { ptr @.http.nil, ptr null }
+  ret %error { ptr @.http.nil, ptr null, i64 0 }
 stop:
   %flag = getelementptr %http.state, ptr %state, i32 0, i32 2
   %unused = cmpxchg ptr %flag, i64 0, i64 2 acq_rel acquire

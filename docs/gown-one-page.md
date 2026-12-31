@@ -272,7 +272,7 @@ An `if` initializer such as `if err := read(); err != nil { return err }` evalua
 
 For a [multiple-result initializer](../examples/if-results.gown), use `if v, ok := m["count"]; ok { println(v) }` or `if _, found := slices.BinarySearch(values, key); found { return }`. The initializer runs once. Any owners still held by its bindings are cleaned up when control leaves the conditional, including a return or a jump out of the block.
 
-An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause and the latest prefix. `errors.Is` compares causes. `println(err)` prints the prefix and cause, or `<nil>` for success. Wrapping `nil` preserves `nil`.
+An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause, any input offset and the latest prefix. `errors.Is` compares the causes and their offsets. `println(err)` prints the prefix, cause and any input offset, or `<nil>` for success. Wrapping `nil` preserves `nil`.
 
 `int64` and `int` name the same signed type. A struct field can hold any integer, `string`, `[]byte`, `[]int`, a slice of strings or buffers, an earlier owning record or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and nonempty. Use letters and decimal digits from Unicode 6.0.0 or any of the characters in `!#$%&()*+-./:<=>?@[]^_{|}~`. For example, `json:"text/html%"` and `json:"色は匂へど"` are valid. Spaces, commas, quotes and backslashes produce `E002` at the tag. A duplicate key produces `E101`. A vertical bar belongs to the key and remains in the field path of a decoding error. Untagged fields use their exact names.
 
@@ -574,7 +574,42 @@ func main() {
 }
 ```
 
-This prints `8` and `2`. The caller supplies unwrapped data. Stream constructors and typed corruption offsets are still open.
+This prints `8` and `2`. The caller supplies unwrapped data. `errors.As` recovers the byte offset through `ascii85.CorruptInputError`. A single final digit reports the end of the input. Stream constructors remain open.
+
+### Base64 buffers and strings
+
+Import `"encoding/base64"`. Choose `base64.StdEncoding` for the standard alphabet or `base64.URLEncoding` for the alphabet with `-` and `_`. Both use `=` padding and support the following calls. See the [native examples](../tests/pass/go-base64.gown).
+
+| Method | Result |
+|---|---|
+| `EncodedLen(n int) int` | Four output bytes for each group of up to three input bytes. |
+| `DecodedLen(n int) int` | Maximum decoded size, three bytes per full group of four. |
+| `Encode(dst &mut []byte, src &[]byte)` | Fill the output from the beginning. |
+| `EncodeToString(src &[]byte) string` | Return a new ASCII string. |
+| `Decode(dst &mut []byte, src &[]byte) (int, error)` | Return the number of bytes written before success or failure. |
+| `DecodeString(s &string) ([]byte, error)` | Return an owned copy of the decoded prefix and the status. |
+
+Both buffer operations require independent loans. `E104` reports a destination that is provably too short. A padded group may need only one or two bytes. The decoder skips CR and LF when reading digits. It counts byte offsets in the original input, starting at zero. The missing second padding byte in `"AA="` is at offset 3. Incorrect padding in `"AA=A"` points to the first equals sign at offset 2.
+
+```gown
+package main
+
+import (
+    "encoding/base64"
+    "errors"
+)
+
+func main() {
+    data, err := base64.StdEncoding.DecodeString("AAAAAA=")
+    var where base64.CorruptInputError
+    if errors.As(err, &mut where) {
+        println(len(data))
+        println(int(where))
+    }
+}
+```
+
+The first group yields three bytes. The second group needs another padding byte at offset seven. This example prints `3` and `7`. Use `ascii85.CorruptInputError` for an ASCII85 input. A mismatch leaves the target unchanged. Both positions survive `fmt.Errorf` wrapping. Custom alphabets and streaming constructors remain open.
 
 ### HTML text and URL queries
 
@@ -1774,7 +1809,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves twenty-one bundled packages for ordinary programs. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves 25 bundled packages for ordinary programs. `encoding/ascii85` and `encoding/base64` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 
@@ -2374,7 +2409,7 @@ The [implemented operators](#expressions-and-precedence) cover integer arithmeti
 
 ### Error inspection and callbacks
 
-`errors.Is(err, target)` compares causes today. Use `errors.As(err, &mut dst)` for a `json.DecodeError` today. Other downcast targets remain deferred.
+`errors.Is(err, target)` compares causes and any input positions. Use `errors.As(err, &mut dst)` for `json.DecodeError`, `ascii85.CorruptInputError` or `base64.CorruptInputError`.
 
 [Offline handlers](#offline-http-handlers) support noncapturing callbacks. Capture modes and lifetimes for general closures remain open.
 

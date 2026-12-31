@@ -6,8 +6,6 @@
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package ascii85
 
-import "errors"
-
 func MaxEncodedLen(n int) int {
 	return (n + 3) / 4 * 5
 }
@@ -61,7 +59,7 @@ func Decode(dst &mut []byte, src &[]byte, flush bool) (int, int, error) {
 			value = value * 85 + uint32(b - 33)
 			nb++
 		} else {
-			return 0, 0, errors.New("illegal ascii85 data")
+			return 0, 0, corrupt(i)
 		}
 		if nb == 5 {
 			nsrc = i + 1
@@ -76,7 +74,7 @@ func Decode(dst &mut []byte, src &[]byte, flush bool) (int, int, error) {
 	}
 	if flush {
 		nsrc = len(src)
-		if nb == 1 { return 0, 0, errors.New("illegal ascii85 data") }
+		if nb == 1 { return 0, 0, corrupt(len(src)) }
 		if nb > 1 {
 			for i := nb; i < 5; i++ { value = value * 85 + 84 }
 			for i := 0; i < nb - 1; i++ {

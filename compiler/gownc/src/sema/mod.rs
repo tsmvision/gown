@@ -527,6 +527,7 @@ fn lower_declarations(
                         | Ty::Conn
                         | Ty::Listener
                         | Ty::DecodeError
+                        | Ty::CorruptInput(_)
                         | Ty::Mux
                         | Ty::Server
                         | Ty::Database
@@ -844,6 +845,7 @@ impl Builder<'_> {
             Ty::View(ViewKind::Buffer(Element::Byte)) => "&[]byte".into(),
             Ty::TextLiteral => "text literal".into(),
             Ty::DecodeError => "json.DecodeError".into(),
+            Ty::CorruptInput(codec) => format!("{}.CorruptInputError", codec.package()),
             Ty::Error => "error".into(),
             ty => self
                 .table
@@ -1559,6 +1561,27 @@ impl Builder<'_> {
         self.emit(at, Action::Compute(t, op, a, b, ty));
         Operand::Temp(t)
     }
+    fn argument_type(&self, dst: &Expr) -> Option<Ty> {
+        if let Value::Text(_) = &dst.kind {
+            return Some(Ty::String);
+        }
+        let (Value::Address(p,_)|Value::Read(p))=&dst.kind else{return None};
+        let slot = *self.vars.get(&p.name)?;
+        let ty = self.out.locals[slot].ty;
+        match &p.part {
+            Part::Whole => Some(ty),
+            Part::Field(field) => {
+                let i = self.table.field(ty, field, dst.at).ok()?;
+                Some(
+                    self.out
+                        .ty(Place::element(slot, Operand::Literal(i as i64))),
+                )
+            }
+            Part::Index(_) if matches!(ty, Ty::Array(_, Integer::Uint32)) => Some(Ty::UINT32),
+            _ => None,
+        }
+    }
+
     fn wide_integer(&mut self, e: Expr) -> Result<Operand> {
         let at = e.at;
         let (v, ty) = self.value(e)?;
@@ -1793,6 +1816,9 @@ impl Builder<'_> {
             }
             Value::Convert(kind, expr) => {
                 let (input, source) = self.value(*expr)?;
+                if matches!(source, Ty::CorruptInput(_)) && kind == Integer::Int {
+                    return Ok((input, Ty::INT));
+                }
                 if matches!(source, Ty::Float(_)) {
                     return Ok((self.float_cast(input, source, kind.ty(), at)?, kind.ty()));
                 }
@@ -2447,11 +2473,12 @@ impl Builder<'_> {
                 // Only declared package objects may use this form. In
                 // particular, a type name cannot replace a method receiver.
                 let display = format!("{alias}.{member}.{name}");
-                if self.table.package(&alias) != Some("binary")
+                let package = self.table.package(&alias).unwrap_or_default();
+                if !matches!(package, "binary" | "base64")
                     || !self
                         .table
                         .functions
-                        .contains_key(&format!("binary.{member}.{name}"))
+                        .contains_key(&format!("{package}.{member}.{name}"))
                 {
                     return Err(
                         at.error("E101", format!("unknown package member call '{display}'"))
@@ -2563,7 +2590,22 @@ impl Builder<'_> {
                 },
             )
         }
-        let adapter = self.json_adapter(&mut name, &args, at)?;
+        let adapter = if name == "errors.As" && args.len() == 2 {
+            // Inspect the target without evaluating either argument. The normal
+            // signature checks below still require a unique loan of the target.
+            match self.argument_type(&args[1]) {
+                Some(ty @ Ty::CorruptInput(codec)) => {
+                    name = format!("errors.As.{}", codec.package());
+                    Some(Signature {
+                        args: vec![(Mode::Value, Ty::Error), (Mode::Unique, ty)],
+                        ret: vec![Ty::Bool],
+                    })
+                }
+                _ => None,
+            }
+        } else {
+            self.json_adapter(&mut name, &args, at)?
+        };
         let mut pending_callbacks = Vec::new();
         let generic = self.table.generics.get(&name);
         if let Some(Generic {

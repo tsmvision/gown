@@ -53,13 +53,7 @@ impl ByteOrder {
         // effect. Preserve the high bit of a uint64 in the MIR bit pattern.
         let mut value = 0;
         for i in 0..self.bytes {
-            let byte = match contents {
-                Contents::Zeroes => 0,
-                Contents::Literal(data) => data.byte(i)?,
-                Contents::Words { values, offset } => {
-                    u8::try_from(values.get(offset.checked_add(i)?)?).ok()?
-                }
-            };
+            let byte = contents.byte(i)?;
             value |= i64::from(byte) << self.shift(i);
         }
         Some(value)
@@ -392,6 +386,50 @@ enum Contents {
 }
 
 impl Contents {
+    fn byte(&self, i: i64) -> Option<u8> {
+        match self {
+            Self::Zeroes => Some(0),
+            Self::Literal(data) => data.byte(i),
+            Self::Words { values, offset } => {
+                u8::try_from(values.get(offset.checked_add(i)?)?).ok()
+            }
+        }
+    }
+
+    // Invalid or unknown bytes may stop Decode before any further writes.
+    // Count only complete quanta or a final, provably valid padded group.
+    fn base64_minimum(&self, len: i64, url: bool) -> i64 {
+        let mut digits = 0;
+        let mut written = 0;
+        for i in 0..len {
+            let Some(b) = self.byte(i) else { break };
+            if matches!(b, b'\r' | b'\n') {
+                continue;
+            }
+            if b == b'=' && digits >= 2 && len - i <= 4 {
+                let valid = if i + 1 == len {
+                    digits == 3
+                } else {
+                    self.byte(i + 1) == Some(b'=')
+                };
+                if valid {
+                    written += digits - 1;
+                }
+                break;
+            }
+            let symbols = if url { b"-_" } else { b"+/" };
+            if !b.is_ascii_alphanumeric() && !symbols.contains(&b) {
+                break;
+            }
+            digits += 1;
+            if digits == 4 {
+                written += 3;
+                digits = 0;
+            }
+        }
+        written
+    }
+
     // Every block needs five scratch bytes. Each preceding full block
     // advances by one for zero and five if any of its bytes is nonzero.
     // Count only proven nonzero groups and never expand sparse allocations.
@@ -1909,6 +1947,26 @@ impl State {
         use Fact::{Buffer, Channel, ClosedChannel, Integer, NilChannel};
         let inst = &f.code[i];
         if let Action::Call(out, name, args) = &inst.op {
+            if let ([(t, Ty::INT)], [Argument::Value(x, Ty::INT, _)]) =
+                (out.as_slice(), args.as_slice())
+            {
+                if let Some(n) = self.number(*x).filter(|n| (0..=MAX_CAP).contains(n)) {
+                    let bound = match name.as_str() {
+                        "ascii85.MaxEncodedLen" => Some((n + 3) / 4 * 5),
+                        "base64.StdEncoding.EncodedLen" | "base64.URLEncoding.EncodedLen" => {
+                            Some((n + 2) / 3 * 4)
+                        }
+                        "base64.StdEncoding.DecodedLen" | "base64.URLEncoding.DecodedLen" => {
+                            Some(n / 4 * 3)
+                        }
+                        _ => None,
+                    };
+                    if let Some(bytes) = bound {
+                        self.save_result(*t, Integer(bytes), i);
+                        return;
+                    }
+                }
+            }
             if matches!(name.as_str(), "internal.copyInt" | "internal.copyByte") {
                 let [(t, _)] = out.as_slice() else { unreachable!() };
                 let [Argument::Borrow(dst, true, _), source] = args.as_slice() else { unreachable!() };
@@ -2802,7 +2860,16 @@ impl State {
                     }
                 }
             }
-            Action::Call(_, ref name, ref args) if name == "ascii85.Encode" => {
+            Action::Call(_, ref name, ref args)
+                if matches!(
+                    name.as_str(),
+                    "ascii85.Encode"
+                        | "base64.StdEncoding.Encode"
+                        | "base64.URLEncoding.Encode"
+                        | "base64.StdEncoding.Decode"
+                        | "base64.URLEncoding.Decode"
+                ) =>
+            {
                 if let [Argument::Borrow(dst, true, pos), Argument::Borrow(src, false, _)] =
                     args.as_slice()
                 {
@@ -2813,12 +2880,31 @@ impl State {
                         self.buffer(src).0.filter(|&n| n > 0 && n <= MAX_CAP),
                         len.or(cap),
                     ) {
-                        let minimum = Contents::ascii85_minimum(n, self.contents(src));
+                        let (minimum, size) = match name.as_str() {
+                            "ascii85.Encode" => (
+                                Contents::ascii85_minimum(n, self.contents(src)),
+                                "ascii85.MaxEncodedLen",
+                            ),
+                            "base64.StdEncoding.Encode" | "base64.URLEncoding.Encode" => {
+                                ((n + 2) / 3 * 4, "EncodedLen")
+                            }
+                            _ => {
+                                let url = name == "base64.URLEncoding.Decode";
+                                let written =
+                                    self.contents(src).map_or(0, |c| c.base64_minimum(n, url));
+                                (written, "DecodedLen")
+                            }
+                        };
                         if limit < minimum {
-                            return Err(pos.error("E104", format!(
-                                "ascii85.Encode requires at least {minimum} bytes, destination has at most {limit}"
-                            )).note(f.locals[dst].at, "the destination is bound here")
-                            .help("allocate ascii85.MaxEncodedLen(len(src)) bytes before encoding"));
+                            let message = format!(
+                                "{name} requires at least {minimum} bytes, destination has at most {limit}"
+                            );
+                            return Err(pos
+                                .error("E104", message)
+                                .note(f.locals[dst].at, "the destination is bound here")
+                                .help(format!(
+                                    "allocate {size}(len(src)) bytes for the destination"
+                                )));
                         }
                     }
                 }

@@ -88,7 +88,7 @@ Lookups and updates scan the pairs in linear time. This implementation targets s
 
 ## Error values and JSON decoding
 
-An `error` is a copyable status with `nil` for success. `errors.New` accepts a literal and returns a reference to static message storage. A call site can reuse the same message. Compare against `nil` to check the status. The [error helpers](../compiler/gownc/src/llvm/error.ll) store a static cause and an optional literal prefix. `fmt.Errorf` replaces the prefix and retains the cause. `errors.Is` compares the cause pointers. Dynamic messages and full chains remain open.
+An `error` is a copyable status with `nil` for success. `errors.New` accepts a literal and returns a reference to static message storage. A call site can reuse the same message. Compare against `nil` to check the status. The [error helpers](../compiler/gownc/src/llvm/error.ll) store a static cause, an optional literal prefix and an optional input position. `fmt.Errorf` replaces the prefix and retains both the cause and position. `errors.Is` compares the cause pointers and positions. Dynamic messages and full chains remain open.
 
 The bundled [integer decoder](../library/encoding/json/json.gown) is written in Gown. `json.Unmarshal(data, &mut n)` borrows the input and updates `n` after validating the entire token. It accepts the signed 64-bit minimum by accumulating a negative value. For [unsigned outputs](../examples/json-uint32.gown), the decoder rejects a leading minus before scanning and checks the upper bound before conversion. A negative sign on zero is an error for `uint32`. A malformed or out-of-range integer leaves the old destination untouched. The decoder uses no additional heap allocation.
 
@@ -97,6 +97,8 @@ The [object scanner](../library/encoding/json/object.gown) decodes JSON escapes,
 The [encoder](../library/encoding/json/encode.gown) emits integer digits using negative magnitudes to cover the minimum integer. Quoting escapes control characters, HTML delimiters and both Unicode line separators. It uses an owned output buffer. Sorting a map copies each key, creates an array of indexes and insertion-sorts it by unsigned UTF-8 bytes. Worst-case sorting takes quadratic comparisons. Empty maps and slices encode as empty objects and arrays.
 
 A [typed cause](../compiler/gownc/src/llvm/issues.rs) associates a static message address with a kind and a schema path. `errors.As` checks the cause of the original or wrapped error against these addresses and copies the descriptor pointer into a `json.DecodeError` on success. A same-text message from user code cannot impersonate it. `Path()` returns a fresh owned string. `Kind()` and `errors.As` allocate nothing. This first typed target handles schema locations. Runtime array indexes and map key names are absent from paths.
+
+The [ASCII85 and Base64 decoders](language.md#base64-buffers-and-strings) store the original input byte position in the status. [Typed extraction](../compiler/gownc/src/llvm/codec-error.ll) compares the corresponding private cause, writes the zero-based offset through an exclusive borrow and returns true. A failed match preserves the target. The status owns no buffer and retains no input loan.
 
 ### Signed decimal conversion
 

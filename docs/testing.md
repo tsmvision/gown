@@ -16,6 +16,10 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 Base64
+
+The [native fixture](../tests/pass/go-base64.gown) covers the 36 tagged cases, the URL alphabet, a one-byte padded destination, errors wrapped with `%w`, a literal with the same message and a target from a different codec. Check the printed offsets 0 and 3 followed by `ok`. The [compiler tests](../compiler/gownc/tests/base64.rs) cover static sizes, aliasing, canonical names, private constructors and both validation paths. The [short destination](../tests/fail/base64-short.gown) fails with `E104` on line 8. Its length is two and four valid digits require three bytes. Invalid or unknown digits can terminate decoding before writing. Keep their dynamic checks. The ASCII85 tests additionally check both original corruption offsets and a final singleton.
+
 ## Go 1.0.1 ASCII85
 
 The [native fixture](../tests/pass/go-ascii85.gown) compares both upstream pairs, a wrapped 269-byte input, the two corruption examples, short groups, repeated zero blocks, high bytes, output limits and flush counts. Each host requires a single `ok` line. Ubuntu and macOS also check the IR calls, both optimization levels and sanitizer output. The [compiler cases](../compiler/gownc/tests/ascii85.rs) verify the scratch bound on literal and sparse slices, dynamic writes, aliasing and moves. The [short destination](../tests/fail/ascii85-short.gown) has nine writable bytes and capacity ten. Its first four bytes of input cannot compress. Require `E104` on line 8 before LLVM or executable output.

@@ -112,7 +112,7 @@ entry:
   %ok = call i1 @http.fits(ptr %writer, i64 %prior, i64 %len, i64 65536)
   br i1 %ok, label %test, label %fail
 fail:
-  ret { i64, %error } { i64 0, %error { ptr @.http.limit, ptr null } }
+  ret { i64, %error } { i64 0, %error { ptr @.http.limit, ptr null, i64 0 } }
 test:
   %current = phi %buf [ %old, %entry ], [ %new, %write ]
   %i = phi i64 [ 0, %entry ], [ %next, %write ]

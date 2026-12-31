@@ -109,7 +109,7 @@ define internal %error @net.deadline(ptr %owner, i64 %at, i1 %read, i1 %write) {
   %bad = icmp eq i64 %fd, 0
   br i1 %bad, label %fail, label %set
 fail:
-  ret %error { ptr @.socket.inactive, ptr null }
+  ret %error { ptr @.socket.inactive, ptr null, i64 0 }
 set:
   %rp = getelementptr %socket, ptr %owner, i32 0, i32 1
   %wp = getelementptr %socket, ptr %owner, i32 0, i32 2

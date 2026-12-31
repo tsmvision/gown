@@ -1,0 +1,130 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/encoding/base64/base64.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package base64
+
+func encodedLen(n int) int { return (n+2)/3*4 }
+func decodedLen(n int) int { return n/4*3 }
+
+func encode(dst &mut []byte, src &[]byte, alphabet &string) {
+	i := 0
+	n := 0
+	for i < len(src) {
+		// Unpack three bytes into four six-bit indices. Write the last
+		// position first so a short buffer stops before this group.
+		left := len(src) - i
+		bits := src[i] << 16
+		if left > 1 { bits = bits | src[i+1] << 8 }
+		if left > 2 { bits = bits | src[i+2] }
+		if left > 2 { dst[n+3] = alphabet[bits & 63] } else { dst[n+3] = 61 }
+		if left > 1 { dst[n+2] = alphabet[(bits >> 6) & 63] } else { dst[n+2] = 61 }
+		dst[n+1] = alphabet[(bits >> 12) & 63]
+		dst[n] = alphabet[bits >> 18]
+		i = i + 3
+		n = n + 4
+	}
+}
+
+func encodeText(src &[]byte, alphabet &string) string {
+	dst := make([]byte, encodedLen(len(src)))
+	encode(&mut dst, src, alphabet)
+	return decodedText(dst)
+}
+
+// The two built-in decoding maps differ only at indices 62 and 63.
+func digit(b, plus, slash int) int {
+	if b >= 65 && b <= 90 { return b - 65 }
+	if b >= 97 && b <= 122 { return b - 97 + 26 }
+	if b >= 48 && b <= 57 { return b - 48 + 52 }
+	if b == plus { return 62 }
+	if b == slash { return 63 }
+	return -1
+}
+
+func decode(dst &mut []byte, src &[]byte, plus, slash int) (int, error) {
+	i := 0
+	n := 0
+	end := false
+	for i < len(src) && !end {
+		bits := 0
+		j := 0
+		for j < 4 {
+			if i == len(src) { return n, corrupt(i-j) }
+			b := src[i]
+			i++
+			if b == 13 || b == 10 { continue }
+			if b == 61 && j >= 2 && len(src)-i < 4 {
+				// go1.0.1 distinguishes a missing second padding byte
+				// from an incorrect one. Report the original input offset.
+				if i == len(src) && j == 2 { return n, corrupt(i) }
+				if i < len(src) && src[i] != 61 { return n, corrupt(i-1) }
+				end = true
+				break
+			}
+			d := digit(b, plus, slash)
+			if d < 0 { return n, corrupt(i-1) }
+			bits = (bits << 6) | d
+			j++
+		}
+		bits = bits << (6 * (4 - j))
+		if j == 4 { dst[n+2] = bits & 255 }
+		if j >= 3 { dst[n+1] = (bits >> 8) & 255 }
+		dst[n] = bits >> 16
+		n = n + j - 1
+	}
+	return n, nil
+}
+
+func decodeText(s &string, plus, slash int) ([]byte, error) {
+	src := make([]byte, len(s))
+	copy(&mut src, s)
+	dst := make([]byte, decodedLen(len(src)))
+	n, err := decode(&mut dst, src, plus, slash)
+	if n == len(dst) { return dst, err }
+	// A borrowed prefix cannot outlive its owner. Return just the
+	// initialized bytes on both padded input and a corrupt suffix.
+	result := make([]byte, n)
+	copy(&mut result, dst[:n])
+	return result, err
+}
+
+func StdEncodingEncodedLen(n int) int { return encodedLen(n) }
+func StdEncodingDecodedLen(n int) int { return decodedLen(n) }
+
+func StdEncodingEncode(dst &mut []byte, src &[]byte) {
+	encode(dst, src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+}
+
+func StdEncodingEncodeToString(src &[]byte) string {
+	return encodeText(src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+}
+
+func StdEncodingDecode(dst &mut []byte, src &[]byte) (int, error) {
+	return decode(dst, src, 43, 47)
+}
+
+func StdEncodingDecodeString(s &string) ([]byte, error) {
+	return decodeText(s, 43, 47)
+}
+
+func URLEncodingEncodedLen(n int) int { return encodedLen(n) }
+func URLEncodingDecodedLen(n int) int { return decodedLen(n) }
+
+func URLEncodingEncode(dst &mut []byte, src &[]byte) {
+	encode(dst, src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+}
+
+func URLEncodingEncodeToString(src &[]byte) string {
+	return encodeText(src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+}
+
+func URLEncodingDecode(dst &mut []byte, src &[]byte) (int, error) {
+	return decode(dst, src, 45, 95)
+}
+
+func URLEncodingDecodeString(s &string) ([]byte, error) {
+	return decodeText(s, 45, 95)
+}
