@@ -1,0 +1,135 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/time/format.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+// Codes retain the ordering of the tagged reference strings. A token
+// describes a borrowed interval. No slice escapes the two input strings.
+const (
+	plain = iota
+	longMonth
+	shortMonth
+	numMonth
+	zeroMonth
+	longWeekday
+	shortWeekday
+	numDay
+	underDay
+	zeroDay
+	hour24
+	hour12
+	zeroHour
+	numMinute
+	zeroMinute
+	numSecond
+	zeroSecond
+	longYear
+	shortYear
+	upperPM
+	lowerPM
+	zoneName
+	isoZone
+	isoColon
+	numZone
+	shortZone
+	numColon
+	zeroFraction
+	trimFraction
+)
+
+func digitAt(s &string, pos int) bool {
+	return pos < len(s) && s[pos] >= 48 && s[pos] <= 57
+}
+
+func starts(s &string, pos int, text &string) bool {
+	if len(s)-pos < len(text) { return false }
+	for i := 0; i < len(text); i++ {
+		if s[pos+i] != text[i] { return false }
+	}
+	return true
+}
+
+// The caller advances by the returned width, including for literal bytes.
+func token(layout &string, i int) (int, int) {
+	if i >= len(layout) { return plain, 0 }
+	switch layout[i] {
+	case 74:
+		if starts(layout, i, "January") { return longMonth, 7 }
+		if starts(layout, i, "Jan") { return shortMonth, 3 }
+	case 77:
+		if starts(layout, i, "Monday") { return longWeekday, 6 }
+		if starts(layout, i, "Mon") { return shortWeekday, 3 }
+		if starts(layout, i, "MST") { return zoneName, 3 }
+	case 48:
+		if i+1 < len(layout) {
+			switch layout[i+1] {
+			case 49: return zeroMonth, 2
+			case 50: return zeroDay, 2
+			case 51: return zeroHour, 2
+			case 52: return zeroMinute, 2
+			case 53: return zeroSecond, 2
+			case 54: return shortYear, 2
+			}
+		}
+	case 49:
+		if starts(layout, i, "15") { return hour24, 2 }
+		return numMonth, 1
+	case 50:
+		if starts(layout, i, "2006") { return longYear, 4 }
+		return numDay, 1
+	case 95:
+		if starts(layout, i, "_2") { return underDay, 2 }
+	case 51: return hour12, 1
+	case 52: return numMinute, 1
+	case 53: return numSecond, 1
+	case 80:
+		if starts(layout, i, "PM") { return upperPM, 2 }
+	case 112:
+		if starts(layout, i, "pm") { return lowerPM, 2 }
+	case 45:
+		if starts(layout, i, "-0700") { return numZone, 5 }
+		if starts(layout, i, "-07:00") { return numColon, 6 }
+		if starts(layout, i, "-07") { return shortZone, 3 }
+	case 90:
+		if starts(layout, i, "Z0700") { return isoZone, 5 }
+		if starts(layout, i, "Z07:00") { return isoColon, 6 }
+	case 46:
+		if i+1 < len(layout) && (layout[i+1] == 48 || layout[i+1] == 57) {
+			c := layout[i+1]
+			j := i+1
+			for j < len(layout) && layout[j] == c { j++ }
+			if !digitAt(layout, j) {
+				if c == 48 { return zeroFraction, j-i }
+				return trimFraction, j-i
+			}
+		}
+	}
+	return plain, 1
+}
+
+func calendarWord(index int) string {
+	switch index {
+	case 1: return "January"
+	case 2: return "February"
+	case 3: return "March"
+	case 4: return "April"
+	case 5: return "May"
+	case 6: return "June"
+	case 7: return "July"
+	case 8: return "August"
+	case 9: return "September"
+	case 10: return "October"
+	case 11: return "November"
+	case 12: return "December"
+	case 13: return "Sunday"
+	case 14: return "Monday"
+	case 15: return "Tuesday"
+	case 16: return "Wednesday"
+	case 17: return "Thursday"
+	case 18: return "Friday"
+	case 19: return "Saturday"
+	}
+	return "---"
+}

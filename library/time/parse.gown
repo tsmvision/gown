@@ -1,0 +1,231 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/time/format.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+func foldAscii(c int) int {
+	if c >= 65 && c <= 90 { return c + 32 }
+	return c
+}
+
+func lookup(value &string, at, kind int) (int, int) {
+	start := 1
+	end := 12
+	if kind == longWeekday || kind == shortWeekday {
+		start = 13
+		end = 19
+	}
+	for i := start; i <= end; i++ {
+		text := calendarWord(i)
+		count := len(text)
+		if kind == shortMonth || kind == shortWeekday { count = 3 }
+		if len(value)-at >= count {
+			j := 0
+			for j < count && foldAscii(value[at+j]) == foldAscii(text[j]) { j++ }
+			if j == count { return i, at + count }
+		}
+	}
+	return -1, at
+}
+
+func getnum(value &string, at, minDigits, maxDigits int) (int, int) {
+	n := 0
+	i := at
+	for i-at < maxDigits && digitAt(value, i) {
+		n = n*10 + value[i] - 48
+		i++
+	}
+	if i-at < minDigits { return -1, at }
+	return n, i
+}
+
+func parseNanoseconds(value &string, at, width int) (int, int) {
+	if at >= len(value) || value[at] != 46 || !digitAt(value, at+1) { return -1, at }
+	i := at + 1
+	ns := 0
+	for (width == 0 || i-at < width) && digitAt(value, i) {
+		ns = ns*10 + value[i] - 48
+		if ns >= 1000000000 { return -1, at }
+		i++
+	}
+	if width > 0 && i-at != width { return -1, at }
+	for k := i-at; k < 10; k++ { ns = ns*10 }
+	return ns, i
+}
+
+func explicitFraction(layout &string, at int) bool {
+	for i := at; i < len(layout); i++ {
+		code, _ := token(layout, i)
+		if code != plain { return code == zeroFraction || code == trimFraction }
+	}
+	return false
+}
+
+func numericZone(value &string, at, kind, width int) (int, int) {
+	if len(value)-at < width || (value[at] != 43 && value[at] != 45) { return 0, -1 }
+	hour, next := getnum(value, at+1, 2, 2)
+	if hour < 0 { return 0, -1 }
+	minute := 0
+	if kind == isoColon || kind == numColon {
+		if value[next] != 58 { return 0, -1 }
+		next++
+	}
+	if kind != shortZone {
+		m, _ := getnum(value, next, 2, 2)
+		if m < 0 { return 0, -1 }
+		minute = m
+	}
+	offset := (hour*60 + minute)*60
+	if value[at] == 45 { offset = -offset }
+	return offset, at + width
+}
+
+func namedZone(value &string, at int) (int, int) {
+	if starts(value, at, "UTC") { return 0, at+3 }
+	count := 3
+	if len(value)-at < 3 || value[at+2] != 84 { count = 4 }
+	if len(value)-at < count || value[at+count-1] != 84 { return 0, -1 }
+	name := 0
+	for i := 0; i < count; i++ {
+		c := value[at+i]
+		if c < 65 || c > 90 { return 0, -1 }
+		name = name | (c << (8*i))
+	}
+	return name, at + count
+}
+
+// Resolve a numeric offset or a known local abbreviation. Unknown
+// abbreviations retain their spelling at offset zero, as in Go 1.
+func finishTime(t Time, offset, zone int, numeric, utc bool) Time {
+	if utc || !numeric && zone == 0 { return t }
+	sec, ns, _, _, _, _ := parts(t)
+	unix := sec - unixToInternal
+	if numeric {
+		east, name := localZone(unix - offset)
+		if east == offset && (zone == 0 || name == zone) {
+			return compose(sec-offset, ns, 0, -1, 0, 0)
+		}
+		if zone == 0 { zone = -2 }
+		return compose(sec-offset, ns, offset, zone, 0, 0)
+	}
+	guess, _ := localZone(unix)
+	east, name := localZone(unix - guess)
+	if name == zone && east == guess { return compose(sec-east, ns, 0, -1, 0, 0) }
+	return compose(sec, ns, 0, zone, 0, 0)
+}
+
+func Parse(layout, value &string) (Time, error) {
+	var zero Time
+	year := 0
+	month := 1
+	day := 1
+	hour := 0
+	minute := 0
+	second := 0
+	ns := 0
+	pm := false
+	am := false
+	offset := 0
+	zone := 0
+	numeric := false
+	utc := false
+	pos := 0
+	i := 0
+	for i < len(layout) {
+		kind, width := token(layout, i)
+		i = i + width
+		switch kind {
+		case plain:
+			c := layout[i-1]
+			if pos >= len(value) || value[pos] != c { return zero, errors.New("time: cannot match layout") }
+			pos++
+			if c == 32 {
+				for i < len(layout) && layout[i] == 32 { i++ }
+				for pos < len(value) && value[pos] == 32 { pos++ }
+			}
+		case shortYear, longYear:
+			y, next := getnum(value, pos, width, width)
+			if y < 0 { return zero, errors.New("time: invalid year") }
+			pos = next
+			year = y
+			if kind == shortYear {
+				if y >= 69 { year = 1900+y } else { year = 2000+y }
+			}
+		case shortMonth, longMonth, shortWeekday, longWeekday:
+			word, next := lookup(value, pos, kind)
+			if word < 0 { return zero, errors.New("time: invalid month or weekday") }
+			pos = next
+			if word <= 12 { month = word }
+		case upperPM, lowerPM:
+			if kind == upperPM && starts(value, pos, "PM") || kind == lowerPM && starts(value, pos, "pm") {
+				pm = true
+			} else if kind == upperPM && starts(value, pos, "AM") || kind == lowerPM && starts(value, pos, "am") {
+				am = true
+			} else { return zero, errors.New("time: invalid AM or PM") }
+			pos = pos + 2
+		case zoneName:
+			name, next := namedZone(value, pos)
+			if next < 0 { return zero, errors.New("time: invalid time zone") }
+			if name == 0 { utc = true }
+			zone = name
+			pos = next
+		case isoZone, isoColon, numZone, shortZone, numColon:
+			if (kind == isoZone || kind == isoColon) && starts(value, pos, "Z") {
+				utc = true
+				pos++
+			} else {
+				east, next := numericZone(value, pos, kind, width)
+				if next < 0 { return zero, errors.New("time: invalid zone offset") }
+				numeric = true
+				offset = east
+				pos = next
+			}
+		case zeroFraction:
+			part, next := parseNanoseconds(value, pos, width)
+			if part < 0 { return zero, errors.New("time: fractional second out of range") }
+			ns = part
+			pos = next
+		case trimFraction:
+			// In go1.0.1 a run of nines formats output. Parse checks the
+			// remaining width but consumes explicit fractions only for zeros.
+			if len(value)-pos < width { return zero, errors.New("time: missing fractional field") }
+		default:
+			need := 1
+			if kind == zeroMonth || kind == zeroDay || kind == zeroHour || kind == zeroMinute || kind == zeroSecond { need = 2 }
+			if kind == underDay && starts(value, pos, " ") { pos++ }
+			n, next := getnum(value, pos, need, 2)
+			if n < 0 { return zero, errors.New("time: missing digits") }
+			pos = next
+			switch kind {
+			case numMonth, zeroMonth:
+				if n < 1 || n > 12 { return zero, errors.New("time: month out of range") }
+				month = n
+			case numDay, zeroDay, underDay:
+				if n > 31 { return zero, errors.New("time: day out of range") }
+				day = n
+			case hour24, hour12, zeroHour:
+				if n >= 24 || kind != hour24 && n > 12 { return zero, errors.New("time: hour out of range") }
+				hour = n
+			case numMinute, zeroMinute:
+				if n >= 60 { return zero, errors.New("time: minute out of range") }
+				minute = n
+			case numSecond, zeroSecond:
+				if n >= 60 { return zero, errors.New("time: second out of range") }
+				second = n
+				// go1.0.1 accepts exactly two remaining bytes, such as ".0".
+				if len(value)-pos >= 2 && value[pos] == 46 && digitAt(value, pos+1) && !explicitFraction(layout, i) {
+					part, end := parseNanoseconds(value, pos, 0)
+					if part < 0 { return zero, errors.New("time: fractional second out of range") }
+					ns = part
+					pos = end
+				}
+			}
+		}
+	}
+	if pos != len(value) { return zero, errors.New("time: extra text") }
+	if pm && hour < 12 { hour = hour + 12 } else if am && hour == 12 { hour = 0 }
+	t := calendar(year, month, day, hour, minute, second, ns, 0, 0)
+	return finishTime(t, offset, zone, numeric, utc), nil
+}

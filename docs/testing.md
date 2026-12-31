@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 time parsing and formatting
+
+Run the [tagged examples](../tests/pass/go-time-format.gown) on all three hosts. Compare local calendar fields, fractional nanoseconds and exact strings. The reference instant for the formatting table is 1,233,810,057,012,345,600 Unix nanoseconds. Check both RFC 822 layouts, upper and lower case, extra spaces, the two-digit year boundary, midnight and a numeric offset. Require the omitted fraction to accept both `.0` and `.7`. The latter must produce 700,000,000 nanoseconds.
+
+A missing digit after the decimal point, trailing text, a truncated numeric zone, a nonnumeric field or a component outside the tagged limits must return the zero value and an error. [A non-string argument](../tests/fail/time-parse.gown) must fail with `E102` on line 6 in all four CLI paths. The manual program prints `700000000` and `04 Feb 10 21:00 +0000`.
+
 ## Go 1.0.1 calendar and zones
 
 The [calendar program](../tests/pass/go-calendar.gown) compares UTC date fields and weekdays around leap centuries, the 1601 and 1970 epochs and the beginning of year 1. Cross-check local clock fields against an explicit UTC shift.

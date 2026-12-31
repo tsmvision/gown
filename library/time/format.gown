@@ -1,0 +1,113 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/time/format.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+func writeText(out []byte, text &string, count int) []byte {
+	for i := 0; i < count; i++ { out = append(out, text[i]) }
+	return out
+}
+
+// Year and clock fields are bounded well below the signed integer limit.
+func number(out []byte, n, width, pad int) []byte {
+	if n < 0 {
+		out = append(out, 45)
+		n = -n
+	}
+	divisor := 1
+	for divisor <= n/10 {
+		divisor = divisor*10
+		width--
+	}
+	for width > 1 {
+		out = append(out, pad)
+		width--
+	}
+	for divisor > 0 {
+		out = append(out, 48 + n/divisor%10)
+		divisor = divisor/10
+	}
+	return out
+}
+
+func formatNano(out []byte, ns, count int, trim bool) []byte {
+	if count > 9 { count = 9 }
+	for i := 9; i > count; i-- { ns = ns/10 }
+	if trim {
+		for count > 0 && ns%10 == 0 {
+			count--
+			ns = ns/10
+		}
+	}
+	if count == 0 { return out }
+	out = append(out, 46)
+	return number(out, ns, count, 48)
+}
+
+func writeZone(out []byte, kind, offset, zone int) []byte {
+	if kind == zoneName && zone != -2 {
+		text := zoneText(zone)
+		return writeText(out, text, len(text))
+	}
+	if offset == 0 && (kind == isoZone || kind == isoColon) {
+		return append(out, 90)
+	}
+	min := offset/60
+	if min < 0 {
+		out = append(out, 45)
+		min = -min
+	} else { out = append(out, 43) }
+	out = number(out, min/60, 2, 48)
+	if kind == isoColon || kind == numColon { out = append(out, 58) }
+	return number(out, min%60, 2, 48)
+}
+
+func TimeFormat(t &Time, layout &string) string {
+	year, month, day := TimeDate(t)
+	hour, minute, second := TimeClock(t)
+	offset, zone := zoneInfo(t)
+	var out []byte
+	i := 0
+	for i < len(layout) {
+		kind, width := token(layout, i)
+		switch kind {
+		case plain:
+			out = append(out, layout[i])
+		case longYear: out = number(out, year, 4, 48)
+		case shortYear: out = number(out, year%100, 2, 48)
+		case numMonth, zeroMonth: out = number(out, month, width, 48)
+		case longMonth, shortMonth, longWeekday, shortWeekday:
+			index := month
+			if kind == longWeekday || kind == shortWeekday { index = TimeWeekday(t) + 13 }
+			word := calendarWord(index)
+			count := len(word)
+			if kind == shortMonth || kind == shortWeekday { count = 3 }
+			out = writeText(out, word, count)
+		case numDay, zeroDay: out = number(out, day, width, 48)
+		case underDay: out = number(out, day, 2, 32)
+		case hour24: out = number(out, hour, 2, 48)
+		case hour12, zeroHour:
+			hr := hour%12
+			if hr == 0 { hr = 12 }
+			out = number(out, hr, width, 48)
+		case numMinute, zeroMinute: out = number(out, minute, width, 48)
+		case numSecond, zeroSecond: out = number(out, second, width, 48)
+		case upperPM:
+			if hour < 12 { out = append(out, 65, 77) } else { out = append(out, 80, 77) }
+		case lowerPM:
+			if hour < 12 { out = append(out, 97, 109) } else { out = append(out, 112, 109) }
+		case isoZone, isoColon, numZone, numColon, zoneName:
+			out = writeZone(out, kind, offset, zone)
+		case zeroFraction, trimFraction:
+			out = formatNano(out, TimeNanosecond(t), width-1, kind == trimFraction)
+		}
+		i = i + width
+	}
+	return decodedText(out)
+}
+
+func TimeString(t &Time) string {
+	return TimeFormat(t, "2006-01-02 15:04:05.999999999 -0700 MST")
+}

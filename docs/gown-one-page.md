@@ -1307,6 +1307,21 @@ func main() {
 | `t.Add(d)`, `t.Sub(u)` | Shift a timestamp by a duration or get the elapsed duration between two timestamps. `Sub` uses the monotonic clock when both values carry a reading. |
 | `time.After(d)` | Return a receive-only `<-chan time.Time`. It delivers one timestamp when due and stays open. Both `len` and `cap` report zero. |
 
+Use `t, err := time.Parse(layout, value)` to read a time. Both input strings are borrowed. An error returns a zero time. `t.Format(layout)` and `t.String()` return owned strings. A layout uses the reference date `Mon Jan 2 15:04:05 -0700 MST 2006`. When the layout ends at whole seconds, a fractional part such as `.7` is still accepted. To read fractions with fixed precision use zeros, for example `.000` for milliseconds. Use nines to suppress trailing zeros in output. Parse RFC 3339 input with `time.RFC3339` even if the input has fractional seconds.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    t, err := time.Parse("2006-01-02 15:04:05", "2010-02-04 21:00:57.7")
+    if err != nil { println(err); return }
+    println(t.Nanosecond())
+    println(t.Format(time.RFC822Z))
+}
+```
+
 The `time` package exports 15 layout strings. Use `time.RFC822` for `"02 Jan 06 15:04 MST"` and `time.RFC822Z` for `"02 Jan 06 15:04 -0700"`. Other layouts include `ANSIC`, `UnixDate`, `RubyDate`, `RFC850`, `RFC1123`, `RFC1123Z`, `RFC3339`, `RFC3339Nano`, `Kitchen`, `Stamp`, `StampMilli`, `StampMicro` and `StampNano`. Qualify each name with the imported package name. A shared string parameter can read a layout directly. The assignment `s := time.RFC822` gives `s` its own string. Assigning to the constant fails with `E202`.
 
 `time.Duration` is currently an alias for signed `int` nanoseconds. Use `time.Duration(n)` or multiply by `time.Nanosecond`, `time.Microsecond`, `time.Millisecond`, `time.Second`, `time.Minute` or `time.Hour`. A signal has type `struct{}` and value `struct{}{}`. Use `ch := make(chan struct{}, 1)` and `ch <- struct{}{}` for an explicit notification.

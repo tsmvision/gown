@@ -6,6 +6,8 @@
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package time
 
+import "errors"
+
 // Internal seconds start on 1 January of year 1. Zone -1 means Local,
 // zero means UTC. The last two words belong only to the monotonic clock.
 const unixToInternal = (1969*365 + 1969/4 - 1969/100 + 1969/400) * 86400

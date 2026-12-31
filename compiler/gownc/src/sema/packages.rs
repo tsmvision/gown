@@ -137,7 +137,13 @@ impl Table {
                         "\n",
                         include_str!("../../../../library/time/calendar.gown"),
                         "\n",
-                        include_str!("../../../../library/time/zone.gown")
+                        include_str!("../../../../library/time/zone.gown"),
+                        "\n",
+                        include_str!("../../../../library/time/layout.gown"),
+                        "\n",
+                        include_str!("../../../../library/time/parse.gown"),
+                        "\n",
+                        include_str!("../../../../library/time/format.gown")
                     )
                 }
                 "database/sql" | "context" | "sync" => {

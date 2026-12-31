@@ -1,0 +1,8 @@
+package main
+
+import "time"
+
+func main() {
+	t, err := time.Parse(time.RFC822, 42)
+	if err == nil { println(t.Unix()) }
+}

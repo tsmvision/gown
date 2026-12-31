@@ -1,0 +1,105 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Every formatTests and parseTests row in go1.0.1 src/pkg/time/time_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func parsed(layout, value &string, ns int) {
+	t, err := time.Parse(layout, value)
+	if err != nil { println(value); println(err); return }
+	y, m, d := t.Date()
+	h, min, s := t.Clock()
+	if y != 2010 || m != 2 || d != 4 || h != 21 || min != 0 || s != 57 || t.Nanosecond() != ns {
+		println(value)
+	}
+}
+
+func invalid(layout, value &string) {
+	t, err := time.Parse(layout, value)
+	if err == nil || !t.IsZero() { println(value) }
+}
+
+func formatted(t &time.Time, layout, want &string) {
+	got := t.Format(layout)
+	if got != want { println(layout); println(got) }
+}
+
+func main() {
+	parsed(time.ANSIC, "Thu Feb  4 21:00:57 2010", 0)
+	parsed(time.UnixDate, "Thu Feb  4 21:00:57 PST 2010", 0)
+	parsed(time.RubyDate, "Thu Feb 04 21:00:57 -0800 2010", 0)
+	parsed(time.RFC850, "Thursday, 04-Feb-10 21:00:57 PST", 0)
+	parsed(time.RFC1123, "Thu, 04 Feb 2010 21:00:57 PST", 0)
+	parsed(time.RFC1123Z, "Thu, 04 Feb 2010 21:00:57 -0800", 0)
+	parsed(time.RFC3339, "2010-02-04T21:00:57-08:00", 0)
+	parsed("2006-01-02 15:04:05-07", "2010-02-04 21:00:57-08", 0)
+	parsed(time.ANSIC, "Thu Feb  4 21:00:57.0 2010", 0)
+	parsed(time.UnixDate, "Thu Feb  4 21:00:57.01 PST 2010", 10000000)
+	parsed(time.RubyDate, "Thu Feb 04 21:00:57.012 -0800 2010", 12000000)
+	parsed(time.RFC850, "Thursday, 04-Feb-10 21:00:57.0123 PST", 12300000)
+	parsed(time.RFC1123, "Thu, 04 Feb 2010 21:00:57.01234 PST", 12340000)
+	parsed(time.RFC1123Z, "Thu, 04 Feb 2010 21:00:57.01234 -0800", 12340000)
+	parsed(time.RFC3339, "2010-02-04T21:00:57.012345678-08:00", 12345678)
+	parsed("2006-01-02 15:04:05", "2010-02-04 21:00:57.0", 0)
+	parsed(time.ANSIC, "Thu Feb 4 21:00:57 2010", 0)
+	parsed(time.ANSIC, "Thu      Feb     4     21:00:57     2010", 0)
+	parsed(time.ANSIC, "THU FEB 4 21:00:57 2010", 0)
+	parsed(time.ANSIC, "thu feb 4 21:00:57 2010", 0)
+	parsed("Mon Jan _2 15:04:05.000 2006", "Thu Feb  4 21:00:57.012 2010", 12000000)
+	parsed("Mon Jan _2 15:04:05.000000 2006", "Thu Feb  4 21:00:57.012345 2010", 12345000)
+	parsed("Mon Jan _2 15:04:05.000000000 2006", "Thu Feb  4 21:00:57.012345678 2010", 12345678)
+	parsed("2006.01.02.15.04.05.0", "2010.02.04.21.00.57.0", 0)
+	parsed("2006.01.02.15.04.05.00", "2010.02.04.21.00.57.01", 10000000)
+	parsed("2006-01-02 15:04:05", "2010-02-04 21:00:57.7", 700000000)
+	invalid("15:04:05", "21:00:57.")
+	invalid("15:04:05", "21:00:57.x")
+	invalid("15:04:05", "21:00:57.1234567890")
+	invalid("15:04:05.000", "21:00:57.1")
+	invalid("15:04:05", "24:00:00")
+	invalid("15:04:05", "01:60:00")
+	invalid("15:04:05", "01:00:60")
+	invalid("2006-01-02", "2009-13-04")
+	invalid("2006-01-02", "2009-02-32")
+	invalid(time.RFC822, "04 Feb 09 2100 PST")
+	invalid(time.RFC822Z, "04 Feb 09 21:00 +08")
+	invalid(time.RFC3339, "2010-02-04T21:00:57-0800")
+	invalid(time.RFC3339, "2010-02-04T21:00:57Z!")
+	local, localErr := time.Parse(time.RFC822, "04 Feb 09 21:00 PST")
+	if localErr != nil || local.Year() != 2009 || local.Hour() != 21 { println("RFC822") }
+	zoned, zoneErr := time.Parse(time.RFC822Z, "04 Feb 09 21:00 -0800")
+	if zoneErr != nil || zoned.Unix() != 1233810000 { println("RFC822Z") }
+	t, err := time.Parse("2006-01-02 15:04:05 -0700 MST", "2009-02-04 21:00:57.012345600 -0800 PST")
+	if err != nil { println(err); return }
+	if t.UnixNano() != 1233810057012345600 { println("unix") }
+	formatted(t, time.ANSIC, "Wed Feb  4 21:00:57 2009")
+	formatted(t, time.UnixDate, "Wed Feb  4 21:00:57 PST 2009")
+	formatted(t, time.RubyDate, "Wed Feb 04 21:00:57 -0800 2009")
+	formatted(t, time.RFC822, "04 Feb 09 21:00 PST")
+	formatted(t, time.RFC850, "Wednesday, 04-Feb-09 21:00:57 PST")
+	formatted(t, time.RFC1123, "Wed, 04 Feb 2009 21:00:57 PST")
+	formatted(t, time.RFC1123Z, "Wed, 04 Feb 2009 21:00:57 -0800")
+	formatted(t, time.RFC3339, "2009-02-04T21:00:57-08:00")
+	formatted(t, time.RFC3339Nano, "2009-02-04T21:00:57.0123456-08:00")
+	formatted(t, time.Kitchen, "9:00PM")
+	formatted(t, "3pm", "9pm")
+	formatted(t, "3PM", "9PM")
+	formatted(t, "06 01 02", "09 02 04")
+	formatted(t, time.Stamp, "Feb  4 21:00:57")
+	formatted(t, time.StampMilli, "Feb  4 21:00:57.012")
+	formatted(t, time.StampMicro, "Feb  4 21:00:57.012345")
+	formatted(t, time.StampNano, "Feb  4 21:00:57.012345600")
+	formatted(t, time.RFC822Z, "04 Feb 09 21:00 -0800")
+	text := t.String()
+	if text != "2009-02-04 21:00:57.0123456 -0800 PST" { println(text) }
+	var zero time.Time
+	formatted(zero, time.RFC3339Nano, "0001-01-01T00:00:00Z")
+	early, earlyErr := time.Parse("06 3:04PM", "68 12:34AM")
+	if earlyErr != nil || early.Year() != 2068 || early.Hour() != 0 { println("AM") }
+	late, lateErr := time.Parse("06 3:04pm", "69 1:23pm")
+	if lateErr != nil || late.Year() != 1969 || late.Hour() != 13 { println("pm") }
+	println("ok")
+}
