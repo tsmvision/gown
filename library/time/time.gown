@@ -11,10 +11,10 @@ package time
 const unixToInternal = (1969*365 + 1969/4 - 1969/100 + 1969/400) * 86400
 
 func Unix(sec, nsec int64) Time {
-	sec += nsec / 1000000000
+	sec = sec + nsec / 1000000000
 	nsec = nsec % 1000000000
 	if nsec < 0 {
-		nsec += 1000000000
+		nsec = nsec + 1000000000
 		sec--
 	}
 	return compose(sec + unixToInternal, nsec, 0, -1, 0, 0)

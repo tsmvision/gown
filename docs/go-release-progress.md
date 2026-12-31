@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Confirm time layout constants and Unix timestamps on each host. Continue with calendar parsing, fractional seconds, no-transition zones and the remaining [patch cases](go1-baseline.md#first-patch-review). |
+| First open checks | Rerun calendar timestamps and layout checks on all three hosts. Check parsing, zone handling and the remaining [patch cases](go1-baseline.md#first-patch-review). |
 
 ## go1.0.1 work log
 
@@ -153,6 +153,10 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [c4de2f7](https://github.com/tsmvision/gown/commit/c4de2f72270592a170ba9b7ab6cc92915d63ffd6) passed [run 103](https://github.com/tsmvision/gown/actions/runs/53045284741), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164258749262). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164254293757) and [installation](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164258592314) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164254293795) and [installation](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164258592432) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164254293556) and [installation](https://github.com/tsmvision/gown/actions/runs/53045284741/job/164258592301) passed. This verifies the SQL conversion and callback changes.
 - [Layout run 104](https://github.com/tsmvision/gown/actions/runs/53046048659) passed Windows and the native step on Ubuntu and macOS. Check the remaining jobs.
 - The [calendar port](go-reuse.md#unix-time-in-go101) keeps monotonic readings separate from civil time and widens timer messages. Check [timestamp round trips and deadlines](testing.md#go-101-unix-time), then compare tagged calendar layouts and parsing.
+
+### 2026-12-31 · Unix normalization syntax
+
+- [Ubuntu on run 105](https://github.com/tsmvision/gown/actions/runs/53046832052/job/164259405643) reported `E002` at line 14 of the time package. Two additions in the Go port used `+=`. The current [statement parser](../compiler/gownc/src/frontend/mod.rs) accepts ordinary assignment and increment or decrement. Use explicit addition and assignment for both normalizations. Keep compound assignment in the inherited language review.
 
 ## Standing instructions
 
