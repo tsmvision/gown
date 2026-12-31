@@ -2,54 +2,54 @@
 
 ## Release branches
 
-Use one `release/<version>` branch for each release, including patches and prereleases. For example, work on `release/0.6.0` produces `v0.6.0`. The transition begins at `b7bb405`. Earlier commits remain in their original history.
+Use one branch per release. Starting with `go1.0.1`, copy the [official Go release ID](docs/go-language-plan.md#version-policy) exactly as the Gown release name and annotated Git tag. Prefix the work branch with `release/`. For example, `release/go1.1` produces `go1.1` and `release/go1.21.0` produces `go1.21.0`. Keep the earlier tags through `v1.0.0`.
 
-1. **Start or resume.** Check the worktree, index, upstreams, remote URL and remote heads. When the branch exists, continue there. Otherwise create it from the verified, up-to-date `main`. Keep local edits and unrelated staging intact. Save the release branch, its head, the base on `main`, pending checks and next step when pausing.
+1. **Start or resume.** Check the worktree, index, upstreams, remote URL and remote heads. When the branch exists, continue there. For a new branch, start from the verified, up-to-date `main` or the previous Gown tag of the affected series for a maintenance patch. Keep local edits and unrelated staging intact. Save the release branch, its head, the base on `main`, pending checks and next step when pausing.
 2. **Develop and verify.** Commit implementation, examples, diagnostics, English documentation and release metadata on the release branch. Review explicit paths and run `git diff --cached --check` before each commit. Push only that branch, confirm its remote SHA and follow [hosted verification](#hosted-verification). Fix failures on the same branch. Keep `main` at its last integrated revision while any release requirement is open.
 3. **Integrate.** Confirm all [release evidence](docs/release-plan.md#release-evidence) for the exact remote branch tip. Recheck both remote heads. If `main` advanced independently, integrate it into the release branch first, resolve any conflicts without discarding others' work and verify the resulting revision again. Fast-forward `main` to the verified tip and confirm the remote after pushing. A changed tip requires a fresh check.
-4. **Tag.** Create and push the annotated `v<version>` tag only after the verified revision is on remote `main`. Compare the dereferenced remote tag with the tested SHA. Keep the tag and record the commit and hosted check links.
-5. **Remove the completed branch.** Check that the local and remote tips of `release/<version>` still equal the tagged commit and that both copies of `main` contain it. Delete that specific remote branch with a lease on its verified SHA, then delete its local branch with `git branch -d`. Confirm both are gone and the remote tag still resolves to the same commit. If a tip has advanced, preserve the new work and check it before any deletion. When resuming, skip a copy already removed. Never delete unrelated branches or move a published tag.
-6. **Continue.** The implementation queue ends at the verified `v1.0.0` tag. Starting later releases requires a new owner decision.
+4. **Tag.** Create and push the annotated tag with the exact release ID only after the verified revision is on remote `main`. Compare the dereferenced remote tag with the tested SHA. Keep the tag and record the commit and hosted check links.
+5. **Remove the completed branch.** Check that the local and remote tips of the release branch still equal the tagged commit and that both copies of `main` contain it. Delete that specific remote branch with a lease on its verified SHA, then delete its local branch with `git branch -d`. Confirm both are gone and the remote tag still resolves to the same commit. If a tip has advanced, preserve the new work and check it before any deletion. When resuming, skip a copy already removed. Never delete unrelated branches or move a published tag.
+6. **Continue.** The original plan ended at `v1.0.0`. Once the owner starts the [Go release workflow](docs/go-language-plan.md#release-workflow), save the completed release and immediately open the branch for the next [official entry](docs/go-release-index.md) within scope. Finish pending checks and branch cleanup before advancing. No new approval is required between versions.
 
-For future authorized work, take `<version>` verbatim from the [official Go release number](docs/go-language-plan.md#version-policy). For example, `go1.1` maps to `release/1.1` and `v1.1`. Use `release/1.21.0` and `v1.21.0` for `go1.21.0`. Never derive a public number from Cargo. For a [patch to an older series](docs/go-language-plan.md#maintenance-on-an-older-series), branch from that series' prior tag and verify its integration separately. Tag the tested maintenance commit after confirming it is included on remote `main`.
+Never derive a public release ID from Cargo. Verify the Go tag in the upstream repository and the identically named Gown tag in this repository separately. For a [patch to an older series](docs/go-language-plan.md#maintenance-on-an-older-series), branch from that series' prior tag and verify its integration separately. Tag the tested maintenance commit after confirming it is included on remote `main`.
 
-The ordinary path for a new branch uses these commands after checking that local `main` agrees with the remote.
+The following example uses the first release after 1.0.0. Check that local `main` agrees with the remote before creating the branch.
 
 ```sh
 git switch main
-git switch -c release/0.6.0
+git switch -c release/go1.0.1
 # Commit reviewed changes on this branch, then publish each checkpoint.
-git push --set-upstream origin release/0.6.0
+git push --set-upstream origin release/go1.0.1
 ```
 
 After the final release checks pass, confirm that both local and remote release heads still match the tested commit. Check that the tag is unused, then integrate and tag that same commit.
 
 ```sh
 git switch main
-git merge --ff-only release/0.6.0
+git merge --ff-only release/go1.0.1
 git push origin main
 git ls-remote origin refs/heads/main
-git tag -a v0.6.0 -m "Gown 0.6.0" HEAD
-git push origin refs/tags/v0.6.0
-git ls-remote --tags origin 'refs/tags/v0.6.0^{}'
+git tag -a go1.0.1 -m "go1.0.1" HEAD
+git push origin refs/tags/go1.0.1
+git ls-remote --tags origin 'refs/tags/go1.0.1^{}'
 ```
 
 For the same example, run the following on `main` after confirming the annotated tag on the remote. The lease prevents an intervening push from being deleted. The two branch queries at the end should print nothing.
 
 ```sh
 set -e
-verified=$(git rev-parse 'v0.6.0^{commit}')
-test "$(git rev-parse refs/heads/release/0.6.0)" = "$verified"
-test "$(git ls-remote origin refs/heads/release/0.6.0 | cut -f1)" = "$verified"
-test "$(git ls-remote origin 'refs/tags/v0.6.0^{}' | cut -f1)" = "$verified"
+verified=$(git rev-parse 'go1.0.1^{commit}')
+test "$(git rev-parse refs/heads/release/go1.0.1)" = "$verified"
+test "$(git ls-remote origin refs/heads/release/go1.0.1 | cut -f1)" = "$verified"
+test "$(git ls-remote origin 'refs/tags/go1.0.1^{}' | cut -f1)" = "$verified"
 test "$(git rev-parse main)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
 git merge-base --is-ancestor "$verified" main
-git push --force-with-lease="refs/heads/release/0.6.0:$verified" origin --delete refs/heads/release/0.6.0
-test "$(git rev-parse refs/heads/release/0.6.0)" = "$verified"
-git branch -d -- release/0.6.0
-test "$(git ls-remote origin 'refs/tags/v0.6.0^{}' | cut -f1)" = "$verified"
-git branch --list release/0.6.0
-git ls-remote --heads origin refs/heads/release/0.6.0
+git push --force-with-lease="refs/heads/release/go1.0.1:$verified" origin --delete refs/heads/release/go1.0.1
+test "$(git rev-parse refs/heads/release/go1.0.1)" = "$verified"
+git branch -d -- release/go1.0.1
+test "$(git ls-remote origin 'refs/tags/go1.0.1^{}' | cut -f1)" = "$verified"
+git branch --list release/go1.0.1
+git ls-remote --heads origin refs/heads/release/go1.0.1
 ```
 
 ## Reusing Go code

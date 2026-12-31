@@ -2,7 +2,7 @@
 
 **Gown 1.0.0 lets a developer install Gown on Windows, Linux or macOS, build and test a multi-package application, and run concurrent programs with documented ownership rules.** See [compatibility after 1.0.0](#compatibility-after-100) for the impact of following historical Go versions.
 
-**Implementation boundary.** The [1.0.0 release](#final-distribution) completes this plan. Each later Gown version targets the same number and functionality as its [official Go release](go-release-index.md). The [adaptation plan](go-language-plan.md) requires a separate decision to begin development.
+**After this plan.** The [1.0.0 release](#final-distribution) completes the original 26 milestones. Once the owner starts the [Go release workflow](go-language-plan.md#release-workflow), follow each [official Go release](go-release-index.md) with the same number and functionality. Complete its three-host GitHub Actions checks, integration, tag and branch cleanup before immediately moving to the next entry.
 
 ### Language direction
 
@@ -415,9 +415,11 @@ Preserve the 1.0.0 tag, downloads and compatibility cases. For later releases us
 
 ## Release evidence
 
-From 0.6.0, follow the [release branch procedure](../CONTRIBUTING.md#release-branches). Publish checkpoints to `release/<version>`. Complete all acceptance checks on the final branch tip before merging into `main`. Recheck the result if integration changes its SHA.
+From 0.6.0, follow the [release branch procedure](../CONTRIBUTING.md#release-branches). Complete all acceptance checks on the final branch tip before merging into `main`. Recheck the result if integration changes its SHA.
 
-Every accepted release, including each prerelease, has an annotated `v<version>` Git tag. Confirm that the workspace and lockfile versions match and the commit is on `main`. Verify all required jobs on that exact revision. Check the local and remote tag first. Reuse a match and report a conflict without moving the existing tag. Push only the named tag and verify its dereferenced commit with `git ls-remote --tags origin`. A new commit requires its own checks. Once the tag is confirmed and the tested commit is on remote `main`, [remove the matching local and remote release branch](../CONTRIBUTING.md#release-branches). Preserve any later commits. Record the tag and job links so evidence remains accessible after deletion.
+Through 1.0.0, the branches used `release/<version>` and annotated tags used `v<version>`. After 1.0.0, copy the [official Go release ID](go-language-plan.md#version-policy) verbatim for the annotated tag. The first branch is `release/go1.0.1` and its tag is `go1.0.1`.
+
+Confirm that the workspace and lockfile versions match and the commit is on `main`. Verify all required jobs on that exact revision. Check the local and remote tag first. Reuse a match and report a conflict without moving the existing tag. Push only the named tag and verify its dereferenced commit with `git ls-remote --tags origin`. A new commit requires its own checks. Once the tag is confirmed and the tested commit is on remote `main`, [remove the matching local and remote release branch](../CONTRIBUTING.md#release-branches). Preserve any later commits. Record the tag and job links so evidence remains accessible after deletion.
 
 - Track these versions separately from the [seven completed phases](roadmap.md#seven-phases). For each change record the target version, accepted and rejected examples, first diagnostic location, tested SHA, hosted job links, resource counts and remaining limits. Keep new tests separate from the original 25 [API cases](roadmap.md#api-case-priorities).
 - Require the same first source error across `check`, `emit-llvm`, `build` and `run`. Check both the cause and the relevant earlier use. Failed compilation must produce no IR or executable and preserve existing output files.

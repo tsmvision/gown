@@ -23,23 +23,25 @@ Track each target with its own [release evidence](release-plan.md#release-eviden
 
 ## After 1.0.0
 
-The [published 1.0.0 release](release-plan.md#final-distribution) completes all 26 milestones. Later targets use the [exact Go numbers in publication order](go-release-index.md). Each Gown version must match the features of the same Go version. Start from the matching tagged code, review its release notes and [adapt only the changes](go-language-plan.md#adapting-a-source-change) to Gown's safety and native interfaces. The first three patches are `1.0.1`, `1.0.2` and `1.0.3`, followed by [`1.1`](go-language-plan.md#gown-11-from-go-11). These targets remain outside the completed queue.
+The [published 1.0.0 release](release-plan.md#final-distribution) completes all 26 milestones. The [next series](go-language-plan.md#release-workflow) follows the [official Go releases](go-release-index.md) in publication order, beginning with `go1.0.1` → `go1.0.2` → `go1.0.3` → [`go1.1`](go-language-plan.md#gown-11-from-go-11) → `go1.1.1`. Keep each [release ID](go-language-plan.md#version-policy), including the `go` prefix, and its feature set intact. Read the notes, compare the tagged Go sources and tests, and [adapt the changes](go-language-plan.md#adapting-a-source-change) to Gown's safety and native interfaces.
+
+Once the owner starts this series, use [GitHub Actions](testing.md#desktop-acceptance) for every version. A failed or pending Windows, Linux (Ubuntu), macOS, installation or archive check keeps the release open. When the required checks pass, [integrate and tag](go-language-plan.md#release-checks) the verified revision and confirm branch cleanup. Record the result and immediately begin the next official release within scope.
 
 ## How to continue
 
-Follow the [continuous roadmap workflow](../AGENTS.md#continuous-roadmap-work). Create or resume the [branch for the target version](../CONTRIBUTING.md#release-branches) and begin with the next implementation unit below. Commit and push each unit there. Merge and tag once the entire release passes. Confirm the remote tag and remove the completed local and remote release branches if their tips still match. Keep each release accessible by its tag. Include evidence for the completed unit and the next actionable item in the same change. Once verification and publication succeed, begin that next item immediately in the same run. Repeat through 1.0.0 without a task count limit or a wait for the scheduler. [Reuse Go code and tests](go-reuse.md) where possible. A user instruction to pause or change scope takes precedence. Document unavailable prerequisites and keep working on independent items. When resuming an interrupted run, check the worktree and remote before editing.
+Follow the [continuous roadmap workflow](../AGENTS.md#continuous-roadmap-work). Create or resume the [branch for the target version](../CONTRIBUTING.md#release-branches) and begin with the next implementation unit below. Commit and push each unit there. Keep each release accessible by its tag. Include evidence for the completed unit and the next actionable item in the same change. Continue within the active plan without a task count limit or a wait for the scheduler. [Reuse Go code and tests](go-reuse.md). A user instruction to pause or change scope takes precedence. Document unavailable prerequisites and keep working on independent items. When resuming an interrupted run, check the worktree and remote before editing.
 
 Send the hourly update in Korean at the start of every local hour, including during an edit, build, push or hosted check. Use the last available evidence immediately. Include unchanged hours. An on-demand preview does not replace the scheduled report. Check the last delivered hour in the conversation and the saved progress on startup and resume. Prevent duplicates, report a missed hour immediately and keep developing after the update.
 
 | Field | What to show |
 |---|---|
-| Active release | Local time, version under development and its ordinal out of 26. Count 0.2.0 through 0.23.0, alpha, beta, release candidate and 1.0.0 in order. |
+| Active release | Local time, exact release ID and ordinal within the active plan. The original plan had 26 releases. After 1.0.0, count published Go entries in the [index](go-release-index.md), starting with `go1.0.1` as entry 1. |
 | Version progress | A ten-cell bar and the current estimate out of 100. Reserve 100 for full acceptance. |
 | Current work | Describe what is being implemented, tested or awaited. Name any earlier version still under verification. |
 
 Estimate release progress using five checkpoints worth 20 points each. Count the specified behavior with an example, implementation passing compiler checks, test coverage and documentation, publication with a passing hosted job, and final acceptance against all release criteria on one revision. Award each checkpoint once. Reopen it when a regression invalidates the evidence. Elapsed time and commit counts carry no weight.
 
-Separately show the overall bar, verified releases out of 26 and percentage rounded to the nearest integer. The seven phases of 0.1.0 form the baseline. Identify the active branch and give the last confirmed remote revision, the Windows, Ubuntu and macOS results for that revision and any new evidence or pending work. Keep the current development version separate from the verified count. Record the report hour, next deadline, version, progress and work in the project-local resume record.
+Separately show the overall bar, verified releases out of the active plan's total and percentage rounded to the nearest integer. Keep the original 26 completions separate from later releases. The seven phases of 0.1.0 form the baseline. Identify the active branch and give the last confirmed remote revision, the Windows, Ubuntu and macOS results for that revision and any new evidence or pending work. Keep the current development version separate from the verified count. Record the report hour, next deadline, version, progress and work in the project-local resume record.
 
 ## Seven phases
 
@@ -521,7 +523,7 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 ## Next implementation unit
 
-There is no active implementation unit. The [distribution record](release-plan.md#final-distribution) identifies the published 1.0.0 assets and hosted checks. Keep routine Git checks active. The [next plan](go-language-plan.md) starts only when the owner requests development.
+The [1.0.0 distribution](release-plan.md#final-distribution) is complete. Keep routine Git checks active. The first unit when the owner starts the [next series](go-language-plan.md#release-workflow) is to compare [inherited Go 1 behavior](go-language-plan.md#inherited-work) and the [`go1` → `go1.0.1` changes](go-release-index.md#2012) with Gown 1.0.0. Record the first unfinished version and its outstanding checks here as the series progresses.
 
 [0.2.0 native workers](release-plan.md#020-native-workers) and [0.3.0 owned messages](release-plan.md#030-transfer-tests) passed the desktop criteria. The [verified parser fix](https://github.com/tsmvision/gown/actions/runs/52849038718) includes the original overflow input and a nested-block variant. Keep the existing expression limit and default test stack.
 

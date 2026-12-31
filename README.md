@@ -8,7 +8,9 @@ This version targets **Windows, Linux and macOS**. The [verified releases](docs/
 
 The [release plan from 0.1.0 to 1.0.0](docs/release-plan.md) starts with [Go-style tasks and channels](docs/concurrency.md). The [worker example](examples/worker.gown) sends `42` with channel capacities zero, one and eight.
 
-[Gown 1.0.0](docs/release-plan.md#final-distribution) is the latest completed release. The [plan after 1.0.0](docs/go-language-plan.md) pairs each Gown version with the **same Go release number and feature set**. For example, [Gown 1.1](docs/go-language-plan.md#gown-11-from-go-11) would adapt Go 1.1 source and tests to Gown's ownership rules. The [version index](docs/go-release-index.md) lists future targets. Implementation has not started.
+[Gown 1.0.0](docs/release-plan.md#final-distribution) is the latest completed release. The [plan after 1.0.0](docs/go-language-plan.md#release-workflow) follows each [official Go release](docs/go-release-index.md) with the **same release format, number and feature set**. Gown will copy the [full Go release ID](docs/go-language-plan.md#version-policy) for the release name and Git tag, including the prefix and all dots and digits. The first releases are `go1.0.1`, `go1.0.2`, `go1.0.3`, [`go1.1`](docs/go-language-plan.md#gown-11-from-go-11) and `go1.1.1`.
+
+Adapt the corresponding Go source and tests using the release notes and the changes between tags. Once development starts, each release must pass GitHub Actions on Windows, Linux and macOS. After merging, tagging and cleaning up its branch, work continues immediately on the next official version.
 
 ## A first program
 
@@ -121,7 +123,7 @@ Host programs with `go` launches use the [lightweight scheduler](docs/scheduler.
 
 ## Verification
 
-Each version develops on a [release branch](CONTRIBUTING.md#release-branches) named `release/<version>`. After the release passes its acceptance checks, merge it into `main` and tag the verified commit as `v<version>`. Verify the remote tag, then remove the completed branch locally and on GitHub. Use the tag to retrieve that release.
+Develop each version on its own [release branch](CONTRIBUTING.md#release-branches). After all checks pass, integrate the release into `main` and tag the tested commit. For example, `release/go1.21.0` produces `go1.21.0`. Existing tags through `v1.0.0` stay unchanged. Verify the remote tag, then remove the completed branch locally and on GitHub. Use the tag to retrieve that release.
 
 [GitHub Actions](https://github.com/tsmvision/gown/actions/workflows/desktop.yml) runs the [desktop workflow](.github/workflows/desktop.yml) on Windows Server 2025, Ubuntu 24.04 and macOS 26 for each release branch push. On `main`, it reuses a complete release run for the identical commit or runs all checks again. All three desktop jobs build and test the compiler, run the CLI, execute the generated binaries and check that invalid inputs fail before linking. Ubuntu and macOS also run `make verify`, `make sanitize` and `make fuzz`.
 

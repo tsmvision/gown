@@ -6,7 +6,9 @@ Start from the Go implementation. Keep working algorithms and change their data 
 
 ## Choose the source
 
-After 1.0.0 the [matching Go tag](go-release-index.md) determines the source and the complete feature set. For example, use `go1.1` to produce Gown `1.1`. Read the notes and review the actual changes against `go1.0.3`. Adapt each added or changed operation with its tests. Preserve unchanged implementations that match the target. Follow upstream removals and replacements only where applicable. Record any necessary change to ownership, borrowing, cleanup or the native boundary.
+For each [release after 1.0.0](go-language-plan.md#release-workflow), the [matching Go tag](go-release-index.md) determines the source and the complete feature set. For example, use `golang/go` at `go1.1` to produce `tsmvision/gown` at `go1.1`. Read the [Go 1.1 notes](https://go.dev/doc/go1.1) and compare the source and tests with `go1.0.3`. For each [change](go-language-plan.md#adapting-a-source-change), locate the corresponding Gown code before editing. Keep a working port, adapt additions and fixes with their tests, and follow verified removals or replacements.
+
+When a Go file cannot be used directly, port the relevant algorithm and test cases. Write new code only for the parts that require a different implementation. Record the upstream path and symbol, the Gown destination and why ownership, borrowing, cleanup or the native boundary required each difference.
 
 The Go 1.27.5 references below document the origin of existing Gown code. The target version determines which features are public. Validate the [inherited baseline](go-language-plan.md#inherited-work) first. Track both the original port and the source for the requested version.
 

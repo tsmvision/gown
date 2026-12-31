@@ -19,13 +19,15 @@ The [release plan](docs/release-plan.md) is complete through [1.0.0](docs/releas
 
 ## After 1.0.0
 
-Keep the existing releases through 1.0.0. Each later Gown version must have the [exact number and functionality](docs/go-language-plan.md#version-policy) of the corresponding [official Go release](docs/go-release-index.md). Start with the matching Go sources, release notes and tests. Carry forward unchanged functionality and adapt only the changes needed for that version and Gown's safety and native access rules. Check for both missing and premature features. This plan requires a new owner decision before implementation.
+Keep the existing releases through 1.0.0. For each [official Go release](docs/go-release-index.md) after that point, use its [exact identifier and feature set](docs/go-language-plan.md#version-policy). Copy the full Go tag for the Gown release name and annotated tag, including the prefix and all components as in `go1.1`, `go1.1.1` and `go1.21.0`. Start with the matching Go sources, release notes and tests. Carry forward unchanged functionality and adapt only the changes needed for that version and Gown's safety and native access rules. Check for both missing and premature features.
+
+Once the owner starts the [next series](docs/go-language-plan.md#release-workflow), verify every release on Windows, Linux (Ubuntu) and macOS with GitHub Actions. After verification, integration, tagging and branch cleanup, immediately continue to the next official release without waiting for another instruction.
 
 ## Continuing development
 
 From 0.6.0 onward, develop on a separate [release branch](CONTRIBUTING.md#release-branches) for each version. Merge a completed, verified release into `main` and push its annotated Git tag. After confirming the remote tag, remove the completed branch from GitHub and the local repository. Keep the tag, commit and verification details. Preserve unfinished branches across pauses.
 
-Use the [continuous workflow](AGENTS.md#continuous-roadmap-work) and the [next implementation unit](docs/roadmap.md#next-implementation-unit) whenever work resumes. After reviewing local changes and the remote branch, continue through successive units in the same run up to 1.0.0. A clean checkout, a completed phase or a progress report still leaves the next open item to do. Follow any new user direction immediately.
+Use the [continuous workflow](AGENTS.md#continuous-roadmap-work) and the [next implementation unit](docs/roadmap.md#next-implementation-unit) whenever work resumes. After reviewing local changes and the remote branch, continue through successive units within the active plan. A clean checkout, a completed phase or a progress report still leaves the next open item to do. Follow any new user direction immediately.
 
 ## Implementation
 
