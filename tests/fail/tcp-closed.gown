@@ -1,0 +1,10 @@
+package main
+
+import "net"
+
+func main() {
+    var c net.Conn
+    c.Close()
+    data := make([]byte, 8)
+    c.Read(&mut data)
+}

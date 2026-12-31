@@ -40,6 +40,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.20.0](https://github.com/tsmvision/gown/tree/v0.20.0) | `7794346` | [465 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52896699218) |
 | [v0.21.0](https://github.com/tsmvision/gown/tree/v0.21.0) | `c213a35` | [469 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52899160654) |
 | [v0.22.0](https://github.com/tsmvision/gown/tree/v0.22.0) | `795b092` | [469 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52900797317) |
+| [v0.23.0](https://github.com/tsmvision/gown/tree/v0.23.0) | `4cc9020` | [470 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52903181141) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -181,6 +182,18 @@ At `795b092`, [Windows](https://github.com/tsmvision/gown/actions/runs/529007973
 | ubuntu | candidate | 54268 | 28004352 | 1170 | 71752 |
 | macos | baseline | 95784 | 6438912 | 1174 | 89640 |
 | macos | candidate | 95779 | 6438912 | 1174 | 89640 |
+
+### 0.23.0 installable toolchain verification
+
+At `4cc9020`, [Windows](https://github.com/tsmvision/gown/actions/runs/52903181141/job/163782623740), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52903181141/job/163782623589) and [macOS](https://github.com/tsmvision/gown/actions/runs/52903181141/job/163782623871) passed 470 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. Three independent runners verified the exact toolchain archives, version stamps, formatting, native tests, builds and rollback with no source checkout. The compiler and its programs require no Python. The [initial installation check](https://github.com/tsmvision/gown/actions/runs/52902014054) caught a missing array example. Packaging now checks every local manual link before archiving the staged tree.
+
+**Migration and cost.** Keep each archive in a separate directory. A version mismatch stops the compiler before it changes output.
+
+| Fresh installation | Archive | SHA-256 |
+|---|---|---|
+| [Windows](https://github.com/tsmvision/gown/actions/runs/52903181141/job/163786311302) | gown-0.23.0-windows-amd64.tar.gz | `d2925e30e8764bf50451678d178062159cfa2361adf08bf4a848a415ecde522d` |
+| [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52903181141/job/163786311337) | gown-0.23.0-linux-amd64.tar.gz | `8cb2053d17c998000ecfdae669154cc3ec59da98c18c847fa2bd32c8470963ec` |
+| [macOS](https://github.com/tsmvision/gown/actions/runs/52903181141/job/163786311335) | gown-0.23.0-darwin-arm64.tar.gz | `fe9b005e2302c5276ed784bc479452cdc57c222725bd1c3b4433cc3b1aac01ea` |
 
 ## Release sequence
 

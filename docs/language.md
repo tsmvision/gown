@@ -1,4 +1,4 @@
-# Gown 0.23.0 language specification
+# Gown 1.0.0-alpha.1 language specification
 
 This document covers the current bootstrap compiler. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
@@ -1711,6 +1711,10 @@ export "C" func twice(n int) int {
 - `--tasks pool` shares worker threads and preserves a task's stack across blocked operations. `build` and `run` use it by default. `GOWN_WORKERS` selects 1 to 64 ordinary workers (default 2). Tasks that may call foreign functions or perform file or console I/O use up to two separate workers. `--tasks native` creates a thread per launch. Standalone `emit-llvm` uses native mode by default. To link explicit pooled IR containing `gown_task_submit`, include the [scheduler source](../compiler/gownc/src/llvm/scheduler/runtime.c) and pass `-pthread` on Unix.
 - `--allocator system` uses the host C allocator. `--allocator external` selects the `gown_alloc_zeroed`, `gown_resize` and `gown_release` hooks for buffer storage. Link these functions yourself. The `core` profile rejects external allocation.
 - `build` and `run` produce host executables. The default output is `build/<stem>.exe` on Windows and `build/<stem>` on Linux and macOS. A path given with `-o` is used exactly as supplied. Use `emit-llvm` and Clang for libraries, custom link inputs and cross-compilation.
+
+## Support status
+
+The [feature freeze](compatibility.md) identifies the supported productions, accepted and rejected examples, package scope, host tools, experimental options and deferred proposals. A support claim requires the stated profile and target.
 
 ## Further work
 

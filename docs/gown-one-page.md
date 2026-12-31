@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 0.23.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 1.0.0-alpha.1** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-For a prebuilt toolchain, follow the [installation guide](install.md). This section covers the complete language accepted by Gown 0.23.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+For a prebuilt toolchain, follow the [installation guide](install.md). This section covers the complete language accepted by Gown 1.0.0-alpha.1. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
@@ -2191,7 +2191,7 @@ A short declaration requires one fresh name per result. An assignment with `=` r
 
 ### Diagnostics and CLI
 
-The compiler reports the first error from the first failing stage as `file:line:column: code: message`. Lines and UTF-8 byte columns start at one. A tab counts as one byte. Each error shows the source line and a caret. Related locations identify the earlier move or borrow when applicable. All four commands fail before code generation on a source error. No IR or executable is produced.
+The compiler reports the first error from the first failing stage as `file:line:column: code: message`. Lines and UTF-8 byte columns start at one. A tab counts as one byte. Each error shows the source line and a caret. Related locations identify the earlier move or borrow when applicable. Each compiler command that accepts this input reports the source error before emitting output. No IR or executable is produced.
 
 - `E001` — Invalid UTF-8 source, unknown token, invalid string or out-of-range decimal literal.
 - `E002` — Invalid syntax, reserved identifier or excessive expression nesting.
@@ -2200,8 +2200,9 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E103` — Missing or mismatched return, unreachable statement or misplaced `break` or `continue`.
 - `E104` — Provably invalid index or excess array initializers.
 - `E105` — Invalid buffer length, capacity, growth, byte value, HTTP status or narrowing conversion.
-- `E106` — Arithmetic overflow in an `int` or `uint32` constant expression.
+- `E106` — An integer constant overflows its type or a floating-point constant becomes nonfinite.
 - `E107` — The divisor of `/` or `%` is known to be zero.
+- `E108` — A shift count is known to be negative.
 - `E201` — Conflicting accesses to one root, including arguments in a single call.
 - `E202` — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as `r := &mut a`.
 - `E203` — A mutable parameter received a plain value or a shared reference. Pass `&mut n` when you have exclusive access to `n`.
@@ -2210,6 +2211,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E206` — A cleanup reservation conflicts with another use, a cleanup declaration is invalid or a call attempts to run a result-free cleanup explicitly or consume a borrow.
 - `E207` — A detached call could outlive a borrowed argument.
 - `E208` — A send or close targets a known closed channel, or a close targets nil.
+- `E209` — A fixed slot may be empty or an owner literal is incomplete.
 - `E301` — Unsupported C calling convention, signature or symbol.
 - `E302` — A runtime feature or profile is unavailable on this target.
 - `E303` — The worker signature, callee or profile does not support `go`.
@@ -2225,13 +2227,16 @@ gown fmt FILE|DIR [--check]
 gown test FILE|DIR [--run NAME] [--timeout 30s] [OPTIONS]
 gown --help
 gown --version
+OPTIONS include --diagnostics text|json, --debug, --lib, --profile core|alloc|std,
+--target host|thumbv7em-none-eabi, --tasks pool|native, --allocator system|external,
+--package PATH=FILE, --package-root DIR and --package-version PATH=vX.Y.Z
 ```
 
-Build with `cargo build --workspace --locked --offline`. Use `.\target\debug\gown.exe` in Windows PowerShell or `./target/debug/gown` on Linux and macOS. `check` is silent on success. `emit-llvm` writes checked IR to standard output. `build` writes a new host executable at the default path or a fresh path supplied with `-o`. It will not overwrite an existing file. `run` compiles and executes a temporary binary. Both native commands use Clang at `-O2`. Set `GOWN_CLANG` to select the executable. `help`, `-h` and no arguments also show help. `-V` prints the version.
+Build with `cargo build --workspace --locked --offline`. Use `.\target\debug\gown.exe` in Windows PowerShell or `./target/debug/gown` on Linux and macOS. `check` is silent on success. `emit-llvm` writes checked IR to standard output. `build` writes a new host executable at the default path or a fresh path supplied with `-o`. It will not overwrite an existing file. `run` compiles and executes a temporary binary. Both native commands use Clang at `-O2` by default. With `--debug` they use `-O0` and include source line information. Set `GOWN_CLANG` to select the executable. `help`, `-h` and no arguments also show help. `-V` prints the version.
 
 ## Proposed syntax
 
-These design examples combine implemented forms with extensions under consideration. They illustrate the agreed direction and candidate spellings. Open questions are marked explicitly.
+The fragments in this section are design sketches. They can mix supported constructs, incomplete declarations and proposals. They are excluded from the set of compilable examples. See the [feature freeze](compatibility.md) for the status of each area.
 
 ### Packages and declarations
 
@@ -2246,11 +2251,12 @@ import (
     fs "io/fs"
 )
 
+// Deferred package variables
 var count int
 var label = "user"
 ```
 
-`var` with a type and no initializer requests its zero value where the type permits one. `:=` infers local types. Multiple short declarations must introduce at least one new nonblank name in the same block.
+`var` with a type and no initializer requests its zero value where the type permits one. `:=` infers local types. Sharing names between an earlier declaration and a later short declaration is deferred. Each nonblank name must currently be fresh.
 
 ```go
 a, b := 1, 2
@@ -2294,7 +2300,7 @@ The [implemented operators](#expressions-and-precedence) cover integer arithmeti
 
 ### Error inspection and callbacks
 
-`errors.Is(err, target)` compares causes today. The proposed `errors.As(err, &mut dst)` would populate an output with a matching typed error.
+`errors.Is(err, target)` compares causes today. Use `errors.As(err, &mut dst)` for a `json.DecodeError` today. Other downcast targets remain deferred.
 
 [Offline handlers](#offline-http-handlers) support noncapturing callbacks. Capture modes and lifetimes for general closures remain open.
 
@@ -2342,7 +2348,7 @@ println(len(c))
 
 A move on just one incoming branch makes the original unavailable after the branches join unless it is reinitialized on every relevant path. A borrowed result such as `func (b &Buffer) Bytes() &[]byte` keeps the receiver borrowed until the view's last use. A result may also borrow from a unique input source. Ambiguous or local sources are rejected. Explicit lifetime notation is undecided.
 
-The compiler supports [deferred file closes](#files-readers-and-deferred-cleanup) and [automatic or deferred struct cleanup](#automatic-struct-cleanup). General deferred calls would evaluate arguments at registration and run calls in reverse order on return.
+The compiler supports [deferred file closes](#files-readers-and-deferred-cleanup) and [automatic or deferred struct cleanup](#automatic-struct-cleanup). Supported deferred calls evaluate arguments at registration and run calls in reverse order on return. Arbitrary captured expressions remain deferred.
 
 ### Interfaces and generics
 
@@ -2422,7 +2428,7 @@ func writeRegister(addr uintptr, value uint32) {
 }
 ```
 
-The example assumes a valid, aligned device address. Volatile access does not provide atomic synchronization. Another proposed surface uses `import "C"`, `C.size_t(n)` and `unsafe.Sizeof(p)`. The compiler supports `@repr(C)` for signed integer fields. Floating-point fields, raw casts, renamed exports and general callback types remain open.
+The example assumes a valid, aligned device address. Volatile access does not provide atomic synchronization. Another proposed surface uses `import "C"`, `C.size_t(n)` and `unsafe.Sizeof(p)`. The compiler supports `@repr(C)` for the documented integer layouts, including unsigned fields. Floating-point fields, raw casts, renamed exports and general callback types remain open.
 
 The `core` profile excludes heap and OS services. `alloc` adds owned dynamic storage. `std` adds platform services. Candidate library calls include `arena.New()`, `defer a.Free()`, `arena.MakeSlice[byte](&mut a, n, n)` and `atomic.LoadUint32(p)`. Allocation strategy is a library and build decision. Gown has no syntax yet for inline assembly, unions, pinning, explicit SIMD, GPU kernels or per-expression allocator selection.
 
