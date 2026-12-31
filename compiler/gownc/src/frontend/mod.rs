@@ -78,6 +78,7 @@ pub(crate) enum Type {
 }
 #[derive(Clone)]
 pub(crate) struct Param {
+    pub(crate) variadic: bool,
     pub(crate) name: String,
     pub(crate) at: Span,
     pub(crate) mode: Mode,
@@ -197,6 +198,7 @@ pub(crate) enum Value {
     Complement(Box<Expr>),
     Convert(Integer, Box<Expr>),
     Call(Option<Receiver>, String, Vec<Expr>),
+    Spread(Box<Expr>),
     Function(String),
     // An explicitly instantiated function in callback argument position.
     Instance(Box<Path>, String, Span),
@@ -515,7 +517,7 @@ impl Parser {
                     .error("E101", format!("duplicate interface method '{method}'"))
                     .note(first, "first declaration"));
             }
-            let signature = self.signature(Linkage::Internal, None, true)?;
+            let signature = self.signature(Linkage::Internal, None, true, false)?;
             methods.push(Method {
                 at: pos,
                 name: method,
@@ -901,7 +903,13 @@ impl Parser {
             let mode = self.mode();
             let ty = self.type_name()?;
             self.expect(")")?;
-            Some(Param { name, at, mode, ty })
+            Some(Param {
+                name,
+                at,
+                mode,
+                ty,
+                variadic: false,
+            })
         } else {
             None
         };
@@ -939,7 +947,12 @@ impl Parser {
             borrowed,
             ret,
             result_names,
-        } = self.signature(linkage, generic.as_ref().map(|p| p.name.as_str()), false)?;
+        } = self.signature(
+            linkage,
+            generic.as_ref().map(|p| p.name.as_str()),
+            false,
+            receiver.is_none() && generic.is_none(),
+        )?;
         let body = if linkage == Linkage::Import {
             Vec::new()
         } else {
@@ -1028,6 +1041,7 @@ impl Parser {
         linkage: Linkage,
         parameter: Option<&str>,
         interface: bool,
+        allow_variadic: bool,
     ) -> Result<Signature> {
         self.expect("(")?;
         let mut args = vec![];
@@ -1037,14 +1051,48 @@ impl Parser {
                 while self.eat(",") {
                     names.push((self.peek().at, self.name()?));
                 }
-                let mode = self.mode();
-                let ty = if self.eat("func") {
+                // Go go1.0.1 src/pkg/go/parser/parser.go tryVarType.
+                // Keep the ellipsis distinct from an ordinary slice parameter.
+                let pos = self.peek().at;
+                let variadic = self.eat("...");
+                let mode = if variadic { Mode::Value } else { self.mode() };
+                let ty = if variadic {
+                    if linkage != Linkage::Internal {
+                        return Err(
+                            pos.error("E301", "a C signature cannot use Gown variadic parameters")
+                        );
+                    }
+                    if !allow_variadic || names.len() != 1 {
+                        return Err(pos.error(
+                            "E102",
+                            "a variadic parameter needs one name in a non-generic free function",
+                        ));
+                    }
+                    let kind = if self.eat("byte") || self.eat("uint8") {
+                        Element::Byte
+                    } else if self.eat("int") || self.eat("int64") {
+                        Element::Int
+                    } else {
+                        return Err(self
+                            .peek()
+                            .at
+                            .error("E102", "expected int, int64, byte or uint8 after '...'"));
+                    };
+                    if !self.is(")") {
+                        return Err(self
+                            .peek()
+                            .at
+                            .error("E102", "a variadic parameter must be last"));
+                    }
+                    Type::Buffer(kind)
+                } else if self.eat("func") {
                     self.callback_type(parameter)?
                 } else {
                     self.type_name()?
                 };
                 for (at, name) in names {
                     args.push(Param {
+                        variadic,
                         name,
                         at,
                         mode,
@@ -1139,7 +1187,7 @@ impl Parser {
             borrowed,
             ret,
             result_names,
-        } = self.signature(Linkage::Internal, None, false)?;
+        } = self.signature(Linkage::Internal, None, false, false)?;
         // Register parents first. A callback can itself launch a worker that
         // needs to be specialized before its private declaration is visited.
         let index = self.literals.len();
@@ -1559,7 +1607,19 @@ impl Parser {
         let mut args = vec![];
         if !self.eat(end) {
             loop {
-                args.push(self.expr(depth + 1)?);
+                let arg = self.expr(depth + 1)?;
+                if end == ")" && self.is("...") {
+                    let at = self.take().at;
+                    args.push(Expr {
+                        at,
+                        kind: Value::Spread(Box::new(arg)),
+                    });
+                    if !self.eat(")") {
+                        return Err(at.error("E102", "a spread argument must be last"));
+                    }
+                    break;
+                }
+                args.push(arg);
                 if self.eat(end) {
                     break;
                 }

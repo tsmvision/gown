@@ -1,0 +1,48 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 test/ddd.go. See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+func sum(args ...int) int {
+	total := 0
+	for _, v := range args {
+		total = total + v
+	}
+	return total
+}
+
+func twice(args ...int64) int {
+	return 2 * sum(args...)
+}
+
+func next(n &mut int) int {
+	*n = *n + 1
+	return *n
+}
+
+func digits(first int, rest ...int) int {
+	result := first
+	for _, digit := range rest {
+		result = result * 10 + digit
+	}
+	return result
+}
+
+func report(values ...byte) {
+	println(values[0])
+}
+
+func main() {
+	println(sum())
+	println(sum(1, 2, 3))
+	values := []int{10, 11}
+	println(twice(values...))
+	n := 0
+	println(digits(next(&mut n), next(&mut n), next(&mut n)))
+	println(n)
+	defer report(65, byte(66))
+	tail := []int{5, 6}
+	println(digits(4, tail...))
+}

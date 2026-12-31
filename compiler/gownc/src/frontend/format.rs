@@ -39,7 +39,7 @@ fn blank(left: &str, right: &str, prefix: bool, in_type: bool) -> bool {
         return true;
     }
     if matches!(right, ")" | "]" | "," | ";" | "." | ":" | "++" | "--")
-        || matches!(left, "(" | "[" | "." | "@" | "!")
+        || matches!(left, "(" | "[" | "." | "..." | "@" | "!")
     {
         return false;
     }
@@ -175,7 +175,8 @@ fn layout(source: &str, tokens: &[Token]) -> String {
                         "return" | "(" | "[" | "," | ":" | "!" | ";" | "{" | "case" | "go"
                     )
                     || (piece == "&" && (matches!(before, "(" | ",") || left == ")")));
-            if i > 0 && !compact && blank(left, piece, prefix, in_type) {
+            let spread = piece == "..." && pieces.get(i + 1) == Some(&")");
+            if i > 0 && !compact && !spread && blank(left, piece, prefix, in_type) {
                 out.push(' ')
             }
             out.push_str(piece);

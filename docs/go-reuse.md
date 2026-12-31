@@ -12,6 +12,12 @@ The upstream [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e03
 
 [runVersion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/version.go) supplies the no-argument rule and output format in the [CLI](../cmd/gown/src/main.rs). Substitute the tool name and use the embedded value. Check both the normal command and an extra argument in the [desktop suite](../tests/desktop.py). Keep Gown's existing short options and validate the installation separately in [clean extraction tests](../tests/installed.py).
 
+## Variadic calls in go1.0.1
+
+The [parameter parser](../compiler/gownc/src/frontend/mod.rs) adapts [tryVarType](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/go/parser/parser.go). The [call checker](../compiler/gownc/src/sema/mod.rs) follows [ascompatte](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/gc/walk.c#L1467-L1492) for the last argument. Go can pass a slice descriptor with other references still active. Gown moves the original owner on expansion. The ordinary buffer constructor evaluates all remaining expressions when packing a new slice. An empty tail provides an empty owner. The MIR and ABI use the same buffer parameter for either form.
+
+The [example](../examples/variadic.gown) adapts the integer summation and forwarding cases in [test/ddd.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/test/ddd.go). See the [license](../upstream/go1.0.1/LICENSE), [patent grant](../upstream/go1.0.1/PATENTS) and [coverage limits](language.md#function-arguments). This inherited feature supports the signed integer formatting patch. Other element types and callable forms remain open.
+
 ## JSON field names in go1.0.1
 
 The [encoder change](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/json/encode.go#L414) expands the punctuation accepted by `isValidTag`. [Parsing a field](../compiler/gownc/src/frontend/mod.rs) applies that test before generating any adapter. Gown reports malformed explicit tags at compile time. The Go encoder falls back to the field name. The [existing adapter](../compiler/gownc/src/sema/json.rs) already sends both tags and values through [quote](../library/encoding/json/encode.gown).

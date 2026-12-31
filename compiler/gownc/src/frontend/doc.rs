@@ -86,7 +86,9 @@ fn permission(m: Mode) -> &'static str {
 }
 fn contracts<'a>(out: &mut String, args: impl Iterator<Item = &'a Param>, borrowed: bool) {
     for p in args {
-        let mode = if matches!(p.ty, Type::Callback(_)) {
+        let mode = if p.variadic {
+            "variadic, owns the argument slice"
+        } else if matches!(p.ty, Type::Callback(_)) {
             "synchronous callback"
         } else {
             permission(p.mode)

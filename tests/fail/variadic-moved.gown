@@ -1,0 +1,9 @@
+package main
+
+func count(values ...int) int { return len(values) }
+
+func main() {
+	values := []int{1, 2}
+	println(count(values...))
+	println(len(values))
+}

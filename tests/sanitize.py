@@ -39,6 +39,7 @@ CASES = {
     "examples/defer.gown": "1\n3\n2\n42\n11\n13\n7\n1\n4\n2\n42\n11\n14\n7\n",
     "examples/closure.gown": "41\n2\n42\n",
     "tests/pass/nested-capture.gown": "42\n",
+    "examples/variadic.gown": "0\n6\n42\n123\n3\n456\n65\n",
     "tests/pass/go-filepath.gown": "92\n59\nok\n" if os.name == "nt" else "47\n58\nok\n",
     "tests/pass/go-base64.gown": (
         "illegal base64 data at input byte 0\ninput: illegal base64 data at input byte 3\nok\n"

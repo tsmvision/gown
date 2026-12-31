@@ -63,7 +63,7 @@ pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
                         i += 1;
                     }
                     let mut float = false;
-                    if bytes.get(i) == Some(&b'.') {
+                    if bytes.get(i) == Some(&b'.') && !line[i..].starts_with("...") {
                         float = true;
                         i += 1;
                         while i < bytes.len() && bytes[i].is_ascii_digit() {
@@ -142,9 +142,9 @@ pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
                 }
                 _ => {
                     let sym = [
-                        ":=", "++", "--", "&&", "||", "==", "!=", "<=", ">=", "<-", "<<", ">>",
-                        "&^", "<", ">", "(", ")", "[", "]", "{", "}", ";", "=", ",", ".", ":", "+",
-                        "-", "*", "/", "%", "&", "!", "@", "|", "^",
+                        "...", ":=", "++", "--", "&&", "||", "==", "!=", "<=", ">=", "<-", "<<",
+                        ">>", "&^", "<", ">", "(", ")", "[", "]", "{", "}", ";", "=", ",", ".",
+                        ":", "+", "-", "*", "/", "%", "&", "!", "@", "|", "^",
                     ]
                     .into_iter()
                     .find(|sym| line[i..].starts_with(sym))

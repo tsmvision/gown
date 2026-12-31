@@ -74,7 +74,7 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Constraint "]" ] Signature Block .
 Constraint = Name [ "." Name ] | Scalar { "|" Scalar } .
 Scalar     = Signed | "uint32" | "bool" .
-Group      = Names ( Mode Type | Callback ) .
+Group      = Names ( Mode Type | Callback ) | Name "..." ( Signed | "byte" | "uint8" ) .
 Callback   = "func" "(" [ Inputs ] ")" [ InputType ] .
 InputType  = Scalar | Name .
 Inputs     = OneToFour | InputType "," InputType "," InputType "," InputType "," OneToFour .
@@ -134,7 +134,7 @@ Prefix     = ( "-" | "!" | "^" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" Name
 Call       = Name [ "." Name ] [ "[" TypeArg "]" ] Arguments
            | Name "." Name "." Name Arguments .
 TypeArg    = Scalar | Name .
-Arguments  = "(" [ Expr { "," Expr } ] ")" .
+Arguments  = "(" [ Expr { "," Expr } [ "..." ] ] ")" .
 Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
 ```
@@ -340,6 +340,12 @@ The result is `42`. Argument values are evaluated before call-only borrows start
 | `&mut int` | `&mut n` or an existing exclusive reference `p` | Plain `n`, a shared reference or `&n` |
 
 Passing a reference reborrows it within its permissions for the call. A borrowed buffer result extends the borrow through its last use. Copying or reassigning a reference remains unsupported. See [last uses and conflicts](memory-model.md).
+
+A named free function may take a final variadic parameter. In `func sum(values ...int) int`, `values` is an owned `[]int`. Call `sum()` for an empty slice or `sum(1, 2, 3)` to pack three integers. Fixed arguments come first. Each expression runs once from left to right. See the [running example](../examples/variadic.gown).
+
+Use `sum(xs...)` to transfer one existing slice without copying. The caller cannot [read it after the call](../tests/fail/variadic-moved.gown). A deferred call takes ownership at registration. A borrowed view cannot supply the owner. Mixing individual trailing values with an expanded slice fails with `E102`.
+
+The supported elements are `int`, `int64`, `byte` and `uint8`. The same element checks apply as in a buffer literal. Use the `alloc` or `std` profile. Methods, interfaces, generic declarations, function literals and C signatures do not yet accept variadic parameters.
 
 ## Multiple results and error values
 

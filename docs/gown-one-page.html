@@ -476,6 +476,9 @@ func show() {
 }</code></pre></figure>
 <p>Every path through a function with results must return all declared values in order. Returning in both arms of an <code>if</code> suffices. A loop can fall through for this check. A function without a result can use bare <code>return</code> or fall off the end. An empty body is valid only without a result. An unconditional transfer ends its block. A call may discard a result. Arithmetic accepts calls that return <code>int</code> or <code>uint32</code>. A bare expression such as <code>x + 1</code> is invalid as a statement.</p>
 <p>The compiler collects signatures before checking bodies. This permits forward calls and recursive calls between ordinary functions. Use a terminating condition to bound recursion.</p>
+<p>A named free function may take a final variadic parameter. In <code>func sum(values ...int) int</code>, <code>values</code> is an owned <code>[]int</code>. Call <code>sum()</code> for an empty slice or <code>sum(1, 2, 3)</code> to pack three integers. Fixed arguments come first. Each expression runs once from left to right. See the <a href="../examples/variadic.gown">running example</a>.</p>
+<p>Use <code>sum(xs...)</code> to transfer one existing slice without copying. The caller cannot <a href="../tests/fail/variadic-moved.gown">read it after the call</a>. A deferred call takes ownership at registration. A borrowed view cannot supply the owner. Mixing individual trailing values with an expanded slice fails with <code>E102</code>.</p>
+<p>The supported elements are <code>int</code>, <code>int64</code>, <code>byte</code> and <code>uint8</code>. The same element checks apply as in a buffer literal. Use the <code>alloc</code> or <code>std</code> profile. Methods, interfaces, generic declarations, function literals and C signatures do not yet accept variadic parameters.</p>
 </div>
 <div class="topic" id="multiple-results-and-error-values"><h3><span class="num">07</span>Multiple results and error values</h3>
 <p>Write multiple result types in parentheses after the parameters. An explicit return supplies one expression per result or a single call that provides the complete ordered list. <code>return decode(data)</code> evaluates the call once and forwards both results if their types match the enclosing signature. <code>n, err := decode(data)</code> binds both results to fresh names for further processing. A multiple-result call cannot share a return list with other expressions. See the <a href="../tests/pass/results.gown">owner forwarding example</a>. A call statement discards all its results. Each owned result moves to its new binding or is released if discarded. Borrowed views require a single result. C functions allow at most one result. Generic functions can return multiple scalars.</p>
@@ -1944,7 +1947,7 @@ Function   = [ &quot;export&quot; Text ] &quot;func&quot; [ &quot;(&quot; Name M
              [ &quot;[&quot; Name Constraint &quot;]&quot; ] Signature Block .
 Constraint = Name [ &quot;.&quot; Name ] | Scalar { &quot;|&quot; Scalar } .
 Scalar     = Signed | &quot;uint32&quot; | &quot;bool&quot; .
-Group      = Names ( Mode Type | Callback ) .
+Group      = Names ( Mode Type | Callback ) | Name &quot;...&quot; ( Signed | &quot;byte&quot; | &quot;uint8&quot; ) .
 Callback   = &quot;func&quot; &quot;(&quot; [ Inputs ] &quot;)&quot; [ InputType ] .
 InputType  = Scalar | Name .
 Inputs     = OneToFour | InputType &quot;,&quot; InputType &quot;,&quot; InputType &quot;,&quot; InputType &quot;,&quot; OneToFour .
@@ -2004,7 +2007,7 @@ Prefix     = ( &quot;-&quot; | &quot;!&quot; | &quot;^&quot; | &quot;&lt;-&quot;
 Call       = Name [ &quot;.&quot; Name ] [ &quot;[&quot; TypeArg &quot;]&quot; ] Arguments
            | Name &quot;.&quot; Name &quot;.&quot; Name Arguments .
 TypeArg    = Scalar | Name .
-Arguments  = &quot;(&quot; [ Expr { &quot;,&quot; Expr } ] &quot;)&quot; .
+Arguments  = &quot;(&quot; [ Expr { &quot;,&quot; Expr } [ &quot;...&quot; ] ] &quot;)&quot; .
 Path       = Name [ &quot;.&quot; Name | &quot;[&quot; Expr &quot;]&quot; ] .
 Item       = Name &quot;:&quot; Expr .</code></pre></figure>
 <p>A short declaration requires one fresh name per result. An assignment with <code>=</code> requires a writable location of the matching type. <code>++</code> and <code>--</code> require writable integers. A statement containing just an expression must be a call. An executable must have an entry point. Library mode forbids <code>func main()</code>. Text, references and results are restricted to the contexts described above. These checks narrow the forms admitted by the syntax grammar.</p>

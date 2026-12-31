@@ -61,6 +61,7 @@ struct Exports {
     constants: Vec<(String, constants::Constant)>,
     types: Vec<(String, Ty)>,
     functions: Vec<(String, Signature)>,
+    variadic: Vec<(String, Element)>,
     generics: Vec<(String, Generic)>,
 }
 
@@ -100,6 +101,12 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
             .map(|(name, ty)| (format!("{prefix}.{name}"), ty))
             .collect(),
         functions: Vec::new(),
+        variadic: table
+            .variadic
+            .drain()
+            .filter(|(name, _)| public(name))
+            .map(|(name, kind)| (format!("{prefix}.{name}"), kind))
+            .collect(),
         generics: table
             .generics
             .drain()
@@ -283,6 +290,7 @@ pub(crate) fn lower(
         table.local_imports.clear();
         table.function_sites.clear();
         table.workers.clear();
+        table.variadic.clear();
         table
             .functions
             .retain(|name, _| name.starts_with("method."));
@@ -307,6 +315,7 @@ pub(crate) fn lower(
                         },
                     );
                 }
+                table.variadic.extend(exported.variadic.iter().cloned());
                 for (name, signature) in &exported.functions {
                     table.function_sites.insert(name.clone(), import.at);
                     table.workers.insert(name.clone());

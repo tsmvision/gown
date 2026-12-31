@@ -70,6 +70,7 @@ struct Table {
     record_fields: RecordFields,
     cleanup_methods: HashMap<String, Span>,
     functions: HashMap<String, Signature>,
+    variadic: HashMap<String, Element>,
     // A note in this file must never refer to another module's coordinates.
     function_sites: HashMap<String, Span>,
     workers: HashSet<String>,
@@ -589,6 +590,14 @@ fn lower_declarations(
             table.check_c_signature(f, &args, &ret)?;
         } else if f.name != "main" {
             table.workers.insert(f.name.clone());
+        }
+        if let Some(frontend::Param {
+            variadic: true,
+            ty: Type::Buffer(kind),
+            ..
+        }) = f.args.last()
+        {
+            table.variadic.insert(f.name.clone(), *kind);
         }
         table.function_sites.insert(f.name.clone(), f.at);
         table
@@ -1764,6 +1773,9 @@ impl Builder<'_> {
     fn value(&mut self, e: Expr) -> Result<(Operand, Ty)> {
         let at = e.at;
         Ok(match e.kind {
+            Value::Spread(_) => {
+                return Err(at.error("E102", "a spread argument requires a variadic function"))
+            }
             Value::Instance(..) => {
                 return Err(at
                     .error(
@@ -2750,6 +2762,41 @@ impl Builder<'_> {
                 operands.push(self.callback_argument(arg, sig.args[i].1)?);
             }
             operands.extend(ready);
+        }
+        // Adapt ascompatte in go1.0.1 src/cmd/gc/walk.c. A single
+        // expanded slice moves directly. Pack other arguments only when
+        // their turn comes, after evaluating the fixed parameters.
+        if let Some(&kind) = self.table.variadic.get(&name) {
+            let fixed = sig.args.len() - 1;
+            let display = imported_name.as_deref().unwrap_or(&name);
+            if let Some(Expr {
+                kind: Value::Spread(_),
+                at: pos,
+            }) = args.last()
+            {
+                if args.len() != fixed + 1 {
+                    return Err(pos.error(
+                        "E102",
+                        format!(
+                            "'{display}' expects {fixed} fixed arguments and one expanded slice"
+                        ),
+                    ));
+                }
+                let Some(Expr {kind:Value::Spread(arg), ..}) = args.pop() else { unreachable!() };
+                args.push(*arg);
+            } else {
+                if args.len() < fixed {
+                    return Err(at.error(
+                        "E102",
+                        format!("'{display}' expects at least {fixed} arguments"),
+                    ));
+                }
+                let items = args.split_off(fixed);
+                args.push(Expr {
+                    at,
+                    kind: Value::Buffer(kind, items),
+                });
+            }
         }
         if args.len() + operands.len() != sig.args.len() {
             let name = imported_name.as_deref().unwrap_or(&name);

@@ -28,6 +28,7 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 | Constants | Constant ConstSpec | [constant-groups](../examples/constant-groups.gown) | [const-cycle](../tests/fail/const-cycle.gown) | E101 |
 | C records and calls | External Prototype Annotation | [native/native](../examples/native/native.gown) | [abi-private](../tests/fail/abi-private.gown) | E301 |
 | Interface dispatch | Interface Method | [interfaces](../examples/interfaces.gown) | [interface-missing](../tests/fail/interface-missing.gown) | E102 |
+| Variadic arguments | Group Arguments | [variadic](../examples/variadic.gown) | [variadic-moved](../tests/fail/variadic-moved.gown) | E204 |
 | Arguments and result names | Signature Results ResultDecl Names | [named-results](../examples/named-results.gown) | [result-duplicate](../tests/fail/result-duplicate.gown) | E101 |
 | Generic records | Record Fields Domain Term Concrete RecordName | [generic-records](../examples/generic-records.gown) | [record-args](../tests/fail/record-args.gown) | E102 |
 | JSON tags | Tag | [load-user](../examples/load-user.gown) | [json-record](../tests/fail/json-record.gown) | E201 |

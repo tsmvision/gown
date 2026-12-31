@@ -21,7 +21,7 @@ EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
 FIXTURES = ("go-filepath", "results", "go-base64", "go-ascii85", "go-escape", "go-copy-buffer", "go-queue", "map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
             "go-decimals", "go-formats", "go-clone", "owner-growth", "owner-replace", "owner-queue")
-PROGRAMS = ("interfaces", "streams", "queue", "generic-records", "names", "owners", "nested", "floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
+PROGRAMS = ("variadic", "interfaces", "streams", "queue", "generic-records", "names", "owners", "nested", "floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
             "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer", "wait-group", "closure")
 ERRORS = ("interface-missing", "interface-mut", "interface-result", "interface-view", "interface-escape", "interface-mode", "interface-overlap", "interface-detached",
           "queue-loan", "queue-args", "queue-moved", "queue-receiver", "record-compare", "record-args", "exchange-loan",
@@ -30,7 +30,7 @@ ERRORS = ("interface-missing", "interface-mut", "interface-result", "interface-v
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
           "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close",
           "defer-owner", "defer-loan", "defer-nested", "group-writer", "group-copy", "capture-owner", "capture-borrow",
-          "nested-capture-owner", "nested-capture-borrow", "escape-input-moved", "ascii85-short", "base64-short", "filepath-loan")
+          "nested-capture-owner", "nested-capture-borrow", "escape-input-moved", "ascii85-short", "base64-short", "filepath-loan", "variadic-moved")
 
 
 def invoke(*args, cwd=ROOT, reject=False, **settings):
