@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify scalar reflection, template execution and string cleanup. Continue [the outstanding Go 1.0.1 paths](go1-baseline.md#first-patch-review). |
+| First open checks | Confirm the reflection profile and ownership checks, then the hosted results for string comparison and cleanup. |
 
 ## go1.0.1 work log
 
@@ -233,6 +233,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [ab65223](https://github.com/tsmvision/gown/commit/ab652237bd8a3db1fac8957e320dea8299cca2d7) passed [run 116](https://github.com/tsmvision/gown/actions/runs/53051051078), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164277782829). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164273292713) and [installation](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164277646246) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164273293067) and [installation](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164277646349) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164273292937) and [installation](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164277646284) passed. This confirms HTML string and writer output.
 - [Run 117](https://github.com/tsmvision/gown/actions/runs/53051599070) passed Ubuntu and Windows. [Run 118](https://github.com/tsmvision/gown/actions/runs/53052003324) passed Windows and the Unix native steps. Verify installation and archive checks separately.
 - Use [the nil and scalar cases](testing.md#go-101-scalar-reflection) and [pinned upstream code](go-reuse.md#scalar-reflection-in-go101). Check that a nil result still evaluates both arguments and that a moved input cannot bypass validation. Aggregate reflection remains open.
+
+### 2026-12-31 · Portable reflection checks
+
+- [a3d633b](https://github.com/tsmvision/gown/commit/a3d633bd161b79f64928a0ec3e2f34df6a46c3d9) passed [run 117](https://github.com/tsmvision/gown/actions/runs/53051599070), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53051599070/job/164279504089). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53051599070/job/164275079671) and [installation](https://github.com/tsmvision/gown/actions/runs/53051599070/job/164279373826) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53051599070/job/164275079652) and [installation](https://github.com/tsmvision/gown/actions/runs/53051599070/job/164279373849) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53051599070/job/164275079394) and [installation](https://github.com/tsmvision/gown/actions/runs/53051599070/job/164279373917) passed. This covers parsed text, typed pipelines, reparse failures and writer errors.
+- [Run 119](https://github.com/tsmvision/gown/actions/runs/53052893420) accepted the main reflection program under `std` but correctly rejected its `println` call under `alloc`. Keep the full native fixture under `std` and check a [separate program without I/O](../compiler/gownc/tests/reflect.rs) through both compiler entry points under `alloc`. Under `core` require E302 at the import.
 
 ## Standing instructions
 

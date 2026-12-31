@@ -15,12 +15,25 @@ fn reflection_keeps_types_distinct_and_evaluates_both_arguments_once() {
         profile: Profile::Alloc,
         ..Default::default()
     };
-    check_with(src, alloc).unwrap();
+    let portable = r#"package main
+import "reflect"
+func main() {
+    t := reflect.TypeOf(nil)
+    s := "λ"
+    ok := reflect.DeepEqual(s, "λ") && t == nil
+}"#;
+    check_with(portable, alloc).unwrap();
+    gownc::emit_llvm_with(portable, alloc).unwrap();
     let core = Options {
         profile: Profile::Core,
         ..Default::default()
     };
-    assert_eq!(check_with(src, core).unwrap_err().code, "E302");
+    let diagnostic = check_with(portable, core).unwrap_err();
+    assert_eq!((diagnostic.code, diagnostic.span.line), ("E302", 2));
+    assert_eq!(
+        gownc::emit_llvm_with(portable, core).unwrap_err(),
+        diagnostic
+    );
 }
 
 #[test]
