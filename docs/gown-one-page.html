@@ -798,11 +798,20 @@ func main() {
 </div>
 <div class="topic" id="pem-blocks"><h3><span class="num">17</span>PEM blocks</h3>
 <p>Import <code>&quot;encoding/pem&quot;</code> in <code>alloc</code> or <code>std</code>. The <a href="../tests/pass/go-pem.gown">PEM example</a> reads two blocks with different line endings and writes the first one again.</p>
-<figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex20">Copy</button></figcaption><pre><code id="ex20">label, headers, payload, next := pem.Decode(data)
-if next &gt; 0 {
-    encoded := pem.EncodeToMemory(label, headers, payload)
-    println(len(encoded))
-    println(len(data) - next)
+<figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex20">Copy</button></figcaption><pre><code id="ex20">package main
+
+import &quot;encoding/pem&quot;
+
+func main() {
+    text := &quot;-----BEGIN TEST-----  \nQQ==\n-----END TEST-----\ntail&quot;
+    data := make([]byte, len(text))
+    copy(&amp;mut data, text)
+    label, headers, payload, next := pem.Decode(data)
+    if next &gt; 0 {
+        encoded := pem.EncodeToMemory(label, headers, payload)
+        println(len(encoded))
+        println(len(data) - next)
+    }
 }</code></pre></figure>
 <p><code>Decode</code> borrows <code>[]byte</code>. It returns an owned <code>string</code>, <code>map[string]string</code> and <code>[]byte</code> corresponding to the three fields of Go&#x27;s <code>pem.Block</code>. The final <code>int</code> is the number of bytes consumed, including skipped input. Pass <code>data[next:]</code> to read the next block. Stop at zero. On a miss the first three results are empty and all input remains available. Gown currently exposes these fields separately because a record cannot own a map field.</p>
 <p><code>EncodeToMemory</code> borrows the three fields and returns the complete byte buffer. <code>pem.Encode(&amp;mut dst, label, headers, payload)</code> writes to an <code>io.Writer</code> and returns an error for a failed or short write. Each Base64 line holds at most 64 characters. Like the tagged reader, <code>Decode</code> recognizes the closing marker by its prefix. This operation parses text and bytes only.</p>

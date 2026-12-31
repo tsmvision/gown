@@ -131,6 +131,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [Run 99](https://github.com/tsmvision/gown/actions/runs/53043634277) passed both Windows and Ubuntu desktops. Check macOS and all installs. [Run 100](https://github.com/tsmvision/gown/actions/runs/53044037475) passed the Ubuntu native step on the PEM change. Confirm the other hosted results.
 - The [ASN.1 port](go-reuse.md#asn1-lengths-in-go101) includes tag and length validation and the signed integer codec. Check all 15 upstream cases in the package test and the [host fixture](testing.md#go-101-integer-lengths). Track the latest result and examine the Exec argument conversion fix in database/sql.
 
+### 2026-12-31 · Standalone PEM example
+
+- [Run 100 on Ubuntu](https://github.com/tsmvision/gown/actions/runs/53044037475/job/164250182504) passed the native programs and then failed the manual compilation step. The PEM excerpt lacked its package, import and input, resulting in `E002`. It was also present in the ASN.1 checkpoint.
+- Use the same complete program in both English manuals. [Project checks](../scripts/check-project.py) now flag incomplete program headers in the three documents compiled by [the smoke suite](../tests/smoke.py). Continue compiling every example on the runners. Recheck PEM and ASN.1 on the corrected commit before treating either as verified.
+
 ## Standing instructions
 
 - Work from the Gown root. Keep source checkouts, caches and temporary results inside the project. Use Git commands for Git metadata. Leave project agent configuration and global settings unchanged. Preserve unrelated files and staging.

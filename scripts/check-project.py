@@ -35,6 +35,12 @@ def check_docs():
     docs.extend(sorted((ROOT / "docs/history/outputs").glob("*.md")))
     for doc in docs:
         content = doc.read_text(encoding="utf-8")
+        # Smoke tests compile each marked example as a separate source file.
+        if doc.relative_to(ROOT).as_posix() in {"README.md", "docs/gown-one-page.md", "docs/language.md"}:
+            for block in re.finditer(r"`{3}(?:gown|library)\n(.*?)`{3}", content, re.S):
+                line = content.count("\n", 0, block.start()) + 2
+                require(re.match(r"(?:\s|//[^\n]*\n)*package\s", block[1]),
+                        f"{doc}:{line}: standalone example needs a package declaration")
         # Go generic signatures can also contain the Markdown delimiter "](".
         prose = re.sub(r"```.*?```|`[^`\n]*`", "", content, flags=re.S)
         for link in re.findall(r"\[[^\]\n]*\]\(([^)]+)\)", prose):

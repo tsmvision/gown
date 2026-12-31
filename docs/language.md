@@ -649,11 +649,20 @@ An invalid type, duplicate key or malformed parameter returns empty text, a zero
 Import `"encoding/pem"` in `alloc` or `std`. The [PEM example](../tests/pass/go-pem.gown) reads two blocks with different line endings and writes the first one again.
 
 ```gown
-label, headers, payload, next := pem.Decode(data)
-if next > 0 {
-    encoded := pem.EncodeToMemory(label, headers, payload)
-    println(len(encoded))
-    println(len(data) - next)
+package main
+
+import "encoding/pem"
+
+func main() {
+    text := "-----BEGIN TEST-----  \nQQ==\n-----END TEST-----\ntail"
+    data := make([]byte, len(text))
+    copy(&mut data, text)
+    label, headers, payload, next := pem.Decode(data)
+    if next > 0 {
+        encoded := pem.EncodeToMemory(label, headers, payload)
+        println(len(encoded))
+        println(len(data) - next)
+    }
 }
 ```
 
