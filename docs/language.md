@@ -109,9 +109,10 @@ Switch     = "switch" [ HeaderInit ";" ] [ Expr ] "{" { Clause } "}" .
 Clause     = ( "case" Expr { "," Expr } | "default" ) ":" [ Stmt { ";" Stmt } [ ";" ] ] .
 For        = "for" [ Range | Expr | [ Simple ] ";" [ Expr ] ";" [ Simple ] ] Block .
 Range      = [ Binding [ "," Binding ] ":=" ] "range" Expr .
-Simple     = Expr [ ":=" Expr | "=" Expr | "++" | "--" | "<-" Expr ]
+Simple     = Expr [ ":=" Expr | AssignOp Expr | "++" | "--" | "<-" Expr ]
            | Expr "," Expr { "," Expr } "=" Expr { "," Expr }
            | Binding "," Binding { "," Binding } ":=" Expr .
+AssignOp   = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "&^=" | "<<=" | ">>=" .
 Binding    = Name | "_" .
 Expr       = AndExpr { "||" AndExpr } .
 AndExpr    = Comparison { "&&" Comparison } .
@@ -238,7 +239,8 @@ In this [group example](../examples/constant-groups.gown), `Idle`, `Ready` and `
 | `var x T`, `var x T = e` | Zero-initialize or check an explicit initializer | Use a value type. |
 | `y := x` | Copy an integer or transfer ownership of a buffer | A reference cannot be copied into a new binding. |
 | `x = y + 1` | Update an existing location | Match the type and check live borrows. |
-| `x++`, `x--` | Increment or decrement an integer | Use as a statement. |
+| `x++`, `x--` | Increment or decrement a number | Use as a statement. |
+| `x += y`, `*p <<= n` | Read, compute and store | Evaluate the destination once. |
 | `r := &x`, `p := &mut x` | Borrow owned storage, a field or an eligible element | Local bindings require an owned source. |
 | `*r`, `*p = 3` | Read or write through a reference | Writing requires exclusive permission. |
 | `println(42)`, `println("hello")` | Print one argument and a newline | Text literals also work with `errors.New`, `bytes.Buffer.WriteString` and map keys. |
@@ -253,6 +255,8 @@ All [integer widths](../examples/widths.gown) are available for scalars, fields,
 | 64 | `int64`, `int` | −9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 | `uint64` | 0 to 18,446,744,073,709,551,615 |
 
 A decimal integer literal uses `int` up through `9223372036854775807`. Larger literals through `18446744073709551615` use `uint64`. Larger magnitudes fail with `E001`. A unary minus can spell `-9223372036854775808` directly. An `int` constant can take the expected integer type if it fits. Use an explicit conversion such as `int16(x)` for a variable of a different width or signedness. `println` prints all widths in decimal.
+
+The [compound assignments](../tests/pass/go-assign.gown) `+=`, `-=`, `*=` and `/=` update integers and floating-point values. Integers also support `%=`, `&=`, `|=`, `^=`, `&^=`, `<<=` and `>>=`. Each operator is one token. Supply one writable destination and one value. The right operand follows the same type and shift-count rules as the binary operation. For example, `a[index()] &^= mask()` evaluates the index once, reads the element, calls `mask` once and clears the selected bits. A [shared reference](../tests/fail/assign-shared.gown) cannot be updated (`E202`).
 
 Comparisons, division and right shifts use the operand's signedness. Variable arithmetic wraps at the operand width. For example, `var n uint32 = 4294967295` followed by `n++` gives zero. Constant overflow fails with `E106`. Conversions preserve the mathematical value. A [bad constant](../tests/fail/byte-width.gown) fails with `E102`. A [known invalid variable](../tests/fail/signed-width.gown) fails with `E105`. A dynamic conversion checks both sign and range as needed before discarding any bits.
 
@@ -1407,7 +1411,7 @@ See the [complete program](../examples/views.gown).
 
 Declare an empty map with `var m map[K]V` or `m := make(map[K]V)`. The first insertion allocates storage. Keys can be strings, booleans, integers or floats. Both signed zeros denote the same key. A NaN never matches any key. Values can also be byte or integer buffers, owning records or growable [slices of owners](#collections-of-owners). Keep files, custom cleanup, fixed arrays, channels and nested maps outside the value type.
 
-`m[key] = value` inserts or replaces an entry. `m[key]++` and `m[key]--` update an integer, starting at zero when absent. A write consumes an owned string key even on replacement. Use `strings.Clone(key)` to keep the original. A literal key needs no transfer. Lookup, `delete(m, key)` and `maps.Take` borrow a string key. Use a literal or a named string for these reads. `len(m)` counts entries. Maps have no `cap` operation.
+`m[key] = value` inserts or replaces an entry. `m[key] += delta`, `m[key]++` and `m[key]--` update a number, starting at zero when absent. A write consumes an owned string key even on replacement. Use `strings.Clone(key)` to keep the original. A literal key needs no transfer. Lookup, `delete(m, key)` and `maps.Take` borrow a string key. Use a literal or a named string for these reads. `len(m)` counts entries. Maps have no `cap` operation.
 
 `v, ok := m[key]` distinguishes a stored zero from a missing key. A miss gives the value type's zero and `false`. Either result may be `_`. A scalar lookup copies the value. For an owner, `v := m[key]` borrows the stored value for reading. You cannot take its address or change the map while that borrow is live. Use `v, ok := maps.Take(&mut m, key)` to remove a value and receive ownership. A missing key leaves the map unchanged. `delete` releases a removed value.
 

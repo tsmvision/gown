@@ -1139,24 +1139,20 @@ impl Builder<'_> {
                 }
                 self.emit(at, Action::Store(dest, val));
             }
-            Statement::Step(path, op) => {
+            Statement::Update(path, op, rhs) => {
+                // Keep the evaluated index or map key through the store. Rebuilding
+                // the source expression would repeat calls and ownership transfers.
                 if let Some((s, ty, key)) = self.map_path(&path, at, true)? {
                     let kind = ty.item.ty();
-                    if !kind.is_integer() {
-                        return Err(at.error("E102", "increment requires an integer map value"));
-                    }
                     let key = self.map_key(key, ty, true)?;
                     let old = Operand::Temp(self.map_lookup(s, key.clone(), None, at));
-                    let new = self.compute(at, op, old, Operand::Literal(1), kind);
+                    let new = self.update(at, op, old, kind, rhs)?;
                     self.emit(at, Action::MapSet(s, key, Some(new)));
                     return Ok(false);
                 }
                 let dest = self.writable(path, at)?;
-                if !self.out.ty(dest).is_integer() {
-                    return Err(at.error("E102", "increment and decrement require integers"));
-                }
                 let src = self.load(dest, at);
-                let res = self.compute(at, op, src, Operand::Literal(1), self.out.ty(dest));
+                let res = self.update(at, op, src, self.out.ty(dest), rhs)?;
                 self.emit(at, Action::Store(dest, res));
             }
             Statement::Return(mut exprs) => {
@@ -1605,6 +1601,25 @@ impl Builder<'_> {
         let t = self.temp();
         self.emit(at, Action::Load(t, src));
         Operand::Temp(t)
+    }
+    fn update(&mut self, at: Span, op: Op, old: Operand, ty: Ty, rhs: Expr) -> Result<Operand> {
+        if !ty.is_integer() {
+            if !matches!(ty, Ty::Float(_)) {
+                return Err(at.error(
+                    "E102",
+                    "arithmetic assignment requires a numeric destination",
+                ));
+            }
+            if !matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) {
+                return Err(at.error("E102", "this operator requires integer operands"));
+            }
+        }
+        let pos = rhs.at;
+        let value = match op {
+            Op::Shl | Op::Shr => self.shift_count(rhs)?,
+            _ => self.expected(rhs, ty)?,
+        };
+        Ok(self.compute(pos, op, old, value, ty))
     }
     fn compute(&mut self, at: Span, op: Op, a: Operand, b: Operand, ty: Ty) -> Operand {
         let t = self.temp();

@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Confirm the revised multipart read loop and portable file classifications. Review assignment forms against the Go 1 baseline. |
+| First open checks | Confirm multipart boundaries and compound assignment. Continue the [first patch review](go1-baseline.md#first-patch-review) and inherited Go 1 inventory. |
 
 ## go1.0.1 work log
 
@@ -189,6 +189,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [fe1d23c](https://github.com/tsmvision/gown/commit/fe1d23c52fe0b22a4b38f7bd8001b8b0a4eed1bd) passed [run 109](https://github.com/tsmvision/gown/actions/runs/53048314111), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53048314111/job/164268539414). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53048314111/job/164264250164) and [installation](https://github.com/tsmvision/gown/actions/runs/53048314111/job/164268411735) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53048314111/job/164264250407) and [installation](https://github.com/tsmvision/gown/actions/runs/53048314111/job/164268411718) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53048314111/job/164264250405) and [installation](https://github.com/tsmvision/gown/actions/runs/53048314111/job/164268411727) passed. This confirms time parsing, formatting and zone tests.
 - [Run 111](https://github.com/tsmvision/gown/actions/runs/53049675642) reported E103 at `readAll` on macOS and Ubuntu. The compiler checks the fallthrough path of a `for` loop. Put the consecutive empty-read limit in the loop condition and return a read error after 100 empty reads. Recheck the [stalled reader](../tests/pass/go-multipart.gown) and nested payloads.
+
+### 2026-12-31 · Compound assignment
+
+- [2d32420](https://github.com/tsmvision/gown/commit/2d324208fdda5cbe1992019c5a84b05b1634e1f7) passed [run 110](https://github.com/tsmvision/gown/actions/runs/53048769190), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164269636818). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164265762032) and [installation](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164269462593) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164265761844) and [installation](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164269462602) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164265762084) and [installation](https://github.com/tsmvision/gown/actions/runs/53048769190/job/164269462647) passed. This covers permission, existence and missing-file classification.
+- [Run 112](https://github.com/tsmvision/gown/actions/runs/53049857025) passed the Windows job and the other two native steps. Check the remaining multipart jobs.
+- Exercise [single evaluation and numeric updates](testing.md#go-101-compound-assignments). Reuse the [Go 1 scanner, assignment grammar and regression inputs](go-reuse.md#compound-assignment-in-go101). Keep the earlier time normalization case in the log as the source of the gap.
 
 ## Standing instructions
 

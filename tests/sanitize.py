@@ -120,6 +120,7 @@ CASES = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-assign.gown": "ok\n",
     "tests/pass/go-multipart.gown": "ok\n",
     "tests/pass/go-os-errors.gown": "permission denied\nfile already exists\ninvalid argument\n",
     "tests/pass/go-time-format.gown": "ok\n",

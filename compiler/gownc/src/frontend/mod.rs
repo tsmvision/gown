@@ -130,7 +130,7 @@ pub(crate) enum Statement {
     Assign(Path, Expr),
     Multi(Vec<Path>, Vec<Expr>),
     Unpack(Vec<String>, Expr),
-    Step(Path, Op),
+    Update(Path, Op, Expr),
     Eval(Expr),
     Return(Vec<Expr>),
     If(Option<Box<Stmt>>, Expr, Vec<Stmt>, Vec<Stmt>),
@@ -403,6 +403,29 @@ pub(crate) fn parse_files(files: &[&str], library: bool) -> Result<Module> {
     }
     Ok(module)
 }
+// Go's token.Precedence orders arithmetic above comparisons. Compound
+// assignments use exactly the additive and multiplicative operators.
+fn arithmetic(token: &str) -> Option<(Op, u8)> {
+    Some(match token {
+        "|" => (Op::BitOr, 2),
+        "^" => (Op::BitXor, 2),
+        "&" => (Op::BitAnd, 3),
+        "&^" => (Op::BitClear, 3),
+        "<<" => (Op::Shl, 3),
+        ">>" => (Op::Shr, 3),
+        "+" => (Op::Add, 2),
+        "-" => (Op::Sub, 2),
+        "*" => (Op::Mul, 3),
+        "/" => (Op::Div, 3),
+        "%" => (Op::Rem, 3),
+        _ => return None,
+    })
+}
+
+fn compound(token: &str) -> Option<Op> {
+    arithmetic(token.strip_suffix('=')?).map(|(op, _)| op)
+}
+
 impl Parser {
     fn peek(&self) -> &Token {
         &self.tokens[self.idx]
@@ -1517,6 +1540,12 @@ impl Parser {
                 .error("E002", "use '_' in a multiple-result declaration"));
         }
         let at = left.at;
+        let update = match self.peek().kind {
+            Kind::Sym("++") => Some(Op::Add),
+            Kind::Sym("--") => Some(Op::Sub),
+            Kind::Sym(token) => compound(token),
+            _ => None,
+        };
         let kind = if self.is("<-") {
             let arrow = self.take().at;
             Statement::Send(left, arrow, self.expr(0)?)
@@ -1546,20 +1575,31 @@ impl Parser {
                 values.push(self.expr(0)?)
             }
             Statement::Multi(dst, values)
-        } else if self.is(":=") || self.is("=") || self.is("++") || self.is("--") {
+        } else if let Some(op) = update {
+            let Value::Read(path) = left.kind else {
+                return Err(at.error("E002", "expected assignment target"));
+            };
+            // go1.0.1 go.y uses OASOP with a literal 1 for ++ and --.
+            let token = self.take();
+            let rhs = if matches!(token.kind, Kind::Sym("++" | "--")) {
+                Expr {
+                    at: token.at,
+                    kind: Value::Int(1),
+                }
+            } else {
+                self.expr(0)?
+            };
+            Statement::Update(path, op, rhs)
+        } else if self.is(":=") || self.is("=") {
             let Value::Read(path)=left.kind else{return Err(at.error("E002","expected assignment target"))};
             if self.eat(":=") {
                 if !matches!(path.part, Part::Whole) {
                     return Err(at.error("E002", "expected one new name"));
                 }
                 Statement::Let(path.name, self.expr(0)?)
-            } else if self.eat("=") {
-                Statement::Assign(path, self.expr(0)?)
-            } else if self.eat("++") {
-                Statement::Step(path, Op::Add)
             } else {
-                self.expect("--")?;
-                Statement::Step(path, Op::Sub)
+                self.expect("=")?;
+                Statement::Assign(path, self.expr(0)?)
             }
         } else {
             Statement::Eval(left)
@@ -1978,19 +2018,10 @@ impl Parser {
                 Kind::Sym("<=") => (Op::Le, 1),
                 Kind::Sym(">") => (Op::Gt, 1),
                 Kind::Sym(">=") => (Op::Ge, 1),
-                // Adapted from Go's token.Precedence. Gown parses the two
-                // short-circuit levels outside this binary expression parser.
-                Kind::Sym("|") => (Op::BitOr, 2),
-                Kind::Sym("^") => (Op::BitXor, 2),
-                Kind::Sym("&") => (Op::BitAnd, 3),
-                Kind::Sym("&^") => (Op::BitClear, 3),
-                Kind::Sym("<<") => (Op::Shl, 3),
-                Kind::Sym(">>") => (Op::Shr, 3),
-                Kind::Sym("+") => (Op::Add, 2),
-                Kind::Sym("-") => (Op::Sub, 2),
-                Kind::Sym("*") => (Op::Mul, 3),
-                Kind::Sym("/") => (Op::Div, 3),
-                Kind::Sym("%") => (Op::Rem, 3),
+                Kind::Sym(token) => match arithmetic(token) {
+                    Some(op) => op,
+                    None => break,
+                },
                 _ => break,
             };
             if prec < min {

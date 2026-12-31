@@ -1,0 +1,59 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 test/fixedbugs/bug317.go and test/named.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+type Count struct { value int }
+
+func index(n &mut int) int {
+	*n += 1
+	return 0
+}
+
+func mask() int { return 1 << 31 }
+
+func main() {
+	x := []int{2147483655}
+	calls := 0
+	x[index(&mut calls)] &^= mask()
+	if x[0] != 7 || calls != 1 { println("index") }
+	var hits map[int]int
+	hits[index(&mut calls)] += x[0]
+	if hits[0] != 7 || calls != 2 { println("key") }
+
+	var c Count
+	c.value += 2 + 3*4
+	c.value -= 2
+	c.value *= 4
+	c.value /= 3
+	c.value %= 9
+	if c.value != 7 { println("arithmetic") }
+	c.value &= 3
+	c.value |= 8
+	c.value ^= 1
+	c.value <<= uint32(3)
+	c.value >>= 1
+	if c.value != 40 { println("bits") }
+
+	var b uint8 = 255
+	b += 1
+	if b != 0 { println("width") }
+	real := 1.25
+	real *= 2
+	real++
+	real /= 2.0
+	if real != 1.75 { println("float") }
+	var weights map[string]float64
+	key := "alpha"
+	weights[key] += 1.5
+	weights["alpha"] *= 2
+	if weights["alpha"] != 3.0 { println("map") }
+	sum := 0
+	for i := 0; i < 5; i += 2 { sum += i }
+	if sum != 6 { println("loop") }
+	println("ok")
+}

@@ -371,7 +371,7 @@ impl Free<'_> {
                 self.bound.extend(names.iter().cloned());
                 return;
             }
-            Assign(p, e) => {
+            Assign(p, e) | Update(p, _, e) => {
                 self.path(p, s.at);
                 self.expr(e);
             }
@@ -381,7 +381,6 @@ impl Free<'_> {
                 }
                 self.exprs(values);
             }
-            Step(p, _) => self.path(p, s.at),
             Eval(e) | Defer(e, _) | Go(e) => self.expr(e),
             Return(es) => self.exprs(es),
             Send(ch, _, v) => {

@@ -23,6 +23,8 @@
 - Date and clock methods read UTC and local fields. Windows uses the base offset throughout the year when no daylight transitions are configured.
 - `time.Parse` accepts a single fractional digit after whole seconds. `Time.Format` and `Time.String` return owned text. Parse errors currently carry static descriptions.
 - `os.IsPermission` recognizes Windows access denial and Unix permission failures. `os.IsExist` and `os.IsNotExist` identify a collision or a missing path.
+- The eleven compound assignment operators evaluate their destination once. For example, `counts[key()] += 2` calls `key` once. Increment and decrement now also accept floating-point values.
+
 - `mime/multipart.NewReader` reads nested byte streams. `NextPart` recognizes a final closing marker without a trailing newline. The current reader buffers the input and returns independent part owners.
 
 ## Inherited behavior under review

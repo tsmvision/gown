@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 compound assignments
+
+Run the [operator regressions](../compiler/gownc/tests/bits.rs) and the [native fixture](../tests/pass/go-assign.gown). The fixture prints only `ok`. It checks two index calls in total across one buffer and one map update, one mask call, integer wrap, floating-point updates, a moved string key and a loop post statement. Format a compact program twice and check the token stream and resulting spacing.
+
+Check both validation paths for split tokens, multiple operands, type mismatches, invalid indices, zero integer divisors, negative shifts, transferred keys and a worker capturing a loan. The [shared update](../tests/fail/assign-shared.gown) must fail at line 4 with `E202` and leave no output.
+
 ## Go 1.0.1 multipart boundaries
 
 [Read both inner parts and the outer attachment](../tests/pass/go-multipart.gown). Drop the CRLF before the outer boundary exactly once. The inner closing delimiter now has no newline and must return `io.EOF`. Read the first body after advancing to the second one. Check repeated EOF, LF, CRLF, preambles, empty bodies, longer boundary prefixes, missing or malformed delimiters, failed reads, invalid counts and stalled readers. [Reusing a moved reader](../tests/fail/multipart-moved.gown) must fail at line 8 with `E204` on all four CLI paths.

@@ -12,6 +12,12 @@ The upstream [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e03
 
 [runVersion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/version.go) supplies the no-argument rule and output format in the [CLI](../cmd/gown/src/main.rs). Substitute the tool name and use the embedded value. Check both the normal command and an extra argument in the [desktop suite](../tests/desktop.py). Keep Gown's existing short options and validate the installation separately in [clean extraction tests](../tests/installed.py).
 
+## Compound assignment in go1.0.1
+
+The [scanner](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/go/scanner/scanner.go) selects a complete assignment token before a shorter operator. The [parser](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/gc/go.y) lowers compound assignment, increment and decrement through `OASOP`. The [Gown parser](../compiler/gownc/src/frontend/mod.rs) shares its arithmetic operator table with the formatter and builds one update node. The [type checker](../compiler/gownc/src/sema/mod.rs) holds the evaluated destination across the read, calculation and write. This preserves one move of an owned key. The existing shift, arithmetic and access checks apply at both compiler entry points.
+
+The [native cases](../tests/pass/go-assign.gown) adapt [bug317](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/test/fixedbugs/bug317.go) and [the operator cases](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/test/named.go) to Gown's integer buffers and borrowed inputs. Use [the upstream license](../upstream/go1.0.1/LICENSE) and [patent notice](../upstream/go1.0.1/PATENTS). Named numeric types and string concatenation remain open.
+
 ## Multipart boundaries in go1.0.1
 
 The [multipart reader](../library/mime/multipart/multipart.gown) follows [NextPart and the tagged delimiter checks](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/mime/multipart/multipart.go#L179-L274). A final closing marker must match exactly. A missing newline after this marker still gives `io.EOF`. A normal delimiter must include a newline. The first delimiter selects CRLF or LF. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).

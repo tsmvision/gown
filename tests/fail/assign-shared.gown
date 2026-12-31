@@ -1,0 +1,10 @@
+package main
+
+func update(x &int) {
+	*x += 1
+}
+
+func main() {
+	x := 1
+	update(x)
+}

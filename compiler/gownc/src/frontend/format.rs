@@ -84,30 +84,12 @@ fn blank(left: &str, right: &str, prefix: bool, in_type: bool) -> bool {
     true
 }
 fn is_op(s: &str) -> bool {
-    matches!(
-        s,
-        "+" | "-"
-            | "*"
-            | "/"
-            | "%"
-            | "^"
-            | "&"
-            | "|"
-            | "&^"
-            | "<<"
-            | ">>"
-            | "=="
-            | "!="
-            | "<"
-            | ">"
-            | "<="
-            | ">="
-            | "&&"
-            | "||"
-            | "<-"
-            | "="
-            | ":="
-    )
+    arithmetic(s).is_some()
+        || compound(s).is_some()
+        || matches!(
+            s,
+            "==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||" | "<-" | "=" | ":="
+        )
 }
 
 fn layout(source: &str, tokens: &[Token]) -> String {

@@ -57,3 +57,54 @@ fn folded_shifts_keep_bounds_and_zero_checks() {
         assert_eq!(check(&program).unwrap_err().code, "E107", "{source}");
     }
 }
+
+#[test]
+fn updates_share_the_checked_expression_path_and_keep_single_evaluation() {
+    let program = include_str!("../../../tests/pass/go-assign.gown");
+    let ir = emit_llvm(program).unwrap();
+    assert_eq!(ir.matches("call i64 @gown.index(").count(), 2);
+    assert_eq!(ir.matches("call i64 @gown.mask(").count(), 1);
+    let src = "package main\nfunc main(){a:=[1]int{3};a[0]&^=(2);a[0]<<=1;a[0]>>=1;a[0]+=-1}";
+    let formatted = gownc::format_files(&[src]).unwrap();
+    for item in ["a[0] &^= (2)", "a[0] <<= 1", "a[0] >>= 1", "a[0] += -1"] {
+        assert!(formatted[0].contains(item), "{item}: {formatted:?}");
+    }
+    check(&formatted[0]).unwrap();
+    assert_eq!(gownc::format_files(&[&formatted[0]]).unwrap(), formatted);
+    check("package main\nfunc main(){ x := 3; go func(){ y := 2; y += x; println(y) }() }")
+        .unwrap();
+}
+
+#[test]
+fn invalid_updates_fail_before_emission() {
+    let shared = include_str!("../../../tests/fail/assign-shared.gown");
+    let d = check(shared).unwrap_err();
+    assert_eq!((d.code, d.span.line), ("E202", 4));
+    assert_eq!(emit_llvm(shared).unwrap_err(), d);
+    for (body, code) in [
+        ("i := 0; j := 1; i, j += 1", "E002"),
+        ("i := 0; i += 1, 2", "E002"),
+        ("i := 0; i + = 1", "E002"),
+        ("i := 0; println(i += 1)", "E002"),
+        ("i := 0; i += true", "E102"),
+        ("i := 0; i += uint32(1)", "E102"),
+        ("b := false; b |= true", "E102"),
+        ("f := 0.5; f %= 2", "E102"),
+        ("var m map[int]string; m[1] += 1", "E102"),
+        ("a := [1]int{0}; a[1] <<= 2", "E104"),
+        ("i := 0; i /= 0", "E107"),
+        ("var m map[int]int; m[1] %= 0", "E107"),
+        ("var b uint8; b <<= -1", "E108"),
+        ("s := \"abc\"; s[0] += 1", "E202"),
+        (
+            "var m map[string]int; k := \"a\"; m[k] += 2; println(k)",
+            "E204",
+        ),
+        ("x := 1; p := &x; go func(){ y := 0; y += *p }()", "E207"),
+    ] {
+        let src = format!("package main\nfunc main() {{ {body} }}");
+        let d = check(&src).expect_err(body);
+        assert_eq!(d.code, code, "{body}: {d}");
+        assert_eq!(emit_llvm(&src).unwrap_err(), d);
+    }
+}

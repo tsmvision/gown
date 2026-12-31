@@ -2,6 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
+// Compound tokens follow go1.0.1 src/pkg/go/scanner/scanner.go.
 // The decimal part of scanNumber follows Go 1.27.5 src/go/scanner/scanner.go.
 // See ../llvm/scheduler/LICENSE and ../llvm/scheduler/PATENTS.
 use crate::{Result, Span};
@@ -142,9 +143,10 @@ pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
                 }
                 _ => {
                     let sym = [
-                        "...", ":=", "++", "--", "&&", "||", "==", "!=", "<=", ">=", "<-", "<<",
-                        ">>", "&^", "<", ">", "(", ")", "[", "]", "{", "}", ";", "=", ",", ".",
-                        ":", "+", "-", "*", "/", "%", "&", "!", "@", "|", "^",
+                        "...", "<<=", ">>=", "&^=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=",
+                        ":=", "++", "--", "&&", "||", "==", "!=", "<=", ">=", "<-", "<<", ">>",
+                        "&^", "<", ">", "(", ")", "[", "]", "{", "}", ";", "=", ",", ".", ":", "+",
+                        "-", "*", "/", "%", "&", "!", "@", "|", "^",
                     ]
                     .into_iter()
                     .find(|sym| line[i..].starts_with(sym))
