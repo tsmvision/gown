@@ -23,6 +23,8 @@
 - Date and clock methods read UTC and local fields. Windows uses the base offset throughout the year when no daylight transitions are configured.
 - `time.Parse` accepts a single fractional digit after whole seconds. `Time.Format` and `Time.String` return owned text. Parse errors currently carry static descriptions.
 - `os.IsPermission` recognizes Windows access denial and Unix permission failures. `os.IsExist` and `os.IsNotExist` identify a collision or a missing path.
+- Compare returned strings and string views directly with `==` and `!=`. Fresh results are released after comparison.
+
 - `template.New`, `Name`, `Parse` and `Execute` support text and simple pipelines over a string. Execution validates a piped value against the fixed or variadic parameter and reports writer failures. See the [supported actions](language.md#text-templates).
 
 - `text/template` now provides `HTMLEscape` for an `io.Writer` and `HTMLEscapeString` for text. Both encode single and double quotes as numeric references.

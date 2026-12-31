@@ -1,0 +1,32 @@
+package main
+
+import (
+	"html"
+	"strings"
+)
+
+func owned(s &string, order &mut int, digit int) string {
+	*order = *order * 10 + digit
+	return strings.Clone(s)
+}
+
+func view(s &string) &string { return s }
+
+func number(x int) int { return x }
+
+func main() {
+	s := "λ<&"
+	if html.EscapeString(s) != "λ&lt;&amp;" { println("left") }
+	if s != strings.Clone(s) { println("right") }
+	if view(s) != s || view(s) == "xyz" { println("view") }
+	if view(s) != view(s) || strings.Clone(s) != view(s) { println("pair") }
+	if number(1) == number(2) { println("number") }
+	for i := 0; i < 64; i++ {
+		order := 0
+		if owned(s, &mut order, 1) != owned(s, &mut order, 2) { println("values") }
+		if order != 12 { println("order") }
+	}
+	s = "new"
+	if "new" != view(s) { println("replacement") }
+	println("ok")
+}

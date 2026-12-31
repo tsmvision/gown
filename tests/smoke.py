@@ -153,6 +153,7 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/string-results.gown": "ok\n",
     "tests/pass/go-template.gown": "ok\n",
     "tests/pass/go-assign.gown": "ok\n",
     "tests/pass/go-multipart.gown": "ok\n",
@@ -288,6 +289,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "time-unix": (6, "E102"),
         "time-parse": (6, "E102"),
         "os-permission": (6, "E102"),
+        "string-result-move": (7, "E204"),
         "template-moved": (8, "E204"),
         "template-writer": (12, "E102"),
         "assign-shared": (4, "E202"),
@@ -453,6 +455,8 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/string-results.gown":
+                assert ir.count("call %buf @gown.owned(") == 2 and "call i64 @gown.string.equal(" in ir
             elif path == "tests/pass/go-template.gown":
                 assert "@gown.template.HTMLEscape(" in ir and "@gown.template.HTMLEscapeString(" in ir
                 assert "@gown.template.evalCall(" in ir and "@gown.template.validateType(" in ir

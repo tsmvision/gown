@@ -63,6 +63,10 @@ An [imported struct](../examples/local/tickets.gown) keeps its move and cleanup 
 
 The [partial discard example](../examples/discard-results.gown) returns two records and a buffer from one call. `_, values, _ := produce()` keeps the buffer. It runs cleanup for the last record and then the first before reaching the next statement. Passing an owner by value still consumes it even if the returned owner is discarded. [File tests](../tests/discard-files.gown) check immediate close, failed acquisition and a retained file with a deferred close.
 
+## Strings returned to a comparison
+
+Equality and inequality borrow both inputs. A returned view remains tied to its source through the call to `string.equal`. Each fresh string result enters a temporary owner slot. Release these slots once in reverse evaluation order as soon as the comparison finishes. Neither owner is needed for the Boolean result. The [move case](../tests/fail/string-result-move.gown) rejects a right operand that consumes a name still required by the comparison. The [loop](../tests/pass/string-results.gown) repeats this cleanup for two fresh results per iteration.
+
 ## Moves and full views
 
 The [move analysis](../compiler/gownc/src/borrowck/moves.rs) tracks possibly moved owners forward along reachable edges. A move adds a slot. Full initialization removes it. At a join, union the possibly moved slots from incoming paths. This requires initialization on every path before a use. The analysis includes the previous loop iteration. If a path returns, its state cannot reach a later join. See [buffer tests](../compiler/gownc/tests/buffers.rs).

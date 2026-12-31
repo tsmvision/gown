@@ -24,6 +24,10 @@ The [writer path](../library/text/template/funcs.gown) follows [HTMLEscape](http
 
 The change to `htmlApos` in this tag only explains the existing numeric reference. The change to [evalCall](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/text/template/exec.go#L491-L503) concerns an argument arriving from an earlier pipeline command. Track it independently from [HTML escaping](testing.md#go-101-template-escaping).
 
+## String results in go1.0.1
+
+Follow [Go 1 byte-wise comparison](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/doc/go_spec.html#L3047) and the [string comparison lowering](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/gc/walk.c#L1005-L1045). Gown reuses its existing [length and byte comparison](../compiler/gownc/src/llvm/string.ll) and [checks temporary ownership](memory-model.md#strings-returned-to-a-comparison) before LLVM emission. This change covers equality and inequality. Ordered comparisons still require separate work.
+
 ## Compound assignment in go1.0.1
 
 The [scanner](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/go/scanner/scanner.go) selects a complete assignment token before a shorter operator. The [parser](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/gc/go.y) lowers compound assignment, increment and decrement through `OASOP`. The [Gown parser](../compiler/gownc/src/frontend/mod.rs) shares its arithmetic operator table with the formatter and builds one update node. The [type checker](../compiler/gownc/src/sema/mod.rs) holds the evaluated destination across the read, calculation and write. This preserves one move of an owned key. The existing shift, arithmetic and access checks apply at both compiler entry points.

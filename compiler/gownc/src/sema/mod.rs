@@ -1514,6 +1514,58 @@ impl Builder<'_> {
         };
         (self.out.ty(place) == Ty::String).then_some(place)
     }
+    // Preserve the distinction between a borrowed result and a fresh owner.
+    // A caller that only reads the text releases fresh owners after the call.
+    fn call_argument(
+        &mut self,
+        result: CallResult,
+        pos: Span,
+        lends_text: bool,
+        temporary_strings: &mut Vec<Place>,
+    ) -> Result<Argument> {
+        let p = match result {
+            CallResult::View {
+                source,
+                kind: ViewKind::Text,
+                descriptor,
+            } => Place::local(self.inline_view(
+                source,
+                Ty::String,
+                Some(descriptor),
+                Mode::Shared,
+                pos,
+            )),
+            CallResult::Value(_, Ty::String) if lends_text => {
+                return Err(pos
+                    .error(
+                        "E205",
+                        "a returned string view would outlive this temporary",
+                    )
+                    .help("bind the owned string to a local before borrowing it"));
+            }
+            CallResult::Value(value, Ty::String) => {
+                let p = self.temporary_string(value, pos);
+                temporary_strings.push(p);
+                p
+            }
+            other => {
+                let (v, ty) = other.value(pos)?;
+                return Ok(Argument::Value(v, ty, pos));
+            }
+        };
+        Ok(Argument::Borrow(p, false, pos))
+    }
+
+    fn equality_arg(&mut self, e: Expr, temps: &mut Vec<Place>) -> Result<Argument> {
+        if let Some(arg) = self.string_arg(&e) {
+            return Ok(arg);
+        }
+        let Value::Call(recv, name, args) = e.kind else {
+            return Err(e.at.error("E102", "expected a string or a call"));
+        };
+        let result = self.call(recv, name, args, e.at)?;
+        self.call_argument(result, e.at, false, temps)
+    }
     fn string_arg(&self, e: &Expr) -> Option<Argument> {
         if let Some(text) = self.table.text(e) {
             return Some(Argument::StaticString(text.into()));
@@ -2104,13 +2156,41 @@ impl Builder<'_> {
                             }
                         }
                     }
-                    if let (Some(x), Some(y)) = (self.string_arg(&a), self.string_arg(&b)) {
+                }
+                let at = if matches!(op, Op::Div | Op::Rem) {
+                    b.at
+                } else {
+                    at
+                };
+                let candidate = |e: &Expr| {
+                    self.table.text(e).is_some()
+                        || self.string_place(e).is_some()
+                        || matches!(&e.kind, Value::Call(recv, name, _) if recv.is_some() || !builtin(name))
+                };
+                let (x, y, ty) = if matches!(op, Op::Eq | Op::Ne) && candidate(&a) && candidate(&b)
+                {
+                    let mut temps = Vec::new();
+                    let x = self.equality_arg(*a, &mut temps)?;
+                    if let Argument::Value(v, ty, _) = x {
+                        // Two ordinary calls may still turn out to be scalar.
+                        (v, self.expected(*b, ty)?, ty)
+                    } else {
+                        let y = self.equality_arg(*b, &mut temps)?;
+                        if let Argument::Value(_, actual, pos) = y {
+                            return Err(pos.error(
+                                "E102",
+                                format!("expected 'string', got '{}'", self.type_name(actual)),
+                            ));
+                        }
                         self.table.require_alloc(at)?;
                         let t = self.temp();
                         self.emit(
                             at,
                             Action::Call(vec![(t, Ty::Bool)], "string.equal".into(), vec![x, y]),
                         );
+                        for p in temps.into_iter().rev() {
+                            self.emit(at, Action::Release(p));
+                        }
                         let result = if matches!(op, Op::Ne) {
                             self.compute(
                                 at,
@@ -2124,14 +2204,7 @@ impl Builder<'_> {
                         };
                         return Ok((result, Ty::Bool));
                     }
-                }
-                let at = if matches!(op, Op::Div | Op::Rem) {
-                    b.at
-                } else {
-                    at
-                };
-                // A literal has no side effects, so either side can supply its type.
-                let (x, y, ty) = if matches!(a.kind, Value::Int(_) | Value::Nil)
+                } else if matches!(a.kind, Value::Int(_) | Value::Nil)
                     || (matches!(a.kind, Value::Real(_)) && !matches!(b.kind, Value::Int(_)))
                     || matches!(&a.kind, Value::Read(path) if matches!(self.table.constant(path), Some(c) if c.ty == Ty::INT))
                 {
@@ -2903,40 +2976,15 @@ impl Builder<'_> {
                 if let Value::Call(recv, callee, nested) = arg.kind {
                     let pos = arg.at;
                     let result = self.call(recv, callee, nested, pos)?;
-                    let p = match result {
-                        CallResult::View {
-                            source,
-                            kind: ViewKind::Text,
-                            descriptor,
-                        } => Place::local(self.inline_view(
-                            source,
-                            Ty::String,
-                            Some(descriptor),
-                            Mode::Shared,
-                            pos,
-                        )),
-                        CallResult::Value(_, Ty::String) if lends_text => {
-                            return Err(pos
-                                .error(
-                                    "E205",
-                                    "a returned string view would outlive this temporary",
-                                )
-                                .help("bind the owned string to a local before borrowing it"));
-                        }
-                        CallResult::Value(value, Ty::String) => {
-                            let p = self.temporary_string(value, pos);
-                            temporary_strings.push(p);
-                            p
-                        }
-                        other => {
-                            let (_, actual) = other.value(pos)?;
-                            return Err(pos.error(
-                                "E102",
-                                format!("expected 'string', got '{}'", self.type_name(actual)),
-                            ));
-                        }
-                    };
-                    operands.push(Argument::Borrow(p, false, pos));
+                    let nested =
+                        self.call_argument(result, pos, lends_text, &mut temporary_strings)?;
+                    if let Argument::Value(_, actual, _) = nested {
+                        return Err(pos.error(
+                            "E102",
+                            format!("expected 'string', got '{}'", self.type_name(actual)),
+                        ));
+                    }
+                    operands.push(nested);
                     continue;
                 }
             }

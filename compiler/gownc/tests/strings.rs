@@ -56,3 +56,32 @@ func main() {}"#;
     opts.profile = Profile::Alloc;
     check_with(src, opts).unwrap();
 }
+
+#[test]
+fn comparison_reads_string_results_without_copying_or_leaking_them() {
+    let src = include_str!("../../../tests/pass/string-results.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir.matches("call %buf @gown.owned(").count(), 2);
+    assert!(ir.contains("call i64 @gown.string.equal("));
+    let bad = include_str!("../../../tests/fail/string-result-move.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!((d.code, d.span.line), ("E204", 7));
+    assert_eq!(emit_llvm(bad).unwrap_err(), d);
+    for (expr, code) in [
+        ("text() == 1", "E102"),
+        ("text() == number()", "E102"),
+        ("number() != text()", "E102"),
+        ("view(text()) == \"a\"", "E205"),
+    ] {
+        let program = format!(
+            r#"package main
+func text() string {{ return "a" }}
+func number() int {{ return 1 }}
+func view(s &string) &string {{ return s }}
+func main() {{ if {expr} {{}} }}"#
+        );
+        let d = check(&program).expect_err(expr);
+        assert_eq!(d.code, code, "{expr}: {d}");
+        assert_eq!(emit_llvm(&program).unwrap_err(), d);
+    }
+}

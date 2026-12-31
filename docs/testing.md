@@ -26,6 +26,10 @@ Use the [native template cases](../tests/pass/go-template.gown) for literal text
 
 Require successful parsing followed by a failed execution and zero writes for `{{3|len}}` and `{{"four"|printf "%d"}}`. They exercise fixed and variadic type mismatches separately. `{{5|printf "%d:%d" 4}}` must write `4:5`. Other cases check quoted format-only input, an explicit argument mismatch and the upstream `bug7a` non-callable value. The exact `bug8a` and `bug8b` names and signatures still need user function maps.
 
+## Go 1.0.1 string results
+
+The [string comparison fixture](../tests/pass/string-results.gown) compares literals, owners, string views and direct calls. Check scalar equality separately. All 64 loop iterations must observe call order `12` without leaks. [Transferring the left operand](../tests/fail/string-result-move.gown) on the right must fail before emission with `E204` on line 7. Preserve `E205` on a borrowed view of an owner that would die before the view. Recheck the [original template expression](../tests/pass/go-template.gown).
+
 ## Go 1.0.1 compound assignments
 
 Run the [operator regressions](../compiler/gownc/tests/bits.rs) and the [native fixture](../tests/pass/go-assign.gown). The fixture prints only `ok`. It checks two index calls in total across one buffer and one map update, one mask call, integer wrap, floating-point updates, a moved string key and a loop post statement. Format a compact program twice and check the token stream and resulting spacing.

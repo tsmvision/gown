@@ -1,0 +1,8 @@
+package main
+
+func take(s string) string { return s }
+
+func main() {
+	s := "input"
+	if s == take(s) { println("lost") }
+}
