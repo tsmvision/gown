@@ -63,6 +63,10 @@ An [imported struct](../examples/local/tickets.gown) keeps its move and cleanup 
 
 The [partial discard example](../examples/discard-results.gown) returns two records and a buffer from one call. `_, values, _ := produce()` keeps the buffer. It runs cleanup for the last record and then the first before reaching the next statement. Passing an owner by value still consumes it even if the returned owner is discarded. [File tests](../tests/discard-files.gown) check immediate close, failed acquisition and a retained file with a deferred close.
 
+## String concatenation
+
+Borrow both inputs until the result owns its bytes. For `s += s` and `s += s[:n]`, finish copying before releasing the original. For a [map update](../tests/pass/go-string-ops.gown), evaluate the key once, borrow the old value and end the loan before the store can move the map. A separate outstanding view still forbids replacement. Ordered comparisons have the same lifetime rules as equality.
+
 ## Strings returned to a comparison
 
 Equality and inequality borrow both inputs. A returned view remains tied to its source through the call to `string.equal`. Each fresh string result enters a temporary owner slot. Release these slots once in reverse evaluation order as soon as the comparison finishes. Neither owner is needed for the Boolean result. The [move case](../tests/fail/string-result-move.gown) rejects a right operand that consumes a name still required by the comparison. The [loop](../tests/pass/string-results.gown) repeats this cleanup for two fresh results per iteration.

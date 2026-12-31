@@ -85,3 +85,35 @@ func main() {{ if {expr} {{}} }}"#
         assert_eq!(emit_llvm(&program).unwrap_err(), d);
     }
 }
+
+#[test]
+fn addition_and_ordering_borrow_strings_and_reject_expired_views() {
+    let src = include_str!("../../../tests/pass/go-string-ops.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert!(ir.contains("call %buf @gown.string.concat("));
+    assert!(ir.contains("call i64 @gown.string.compare("));
+    assert_eq!(ir.matches("call %buf @gown.once(").count(), 2);
+    let src = include_str!("../../../tests/fail/string-append-loan.gown");
+    let d = check(src).unwrap_err();
+    assert_eq!((d.code, d.span.line), ("E201", 6));
+    assert_eq!(emit_llvm(src).unwrap_err(), d);
+    for (body, code) in [
+        ("s := \"x\"; s += 1", "E102"),
+        ("s := \"x\"; s++", "E102"),
+        ("s := \"x\"; t := s; s += \"y\"", "E204"),
+        ("s := \"x\"; t := s; y := s + t", "E204"),
+        ("r := view(\"a\" + \"b\")", "E205"),
+        ("s := \"x\"; t := view(s); t += \"!\"", "E202"),
+        (
+            "var m map[string]string; k := \"key\"; m[k] += \"x\"; println(k)",
+            "E204",
+        ),
+    ] {
+        let program = format!(
+            "package main\nfunc view(s &string) &string {{ return s }}\nfunc main() {{ {body} }}"
+        );
+        let d = check(&program).expect_err(body);
+        assert_eq!(d.code, code, "{body}: {d}");
+        assert_eq!(emit_llvm(&program).unwrap_err(), d);
+    }
+}

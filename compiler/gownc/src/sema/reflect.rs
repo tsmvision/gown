@@ -43,11 +43,8 @@ impl Builder<'_> {
         if matches!(arg.kind, Value::Nil) {
             return Ok(Input::Nil);
         }
-        let input = if self.table.text(&arg).is_some()
-            || self.string_place(&arg).is_some()
-            || matches!(&arg.kind, Value::Call(recv, name, _) if recv.is_some() || !builtin(name))
-        {
-            self.equality_arg(arg, temps)?
+        let input = if self.text_candidate(&arg) {
+            self.text_operand(arg, temps)?
         } else {
             let (v, ty) = self.value(arg)?;
             Argument::Value(v, ty, at)

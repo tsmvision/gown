@@ -32,6 +32,10 @@ The [native fixture](../tests/pass/go-reflect.gown) starts with the upstream nil
 
 Run the [compiler tests](../compiler/gownc/tests/reflect.rs) with the canonical and aliased imports. A [moved input](../tests/fail/reflect-moved.gown) fails at line 8 with `E204`. Compare diagnostics in checking and emission for unsupported aggregates, integer forgeries, wrong arity and a moved string next to nil. Verify `alloc` support and `E302` for `core`.
 
+## Go 1.0.1 string operators
+
+The [native program](../tests/pass/go-string-ops.gown) must print only `ok`. Verify ordering on empty input, equal and unequal prefixes and high bytes. Check self-concatenation, a slice from the destination, a string field and insertion and replacement with one map key call each. Repeated expressions must release intermediate owners. The [live loan](../tests/fail/string-append-loan.gown) fails with `E201` on line 6. Check [expired operands, transferred keys and view escape](../compiler/gownc/tests/strings.rs) through both compiler entry points.
+
 ## Go 1.0.1 string results
 
 The [string comparison fixture](../tests/pass/string-results.gown) compares literals, owners, string views and direct calls. Check scalar equality separately. All 64 loop iterations must observe call order `12` without leaks. [Transferring the left operand](../tests/fail/string-result-move.gown) on the right must fail before emission with `E204` on line 7. Preserve `E205` on a borrowed view of an owner that would die before the view. Recheck the [original template expression](../tests/pass/go-template.gown).

@@ -18,6 +18,7 @@ use selection::Control;
 mod services;
 mod sources;
 mod tasks;
+mod text;
 pub(crate) use sources::{lower, valid_path};
 use tasks::Tasks;
 mod views;
@@ -1148,12 +1149,39 @@ impl Builder<'_> {
                 if let Some((s, ty, key)) = self.map_path(&path, at, true)? {
                     let kind = ty.item.ty();
                     let key = self.map_key(key, ty, true)?;
-                    let old = Operand::Temp(self.map_lookup(s, key.clone(), None, at));
-                    let new = self.update(at, op, old, kind, rhs)?;
+                    let old = self.map_lookup(s, key.clone(), None, at);
+                    let new = if kind == Ty::String && matches!(op, Op::Add) {
+                        // A map lookup lends its descriptor until the concatenation
+                        // finishes. Only the subsequent store can resize the map.
+                        let slot = self.out.locals.len();
+                        self.out.locals.push(Local {
+                            name: String::new(),
+                            ty: kind,
+                            mode: Mode::Shared,
+                            at,
+                        });
+                        self.emit(at, Action::MapBind(slot, Place::local(s), old));
+                        self.append_text(Place::local(slot), rhs, at)?
+                    } else {
+                        self.update(at, op, Operand::Temp(old), kind, rhs)?
+                    };
                     self.emit(at, Action::MapSet(s, key, Some(new)));
                     return Ok(false);
                 }
                 let dest = self.writable(path, at)?;
+                if self.out.ty(dest) == Ty::String && matches!(op, Op::Add) {
+                    let local = &self.out.locals[dest.slot];
+                    if !matches!(
+                        (local.ty, local.mode),
+                        (Ty::String, Mode::Value) | (Ty::OwnedRecord(..), _)
+                    ) {
+                        return Err(at.error("E102", "only an owner can replace the string"));
+                    }
+                    let result = self.append_text(dest, rhs, at)?;
+                    self.emit(at, Action::Release(dest));
+                    self.emit(at, Action::Store(dest, result));
+                    return Ok(false);
+                }
                 let src = self.load(dest, at);
                 let res = self.update(at, op, src, self.out.ty(dest), rhs)?;
                 self.emit(at, Action::Store(dest, res));
@@ -1559,16 +1587,6 @@ impl Builder<'_> {
         Ok(Argument::Borrow(p, false, pos))
     }
 
-    fn equality_arg(&mut self, e: Expr, temps: &mut Vec<Place>) -> Result<Argument> {
-        if let Some(arg) = self.string_arg(&e) {
-            return Ok(arg);
-        }
-        let Value::Call(recv, name, args) = e.kind else {
-            return Err(e.at.error("E102", "expected a string or a call"));
-        };
-        let result = self.call(recv, name, args, e.at)?;
-        self.call_argument(result, e.at, false, temps)
-    }
     fn string_arg(&self, e: &Expr) -> Option<Argument> {
         if let Some(text) = self.table.text(e) {
             return Some(Argument::StaticString(text.into()));
@@ -2168,47 +2186,20 @@ impl Builder<'_> {
                 } else {
                     at
                 };
-                let candidate = |e: &Expr| {
-                    self.table.text(e).is_some()
-                        || self.string_place(e).is_some()
-                        || matches!(&e.kind, Value::Call(recv, name, _) if recv.is_some() || !builtin(name))
-                };
-                let (x, y, ty) = if matches!(op, Op::Eq | Op::Ne) && candidate(&a) && candidate(&b)
+                // Resolve each call once. Its result can be an owned string,
+                // a view or a scalar requiring ordinary numeric lowering.
+                let (x, y, ty) = if matches!(
+                    op,
+                    Op::Eq | Op::Ne | Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Add
+                ) && self.text_candidate(&a)
+                    && self.text_candidate(&b)
                 {
                     let mut temps = Vec::new();
-                    let x = self.equality_arg(*a, &mut temps)?;
+                    let x = self.text_operand(*a, &mut temps)?;
                     if let Argument::Value(v, ty, _) = x {
-                        // Two ordinary calls may still turn out to be scalar.
                         (v, self.expected(*b, ty)?, ty)
                     } else {
-                        let y = self.equality_arg(*b, &mut temps)?;
-                        if let Argument::Value(_, actual, pos) = y {
-                            return Err(pos.error(
-                                "E102",
-                                format!("expected 'string', got '{}'", self.type_name(actual)),
-                            ));
-                        }
-                        self.table.require_alloc(at)?;
-                        let t = self.temp();
-                        self.emit(
-                            at,
-                            Action::Call(vec![(t, Ty::Bool)], "string.equal".into(), vec![x, y]),
-                        );
-                        for p in temps.into_iter().rev() {
-                            self.emit(at, Action::Release(p));
-                        }
-                        let result = if matches!(op, Op::Ne) {
-                            self.compute(
-                                at,
-                                Op::Eq,
-                                Operand::Temp(t),
-                                Operand::Literal(0),
-                                Ty::Bool,
-                            )
-                        } else {
-                            Operand::Temp(t)
-                        };
-                        return Ok((result, Ty::Bool));
+                        return self.text_binary(op, x, *b, at, temps);
                     }
                 } else if matches!(a.kind, Value::Int(_) | Value::Nil)
                     || (matches!(a.kind, Value::Real(_)) && !matches!(b.kind, Value::Int(_)))
@@ -2987,9 +2978,14 @@ impl Builder<'_> {
                     }
                     continue;
                 }
-                if let Value::Call(recv, callee, nested) = arg.kind {
+                if matches!(arg.kind, Value::Call(..) | Value::Binary(Op::Add, ..)) {
                     let pos = arg.at;
-                    let result = self.call(recv, callee, nested, pos)?;
+                    let result = if let Value::Call(recv, callee, nested) = arg.kind {
+                        self.call(recv, callee, nested, pos)?
+                    } else {
+                        let (v, ty) = self.value(arg)?;
+                        CallResult::Value(v, ty)
+                    };
                     let nested =
                         self.call_argument(result, pos, lends_text, &mut temporary_strings)?;
                     if let Argument::Value(_, actual, _) = nested {

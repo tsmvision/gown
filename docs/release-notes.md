@@ -25,6 +25,8 @@
 - `os.IsPermission` recognizes Windows access denial and Unix permission failures. `os.IsExist` and `os.IsNotExist` identify a collision or a missing path.
 - `reflect.TypeOf` and `reflect.DeepEqual` support nil and scalar inputs. Calling either operation borrows a named string. Aggregate inputs are rejected before emission.
 
+- Strings support `+`, `+=` and all six comparisons. Concatenation borrows both inputs and returns an owned result.
+
 - Compare returned strings and string views directly with `==` and `!=`. Fresh results are released after comparison.
 
 - `template.New`, `Name`, `Parse` and `Execute` support text and simple pipelines over a string. Execution validates a piped value against the fixed or variadic parameter and reports writer failures. See the [supported actions](language.md#text-templates).

@@ -1,0 +1,70 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 test/ken/string.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "strings"
+
+type Label struct { name string }
+
+func check(got, want &string) {
+	if got != want { println(got); println(want) }
+}
+
+func once(calls &mut int) string {
+	*calls += 1
+	return "key"
+}
+
+func main() {
+	var empty string
+	a := "abc"
+	b := "xyz"
+	check("abc" + "xyz", "abcxyz")
+	check(a + b, "abcxyz")
+	if "abc" == "xyz" || "abc" != "abc" || "abc" > "xyz" { println("literal") }
+	if a == b || a != a || a > b { println("variable") }
+	c := a + b
+	check(c, "abcxyz")
+	c = strings.Clone(a)
+	c += b
+	check(c, "abcxyz")
+	c = strings.Clone(b)
+	c = a + c
+	check(c, "abcxyz")
+	if len(c) != 6 { println("size") }
+	check(empty + empty, "")
+	check(a + empty, a)
+	check(empty + b, b)
+	check(c[0:2] + c[4:6], "abyz")
+	if a >= b || b <= a || empty >= a || a < empty { println("order") }
+	if a + b <= a || a > a || a < a || a > "abca" { println("prefix") }
+	if "λ" <= "z" || "λ" >= "猫" || "猫" < "λ" { println("utf8") }
+	if !(a <= "abc") || !("xyz" >= b) { println("equal") }
+
+	s := "猫"
+	s += s
+	check(s, "猫猫")
+	s += s[:3]
+	check(s, "猫猫猫")
+	label := Label{name: "before"}
+	label.name += ":" + s
+	check(label.name, "before:猫猫猫")
+	var table map[string]string
+	calls := 0
+	table[once(&mut calls)] += "first"
+	table[once(&mut calls)] += "-" + b
+	item := table["key"]
+	check(item, "first-xyz")
+	if calls != 2 { println("key") }
+	for i := 0; i < 64; i++ {
+		t := a + strings.Clone(b) + (a + b)
+		check(t, "abcxyzabcxyz")
+	}
+	check(a, "abc")
+	check(b, "xyz")
+	println("ok")
+}
