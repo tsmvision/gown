@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify full-width results for the tagged unsigned overflow cases. Finish collecting the HTTP MIME and file handler results. Implement the FlagSet API. |
+| First open checks | Check the ordinary route allocation counts and the mixed file and callback fixture. Follow the corrected unsigned conversion test and begin flag declarations. |
 
 ## go1.0.1 work log
 
@@ -288,6 +288,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 ### 2026-12-31 · Compare the complete unsigned overflow result
 
 - [Ubuntu](https://github.com/tsmvision/gown/actions/runs/53056124442/job/164289743668) and [macOS](https://github.com/tsmvision/gown/actions/runs/53056124442/job/164289743758) passed the compiler tests and exited during the native conversion test. Go's 32-bit test narrows the all-ones unsigned result to its low word. Gown checks narrowing at runtime. Check the exact 64-bit value returned on overflow and retain the error assertion. The parser itself and the language's conversion checks are unchanged.
+
+### 2026-12-31 · Preserve allocation counts on callback routes
+
+- [Run 127 on Ubuntu](https://github.com/tsmvision/gown/actions/runs/53055669225/job/164288309626) reported five acquisitions, five releases and three resizes for the single-route example. The established expectation is two resizes. File metadata had doubled the ordinary route entry size.
+- Use the [validated route prefix](architecture.md#http-transport) to select a two-pointer or four-pointer entry and read the extra pair only for file handlers. Retain the existing memory expectations and use the mixed-route fixture to cross both layouts. No change to the allocation checker.
+- [Run 129](https://github.com/tsmvision/gown/actions/runs/53056365011) includes the conversion test fix. Its parent still uses the larger ordinary entries, so recheck the full suite on the new tip.
 
 ## Standing instructions
 

@@ -1,6 +1,7 @@
 ; Only programs registering a file handler link the file adapter.
 define internal void @gown.http.ServeMux.Handle(ptr %mux, ptr %pattern, ptr %prefix, ptr %root) {
-  call void @http.register(ptr %mux, ptr %pattern, ptr @http.fileHandler, ptr %prefix, ptr %root)
+  call void @http.pushPair(ptr %mux, ptr %pattern, ptr @http.fileHandler)
+  call void @http.pushPair(ptr %mux, ptr %prefix, ptr %root)
   ret void
 }
 

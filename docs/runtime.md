@@ -168,7 +168,7 @@ The [line scanner](../library/bufio/scan.gown) calls `Read` with a single-byte b
 
 ## Offline HTTP dispatch
 
-The [path matcher](../library/net/http/http.gown) compares method and path bytes in registration order. A [recorder](../compiler/gownc/src/llvm/http.ll) stores a status, one Content-Type and a growing body. The mux owns its table. Each entry contains a static pattern pointer and a function pointer. `PathValue` copies a bounded range of the path. Header replacement releases the previous value. After the callback, the recorder transfers the header, copies the body into a terminated string and releases its byte buffer. The [language guide](language.md) lists the supported signatures. [HTTP services](#http-services) reuse the recorder. Query parsing, URL decoding and general header maps remain open.
+The [path matcher](../library/net/http/http.gown) compares method and path bytes in registration order. A [recorder](../compiler/gownc/src/llvm/http.ll) stores a status, one Content-Type, an optional redirect Location and a growing body. The mux owns its table. Each entry contains a static pattern pointer and a function pointer. Only file mounts append a second pair for the prefix and root. The recorder drops Location after dispatch. The server takes ownership and validates it before transmission. `PathValue` copies a bounded range of the path. Header replacement releases the previous value. After the callback, the recorder transfers the header, copies the body into a terminated string and releases its byte buffer. The [language guide](language.md) lists the supported signatures. [HTTP services](#http-services) reuse the recorder. Query parsing, URL decoding and general header maps remain open.
 
 ## Single-row test driver
 
