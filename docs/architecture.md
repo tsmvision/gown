@@ -278,3 +278,9 @@ The [signature table](../compiler/gownc/src/sema/services.rs) gives each handle 
 ## Native declarations
 
 The [header generator](../compiler/gownc/src/header.rs) consumes the same checked functions as LLVM. A record with an explicit C layout retains its name and member names beside its integer widths. Emit only referenced records and external declarations, preserving type identity, field order, mutability, fixed array bounds and synchronous callback types. The CLI writes the completed header to standard output after validation. An unsupported signature or ownership conflict follows the same diagnostic path as IR generation.
+
+## Developer tools
+
+The [documentation reader](../compiler/gownc/src/frontend/doc.rs) selects exported declarations after the entry package and dependencies pass normal checking. Token spans preserve source signatures while filtering private members in grouped fields. A finite generic declaration is shown once. A borrowed result traces to the unique borrowed input established by the type checker.
+
+[LLVM debug metadata](../compiler/gownc/src/llvm/debug.rs) binds each entry-package function to the source containing its declaration. Each emitted instruction uses the original file, line and UTF-8 byte column. Line numbers are relative to the individual file, including in a multi-file package. Source names are escaped as LLVM byte strings. Regular IR retains its deterministic, path-independent format. Windows uses CodeView metadata. Unix hosts use DWARF version 4.

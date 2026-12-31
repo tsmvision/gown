@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 0.20.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 0.21.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-This section covers the complete language accepted by Gown 0.20.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+This section covers the complete language accepted by Gown 0.21.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
@@ -1916,6 +1916,21 @@ func main() {
 
 Write `a, b = b, a` to swap integers or Booleans. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. A short declaration can bind the results of a call or the value and presence flag of a map lookup. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
 
+### Diagnostics and API documentation
+
+Use `gown check DIR --diagnostics json` for one machine-readable compiler diagnostic on standard error. The command exits with status 1 on failure. The same option works with `doc`, `emit-header`, `emit-llvm`, `build`, `run` and test compilation. Default output is text. The compiler highlights one location and may include related locations and a suggested repair.
+
+```text
+gown doc examples/native
+gown doc examples/convert/config
+gown emit-llvm examples/counter.gown --debug
+gown build examples/counter.gown --debug -o counter-debug
+```
+
+`gown doc FILE|DIR` checks the package before printing its public API. It infers whether the source is a library. It lists exported constants by name, visible fields, interfaces, methods, signatures, adjacent line comments and C exports. It omits private declarations and function bodies. Each parameter shows its permission. A returned view names the input it borrows. A value parameter follows the normal copy or move rules.
+
+Use `--debug` with `emit-llvm`, `build` or `run` for source line tables in the entry package. Debug builds use O0. Regular builds use O2. The line tables cover user functions, including calls across files in the package. Dependency source lines, runtime internals and local variable displays are outside this first implementation.
+
 ### Libraries and C calls
 
 Pass `--lib` to `check`, `emit-llvm` or `emit-header` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters accept integer and Boolean values, integer borrows, borrowed fixed integer arrays, borrows of explicitly laid out structs and synchronous callbacks. The result can be one integer, one `bool` or absent. Match `int` with `int64_t`, `uint32` with `uint32_t`, `bool` with `_Bool` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
@@ -2203,6 +2218,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 gown check FILE [OPTIONS]
 gown emit-llvm FILE [OPTIONS]
 gown emit-header FILE [OPTIONS]
+gown doc FILE|DIR [OPTIONS]
 gown build FILE [-o OUTPUT] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
 gown run FILE [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
 gown fmt FILE|DIR [--check]

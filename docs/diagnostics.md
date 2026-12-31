@@ -330,3 +330,17 @@ At runtime use `errors.As(err, &mut issue)` with `var issue json.DecodeError`. `
 ## TCP handles
 
 After `go echo(c, done)` or `c.Close()`, a second operation on `c` reports `E204` with the original transfer location. A live view that conflicts with the next read or write reports `E201`. Use a writable receiver for I/O. Transferring an owner reserved by `defer c.Close()` fails with `E206`. Move cleanup into the worker that owns the connection. Importing `net` requires std. Invalid network names and addresses return runtime errors.
+
+## JSON reports
+
+Use `--diagnostics json` to read a compiler failure on standard error. The [encoder](../cmd/gown/src/diagnostics.rs) emits an object on one line with UTF-8 text. A successful check emits no diagnostic. Output from a running application, test failures, command usage, file access and linker messages still use their ordinary formats.
+
+| Field | Meaning |
+|---|---|
+| `severity` and `code` | The string `error` and the same stable identifier as the terminal report. |
+| `message` | The primary explanation with file-relative line numbers. |
+| `span` | One point with `file`, `line` and `column`. Lines and UTF-8 byte columns start at 1. A tab counts as one byte. |
+| `related` | An ordered array of objects with a `span` and `message`, including loan and move origins. |
+| `help` | A repair suggestion or JSON null. |
+
+Map the column to the editor's character encoding before moving the cursor. A carriage return in a CRLF pair belongs to the line ending. The first line of each source is always 1, including files reached via a package loader.

@@ -87,6 +87,8 @@ Run `gown run examples/service.gown` to compare the same route in memory and on 
 
 Use `gown emit-header examples/native --lib --allocator external` to generate C declarations. The [two-way example](examples/native/) passes a record by reference, calls back synchronously and pairs external allocations with releases. See the [build instructions](docs/language.md#libraries-and-c-calls).
 
+Use `gown doc examples/convert/config` to inspect an API, `gown check FILE --diagnostics json` to collect source diagnostics and `gown build FILE --debug` to preserve [entry-package source locations](docs/language.md#diagnostics-and-api-documentation).
+
 ## Compiler status
 
 | Area | Available in the bootstrap compiler | Planned |

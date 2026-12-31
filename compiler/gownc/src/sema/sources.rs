@@ -326,7 +326,8 @@ pub(crate) fn lower(
             )
             .map_err(report)?;
         let mut functions = lower_declarations(module, &mut table, &bundled).map_err(report)?;
-        for f in bundled {
+        for mut f in bundled {
+            f.source = None;
             if linked.insert(f.name.clone()) {
                 borrowck::check(&f, &view_bounds).map_err(report)?;
                 result.push(f);
@@ -364,9 +365,15 @@ pub(crate) fn lower(
         for f in &functions {
             borrowck::check(f, &view_bounds).map_err(report)?;
         }
+        for f in &mut functions {
+            if id.is_some() || f.name.starts_with("json.") {
+                f.source = None;
+            }
+        }
         result.extend(functions);
     }
-    for f in http::transport(&result, options).map_err(|e| located(None, e))? {
+    for mut f in http::transport(&result, options).map_err(|e| located(None, e))? {
+        f.source = None;
         borrowck::check(&f, &view_bounds).map_err(|e| located(None, e))?;
         result.push(f);
     }

@@ -1,4 +1,4 @@
-# Gown 0.20.0 language specification
+# Gown 0.21.0 language specification
 
 This document covers the current bootstrap compiler. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
@@ -1537,6 +1537,21 @@ func main() {
 ```
 
 Write `a, b = b, a` to swap integers or Booleans. Multiple assignment evaluates the destination paths first, then all right-hand values, then stores in order. Both sides must have the same length. A short declaration can bind the results of a call or the value and presence flag of a map lookup. `append(a, 7, 2, 5)` accepts one or more integer elements. For a named owner the element expressions run before ownership transfers.
+
+## Diagnostics and API documentation
+
+Use `gown check DIR --diagnostics json` for one machine-readable compiler diagnostic on standard error. The command exits with status 1 on failure. The same option works with `doc`, `emit-header`, `emit-llvm`, `build`, `run` and test compilation. Default output is text. The compiler highlights one location and may include related locations and a suggested repair.
+
+```text
+gown doc examples/native
+gown doc examples/convert/config
+gown emit-llvm examples/counter.gown --debug
+gown build examples/counter.gown --debug -o counter-debug
+```
+
+`gown doc FILE|DIR` checks the package before printing its public API. It infers whether the source is a library. It lists exported constants by name, visible fields, interfaces, methods, signatures, adjacent line comments and C exports. It omits private declarations and function bodies. Each parameter shows its permission. A returned view names the input it borrows. A value parameter follows the normal copy or move rules.
+
+Use `--debug` with `emit-llvm`, `build` or `run` for source line tables in the entry package. Debug builds use O0. Regular builds use O2. The line tables cover user functions, including calls across files in the package. Dependency source lines, runtime internals and local variable displays are outside this first implementation.
 
 ## Libraries and C calls
 

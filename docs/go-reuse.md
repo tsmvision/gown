@@ -159,3 +159,10 @@ The [checked transport](../library/net/http/transport.gown) adapts Go 1.27.5 at 
 ## Native declaration generation
 
 The [header writer](../compiler/gownc/src/header.rs) adapts [exportParamName, writeExportHeader and writeExports](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/cgo/out.go) from Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183` under the [license](../compiler/gownc/src/llvm/scheduler/LICENSE) and [patent grant](../compiler/gownc/src/llvm/scheduler/PATENTS). Preserve the path-independent prologue, positional fallback, C linkage and signature traversal. Emit fixed-width native types directly from checked Gown declarations. A positional prefix keeps parameter names clear of C keywords. Borrowed arrays use a pointer to the whole array and ordinary shared borrows use const. The native boundary needs no Go runtime bridge.
+
+## Documentation and diagnostics
+
+Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183` supplies these adaptations under the [license](../compiler/gownc/src/llvm/scheduler/LICENSE) and [patent grant](../compiler/gownc/src/llvm/scheduler/PATENTS).
+
+- The [API selector](../compiler/gownc/src/frontend/doc.rs) adapts [filterDecl, fileExports and filterFieldList](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/go/doc/exports.go) to Gown's parsed declarations and grouped members. Preserve original source order, report a generic declaration once and add the permissions determined by the signature.
+- The [diagnostic formatter](../cmd/gown/src/diagnostics.rs) adapts [appendString](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/encoding/json/encode.go) to a Rust string. Emit control escapes, preserve UTF-8 text and escape Unicode line separators before writing a single record.

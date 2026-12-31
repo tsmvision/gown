@@ -1,6 +1,7 @@
 //! LLVM IR using opaque pointers and the C ABI for console output.
 mod bool_abi;
 mod channels;
+mod debug;
 mod defer;
 mod float;
 mod interfaces;
@@ -517,6 +518,10 @@ fn static_text(header: &mut String, text: &str, seq: &mut usize) -> String {
 }
 
 pub(crate) fn module(fs: &[Function], options: Options) -> String {
+    with_sources(fs, options, &[])
+}
+pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, &str)]) -> String {
+    let mut lines = debug::Lines::new(sources);
     let abi = BoolAbi::new(fs, options.target);
     let c_names = fs
         .iter()
@@ -980,7 +985,13 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         if f.is_cleanup {
             out.push_str(&cleanup_wrapper(f, attrs));
         }
-        writeln!(out, "\ndefine {}{attrs} {{\nentry:", signature(f, &abi)).unwrap();
+        let info = lines.begin(f);
+        writeln!(
+            out,
+            "\ndefine {}{attrs}{info} {{\nentry:",
+            signature(f, &abi)
+        )
+        .unwrap();
         let mut addr = Vec::new();
         for (i, l) in f.locals.iter().enumerate() {
             if l.mode == Mode::Value && !matches!(l.ty, Ty::Callback(..)) {
@@ -1235,12 +1246,13 @@ Action::Text(text) => {
                 Action::ReturnView(s)=>format!("%result{id} = load %buf, ptr {}, align 8\n  ret %buf %result{id}",addr[*s]),
                 Action::Return(values) => return_values(id, f, values, &abi),
             };
-            writeln!(out, "  {line}").unwrap();
+            lines.instruction(&mut out, &line, inst.at);
         }
         out.push_str("}\n");
     }
     if calls("errors.As") {
         issues.emit(&mut header);
     }
+    out.push_str(&lines.metadata);
     header + &out
 }

@@ -60,6 +60,7 @@ pub(crate) struct RecordInfo {
 pub(crate) type RecordFields = std::rc::Rc<Vec<RecordInfo>>;
 
 pub(crate) struct Function {
+    pub(crate) source: Option<Span>,
     pub(crate) record_fields: RecordFields,
     pub(crate) is_cleanup: bool,
     pub(crate) linkage: Linkage,

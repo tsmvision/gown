@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod diagnostics;
 mod format;
 mod project;
 mod testing;
@@ -14,12 +15,13 @@ const USAGE: &str = concat!("Gown ", env!("CARGO_PKG_VERSION"), " (bootstrap)
   gown check FILE [OPTIONS]
   gown emit-llvm FILE [OPTIONS]
   gown emit-header FILE [OPTIONS]
+  gown doc FILE|DIR [OPTIONS]
   gown build FILE [-o OUTPUT] [--tasks pool|native] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
   gown run FILE [--tasks pool|native] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
   gown fmt FILE|DIR [--check]
   gown test FILE|DIR [--run NAME] [--timeout 30s] [OPTIONS]
   gown --version
-OPTIONS: --lib  --profile core|alloc|std  --target host|thumbv7em-none-eabi
+OPTIONS: --diagnostics text|json  --debug (emit-llvm, build, run)  --lib  --profile core|alloc|std  --target host|thumbv7em-none-eabi
   --tasks pool|native  --allocator system|external  --package PATH=FILE (repeatable)  --package-root DIR
   --package-version PATH=vX.Y.Z (repeatable, needs --package-root)
 FILE may be a package directory. A local gown.mod declares module PATH
@@ -62,7 +64,16 @@ fn link(temp: &Scratch, ir: &str) -> Result<PathBuf, String> {
     let clang = env::var_os("GOWN_CLANG").unwrap_or_else(|| "clang".into());
     let mut linker = Command::new(clang);
     linker
-        .args(["-O2", "-Wno-override-module", "-x", "ir"])
+        .args([
+            if ir.lines().any(|line| line.starts_with("!llvm.dbg.cu =")) {
+                "-O0"
+            } else {
+                "-O2"
+            },
+            "-Wno-override-module",
+            "-x",
+            "ir",
+        ])
         .arg(&input)
         .arg("-o")
         .arg(&exe);
@@ -146,7 +157,10 @@ fn compile(file: &Path, ir: &str, run: bool, output: Option<&str>) -> Result<u8,
 fn render(filename: &str, source: &str, error: gownc::Diagnostic) -> String {
     render_at(filename, source, error, None)
 }
-fn render_files(files: &Sources, mut error: gownc::Diagnostic) -> String {
+fn render_files(files: &Sources, error: gownc::Diagnostic) -> String {
+    diagnostic_files(files, error, false)
+}
+fn diagnostic_files(files: &Sources, mut error: gownc::Diagnostic, json: bool) -> String {
     let (filename, source, at) = files.location(error.span);
     error.span = at;
     // Ownership diagnostics can also name a use in the explanation.
@@ -159,6 +173,9 @@ fn render_files(files: &Sources, mut error: gownc::Diagnostic) -> String {
                 error.message = format!("{prefix} line {}{}", local.line, &rest[end..]);
             }
         }
+    }
+    if json {
+        return diagnostics::render(filename, &error, Some(files));
     }
     render_at(filename, source, error, Some(files))
 }
@@ -255,17 +272,21 @@ fn diagnose(
     sources: &[(&str, &str, String)],
     root: &mut Option<PackageRoot>,
     testing: bool,
+    json: bool,
 ) -> String {
     if let Some(message) = root.as_mut().and_then(|r| r.source_error.take()) {
         return message;
     }
     match error.package {
-        None => render_files(entry, error.diagnostic),
+        None => diagnostic_files(entry, error.diagnostic, json),
+        Some(id) if json && id < sources.len() => {
+            diagnostics::render(sources[id].1, &error.diagnostic, None)
+        }
         Some(id) if id < sources.len() => render(sources[id].1, &sources[id].2, error.diagnostic),
         Some(id) if testing && id == sources.len() => format!("testing:{}", error.diagnostic),
         Some(id) => {
             let files = &root.as_ref().unwrap().files[id - sources.len() - usize::from(testing)];
-            render_files(files, error.diagnostic)
+            diagnostic_files(files, error.diagnostic, json)
         }
     }
 }
@@ -283,6 +304,8 @@ fn execute() -> Result<u8, String> {
     let mut options = gownc::Options::default();
     let mut mappings = Vec::new();
     let mut filter = None;
+    let mut diagnostics = None;
+    let mut debug = false;
     let mut timeout = None;
     let mut package_root = None;
     let mut versions = BTreeMap::new();
@@ -295,9 +318,9 @@ fn execute() -> Result<u8, String> {
             println!("gown {}", env!("CARGO_PKG_VERSION"));
             return Ok(0);
         }
-        [cmd @ ("check" | "emit-llvm" | "emit-header" | "build" | "run" | "test"), f, flags @ ..] =>
+        [cmd @ ("check" | "emit-llvm" | "emit-header" | "doc" | "build" | "run" | "test"), f, flags @ ..] =>
         {
-            let inspect = matches!(*cmd, "check" | "emit-llvm" | "emit-header");
+            let inspect = matches!(*cmd, "check" | "emit-llvm" | "emit-header" | "doc");
             let mut output = None;
             let mut iter = flags.iter();
             let mut profile = None;
@@ -311,6 +334,16 @@ fn execute() -> Result<u8, String> {
                         timeout = Some(testing::duration(
                             iter.next().ok_or("expected --timeout 30s")?,
                         )?);
+                    }
+                    "--debug" if !debug && matches!(*cmd, "emit-llvm" | "build" | "run") => {
+                        debug = true;
+                    }
+                    "--diagnostics" if diagnostics.is_none() => {
+                        diagnostics = Some(match iter.next().copied() {
+                            Some("json") => true,
+                            Some("text") => false,
+                            _ => return Err("expected --diagnostics text|json".into()),
+                        });
                     }
                     "--tasks" => {
                         if tasks.is_some() {
@@ -394,6 +427,7 @@ fn execute() -> Result<u8, String> {
         }
         _ => return Err(USAGE.into()),
     };
+    let json = diagnostics.unwrap_or(false);
     let path = Path::new(filename);
     if package_root.is_none() {
         package_root = PackageRoot::adjacent(path)?;
@@ -435,7 +469,8 @@ fn execute() -> Result<u8, String> {
             .iter()
             .map(|(name, _)| !path.is_dir() || name.ends_with("_test.gown"))
             .collect::<Vec<_>>();
-        let cases = gownc::test_cases(&source, &selected).map_err(|d| render_files(&entry, d))?;
+        let cases =
+            gownc::test_cases(&source, &selected).map_err(|d| diagnostic_files(&entry, d, json))?;
         let mut found = 0;
         let mut status = 0;
         for case in cases
@@ -450,7 +485,7 @@ fn execute() -> Result<u8, String> {
                 .as_mut()
                 .map(|r| r as &mut dyn gownc::PackageLoader);
             let ir = gownc::emit_test(&source, case, options, &packages, loader)
-                .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, true))?;
+                .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, true, json))?;
             if !testing::run(
                 &entry,
                 case,
@@ -468,18 +503,31 @@ fn execute() -> Result<u8, String> {
     let loader = package_root
         .as_mut()
         .map(|root| root as &mut dyn gownc::PackageLoader);
+    if cmd == "doc" {
+        let doc = gownc::doc_files(&source, options, &packages, loader)
+            .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false, json))?;
+        print!("{doc}");
+        return Ok(0);
+    }
     if cmd == "emit-header" {
         let header = gownc::emit_header_files(&source, options, &packages, loader)
-            .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false))?;
+            .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false, json))?;
         print!("{header}");
         return Ok(0);
     }
-    let result = if cmd == "check" {
+    let result = if debug {
+        let named = entry
+            .0
+            .iter()
+            .map(|(n, s)| (n.as_str(), s.as_str()))
+            .collect::<Vec<_>>();
+        gownc::emit_debug_files(&named, options, &packages, loader).map(Some)
+    } else if cmd == "check" {
         gownc::check_files(&source, options, &packages, loader).map(|_| None)
     } else {
         gownc::emit_llvm_files(&source, options, &packages, loader).map(Some)
     };
-    let ir = result.map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false))?;
+    let ir = result.map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false, json))?;
     let Some(ir) = ir else { return Ok(0) };
 
     if cmd == "emit-llvm" {

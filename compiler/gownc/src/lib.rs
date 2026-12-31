@@ -597,6 +597,31 @@ pub fn emit_llvm_with_loader(
     emit_llvm_files(&[source], options, packages, loader)
 }
 
+/// Describe a checked package, including each borrow's caller-visible origin.
+pub fn doc_files(
+    sources: &[&str],
+    mut options: Options,
+    packages: &[Package<'_>],
+    loader: Option<&mut dyn PackageLoader>,
+) -> PackageResult<String> {
+    let module = frontend::parse_files(sources, true)?;
+    options.library = module.package != "main";
+    checked(sources, options, packages, loader)?;
+    Ok(frontend::public_api(module, sources)?)
+}
+
+/// Attach line tables for the entry package. Keep normal IR path-independent.
+pub fn emit_debug_files(
+    sources: &[(&str, &str)],
+    options: Options,
+    packages: &[Package<'_>],
+    loader: Option<&mut dyn PackageLoader>,
+) -> PackageResult<String> {
+    let texts = sources.iter().map(|&(_, s)| s).collect::<Vec<_>>();
+    let functions = checked(&texts, options, packages, loader)?;
+    Ok(llvm::with_sources(&functions, options, sources))
+}
+
 /// Generate the public C declarations after exactly the same checks as LLVM.
 pub fn emit_header_files(
     sources: &[&str],

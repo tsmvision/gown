@@ -37,6 +37,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.17.0](https://github.com/tsmvision/gown/tree/v0.17.0) | `5fe8892` | [456 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52888222601) |
 | [v0.18.0](https://github.com/tsmvision/gown/tree/v0.18.0) | `044a5e6` | [459 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52889334700) |
 | [v0.19.0](https://github.com/tsmvision/gown/tree/v0.19.0) | `9c494c3` | [462 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52891088343) |
+| [v0.20.0](https://github.com/tsmvision/gown/tree/v0.20.0) | `7794346` | [465 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52896699218) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -151,6 +152,12 @@ At `044a5e6`, [Windows](https://github.com/tsmvision/gown/actions/runs/528893347
 At `9c494c3`, [Windows](https://github.com/tsmvision/gown/actions/runs/52891088343/job/163742992111), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52891088343/job/163742992051) and [macOS](https://github.com/tsmvision/gown/actions/runs/52891088343/job/163742991701) passed 462 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. The [service checks](../tests/service.py) passed 12 loopback trials and five additional rejection cases. A recorder and a network client returned identical status, type and body. Two partial requests drained after shutdown. The instrumented service finished 11 tasks, closed 22 sockets and returned to zero live Gown allocations at O0 and O2.
 
 **Migration and cost.** Register all routes before transferring the router to a server. The [bounded GET subset](language.md#http-services) adds up to 16 active connection tasks. Offline recorder programs keep their socket-free linkage.
+
+### 0.20.0 native library boundaries verification
+
+At `7794346`, [Windows](https://github.com/tsmvision/gown/actions/runs/52896699218/job/163761478203), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52896699218/job/163761477860) and [macOS](https://github.com/tsmvision/gown/actions/runs/52896699218/job/163761478201) passed 465 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. The [native caller](../examples/native/caller.c) used generated declarations and checked offsets 0, 8 and 16, two synchronous callbacks and one allocation paired with one release at O0 and O2. The same header parsed as C++17. Four invalid programs produced matching diagnostics including header generation.
+
+**Migration and cost.** Regenerate headers when the graph changes. The generated prototypes add no runtime layer. C and C++ keyword conflicts in exported and imported symbol names now fail early.
 
 ## Release sequence
 

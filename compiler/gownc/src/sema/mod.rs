@@ -660,6 +660,7 @@ fn lower_body(
         deferred: vec![],
         named_results: vec![],
         out: Function {
+            source: Some(f.at),
             record_fields: table.record_fields.clone(),
             is_cleanup: table.cleanup_methods.contains_key(&f.name),
             linkage: f.linkage,

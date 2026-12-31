@@ -1,5 +1,6 @@
 """Exercise the native CLI on Windows, Linux and macOS with the same sources."""
 
+import json
 import os
 from pathlib import Path
 import platform
@@ -104,6 +105,58 @@ def check_header(work):
             expect(action, (result.stderr, result.stdout), (expected.stderr, ""))
             assert not (work / "rejected").exists()
     print("Headers: C11, C++17, 4 rejections, offsets 0/8/16, 2 callbacks, 1 allocation and 1 release at O0/O2")
+
+
+def check_developer_tools(work):
+    package = work / "source files"
+    package.mkdir()
+    api = package / "api.gown"
+    caller = package / "caller.gown"
+    api.write_bytes("package main\n\n// Slice returns a borrowed suffix.\nfunc Slice(data &[]byte) &[]byte {\n    return data[1:]\n}\n\nfunc hidden() int { return 1 }\n\ntype Record struct { Public, private int; Name string }\ntype privateRecord struct { Secret int }\n\n// AddOne increments its argument.\nfunc AddOne(n int) int { return n+hidden() }\n".replace("\n", "\r\n").encode())
+    caller.write_bytes("package main\nfunc main() {\n    println(AddOne(41))\n}\n".replace("\n", "\r\n").encode())
+    doc = invoke(CLI, "doc", package).stdout
+    assert "result borrows from data" in doc and "Public int" in doc
+    assert "private" not in doc and "hidden" not in doc
+    expect("debug run", invoke(CLI, "run", package, "--debug").stdout, "42\n")
+    module = work / "lines.ll"
+    module.write_text(invoke(CLI, "emit-llvm", package, "--debug").stdout)
+    asm = work / "lines.s"
+    invoke(os.getenv("GOWN_CLANG", "clang"), "-O0", "-S", "-Wno-override-module",
+           "-Werror", module, "-o", asm)
+    files = {}
+    location = None
+    for line in asm.read_text(encoding="utf-8").splitlines():
+        items = line.strip().split()
+        if not items:
+            continue
+        if items[0] in (".file", ".cv_file") and items[1].isdigit():
+            files[items[1]] = line
+        if items[0] in (".loc", ".cv_loc"):
+            offset = 2 if items[0] == ".cv_loc" else 1
+            location = items[offset:offset+2]
+        if items[0] in ("call", "callq", "bl") and "gown.AddOne" in line:
+            assert location and location[1] == "3" and "caller.gown" in files[location[0]], line
+            break
+    else:
+        raise AssertionError("missing native AddOne call")
+
+    caller.write_bytes("package main\nfunc main() {\n    a := []byte{1}\n    b := a\n    println(\"한글\"); println(len(a) + len(b))\n}\n".replace("\n", "\r\n").encode())
+    first = invoke(CLI, "check", package, reject=True).stderr
+    assert f"{caller}:5:32: E204" in first and f"{caller}:4:10:" in first
+    baseline = None
+    for action in ("check", "doc", "emit-llvm", "emit-header", "build", "run"):
+        flags = ("-o", work / "broken") if action == "build" else ()
+        result = invoke(CLI, action, package, "--diagnostics", "json", *flags,
+                        reject=True, GOWN_CLANG=str(work / "missing"))
+        assert not result.stdout and not (work / "broken").exists()
+        issue = json.loads(result.stderr)
+        assert issue["code"] == "E204" and issue["message"] in first and issue["help"] in first
+        assert issue["span"] == {"file": str(caller), "line": 5, "column": 32}
+        assert issue["related"][0]["span"] == {"file": str(caller), "line": 4, "column": 10}
+        if baseline is not None:
+            expect(action, issue, baseline)
+        baseline = issue
+    print("Developer tools: 6 JSON diagnostics, UTF-8 and CRLF, public API, native call at caller.gown line 3")
 
 
 def check_workers(work):
@@ -294,6 +347,7 @@ def main():
         check_tcp(CLI, work)
         check_service(CLI, work)
         check_header(work)
+        check_developer_tools(work)
         check_workers(work)
         check_errors(work)
         check_integer_traps(work)

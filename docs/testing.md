@@ -737,3 +737,7 @@ The [TCP suite](../tests/tcp.py) uses only an ephemeral IPv4 loopback port. Run 
 ## Generated header checks
 
 The [desktop suite](../tests/desktop.py) compares declarations from a package directory and a single source file, parses the generated header twice as C++17 and compiles a [C11 caller](../examples/native/caller.c) with the matching checked LLVM module. Verify both directions, offsets, adjacent records, callbacks, arrays and exact allocator pairing at O0 and O2. Four rejection cases compare the complete diagnostics of check, emit-header, emit-llvm, build and run before linking. The [Rust tests](../compiler/gownc/tests/header.rs) also cover integer widths, visibility, keywords and unsupported by-value layouts.
+
+## Diagnostic and debug checks
+
+Use the [desktop test](../tests/desktop.py) to compare a UTF-8 move diagnostic in a second CRLF file with output from check, emit-llvm, emit-header, doc, build and run. Require identical JSON locations, message, help and transfer note, with no build output. Inspect a valid package with public and private members, run the debug executable and trace the native call to `AddOne` through the assembly file and line directives. Verify that the source is `caller.gown` line 3. The [compiler tests](../compiler/gownc/tests/developer.rs) check declaration filtering, path escaping, source origins and the common rejection path.
