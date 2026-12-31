@@ -48,7 +48,7 @@ def counted(cli, work):
         call(work, CLANG, opt, "-Wno-override-module", source, scheduler, network,
              ROOT / "tests/http_probe.c", "-o", exe, *flags)
         got = call(work, exe)
-        assert got == EXPECTED + "tasks=11 handles=22 closed=22 live=0\n", got
+        assert got == EXPECTED + "tasks=14 handles=28 closed=28 live=0\n", got
 
 
 BAD = [
@@ -90,7 +90,7 @@ def run(cli, work):
                 result = call(area, exe)
                 assert result == expected, (source, tasks, result)
     counted(cli, area)
-    print("HTTP: 12 loopback trials, 5 rejections, 11 tasks, 22 closes and 0 live allocations at O0/O2")
+    print("HTTP: 12 loopback trials, 5 rejections, 14 tasks, 28 closes and 0 live allocations at O0/O2")
 
 
 if __name__ == "__main__":

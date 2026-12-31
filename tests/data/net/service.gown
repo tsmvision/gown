@@ -15,6 +15,25 @@ func Register(mux &mut http.ServeMux) {
     })
 }
 
+// Compare the complete response even when the TCP read splits a field.
+func wire(addr, route, want &string) {
+    c, err := net.Dial("tcp",addr)
+    if err != nil { println(err); return }
+    request := "GET " + route + " HTTP/1.1\r\nHost: localhost\r\n\r\n"
+    raw := bytesOf(request)
+    c.Write(raw)
+    data := make([]byte,64)
+    pos := 0
+    for pos < len(want) {
+        n, why := c.Read(&mut data)
+        if why != nil || n == 0 { println("short"); return }
+        for i := 0; i < n; i++ {
+            if pos >= len(want) || data[i] != want[pos] { println(route); return }
+            pos++
+        }
+    }
+}
+
 func run(s http.Server, l net.Listener, done chan<- int) {
     err := s.Serve(l)
     if err != nil { println(err); done <- -1; return }
@@ -58,12 +77,29 @@ func main() {
             io.WriteString(w, "0123456789012345678901234567890123456789012345678901234567890123")
         }
     })
+    mux.HandleFunc("GET /dir/next", func(w &mut http.ResponseWriter, r &mut http.Request) {
+        http.Redirect(w, r, "end?a='&x=2", http.StatusFound)
+    })
+    mux.HandleFunc("GET /invalid", func(w &mut http.ResponseWriter, r &mut http.Request) {
+        http.Redirect(w, r, "/end\r\nOther: injected", 302)
+    })
+    mux.HandleFunc("GET /long", func(w &mut http.ResponseWriter, r &mut http.Request) {
+        target := "/"
+        for i := 0; i < 32; i++ {
+            target += "0123456789012345678901234567890123456789012345678901234567890123"
+        }
+        http.Redirect(w, r, target, 301)
+    })
     server := http.NewServer(mux)
     l, err := net.Listen("tcp","127.0.0.1:0")
     if err != nil { println(err); return }
     addr := l.Addr()
     done := make(chan int)
     go run(server, l, done)
+    wire(addr, "/dir/next", "HTTP/1.1 302 Found\r\nLocation: /dir/end?a='&x=2\r\nConnection: close\r\nContent-Length: 47\r\n\r\n<a href=\"/dir/end?a=&#39;&amp;x=2\">Found</a>.\n\n")
+    rejected := "HTTP/1.1 500 Internal Server Error\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+    wire(addr, "/invalid", rejected)
+    wire(addr, "/long", rejected)
     bad := bytesOf("GET / HTTP/1.1\r\n\r\n")
     attempt(addr,bad)
     mixed := bytesOf("GET / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\nContent-Length: 0\r\n\r\n")

@@ -887,7 +887,9 @@ Use `http.NewServeMux()` or `var mux http.ServeMux` for an empty router in the `
 
 `httptest.Serve(mux, method, path)` runs a handler in memory. It returns a status integer, an owned Content-Type string and an owned body string. The first matching route wins. A miss returns 404 and two empty strings. Supply a path without a query. The method is uppercase. A route may have one `{name}` segment that matches one nonempty segment. `r.PathValue("name")` returns an owned copy, or an empty string for a missing key.
 
-`w.Header()` gives exclusive access to the response header. Use the chained form `w.Header().Set("Content-Type", value)` or bind the header to a local. The recorder supports only this field. `w.WriteHeader(code)` accepts statuses 100 through 599. The first write commits the header and status, defaulting to 200. `io.WriteString(w, text)` appends UTF-8 bytes and returns the byte count and a nil error. The writer and request are borrowed only for the call.
+`http.Redirect(w, r, target, http.StatusFound)` borrows the writer exclusively and reads the request and target. Relative targets use the request directory. Path cleanup preserves a trailing slash and leaves the query untouched. The first committed status wins. A GET appends a short HTML link with numeric quote escapes `&#34;` and `&#39;`. Other methods receive no link. The in-memory recorder returns the same three results and releases the unused Location. A network reply carries the unescaped Location. The client returns the response without following it.
+
+`w.Header()` gives exclusive access to the response header. Use the chained form `w.Header().Set("Content-Type", value)` or bind the header to a local. Direct `Set` calls support only this field. `w.WriteHeader(code)` accepts statuses 100 through 599. The first write commits the header and status, defaulting to 200. `io.WriteString(w, text)` appends UTF-8 bytes and returns the byte count and a nil error. The writer and request are borrowed only for the call.
 
 See the [runnable HTTP example](../examples/http.gown) and [multi-route tests](../tests/pass/http-routes.gown).
 
@@ -904,10 +906,10 @@ Register handlers before passing the mux to `http.NewServer(mux)`. This call con
 | Request | One HTTP/1.1 GET, a single Host field, CRLF lines and no body. Each connection closes after the reply. |
 | Path | Up to 2048 bytes starting with a slash. ASCII letters, digits, slash, hyphen, underscore, dot and tilde. |
 | Headers | Up to 4096 bytes including the terminating blank line. Names use letters, digits and hyphens. Values use printable ASCII. No duplicate Host, Content-Length or Content-Type. |
-| Response | Status 200 through 599 excluding 204 and 304. A single decimal Content-Length is required. At most 256 bytes of Content-Type and 65536 bytes of UTF-8 body without NUL. |
-| Errors | Invalid request returns 400. A full header buffer without a terminator returns 431. Unsupported status, invalid Content-Type or excessive response data returns 500. |
+| Response | Status 200 through 599 excluding 204 and 304. A single decimal Content-Length is required. At most 256 bytes of Content-Type, 2048 bytes of printable ASCII Location and 65536 bytes of UTF-8 body without NUL. |
+| Errors | Invalid request returns 400. A full header buffer without a terminator returns 431. Unsupported status, invalid Content-Type or Location, or excessive response data returns 500. |
 
-The network writer returns an error if a write would exceed the bound. The first version omits TLS, query parsing, redirects, chunked transfer, streaming bodies, protocol upgrades and persistent connections. Use it for controlled loopback services.
+The network writer returns an error if a write would exceed the bound. The first version omits TLS, request query parsing, automatic redirect following, chunked transfer, streaming bodies, protocol upgrades and persistent connections. Use it for controlled loopback services.
 
 ### Executing SQL commands
 

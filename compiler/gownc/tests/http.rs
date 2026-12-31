@@ -20,6 +20,19 @@ fn status_codes_use_the_import_binding_and_checked_signature() {
 }
 
 #[test]
+fn redirect_checks_status_and_borrowed_arguments() {
+    let src = include_str!("../../../tests/fail/http-redirect-status.gown");
+    reject(src, "E105");
+    reject(&src.replace("600", "99"), "E105");
+    reject(&src.replace("600", "true"), "E102");
+    check(&src.replace("600", "http.StatusFound")).unwrap();
+    let valid = include_str!("../../../tests/pass/go-http-redirect.gown");
+    let ir = emit_llvm(valid).unwrap();
+    assert!(ir.contains("call void @gown.http.Redirect("));
+    assert!(!ir.contains("@socket("));
+}
+
+#[test]
 fn callbacks_check_signatures_bodies_and_ownership() {
     let ir = emit_llvm(APP).unwrap();
     assert!(ir.contains("call void %handler("));

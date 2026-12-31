@@ -18,6 +18,7 @@ pub(super) fn transport(result: &[Function], options: Options) -> Result<Vec<Fun
     let s = (Shared, Server);
     let text = (Shared, Ty::String);
     scope.types.insert("Server".into(), Server);
+    scope.register("reason", &[(Value, Ty::INT)], &[Ty::String]);
     scope.register("start", &[s], &[Context, Error]);
     scope.register("stop", &[s], &[Error]);
     scope.register("ended", &[s], &[Ty::INT]);
@@ -26,7 +27,7 @@ pub(super) fn transport(result: &[Function], options: Options) -> Result<Vec<Fun
     scope.register(
         "dispatch",
         &[s, text, text],
-        &[Ty::INT, Ty::String, Ty::String],
+        &[Ty::INT, Ty::String, Ty::String, Ty::String],
     );
     scope.register(
         "asText",
@@ -55,6 +56,7 @@ pub(super) fn transport(result: &[Function], options: Options) -> Result<Vec<Fun
         ("count", "http.count"),
         ("finish", "http.finish"),
         ("dispatch", "http.dispatch"),
+        ("reason", "http.StatusText"),
         ("asText", "internal.decodedText"),
         ("serve", "http.Server.Serve"),
         ("shutdown", "http.Server.Shutdown"),

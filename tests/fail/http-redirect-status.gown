@@ -1,0 +1,9 @@
+package main
+
+import "net/http"
+
+func bad(w &mut http.ResponseWriter, r &mut http.Request) {
+	http.Redirect(w, r, "/outside", 600)
+}
+
+func main() {}

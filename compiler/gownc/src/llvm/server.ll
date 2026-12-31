@@ -106,8 +106,8 @@ define internal i64 @gown.http.Server.Active(ptr %owner) {
   ret i64 %n
 }
 
-define internal { i64, %buf, %buf } @gown.http.dispatch(ptr %owner, ptr %method, ptr %path) {
+define internal { i64, %buf, %buf, %buf } @gown.http.dispatch(ptr %owner, ptr %method, ptr %path) {
   %mux = call ptr @http.stateOf(ptr %owner)
-  %r = call { i64, %buf, %buf } @http.serve(ptr %mux, ptr %method, ptr %path, i1 true)
-  ret { i64, %buf, %buf } %r
+  %r = call { i64, %buf, %buf, %buf } @http.serve(ptr %mux, ptr %method, ptr %path, i1 true)
+  ret { i64, %buf, %buf, %buf } %r
 }

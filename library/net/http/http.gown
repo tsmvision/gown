@@ -1,5 +1,10 @@
 package http
 
+import (
+	"html"
+	"path"
+)
+
 // Patterns have already passed validation at registration. Match the method
 // and the entire path, returning byte ranges for the optional name and value.
 // A negative name offset denotes a miss. Zero denotes an exact static match.

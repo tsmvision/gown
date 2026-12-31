@@ -180,7 +180,11 @@ impl Table {
                     concat!(
                         include_str!("../../../../library/net/http/http.gown"),
                         "\n",
-                        include_str!("../../../../library/net/http/status.gown")
+                        include_str!("../../../../library/net/http/status.gown"),
+                        "\n",
+                        include_str!("../../../../library/net/http/redirect.gown"),
+                        "\n",
+                        include_str!("../../../../library/internal/unhex.gown")
                     )
                 }
                 "bufio" => {

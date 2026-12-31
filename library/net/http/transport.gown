@@ -193,19 +193,35 @@ func decimal(p []byte, value int) []byte {
     return p
 }
 
-func send(c &mut net.Conn, code int, kind, body &string) {
-    if code < 200 || code > 599 || code == 204 || code == 304 { code = 500 }
-    for i := 0; i < len(kind); i++ {
-        if kind[i] < 32 || kind[i] > 126 { code = 500 }
+func printable(value &string) bool {
+    for i := 0; i < len(value); i++ {
+        if value[i] < 32 || value[i] > 126 { return false }
     }
+    return true
+}
+
+func send(c &mut net.Conn, code int, kind, body, location &string) {
+    if code < 200 || code > 599 || code == 204 || code == 304 { code = 500 }
+    if !printable(kind) || !printable(location) { code = 500 }
     p := make([]byte, 0)
     p = add(p,"HTTP/1.1 ")
     p = decimal(p,code)
-    if code == 200 { p = add(p," OK") } else if code == 400 { p = add(p," Bad Request") } else if code == 404 { p = add(p," Not Found") } else if code == 431 { p = add(p," Request Header Fields Too Large") } else if code == 500 { p = add(p," Internal Server Error") } else { p = append(p,32) }
+    p = append(p,32)
+    if code == 431 {
+        p = add(p,"Request Header Fields Too Large")
+    } else {
+        text := reason(code)
+        p = add(p,text)
+    }
     p = append(p,13,10)
     if len(kind) > 0 && code != 500 {
         p = add(p,"Content-Type: ")
         p = add(p,kind)
+        p = append(p,13,10)
+    }
+    if len(location) > 0 && code != 500 {
+        p = add(p,"Location: ")
+        p = add(p,location)
         p = append(p,13,10)
     }
     p = add(p,"Connection: close")
@@ -224,12 +240,12 @@ func handle(s &Server, c &mut net.Conn) {
     ctx := context.Background()
     end, used, err := readHeader(c,ctx,&mut buf)
     if err != nil { return }
-    if end < 0 { send(c,431,"",""); return }
-    if end != used { send(c,400,"",""); return }
+    if end < 0 { send(c,431,"","",""); return }
+    if end != used { send(c,400,"","",""); return }
     path, ok := requestPath(buf[:end])
-    if !ok { send(c,400,"",""); return }
-    code, kind, body := dispatch(s,"GET",path)
-    send(c,code,kind,body)
+    if !ok { send(c,400,"","",""); return }
+    code, kind, body, location := dispatch(s,"GET",path)
+    send(c,code,kind,body,location)
 }
 
 func get(addr, path &string) (int,string,string,error) {

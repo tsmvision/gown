@@ -1,7 +1,7 @@
 ; In-process HTTP dispatch for httptest.Serve. A mux owns a vector of pairs
 ; of pointers to static patterns and checked, environment-free functions.
-; The last two slots mark network dispatch and an exceeded response limit.
-%http.writer = type { i64, %buf, %buf, i1, i1 }
+; Status, Content-Type, body, network dispatch, failed limit and owned Location.
+%http.writer = type { i64, %buf, %buf, i1, i1, %buf }
 
 define internal i1 @http.fits(ptr %writer, i64 %used, i64 %extra, i64 %bound) {
   %limited = getelementptr %http.writer, ptr %writer, i32 0, i32 3
@@ -17,7 +17,8 @@ define internal i1 @http.fits(ptr %writer, i64 %used, i64 %extra, i64 %bound) {
   ret i1 %fits
 }
 @.http.limit = private constant [20 x i8] c"HTTP response limit\00"
-%http.request = type { %buf, %buf }
+; Path parameter views and borrowed pointers to the method and path.
+%http.request = type { %buf, %buf, ptr, ptr }
 
 define internal %buf @gown.http.NewServeMux() {
   ret %buf zeroinitializer
@@ -131,12 +132,53 @@ finish:
   ret { i64, %error } %result
 }
 
-define internal { i64, %buf, %buf } @gown.httptest.Serve(ptr %mux, ptr %method, ptr %path) {
-  %response = call { i64, %buf, %buf } @http.serve(ptr %mux, ptr %method, ptr %path, i1 false)
-  ret { i64, %buf, %buf } %response
+define internal void @gown.http.Redirect(ptr %writer, ptr %request, ptr %target, i64 %code) {
+entry:
+  %mslot = getelementptr %http.request, ptr %request, i32 0, i32 2
+  %pslot = getelementptr %http.request, ptr %request, i32 0, i32 3
+  %method = load ptr, ptr %mslot
+  %path = load ptr, ptr %pslot
+  %pair = call { %buf, %buf } @gown.http.redirect(ptr %method, ptr %path, ptr %target, i64 %code)
+  %location = extractvalue { %buf, %buf } %pair, 0
+  %note = extractvalue { %buf, %buf } %pair, 1
+  %status = load i64, ptr %writer, align 8
+  %first = icmp eq i64 %status, 0
+  br i1 %first, label %size, label %discard
+size:
+  %length = extractvalue %buf %location, 1
+  %ok = call i1 @http.fits(ptr %writer, i64 0, i64 %length, i64 2048)
+  br i1 %ok, label %keep, label %discard
+keep:
+  %field = getelementptr %http.writer, ptr %writer, i32 0, i32 5
+  store %buf %location, ptr %field, align 8
+  br label %write
+discard:
+  call void @buf.drop(%buf %location)
+  br label %write
+write:
+  call void @gown.http.ResponseWriter.WriteHeader(ptr %writer, i64 %code)
+  %text = alloca %buf, align 8
+  store %buf %note, ptr %text, align 8
+  call { i64, %error } @gown.io.WriteString(ptr %writer, ptr %text)
+  call void @buf.drop(%buf %note)
+  ret void
 }
 
-define internal { i64, %buf, %buf } @http.serve(ptr %mux, ptr %method, ptr %path, i1 %network) {
+; The public recorder returns three fields. It owns the unused Location.
+define internal { i64, %buf, %buf } @gown.httptest.Serve(ptr %mux, ptr %method, ptr %path) {
+  %response = call { i64, %buf, %buf, %buf } @http.serve(ptr %mux, ptr %method, ptr %path, i1 false)
+  %status = extractvalue { i64, %buf, %buf, %buf } %response, 0
+  %kind = extractvalue { i64, %buf, %buf, %buf } %response, 1
+  %body = extractvalue { i64, %buf, %buf, %buf } %response, 2
+  %location = extractvalue { i64, %buf, %buf, %buf } %response, 3
+  call void @buf.drop(%buf %location)
+  %a = insertvalue { i64, %buf, %buf } zeroinitializer, i64 %status, 0
+  %b = insertvalue { i64, %buf, %buf } %a, %buf %kind, 1
+  %c = insertvalue { i64, %buf, %buf } %b, %buf %body, 2
+  ret { i64, %buf, %buf } %c
+}
+
+define internal { i64, %buf, %buf, %buf } @http.serve(ptr %mux, ptr %method, ptr %path, i1 %network) {
 entry:
   %writer = alloca %http.writer, align 8
   %request = alloca %http.request, align 8
@@ -164,7 +206,9 @@ serve:
   %value = call %buf @http.range(ptr %path, i64 %start, i64 %count)
   %a = insertvalue %http.request zeroinitializer, %buf %name, 0
   %b = insertvalue %http.request %a, %buf %value, 1
-  store %http.request %b, ptr %request, align 8
+  %c = insertvalue %http.request %b, ptr %method, 2
+  %d = insertvalue %http.request %c, ptr %path, 3
+  store %http.request %d, ptr %request, align 8
   %blank = insertvalue %http.writer zeroinitializer, i1 %network, 3
   store %http.writer %blank, ptr %writer, align 8
   %addr = getelementptr ptr, ptr %slot, i64 1
@@ -175,20 +219,23 @@ serve:
   %status = extractvalue %http.writer %response, 0
   %content = extractvalue %http.writer %response, 1
   %bytes = extractvalue %http.writer %response, 2
+  %location = extractvalue %http.writer %response, 5
   %failed = extractvalue %http.writer %response, 4
   br i1 %failed, label %fail, label %respond
 fail:
+  call void @buf.drop(%buf %location)
   call void @buf.drop(%buf %content)
   call void @buf.drop(%buf %bytes)
-  ret { i64, %buf, %buf } { i64 500, %buf zeroinitializer, %buf zeroinitializer }
+  ret { i64, %buf, %buf, %buf } { i64 500, %buf zeroinitializer, %buf zeroinitializer, %buf zeroinitializer }
 respond:
   %field = getelementptr %http.writer, ptr %writer, i32 0, i32 2
   %body = call %buf @gown.internal.decodedText(ptr %field)
   call void @buf.drop(%buf %bytes)
-  %r1 = insertvalue { i64, %buf, %buf } zeroinitializer, i64 %status, 0
-  %r2 = insertvalue { i64, %buf, %buf } %r1, %buf %content, 1
-  %r3 = insertvalue { i64, %buf, %buf } %r2, %buf %body, 2
-  ret { i64, %buf, %buf } %r3
+  %r1 = insertvalue { i64, %buf, %buf, %buf } zeroinitializer, i64 %status, 0
+  %r2 = insertvalue { i64, %buf, %buf, %buf } %r1, %buf %content, 1
+  %r3 = insertvalue { i64, %buf, %buf, %buf } %r2, %buf %body, 2
+  %r4 = insertvalue { i64, %buf, %buf, %buf } %r3, %buf %location, 3
+  ret { i64, %buf, %buf, %buf } %r4
 miss:
-  ret { i64, %buf, %buf } { i64 404, %buf zeroinitializer, %buf zeroinitializer }
+  ret { i64, %buf, %buf, %buf } { i64 404, %buf zeroinitializer, %buf zeroinitializer, %buf zeroinitializer }
 }

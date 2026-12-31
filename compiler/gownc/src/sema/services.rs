@@ -295,6 +295,11 @@ impl Table {
             &[(Unique, Mux), (Value, RoutePattern), (Value, Handler)],
             &[],
         );
+        self.register(
+            "http.Redirect",
+            &[(Unique, Writer), (Shared, Request), text, (Value, Ty::INT)],
+            &[],
+        );
         self.register("http.ResponseWriter.Header", &[(Unique, Writer)], &[Header]);
         self.register(
             "http.ResponseWriter.WriteHeader",

@@ -1,0 +1,57 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Includes both TestRedirectMunging targets from go1.0.1
+// src/pkg/net/http/serve_test.go. See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+)
+
+func expect(m &http.ServeMux, method, path &string, code int, note &string) {
+	got, kind, body := httptest.Serve(m, method, path)
+	if got != code || kind != "" || body != note { println(path); println(body) }
+}
+
+func relative(w &mut http.ResponseWriter, r &mut http.Request) {
+	target := "../x//./y/?a='\"&b=<>"
+	http.Redirect(w, r, target, http.StatusFound)
+	target += "!"
+}
+
+func main() {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /dir/sub/file", relative)
+	m.HandleFunc("POST /post", relative)
+	m.HandleFunc("HEAD /head", relative)
+	m.HandleFunc("GET /simple", func(w &mut http.ResponseWriter, r &mut http.Request) {
+		http.Redirect(w, r, "/foo?next=http://bar.com/", 302)
+	})
+	m.HandleFunc("GET /absolute", func(w &mut http.ResponseWriter, r &mut http.Request) {
+		http.Redirect(w, r, "http://localhost:8080/_ah/login?continue=http://localhost:8080/", 302)
+	})
+	m.HandleFunc("GET /dir/fragment", func(w &mut http.ResponseWriter, r &mut http.Request) {
+		http.Redirect(w, r, "?x=1&y=2", http.StatusSeeOther)
+	})
+	m.HandleFunc("GET /dir/bad", func(w &mut http.ResponseWriter, r &mut http.Request) {
+		http.Redirect(w, r, "bad%2x", http.StatusMovedPermanently)
+	})
+	m.HandleFunc("GET /first", func(w &mut http.ResponseWriter, r &mut http.Request) {
+		w.WriteHeader(http.StatusCreated)
+		http.Redirect(w, r, "/already", 307)
+	})
+	for i := 0; i < 12; i++ {
+		expect(m, "GET", "/dir/sub/file", 302, "<a href=\"/dir/x/y/?a=&#39;&#34;&amp;b=&lt;&gt;\">Found</a>.\n\n")
+		expect(m, "POST", "/post", 302, "")
+		expect(m, "HEAD", "/head", 302, "")
+	}
+	expect(m, "GET", "/simple", 302, "<a href=\"/foo?next=http://bar.com/\">Found</a>.\n\n")
+	expect(m, "GET", "/absolute", 302, "<a href=\"http://localhost:8080/_ah/login?continue=http://localhost:8080/\">Found</a>.\n\n")
+	expect(m, "GET", "/dir/fragment", 303, "<a href=\"/dir/?x=1&amp;y=2\">See Other</a>.\n\n")
+	expect(m, "GET", "/dir/bad", 301, "<a href=\"bad%2x\">Moved Permanently</a>.\n\n")
+	expect(m, "GET", "/first", 201, "<a href=\"/already\">Temporary Redirect</a>.\n\n")
+	println("ok")
+}

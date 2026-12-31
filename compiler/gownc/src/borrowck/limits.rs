@@ -2940,7 +2940,12 @@ impl State {
                     }
                 }
             }
-            Action::Call(_, ref name, ref args) if name == "http.ResponseWriter.WriteHeader" => {
+            Action::Call(_, ref name, ref args)
+                if matches!(
+                    name.as_str(),
+                    "http.ResponseWriter.WriteHeader" | "http.Redirect"
+                ) =>
+            {
                 if let Some(Argument::Value(code, Ty::INT, _)) = args.last() {
                     if let Some(n) = self.number(*code) {
                         if !(100..=599).contains(&n) {
