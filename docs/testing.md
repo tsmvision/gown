@@ -122,6 +122,12 @@ The [host program](../tests/pass/go-mime.gown) runs all 38 parser rows, three ma
 
 [Compiler cases](../compiler/gownc/tests/media_type.rs) cover aliases, profile limits and a [conflicting map update](../tests/fail/mime-loan.gown) on line 8. Expect `E201` from both checking and emission. Require the desktop builder to leave no executable. Run the successful program under the sanitizer as well.
 
+## Go 1.0.1 server name selection
+
+Run `gown run tests/pass/go-sni.gown --package gown/internal/tls=library/crypto/tls/selection.gown`. Expect `ok`. The [fixture](../tests/pass/go-sni.gown) puts `snitest.com` in slot 1 and tries both directions of the mismatch between slots 0 and 1. Check empty, single and multiple configurations, missing names, exact matches ahead of wildcards, progressive wildcard replacement, mixed case and trailing dots. Reject invalid indices, oversized names and raw non-ASCII names. Require `E204` on line 9 of [the moved response set](../tests/fail/sni-moved.gown) with no IR or binary. Repeat under the desktop and sanitizer jobs.
+
+This covers the [selection step](go-reuse.md#server-certificate-selection-in-go101). Keep actual server handshakes, chain and key use, status bytes on the wire and cleanup after failure open until a transport can run those cases.
+
 ## Go 1.0.1 splitting and joining
 
 Check [the tagged examples](../tests/pass/go-split.gown) by piece count, contents and reconstruction. Cover both separator policies, empty separators and inputs, multibyte code points, Unicode whitespace and limits through the maximum integer. Replace a label after joining a server name and check that both the original and joined text survive. Reject [joining a moved slice](../tests/fail/join-moved.gown) with `E204` at line 8.

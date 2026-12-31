@@ -1,0 +1,59 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Selection case adapted from go1.0.1 src/pkg/crypto/tls/handshake_server_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "gown/internal/tls"
+
+func expect(staples &[][]byte, names &map[string]int, host &string, request bool, want int, response bool) {
+	slot, send, err := tls.Select(staples, names, host, request)
+	if slot != want || send != response || (err != nil) != (want < 0) {
+		println("server name")
+		println(host)
+		println(slot)
+	}
+}
+
+func main() {
+	var names map[string]int
+	var staples [][]byte
+	expect(staples, names, "", false, -1, false)
+	names["snitest.com"] = 1
+	staples = append(staples, []byte{})
+	expect(staples, names, "snitest.com", true, 0, false)
+	staples = append(staples, []byte{21, 42})
+	staples = append(staples, []byte{99})
+	names["*.com"] = 2
+	names["*.example.org"] = 1
+	names["*.*.org"] = 2
+	names["*.*.example.net"] = 2
+	names["blank.com"] = 0
+	expect(staples, names, "snitest.com", true, 1, true)
+	expect(staples, names, "SniTEST.Com...", false, 1, false)
+	expect(staples, names, "other.COM", true, 2, true)
+	expect(staples, names, "a.example.org", true, 1, true)
+	expect(staples, names, "a.b.example.net", true, 2, true)
+	expect(staples, names, "blank.com", true, 0, false)
+	expect(staples, names, "", true, 0, false)
+	expect(staples, names, "unknown.invalid", true, 0, false)
+	expect(staples, names, "猫.com", true, -1, false)
+	long := "a"
+	for i := 0; i < 8; i++ { long += long }
+	expect(staples, names, long, true, -1, false)
+	names["negative.com"] = -1
+	names["outside.com"] = 3
+	expect(staples, names, "negative.com", true, -1, false)
+	expect(staples, names, "outside.com", true, -1, false)
+	var empty map[string]int
+	expect(staples, empty, "snitest.com", true, 0, false)
+
+	var flipped [][]byte
+	flipped = append(flipped, []byte{13})
+	flipped = append(flipped, []byte{})
+	expect(flipped, names, "snitest.com", true, 1, false)
+	expect(flipped, names, "", true, 0, true)
+	println("ok")
+}

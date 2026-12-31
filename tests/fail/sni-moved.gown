@@ -1,0 +1,12 @@
+package main
+
+import "gown/internal/tls"
+
+func main() {
+	var names map[string]int
+	var responses [][]byte
+	moved := responses
+	slot, send, err := tls.Select(responses, names, "snitest.com", true)
+	println(slot)
+	println(len(moved))
+}

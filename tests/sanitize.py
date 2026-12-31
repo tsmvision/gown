@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 PACKAGE_FLAGS = {
+    "tests/pass/go-sni.gown": ["--package", "gown/internal/tls=library/crypto/tls/selection.gown"],
     "examples/streams.gown": ["--package-root", "examples/local"],
     "examples/queue.gown": ["--package-root", "examples/local"],
     "tests/pass/go-queue.gown": ["--package-root", "examples/local"],
@@ -120,6 +121,7 @@ CASES = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-sni.gown": "ok\n",
     "tests/pass/go-split.gown": "ok\n",
     "tests/pass/go-flags.gown": "ok\n",
     "tests/pass/go-parse-values.gown": "ok\n",

@@ -21,6 +21,8 @@ RECORD_PROGRAMS = {
 
 
 def package_flags(source):
+    if source in ("tests/pass/go-sni.gown", "tests/fail/sni-moved.gown"):
+        return ["--package", "gown/internal/tls=library/crypto/tls/selection.gown"]
     if source in ("examples/streams.gown", "examples/queue.gown", "tests/pass/go-queue.gown") or source.startswith("tests/fail/queue-"):
         return ["--package-root", "examples/local"]
     return []
@@ -153,6 +155,7 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-sni.gown": "ok\n",
     "tests/pass/go-split.gown": "ok\n",
     "tests/pass/go-flags.gown": "ok\n",
     "tests/pass/go-parse-values.gown": "ok\n",
@@ -298,6 +301,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "time-unix": (6, "E102"),
         "time-parse": (6, "E102"),
         "os-permission": (6, "E102"),
+        "sni-moved": (9, "E204"),
         "join-moved": (8, "E204"),
         "flag-args-moved": (9, "E204"),
         "parse-bool-moved": (8, "E204"),
@@ -473,6 +477,8 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-sni.gown":
+                assert "@gown.local.0.Select(" in ir and "@gown.local.0.getCertificateForName(" in ir
             elif path == "tests/pass/go-split.gown":
                 assert all(f"@gown.strings.{op}(" in ir for op in ("Join", "Split", "SplitN", "SplitAfter", "SplitAfterN", "Fields"))
             elif path == "tests/pass/go-flags.gown":

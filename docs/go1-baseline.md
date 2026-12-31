@@ -75,7 +75,7 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | gc/esc.c and test/escape2.go | 2 | Follow closure references back to the original binding, including nested captures and loop-local values. |
 | cmd/go | 4 | [Replay the active selectTag case, missing go1 tag and invalid host paths](testing.md#go-101-repository-selection). Dependency selection is separate from Gown release naming. |
 | cmd/godoc | 3 | Check the app build constraint and installation changes against Gown documentation tooling. |
-| crypto/tls | 4 | Check the tagged server name selection case, selected certificate, associated response and handshake failure cleanup against the transport. |
+| crypto/tls | 4 | Run the [server name selection cases](testing.md#go-101-server-name-selection). Verify the chain, matching key, associated response and handshake failure cleanup against the transport separately. |
 | database/sql | 1 | Verify [Exec argument conversion](testing.md#go-101-sql-commands) before driver dispatch, including multiple out-of-range integers. |
 | encoding/ascii85 | 2 | [Four zero bytes must produce one z and advance the input](testing.md#go-101-ascii85). Follow them with another block and a short tail. |
 | encoding/asn1 | 2 | Run the [15 upstream length cases](testing.md#go-101-integer-lengths) and signed integer round trips. Keep non-integer types and field parameters open. |

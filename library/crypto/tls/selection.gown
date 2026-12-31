@@ -1,0 +1,69 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/crypto/tls/{common,handshake_server}.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package tls
+
+import (
+	"errors"
+	"slices"
+	"strings"
+)
+
+// Select receives a parsed ASCII DNS name. IDNs arrive in A-label form.
+// Keep an owned key even when the input already has the right case.
+func serverName(host &string, end int) string {
+	alphabet := "abcdefghijklmnopqrstuvwxyz"
+	var key string
+	start := 0
+	for i := 0; i < end; i++ {
+		c := host[i]
+		if c >= 65 && c <= 90 {
+			key += host[start:i]
+			p := c-65
+			key += alphabet[p:p+1]
+			start = i+1
+		}
+	}
+	key += host[start:end]
+	return key
+}
+
+func getCertificateForName(names &map[string]int, name &string) int {
+	index, found := names[name]
+	if found { return index }
+	labels := strings.Split(name, ".")
+	for i := 0; i < len(labels); i++ {
+		slices.Exchange(&mut labels, i, "*")
+		candidate := strings.Join(labels, ".")
+		slot, ok := names[candidate]
+		if ok { return slot }
+	}
+	return 0
+}
+
+func present(response &[]byte) bool { return len(response) > 0 }
+
+// There is one staple slot per configured certificate, even if empty.
+// The same slot identifies the chain, private key and response. No
+// reference into the caller's configuration escapes the selection.
+func Select(staples &[][]byte, names &map[string]int, host &string, requested bool) (int, bool, error) {
+	if len(staples) == 0 { return -1, false, errors.New("tls: no certificates") }
+	end := len(host)
+	for end > 0 && host[end-1] == 46 { end-- }
+	if end > 253 { return -1, false, errors.New("tls: long server name") }
+	for i := 0; i < end; i++ {
+		if host[i] >= 128 { return -1, false, errors.New("tls: expected an ASCII server name") }
+	}
+	slot := 0
+	if len(host) != 0 && len(staples) > 1 && len(names) != 0 {
+		name := serverName(host, end)
+		slot = getCertificateForName(names, name)
+		if slot < 0 || slot >= len(staples) {
+			return -1, false, errors.New("tls: invalid certificate index")
+		}
+	}
+	return slot, requested && present(staples[slot]), nil
+}
