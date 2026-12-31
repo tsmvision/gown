@@ -121,7 +121,80 @@ def failures(cli, work):
     return errors
 
 
+def check_repository_tags(cli, work):
+    root = work / "offline tags"
+    folder = root / "example.org"
+    folder.mkdir(parents=True)
+    entry = work / "repository.gown"
+    flags = ["--package-root", root]
+
+    def use(name):
+        entry.write_text(f'package main\nimport "{name}"\nfunc main() {{ println(counter.Value()) }}\n')
+
+    def source(file, value):
+        file.write_text(f"package counter\nfunc Value() int {{ return {value} }}\n")
+
+    def expect(value, *extra):
+        p = invoke(cli, "run", entry, *flags, *extra)
+        assert p.stdout == f"{value}\n", p
+
+    def reject(reason):
+        output = work / ("snapshot.exe" if os.name == "nt" else "snapshot")
+        errors = []
+        for action in ("check", "emit-llvm", "build", "run"):
+            extra = ["-o", output] if action == "build" else []
+            p = invoke(cli, action, entry, *flags, *extra, reject=True)
+            assert not p.stdout and not output.exists() and reason in p.stderr, p
+            assert "missing-linker" not in p.stderr
+            errors.append(p.stderr)
+        assert len(set(errors)) == 1
+
+    path = "example.org/counter"
+    use(path)
+    plain = folder / "counter.gown"
+    tagged = folder / "counter@go1.gown"
+    source(plain, 1)
+    source(folder / "counter@go1.0.1.gown", 2)
+    other = folder / "counter@GO1.gown"
+    source(other, 3)
+    expect(1)
+    other.unlink()
+    source(tagged, 4)
+    expect(4)
+    source(folder / "counter@v1.2.3.gown", 5)
+    expect(5, "--package-version", f"{path}=v1.2.3")
+    expect(1, "--package", f"{path}={plain}")
+    multi = folder / "counter@go1"
+    multi.mkdir()
+    source(multi / "counter.gown", 6)
+    reject("ambiguous package")
+    tagged.unlink()
+    expect(6)
+    if os.name != "nt":
+        tagged.symlink_to(plain)
+        reject("symbolic links")
+        tagged.unlink()
+    for name, reason in [
+        ("counter", "doesn't contain a slash"),
+        ("local/counter", "doesn't contain a hostname"),
+    ]:
+        use(name)
+        file = root / f"{name}@go1.gown"
+        file.parent.mkdir(exist_ok=True)
+        source(file, 7)
+        reject(reason)
+        source(root / f"{name}.gown", 8)
+        expect(8)
+    use(path)
+    manifest = root / "gown.mod"
+    manifest.write_text("module shop\n")
+    reject("missing exact requirement")
+    manifest.write_text("module shop\nrequire example.org/counter v1.2.3\n")
+    expect(5)
+
+
 def run(cli, work):
+    check_repository_tags(cli, work)
     roots = check_inputs(cli, work)
     for i, root in enumerate(roots):
         assert invoke(cli, "run", root).stdout == OUTPUT

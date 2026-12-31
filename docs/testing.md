@@ -16,6 +16,10 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 repository selection
+
+The [selector tests](../cmd/gown/src/project/repository.rs) use the original 35 labels in both orders, omit `go1` and try close spellings and an empty list. The [module checks](../tests/modules.py) use distinct numeric outputs for a default checkout, a tagged file, a tagged directory and an exact dependency version. Keep explicit mappings and manifest requirements authoritative. Test an uppercase label even on a case-insensitive file system. Missing slashes, missing hostnames, ambiguous checkouts, missing manifest pins and symbolic links on Unix must fail consistently on `check`, `emit-llvm`, `build` and `run` without an executable. The fixture performs no fetches.
+
 ## Go 1.0.1 return forwarding
 
 The [results fixture](../tests/pass/results.gown) forwards two owners and an error on success, failure and discard. Keep its three printed values and its six acquisitions and six releases at O0 and O2. The [compiler checks](../compiler/gownc/tests/results.rs) require exactly one call in the forwarding body, `E103` on wrong arity or type at either result and `E204` on an input moved before the call. The Base64 decoders exercise public forwarding across a package boundary on all hosts.

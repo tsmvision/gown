@@ -8,6 +8,7 @@
 // (Copyright 2018 The Go Authors). See compiler/gownc/src/llvm/scheduler
 // for the identical LICENSE and PATENTS.
 use super::*;
+mod repository;
 
 pub(super) struct Sources(pub(super) Vec<(String, String)>);
 
@@ -248,7 +249,11 @@ impl PackageRoot {
         let mut parts = rel.split('/').peekable();
         while let Some(part) = parts.next() {
             if parts.peek().is_none() {
-                let last = pin.map_or_else(|| part.to_owned(), |v| format!("{part}@{v}"));
+                let last = match pin {
+                    Some(version) => format!("{part}@{version}"),
+                    None if self.module.is_some() => part.to_owned(),
+                    None => repository::snapshot(&dir, part, name)?,
+                };
                 let single = dir.join(format!("{last}.gown"));
                 let multi = dir.join(last);
                 let a = metadata(&single)?;

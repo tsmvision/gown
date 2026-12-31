@@ -10,6 +10,7 @@
 - `encoding/ascii85` now advances past each group of four zero bytes. The buffer API checks proven destination shortages and rejected aliases before emission.
 - `encoding/base64` supplies standard and URL alphabet buffer and string calls. `errors.As` recovers the original input position from both Base64 and ASCII85 corruption errors, even after wrapping.
 - A single `return decode(data)` can forward every result of a call in order. A wrong result count or type reports `E103`.
+- Offline repository imports under `--package-root` recognize an exact `@go1` checkout for unpinned hosted paths. Explicit mappings and manifest versions keep precedence.
 
 ## Inherited behavior under review
 

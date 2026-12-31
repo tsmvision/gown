@@ -73,7 +73,7 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | doc and lib/godoc | 15 | Review spec corrections, exported identifier link, embedded selector, Offsetof result, examples and installation text. Keep Go project site assets separate from language behavior. |
 | dist and sudo.bash | 2 | The Mac debugger message depends on the presence of the old coverage tool. Check Gown installation guidance against actual bundled tools. |
 | gc/esc.c and test/escape2.go | 2 | Follow closure references back to the original binding, including nested captures and loop-local values. |
-| cmd/go | 4 | Replay the active selectTag case, missing go1 tag and invalid host paths. Dependency selection is separate from Gown release naming. |
+| cmd/go | 4 | [Replay the active selectTag case, missing go1 tag and invalid host paths](testing.md#go-101-repository-selection). Dependency selection is separate from Gown release naming. |
 | cmd/godoc | 3 | Check the app build constraint and installation changes against Gown documentation tooling. |
 | crypto/tls | 4 | Check the tagged server name selection case, selected certificate, associated response and handshake failure cleanup against the transport. |
 | database/sql | 1 | Return an Exec argument conversion error before calling the driver. |
