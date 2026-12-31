@@ -1,0 +1,81 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Pairs, TestEncode, TestDecode and TestDecodeCorrupt adapted from
+// go1.0.1 src/pkg/encoding/ascii85/ascii85_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "encoding/ascii85"
+
+func data(s &string) []byte {
+	out := make([]byte, len(s))
+	for i := 0; i < len(s); i++ { out[i] = s[i] }
+	return out
+}
+
+func pair(src &[]byte, want &string) {
+	encoded := make([]byte, ascii85.MaxEncodedLen(len(src)))
+	n := ascii85.Encode(&mut encoded, src)
+	if n != len(want) { println("encoded size"); return }
+	for i := 0; i < n; i++ {
+		if encoded[i] != want[i] { println("encoded byte"); return }
+	}
+	restored := make([]byte, len(src)+4)
+	wrote, read, err := ascii85.Decode(&mut restored, encoded[:n], true)
+	if err != nil || read != n || wrote != len(src) { println("decoded size"); return }
+	for i := 0; i < wrote; i++ {
+		if restored[i] != src[i] { println("decoded byte"); return }
+	}
+}
+
+func decode(s &string, capacity int, flush bool, wantWritten, wantRead int, fail bool) {
+	dst := make([]byte, capacity)
+	src := data(s)
+	n, consumed, err := ascii85.Decode(&mut dst, src, flush)
+	if (err != nil) != fail || n != wantWritten || consumed != wantRead {
+		println("decode counts"); println(s)
+	}
+}
+
+func main() {
+	if ascii85.MaxEncodedLen(0) != 0 || ascii85.MaxEncodedLen(1) != 5 ||
+		ascii85.MaxEncodedLen(4) != 5 || ascii85.MaxEncodedLen(5) != 10 { println("size") }
+	src := data("Man is distinguished, not only by his reason, but by this singular passion from other animals, which is a lust of the mind, that by a perseverance of delight in the continued and indefatigable generation of knowledge, exceeds the short vehemence of any carnal pleasure.")
+	pair(src, "9jqo^BlbD-BleB1DJ+*+F(f,q/0JhKF<GL>Cj@.4Gp$d7F!,L7@<6@)/0JDEF<G%<+EV:2F!,O<DJ+*.@<*K0@<6L(Df-\\0Ec5e;DffZ(EZee.Bl.9pF\"AGXBPCsi+DGm>@3BB/F*&OCAfu2/AKYi(DIb:@FD,*)+C]U=@3BN#EcYf8ATD3s@q?d$AftVqCh[NqF<G:8+EV:.+Cf>-FD5W8ARlolDIal(DId<j@<?3r@:F%a+D58'ATD4$Bl@l3De:,-DJs`8ARoFb/0JMK@qB4^F!,R<AKZ&-DfTqBG%G>uD.RTpAKYo'+CT/5+Cei#DII?(E,9)oF*2M7/c")
+	wrapped := data("9jqo^BlbD-BleB1DJ+*+F(f,q/0JhKF<GL>Cj@.4Gp$d7F!,L7@<6@)/0JDEF<G%<+EV:2F!,\nO<DJ+*.@<*K0@<6L(Df-\\0Ec5e;DffZ(EZee.Bl.9pF\"AGXBPCsi+DGm>@3BB/F*&OCAfu2/AKY\ni(DIb:@FD,*)+C]U=@3BN#EcYf8ATD3s@q?d$AftVqCh[NqF<G:8+EV:.+Cf>-FD5W8ARlolDIa\nl(DId<j@<?3r@:F%a+D58'ATD4$Bl@l3De:,-DJs`8ARoFb/0JMK@qB4^F!,R<AKZ&-DfTqBG%G\n>uD.RTpAKYo'+CT/5+Cei#DII?(E,9)oF*2M7/c\n")
+	restored := make([]byte, len(src)+4)
+	n, consumed, err := ascii85.Decode(&mut restored, wrapped, true)
+	if err != nil || n != len(src) || consumed != len(wrapped) { println("wrapped size") }
+	for i := 0; i < len(src); i++ {
+		if restored[i] != src[i] { println("wrapped byte"); return }
+	}
+	zeros := make([]byte, 8)
+	pair(zeros[:0], "")
+	pair(zeros[:1], "!!")
+	pair(zeros[:2], "!!!")
+	pair(zeros[:3], "!!!!")
+	pair(zeros[:4], "z")
+	pair(zeros, "zz")
+	mixed := []byte{0, 0, 0, 0, 0, 0, 0, 0, 77, 97, 110}
+	pair(mixed, "zz9jqo")
+	small := make([]byte, 6)
+	if ascii85.Encode(&mut small, zeros) != 2 || small[1] != 122 { println("zero blocks") }
+	high := []byte{255, 255, 255, 255}
+	pair(high, "s8W-!")
+	tail := data("Man")
+	pair(tail[:1], "9`")
+	pair(tail[:2], "9jn")
+	pair(tail, "9jqo")
+	decode("v", 4, true, 0, 0, true)
+	decode("!z!!!!!!!!!", 16, true, 0, 0, true)
+	decode("zv", 8, true, 0, 0, true)
+	decode("!", 4, true, 0, 0, true)
+	decode("z!!", 8, false, 4, 1, false)
+	decode("z!!", 8, true, 5, 3, false)
+	decode("z z", 4, true, 4, 1, false)
+	decode("z", 3, true, 0, 0, false)
+	decode(" z\n ", 8, true, 4, 4, false)
+	println("ok")
+}

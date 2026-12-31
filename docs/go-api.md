@@ -8,6 +8,8 @@ Go developers should be able to find familiar packages, call functions they reco
 
 The [25 API cases](../tests/contracts/go-api.json) define acceptance criteria. Start with [the matching Go implementation and tests](go-reuse.md). Adapt the actual code to Gown's ownership, borrowing, error and native layout requirements. The goal is a familiar API with Gown safety guarantees. The current compiler builds native Gown source and has no Go module or runtime dependency.
 
+The [ASCII85 buffer API](language.md#ascii85-buffers) uses an exclusive destination and a shared source. `Encode` reports the output length. `Decode` also reports the consumed prefix and an error. The caller retains both owners.
+
 ## 1. A first example for Go developers
 
 ```go

@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify nested captures and JSON keys, complete the Go 1 inventory, identify migrations for features introduced later, port the first patch regression cases and confirm fresh three-host results on the implementation SHA. |
+| First open checks | Review hosted results for the worker allocation fix, escaping and ASCII85. Continue with the Base64 padding offsets, the remaining [patch cases](go1-baseline.md#first-patch-review), inherited API gaps and migrations for later features. |
 
 ## go1.0.1 work log
 
@@ -58,6 +58,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 ### 2026-12-31 · Hosted regressions
 
 [macOS on run 87](https://github.com/tsmvision/gown/actions/runs/53035343819/job/164221498435) reproduced the same extra allocation as Ubuntu. The [entry-depth fix](https://github.com/tsmvision/gown/commit/3e6106b) and HTML and URL cases reached the shared suite on [7abf343](https://github.com/tsmvision/gown/commit/7abf343a29cc6c29b5e861529090afe5ac8a6e98). [Ubuntu on run 88](https://github.com/tsmvision/gown/actions/runs/53036351223/job/164224849547) passed the native step but rejected a temporary slice under Rust 1.68 with E0716 in `sema/packages.rs`. Use a constant byte type for the private conversion signatures. Keep the minimum compiler and allocation checks in place. Recheck both issues and all platform jobs on the fixed revision.
+
+### 2026-12-31 · ASCII85 buffers
+
+- [a566eb2](https://github.com/tsmvision/gown/commit/a566eb2448a55758f83e71eba7ac0a5e016dc122) passed the common native step on all three systems in [run 89](https://github.com/tsmvision/gown/actions/runs/53036705890). [Windows](https://github.com/tsmvision/gown/actions/runs/53036705890/job/164226013117) passed. At the start of the ASCII85 checkpoint, the full Ubuntu and macOS jobs were still in progress. Confirm the closure allocation test, installations and archive qualification.
+- Adapted [three buffer operations](go-reuse.md#ascii85-in-go101) and the [native examples](testing.md#go-101-ascii85). Advance past every zero block. Require one byte of output per preceding block plus four additional bytes per proven nonzero block and five bytes for the final scratch space. Preserve dynamic checks when compression depends on unknown bytes.
+- Check the next push on each host. Keep the stream wrappers and typed errors open. Compare the Go Base64 decoder's two final padding branches and their offsets before adapting the next change.
 
 ## Standing instructions
 

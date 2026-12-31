@@ -34,6 +34,12 @@ Gown's [capture walk](../compiler/gownc/src/sema/tasks.rs) follows the same valu
 
 [Sixteen Go cases](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/net/url/url_test.go#L308) retain the original input, output and error expectations in the [Gown fixture](../tests/pass/go-escape.gown). Include [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS) with the adaptation.
 
+## ASCII85 in go1.0.1
+
+The [Go 1.0.1 encoder and decoder](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/ascii85/ascii85.go) provide `MaxEncodedLen`, `Encode` and `Decode` in the [Gown package](../library/encoding/ascii85/ascii85.gown). In the Go patch the zero branch advances the input by four before continuing. Gown advances a shared-source index by the block length before either output path. It keeps Go's five-byte scratch window, uint32 packing, zero abbreviation, ignored whitespace and final padding. Checked narrowing masks each output byte.
+
+The [Go test pairs and corrupt inputs](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/ascii85/ascii85_test.go) supply the [native cases](../tests/pass/go-ascii85.gown). Include [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS). The [bounds checker](../compiler/gownc/src/borrowck/limits.rs) counts only proven nonzero groups when excluding compression. Gown returns a static error on corrupt data. Offset-bearing `CorruptInputError`, `NewEncoder` and `NewDecoder` remain open.
+
 ## Choose the source
 
 For each [release after 1.0.0](go-language-plan.md#release-workflow), the [matching Go tag](go-release-index.md) determines the source and the complete feature set. For example, use `golang/go` at `go1.1` to produce `tsmvision/gown` at `go1.1`. Read the [Go 1.1 notes](https://go.dev/doc/go1.1) and compare the source and tests with `go1.0.3`. For each [change](go-language-plan.md#adapting-a-source-change), locate the corresponding Gown code before editing. Keep a working port, adapt additions and fixes with their tests, and follow verified removals or replacements.

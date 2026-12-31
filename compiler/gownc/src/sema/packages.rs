@@ -223,6 +223,9 @@ impl Table {
                     );
                     continue;
                 }
+                "encoding/ascii85" => {
+                    include_str!("../../../../library/encoding/ascii85/ascii85.gown")
+                }
                 "encoding/binary" => {
                     include_str!("../../../../library/encoding/binary/binary.gown")
                 }

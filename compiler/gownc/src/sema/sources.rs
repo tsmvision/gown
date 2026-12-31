@@ -34,6 +34,7 @@ fn bundled(path: &str) -> bool {
             | "path"
             | "fmt"
             | "errors"
+            | "encoding/ascii85"
             | "encoding/binary"
             | "encoding/json"
             | "bytes"

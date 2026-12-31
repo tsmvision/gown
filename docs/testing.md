@@ -16,6 +16,10 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 ASCII85
+
+The [native fixture](../tests/pass/go-ascii85.gown) compares both upstream pairs, a wrapped 269-byte input, the two corruption examples, short groups, repeated zero blocks, high bytes, output limits and flush counts. Each host requires a single `ok` line. Ubuntu and macOS also check the IR calls, both optimization levels and sanitizer output. The [compiler cases](../compiler/gownc/tests/ascii85.rs) verify the scratch bound on literal and sparse slices, dynamic writes, aliasing and moves. The [short destination](../tests/fail/ascii85-short.gown) has nine writable bytes and capacity ten. Its first four bytes of input cannot compress. Require `E104` on line 8 before LLVM or executable output.
+
 ## Go 1.0.1 HTML and query escaping
 
 [Run the upstream fixture](../tests/pass/go-escape.gown) on all three desktop jobs. Expect only `ok`. Check all five query escape vectors and eleven decode vectors from the tag. Test round trips, both hex cases, truncated escapes, literal plus, a UTF-8 subslice, invalid text, NUL and the five HTML replacements. Check that the returned string survives replacement of the input. Run both the CLI and the independent executable. Reject [a moved argument](../tests/fail/escape-input-moved.gown) at line 8 with E204. [Package tests](../compiler/gownc/tests/packages.rs) verify alias lookup and ensure that private helpers cannot turn arbitrary bytes into text.

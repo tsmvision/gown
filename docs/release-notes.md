@@ -7,6 +7,7 @@
 - JSON field tags accept the punctuation, Unicode letters and decimal digits from the tagged Go encoder. Typed decode errors retain the entire path, including vertical bars.
 - A worker literal can directly launch a child worker. Ownership follows the original binding through both launches. An escaping borrow reports the launch, binding and captured use.
 - The new `html.EscapeString`, `url.QueryEscape` and `url.QueryUnescape` functions borrow their input and return owned text. The decoder rejects invalid percent escapes, malformed UTF-8 and NUL.
+- `encoding/ascii85` now advances past each group of four zero bytes. The buffer API checks proven destination shortages and rejected aliases before emission.
 
 ## Inherited behavior under review
 

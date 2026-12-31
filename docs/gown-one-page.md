@@ -549,6 +549,33 @@ Use `"tcp"` or `"tcp4"`, an IPv4 literal or `localhost` and a decimal port. An e
 
 `start.Add(d)` returns a new `time.Time`. A zero `time.Time` clears a deadline. Expiration returns `context.DeadlineExceeded` and cancellation returns `context.Canceled`. Process the completed prefix even on error. An orderly disconnect returns `io.EOF` on a nonempty read. The [framed echo example](../examples/tcp.gown) moves a connection to a worker and loops over short reads via `io.Reader`. Connections also implement `io.Writer`.
 
+### ASCII85 buffers
+
+Import `"encoding/ascii85"` in the `alloc` or `std` profile. Both operations take an exclusive destination and borrow the input. The [buffer examples](../tests/pass/go-ascii85.gown) include consecutive zero blocks, short tails and whitespace.
+
+- `ascii85.MaxEncodedLen(n int) int` returns five bytes per group of up to four input bytes.
+- `ascii85.Encode(dst &mut []byte, src &[]byte) int` returns the prefix length. Four zero bytes consume one output byte, `z`. Each group still needs five writable bytes at the current output position. A provably short destination fails with `E104`. Dynamic sizes retain checked indexing.
+- `ascii85.Decode(dst &mut []byte, src &[]byte, flush bool) (int, int, error)` returns bytes written, bytes consumed and an error. The decoder requires four free output bytes to start a group. It ignores bytes through ASCII space. With `flush` false, pass the unconsumed suffix back with the next input. On the final call, set `flush` to true. A lone final digit, a misplaced `z` or an invalid digit returns zero counts and an error.
+
+```gown
+package main
+
+import "encoding/ascii85"
+
+func main() {
+    src := make([]byte, 8)
+    dst := make([]byte, ascii85.MaxEncodedLen(len(src)))
+    n := ascii85.Encode(&mut dst, src)
+    out := make([]byte, 8)
+    wrote, read, err := ascii85.Decode(&mut out, dst[:n], true)
+    if err != nil { println(err); return }
+    println(wrote)
+    println(read)
+}
+```
+
+This prints `8` and `2`. The caller supplies unwrapped data. Stream constructors and typed corruption offsets are still open.
+
 ### HTML text and URL queries
 
 The [escaping cases](../tests/pass/go-escape.gown) use the `alloc` or `std` profile. All three operations borrow a string and return an independent owner. The result stays valid after its input is replaced.

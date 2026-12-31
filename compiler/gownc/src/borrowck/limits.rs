@@ -392,6 +392,37 @@ enum Contents {
 }
 
 impl Contents {
+    // Every block needs five scratch bytes. Each preceding full block
+    // advances by one for zero and five if any of its bytes is nonzero.
+    // Count only proven nonzero groups and never expand sparse allocations.
+    fn ascii85_minimum(len: i64, source: Option<&Self>) -> i64 {
+        let preceding = (len - 1) / 4;
+        let mut required = 5 + preceding;
+        match source {
+            Some(Self::Literal(data)) => {
+                let available = data.bytes.len().saturating_sub(data.offset) / 4;
+                for block in 0..preceding.min(available as i64) {
+                    if (0..4).any(|i| data.byte(block * 4 + i).unwrap_or(0) != 0) {
+                        required += 4;
+                    }
+                }
+            }
+            Some(Self::Words { values, offset }) => {
+                let end = offset.saturating_add(preceding * 4);
+                let mut last = None;
+                for (&index, value) in values.values.range(*offset..end) {
+                    let block = (index - offset) / 4;
+                    if last != Some(block) && matches!(value, Some(n) if *n != 0) {
+                        last = Some(block);
+                        required += 4;
+                    }
+                }
+            }
+            Some(Self::Zeroes) | None => {}
+        }
+        required
+    }
+
     // Use positions relative to this descriptor. A copied subrange may
     // still share a sparse table with entries on either side of the view.
     fn relative_words(&self, len: Option<i64>) -> Option<Members> {
@@ -2768,6 +2799,27 @@ impl State {
                             .error("E104", format!("{name} requires a nonempty input"))
                             .note(f.locals[slot].at, "the input buffer is declared here")
                             .help("provide at least one element before selecting an extremum"));
+                    }
+                }
+            }
+            Action::Call(_, ref name, ref args) if name == "ascii85.Encode" => {
+                if let [Argument::Borrow(dst, true, pos), Argument::Borrow(src, false, _)] =
+                    args.as_slice()
+                {
+                    let dst = extent_owner(f, dst.slot, loans);
+                    let src = extent_owner(f, src.slot, loans);
+                    let (len, cap) = self.buffer(dst);
+                    if let (Some(n), Some(limit)) = (
+                        self.buffer(src).0.filter(|&n| n > 0 && n <= MAX_CAP),
+                        len.or(cap),
+                    ) {
+                        let minimum = Contents::ascii85_minimum(n, self.contents(src));
+                        if limit < minimum {
+                            return Err(pos.error("E104", format!(
+                                "ascii85.Encode requires at least {minimum} bytes, destination has at most {limit}"
+                            )).note(f.locals[dst].at, "the destination is bound here")
+                            .help("allocate ascii85.MaxEncodedLen(len(src)) bytes before encoding"));
+                        }
                     }
                 }
             }
