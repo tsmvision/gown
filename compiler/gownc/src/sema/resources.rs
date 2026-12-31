@@ -1,4 +1,4 @@
-//! Record cleanup methods, file reservations and checked reader borrows.
+//! Record cleanup methods, file reservations and checked stream borrows.
 use super::*;
 
 impl Table {
@@ -85,13 +85,17 @@ impl Table {
 
     pub(super) fn file_signatures(&mut self) {
         self.types.insert("os.File".into(), Ty::File);
-        self.functions.insert(
-            "os.Open".into(),
-            Signature {
-                args: vec![(Mode::Shared, Ty::String)],
-                ret: vec![Ty::File, Ty::Error],
-            },
-        );
+        for name in ["os.Open", "os.Create"] {
+            self.functions.insert(
+                name.into(),
+                Signature {
+                    args: vec![(Mode::Shared, Ty::String)],
+                    ret: vec![Ty::File, Ty::Error],
+                },
+            );
+        }
+        self.functions
+            .insert("os.File.Write".into(), write_signature(Ty::File));
         self.functions
             .insert("os.File.Read".into(), read_signature(Ty::File));
         self.functions.insert(
@@ -112,6 +116,12 @@ pub(super) fn read_signature(ty: Ty) -> Signature {
         ],
         ret: vec![Ty::INT, Ty::Error],
     }
+}
+
+pub(super) fn write_signature(ty: Ty) -> Signature {
+    let mut signature = read_signature(ty);
+    signature.args[1].0 = Mode::Shared;
+    signature
 }
 
 impl Builder<'_> {

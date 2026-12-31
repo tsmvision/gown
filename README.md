@@ -77,6 +77,8 @@ The [shop example](examples/shop/gown.mod) combines two entry files, a local pac
 
 Use `./target/debug/gown fmt examples/shop --check` to preview formatting changes. Run `./target/debug/gown test examples/checks` to exercise a worker and a collection as [Gown tests](examples/checks/check_test.gown). See [formatting and testing](docs/language.md#formatting-and-testing) for test selection and time limits.
 
+[Binary file output](examples/copy-file.gown) uses `io.Copy`, an owned `os.File` and explicit close results. The [stream suite](tests/streams.py) runs this example in a temporary directory to avoid overwriting existing files.
+
 ## Compiler status
 
 | Area | Available in the bootstrap compiler | Planned |

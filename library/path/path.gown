@@ -1,0 +1,104 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from Go 1.27.5 src/path/path.go. Operate on slash-separated UTF-8.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package path
+
+func IsAbs(name &string) bool {
+    return len(name) > 0 && name[0] == 47
+}
+
+// Clean removes complete path elements. The result cannot split a UTF-8 rune.
+func Clean(name &string) string {
+    n := len(name)
+    if n == 0 { return "." }
+    rooted := IsAbs(name)
+    out := make([]byte, n)
+    r := 0
+    w := 0
+    // Never backtrack past a leading slash or an unresolved ../ prefix.
+    dotdot := 0
+    if rooted {
+        out[0] = 47
+        r = 1
+        w = 1
+        dotdot = 1
+    }
+    for r < n {
+        if name[r] == 47 {
+            r++
+        } else if name[r] == 46 && (r+1 == n || name[r+1] == 47) {
+            r++
+        } else if name[r] == 46 && name[r+1] == 46 && (r+2 == n || name[r+2] == 47) {
+            r = r+2
+            if w > dotdot {
+                w--
+                for w > dotdot && out[w] != 47 { w-- }
+            } else if !rooted {
+                if w > 0 { out[w] = 47; w++ }
+                out[w] = 46
+                out[w+1] = 46
+                w = w+2
+                dotdot = w
+            }
+        } else {
+            if rooted && w != 1 || !rooted && w != 0 {
+                out[w] = 47
+                w++
+            }
+            for r < n && name[r] != 47 {
+                out[w] = name[r]
+                r++
+                w++
+            }
+        }
+    }
+    if w == 0 { return "." }
+    return pathText(out[:w])
+}
+
+func Join(dir, file &string) string {
+    if len(dir) == 0 && len(file) == 0 { return "" }
+    if len(dir) == 0 { return Clean(file) }
+    if len(file) == 0 { return Clean(dir) }
+    data := make([]byte, len(dir)+len(file)+1)
+    for i := 0; i < len(dir); i++ { data[i] = dir[i] }
+    data[len(dir)] = 47
+    for j := 0; j < len(file); j++ { data[len(dir)+1+j] = file[j] }
+    both := pathText(data)
+    return Clean(both)
+}
+
+func afterSlash(name &string, end int) int {
+    i := end
+    for i > 0 && name[i-1] != 47 { i-- }
+    return i
+}
+
+func Dir(name &string) string {
+    i := afterSlash(name, len(name))
+    return Clean(name[:i])
+}
+
+func Base(name &string) string {
+    if len(name) == 0 { return "." }
+    n := len(name)
+    for n > 0 && name[n-1] == 47 { n-- }
+    if n == 0 { return "/" }
+    i := afterSlash(name, n)
+    return cloneText(name[i:n])
+}
+
+func Ext(name &string) &string {
+    for i := len(name)-1; i >= 0 && name[i] != 47; i-- {
+        if name[i] == 46 { return name[i:] }
+    }
+    return name[len(name):]
+}
+
+func Split(name &string) (string, string) {
+    i := afterSlash(name, len(name))
+    return cloneText(name[:i]), cloneText(name[i:])
+}

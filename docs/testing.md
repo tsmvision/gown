@@ -713,3 +713,7 @@ The [compiler tests](../compiler/gownc/tests/interfaces.rs) compare method permi
 ## Formatter and test runner
 
 [Tool checks](../tests/tooling.py) copy the multi-file shop into a disposable directory. Compare IR and program output before and after formatting. Require a byte-identical second pass and reject malformed source before replacing any file. Run the [worker and collection tests](../examples/checks/check_test.gown) together and select the worker alone. Verify failure coordinates, time out a blocked case and still run the next case. Include invalid signatures, moved values and an escaping test state. [Compiler tests](../compiler/gownc/tests/tooling.rs) exercise token boundaries and test discovery. See the [CLI examples](language.md#formatting-and-testing).
+
+## File output and path checks
+
+[Stream tests](../tests/streams.py) run the [copy program](../examples/copy-file.gown) in a disposable directory. Use a binary fixture exceeding two copy buffers, UTF-8 text and an empty file in sequence. Check truncation, literal bytes, spaces in filenames, missing files and invalid permissions. The [write probe](../tests/write_probe.c) observes actual writes, injects short writes and close errors and counts exactly three closes for three acquired streams at O0 and O2. Seven rejected programs must fail all four commands with matching diagnostics and no output. Run the [path table](../tests/data/streams/path_test.gown) through the native Gown test command.

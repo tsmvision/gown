@@ -35,8 +35,7 @@ impl Table {
         // when the caller has no direct import of io.
         if self.interfaces.is_empty() {
             let reader = resources::read_signature(Ty::READER);
-            let mut writer = resources::read_signature(Ty::IO_WRITER);
-            writer.args[1].0 = Mode::Shared;
+            let writer = resources::write_signature(Ty::IO_WRITER);
             for (name, method, sig) in [
                 ("io.Reader", "Read", reader),
                 ("io.Writer", "Write", writer),
@@ -146,7 +145,7 @@ impl Builder<'_> {
         }
         let spec = &self.table.interfaces[id];
         // Other bundled handles may have a private runtime ABI or a special
-        // cleanup protocol. Only expose the native file read contract.
+        // cleanup protocol. Expose the native file read and write contracts.
         if ty.record_id().is_none() && !matches!(ty, Ty::Interface(_) | Ty::File) {
             return Err(at
                 .error(

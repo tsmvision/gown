@@ -8,6 +8,13 @@ package io
 
 import "errors"
 
+// Use Go's default 32 KiB scratch space for an ordinary Reader.
+func Copy(dst &mut io.Writer, src &mut io.Reader) (int, error) {
+    buf := make([]byte, 32 * 1024)
+    n, err := CopyBuffer(dst, src, &mut buf)
+    return n, err
+}
+
 // Write the final bytes even if the read also returned an error.
 func CopyBuffer(dst &mut io.Writer, src &mut io.Reader, buf &mut []byte) (int, error) {
     if len(buf) == 0 { return 0, errors.New("empty copy buffer") }

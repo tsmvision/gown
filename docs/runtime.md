@@ -2,7 +2,7 @@
 
 ## Current behavior
 
-The [host backend](../compiler/gownc/src/llvm/mod.rs) uses the C functions `printf`, `puts` and `putchar` for `println`. It includes a [buffer implementation](../compiler/gownc/src/llvm/buffer.ll) for owned `[]int` and `[]byte` storage when required. The [slices package](../library/slices/slices.gown) implements in-place integer sorting and independent cloning in Gown. The host also supports read-only files and line scanning. Programs with worker launches can use the [bounded scheduler](scheduler.md). The Rust compiler's internal `Vec` and `String` belong to the compiler process.
+The [host backend](../compiler/gownc/src/llvm/mod.rs) uses the C functions `printf`, `puts` and `putchar` for `println`. It includes a [buffer implementation](../compiler/gownc/src/llvm/buffer.ll) for owned `[]int` and `[]byte` storage when required. The [slices package](../library/slices/slices.gown) implements in-place integer sorting and independent cloning in Gown. The host also supports binary file reads and writes, stream copies and line scanning. Programs with worker launches can use the [bounded scheduler](scheduler.md). The Rust compiler's internal `Vec` and `String` belong to the compiler process.
 
 The implemented subset and longer-term contracts support the [Go-style API design](go-api.md). Users should see ordinary package paths such as `import "bytes"` while build settings determine available dependencies.
 
@@ -132,6 +132,14 @@ Search functions in the [`strings` package](../library/strings/strings.gown) acc
 
 [`os.ReadFile`](../compiler/gownc/src/llvm/read-file.ll) reads binary bytes from a borrowed path with `fopen` and `fgetc`. A failed open requires no close. Each successful open has one `fclose` after reading. A read or close error releases partial storage and returns an empty buffer. The caller owns a successful result. Missing files produce `os.ErrNotExist`. A wrapped missing-file error still matches this sentinel. Host file support targets Windows, Linux and macOS. The [platform notes](platform-abi.md#release-hosts) describe how each C runtime reports errors. Windows currently uses narrow C paths, so use names representable in the active system code page. Allocation failure still traps.
 
+## Binary file output
+
+[File writes](../compiler/gownc/src/llvm/write-file.ll) use binary C streams. `os.Create` opens with `w+b`. `Write` borrows the source and sends exactly its length to `fwrite`. An empty slice needs no system call. The method returns a partial count on a short write and prefers a stream error over the count mismatch. A successful buffered write may still fail at `Close`. A consumed handle will never reach `fclose` again, including during automatic cleanup.
+
+[WriteFile](../library/os/file.gown) accepts decimal creation permissions and attaches a binary write stream to the opened descriptor. A failed attachment releases the descriptor. It closes after a failed write and prefers the earlier error. It claims no atomicity. A failed operation can leave a truncated or partial file. As with reads, the Windows adapter expects paths representable in the system code page. File contents can contain arbitrary bytes.
+
+The [path package](../library/path/path.gown) processes slash-separated UTF-8 names in memory. Cleaning uses a byte buffer bounded by input length. The result copies whole elements into an independent string. The extension is a shared view.
+
 ## Resources and errors
 
 The [FirstLine example](../examples/first-line.gown) uses [host file handles](../compiler/gownc/src/llvm/file.ll).
@@ -146,7 +154,7 @@ For [user-defined owners](../examples/cleanup.gown), `@drop(Method)` schedules a
 
 The [interface adapter](../compiler/gownc/src/llvm/interfaces.rs) stores a borrowed receiver followed by a pointer per method in sorted name order. Its lifetime is local to the caller. Adapting a larger interface to a subset selects existing method pointers and the same receiver. A direct reborrow of the same interface reuses its table. Each call uses one indirect function pointer. No heap storage or clone is needed for dispatch.
 
-The [copy loop](../library/io/copy.gown) requires a nonempty scratch buffer. It checks the read count before slicing, writes only the returned prefix and counts completed bytes. Invalid counts and short writes are errors. A write failure takes precedence over a simultaneous read error. A hundred consecutive empty reads without error report a stalled reader. This bound matches the scanner guard. File output and the allocating `io.Copy` convenience function remain in the [file output plan](release-plan.md#0160-file-output-and-streams).
+The [copy loop](../library/io/copy.gown) requires a nonempty scratch buffer. It checks the read count before slicing, writes only the returned prefix and counts completed bytes. Invalid counts and short writes are errors. A write failure takes precedence over a simultaneous read error. A hundred consecutive empty reads without error report a stalled reader. This bound matches the scanner guard. `io.Copy` allocates 32 KiB of scratch storage per invocation and releases it after the copy. `io.CopyBuffer` borrows caller storage instead.
 
 The [line scanner](../library/bufio/scan.gown) calls `Read` with a single-byte buffer. It consumes a reported byte before processing any error, strips a trailing CR and checks the line with the [shared UTF-8 validator](../library/internal/utf8.gown). Invalid counts or 100 consecutive empty reads without an error terminate the scan. This initial implementation allocates a scratch byte buffer for each line and grows owned token storage as needed. `Bytes` borrows that storage. `Text` copies it. Read-ahead buffering and configurable token limits remain open.
 

@@ -8,7 +8,7 @@ declare i32 @ferror(ptr)
 declare i32 @fclose(ptr)
 declare ptr @HOST_ERRNO()
 
-define internal { ptr, %error } @gown.os.Open(ptr %path) {
+define internal { ptr, %error } @file.open(ptr %path, ptr %mode, i32 %perm) {
 entry:
   %s = load %buf, ptr %path, align 8
   %len = extractvalue %buf %s, 1
@@ -27,7 +27,7 @@ terminate:
 open:
   %temporary = phi %buf [ zeroinitializer, %entry ], [ %copy, %terminate ]
   %name = phi ptr [ %direct, %entry ], [ %cstr, %terminate ]
-  %file = call ptr @fopen(ptr %name, ptr @.rb)
+  %file = call ptr @file.stream(ptr %name, ptr %mode, i32 %perm)
   %failed = icmp eq ptr %file, null
   br i1 %failed, label %open_error, label %success
 open_error:
@@ -35,7 +35,9 @@ open_error:
   %errno = load i32, ptr %ep, align 4
   call void @buf.drop(%buf %temporary)
   %missing = icmp eq i32 %errno, 2
-  %reason = select i1 %missing, ptr @.not_found, ptr @.read_error
+  %reading = icmp eq ptr %mode, @.rb
+  %kind = select i1 %reading, ptr @.read_error, ptr @.write_error
+  %reason = select i1 %missing, ptr @.not_found, ptr %kind
   %failure = insertvalue { ptr, %error } zeroinitializer, ptr %reason, 1, 0
   ret { ptr, %error } %failure
 success:

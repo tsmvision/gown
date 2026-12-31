@@ -877,7 +877,38 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             "windows" => "_errno",
             _ => "__errno_location",
         };
-        header.push_str(&include_str!("file.ll").replace("HOST_ERRNO", accessor));
+        // O_WRONLY | O_CREAT | O_TRUNC. Use binary, non-inheritable
+        // descriptors in the Windows CRT and preserve its read-only bit.
+        let (open, attach, close, flags, permissions) = if cfg!(windows) {
+            (
+                "_open",
+                "_fdopen",
+                "_close",
+                "33665",
+                "%writable = and i32 %perm, 128\n  %permissions = or i32 %writable, 256",
+            )
+        } else {
+            (
+                "open",
+                "fdopen",
+                "close",
+                if cfg!(target_os = "macos") {
+                    "1537"
+                } else {
+                    "577"
+                },
+                "%permissions = and i32 %perm, 511",
+            )
+        };
+        header.push_str(
+            &concat!(include_str!("file.ll"), "\n", include_str!("write-file.ll"))
+                .replace("HOST_ERRNO", accessor)
+                .replace("HOST_OPEN", open)
+                .replace("HOST_FDOPEN", attach)
+                .replace("HOST_CLOSE", close)
+                .replace("HOST_FLAGS", flags)
+                .replace("HOST_PERMISSIONS", permissions),
+        );
         if calls("os.ReadFile") {
             header.push_str(include_str!("read-file.ll"));
         }

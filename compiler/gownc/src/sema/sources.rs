@@ -28,6 +28,7 @@ fn bundled(path: &str) -> bool {
             | "bufio"
             | "io"
             | "os"
+            | "path"
             | "fmt"
             | "errors"
             | "encoding/binary"

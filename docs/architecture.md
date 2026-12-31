@@ -256,3 +256,7 @@ The [instance parser](../compiler/gownc/src/frontend/instances.rs) collects fini
 ## Formatting and user tests
 
 The formatter validates each input and compares lexer output after changing whitespace. The CLI prepares all formatted files before replacing individual changed files. A write failure can leave earlier files formatted. The compiler discovers test functions from package line ranges, imports the bundled `testing` source for test builds and adds failure coordinates to calls. It compiles a separate entry point for each selected test through ordinary semantic checks and cleanup. The native child writes its result after program output. The [runner](../cmd/gown/src/testing.rs) enforces the timeout, reaps the child and maps coordinates back to the original file.
+
+## File writer lowering
+
+A shared byte slice plus an exclusive receiver gives `os.File.Write` the same signature as `io.Writer.Write`. The existing interface lowering takes a pointer to this method and the live handle slot. `os.WriteFile` compiles from Gown source with a private descriptor opener. A platform-specific adapter in the [LLVM emitter](../compiler/gownc/src/llvm/mod.rs) supplies the host flags and CRT names for creating and attaching descriptors. The type checker reserves those symbols from external declarations.

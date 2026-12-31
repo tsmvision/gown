@@ -1,0 +1,30 @@
+package main
+
+import (
+    "io"
+    "os"
+    "path"
+)
+
+func duplicate(src, dst &string) (int, error) {
+    input, err := os.Open(src)
+    if err != nil { return 0, err }
+    output, createErr := os.Create(dst)
+    if createErr != nil { return 0, createErr }
+    n, copyErr := io.Copy(&mut output, &mut input)
+    closeErr := output.Close()
+    if copyErr != nil { return n, copyErr }
+    return n, closeErr
+}
+
+func main() {
+    name := path.Join("output", "copy file.bin")
+    n, err := duplicate("input file.bin", name)
+    println(n)
+    if err != nil { println(err); return }
+    data, readErr := os.ReadFile(name)
+    if readErr != nil { println(readErr); return }
+    writeErr := os.WriteFile("output/second file.bin", data, 384)
+    if writeErr != nil { println(writeErr); return }
+    println(len(data))
+}

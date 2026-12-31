@@ -1,0 +1,26 @@
+package main
+
+import (
+    "io"
+    "os"
+)
+
+func throughWriter(dst &mut io.Writer, data &[]byte) {
+    n, writeErr := dst.Write(data)
+    println(n)
+    if writeErr != nil { println(writeErr) }
+}
+
+func main() {
+    data := []byte{65, 0, 255, 10}
+    err := os.WriteFile("first", data, 384)
+    if err != nil { println(err) }
+    file, openErr := os.Create("second")
+    if openErr != nil { println(openErr); return }
+    throughWriter(&mut file, data)
+    closeErr := file.Close()
+    if closeErr != nil { println(closeErr) }
+    auto, createErr := os.Create("third")
+    if createErr != nil { println(createErr); return }
+    throughWriter(&mut auto, data)
+}

@@ -10,6 +10,7 @@ import tempfile
 from smoke import FAIL, PASS, package_flags
 from modules import run as check_modules
 from tooling import run as check_tools
+from streams import run as check_streams
 
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
@@ -257,6 +258,7 @@ def main():
         check_programs(work)
         check_modules(CLI, work)
         check_tools(CLI, work)
+        check_streams(CLI, work)
         check_workers(work)
         check_errors(work)
         check_integer_traps(work)

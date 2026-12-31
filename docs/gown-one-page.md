@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 0.15.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 0.16.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-This section covers the complete language accepted by Gown 0.15.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+This section covers the complete language accepted by Gown 0.16.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
@@ -473,6 +473,14 @@ A method may return `&string`, `&[]byte` or `&[]int` borrowed from its receiver 
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
 
+`f, err := os.Create(name)` creates or truncates a binary file for reading and writing. `n, err := f.Write(data)` borrows the handle exclusively and the bytes for reading. Check both results. A short write returns the accepted count and an error. Explicitly close the owner to observe any failure flushing buffered output. Automatic and deferred close discard the status.
+
+`os.WriteFile(name, data, perm)` creates or truncates a file and returns the first open, write or close error. It borrows both inputs. A failure can leave partial output. Supply the nine permission bits as a decimal integer from 0 to 511, for example `384` for owner read and write. The host applies its creation mask. Windows uses the owner write bit for the read-only attribute. Existing permissions survive truncation.
+
+`n, err := io.Copy(&mut dst, &mut src)` borrows an `io.Writer` and an `io.Reader` and uses a 32 KiB scratch buffer. It returns the count of accepted bytes. Both endpoints remain owned by the caller. The [copy example](../examples/copy-file.gown) reports output close errors. Run it in a disposable directory with `input file.bin` and an `output` subdirectory. It replaces `output/copy file.bin` and `output/second file.bin`.
+
+Import `"path"` for lexical slash-separated paths on all three hosts. `path.Clean(name)` removes redundant separators and dot elements. It preserves leading unresolved `..` in relative paths. `path.Join(dir, file)` accepts two elements. `path.Dir` and `path.Base` return owned strings, and `dir, file := path.Split(name)` copies both components including the last slash in `dir`. `path.Ext(name)` borrows the suffix starting at the last dot in the final component. `path.IsAbs(name)` tests for a leading slash. These functions treat backslashes and drive prefixes as ordinary characters and never resolve symbolic links.
+
 A struct can own one or more files in the `std` profile. Move an open handle into the struct with `job := Input{File: file}`. Borrow its field directly with `bufio.NewScanner(&mut job.File)`. A live scanner prevents replacement of that file and transfer of the whole struct. Other fields remain available. Replacing an active file closes it. Cleanup closes the remaining files in reverse declaration order. An omitted handle starts inactive. A struct containing a file cannot cross the C interface or serve as a JSON destination. File fields cannot have JSON tags.
 
 ```gown
@@ -535,7 +543,7 @@ Use `defer f.Close()` in the outer function block to reserve an owned file. Temp
 
 An `&mut io.Reader` parameter accepts a file or a struct with `func (r &mut T) Read(p &mut []byte) (int, error)`. Pass `&mut src` or an existing exclusive reference. `n, err := r.Read(&mut p)` can report data and an error together. Process the first `n` bytes even when `err == io.EOF`.
 
-An `&mut io.Writer` parameter accepts a struct implementing `func (w &mut T) Write(p &[]byte) (int, error)`. The writer can update its own state and only read the payload. `n, err := io.CopyBuffer(&mut dst, &mut src, &mut scratch)` borrows the endpoints and a nonempty byte buffer. It writes the returned prefix before reporting a read error, treats EOF as success and reports a short write. See [two implementations](../examples/streams.gown) using the same consumer and the [stream package](../examples/local/demo/stream.gown). Run the example with `--package-root examples/local`.
+An `&mut io.Writer` parameter accepts an `os.File` or a struct implementing `func (w &mut T) Write(p &[]byte) (int, error)`. The writer can update its own state and only read the payload. `n, err := io.CopyBuffer(&mut dst, &mut src, &mut scratch)` borrows the endpoints and a nonempty byte buffer. It writes the returned prefix before reporting a read error, treats EOF as success and reports a short write. See [two implementations](../examples/streams.gown) using the same consumer and the [stream package](../examples/local/demo/stream.gown). Run the example with `--package-root examples/local`.
 
 Bind a line scanner with `s := bufio.NewScanner(&mut f)`. It borrows the reader exclusively through its last use. `s.Scan()` advances one line, removing LF and an optional final CR. Read the last unterminated line before checking `s.Err()`. EOF is a normal stop. A line with invalid UTF-8 or NUL stops scanning with an error. A scanner stays in its original local.
 
@@ -1595,7 +1603,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves nineteen bundled packages. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves twenty bundled packages for ordinary programs. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 

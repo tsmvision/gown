@@ -160,8 +160,9 @@ impl Table {
                             ret: vec![Ty::Buffer(Element::Byte), Ty::Error],
                         },
                     );
-                    continue;
+                    include_str!("../../../../library/os/file.gown")
                 }
+                "path" => include_str!("../../../../library/path/path.gown"),
                 "fmt" => {
                     self.functions.insert(
                         "fmt.Errorf".into(),
@@ -273,6 +274,31 @@ impl Table {
                     },
                 );
             }
+            if package == "os" {
+                package_scope.file_signatures();
+                package_scope.functions.insert(
+                    "openWrite".into(),
+                    Signature {
+                        args: vec![(Mode::Shared, Ty::String), (Mode::Value, Ty::INT)],
+                        ret: vec![Ty::File, Ty::Error],
+                    },
+                );
+            }
+            // Every output byte is copied from a UTF-8 path element or is ASCII.
+            if package == "path" {
+                for (name, ty) in [
+                    ("pathText", Ty::Buffer(Element::Byte)),
+                    ("cloneText", Ty::String),
+                ] {
+                    package_scope.functions.insert(
+                        name.into(),
+                        Signature {
+                            args: vec![(Mode::Shared, ty)],
+                            ret: vec![Ty::String],
+                        },
+                    );
+                }
+            }
             if package == "io" {
                 package_scope.packages.insert("io".into(), "io".into());
                 package_scope.io_signatures();
@@ -307,6 +333,14 @@ impl Table {
             }
             if let Some((name, _)) = text_copy {
                 symbols.insert(name.into(), "internal.decodedText".into());
+            }
+            if package == "os" {
+                symbols.insert("openWrite".into(), "os.openWrite".into());
+            }
+            if package == "path" {
+                for name in ["pathText", "cloneText"] {
+                    symbols.insert(name.into(), "internal.decodedText".into());
+                }
             }
             if package == "strconv" {
                 for name in [

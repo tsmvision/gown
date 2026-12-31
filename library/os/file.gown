@@ -1,0 +1,17 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from Go 1.27.5 src/os/file.go, WriteFile.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package os
+
+// A write error takes precedence over an error flushing the same file.
+func WriteFile(name &string, data &[]byte, perm int) error {
+    f, err := openWrite(name, perm)
+    if err != nil { return err }
+    _, writeErr := f.Write(data)
+    closeErr := f.Close()
+    if writeErr != nil { return writeErr }
+    return closeErr
+}
