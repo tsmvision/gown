@@ -1,0 +1,62 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// The quoted script case comes from go1.0.1 src/pkg/text/template/exec_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"errors"
+	"html"
+	"text/template"
+)
+
+func raw(s &string) []byte {
+	p := make([]byte, len(s))
+	copy(&mut p, s)
+	return p
+}
+
+type Writer struct { want []byte; pos int; calls int; fail int }
+
+func compare(want, p &[]byte, pos int) {
+	for i := 0; i < len(p); i++ {
+		if pos+i >= len(want) || want[pos+i] != p[i] { println("byte"); return }
+	}
+}
+
+func (w &mut Writer) Write(p &[]byte) (int, error) {
+	w.calls++
+	compare(w.want, p, w.pos)
+	w.pos += len(p)
+	if w.fail == 1 { return 0, errors.New("closed") }
+	if w.fail == 2 { return 0, nil }
+	return len(p), nil
+}
+
+func stream(input &[]byte, want []byte, calls, fail int) {
+	w := Writer{want: want, fail: fail}
+	template.HTMLEscape(&mut w, input)
+	if w.pos != len(w.want) || w.calls != calls { println("count") }
+}
+
+func check(s, want &string, calls int) {
+	got := template.HTMLEscapeString(s)
+	if got != want || got != html.EscapeString(s) { println("text") }
+	input := raw(s)
+	for fail := 0; fail < 3; fail++ {
+		stream(input, raw(want), calls, fail)
+	}
+}
+
+func main() {
+	check("", "", 1)
+	check("hello λ", "hello λ", 1)
+	check("<script>alert(\"XSS\");</script>", "&lt;script&gt;alert(&#34;XSS&#34;);&lt;/script&gt;", 13)
+	check("'&<>\"", "&#39;&amp;&lt;&gt;&#34;", 11)
+	content := []byte{0, 255, 39, 128}
+	stream(content, []byte{0, 255, 38, 35, 51, 57, 59, 128}, 3, 0)
+	if content[2] != 39 { println("changed") }
+	println("ok")
+}

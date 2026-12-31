@@ -1,0 +1,13 @@
+package main
+
+import "text/template"
+
+type Output struct { n int }
+
+func (o &mut Output) Write(p &mut []byte) (int, error) { return len(p), nil }
+
+func main() {
+	var o Output
+	data := []byte{39}
+	template.HTMLEscape(&mut o, data)
+}

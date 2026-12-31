@@ -94,5 +94,5 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | path and path/filepath | 2 | [Verify that only a root keeps its final separator after Clean](testing.md#go-101-host-paths). |
 | reflect | 2 | Require TypeOf(nil) to return nil. Check equality where either or both inputs are nil. |
 | runtime | 1 | Record Caller skip 1 as the caller's caller and distinguish Callers. |
-| text/template | 3 | Use the element type for a final piped argument to a variadic function. Check apostrophe escaping. |
+| text/template | 3 | Check the [HTML escaping helpers](testing.md#go-101-template-escaping). The apostrophe change in `funcs.go` is a comment. Execute `bug8a` and `bug8b` with the final piped value checked against the fixed parameter or variadic element type. |
 | time | 4 | Check the [15 layouts](testing.md#go-101-time-layouts), including the colon in RFC822 and RFC822Z. Check [Unix timestamps](testing.md#go-101-unix-time) and the documented UnixNano range. Verify [Windows with no transitions](testing.md#go-101-calendar-and-zones) independently from the [25 parse cases and 17 format cases](testing.md#go-101-time-parsing-and-formatting). |

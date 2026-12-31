@@ -1,0 +1,51 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/text/template/funcs.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package template
+
+import (
+	"html"
+	"io"
+)
+
+// HTMLEscape has no error result. Preserve the upstream write boundaries
+// and continue after a writer reports a short count or an error.
+func write(w &mut io.Writer, p &[]byte) {
+	n, err := w.Write(p)
+}
+
+func entity(w &mut io.Writer, tmp &mut []byte, s &string) {
+	n := copy(tmp, s)
+	write(w, tmp[:n])
+}
+
+func HTMLEscape(w &mut io.Writer, b &[]byte) {
+	last := 0
+	tmp := make([]byte, 5)
+	for i := 0; i < len(b); i++ {
+		c := b[i]
+		if c != 34 && c != 39 && c != 38 && c != 60 && c != 62 { continue }
+		write(w, b[last:i])
+		switch c {
+		case 34:
+			entity(w, &mut tmp, "&#34;")
+		case 39:
+			entity(w, &mut tmp, "&#39;")
+		case 38:
+			entity(w, &mut tmp, "&amp;")
+		case 60:
+			entity(w, &mut tmp, "&lt;")
+		case 62:
+			entity(w, &mut tmp, "&gt;")
+		}
+		last = i + 1
+	}
+	write(w, b[last:])
+}
+
+func HTMLEscapeString(s &string) string {
+	return html.EscapeString(s)
+}

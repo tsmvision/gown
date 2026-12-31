@@ -12,6 +12,12 @@ The upstream [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e03
 
 [runVersion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/version.go) supplies the no-argument rule and output format in the [CLI](../cmd/gown/src/main.rs). Substitute the tool name and use the embedded value. Check both the normal command and an extra argument in the [desktop suite](../tests/desktop.py). Keep Gown's existing short options and validate the installation separately in [clean extraction tests](../tests/installed.py).
 
+## Template HTML escaping in go1.0.1
+
+The [writer path](../library/text/template/funcs.gown) follows [HTMLEscape](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/text/template/funcs.go#L247-L295), including empty writes before adjacent replacements and the final write. A five-byte scratch buffer holds one entity while the writer borrows it. `HTMLEscapeString` uses [html.EscapeString](../library/html/escape.gown) to return an independent owner. The [quoted script](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/text/template/exec_test.go#L363-L367) tests the helper directly. See the [license](../upstream/go1.0.1/LICENSE) and [patent notice](../upstream/go1.0.1/PATENTS).
+
+The change to `htmlApos` in this tag only explains the existing numeric reference. The change to [evalCall](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/text/template/exec.go#L491-L503) concerns an argument arriving from an earlier pipeline command. Track it independently from [HTML escaping](testing.md#go-101-template-escaping).
+
 ## Compound assignment in go1.0.1
 
 The [scanner](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/go/scanner/scanner.go) selects a complete assignment token before a shorter operator. The [parser](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/gc/go.y) lowers compound assignment, increment and decrement through `OASOP`. The [Gown parser](../compiler/gownc/src/frontend/mod.rs) shares its arithmetic operator table with the formatter and builds one update node. The [type checker](../compiler/gownc/src/sema/mod.rs) holds the evaluated destination across the read, calculation and write. This preserves one move of an owned key. The existing shift, arithmetic and access checks apply at both compiler entry points.

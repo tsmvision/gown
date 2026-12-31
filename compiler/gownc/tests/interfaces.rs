@@ -127,3 +127,30 @@ fn cleanup_and_private_methods_cannot_be_exposed_by_conversion() {
     assert_eq!(d.diagnostic.code, "E102");
     assert!(d.diagnostic.message.contains("private method"));
 }
+
+#[test]
+fn template_writer_borrows_bytes_and_keeps_shared_dependencies_unique() {
+    let src = include_str!("../../../tests/pass/go-template.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(
+        ir.lines()
+            .filter(|l| l.starts_with("define ") && l.contains("@gown.html.EscapeString("))
+            .count(),
+        1
+    );
+    let alias = src
+        .replace("\"text/template\"", "t \"text/template\"")
+        .replace("template.", "t.");
+    assert_eq!(ir, emit_llvm(&alias).unwrap());
+    assert!(!gownc::is_local_package_path("text/template"));
+    let bad = include_str!("../../../tests/fail/template-writer.gown");
+    assert_eq!(reject(bad, "E102").span.line, 12);
+    let private = "package main\nimport \"text/template\"\nfunc main() { template.write() }";
+    reject(private, "E101");
+    let core = Options {
+        profile: gownc::Profile::Core,
+        ..Options::default()
+    };
+    let src = "package main\nimport \"text/template\"\nfunc main() {}";
+    assert_eq!(gownc::check_with(src, core).unwrap_err().code, "E302");
+}

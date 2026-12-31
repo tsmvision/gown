@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 template escaping
+
+The [template fixture](../tests/pass/go-template.gown) checks the Go script example, adjacent replacements, UTF-8, empty text and arbitrary bytes. Compare both the writer's byte stream and its call count. A writer returning a short count or an error still receives subsequent chunks. The [incorrect writer](../tests/fail/template-writer.gown) requests a mutable byte slice and must fail with `E102` on line 12. Check alias resolution, one shared HTML implementation, private helpers and the `core` profile in the [interface tests](../compiler/gownc/tests/interfaces.rs).
+
+Template execution still needs the upstream `bug8a` and `bug8b` tests. Calling an escape helper directly cannot establish pipeline argument validation.
+
 ## Go 1.0.1 compound assignments
 
 Run the [operator regressions](../compiler/gownc/tests/bits.rs) and the [native fixture](../tests/pass/go-assign.gown). The fixture prints only `ok`. It checks two index calls in total across one buffer and one map update, one mask call, integer wrap, floating-point updates, a moved string key and a loop post statement. Format a compact program twice and check the token stream and resulting spacing.
