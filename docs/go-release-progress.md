@@ -115,6 +115,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [Run 97](https://github.com/tsmvision/gown/actions/runs/53042845053) passed all three native steps. Confirm the remaining Unix regression jobs, installation and qualification for signed integer formatting.
 - Ported the [MIME scanner, parser and formatter](go-reuse.md#mime-headers-in-go101). Verify all [header cases and error messages](testing.md#go-101-mime-headers), including failure after a valid parameter. Then review the upstream PEM line reader against inputs ending with spaces, tabs, CRLF or no line break.
 
+### 2026-12-31 · Map result lists
+
+- [Run 98](https://github.com/tsmvision/gown/actions/runs/53043408156) reached the MIME regression on [Ubuntu](https://github.com/tsmvision/gown/actions/runs/53043408156/job/164248091253). The parser reported `E002` at the first type of `(string, map[string]string, error)`. It had treated the map keyword as another result name followed by an array type.
+- Recognize `map` as a type in this lookahead, alongside `chan`. The [result suite](../compiler/gownc/tests/results.rs) checks first and later map results and a grouped named declaration. Verify the MIME implementation after this fix and continue with PEM.
+
 ## Standing instructions
 
 - Work from the Gown root. Keep source checkouts, caches and temporary results inside the project. Use Git commands for Git metadata. Leave project agent configuration and global settings unchanged. Preserve unrelated files and staging.

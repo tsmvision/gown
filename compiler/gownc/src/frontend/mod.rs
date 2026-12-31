@@ -975,14 +975,17 @@ impl Parser {
         })
     }
     // Distinguish (A, B) from (x, y T) without interpreting type names.
-    // A qualified, channel or array type starts an unnamed result list.
+    // A qualified, map, channel or array type starts an unnamed result list.
     fn named_results(&self) -> bool {
         let mut i = self.idx;
         while let Some(Token {
             kind: Kind::Id(_), ..
         }) = self.tokens.get(i)
         {
-            if matches!(&self.tokens[i].kind, Kind::Id(name) if name == "chan") {
+            // The bracket in map[K]V starts the key type. It cannot
+            // begin an array declaration for the preceding result names.
+            if matches!(&self.tokens[i].kind, Kind::Id(name) if matches!(name.as_str(), "chan" | "map"))
+            {
                 return false;
             }
             match self.tokens.get(i + 1).map(|t| &t.kind) {
