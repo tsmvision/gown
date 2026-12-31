@@ -725,3 +725,7 @@ The [compiler tests](../compiler/gownc/tests/interfaces.rs) compare method permi
 ## TCP checks
 
 The [TCP suite](../tests/tcp.py) uses only an ephemeral IPv4 loopback port. Run the framed exchange, [deadline and cancellation cases](../tests/data/net/deadlines.gown) and [131089-byte transfer](../tests/data/net/large.gown) three times each with native tasks and a single pooled worker. Check all bytes, read EOF, deadline clearing, cancellation and bounded completion. Force 73-byte sends for the counted fixture and require [three closes](../tests/net_probe.c) at O0 and O2. Check nine invalid programs under all four compiler actions without a linker or output artifact.
+
+## HTTP services
+
+[Service checks](../tests/service.py) compare a recorder and an ephemeral loopback GET, then exercise concurrent requests, malformed headers, a full header buffer, a response beyond the body limit, cancellation during a pending client read and shutdown during two incomplete requests. Run both programs three times in each task mode with one pooled worker. The [counting probe](../tests/http_probe.c) waits for every worker to exit. Require 11 tasks completed, 22 successful handles closed and zero live external allocations at O0 and O2. The rejection suite covers five additional programs on four commands. Keep the [existing writer rejection](../tests/fail/writer-escape.gown) in the shared suite.

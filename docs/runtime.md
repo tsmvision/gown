@@ -166,7 +166,7 @@ The [line scanner](../library/bufio/scan.gown) calls `Read` with a single-byte b
 
 ## Offline HTTP dispatch
 
-The [path matcher](../library/net/http/http.gown) compares method and path bytes in registration order. A [recorder](../compiler/gownc/src/llvm/http.ll) stores a status, one Content-Type and a growing body. The mux owns its table. Each entry contains a static pattern pointer and a function pointer. `PathValue` copies a bounded range of the path. Header replacement releases the previous value. After the callback, the recorder transfers the header, copies the body into a terminated string and releases its byte buffer. The [language guide](language.md) lists the supported signatures. Networking, query parsing, URL decoding and general header maps remain open.
+The [path matcher](../library/net/http/http.gown) compares method and path bytes in registration order. A [recorder](../compiler/gownc/src/llvm/http.ll) stores a status, one Content-Type and a growing body. The mux owns its table. Each entry contains a static pattern pointer and a function pointer. `PathValue` copies a bounded range of the path. Header replacement releases the previous value. After the callback, the recorder transfers the header, copies the body into a terminated string and releases its byte buffer. The [language guide](language.md) lists the supported signatures. [HTTP services](#http-services) reuse the recorder. Query parsing, URL decoding and general header maps remain open.
 
 ## Single-row test driver
 
@@ -238,3 +238,9 @@ The [host scheduler](../compiler/gownc/src/llvm/scheduler/runtime.c) starts work
 ## TCP streams
 
 The [host implementation](../compiler/gownc/src/llvm/net.c) opens nonblocking IPv4 sockets. A read returns the first available span. A write repeats after a short send, stopping at the first error and returning the completed count. An operation rechecks context state and its absolute deadline before each attempt and after a readiness wait. Cancellation on a pending call leaves a usable connection. Failed setup closes any descriptor already opened. The listener's address is copied to an owned string. Zero handles cannot operate. See the [API and address rules](language.md#tcp-streams).
+
+## HTTP services
+
+The [transport](../library/net/http/transport.gown) runs over owned TCP sockets. One accepting task starts at most 16 active requests. Each worker owns one connection and closes it before subtracting from the active count. The socket deadline covers reading the header and writing the response. The server stops accepting when shutdown cancels the private context. Existing handlers run until they return. The caller's shutdown context bounds its wait. A zero server cannot serve. A stopped server cannot restart.
+
+[Shared state](../compiler/gownc/src/llvm/server.ll) contains an immutable router, an accept context, a single-use flag and an atomic active count. The last handle releases the route table and cancellation context. The recorder checks network limits before growing its body. The client rejects malformed responses, duplicated length fields, oversized input and invalid UTF-8. Its caller receives independent strings and a status or an error with empty values. See [wire limits](language.md#http-services).

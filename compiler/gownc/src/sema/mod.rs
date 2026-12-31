@@ -3,6 +3,7 @@ mod channels;
 mod constants;
 mod defer;
 use defer::{CallSite, Deferred};
+mod http;
 mod interfaces;
 mod json;
 mod maps;
@@ -198,6 +199,7 @@ impl Table {
             Ty::WaitGroup => Some("sync.WaitGroup"),
             Ty::Row => Some("sql.Row"),
             Ty::Mux => Some("http.ServeMux"),
+            Ty::Server => Some("http.Server"),
             Ty::Writer => Some("http.ResponseWriter"),
             Ty::Request => Some("http.Request"),
             Ty::Header => Some("http.Header"),
@@ -519,6 +521,7 @@ fn lower_declarations(
                         | Ty::Listener
                         | Ty::DecodeError
                         | Ty::Mux
+                        | Ty::Server
                         | Ty::Database
                         | Ty::Context
                         | Ty::Cancel
@@ -786,6 +789,7 @@ impl Builder<'_> {
             Ty::Float(k) => k.name().into(),
             Ty::Bool => "bool".into(),
             Ty::Callback(sig) => sig.to_string(),
+            Ty::Server => "http.Server".into(),
             Ty::Context => "context.Context".into(),
             Ty::Cancel => "context.CancelFunc".into(),
             Ty::WaitGroup => "sync.WaitGroup".into(),

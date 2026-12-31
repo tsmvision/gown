@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 0.18.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 0.19.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-This section covers the complete language accepted by Gown 0.18.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+This section covers the complete language accepted by Gown 0.19.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
@@ -738,6 +738,24 @@ func main() {
 	println(body)
 }
 ```
+
+### HTTP services
+
+Register handlers before passing the mux to `http.NewServer(mux)`. This call consumes the router. Share the returned `http.Server` handle with the task that serves connections. Only one call to `s.Serve(l)` can start the server. It consumes the listener, accepts up to 16 concurrent connections and returns nil after a clean shutdown. `s.Active()` counts the connections still in service.
+
+`s.Shutdown(ctx)` stops acceptance and waits for accepted connections to finish. If the context expires first, the call returns its error. The server keeps draining. Another shutdown call can wait for completion. Each socket has a five-second deadline. Handler code must return on its own. A deadline bounds I/O and cannot interrupt arbitrary computation.
+
+`code, kind, body, err := http.Get(addr, path)` uses a five-second timeout. `http.GetContext(ctx, addr, path)` also observes caller cancellation. Supply an IPv4 address and port, or `localhost` and a port, separately from the path. Check `err` first. A successful exchange returns the numeric status, owned Content-Type and owned UTF-8 body, including for a 404. See the [complete comparison with the recorder](../examples/service.gown).
+
+| Item | Supported wire format |
+|---|---|
+| Request | One HTTP/1.1 GET, a single Host field, CRLF lines and no body. Each connection closes after the reply. |
+| Path | Up to 2048 bytes starting with a slash. ASCII letters, digits, slash, hyphen, underscore, dot and tilde. |
+| Headers | Up to 4096 bytes including the terminating blank line. Names use letters, digits and hyphens. Values use printable ASCII. No duplicate Host, Content-Length or Content-Type. |
+| Response | Status 200 through 599 excluding 204 and 304. A single decimal Content-Length is required. At most 256 bytes of Content-Type and 65536 bytes of UTF-8 body without NUL. |
+| Errors | Invalid request returns 400. A full header buffer without a terminator returns 431. Unsupported status, invalid Content-Type or excessive response data returns 500. |
+
+The network writer returns an error if a write would exceed the bound. The first version omits TLS, query parsing, redirects, chunked transfer, streaming bodies, protocol upgrades and persistent connections. Use it for controlled loopback services.
 
 ### Single-row SQL queries
 
@@ -1683,7 +1701,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves twenty-one bundled packages for ordinary programs. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves twenty-one bundled packages for ordinary programs. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 

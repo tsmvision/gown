@@ -47,7 +47,7 @@ impl frontend::CallbackType {
 }
 
 impl Table {
-    fn register(&mut self, name: &str, args: &[(Mode, Ty)], ret: &[Ty]) {
+    pub(super) fn register(&mut self, name: &str, args: &[(Mode, Ty)], ret: &[Ty]) {
         self.functions.insert(
             name.into(),
             Signature {
@@ -204,6 +204,25 @@ impl Table {
         use Mode::*;
         use Ty::*;
         self.types.insert("http.ServeMux".into(), Mux);
+        self.types.insert("http.Server".into(), Server);
+        let server = (Shared, Server);
+        let ctx = (Shared, Context);
+        let text = (Shared, String);
+        let response = [Ty::INT, String, String, Error];
+        self.register("http.NewServer", &[(Value, Mux)], &[Server]);
+        self.register(
+            "http.Server.Serve",
+            &[(Value, Server), (Value, Listener)],
+            &[Error],
+        );
+        self.register("http.Server.Shutdown", &[server, ctx], &[Error]);
+        self.register("http.Server.Active", &[server], &[Ty::INT]);
+        self.register("http.Get", &[text, text], &response);
+        self.register(
+            "http.GetContext",
+            &[(Value, Context), text, text],
+            &response,
+        );
         self.register("http.NewServeMux", &[], &[Mux]);
         self.register(
             "http.ServeMux.HandleFunc",

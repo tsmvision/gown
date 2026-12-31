@@ -1,6 +1,22 @@
 ; In-process HTTP dispatch for httptest.Serve. A mux owns a vector of pairs
 ; of pointers to static patterns and checked, environment-free functions.
-%http.writer = type { i64, %buf, %buf }
+; The last two slots mark network dispatch and an exceeded response limit.
+%http.writer = type { i64, %buf, %buf, i1, i1 }
+
+define internal i1 @http.fits(ptr %writer, i64 %used, i64 %extra, i64 %bound) {
+  %limited = getelementptr %http.writer, ptr %writer, i32 0, i32 3
+  %network = load i1, ptr %limited
+  %room = sub i64 %bound, %used
+  %too_much = icmp ugt i64 %extra, %room
+  %stop = and i1 %network, %too_much
+  %flag = getelementptr %http.writer, ptr %writer, i32 0, i32 4
+  %prior = load i1, ptr %flag
+  %failed = or i1 %prior, %stop
+  store i1 %failed, ptr %flag
+  %fits = xor i1 %failed, true
+  ret i1 %fits
+}
+@.http.limit = private constant [20 x i8] c"HTTP response limit\00"
 %http.request = type { %buf, %buf }
 
 define internal %buf @gown.http.NewServeMux() {
@@ -52,7 +68,12 @@ define internal void @gown.http.Header.Set(ptr %writer, ptr %key, ptr %value) {
 entry:
   %status = load i64, ptr %writer, align 8
   %mutable = icmp eq i64 %status, 0
-  br i1 %mutable, label %set, label %done
+  br i1 %mutable, label %size, label %done
+size:
+  %header = load %buf, ptr %value, align 8
+  %len = extractvalue %buf %header, 1
+  %ok = call i1 @http.fits(ptr %writer, i64 0, i64 %len, i64 256)
+  br i1 %ok, label %set, label %done
 set:
   %field = getelementptr %http.writer, ptr %writer, i32 0, i32 1
   %old = load %buf, ptr %field, align 8
@@ -87,7 +108,11 @@ entry:
   %s = load %buf, ptr %text, align 8
   %data = extractvalue %buf %s, 0
   %len = extractvalue %buf %s, 1
-  br label %test
+  %prior = extractvalue %buf %old, 1
+  %ok = call i1 @http.fits(ptr %writer, i64 %prior, i64 %len, i64 65536)
+  br i1 %ok, label %test, label %fail
+fail:
+  ret { i64, %error } { i64 0, %error { ptr @.http.limit, ptr null } }
 test:
   %current = phi %buf [ %old, %entry ], [ %new, %write ]
   %i = phi i64 [ 0, %entry ], [ %next, %write ]
@@ -107,6 +132,11 @@ finish:
 }
 
 define internal { i64, %buf, %buf } @gown.httptest.Serve(ptr %mux, ptr %method, ptr %path) {
+  %response = call { i64, %buf, %buf } @http.serve(ptr %mux, ptr %method, ptr %path, i1 false)
+  ret { i64, %buf, %buf } %response
+}
+
+define internal { i64, %buf, %buf } @http.serve(ptr %mux, ptr %method, ptr %path, i1 %network) {
 entry:
   %writer = alloca %http.writer, align 8
   %request = alloca %http.request, align 8
@@ -135,7 +165,8 @@ serve:
   %a = insertvalue %http.request zeroinitializer, %buf %name, 0
   %b = insertvalue %http.request %a, %buf %value, 1
   store %http.request %b, ptr %request, align 8
-  store %http.writer zeroinitializer, ptr %writer, align 8
+  %blank = insertvalue %http.writer zeroinitializer, i1 %network, 3
+  store %http.writer %blank, ptr %writer, align 8
   %addr = getelementptr ptr, ptr %slot, i64 1
   %handler = load ptr, ptr %addr, align 8
   call void %handler(ptr %writer, ptr %request)
@@ -144,6 +175,13 @@ serve:
   %status = extractvalue %http.writer %response, 0
   %content = extractvalue %http.writer %response, 1
   %bytes = extractvalue %http.writer %response, 2
+  %failed = extractvalue %http.writer %response, 4
+  br i1 %failed, label %fail, label %respond
+fail:
+  call void @buf.drop(%buf %content)
+  call void @buf.drop(%buf %bytes)
+  ret { i64, %buf, %buf } { i64 500, %buf zeroinitializer, %buf zeroinitializer }
+respond:
   %field = getelementptr %http.writer, ptr %writer, i32 0, i32 2
   %body = call %buf @gown.internal.decodedText(ptr %field)
   call void @buf.drop(%buf %bytes)

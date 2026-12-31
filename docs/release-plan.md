@@ -35,6 +35,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.15.0](https://github.com/tsmvision/gown/tree/v0.15.0) | `9711ace` | [450 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52884789579) |
 | [v0.16.0](https://github.com/tsmvision/gown/tree/v0.16.0) | `b5f9734` | [453 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52886255435) |
 | [v0.17.0](https://github.com/tsmvision/gown/tree/v0.17.0) | `5fe8892` | [456 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52888222601) |
+| [v0.18.0](https://github.com/tsmvision/gown/tree/v0.18.0) | `044a5e6` | [459 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52889334700) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -137,6 +138,12 @@ At `b5f9734`, [Windows](https://github.com/tsmvision/gown/actions/runs/528862554
 At `5fe8892`, [Windows](https://github.com/tsmvision/gown/actions/runs/52888222601/job/163733572820), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52888222601/job/163733572416) and [macOS](https://github.com/tsmvision/gown/actions/runs/52888222601/job/163733572796) passed 456 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. The [structured data tests](../tests/structured.py) confirmed nested conversion across packages, typed failures, deterministic maps, fixed arrays and eleven additional rejections. Unix hosts verified allocation balance and rollback on 164 truncated input prefixes at O0 and O2.
 
 **Migration and cost.** Required fields are opt-in. Codecs are generated per requested shape. Map encoding sorts indexes into temporary key copies.
+
+### 0.18.0 TCP streams verification
+
+At `044a5e6`, [Windows](https://github.com/tsmvision/gown/actions/runs/52889334700/job/163737235335), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52889334700/job/163737235385) and [macOS](https://github.com/tsmvision/gown/actions/runs/52889334700/job/163737235026) passed 459 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. The [TCP checks](../tests/tcp.py) passed 18 loopback trials on each host. Native tasks and a single pooled worker exchanged framed bytes and 131089-byte streams, observed cancellation, deadline expiration and EOF and rejected nine ownership violations. The counted short-write test closed three distinct sockets at both O0 and O2.
+
+**Migration and cost.** Existing stream implementations keep their signatures. TCP adds one native adapter to socket programs. Pooled tasks poll on wake and native tasks wait up to two milliseconds per readiness check.
 
 ## Release sequence
 

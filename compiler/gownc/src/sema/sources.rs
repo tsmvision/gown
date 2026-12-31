@@ -366,5 +366,9 @@ pub(crate) fn lower(
         }
         result.extend(functions);
     }
+    for f in http::transport(&result, options).map_err(|e| located(None, e))? {
+        borrowck::check(&f, &view_bounds).map_err(|e| located(None, e))?;
+        result.push(f);
+    }
     Ok(result)
 }

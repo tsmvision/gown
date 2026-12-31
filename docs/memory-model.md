@@ -259,3 +259,7 @@ A borrowed interface never owns the record. Conversion creates a loan of the ori
 ## Listener and connection ownership
 
 Accepting a connection leaves the listener in place. Each successful accept or dial creates an independent owner. Passing it by value to a worker transfers responsibility for closing it. Each operation holds its receiver and the corresponding buffer loans until the call returns, including time spent suspended in the scheduler. An `io.Reader` or `io.Writer` view retains the owner's lifetime. A completed read releases the exclusive buffer loan on both success and failure. An explicit close consumes the handle. Automatic cleanup closes a live handle on scope exit. A deferred close reserves it until the deferred call runs.
+
+## HTTP server lifetime
+
+Constructing a server consumes the mux. Its route table stays immutable across tasks. The accepting task owns the listener and transfers each socket to exactly one worker. A canceled client releases its own connection. The worker on the other side observes EOF or a write failure. Shutdown waits for active owners to close. The callback may copy a path value, but cannot send a borrowed writer or request to a task. The [writer escape example](../tests/fail/writer-escape.gown) must fail before code generation.

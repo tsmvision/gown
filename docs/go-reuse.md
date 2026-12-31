@@ -147,3 +147,11 @@ The [host adapter](../compiler/gownc/src/llvm/net.c) adapts Go 1.27.5 at `f5502b
 
 - Port the retry loops in [FD.Read and FD.Write](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/internal/poll/fd_unix.go) to the three desktop socket APIs. Preserve completed counts and retry interrupted or blocked operations. Gown uses its exclusive receiver and retained buffer loans in place of descriptor locks. The pooled path suspends the current task between readiness checks.
 - Adapt the numeric loop from [parsePort](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/port.go) to bounded bytes. Require unsigned decimal ports and reject out-of-range values before creating a socket. This adapter omits service name lookup and DNS.
+
+## HTTP services
+
+The [checked transport](../library/net/http/transport.gown) adapts Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183` under the [license](../compiler/gownc/src/llvm/scheduler/LICENSE) and [patent grant](../compiler/gownc/src/llvm/scheduler/PATENTS).
+
+- Adapt the accept loop and shutdown wait in [Server.Serve and Server.Shutdown](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/http/server.go). Transfer each accepted socket into a checked worker. Limit simultaneous requests, cancel the pending accept and wait on an atomic active count.
+- Adapt [parseRequestLine](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/http/request.go) and [ReadResponse](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/http/response.go) to checked byte offsets, a single request method and HTTP/1.1. Preserve the exact three-digit status check.
+- Specialize [parseContentLength](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/http/transfer.go) for bounded decimal lengths. Reject duplicate lengths, transfer encodings and bodies on requests.

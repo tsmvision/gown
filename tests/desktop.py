@@ -13,6 +13,7 @@ from tooling import run as check_tools
 from streams import run as check_streams
 from structured import run as check_structured
 from tcp import run as check_tcp
+from service import run as check_service
 
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
@@ -263,6 +264,7 @@ def main():
         check_streams(CLI, work)
         check_structured(CLI, work)
         check_tcp(CLI, work)
+        check_service(CLI, work)
         check_workers(work)
         check_errors(work)
         check_integer_traps(work)

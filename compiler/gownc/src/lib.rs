@@ -81,6 +81,7 @@ pub(crate) enum Ty {
     Interface(usize),
     Scanner,
     Mux,
+    Server,
     Writer,
     Request,
     Header,
@@ -316,7 +317,10 @@ impl Ty {
     }
 
     pub(crate) fn shared_handle(self) -> bool {
-        matches!(self, Self::Channel(_) | Self::Context | Self::Cancel)
+        matches!(
+            self,
+            Self::Channel(_) | Self::Context | Self::Cancel | Self::Server
+        )
     }
 
     pub(crate) fn needs_release(self) -> bool {
@@ -330,6 +334,7 @@ impl Ty {
                 | Self::Listener
                 | Self::Scanner
                 | Self::Mux
+                | Self::Server
                 | Self::Row
                 | Self::Map(_)
                 | Self::Channel(_)

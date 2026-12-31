@@ -60,6 +60,7 @@ fn ty(t: Ty) -> String {
         | Ty::String => "%buf".into(),
         Ty::Channel(_)
         | Ty::Context
+        | Ty::Server
         | Ty::Cancel
         | Ty::WaitGroup
         | Ty::Request
@@ -656,7 +657,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         fs.iter()
             .any(|f| f.ret.contains(&kind) || f.locals.iter().any(|l| l.ty == kind))
     };
-    let network = uses(Ty::Conn)
+    let http_server = uses(Ty::Server) || calls("http.NewServer");
+    let network = http_server
+        || uses(Ty::Conn)
         || uses(Ty::Listener)
         || fs
             .iter()
@@ -879,6 +882,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     }
     if fs.iter().any(|f| f.name == "http.matchRoute") {
         header.push_str(include_str!("http.ll"));
+        if http_server {
+            header.push_str(include_str!("server.ll"));
+        }
     }
 
     if sql {

@@ -1,0 +1,119 @@
+package main
+
+import (
+    "context"
+    "io"
+    "net"
+    "net/http"
+    "time"
+)
+
+func Register(mux &mut http.ServeMux) {
+    mux.HandleFunc("GET /users/{id}", func(w &mut http.ResponseWriter, r &mut http.Request) {
+        w.Header().Set("Content-Type", "text/plain")
+        io.WriteString(w, r.PathValue("id"))
+    })
+}
+
+func run(s http.Server, l net.Listener, done chan<- int) {
+    err := s.Serve(l)
+    if err != nil { println(err); done <- -1; return }
+    done <- 1
+}
+
+func bytesOf(text &string) []byte {
+    buf := make([]byte,len(text))
+    for i := 0; i < len(text); i++ { buf[i] = text[i] }
+    return buf
+}
+
+func status(c &mut net.Conn) int {
+    p := make([]byte,12)
+    n := 0
+    for n < 12 {
+        got, err := c.Read(&mut p[n:])
+        if err != nil { return -1 }
+        n = n + got
+    }
+    return (p[9]-48)*100 + (p[10]-48)*10 + p[11]-48
+}
+
+func attempt(addr &string, p &[]byte) {
+    c, err := net.Dial("tcp",addr)
+    if err != nil { println(err); return }
+    c.Write(p)
+    println(status(&mut c))
+}
+
+func fetch(ctx context.Context, addr string, done chan<- int) {
+    _,_,_,err := http.GetContext(ctx,addr,"/users/888")
+    if err == context.Canceled { done <- 1 } else { done <- -1 }
+}
+
+func main() {
+    mux := http.NewServeMux()
+    Register(&mut mux)
+    mux.HandleFunc("GET /big", func(w &mut http.ResponseWriter, r &mut http.Request) {
+        for i := 0; i < 1025; i++ {
+            io.WriteString(w, "0123456789012345678901234567890123456789012345678901234567890123")
+        }
+    })
+    server := http.NewServer(mux)
+    l, err := net.Listen("tcp","127.0.0.1:0")
+    if err != nil { println(err); return }
+    addr := l.Addr()
+    done := make(chan int)
+    go run(server, l, done)
+    bad := bytesOf("GET / HTTP/1.1\r\n\r\n")
+    attempt(addr,bad)
+    mixed := bytesOf("GET / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\nContent-Length: 0\r\n\r\n")
+    attempt(addr,mixed)
+    repeated := bytesOf("GET / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\nContent-Length: 0\r\n\r\n")
+    attempt(addr,repeated)
+    large := make([]byte,4096)
+    attempt(addr,large)
+    miss,_,_,_ := http.Get(addr,"/missing")
+    println(miss)
+    huge,_,_,_ := http.Get(addr,"/big")
+    println(huge)
+    _,_,_,denied := http.Get(addr,"/x\r\nHost: forged")
+    if denied != nil { println("bad path") }
+
+    // One request waits on a separate listener. Cancel while reading.
+    stall, why := net.Listen("tcp","127.0.0.1:0")
+    if why != nil { println(why); return }
+    target := stall.Addr()
+    ctx, cancel := context.WithCancel(context.Background())
+    signal := make(chan int)
+    go fetch(ctx, target, signal)
+    waiting, e := stall.Accept()
+    if e != nil { println(e); return }
+    buf := make([]byte,1)
+    waiting.Read(&mut buf)
+    cancel()
+    if <-signal == 1 { println("canceled") }
+    waiting.Close()
+    stall.Close()
+
+    // Two open requests hold partial headers while the third completes.
+    left, a := net.Dial("tcp",addr)
+    right, b := net.Dial("tcp",addr)
+    if a != nil || b != nil { return }
+    prefix := bytesOf("GET /users/123 HTTP/1.1\r\nHost: localhost\r\n")
+    left.Write(prefix)
+    right.Write(prefix)
+    fast,_,body,failure := http.Get(addr,"/users/42")
+    if fast == 200 && failure == nil { println(body) }
+    // A canceled shutdown still stops accepting, but leaves these owners alive.
+    if server.Shutdown(ctx) == context.Canceled { println("draining") }
+    end := []byte{13,10}
+    left.Write(end)
+    right.Write(end)
+    println(status(&mut left))
+    println(status(&mut right))
+    left.Close()
+    right.Close()
+    timeout, stop := context.WithTimeout(context.Background(), 10 * time.Second)
+    defer stop()
+    if server.Shutdown(timeout) == nil && <-done == 1 { println(server.Active()) }
+}

@@ -1,0 +1,44 @@
+package main
+
+import (
+    "context"
+    "io"
+    "net"
+    "net/http"
+    "net/http/httptest"
+    "time"
+)
+
+func Register(mux &mut http.ServeMux) {
+    mux.HandleFunc("GET /users/{id}", func(w &mut http.ResponseWriter, r &mut http.Request) {
+        w.Header().Set("Content-Type", "text/plain")
+        io.WriteString(w, r.PathValue("id"))
+    })
+}
+
+func run(s http.Server, l net.Listener, done chan<- int) {
+    err := s.Serve(l)
+    if err != nil { println(err); done <- -1; return }
+    done <- 1
+}
+
+func main() {
+    mux := http.NewServeMux()
+    Register(&mut mux)
+    want, content, body := httptest.Serve(mux, "GET", "/users/42")
+    server := http.NewServer(mux)
+    l, err := net.Listen("tcp", "127.0.0.1:0")
+    if err != nil { println(err); return }
+    addr := l.Addr()
+    done := make(chan int)
+    go run(server, l, done)
+    status, kind, reply, failed := http.Get(addr, "/users/42")
+    if failed == nil && want == status && content == kind && reply == body {
+        println(status)
+        println(kind)
+        println(reply)
+    }
+    ctx, cancel := context.WithTimeout(context.Background(), 10 * time.Second)
+    defer cancel()
+    if server.Shutdown(ctx) == nil && <-done == 1 { println(server.Active()) }
+}

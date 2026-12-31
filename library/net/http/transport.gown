@@ -1,0 +1,286 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from net/http in Go 1.27.5, server.go (Serve, Shutdown),
+// request.go (parseRequestLine), transfer.go (parseContentLength)
+// and response.go (ReadResponse). See compiler/gownc/src/llvm/scheduler/LICENSE
+// and PATENTS. One bounded HTTP/1.1 GET exchange per connection.
+package http
+
+import (
+    "context"
+    "errors"
+    "net"
+    "time"
+)
+
+func pause() {
+    timer := time.After(time.Millisecond)
+    tick := <-timer
+}
+
+func shutdown(s &Server, ctx &context.Context) error {
+    err := stop(s)
+    if err != nil { return err }
+    for ended(s) != 2 {
+        if ctx.Err() != nil { return ctx.Err() }
+        pause()
+    }
+    return nil
+}
+
+func serve(s Server, listener net.Listener) error {
+    ctx, err := start(s)
+    if err != nil { return err }
+    for {
+        for count(s, 0) >= 16 && ctx.Err() == nil { pause() }
+        c, problem := listener.AcceptContext(ctx)
+        if problem != nil {
+            if problem != context.Canceled { err = problem }
+            break
+        }
+        count(s, 1)
+        go worker(s, c)
+    }
+    listener.Close()
+    for count(s, 0) != 0 { pause() }
+    finish(s)
+    return err
+}
+
+func worker(s Server, c net.Conn) {
+    now := time.Now()
+    c.SetDeadline(now.Add(5 * time.Second))
+    handle(s, &mut c)
+    c.Close()
+    count(s, -1)
+}
+
+// Return the header boundary and bytes already read, including a possible
+// response prefix. A negative boundary means the header exceeded the cap.
+func readHeader(c &mut net.Conn, ctx &context.Context, data &mut []byte) (int, int, error) {
+    n := 0
+    i := 0
+    for n < len(data) {
+        got, err := c.ReadContext(ctx, &mut data[n:])
+        if err != nil { return 0, n, err }
+        if got == 0 { return 0, n, errors.New("empty HTTP read") }
+        n = n + got
+        for i + 3 < n {
+            if data[i] == 13 && data[i+1] == 10 && data[i+2] == 13 && data[i+3] == 10 {
+                return i+4, n, nil
+            }
+            i++
+        }
+    }
+    return -1, n, nil
+}
+
+func lineEnd(p &[]byte, i int) int {
+    for i+1 < len(p) {
+        if p[i] == 13 && p[i+1] == 10 { return i }
+        if p[i] < 32 || p[i] > 126 { return -1 }
+        i++
+    }
+    return -1
+}
+
+func token(p &[]byte, name &string) bool {
+    if len(p) != len(name) { return false }
+    for i := 0; i < len(p); i++ {
+        b := p[i]
+        if b >= 65 && b <= 90 { b = b + 32 }
+        if b != name[i] { return false }
+    }
+    return true
+}
+
+func number(p &[]byte) int {
+    if len(p) == 0 { return -1 }
+    n := 0
+    for _, d := range p {
+        if d < 48 || d > 57 { return -1 }
+        n = n * 10 + d - 48
+        if n > 65536 { return -1 }
+    }
+    return n
+}
+
+func allowedName(b int) bool {
+    return b == 45 || b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122
+}
+
+func fields(p &[]byte, request bool) (int, string, bool) {
+    i := 0
+    host := false
+    seen := false
+    length := -1
+    var kind string
+    for i+2 < len(p) {
+        end := lineEnd(p,i)
+        if end <= i { return 0, "", false }
+        colon := i
+        for colon < end && allowedName(p[colon]) { colon++ }
+        if colon == i || colon >= end || p[colon] != 58 { return 0, "", false }
+        first := colon+1
+        limit := end
+        for first < end && p[first] == 32 { first++ }
+        for limit > first && p[limit-1] == 32 { limit-- }
+        if token(p[i:colon],"host") {
+            if host || first == limit { return 0, "", false }
+            for j := first; j < limit; j++ {
+                if !allowedName(p[j]) && p[j] != 46 && p[j] != 58 { return 0, "", false }
+            }
+            host = true
+        } else if token(p[i:colon],"content-length") {
+            if length >= 0 { return 0, "", false }
+            length = number(p[first:limit])
+            if length < 0 { return 0, "", false }
+        } else if token(p[i:colon],"content-type") {
+            if seen || limit-first > 256 { return 0, "", false }
+            seen = true
+            kind = asText(p[first:limit])
+        } else if token(p[i:colon],"transfer-encoding") || token(p[i:colon],"upgrade") || token(p[i:colon],"expect") {
+            return 0, "", false
+        }
+        i = end + 2
+    }
+    if i+2 != len(p) || p[i] != 13 || p[i+1] != 10 { return 0, "", false }
+    if request {
+        if !host || length > 0 { return 0, "", false }
+    } else if length < 0 { return 0, "", false }
+    return length, kind, true
+}
+
+func pathOK(path &string) bool {
+    if len(path) == 0 || len(path) > 2048 || path[0] != 47 { return false }
+    for i := 0; i < len(path); i++ {
+        b := path[i]
+        if !allowedName(b) && b != 46 && b != 47 && b != 95 && b != 126 { return false }
+    }
+    return true
+}
+
+func requestPath(p &[]byte) (string, bool) {
+    end := lineEnd(p,0)
+    if end < 14 { return "", false }
+    method := asText(p[:3])
+    if method != "GET" || p[3] != 32 { return "", false }
+    pos := 4
+    for pos < end && p[pos] != 32 { pos++ }
+    if pos + 9 != end { return "", false }
+    protocol := asText(p[pos+1:end])
+    if protocol != "HTTP/1.1" { return "", false }
+    path := asText(p[4:pos])
+    if !pathOK(path) { return "", false }
+    _, _, ok := fields(p[end+2:], true)
+    return path, ok
+}
+
+func add(p []byte, text &string) []byte {
+    for i := 0; i < len(text); i++ { p = append(p,text[i]) }
+    return p
+}
+
+func decimal(p []byte, value int) []byte {
+    scale := 10000
+    for scale > 1 && scale > value { scale = scale / 10 }
+    for scale > 0 {
+        p = append(p,48 + (value / scale) % 10)
+        scale = scale / 10
+    }
+    return p
+}
+
+func send(c &mut net.Conn, code int, kind, body &string) {
+    if code < 200 || code > 599 || code == 204 || code == 304 { code = 500 }
+    for i := 0; i < len(kind); i++ {
+        if kind[i] < 32 || kind[i] > 126 { code = 500 }
+    }
+    p := make([]byte, 0)
+    p = add(p,"HTTP/1.1 ")
+    p = decimal(p,code)
+    if code == 200 { p = add(p," OK") } else if code == 400 { p = add(p," Bad Request") } else if code == 404 { p = add(p," Not Found") } else if code == 431 { p = add(p," Request Header Fields Too Large") } else if code == 500 { p = add(p," Internal Server Error") } else { p = append(p,32) }
+    p = append(p,13,10)
+    if len(kind) > 0 && code != 500 {
+        p = add(p,"Content-Type: ")
+        p = add(p,kind)
+        p = append(p,13,10)
+    }
+    p = add(p,"Connection: close")
+    p = append(p,13,10)
+    p = add(p,"Content-Length: ")
+    n := len(body)
+    if code == 500 { n = 0 }
+    p = decimal(p,n)
+    p = append(p,13,10,13,10)
+    if n > 0 { p = add(p,body) }
+    c.Write(p)
+}
+
+func handle(s &Server, c &mut net.Conn) {
+    buf := make([]byte,4096)
+    ctx := context.Background()
+    end, used, err := readHeader(c,ctx,&mut buf)
+    if err != nil { return }
+    if end < 0 { send(c,431,"",""); return }
+    if end != used { send(c,400,"",""); return }
+    path, ok := requestPath(buf[:end])
+    if !ok { send(c,400,"",""); return }
+    code, kind, body := dispatch(s,"GET",path)
+    send(c,code,kind,body)
+}
+
+func get(addr, path &string) (int,string,string,error) {
+    ctx := context.Background()
+    code, kind, body, err := getContext(ctx,addr,path)
+    return code,kind,body,err
+}
+
+func badResponse() error { return errors.New("invalid HTTP response") }
+
+func getContext(ctx context.Context, addr, path &string) (int,string,string,error) {
+    if !pathOK(path) { return 0,"","",errors.New("invalid HTTP path") }
+    child, cancel := context.WithTimeout(ctx,5*time.Second)
+    defer cancel()
+    c, err := net.DialContext(child,"tcp",addr)
+    if err != nil { return 0,"","",err }
+    defer c.Close()
+    out := make([]byte,0)
+    out = add(out,"GET ")
+    out = add(out,path)
+    out = add(out," HTTP/1.1")
+    out = append(out,13,10)
+    out = add(out,"Host: ")
+    out = add(out,addr)
+    out = append(out,13,10)
+    out = add(out,"Connection: close")
+    out = append(out,13,10,13,10)
+    _, writeErr := c.WriteContext(child,out)
+    if writeErr != nil { return 0,"","",writeErr }
+
+    buf := make([]byte,4096)
+    end, used, readErr := readHeader(&mut c,child,&mut buf)
+    if readErr != nil { return 0,"","",readErr }
+    if end < 0 { return 0,"","",errors.New("HTTP header too large") }
+    eol := lineEnd(buf[:end],0)
+    if eol < 13 { return 0,"","",badResponse() }
+    proto := asText(buf[:9])
+    if proto != "HTTP/1.1 " || buf[12] != 32 { return 0,"","",badResponse() }
+    code := number(buf[9:12])
+    if code < 200 || code > 599 || code == 204 || code == 304 { return 0,"","",badResponse() }
+    length, kind, ok := fields(buf[eol+2:end],false)
+    if !ok || used-end > length { return 0,"","",badResponse() }
+    data := make([]byte,length)
+    n := 0
+    for n < used-end { data[n] = buf[end+n]; n++ }
+    for n < length {
+        got, failure := c.ReadContext(child,&mut data[n:])
+        if failure != nil { return 0,"","",failure }
+        if got == 0 { return 0,"","",badResponse() }
+        n = n + got
+    }
+    if !valid(data) { return 0,"","",badResponse() }
+    return code,kind,asText(data),nil
+}

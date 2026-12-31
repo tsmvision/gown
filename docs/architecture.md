@@ -270,3 +270,7 @@ Generated causes are static addresses. [Typed inspection](../compiler/gownc/src/
 ## TCP lowering
 
 The [signature table](../compiler/gownc/src/sema/services.rs) gives each handle a distinct move-only type. Both lower to an encoded handle and two 64-bit deadlines. The [LLVM wrappers](../compiler/gownc/src/llvm/net.ll) construct results and preserve the identities of EOF, cancellation and deadline errors. [Native code](../compiler/gownc/src/llvm/net.c) takes pointers and fixed-width integers. Only programs with a networking declaration in their emitted IR need the socket runtime. The CLI compiles it with the selected Clang and adds Winsock on Windows.
+
+## HTTP transport
+
+[Signature resolution](../compiler/gownc/src/sema/services.rs) keeps the router move-only and the server shareable. When a program uses the HTTP client, Serve or Shutdown, the [private module](../compiler/gownc/src/sema/http.rs) lowers the transport as checked Gown, including the worker and its cleanup. Its calls and launches have package-qualified names. Both the recorder and server call the [same dispatcher](../compiler/gownc/src/llvm/http.ll). Programs that only use the recorder keep their existing socket-free linkage.
