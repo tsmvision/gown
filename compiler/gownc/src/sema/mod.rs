@@ -10,6 +10,7 @@ mod maps;
 mod owners;
 mod packages;
 mod range;
+mod reflect;
 mod resources;
 mod select;
 mod selection;
@@ -530,6 +531,7 @@ fn lower_declarations(
                         | Ty::Conn
                         | Ty::Listener
                         | Ty::DecodeError
+                        | Ty::ReflectType
                         | Ty::CorruptInput(_)
                         | Ty::Mux
                         | Ty::Server
@@ -858,6 +860,7 @@ impl Builder<'_> {
             Ty::View(ViewKind::Buffer(Element::Byte)) => "&[]byte".into(),
             Ty::TextLiteral => "text literal".into(),
             Ty::DecodeError => "json.DecodeError".into(),
+            Ty::ReflectType => "reflect.Type".into(),
             Ty::CorruptInput(codec) => format!("{}.CorruptInputError", codec.package()),
             Ty::Error => "error".into(),
             ty => self
@@ -1756,6 +1759,9 @@ impl Builder<'_> {
     }
     fn contextual(&mut self, e: Expr, ty: Ty) -> Result<(Operand, Ty)> {
         let at = e.at;
+        if ty == Ty::ReflectType && matches!(e.kind, Value::Nil) {
+            return Ok((Operand::Literal(0), ty));
+        }
         if matches!(ty, Ty::Channel(_)) && matches!(e.kind, Value::Nil) {
             return Ok((Operand::Nil, ty));
         }
@@ -2230,7 +2236,12 @@ impl Builder<'_> {
                 if !(ty.is_integer()
                     || matches!(
                         ty,
-                        Ty::Bool | Ty::Error | Ty::Channel(_) | Ty::Signal | Ty::Instant
+                        Ty::Bool
+                            | Ty::Error
+                            | Ty::Channel(_)
+                            | Ty::Signal
+                            | Ty::Instant
+                            | Ty::ReflectType
                     ) && matches!(op, Op::Eq | Op::Ne))
                 {
                     if ty == Ty::Bool {
@@ -2669,6 +2680,9 @@ impl Builder<'_> {
             .as_ref()
             .and_then(|alias| self.table.packages.get(alias).map(|p| (alias, p)))
         {
+            if package == "reflect" && matches!(name.as_str(), "TypeOf" | "DeepEqual") {
+                return self.reflect_call(&name, args, at, site);
+            }
             if package == "slices" && name == "Exchange" {
                 return self.exchange(args, at, site);
             }

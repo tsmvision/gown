@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify template execution and direct string result comparisons, then continue the [first patch review](go1-baseline.md#first-patch-review). |
+| First open checks | Verify scalar reflection, template execution and string cleanup. Continue [the outstanding Go 1.0.1 paths](go1-baseline.md#first-patch-review). |
 
 ## go1.0.1 work log
 
@@ -221,6 +221,18 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [c8185fa](https://github.com/tsmvision/gown/commit/c8185fac8924614642376225651da1820d55fe8c) passed [run 114](https://github.com/tsmvision/gown/actions/runs/53050487235), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53050487235/job/164276021049). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53050487235/job/164271383547) and [installation](https://github.com/tsmvision/gown/actions/runs/53050487235/job/164275862517) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53050487235/job/164271383836) and [installation](https://github.com/tsmvision/gown/actions/runs/53050487235/job/164275862491) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53050487235/job/164271383775) and [installation](https://github.com/tsmvision/gown/actions/runs/53050487235/job/164275862488) passed. This confirms compound assignment and grammar coverage.
 - Restore the direct comparison from [run 115](https://github.com/tsmvision/gown/actions/runs/53050887776). Use the [same ownership rules](memory-model.md#strings-returned-to-a-comparison) for function arguments and string results. Test [call order, cleanup and rejection](testing.md#go-101-string-results).
+
+### 2026-12-31 · 18:00 New York report and documentation changes
+
+- The 18:00 report was delivered during CI and recorded at 23:00:12 UTC. `go1.0.1` was 1 of 296 at `██░░░░░░░░` 20%. Overall acceptance was `░░░░░░░░░░` 0 of 296. The original 26 milestones remain complete. The template and string results were expected between 18:10 and 18:25, based on recent hosted durations and the macOS queue. The first release estimate remained May–December 2027 with low confidence. The next report is due at 19:00 New York time (00:00 UTC on January 1).
+- At the report, `a5b6f4d` on `release/go1.0.1` had passed the Ubuntu native step. The Windows and macOS desktop jobs were running. `c8185fa` was the last fully verified revision. [Run 118](https://github.com/tsmvision/gown/actions/runs/53052003324) has since passed Windows and both Unix native steps.
+- Compare [the documentation and tool changes](go1-baseline.md#documentation-and-tools-in-the-first-patch), including the runtime comments and the distinction between explicit text escaping and HTML templates.
+
+### 2026-12-31 · Nil and scalar reflection
+
+- [ab65223](https://github.com/tsmvision/gown/commit/ab652237bd8a3db1fac8957e320dea8299cca2d7) passed [run 116](https://github.com/tsmvision/gown/actions/runs/53051051078), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164277782829). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164273292713) and [installation](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164277646246) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164273293067) and [installation](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164277646349) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164273292937) and [installation](https://github.com/tsmvision/gown/actions/runs/53051051078/job/164277646284) passed. This confirms HTML string and writer output.
+- [Run 117](https://github.com/tsmvision/gown/actions/runs/53051599070) passed Ubuntu and Windows. [Run 118](https://github.com/tsmvision/gown/actions/runs/53052003324) passed Windows and the Unix native steps. Verify installation and archive checks separately.
+- Use [the nil and scalar cases](testing.md#go-101-scalar-reflection) and [pinned upstream code](go-reuse.md#scalar-reflection-in-go101). Check that a nil result still evaluates both arguments and that a moved input cannot bypass validation. Aggregate reflection remains open.
 
 ## Standing instructions
 

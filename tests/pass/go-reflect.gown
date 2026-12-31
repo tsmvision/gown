@@ -1,0 +1,64 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/reflect/all_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"reflect"
+	"strings"
+)
+
+func expect(v bool) {
+	if !v { println("unexpected reflection result") }
+}
+
+func same(a, b reflect.Type) bool { return a == b }
+
+func visit(order &mut int, digit int) int {
+	*order = *order * 10 + digit
+	return digit
+}
+
+func main() {
+	if typ := reflect.TypeOf(nil); typ != nil { println("not nil") }
+	expect(reflect.DeepEqual(nil, nil))
+	expect(reflect.DeepEqual(1, 1))
+	expect(reflect.DeepEqual(int32(1), int32(1)))
+	expect(reflect.DeepEqual(0.5, 0.5))
+	expect(reflect.DeepEqual(float32(0.5), float32(0.5)))
+	expect(reflect.DeepEqual("hello", "hello"))
+	expect(!reflect.DeepEqual(1, 2))
+	expect(!reflect.DeepEqual(int32(1), int32(2)))
+	expect(!reflect.DeepEqual(0.5, 0.6))
+	expect(!reflect.DeepEqual(float32(0.5), float32(0.6)))
+	expect(!reflect.DeepEqual("hello", "hey"))
+	expect(!reflect.DeepEqual(nil, 1))
+	expect(!reflect.DeepEqual(1, nil))
+
+	var zero reflect.Type
+	expect(same(zero, nil))
+	expect(nil != reflect.TypeOf(0))
+	expect(reflect.TypeOf(false) != reflect.TypeOf(0))
+	expect(reflect.TypeOf(byte(1)) == reflect.TypeOf(uint8(2)))
+	expect(reflect.TypeOf(int64(3)) == reflect.TypeOf(4))
+	expect(!reflect.DeepEqual(1, int32(1)))
+	expect(!reflect.DeepEqual(false, 0))
+	expect(!reflect.DeepEqual(float32(0.5), 0.5))
+	expect(reflect.DeepEqual(false, false))
+	expect(reflect.DeepEqual(-0.0, 0.0))
+	order := 0
+	expect(reflect.TypeOf(visit(&mut order, 1)) == reflect.TypeOf(0))
+	expect(!reflect.DeepEqual(visit(&mut order, 2), visit(&mut order, 3)))
+	expect(!reflect.DeepEqual(nil, visit(&mut order, 4)))
+	expect(order == 1234)
+
+	s := "猫"
+	expect(same(reflect.TypeOf(s), reflect.TypeOf("")))
+	expect(reflect.DeepEqual(s, strings.Clone(s)))
+	expect(!reflect.DeepEqual(strings.Clone(s), 3))
+	expect(s == "猫")
+	println("ok")
+}

@@ -26,6 +26,12 @@ Use the [native template cases](../tests/pass/go-template.gown) for literal text
 
 Require successful parsing followed by a failed execution and zero writes for `{{3|len}}` and `{{"four"|printf "%d"}}`. They exercise fixed and variadic type mismatches separately. `{{5|printf "%d:%d" 4}}` must write `4:5`. Other cases check quoted format-only input, an explicit argument mismatch and the upstream `bug7a` non-callable value. The exact `bug8a` and `bug8b` names and signatures still need user function maps.
 
+## Go 1.0.1 scalar reflection
+
+The [native fixture](../tests/pass/go-reflect.gown) starts with the upstream nil type case and 13 equality cases. It checks mixed widths, Gown aliases, signed zero and a string owner after a query. Require exactly four calls to `visit` in evaluation order `1234`, even if a type query or a nil operand determines the result.
+
+Run the [compiler tests](../compiler/gownc/tests/reflect.rs) with the canonical and aliased imports. A [moved input](../tests/fail/reflect-moved.gown) fails at line 8 with `E204`. Compare diagnostics in checking and emission for unsupported aggregates, integer forgeries, wrong arity and a moved string next to nil. Verify `alloc` support and `E302` for `core`.
+
 ## Go 1.0.1 string results
 
 The [string comparison fixture](../tests/pass/string-results.gown) compares literals, owners, string views and direct calls. Check scalar equality separately. All 64 loop iterations must observe call order `12` without leaks. [Transferring the left operand](../tests/fail/string-result-move.gown) on the right must fail before emission with `E204` on line 7. Preserve `E205` on a borrowed view of an owner that would die before the view. Recheck the [original template expression](../tests/pass/go-template.gown).

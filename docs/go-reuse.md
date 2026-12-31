@@ -24,6 +24,12 @@ The [writer path](../library/text/template/funcs.gown) follows [HTMLEscape](http
 
 The change to `htmlApos` in this tag only explains the existing numeric reference. The change to [evalCall](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/text/template/exec.go#L491-L503) concerns an argument arriving from an earlier pipeline command. Track it independently from [HTML escaping](testing.md#go-101-template-escaping).
 
+## Scalar reflection in go1.0.1
+
+Follow [TypeOf](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/reflect/type.go#L942-L947) and [DeepEqual](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/reflect/deepequal.go#L125-L140), including the nil checks before value comparison. [Gown lowering](../compiler/gownc/src/sema/reflect.rs) records an opaque type identity for each supported scalar. The [Kind values](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/reflect/type.go#L190-L220) distinguish these types after Gown aliases are resolved. Type zero represents nil. Named types and composites need identities beyond a simple kind.
+
+The compiler evaluates the operands before resolving the result. Gown can use the known type and the existing string comparison without unpacking a Go interface or exposing a runtime pointer. See the [upstream equality cases](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/reflect/all_test.go#L639-L670), [nil type query](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/reflect/all_test.go#L701-L703), [Gown cases](testing.md#go-101-scalar-reflection), [license](../upstream/go1.0.1/LICENSE) and [patent notice](../upstream/go1.0.1/PATENTS).
+
 ## String results in go1.0.1
 
 Follow [Go 1 byte-wise comparison](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/doc/go_spec.html#L3047) and the [string comparison lowering](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/gc/walk.c#L1005-L1045). Gown reuses its existing [length and byte comparison](../compiler/gownc/src/llvm/string.ll) and [checks temporary ownership](memory-model.md#strings-returned-to-a-comparison) before LLVM emission. This change covers equality and inequality. Ordered comparisons still require separate work.

@@ -49,7 +49,7 @@ fn record_type(id: usize, layout: RecordLayout) -> (String, Option<usize>) {
 
 fn ty(t: Ty) -> String {
     match t {
-        Ty::Bool | Ty::Signal | Ty::CorruptInput(_) => "i64".into(),
+        Ty::Bool | Ty::Signal | Ty::ReflectType | Ty::CorruptInput(_) => "i64".into(),
         Ty::Instant => "%instant".into(),
         Ty::Number(k) => format!("i{}", k.bits()),
         Ty::Float(k) => format!("i{}", k.bits()),

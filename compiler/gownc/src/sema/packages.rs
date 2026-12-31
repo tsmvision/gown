@@ -122,6 +122,11 @@ impl Table {
             }
             let source = match path.as_str() {
                 "cmp" => include_str!("../../../../library/cmp/cmp.gown"),
+                "reflect" => {
+                    self.require_alloc(at)?;
+                    self.types.insert("reflect.Type".into(), Ty::ReflectType);
+                    continue;
+                }
                 "maps" => {
                     self.require_alloc(at)?;
                     self.map_signatures();

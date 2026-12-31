@@ -1,0 +1,10 @@
+package main
+
+import "reflect"
+
+func main() {
+	s := "input"
+	owner := s
+	t := reflect.TypeOf(s)
+	if t == nil { println(owner) }
+}

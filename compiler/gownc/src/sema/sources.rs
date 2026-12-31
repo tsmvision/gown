@@ -82,6 +82,7 @@ fn bundled(path: &str) -> bool {
                 | "os"
                 | "path"
                 | "path/filepath"
+                | "reflect"
                 | "fmt"
                 | "errors"
                 | "encoding/ascii85"
