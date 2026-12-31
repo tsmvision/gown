@@ -19,7 +19,7 @@ from service import run as check_service
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
-FIXTURES = ("go-base64", "go-ascii85", "go-escape", "go-copy-buffer", "go-queue", "map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
+FIXTURES = ("results", "go-base64", "go-ascii85", "go-escape", "go-copy-buffer", "go-queue", "map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
             "go-decimals", "go-formats", "go-clone", "owner-growth", "owner-replace", "owner-queue")
 PROGRAMS = ("interfaces", "streams", "queue", "generic-records", "names", "owners", "nested", "floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
             "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer", "wait-group", "closure")

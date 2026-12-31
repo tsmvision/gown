@@ -64,6 +64,8 @@ The [integer operations](../compiler/gownc/src/llvm/mod.rs) guard a dynamic divi
 
 The [constant evaluator](../compiler/gownc/src/sema/constants.rs) runs before function signatures are checked. An explicit worklist evaluates dependencies and caches completed values. Revisiting a declaration still in progress reports the reference closing the cycle. Signed arithmetic shares overflow checking with expression folding. Array types and literals use the same evaluator for dimensions. Constants become scalar operands without an allocated slot. Group entries share the initializer expression. The evaluator saves the caller's `iota` value while resolving a forward reference and restores it before evaluating the next operand. Each discarded entry is evaluated and checked.
 
+A sole call in a multiple-result return passes its checked MIR temporaries directly to `Return`. The type checker compares the count and each type in order. It emits normal scope cleanup between evaluating the call and returning the temporaries. No local binding owns those outputs.
+
 A blank in a multiple-result declaration introduces no local slot. After evaluating a call once, the checker binds the named results and emits `Discard` in reverse result order for any remaining owners. A map lookup uses one `MapLookup` even if the caller ignores one result.
 
 An `if` initializer evaluates its entire right side before hiding any outer binding. Map lookups and multiple-result calls use the same declaration checks. Both arms share the initializer's locals. Cleanup runs on the branch exit or at the common join before outer names become visible again.

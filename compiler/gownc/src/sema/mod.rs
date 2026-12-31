@@ -1173,37 +1173,53 @@ impl Builder<'_> {
                         });
                     }
                 }
-                if exprs.len() != self.out.ret.len() {
-                    return Err(at.error(
-                        "E103",
-                        format!(
-                            "expected {} return values, got {}",
-                            self.out.ret.len(),
-                            exprs.len()
-                        ),
-                    ));
-                }
                 if let [Ty::View(kind)] = self.out.ret.as_slice() {
-                    self.return_view(exprs.pop(), *kind, at)?;
-                    return Ok(true);
-                }
-                let mut results = Vec::with_capacity(exprs.len());
-                for (i, expr) in exprs.into_iter().enumerate() {
-                    let expected = self.out.ret[i];
-                    let pos = expr.at;
-                    let (value, actual) = self.contextual(expr, expected)?;
-                    if actual != expected {
-                        return Err(pos.error(
-                            "E103",
-                            format!(
-                                "return value {} requires '{}', got '{}'",
-                                i + 1,
-                                self.type_name(expected),
-                                self.type_name(actual)
-                            ),
-                        ));
+                    if exprs.len() == 1 {
+                        self.return_view(exprs.pop(), *kind, at)?;
+                        return Ok(true);
                     }
-                    results.push(value);
+                }
+                // Go 1 ORETURN permits one call to supply the complete result
+                // list. Its checked MIR temporaries already own the outputs.
+                // Forward them together before running the caller's cleanup.
+                let expected = self.out.ret.len();
+                let count_error = |got: usize| {
+                    at.error(
+                        "E103",
+                        format!("expected {expected} return values, got {got}"),
+                    )
+                };
+                let mut results = Vec::with_capacity(expected);
+                if expected > 1 && exprs.len() == 1 {
+                    let expr = exprs.pop().unwrap();
+                    let Value::Call(recv, name, args) = expr.kind else {
+                        return Err(count_error(1));
+                    };
+                    if recv.is_none() && builtin(&name) {
+                        return Err(count_error(1));
+                    }
+                    let outputs = match self.call(recv, name, args, expr.at)? {
+                        CallResult::Many(values) => values,
+                        CallResult::Void => return Err(count_error(0)),
+                        _ => return Err(count_error(1)),
+                    };
+                    if outputs.len() != expected {
+                        return Err(count_error(outputs.len()));
+                    }
+                    for (i, (temp, ty)) in outputs.into_iter().enumerate() {
+                        self.check_result_type(i, ty, expr.at)?;
+                        results.push(Operand::Temp(temp));
+                    }
+                } else {
+                    if exprs.len() != expected {
+                        return Err(count_error(exprs.len()));
+                    }
+                    for (i, expr) in exprs.into_iter().enumerate() {
+                        let pos = expr.at;
+                        let (value, actual) = self.contextual(expr, self.out.ret[i])?;
+                        self.check_result_type(i, actual, pos)?;
+                        results.push(value);
+                    }
                 }
                 self.finish(at);
                 self.emit(at, Action::Return(results));
@@ -1387,6 +1403,22 @@ impl Builder<'_> {
         }
         Ok(())
     }
+    fn check_result_type(&self, i: usize, actual: Ty, at: Span) -> Result<()> {
+        let expected = self.out.ret[i];
+        if actual != expected {
+            return Err(at.error(
+                "E103",
+                format!(
+                    "return value {} requires '{}', got '{}'",
+                    i + 1,
+                    self.type_name(expected),
+                    self.type_name(actual)
+                ),
+            ));
+        }
+        Ok(())
+    }
+
     fn unpack(
         &mut self,
         names: Vec<String>,

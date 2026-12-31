@@ -11,15 +11,19 @@ func pair(fail bool) ([]byte, []int, error) {
 	return a, b, nil
 }
 
+func forward(fail bool) ([]byte, []int, error) {
+	return pair(fail)
+}
+
 func main() {
-	data, ids, err := pair(false)
+	data, ids, err := forward(false)
 	if err == nil {
 		println(data[0])
 		println(ids[0])
 	}
-	x, y, problem := pair(true)
+	x, y, problem := forward(true)
 	if problem != nil {
 		println(len(x) + len(y))
 	}
-	pair(false)
+	forward(false)
 }

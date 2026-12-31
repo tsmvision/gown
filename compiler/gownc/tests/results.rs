@@ -1,6 +1,44 @@
 use gownc::{check, emit_llvm};
 
 #[test]
+fn a_single_return_call_forwards_all_results_in_order() {
+    let source = r#"package main
+func produce(x []byte) ([]byte, int) { return x, 42 }
+func forward(x []byte) ([]byte, int) { return produce(x) }
+func main() {
+    x := []byte{1}
+    data, n := forward(x)
+    println(data[0]+n)
+}"#;
+    let ir = emit_llvm(source).unwrap();
+    assert_eq!(ir.matches("call { %buf, i64 } @gown.produce(").count(), 1);
+    for (replace, code, reason) in [
+        (
+            "([]byte, int, error)",
+            "E103",
+            "expected 3 return values, got 2",
+        ),
+        ("([]byte, bool)", "E103", "return value 2 requires 'bool'"),
+        ("(int, int)", "E103", "return value 1 requires 'int'"),
+    ] {
+        let src = source.replace(
+            "forward(x []byte) ([]byte, int)",
+            &format!("forward(x []byte) {replace}"),
+        );
+        let d = bad_result(&src, code);
+        assert!(d.message.contains(reason), "{d}");
+    }
+    bad_result(
+        &source.replace("return produce(x)", "y:=x; return produce(x)"),
+        "E204",
+    );
+    bad_result(
+        &source.replace("return produce(x)", "return len(x)"),
+        "E103",
+    );
+}
+
+#[test]
 fn results_keep_their_types_and_order() {
     let src = r#"package main
 import "errors"

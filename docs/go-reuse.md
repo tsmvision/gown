@@ -46,6 +46,10 @@ The [Go test pairs and corrupt inputs](https://github.com/golang/go/blob/2fffba7
 
 The [tagged tests](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/base64/base64_test.go) provide 18 pairs, all nine malformed inputs and nine newline forms in the [fixture](../tests/pass/go-base64.gown). Keep the original [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS). The new offsets also apply to ASCII85. Typed inspection uses the existing Gown `errors.As` convention. Custom encodings, first-class encoding values, streaming constructors and dedicated `Error()` methods remain open.
 
+## Forwarding multiple results in go1.0.1
+
+The [ORETURN check](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/gc/typecheck.c#L1460) and [ascompatte](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/gc/walk.c#L1422) in the 2009 Go compiler treat a sole multi-result call as an ordered result list. The [Gown checker](../compiler/gownc/src/sema/mod.rs) uses its existing call lowering and typed result temporaries. Each result must match exactly. Cleanup releases only the surrounding locals. The [compiler tests](../compiler/gownc/tests/results.rs) and [owner fixture](../tests/pass/results.gown) cover transfers and mismatches. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).
+
 ## Choose the source
 
 For each [release after 1.0.0](go-language-plan.md#release-workflow), the [matching Go tag](go-release-index.md) determines the source and the complete feature set. For example, use `golang/go` at `go1.1` to produce `tsmvision/gown` at `go1.1`. Read the [Go 1.1 notes](https://go.dev/doc/go1.1) and compare the source and tests with `go1.0.3`. For each [change](go-language-plan.md#adapting-a-source-change), locate the corresponding Gown code before editing. Keep a working port, adapt additions and fixes with their tests, and follow verified removals or replacements.
