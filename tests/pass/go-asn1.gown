@@ -1,0 +1,44 @@
+package main
+
+import (
+	"bytes"
+	"encoding/asn1"
+)
+
+func number(value int, want []byte) {
+	encoded, err := asn1.Marshal(value)
+	if err != nil || !bytes.Equal(encoded, want) { println("wrong integer") }
+	encoded = append(encoded, 42)
+	var decoded int
+	next, problem := asn1.Unmarshal(encoded, &mut decoded)
+	if problem != nil || decoded != value || next != len(want) || encoded[next] != 42 {
+		println("round trip")
+	}
+}
+
+func bad(input []byte) {
+	n := 37
+	next, err := asn1.Unmarshal(input, &mut n)
+	if next != 0 || err == nil || n != 37 { println("changed destination") }
+	println(err)
+}
+
+func main() {
+	number(0, []byte{2, 1, 0})
+	number(127, []byte{2, 1, 127})
+	number(128, []byte{2, 2, 0, 128})
+	number(-1, []byte{2, 1, 255})
+	number(-128, []byte{2, 1, 128})
+	number(-129, []byte{2, 2, 255, 127})
+	number(9223372036854775807, []byte{2, 8, 127, 255, 255, 255, 255, 255, 255, 255})
+	number(-9223372036854775808, []byte{2, 8, 128, 0, 0, 0, 0, 0, 0, 0})
+	bad([]byte{160, 130, 0, 1})
+	bad([]byte{160, 132, 128, 0, 0, 0})
+	bad([]byte{2, 132, 127, 255, 255, 255})
+	bad([]byte{2, 128})
+	bad([]byte{2, 130, 1})
+	bad([]byte{31, 133})
+	bad([]byte{1, 1, 255})
+	bad([]byte{2, 9, 0, 0, 0, 0, 0, 0, 0, 0, 1})
+	println("ok")
+}

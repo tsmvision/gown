@@ -595,6 +595,12 @@ func main() {
 
 This prints `8` and `2`. The caller supplies unwrapped data. `errors.As` recovers the byte offset through `ascii85.CorruptInputError`. A single final digit reports the end of the input. Stream constructors remain open.
 
+### ASN.1 integers
+
+Import `"encoding/asn1"` in `alloc` or `std`. `encoded, err := asn1.Marshal(-129)` returns an owned `[]byte` with bytes `2, 2, 255, 127`. `next, err := asn1.Unmarshal(encoded, &mut value)` decodes one signed integer and returns the number of bytes consumed. On success, read any remaining input from `encoded[next:]`. On error, `next` is zero and `value` retains its old contents. The [integer cases](../tests/pass/go-asn1.gown) exercise both limits of `int64`.
+
+The header parser rejects indefinite lengths, excess leading zeros and lengths above 2,147,483,647. It checks the declared size against the input before reading a value. A [missing exclusive borrow](../tests/fail/asn1-target.gown) fails at compile time. The current public calls handle `int` and `int64`. Other ASN.1 values and field parameters remain open.
+
 ## Base64 buffers and strings
 
 Import `"encoding/base64"`. Choose `base64.StdEncoding` for the standard alphabet or `base64.URLEncoding` for the alphabet with `-` and `_`. Both use `=` padding and support the following calls. See the [native examples](../tests/pass/go-base64.gown).

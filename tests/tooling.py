@@ -69,6 +69,8 @@ def bad_signatures(cli, work):
 def run(cli, work):
     formatting(cli, work)
     bad_signatures(cli, work)
+    asn1 = ROOT / "library/encoding/asn1"
+    assert call(cli, "test", asn1).stdout == "PASS TestTagAndLength\n"
     sample = ROOT / "examples/checks"
     assert call(cli, "test", sample).stdout == "PASS TestWorker\nPASS TestCollection\n"
     worker = call(cli, "test", sample / "check_test.gown", "--run", "TestWorker", "--tasks", "native")

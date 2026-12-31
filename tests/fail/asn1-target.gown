@@ -1,0 +1,9 @@
+package main
+
+import "encoding/asn1"
+
+func main() {
+	data := []byte{2, 1, 42}
+	var n int
+	asn1.Unmarshal(data, n)
+}

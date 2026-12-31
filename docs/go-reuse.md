@@ -12,6 +12,12 @@ The upstream [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e03
 
 [runVersion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/version.go) supplies the no-argument rule and output format in the [CLI](../cmd/gown/src/main.rs). Substitute the tool name and use the embedded value. Check both the normal command and an extra argument in the [desktop suite](../tests/desktop.py). Keep Gown's existing short options and validate the installation separately in [clean extraction tests](../tests/installed.py).
 
+## ASN.1 lengths in go1.0.1
+
+The [Gown implementation](../library/encoding/asn1/asn1.gown) follows [parseBase128Int and parseTagAndLength](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/asn1/asn1.go#L352-L409) and [marshalInt64 and int64Length](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/asn1/marshal.go#L99-L125). Before consuming another length octet, reject a prefix at or above `1 << 23`. Keep the patched signed 31-bit length limit across hosts. A leading zero in the long form is an error. The upstream table still accepts `81 01` for length one. Preserve that case.
+
+Use a signed destination and a byte count in place of reflection and a borrowed remainder. Write to the destination only after validating every input byte. Signed decoding starts with sign extension, which keeps the 64-bit minimum representable. Preserve the structural and syntax error prefixes. The tag mismatch text omits Go's reflection metadata. Typed errors, other ASN.1 types and field parameters remain open. The [header test](../library/encoding/asn1/asn1_test.gown) adapts the [entire tagged table](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/asn1/asn1_test.go#L272-L292). See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).
+
 ## PEM blocks in go1.0.1
 
 The [Gown reader and writer](../library/encoding/pem/pem.gown) adapt the tagged [getLine, Decode, Encode and lineBreaker](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/pem/pem.go). Keep the next byte position independent of the trimmed end. Strip CR only before LF and discard trailing spaces and tabs. A rejected block resumes scanning without recursion. Every nonempty line step advances, including a final whitespace-only line.

@@ -78,7 +78,7 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | crypto/tls | 4 | Check the tagged server name selection case, selected certificate, associated response and handshake failure cleanup against the transport. |
 | database/sql | 1 | Return an Exec argument conversion error before calling the driver. |
 | encoding/ascii85 | 2 | [Four zero bytes must produce one z and advance the input](testing.md#go-101-ascii85). Follow them with another block and a short tail. |
-| encoding/asn1 | 2 | Reject overflowing lengths and leading zeros. Test both the last valid and first invalid size. |
+| encoding/asn1 | 2 | Run the [15 upstream length cases](testing.md#go-101-integer-lengths) and signed integer round trips. Keep non-integer types and field parameters open. |
 | encoding/base64 | 2 | [Distinguish missing final padding from an incorrect padding character](testing.md#go-101-base64) and report the correct input offset. |
 | encoding/json | 2 | [Test tag punctuation, letters, digits and typed error paths](testing.md#go-101-field-names). |
 | encoding/pem | 2 | Check [trailing whitespace and progress](testing.md#go-101-pem-blocks) on successful and rejected blocks. Track the separate field and remainder representation. |

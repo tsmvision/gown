@@ -40,6 +40,16 @@ CASES = {
     "examples/closure.gown": "41\n2\n42\n",
     "tests/pass/nested-capture.gown": "42\n",
     "examples/variadic.gown": "0\n6\n42\n123\n3\n456\n65\n",
+    "tests/pass/go-asn1.gown": (
+        "ASN.1 structure error: superfluous leading zeros in length\n"
+        "ASN.1 structure error: length too large\n"
+        "ASN.1 syntax error: data truncated\n"
+        "ASN.1 syntax error: indefinite length found (not DER)\n"
+        "ASN.1 syntax error: truncated tag or length\n"
+        "ASN.1 syntax error: truncated base 128 integer\n"
+        "ASN.1 structure error: tags don't match\n"
+        "ASN.1 structure error: integer too large\nok\n"
+    ),
     "tests/pass/go-pem.gown": "output closed\nshort write\nok\n",
     "tests/pass/go-mime.gown": (
         "mime: invalid media parameter\nmime: expected token after slash\n"

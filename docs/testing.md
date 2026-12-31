@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 integer lengths
+
+Run `gown test library/encoding/asn1` in the [hosted tool checks](../tests/tooling.py). Verify all 15 upstream header rows plus empty, truncated and oversized inputs. Compare the tag, class, length, constructed bit and next offset on success. Parse 2,147,483,647 as a header length without allocating that much storage. Reject 2,147,483,648 before shifting. Check that a leading zero gives a different error.
+
+The [public calls](../tests/pass/go-asn1.gown) cover eight signed boundary values, each followed by another byte, and eight malformed inputs. Compare exact messages and require an unchanged destination on failure. The [compiler checks](../compiler/gownc/tests/asn1.rs) reject an incorrect type or [missing writer permission](../tests/fail/asn1-target.gown) before emission. Include the runnable fixture in the sanitizer suite.
+
 ## Go 1.0.1 PEM blocks
 
 The [native fixture](../tests/pass/go-pem.gown) expects `output closed`, `short write` and `ok` on separate lines. Read two adjacent blocks, skip malformed candidates, trim tabs and spaces before LF, CRLF and EOF, and preserve an empty or incomplete input at offset zero. A buffer held by the caller may be replaced after decoding. Check empty, 48-, 49- and 96-byte payloads at the 64-character line boundary. Confirm that decoded binary zero and 255 survive. Run the sanitizer for early exits and repeated bad blocks.

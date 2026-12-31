@@ -1,0 +1,51 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// All tagAndLengthData cases from go1.0.1 src/pkg/encoding/asn1/asn1_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package asn1
+
+import "testing"
+
+func header(t &mut testing.T, data []byte, wantClass, wantTag, wantLength int, wantCompound bool) {
+	class, tag, length, compound, offset, err := parseTagAndLength(data, 0)
+	t.Check(err == nil)
+	t.Check(class == wantClass)
+	t.Check(tag == wantTag)
+	t.Check(length == wantLength)
+	t.Check(compound == wantCompound)
+	t.Check(offset == len(data))
+}
+
+func invalidHeader(t &mut testing.T, data []byte) {
+	_, _, _, _, _, err := parseTagAndLength(data, 0)
+	t.Check(err != nil)
+}
+
+func TestTagAndLength(t &mut testing.T) {
+	header(t, []byte{128, 1}, 2, 0, 1, false)
+	header(t, []byte{160, 1}, 2, 0, 1, true)
+	header(t, []byte{2, 0}, 0, 2, 0, false)
+	header(t, []byte{254, 0}, 3, 30, 0, true)
+	header(t, []byte{31, 1, 0}, 0, 1, 0, false)
+	header(t, []byte{31, 129, 0, 0}, 0, 128, 0, false)
+	header(t, []byte{31, 129, 128, 1, 0}, 0, 16385, 0, false)
+	header(t, []byte{0, 129, 1}, 0, 0, 1, false)
+	header(t, []byte{0, 130, 1, 0}, 0, 0, 256, false)
+	invalidHeader(t, []byte{0, 131, 1, 0})
+	invalidHeader(t, []byte{31, 133})
+	invalidHeader(t, []byte{48, 128})
+	invalidHeader(t, []byte{160, 130, 0, 1})
+	header(t, []byte{160, 132, 127, 255, 255, 255}, 2, 0, 2147483647, true)
+	invalidHeader(t, []byte{160, 132, 128, 0, 0, 0})
+	invalidHeader(t, []byte{})
+	invalidHeader(t, []byte{2})
+	invalidHeader(t, []byte{31, 128, 128, 128, 128, 128, 0, 0})
+	invalidHeader(t, []byte{2, 133, 1, 0, 0, 0, 0})
+	invalidHeader(t, []byte{2, 129, 0})
+	header(t, []byte{2, 132, 1, 0, 0, 0}, 0, 2, 16777216, false)
+	sample := []byte{0, 2, 1, 42}
+	_, tag, length, _, next, err := parseTagAndLength(sample, 1)
+	t.Check(err == nil && tag == 2 && length == 1 && next == 3)
+}

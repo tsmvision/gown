@@ -1,0 +1,107 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/encoding/asn1/asn1.go and marshal.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package asn1
+
+import "errors"
+
+func parseTagAndLength(data &[]byte, start int) (class, tag, length int, compound bool, offset int, err error) {
+	offset = start
+	if offset < 0 || offset >= len(data) {
+		err = errors.New("ASN.1 syntax error: truncated tag or length")
+		return
+	}
+	b := data[offset]
+	offset++
+	class = b >> 6
+	compound = b & 32 != 0
+	tag = b & 31
+	if tag == 31 {
+		tag = 0
+		for shifted := 0; ; shifted++ {
+			if offset >= len(data) {
+				err = errors.New("ASN.1 syntax error: truncated base 128 integer")
+				return
+			}
+			if shifted > 4 {
+				err = errors.New("ASN.1 structure error: base 128 integer too large")
+				return
+			}
+			b = data[offset]
+			offset++
+			tag = (tag << 7) | (b & 127)
+			if b & 128 == 0 { break }
+		}
+	}
+	if offset >= len(data) {
+		err = errors.New("ASN.1 syntax error: truncated tag or length")
+		return
+	}
+	b = data[offset]
+	offset++
+	if b < 128 {
+		length = b
+		return
+	}
+	count := b & 127
+	if count == 0 {
+		err = errors.New("ASN.1 syntax error: indefinite length found (not DER)")
+		return
+	}
+	for i := 0; i < count; i++ {
+		if offset >= len(data) {
+			err = errors.New("ASN.1 syntax error: truncated tag or length")
+			return
+		}
+		b = data[offset]
+		offset++
+		// The tagged wire limit stays at 31 bits on all hosts.
+		if length >= 1 << 23 {
+			err = errors.New("ASN.1 structure error: length too large")
+			return
+		}
+		length = (length << 8) | b
+		if length == 0 {
+			err = errors.New("ASN.1 structure error: superfluous leading zeros in length")
+			return
+		}
+	}
+	return
+}
+
+func Unmarshal(data &[]byte, dst &mut int) (int, error) {
+	if len(data) == 0 { return 0, errors.New("ASN.1 syntax error: sequence truncated") }
+	class, tag, length, compound, offset, err := parseTagAndLength(data, 0)
+	if err != nil { return 0, err }
+	if class != 0 || tag != 2 || compound {
+		return 0, errors.New("ASN.1 structure error: tags don't match")
+	}
+	if length > len(data) - offset { return 0, errors.New("ASN.1 syntax error: data truncated") }
+	if length > 8 { return 0, errors.New("ASN.1 structure error: integer too large") }
+	n := 0
+	if length > 0 && data[offset] >= 128 { n = -1 }
+	for i := 0; i < length; i++ {
+		n = (n << 8) | data[offset+i]
+	}
+	*dst = n
+	return offset+length, nil
+}
+
+func Marshal(value int) ([]byte, error) {
+	n := 1
+	v := value
+	for v > 127 || v < -128 {
+		n++
+		v = v >> 8
+	}
+	out := make([]byte, n+2)
+	out[0] = 2
+	out[1] = n
+	for i := 0; i < n; i++ {
+		out[i+2] = (value >> ((n-1-i)*8)) & 255
+	}
+	return out, nil
+}

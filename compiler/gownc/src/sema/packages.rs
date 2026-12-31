@@ -194,6 +194,7 @@ impl Table {
                     include_str!("../../../../library/os/file.gown")
                 }
                 "path/filepath" => include_str!("../../../../library/path/filepath/path.gown"),
+                "encoding/asn1" => include_str!("../../../../library/encoding/asn1/asn1.gown"),
                 "encoding/pem" => concat!(
                     include_str!("../../../../library/encoding/pem/pem.gown"),
                     "\n",
