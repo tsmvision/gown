@@ -55,6 +55,10 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [2701b2e](https://github.com/tsmvision/gown/commit/2701b2e65b9b79866ea33c4d89e0fac63cdcf7ea) records the reporting change. This push includes the [HTML and URL implementations](go-reuse.md#html-and-query-escaping-in-go101) with the [upstream cases](testing.md#go-101-html-and-query-escaping). The [baseline](go1-baseline.md) keeps its original counts. The two newly registered package names still have missing operations.
 - Verify the pushed SHA on Windows, Ubuntu and macOS. Resolve the first failing case before claiming a pass. Continue with the ASCII85 zero-block and partial-input cases. Keep the full release open.
 
+### 2026-12-31 · Hosted regressions
+
+[macOS on run 87](https://github.com/tsmvision/gown/actions/runs/53035343819/job/164221498435) reproduced the same extra allocation as Ubuntu. The [entry-depth fix](https://github.com/tsmvision/gown/commit/3e6106b) and HTML and URL cases reached the shared suite on [7abf343](https://github.com/tsmvision/gown/commit/7abf343a29cc6c29b5e861529090afe5ac8a6e98). [Ubuntu on run 88](https://github.com/tsmvision/gown/actions/runs/53036351223/job/164224849547) passed the native step but rejected a temporary slice under Rust 1.68 with E0716 in `sema/packages.rs`. Use a constant byte type for the private conversion signatures. Keep the minimum compiler and allocation checks in place. Recheck both issues and all platform jobs on the fixed revision.
+
 ## Standing instructions
 
 - Work from the Gown root. Keep source checkouts, caches and temporary results inside the project. Use Git commands for Git metadata. Leave project agent configuration and global settings unchanged. Preserve unrelated files and staging.

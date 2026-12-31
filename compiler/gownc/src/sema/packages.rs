@@ -293,11 +293,13 @@ impl Table {
             // Only trusted package bodies can turn checked bytes into strings.
             // JSON and URL decoders validate UTF-8 and NUL. The other byte
             // producers preserve UTF-8 or generate ASCII.
-            let bytes = Ty::Buffer(Element::Byte);
+            // Keep each table constant so even Rust 1.68 promotes the slice
+            // past the end of the match expression.
+            const BYTES: Ty = Ty::Buffer(Element::Byte);
             let text_copies: &[(&str, Ty)] = match package {
-                "json" => &[("decodedText", bytes), ("copyKey", Ty::String)],
-                "html" | "url" => &[("decodedText", bytes), ("cloneText", Ty::String)],
-                "path" => &[("pathText", bytes), ("cloneText", Ty::String)],
+                "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
+                "html" | "url" => &[("decodedText", BYTES), ("cloneText", Ty::String)],
+                "path" => &[("pathText", BYTES), ("cloneText", Ty::String)],
                 "strings" => &[("cloneText", Ty::String)],
                 _ => &[],
             };
