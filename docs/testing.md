@@ -20,7 +20,7 @@ The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and
 
 The [calendar program](../tests/pass/go-calendar.gown) compares UTC date fields and weekdays around leap centuries, the 1601 and 1970 epochs and the beginning of year 1. Cross-check local clock fields against an explicit UTC shift.
 
-Run the [zone program](../tests/data/time/zones.gown) at O0 and O2 on all three hosts. [Desktop checks](../tests/desktop.py) set `TZ` only in the Unix subprocess. Windows substitutes a [test provider](../tests/data/time/zones.c) for `GetTimeZoneInformation` in the test IR. Keep the real native layout and conversion logic. With zero transition months, all seven samples must use UTC+9 despite nonzero bias adjustments. With the Pacific rules, test both sides of both 2010 clock changes. Normal calendar tests also query the real Windows host.
+Run the [zone program](../tests/data/time/zones.gown) at O0 and O2 on all three hosts. [Desktop checks](../tests/desktop.py) set `TZ` only in the Unix subprocess. Windows substitutes a [test provider](../tests/data/time/zones.c) for `GetTimeZoneInformation` in the test IR. Keep the real native layout and conversion logic. With zero transition months, all seven samples must use UTC+9 despite nonzero bias adjustments. With the Pacific rules, test both sides of both 2010 clock changes. For 1931-04-16, expect PDT under the recurring Windows test rule and PST under the [historical America/Los_Angeles rules](https://data.iana.org/time-zones/tzdb/northamerica) on Unix. Normal calendar tests also query the real Windows host.
 
 ## Go 1.0.1 Unix time
 

@@ -398,7 +398,11 @@ def check_zones(work):
             expect("fixed zone", fixed.splitlines()[4:], ["KST", "32400"] * 5)
         pacific = invoke(exe, cwd=work, TZ="America/Los_Angeles", GOWN_TEST_PACIFIC="1").stdout
         winter, summer = "PST\n-28800\n", "PDT\n-25200\n"
-        expect("Pacific transitions", pacific, winter * 2 + summer + winter + summer * 2 + winter)
+        # April 1931 predates the historical US wartime rules. The tagged
+        # Windows code applies the supplied recurring rule to every year.
+        april_1931 = summer if EXT else winter
+        expect("Pacific transitions", pacific,
+               april_1931 + winter + summer + winter + summer * 2 + winter)
 
 
 def check_errors(work):

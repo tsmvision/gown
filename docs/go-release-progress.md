@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Confirm the pending calendar, time zone, layout and timestamp jobs. Port layout parsing, formatting and the single-digit fractional case. Continue the [patch review](go1-baseline.md#first-patch-review). |
+| First open checks | Rerun the Windows Pacific case with its own recurring-rule expectation. Verify the timestamp job, calendar, parsing, formatting and the remaining [patch cases](go1-baseline.md#first-patch-review). |
 
 ## go1.0.1 work log
 
@@ -162,6 +162,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [Run 104](https://github.com/tsmvision/gown/actions/runs/53046048659) passed the three desktops and two installations. The [macOS installation](https://github.com/tsmvision/gown/actions/runs/53046048659/job/164260826131) was queued at 17:20 New York time. [Run 105](https://github.com/tsmvision/gown/actions/runs/53046832052) failed the three native jobs. The [assignment fix in run 106](https://github.com/tsmvision/gown/actions/runs/53046975193) passed Windows and the native step on macOS and Ubuntu. Recheck each exact revision.
 - The [calendar port](go-reuse.md#calendar-and-zones-in-go101) reads local date fields through platform adapters and preserves the no-transition interval from Go 1.0.1. Check [UTC, local and synthetic Windows results](testing.md#go-101-calendar-and-zones), including both sides of the Pacific transitions.
+
+### 2026-12-31 · Historical and recurring Pacific rules
+
+- [f1c87c0](https://github.com/tsmvision/gown/commit/f1c87c065f204c7589b982bca9e587de03e7fa87) passed [run 104](https://github.com/tsmvision/gown/actions/runs/53046048659), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53046048659/job/164262963695). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53046048659/job/164256833908) and [installation](https://github.com/tsmvision/gown/actions/runs/53046048659/job/164260826117) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53046048659/job/164256833887) and [installation](https://github.com/tsmvision/gown/actions/runs/53046048659/job/164260826104) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53046048659/job/164256833642) and [installation](https://github.com/tsmvision/gown/actions/runs/53046048659/job/164260826131) passed. This verifies all 15 layouts.
+- [Windows on run 107](https://github.com/tsmvision/gown/actions/runs/53047629921/job/164262016098) passed the no-transition check. The first Pacific sample then returned PDT, an hour ahead of the PST expectation for April 1931. The recurring March–November rule supplied to Windows applies in every year. The [historical US rules](https://data.iana.org/time-zones/tzdb/northamerica) used on Unix differ for that sample. Correct that expectation and preserve all seven observations, including both sides of both 2010 transitions.
 
 ## Standing instructions
 
