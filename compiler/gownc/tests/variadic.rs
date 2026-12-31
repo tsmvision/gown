@@ -34,6 +34,16 @@ fn variadic_owners_evaluate_once_and_move_on_expansion() {
 }
 
 #[test]
+fn spread_captures_the_owner_when_a_worker_launches() {
+    let app="package main\nfunc total(xs ...int) int { return len(xs) }\nfunc main() { values := []int{4, 2}; out := make(chan int); go func() { out <- total(values...) }(); println(<-out) }";
+    emit_llvm(app).unwrap();
+    rejected(
+        &app.replace("println(<-out)", "println(len(values))"),
+        "E204",
+    );
+}
+
+#[test]
 fn only_the_last_parameter_and_its_entire_tail_may_use_ellipsis() {
     for params in ["xs ...int, y int", "xs, ys ...int", "xs ...bool", "xs ..."] {
         rejected(

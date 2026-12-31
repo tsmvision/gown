@@ -298,6 +298,7 @@ impl Free<'_> {
             | Buffer(_, args)
             | Array(_, _, args) => self.exprs(args),
             Not(inner)
+            | Spread(inner)
             | Negative(inner)
             | FloatCast(_, inner)
             | Complement(inner)

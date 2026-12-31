@@ -97,6 +97,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [Run 93](https://github.com/tsmvision/gown/actions/runs/53039635317) passed all desktop jobs and the Windows and Ubuntu installs. macOS installation and qualification remain pending. [Run 94](https://github.com/tsmvision/gown/actions/runs/53040369845) passed Windows and Ubuntu desktop jobs. Confirm the other jobs before marking those revisions verified.
 - Ported [variadic calls](go-reuse.md#variadic-calls-in-go101) for integer and byte slices. Verify the [example and diagnostics](testing.md#go-101-variadic-calls) on all three hosts. Keep broader element types and methods open. Next adapt the signed integer formatter from the pinned patch and check the 65-byte minimum in base two.
 
+### 2026-12-31 · Variadic task captures
+
+- [Run 95](https://github.com/tsmvision/gown/actions/runs/53041397064) failed during the compiler build on [Ubuntu](https://github.com/tsmvision/gown/actions/runs/53041397064/job/164241488405) and [Windows](https://github.com/tsmvision/gown/actions/runs/53041397064/job/164241488016). The free-variable walk omitted the new expansion expression.
+- Visit the operand when [collecting captures](../compiler/gownc/src/sema/tasks.rs). The [worker regression](../compiler/gownc/tests/variadic.rs) sends the slice length over a channel and rejects reading the moved slice in the parent with `E204`. Recheck all hosts and keep the formatter as the next library task.
+
 ## Standing instructions
 
 - Work from the Gown root. Keep source checkouts, caches and temporary results inside the project. Use Git commands for Git metadata. Leave project agent configuration and global settings unchanged. Preserve unrelated files and staging.
