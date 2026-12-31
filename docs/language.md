@@ -1122,6 +1122,8 @@ func main() {
 | `time.Unix(sec, nsec)` | Construct a local `time.Time` from seconds and nanoseconds since 1970-01-01 UTC. Either argument may be negative. |
 | `t.Unix()`, `t.UnixNano()`, `t.Nanosecond()` | Read Unix seconds, total Unix nanoseconds or the nonnegative fractional nanoseconds. The `UnixNano` result is undefined if it cannot fit in `int64`, including for the zero time. |
 | `t.UTC()`, `t.Local()` | Return the same instant with the UTC or local location. |
+| `t.Date()`, `t.Clock()` | Return year, month, day or hour, minute, second in the selected location. Read individual fields with `Year`, `Month`, `Day`, `Hour`, `Minute` and `Second`. |
+| `t.Weekday()`, `t.Zone()` | Read the weekday or an owned zone abbreviation with its offset in seconds east of UTC. `time.Month` and `time.Weekday` are integer aliases. Months run from `time.January` (1) to `time.December` (12). Weekdays run from `time.Sunday` (0) to `time.Saturday` (6). |
 | `t.IsZero()`, `t.Equal(u)`, `t.Before(u)`, `t.After(u)` | The zero value is 0001-01-01 00:00:00 UTC. These methods compare instants. The operators `==` and `!=` also compare locations. |
 | `t.Add(d)`, `t.Sub(u)` | Shift a timestamp by a duration or get the elapsed duration between two timestamps. `Sub` uses the monotonic clock when both values carry a reading. |
 | `time.After(d)` | Return a receive-only `<-chan time.Time`. It delivers one timestamp when due and stays open. Both `len` and `cap` report zero. |

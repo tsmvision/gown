@@ -19,7 +19,7 @@ from service import run as check_service
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
-FIXTURES = ("go-time", "go-time-layouts", "sql-exec", "go-asn1", "go-pem", "go-mime", "go-fmt", "go-filepath", "results", "go-base64", "go-ascii85", "go-escape", "go-copy-buffer", "go-queue", "map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
+FIXTURES = ("go-calendar", "go-time", "go-time-layouts", "sql-exec", "go-asn1", "go-pem", "go-mime", "go-fmt", "go-filepath", "results", "go-base64", "go-ascii85", "go-escape", "go-copy-buffer", "go-queue", "map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
             "go-decimals", "go-formats", "go-clone", "owner-growth", "owner-replace", "owner-queue")
 PROGRAMS = ("variadic", "interfaces", "streams", "queue", "generic-records", "names", "owners", "nested", "floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
             "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer", "wait-group", "closure")
@@ -374,6 +374,33 @@ def check_integer_traps(work):
             raise SystemExit(f"{name}: expected a trap before printing, got {result}")
 
 
+def check_zones(work):
+    case = ROOT / "tests/data/time/zones.gown"
+    ir = invoke(CLI, "emit-llvm", case, "--tasks", "native").stdout
+    dependencies = ["-pthread"]
+    if EXT:
+        # Change only the host call. Exercise the native structure layout,
+        # abbreviation extraction and transition calculation on Windows.
+        assert ir.count("@GetTimeZoneInformation(") == 2
+        ir = ir.replace("@GetTimeZoneInformation(", "@gown_test_zone(")
+        dependencies = [case.with_suffix(".c"), "-Xlinker", "legacy_stdio_definitions.lib"]
+    module = work / "zones.ll"
+    module.write_text(ir, encoding="utf-8")
+    for opt in ("-O0", "-O2"):
+        exe = work / ("zones" + opt + EXT)
+        invoke(os.getenv("GOWN_CLANG", "clang"), "-Wno-override-module", opt, module,
+               *dependencies, "-o", exe, cwd=work)
+        fixed = invoke(exe, cwd=work, TZ="Asia/Seoul").stdout
+        if EXT:
+            expect("no transitions", fixed, "KST\n32400\n" * 7)
+        else:
+            # Historical zone data can differ. Check the contemporary cases.
+            expect("fixed zone", fixed.splitlines()[4:], ["KST", "32400"] * 5)
+        pacific = invoke(exe, cwd=work, TZ="America/Los_Angeles", GOWN_TEST_PACIFIC="1").stdout
+        winter, summer = "PST\n-28800\n", "PDT\n-25200\n"
+        expect("Pacific transitions", pacific, winter * 2 + summer + winter + summer * 2 + winter)
+
+
 def check_errors(work):
     for name in ERRORS:
         path = f"tests/fail/{name}.gown"
@@ -415,6 +442,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="gown desktop ", dir=tmp) as folder:
         work = Path(folder)
         check_programs(work)
+        check_zones(work)
         check_modules(CLI, work)
         check_tools(CLI, work)
         check_streams(CLI, work)

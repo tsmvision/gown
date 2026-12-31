@@ -1,0 +1,20 @@
+package main
+
+import "time"
+
+func zoneAt(sec int64) {
+	t := time.Unix(sec, 0)
+	name, offset := t.Zone()
+	println(name)
+	println(offset)
+}
+
+func main() {
+	zoneAt(-1221681866)
+	zoneAt(0)
+	zoneAt(1221681866)
+	zoneAt(1268560799)
+	zoneAt(1268560800)
+	zoneAt(1289120399)
+	zoneAt(1289120400)
+}

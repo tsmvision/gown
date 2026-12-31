@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 calendar and zones
+
+The [calendar program](../tests/pass/go-calendar.gown) compares UTC date fields and weekdays around leap centuries, the 1601 and 1970 epochs and the beginning of year 1. Cross-check local clock fields against an explicit UTC shift.
+
+Run the [zone program](../tests/data/time/zones.gown) at O0 and O2 on all three hosts. [Desktop checks](../tests/desktop.py) set `TZ` only in the Unix subprocess. Windows substitutes a [test provider](../tests/data/time/zones.c) for `GetTimeZoneInformation` in the test IR. Keep the real native layout and conversion logic. With zero transition months, all seven samples must use UTC+9 despite nonzero bias adjustments. With the Pacific rules, test both sides of both 2010 clock changes. Normal calendar tests also query the real Windows host.
+
 ## Go 1.0.1 Unix time
 
 [Exercise both signed nanosecond endpoints](../tests/pass/go-time.gown), fractional borrow and carry across the Unix epoch, equality and location identity. Require a six-word slot for a timestamp sent through a buffered channel and read through `select`. Verify the host clock, timer delivery and the next exact second with the same program. [A Boolean nanosecond argument](../tests/fail/time-unix.gown) must fail with `E102` before emission on line 6.

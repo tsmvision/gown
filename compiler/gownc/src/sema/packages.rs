@@ -132,7 +132,13 @@ impl Table {
                         return Err(at.error("E302", "time requires the std profile"));
                     }
                     self.time_signatures(at);
-                    include_str!("../../../../library/time/time.gown")
+                    concat!(
+                        include_str!("../../../../library/time/time.gown"),
+                        "\n",
+                        include_str!("../../../../library/time/calendar.gown"),
+                        "\n",
+                        include_str!("../../../../library/time/zone.gown")
+                    )
                 }
                 "database/sql" | "context" | "sync" => {
                     if self.options.profile != Profile::Std {
@@ -341,6 +347,7 @@ impl Table {
             if package == "time" {
                 let word = (Mode::Value, Ty::INT);
                 package_scope.types.insert("Time".into(), Ty::Instant);
+                package_scope.register("hostZone", &[word], &[Ty::INT; 7]);
                 package_scope.register("compose", &[word; 6], &[Ty::Instant]);
                 package_scope.register("parts", &[(Mode::Shared, Ty::Instant)], &[Ty::INT; 6]);
             }
@@ -374,7 +381,7 @@ impl Table {
             const BYTES: Ty = Ty::Buffer(Element::Byte);
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
-                "base64" | "fmt" | "pem" => &[("decodedText", BYTES)],
+                "base64" | "fmt" | "pem" | "time" => &[("decodedText", BYTES)],
                 "html" | "url" | "mime" => &[("decodedText", BYTES), ("cloneText", Ty::String)],
                 "path" | "filepath" => &[("pathText", BYTES), ("cloneText", Ty::String)],
                 "strings" => &[("cloneText", Ty::String)],
@@ -444,6 +451,7 @@ impl Table {
             if package == "time" {
                 symbols.insert("compose".into(), "time.compose".into());
                 symbols.insert("parts".into(), "time.parts".into());
+                symbols.insert("hostZone".into(), "time.hostZone".into());
             }
             if codec.is_some() {
                 symbols.insert("corrupt".into(), format!("{package}.corrupt"));

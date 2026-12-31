@@ -1,0 +1,37 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// UTC cases from go1.0.1 src/pkg/time/time_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func check(sec int64, y int, m time.Month, d, h, min, s int, dow time.Weekday) {
+	local := time.Unix(sec, 0)
+	utc := local.UTC()
+	year, month, day := utc.Date()
+	hour, minute, second := utc.Clock()
+	name, offset := utc.Zone()
+	if year != y || month != m || day != d || hour != h || minute != min || second != s { println("fields") }
+	if utc.Year() != y || utc.Month() != m || utc.Day() != d || utc.Weekday() != dow { println("date") }
+	if utc.Hour() != h || utc.Minute() != min || utc.Second() != s { println("clock") }
+	if name != "UTC" || offset != 0 { println("UTC") }
+	_, east := local.Zone()
+	wall := utc.Add(east*time.Second)
+	if local.Hour() != wall.Hour() || local.Day() != wall.Day() { println("offset") }
+}
+
+func main() {
+	check(0, 1970, time.January, 1, 0, 0, 0, time.Thursday)
+	check(1221681866, 2008, time.September, 17, 20, 4, 26, time.Wednesday)
+	check(-1221681866, 1931, time.April, 16, 3, 55, 34, time.Thursday)
+	check(-11644473600, 1601, time.January, 1, 0, 0, 0, time.Monday)
+	check(599529660, 1988, time.December, 31, 0, 1, 0, time.Saturday)
+	check(978220860, 2000, time.December, 31, 0, 1, 0, time.Sunday)
+	check(951782400, 2000, time.February, 29, 0, 0, 0, time.Tuesday)
+	check(-2203891200, 1900, time.March, 1, 0, 0, 0, time.Thursday)
+	check(-62135596801, 0, time.December, 31, 23, 59, 59, time.Sunday)
+	println("ok")
+}

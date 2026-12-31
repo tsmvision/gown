@@ -154,6 +154,8 @@ impl Table {
         });
         self.types.insert("time.Time".into(), Ty::Instant);
         self.types.insert("time.Duration".into(), Ty::INT);
+        self.types.insert("time.Month".into(), Ty::INT);
+        self.types.insert("time.Weekday".into(), Ty::INT);
         self.register("time.Duration", &[(Mode::Value, Ty::INT)], &[Ty::INT]);
         self.register("time.After", &[(Mode::Value, Ty::INT)], &[ticks]);
         self.register("time.Now", &[], &[Ty::Instant]);
@@ -186,6 +188,25 @@ impl Table {
                 .insert(format!("time.{name}"), (layout, at));
         }
         for (unit, value) in [
+            ("January", 1),
+            ("February", 2),
+            ("March", 3),
+            ("April", 4),
+            ("May", 5),
+            ("June", 6),
+            ("July", 7),
+            ("August", 8),
+            ("September", 9),
+            ("October", 10),
+            ("November", 11),
+            ("December", 12),
+            ("Sunday", 0),
+            ("Monday", 1),
+            ("Tuesday", 2),
+            ("Wednesday", 3),
+            ("Thursday", 4),
+            ("Friday", 5),
+            ("Saturday", 6),
             ("Nanosecond", 1),
             ("Microsecond", 1_000),
             ("Millisecond", 1_000_000),

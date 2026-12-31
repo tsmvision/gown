@@ -153,6 +153,7 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-calendar.gown": "ok\n",
     "tests/pass/go-time.gown": "ok\n",
     "tests/pass/go-time-layouts.gown": "02 Jan 06 15:04 MST\n02 Jan 06 15:04 -0700\n3:04PM\n",
     "tests/pass/sql-exec.gown": (
@@ -441,6 +442,8 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-calendar.gown":
+                assert "@gown.time.Time.Date(" in ir and "@gown.time.hostZone(" in ir
             elif path == "tests/pass/go-time.gown":
                 assert "@chan.make(i64 2, i64 6, ptr null)" in ir
                 assert "call %instant @clock.wall(" in ir

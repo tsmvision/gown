@@ -20,6 +20,7 @@
 - The in-memory SQL driver accepts commands with integer arguments. `DB.Exec` returns a conversion error before invoking the command callback.
 - The `time` package supplies all 15 Go 1.0.1 layout strings. Both `RFC822` and `RFC822Z` separate the hour and minute with a colon.
 - `time.Unix` normalizes negative and oversized nanoseconds. Timestamps carry calendar time and retain the monotonic reading used for timers and network deadlines.
+- Date and clock methods read UTC and local fields. Windows uses the base offset throughout the year when no daylight transitions are configured.
 
 ## Inherited behavior under review
 

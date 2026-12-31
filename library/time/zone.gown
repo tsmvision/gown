@@ -1,0 +1,66 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/time/zoneinfo_windows.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+// The six low bytes hold month, weekday, occurrence, hour, minute and
+// second from SYSTEMTIME. Occurrence five means the last in the month.
+func pseudoUnix(year, rule int) int {
+	month := rule & 255
+	weekday := (rule >> 8) & 255
+	week := (rule >> 16) & 255
+	hour := (rule >> 24) & 255
+	minute := (rule >> 32) & 255
+	second := (rule >> 40) & 255
+	first := calendar(year, month, 1, hour, minute, second, 0, 0, 0)
+	d := (weekday - TimeWeekday(first) + 7)%7 + (week-1)*7
+	if week == 5 {
+		count := 31
+		if month < 12 { count = daysBefore(year, month+1) - daysBefore(year, month) }
+		if d >= count { d = d - 7 }
+	}
+	return TimeUnix(first) + d*86400
+}
+
+// The host supplies offsets in seconds east of UTC. Unix already has the
+// result for this instant. Windows supplies a base offset and two rules.
+func localZone(unix int) (int, int) {
+	base, standard, endRule, stdBias, daylight, startRule, dstBias := hostZone(unix)
+	if endRule & 255 == 0 {
+		// One interval covering the entire timeline. StandardBias does not apply.
+		return base, standard
+	}
+	utc := compose(unix + unixToInternal, 0, 0, 0, 0, 0)
+	y := TimeYear(utc)
+	start := pseudoUnix(y, startRule) - (base + stdBias)
+	end := pseudoUnix(y, endRule) - (base + dstBias)
+	if start < end {
+		if unix >= start && unix < end { return base + dstBias, daylight }
+	} else if unix >= start || unix < end {
+		return base + dstBias, daylight
+	}
+	return base + stdBias, standard
+}
+
+func zoneInfo(t &Time) (int, int) {
+	sec, _, offset, zone, _, _ := parts(t)
+	if zone == -1 { return localZone(sec - unixToInternal) }
+	return offset, zone
+}
+
+func zoneText(zone int) string {
+	if zone == 0 { return "UTC" }
+	var out []byte
+	for zone > 0 {
+		out = append(out, zone & 255)
+		zone = zone >> 8
+	}
+	return decodedText(out)
+}
+
+func TimeZone(t &Time) (string, int) {
+	offset, zone := zoneInfo(t)
+	return zoneText(zone), offset
+}
