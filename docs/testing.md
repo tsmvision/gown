@@ -741,3 +741,16 @@ The [desktop suite](../tests/desktop.py) compares declarations from a package di
 ## Diagnostic and debug checks
 
 Use the [desktop test](../tests/desktop.py) to compare a UTF-8 move diagnostic in a second CRLF file with output from check, emit-llvm, emit-header, doc, build and run. Require identical JSON locations, message, help and transfer note, with no build output. Inspect a valid package with public and private members, run the debug executable and trace the native call to `AddOne` through the assembly file and line directives. Verify that the source is `caller.gown` line 3. The [compiler tests](../compiler/gownc/tests/developer.rs) check declaration filtering, path escaping, source origins and the common rejection path.
+
+## Release workload
+
+The [desktop job](../.github/workflows/desktop.yml) checks out the tagged 0.21.0 compiler under its own workspace and builds it offline with the same Rust toolchain as the candidate. Both compilers emit pooled code from the same [Gown source](../tests/stress/load.gown) with the external allocator. Clang uses O2 and the matching socket and task implementations. The [probe](../tests/stress/probe.c) and application inputs stay fixed.
+
+The [runner](../tests/desktop.py) starts a fresh process with one pooled worker per trial. It alternates build order, discards one warmup for each build, and prints all raw samples plus the median of three measured trials. The four median columns are process CPU time in microseconds, peak resident memory in bytes, successful fresh allocations and executable bytes. Windows uses peak working set and process times. Unix uses getrusage with the appropriate resident set units. The measurements include the probe. Executable size includes its code. Compare revisions on the same host. A short Windows measurement can round down to zero CPU time.
+
+1. Seed 713 chooses one of two waiting workers for each of 4096 channel round trips. The driver records the index, worker and value after each reply. Compare every line with the generated schedule. This trace records observable rendezvous order. It cannot reconstruct kernel thread timing.
+2. Read a canonical JSON file containing the integers 0 through 199999. Decode, encode and write a new file. Check exact output bytes.
+3. Serve 64 loopback requests and observe 64 canceled client operations. Shut down, wait for all tasks and require equal successful acquisition and release totals. Each attempt to resize an existing allocation counts toward attempts only.
+4. In separate processes inject the first allocation failure in each phase. Only the expected allocation trap after injection may exit with status 77. A timeout, signal, incorrect stage, stale output, unbalanced ownership or diagnostic disagreement fails the job.
+
+The fuzz driver also compares header generation and debug emission with the normal checker on each input. Valid main programs exercise the documentation reader. Seeds include sockets, HTTP, file copying, structured data and the combined workload. Preserve a failing seed and reduce it before accepting a release.

@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 0.21.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 0.22.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-This section covers the complete language accepted by Gown 0.21.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+This section covers the complete language accepted by Gown 0.22.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 

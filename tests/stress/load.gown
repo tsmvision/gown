@@ -1,0 +1,95 @@
+package main
+
+import (
+    "context"
+    "encoding/json"
+    "io"
+    "net"
+    "net/http"
+    "os"
+    "time"
+)
+
+extern "C" {
+    func probe_stage(id int)
+    func probe_event(slot int, value int)
+    func check_reclaimed()
+}
+
+func relay(slot int, jobs <-chan int, results chan<- int) {
+    for value := range jobs {
+        results <- value*2 + slot
+    }
+}
+
+func pool() int {
+    a := make(chan int)
+    b := make(chan int)
+    reply := make(chan int)
+    go relay(0,a,reply)
+    go relay(1,b,reply)
+    seed := 713
+    for n := 0; n < 4096; n++ {
+        seed = (seed * 251 + 19) % 65521
+        slot := seed % 2
+        if slot == 0 { a <- seed } else { b <- seed }
+        if <-reply != seed*2 + slot { return -1 }
+        probe_event(slot,seed)
+    }
+    close(a)
+    close(b)
+    return 4096
+}
+
+func convert() int {
+    data, err := os.ReadFile("input.json")
+    if err != nil { return -1 }
+    var values []int
+    if json.UnmarshalRequired(data,&mut values) != nil { return -2 }
+    if len(values) != 200000 { return -3 }
+    encoded, failure := json.Marshal(values)
+    if failure != nil { return -4 }
+    if os.WriteFile("output.json",encoded,384) != nil { return -5 }
+    return len(values)
+}
+
+func serve(s http.Server, listener net.Listener, done chan<- int) {
+    err := s.Serve(listener)
+    if err != nil { done <- -1 } else { done <- 1 }
+}
+
+func service() int {
+    mux := http.NewServeMux()
+    mux.HandleFunc("GET /tasks/{id}", func(w &mut http.ResponseWriter, r &mut http.Request) {
+        io.WriteString(w,r.PathValue("id"))
+    })
+    s := http.NewServer(mux)
+    listener, err := net.Listen("tcp","127.0.0.1:0")
+    if err != nil { return -1 }
+    address := listener.Addr()
+    done := make(chan int)
+    go serve(s,listener,done)
+    stopped, cancel := context.WithCancel(context.Background())
+    cancel()
+    for i := 0; i < 64; i++ {
+        _,_,_,cause := http.GetContext(stopped,address,"/tasks/17")
+        if cause != context.Canceled { return -2 }
+        code,_,body,problem := http.Get(address,"/tasks/42")
+        if code != 200 || problem != nil || body != "42" { return -3 }
+    }
+    timeout, stop := context.WithTimeout(context.Background(), 10 * time.Second)
+    defer stop()
+    if s.Shutdown(timeout) != nil || <-done != 1 || s.Active() != 0 { return -4 }
+    return 64
+}
+
+func main() {
+    probe_stage(1)
+    println(pool())
+    check_reclaimed()
+    probe_stage(2)
+    println(convert())
+    probe_stage(3)
+    println(service())
+    check_reclaimed()
+}

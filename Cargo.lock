@@ -4,11 +4,11 @@ version = 3
 
 [[package]]
 name = "gown"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "gownc",
 ]
 
 [[package]]
 name = "gownc"
-version = "0.21.0"
+version = "0.22.0"

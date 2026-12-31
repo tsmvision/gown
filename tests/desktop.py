@@ -159,6 +159,73 @@ def check_developer_tools(work):
     print("Developer tools: 6 JSON diagnostics, UTF-8 and CRLF, public API, native call at caller.gown line 3")
 
 
+def compare_workloads(work):
+    baseline = os.environ.get("GOWN_BASELINE")
+    if not baseline:
+        return
+    from statistics import median
+
+    source = ROOT / "tests/stress/load.gown"
+    clang = os.getenv("GOWN_CLANG", "clang")
+    flags = (["-Xlinker", "legacy_stdio_definitions.lib", "-Xlinker", "psapi.lib", "-Xlinker", "ws2_32.lib"]
+             if EXT else ["-pthread"])
+    base = ROOT / "target/baseline"
+    dest = ROOT / "target/baseline-build"
+    subprocess.run(["cargo", "build", "--offline", "--locked", "--manifest-path", base / "Cargo.toml",
+                    "--target-dir", dest], cwd=base, check=True, timeout=600)
+    old = dest / "debug" / f"gown{EXT}"
+    expect("baseline", invoke(old, "--version").stdout.strip(), "gown " + baseline)
+    print("Stress versions", baseline, invoke(CLI, "--version").stdout.strip(),
+          invoke(clang, "--version").stdout.splitlines()[0])
+    payload = json.dumps(list(range(200000)), separators=(",", ":")).encode()
+    (work / "input.json").write_bytes(payload)
+    events = []
+    state = 713
+    for i in range(4096):
+        state = (state * 251 + 19) % 65521
+        events.append(f"{i} {state%2} {state}\n")
+    trace = "".join(events).encode()
+    probe = ROOT / "tests/stress/probe.c"
+    binaries = {}
+    samples = {"baseline": [], "candidate": []}
+    for label, cli, root in (("baseline", old, base), ("candidate", CLI, ROOT)):
+        runtime = root / "compiler/gownc/src/llvm"
+        ir = invoke(cli, "emit-llvm", source, "--tasks", "pool", "--allocator", "external").stdout
+        module = work / f"{label}.ll"
+        module.write_text(ir.replace("@main()", "@gown_test()").replace("@llvm.trap()", "@expected_trap()"))
+        exe = work / (label + EXT)
+        invoke(clang, "-O2", "-DGOWN_TASK_PROBE", "-Wno-override-module", module, probe,
+               runtime / "scheduler/runtime.c", runtime / "net.c", "-o", exe, *flags)
+        binaries[label] = exe
+
+    for trial in range(4):
+        order = list(samples)
+        if trial % 2:
+            order.reverse()
+        for label in order:
+            exe = binaries[label]
+            (work / "output.json").write_bytes(b"")
+            lines = invoke(exe, cwd=work, GOWN_WORKERS="1", GOWN_FAIL_STAGE="0").stdout.splitlines()
+            assert lines[:3] == ["4096", "200000", "64"] and len(lines) == 5, lines
+            threads, peak = map(int, lines[3].split())
+            cpu, acquired, released, attempts = map(int, lines[4].split())
+            assert acquired == released and 0 < acquired <= attempts and threads > 0 and peak > 0
+            assert (work / "events.txt").read_bytes() == trace
+            assert (work / "output.json").read_bytes() == payload
+            row = (cpu, peak, acquired, exe.stat().st_size)
+            print(f"Stress {label} trial={trial} cpu_us={cpu} peak_bytes={peak} "
+                  f"allocations={acquired} releases={released} attempts={attempts} exe_bytes={row[3]}")
+            if trial:
+                samples[label].append(row)
+    for label, rows in samples.items():
+        print("Stress median", label, *(int(median(col)) for col in zip(*rows)))
+    for stage in (1, 2, 3):
+        result = subprocess.run([binaries["candidate"]], cwd=work, timeout=90, capture_output=True,
+                                text=True, env=dict(os.environ, GOWN_WORKERS="1", GOWN_FAIL_STAGE=str(stage)))
+        assert result.returncode == 77 and result.stderr == f"allocation failure stage {stage}\n", result
+    print("Stress: 4096 events, 200000 integers, 64 requests, 64 cancellations, 3 failure stages")
+
+
 def check_workers(work):
     for name in ("select-workers", "select-owners", "deadlines"):
         source = f"tests/pass/{name}.gown"
@@ -348,6 +415,7 @@ def main():
         check_service(CLI, work)
         check_header(work)
         check_developer_tools(work)
+        compare_workloads(work)
         check_workers(work)
         check_errors(work)
         check_integer_traps(work)

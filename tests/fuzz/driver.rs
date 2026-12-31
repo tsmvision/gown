@@ -122,6 +122,16 @@ fn main() -> ExitCode {
             gownc::emit_llvm_with_packages(entry, options, &packages),
         )
     };
+    // All outputs share one acceptance contract. A rejected input must
+    // carry the same code, locations, related messages and repair.
+    let header = gownc::emit_header_files(&[entry], options, &packages, None);
+    let debug = gownc::emit_debug_files(&[("fuzz.gown", entry)], options, &packages, None);
+    assert_eq!(results.0.as_ref().err(), header.as_ref().err());
+    assert_eq!(results.0.as_ref().err(), debug.as_ref().err());
+    if entry.trim_start().starts_with("package main") && results.0.is_ok() {
+        let doc = gownc::doc_files(&[entry], options, &packages, None).unwrap();
+        assert!(doc.starts_with("package main"));
+    }
     if !packages.is_empty() {
         compare_discovery(entry, &packages, &results.1);
     }

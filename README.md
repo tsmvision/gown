@@ -89,6 +89,8 @@ Use `gown emit-header examples/native --lib --allocator external` to generate C 
 
 Use `gown doc examples/convert/config` to inspect an API, `gown check FILE --diagnostics json` to collect source diagnostics and `gown build FILE --debug` to preserve [entry-package source locations](docs/language.md#diagnostics-and-api-documentation).
 
+The hosted [combined workload](docs/testing.md#release-workload) compares the candidate and the previous verified toolchain on each desktop host. It records allocation failures separately from successful measurements.
+
 ## Compiler status
 
 | Area | Available in the bootstrap compiler | Planned |
