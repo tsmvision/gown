@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify multipart and the complete compound assignment matrix on all hosts. Compare the template changes and remaining [Go 1.0.1 paths](go1-baseline.md#first-patch-review). |
+| First open checks | Recheck the template string and writer fixture. Keep the [pipeline regressions](go1-baseline.md#first-patch-review) open. |
 
 ## go1.0.1 work log
 
@@ -200,6 +200,16 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [Run 113](https://github.com/tsmvision/gown/actions/runs/53050331137) passed the new valid and invalid update tests on Ubuntu but failed the grammar coverage check. The manual and specification both included `AssignOp`. The [matrix](compatibility.md) lacked its example row.
 - Pair the updated [bit clearing example](../examples/bits.gown) with [a write through a shared reference](../tests/fail/assign-shared.gown). Check production names in `scripts/check-project.py` as well as compiling the matrix in the hosted suite.
+
+### 2026-12-31 · Template HTML output
+
+- [Run 112](https://github.com/tsmvision/gown/actions/runs/53049857025) passed the Windows and Ubuntu desktop jobs. [Run 114](https://github.com/tsmvision/gown/actions/runs/53050487235) passed the native build and program steps on Ubuntu and macOS. Check the remaining jobs.
+- Use [the escaping fixture](testing.md#go-101-template-escaping) with [the tagged source](go-reuse.md#template-html-escaping-in-go101). Keep `bug8a` and `bug8b` open until the engine checks the final argument of the pipeline.
+
+### 2026-12-31 · Template ownership and hourly record
+
+- [Run 115](https://github.com/tsmvision/gown/actions/runs/53050887776) reported E102 on Ubuntu at line 46 of the template fixture. Equality can borrow a named string owner. Bind the second output before comparison and keep the same literal and byte expectations. Comparing an unnamed string result remains a language gap.
+- The 17:00 New York report went out at 22:00:09 UTC. The active release was `go1.0.1`, 1 of 296 at 20%, with 0 accepted in this series. The 17:12–17:30 SQL verification window was met at 17:13. The provisional release estimate remained May–December 2027. Keep the [hourly report](roadmap.md#hourly-report) independent of the current job.
 
 ## Standing instructions
 

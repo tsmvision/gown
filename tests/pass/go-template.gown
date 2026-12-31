@@ -43,7 +43,8 @@ func stream(input &[]byte, want []byte, calls, fail int) {
 
 func check(s, want &string, calls int) {
 	got := template.HTMLEscapeString(s)
-	if got != want || got != html.EscapeString(s) { println("text") }
+	escaped := html.EscapeString(s)
+	if got != want || got != escaped { println("text") }
 	input := raw(s)
 	for fail := 0; fail < 3; fail++ {
 		stream(input, raw(want), calls, fail)
