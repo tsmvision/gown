@@ -1,0 +1,61 @@
+package main
+
+import (
+    "encoding/json"
+    "errors"
+    "os"
+)
+
+type Meta struct {
+    ID uint32 `json:"id"`
+    Text string `json:"text"`
+}
+type Entry struct {
+    Meta Meta `json:"meta"`
+    Codes []int `json:"codes"`
+    Labels []string `json:"labels"`
+    Bytes []byte `json:"bytes"`
+}
+
+func report(err error) {
+    if err == nil { println("ok"); return }
+    var detail json.DecodeError
+    if errors.As(err, &mut detail) {
+        println(detail.Kind())
+        println(detail.Path())
+        if errors.As(errors.New("invalid JSON object"), &mut detail) { println("false match") }
+        if errors.As(nil, &mut detail) { println("nil match") }
+        println(detail.Kind())
+    } else { println("untyped") }
+}
+
+func save(path &string, data &[]byte) {
+    err := os.WriteFile(path, data, 384)
+    if err != nil { println(err) }
+}
+
+func main() {
+    data, err := os.ReadFile("source")
+    if err != nil { println(err); return }
+    row := Entry{Meta: Meta{Text: "keep", ID: 12}, Codes: []int{8}, Labels: []string{"old"}, Bytes: []byte{42}}
+    report(json.UnmarshalRequired(data, &mut row))
+    out, problem := json.Marshal(row)
+    if problem != nil { println(problem) }
+    save("record", out)
+    src, mapErr := os.ReadFile("table")
+    if mapErr != nil { println(mapErr); return }
+    var rows map[string]Meta
+    rows["old"] = Meta{Text: "keep"}
+    report(json.Unmarshal(src, &mut rows))
+    table, status := json.Marshal(rows)
+    if status != nil { println(status) }
+    save("result", table)
+    items, arrayErr := os.ReadFile("array")
+    if arrayErr != nil { println(arrayErr); return }
+    var numbers [3]int
+    numbers[1] = 42
+    report(json.Unmarshal(items, &mut numbers))
+    encoded, encodeErr := json.Marshal(numbers)
+    if encodeErr != nil { println(encodeErr) }
+    save("fixed", encoded)
+}

@@ -525,7 +525,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.6.0` match their verified remote revisions.
 
-[0.15.0 formatting and tests](release-plan.md#0150-formatter-and-runner-verification) passed on Windows, Ubuntu and macOS and are merged and tagged. Continue [0.16.0 file output](release-plan.md#0160-file-output-and-streams) on `release/0.16.0`. Verify binary copies, errors and cleanup. Merge, tag and clean up after acceptance. Then begin [0.17.0 structured data](release-plan.md#0170-structured-data-and-errors).
+[0.16.0 file output](release-plan.md#0160-file-output-verification) passed on Windows, Ubuntu and macOS and is merged and tagged. Continue [0.17.0 structured data and errors](release-plan.md#0170-structured-data-and-errors) on `release/0.17.0`. Verify round trips, failure paths and rollback. Merge, tag and clean up after acceptance. Then begin [0.18.0 TCP streams](release-plan.md#0180-tcp-streams).
 
 ## API case priorities
 

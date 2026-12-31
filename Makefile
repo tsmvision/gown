@@ -16,6 +16,7 @@ smoke: build
 	$(PYTHON) tests/modules.py "$(GOWN)"
 	$(PYTHON) tests/tooling.py "$(GOWN)"
 	$(PYTHON) tests/streams.py "$(GOWN)"
+	$(PYTHON) tests/structured.py "$(GOWN)"
 	$(PYTHON) tests/ci_reuse.py
 	$(PYTHON) tests/byte_sequences.py "$(GOWN)"
 	$(PYTHON) tests/byte_order.py "$(GOWN)"

@@ -1,0 +1,29 @@
+package config
+
+import (
+    "encoding/json"
+    "fmt"
+)
+
+type Profile struct {
+    Name string `json:"name"`
+    ID int `json:"id"`
+}
+
+type Record struct {
+    Profile Profile `json:"profile"`
+    Values []int `json:"values"`
+    Tags []string `json:"tags"`
+}
+
+// Parse into independent owners. Keep the decoded input unchanged on failure.
+func Convert(data &[]byte) ([]byte, error) {
+    var rec Record
+    err := json.UnmarshalRequired(data, &mut rec)
+    if err != nil {
+        var empty []byte
+        return empty, fmt.Errorf("decode config: %w", err)
+    }
+    result, encodeErr := json.Marshal(rec)
+    return result, encodeErr
+}

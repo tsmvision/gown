@@ -1,0 +1,26 @@
+package main
+
+import (
+    "demo/convert/config"
+    "encoding/json"
+    "errors"
+    "os"
+)
+
+func main() {
+    input, readErr := os.ReadFile("input.json")
+    if readErr != nil { println(readErr); return }
+    data, err := config.Convert(input)
+    if err != nil {
+        println(err)
+        var issue json.DecodeError
+        if errors.As(err, &mut issue) {
+            println(issue.Kind())
+            println(issue.Path())
+        }
+        return
+    }
+    problem := os.WriteFile("output.json", data, 384)
+    if problem != nil { println(problem); return }
+    println(len(data))
+}

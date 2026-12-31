@@ -1,0 +1,84 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from Go 1.27.5 src/encoding/json/encode.go, appendString and
+// mapEncoder.encode. See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+func hexDigit(i int) int {
+    if i < 10 { return i+48 }
+    return i+87
+}
+
+// Every input string already has valid UTF-8. Escape HTML delimiters
+// and the two JavaScript line separators just as the Go encoder does.
+func quote(out []byte, src &string) []byte {
+    out = append(out, 34)
+    for i := 0; i < len(src); i++ {
+        b := src[i]
+        if b == 34 || b == 92 {
+            out = append(out, 92, b)
+        } else if b == 8 {
+            out = append(out, 92, 98)
+        } else if b == 12 {
+            out = append(out, 92, 102)
+        } else if b == 10 {
+            out = append(out, 92, 110)
+        } else if b == 13 {
+            out = append(out, 92, 114)
+        } else if b == 9 {
+            out = append(out, 92, 116)
+        } else if b < 32 || b == 60 || b == 62 || b == 38 {
+            out = append(out, 92, 117, 48, 48, hexDigit(b >> 4), hexDigit(b & 15))
+        } else if b == 226 && i+2 < len(src) && src[i+1] == 128 && (src[i+2] == 168 || src[i+2] == 169) {
+            out = append(out, 92, 117, 50, 48, 50, src[i+2]-112)
+            i = i + 2
+        } else {
+            out = append(out, b)
+        }
+    }
+    return append(out, 34)
+}
+
+// Keep the magnitude negative so the signed minimum also fits.
+func decimal(out []byte, x int) []byte {
+    if x < 0 { out = append(out, 45) } else { x = -x }
+    var digits [20]int
+    n := 0
+    for {
+        digits[n] = 48 - (x % 10)
+        n++
+        x = x / 10
+        if x == 0 { break }
+    }
+    for n > 0 {
+        n--
+        out = append(out, digits[n])
+    }
+    return out
+}
+
+func less(a, b &string) bool {
+    for i := 0; i < len(a); i++ {
+        if i == len(b) { return false }
+        if a[i] != b[i] { return a[i] < b[i] }
+    }
+    return len(a) < len(b)
+}
+
+// Sort indexes into the copied keys. The borrowed map stays untouched.
+func keyOrder(keys &[]string) []int {
+    order := make([]int, len(keys))
+    for i := 0; i < len(keys); i++ {
+        j := i
+        for j > 0 {
+            prev := order[j-1]
+            if !less(keys[i], keys[prev]) { break }
+            order[j] = prev
+            j--
+        }
+        order[j] = i
+    }
+    return order
+}
+
+func dupKey(key &string) string { return copyKey(key) }

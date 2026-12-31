@@ -717,3 +717,7 @@ The [compiler tests](../compiler/gownc/tests/interfaces.rs) compare method permi
 ## File output and path checks
 
 [Stream tests](../tests/streams.py) run the [copy program](../examples/copy-file.gown) in a disposable directory. Use a binary fixture exceeding two copy buffers, UTF-8 text and an empty file in sequence. Check truncation, literal bytes, spaces in filenames, missing files and invalid permissions. The [write probe](../tests/write_probe.c) observes actual writes, injects short writes and close errors and counts exactly three closes for three acquired streams at O0 and O2. Seven rejected programs must fail all four commands with matching diagnostics and no output. Run the [path table](../tests/data/streams/path_test.gown) through the native Gown test command.
+
+## Structured JSON checks
+
+[Validation](../tests/structured.py) compiles the [two-package converter](../examples/convert/main.gown) and distinguishes missing and invalid fields through wrapped errors. Check the exact bytes of nested records, minimum and maximum integers, escaped text and sorted map keys. Require typed failures to preserve the old destination and an unrelated error to leave a previously matched target intact. Reject eleven invalid programs on four commands. At O0 and O2 run every truncated prefix of the record through the [allocation harness](../tests/memory.c) and check the unchanged original bytes and balanced releases.

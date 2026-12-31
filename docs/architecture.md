@@ -260,3 +260,9 @@ The formatter validates each input and compares lexer output after changing whit
 ## File writer lowering
 
 A shared byte slice plus an exclusive receiver gives `os.File.Write` the same signature as `io.Writer.Write`. The existing interface lowering takes a pointer to this method and the live handle slot. `os.WriteFile` compiles from Gown source with a private descriptor opener. A platform-specific adapter in the [LLVM emitter](../compiler/gownc/src/llvm/mod.rs) supplies the host flags and CRT names for creating and attaching descriptors. The type checker reserves those symbols from external declarations.
+
+## Structured JSON adapters
+
+[Adapter selection](../compiler/gownc/src/sema/json.rs) inspects the declared type without evaluating the user's expressions again. A sorted list of actual call sites determines the required symbols. The private scope contains the checked record layouts, scalar and UTF-8 helpers and the decoder's output slot. It generates ordinary Gown with independent temporary owners. The type checker requires a whole owned collection at a replacement call. The private decoder may replace that one destination after checking the final delimiter. This permission cannot be obtained by a user-declared function. Record fields retain their declared order in the encoded data, independently of storage layout.
+
+Generated causes are static addresses. [Typed inspection](../compiler/gownc/src/llvm/issues.rs) checks each emitted cause and writes a descriptor only on a match. `fmt.Errorf` can replace the printable prefix while retaining the same cause pointer. The existing two-pointer error representation is unchanged.

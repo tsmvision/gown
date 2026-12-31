@@ -320,3 +320,9 @@ Malformed directives and conflicting requirements report `E101`. Fix the root ve
 ## Test failures
 
 `E102` on a discovered test means the signature must be `func TestName(t &mut testing.T)`. A test case cannot transfer the borrowed test state into a detached task. Keep assertions in the parent and send results back through a channel. An assertion failure reports `FAIL`, the test name and the first failed assertion location. A timeout reports the test declaration and the configured limit in milliseconds. Any of these failures yields a nonzero exit status.
+
+## JSON decode errors
+
+An immutable destination or a collection view cannot receive a decoded owner. Use `&mut` on the destination itself. `E201` on the data and destination means the input is still borrowed during replacement. Keep the input and output separate. A moved map or record fails with `E204`.
+
+At runtime use `errors.As(err, &mut issue)` with `var issue json.DecodeError`. `issue.Path()` names the failing schema path. `issue.Kind()` returns 1 for a missing required field, 2 for an invalid value and 3 for malformed structure. A failed match leaves the target unchanged. A [wrapped conversion failure](../examples/convert/config/convert.gown) retains its cause across the package boundary.

@@ -99,6 +99,7 @@ pub(crate) enum Ty {
     String,
     View(ViewKind), // Borrowed result. Locals use the underlying type and Mode.
     TextLiteral,
+    DecodeError,
     Error,
 }
 

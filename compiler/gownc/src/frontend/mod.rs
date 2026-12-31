@@ -613,15 +613,6 @@ impl Parser {
                 FieldKind::Integer(self.integer_type()?)
             };
             let tag = if let Kind::Tag(tag) = &self.peek().kind {
-                if matches!(
-                    kind,
-                    FieldKind::Buffer(_) | FieldKind::Nested(_) | FieldKind::Collection(_)
-                ) {
-                    return Err(self
-                        .peek()
-                        .at
-                        .error("E102", "buffer and nested fields cannot have a JSON tag"));
-                }
                 if matches!(kind, FieldKind::File(_)) {
                     return Err(self
                         .peek()

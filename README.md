@@ -79,6 +79,8 @@ Use `./target/debug/gown fmt examples/shop --check` to preview formatting change
 
 [Binary file output](examples/copy-file.gown) uses `io.Copy`, an owned `os.File` and explicit close results. The [stream suite](tests/streams.py) runs this example in a temporary directory to avoid overwriting existing files.
 
+The [configuration converter](examples/convert/main.gown) reads `input.json`, checks required fields in a separate package and writes `output.json` on success. Run it in a disposable directory. [Typed diagnostics](docs/diagnostics.md#json-decode-errors) distinguish missing fields from invalid values.
+
 ## Compiler status
 
 | Area | Available in the bootstrap compiler | Planned |

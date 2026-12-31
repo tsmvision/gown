@@ -68,7 +68,7 @@ impl Table {
     pub(super) fn import(
         &mut self,
         imports: Vec<frontend::Import>,
-        records: bool,
+        _records: bool,
     ) -> Result<Vec<Function>> {
         let mut result = vec![];
         let mut paths = HashMap::new();
@@ -95,7 +95,20 @@ impl Table {
                 continue;
             }
             self.packages.insert(local, package.to_owned());
-            let objects = records && path == "encoding/json";
+            let objects = path == "encoding/json";
+            if objects {
+                self.types
+                    .insert("json.DecodeError".into(), Ty::DecodeError);
+                for (suffix, ty) in [("Path", Ty::String), ("Kind", Ty::INT)] {
+                    self.functions.insert(
+                        format!("json.DecodeError.{suffix}"),
+                        Signature {
+                            args: vec![(Mode::Shared, Ty::DecodeError)],
+                            ret: vec![ty],
+                        },
+                    );
+                }
+            }
             let source = match path.as_str() {
                 "cmp" => include_str!("../../../../library/cmp/cmp.gown"),
                 "maps" => {
@@ -175,6 +188,13 @@ impl Table {
                 }
                 "errors" => {
                     self.functions.insert(
+                        "errors.As".into(),
+                        Signature {
+                            args: vec![(Mode::Value, Ty::Error), (Mode::Unique, Ty::DecodeError)],
+                            ret: vec![Ty::Bool],
+                        },
+                    );
+                    self.functions.insert(
                         "errors.Is".into(),
                         Signature {
                             args: vec![(Mode::Value, Ty::Error); 2],
@@ -193,14 +213,15 @@ impl Table {
                 "encoding/binary" => {
                     include_str!("../../../../library/encoding/binary/binary.gown")
                 }
-                "encoding/json" if objects => concat!(
+                "encoding/json" => concat!(
                     include_str!("../../../../library/encoding/json/json.gown"),
                     "\n",
                     include_str!("../../../../library/encoding/json/object.gown"),
                     "\n",
+                    include_str!("../../../../library/encoding/json/encode.gown"),
+                    "\n",
                     include_str!("../../../../library/internal/utf8.gown")
                 ),
-                "encoding/json" => include_str!("../../../../library/encoding/json/json.gown"),
                 "bytes" => {
                     self.types.insert("bytes.Buffer".into(), Ty::ByteBuffer);
                     // Package metadata, including the receiver permissions,
@@ -274,6 +295,15 @@ impl Table {
                     },
                 );
             }
+            if objects {
+                package_scope.functions.insert(
+                    "copyKey".into(),
+                    Signature {
+                        args: vec![(Mode::Shared, Ty::String)],
+                        ret: vec![Ty::String],
+                    },
+                );
+            }
             if package == "os" {
                 package_scope.file_signatures();
                 package_scope.functions.insert(
@@ -333,6 +363,9 @@ impl Table {
             }
             if let Some((name, _)) = text_copy {
                 symbols.insert(name.into(), "internal.decodedText".into());
+            }
+            if objects {
+                symbols.insert("copyKey".into(), "internal.decodedText".into());
             }
             if package == "os" {
                 symbols.insert("openWrite".into(), "os.openWrite".into());

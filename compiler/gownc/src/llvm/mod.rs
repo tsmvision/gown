@@ -4,6 +4,7 @@ mod channels;
 mod defer;
 mod float;
 mod interfaces;
+mod issues;
 mod maps;
 mod owners;
 mod tasks;
@@ -72,6 +73,7 @@ fn ty(t: Ty) -> String {
         | Ty::HeaderName
         | Ty::File
         | Ty::Interface(_)
+        | Ty::DecodeError
         | Ty::TextLiteral => "ptr".into(),
         Ty::Row => "{ %buf, %error }".into(),
         Ty::Scanner => "%scanner".into(),
@@ -668,7 +670,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             .iter()
             .flat_map(|f| &f.code)
             .any(|i| matches!(i.op, Action::NoRows(_)));
-    let strings = grouped || files || sql || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
+    let strings = uses(Ty::DecodeError) || grouped || files || sql || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
         || f.locals.iter().any(|l| l.ty == Ty::String || matches!(l.ty, Ty::OwnedRecord(_, layout) if layout.descriptors != 0))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
@@ -913,7 +915,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             header.push_str(include_str!("read-file.ll"));
         }
     }
-    if calls("errors.Is") || calls("errors.New") || calls("fmt.Errorf") {
+    if uses(Ty::DecodeError) {
+        header.push_str(include_str!("decode-error.ll"));
+    }
+    if calls("json.issue") || calls("errors.Is") || calls("errors.New") || calls("fmt.Errorf") {
         header.push_str(include_str!("error.ll"));
     }
     if fs
@@ -928,6 +933,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     // once across the entire module, including all its internal functions.
     let mut keys = std::collections::HashMap::new();
 
+    let mut issues = issues::Issues::default();
     let mut text_seq = 0;
     let mut out = String::new();
     let mut seq = 0;
@@ -1143,6 +1149,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                                 format!("ptr %iface.object{id}")
                             }
                             Argument::Borrow(s, ..) => format!("ptr {}", ptr(*s)),
+                            Argument::Text(text) if name=="json.issue"=>issues.literal(&mut header,text,&mut text_seq),
                             Argument::Text(text) => {
                                 let name = text_constant(&mut header,text,&mut text_seq);
                                 format!("ptr {name}, i64 {}",text.len())
@@ -1155,6 +1162,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                         .collect::<Vec<_>>()
                         .join(", ");
                     out.push_str(&conversions);
+                    let name=if name=="json.issue"{"errors.New"}else{name};
                     let prefix=if foreign{""}else{"gown."};
                     let target = if slot.is_some(){format!("%iface.method{id}({params})")}else{format!("@{prefix}{name}({params})")};
                     match dst.as_slice() {
@@ -1202,6 +1210,9 @@ Action::Text(text) => {
             writeln!(out, "  {line}").unwrap();
         }
         out.push_str("}\n");
+    }
+    if calls("errors.As") {
+        issues.emit(&mut header);
     }
     header + &out
 }

@@ -62,6 +62,8 @@ struct Table {
     interfaces: Vec<interfaces::Spec>,
     interface_base: usize,
     testing: Option<Ty>,
+    // Only for a generated decoder whose call site requires a whole owner.
+    json_output_slot: Option<Slot>,
     fields: std::rc::Rc<Vec<HashMap<String, usize>>>,
     c_records: HashSet<usize>,
     record_fields: RecordFields,
@@ -187,6 +189,7 @@ impl Table {
     }
     fn method(&self, ty: Ty, name: &str, at: Span) -> Result<String> {
         if let Some(receiver) = match ty {
+            Ty::DecodeError => Some("json.DecodeError"),
             Ty::Database => Some("sql.DB"),
             Ty::Context => Some("context.Context"),
             Ty::WaitGroup => Some("sync.WaitGroup"),
@@ -269,7 +272,7 @@ fn lower_declarations(
     let options = table.options;
     let mut result = Vec::new();
 
-    let json = table.packages.values().any(|p| p == "json") && !module.records.is_empty();
+    let json = table.packages.values().any(|p| p == "json");
     let interface_names = module
         .interfaces
         .iter()
@@ -422,8 +425,10 @@ fn lower_declarations(
         }
         std::rc::Rc::make_mut(&mut table.fields).push(fields);
         if json
-            && nested == 0
-            && info.descriptors.iter().all(|t| *t == Ty::String)
+            && info
+                .nested
+                .iter()
+                .all(|child| json::supported(table, *child))
             && files == 0
             && r.cleanup.is_none()
             && widths
@@ -811,6 +816,7 @@ impl Builder<'_> {
             Ty::View(ViewKind::Buffer(Element::Int)) => "&[]int".into(),
             Ty::View(ViewKind::Buffer(Element::Byte)) => "&[]byte".into(),
             Ty::TextLiteral => "text literal".into(),
+            Ty::DecodeError => "json.DecodeError".into(),
             Ty::Error => "error".into(),
             ty => self
                 .table
@@ -952,7 +958,8 @@ impl Builder<'_> {
                 let parent = &self.out.locals[src.slot];
                 let projected = src.index.is_some()
                     && ((matches!(parent.ty, Ty::OwnedRecord(..))
-                        && matches!(self.out.ty(src), Ty::Buffer(_) | Ty::Owners(_, None)))
+                        && (matches!(self.out.ty(src), Ty::Buffer(_) | Ty::Owners(_, None))
+                            || (!unique && matches!(self.out.ty(src), Ty::OwnedRecord(..)))))
                         || matches!(parent.ty, Ty::Owners(_, None)));
                 if parent.mode != Mode::Value && !projected {
                     return Err(at.error("E102", "borrow an owned location directly"));
@@ -1082,6 +1089,7 @@ impl Builder<'_> {
                 if self.out.ty(dest).needs_release() {
                     if self.out.locals[dest.slot].mode != Mode::Value
                         && !matches!(self.out.locals[dest.slot].ty, Ty::OwnedRecord(..))
+                        && self.table.json_output_slot != Some(dest.slot)
                     {
                         return Err(at.error("E102", "only an owner can replace the collection"));
                     }
@@ -2528,32 +2536,7 @@ impl Builder<'_> {
                 },
             )
         }
-        if name == "json.Unmarshal" {
-            let dst = self.json_destination(&args);
-            if dst == Some(Ty::UINT32) {
-                name = json::WORD.into();
-            } else if let Some(id) = dst.and_then(Ty::record_id) {
-                if id < self.table.record_base {
-                    return Err(args[1]
-                        .at
-                        .error(
-                            "E102",
-                            "JSON record decoding requires the declaring package",
-                        )
-                        .help("define a decoding function alongside the struct and call it here"));
-                }
-                name = json::name(id);
-                if !self.table.functions.contains_key(&name) {
-                    return Err(args[1]
-                        .at
-                        .error(
-                            "E102",
-                            "JSON cannot construct a record with file handles or a cleanup method",
-                        )
-                        .help("decode data separately and construct the owner explicitly"));
-                }
-            }
-        }
+        let adapter = self.json_adapter(&mut name, &args, at)?;
         let mut pending_callbacks = Vec::new();
         let generic = self.table.generics.get(&name);
         if let Some(Generic {
@@ -2624,7 +2607,9 @@ impl Builder<'_> {
         if name == "main" {
             return Err(at.error("E102", "main is the entry point"));
         }
-        let sig = if let Some(sig) = self.table.functions.get(&name) {
+        let sig = if let Some(sig) = adapter {
+            sig
+        } else if let Some(sig) = self.table.functions.get(&name) {
             sig.clone()
         } else if name == "copy"
             && !self.vars.contains_key(&name)

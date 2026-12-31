@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 0.16.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 0.17.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-This section covers the complete language accepted by Gown 0.16.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+This section covers the complete language accepted by Gown 0.17.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
@@ -278,9 +278,48 @@ An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil`
 
 A struct with an owning field or an `@drop` annotation moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving an individual owning field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
 
-Import `"encoding/json"` to use `json.Unmarshal(data, &mut dst)`. Use an `int`, `int64`, `uint32` or flat struct as the destination. A struct can mix these integer types with owned strings. An [unsigned destination](../examples/json-uint32.gown) accepts decimal values from 0 through 4294967295. A minus sign, even in `-0`, or a larger value returns a decoding error. Signed destinations accept `-0`. The decoder borrows the input. A read-only destination fails compilation. The call replaces the destination only after validating the entire input, including trailing whitespace. A decoding error leaves its old value intact.
+Import `"encoding/json"` to use `json.Unmarshal(data, &mut dst)`. Use an `int`, `int64`, `uint32`, `string`, supported collection or data struct as the destination. A struct can contain these integers, owned strings, buffers, owner slices and earlier owning records. An [unsigned destination](../examples/json-uint32.gown) accepts decimal values from 0 through 4294967295. A minus sign, even in `-0`, or a larger value returns a decoding error. Signed destinations accept `-0`. The decoder borrows the input. A read-only destination fails compilation. The call replaces the destination only after validating the entire input, including trailing whitespace. A decoding error leaves its old value intact.
 
-Object keys must match the field names or their JSON tags. Missing fields take their zero values. For repeated keys the last value wins. Strings support JSON escapes and Unicode surrogate pairs and must contain valid UTF-8 without NUL. Unknown keys, nested values, arrays, floats, Booleans and `null` return an error. Decoded strings own their storage and survive the input buffer.
+Object keys must match the field names or their JSON tags. Missing fields take their zero values. For repeated keys the last value wins. Strings support JSON escapes and Unicode surrogate pairs and must contain valid UTF-8 without NUL. Unknown struct keys, floats, Booleans and `null` return an error. Decoded strings own their storage and survive the input buffer.
+
+`json.UnmarshalRequired(data, &mut dst)` additionally requires every declared field, including nested fields. The input is borrowed. A failed conversion releases all temporary owners and leaves the old destination intact. A buffer, map, owner slice or string destination must be the whole owner or a field of an owned record. A writable slice view cannot replace the original allocation.
+
+`data, err := json.Marshal(value)` borrows its input and returns an owned byte slice and a status. Use a named value, field or string literal. A record codec belongs in the package declaring the type. The [two-package converter](../examples/convert/main.gown) reads `input.json` and only writes `output.json` after validation. Its [configuration package](../examples/convert/config/convert.gown) handles both directions.
+
+| Gown value | JSON rule |
+|---|---|
+| `int`, `uint32`, `string` | Decimal integers or escaped UTF-8 text. No embedded NUL. |
+| Data record | Object in declaration order with exact field or tag names. Exclude file handles and custom cleanup. |
+| `[N]int` | Exactly N array elements. |
+| `[]int`, `[]byte` | Integer arrays. Bytes must fit 0 through 255. |
+| Slice of strings, buffers or eligible owning records | Array of independently owned elements. |
+| `map[string]V` | Object with keys sorted by UTF-8 bytes for output. Values must be supported by both the map and JSON rules. |
+
+An empty collection encodes as `[]` or `{}`. Duplicate object keys use their last value. A fixed array or map may be the top-level value. Existing field-type restrictions still apply.
+
+```gown
+package main
+import (
+    "encoding/json"
+    "errors"
+    "fmt"
+)
+
+type Config struct { Name string }
+
+func main() {
+    var config Config
+    data := []byte{123, 125}
+    err := json.UnmarshalRequired(data, &mut config)
+    var issue json.DecodeError
+    if errors.As(fmt.Errorf("config: %w", err), &mut issue) {
+        println(issue.Path())
+        println(issue.Kind())
+    }
+}
+```
+
+The example prints `$.Name` and `1`. `errors.As` checks the underlying cause even after `fmt.Errorf` adds a literal prefix with `%w`. It writes a `json.DecodeError` only on a match. The zero target has an empty path and kind 0. Kind 1 means a required field was absent, 2 marks an invalid value and 3 marks malformed structure. `Path()` returns owned text. Paths identify schema fields, using `[]` for an array item and `.*` for a map value. They omit individual indexes and key contents. The original scalar integer `Unmarshal` retains its existing untyped errors. Use `UnmarshalRequired` for typed scalar diagnostics.
 
 ```gown
 package main
@@ -1603,7 +1642,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves twenty bundled packages for ordinary programs. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves twenty bundled packages for ordinary programs. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 

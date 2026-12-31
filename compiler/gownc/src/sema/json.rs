@@ -1,11 +1,15 @@
-//! Select a nominal destination for json.Unmarshal. Generated decoders pass
-//! through the ordinary parser, signature checks, borrow checker and cleanup.
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted object and array traversal from Go 1.27.5 src/encoding/json/decode.go.
+// See ../llvm/scheduler/LICENSE and PATENTS.
+//! Build checked Gown adapters in a private scope. Every temporary owner
+//! follows the same cleanup and borrow rules as a handwritten program.
 use super::*;
 use std::fmt::Write;
 
-// This internal suffix cannot be written as a generic type argument.
 pub(super) const WORD: &str = "json.Unmarshal.word";
-
 pub(super) fn name(id: usize) -> String {
     format!("json.Unmarshal.record{id}")
 }
@@ -20,14 +24,50 @@ pub(super) fn signature(ty: Ty) -> Signature {
     }
 }
 
+fn adapter(ty: Ty, encode: bool) -> Signature {
+    if !encode {
+        return signature(ty);
+    }
+    Signature {
+        args: vec![(Mode::Shared, ty)],
+        ret: vec![Ty::Buffer(Element::Byte), Ty::Error],
+    }
+}
+
+pub(super) fn supported(table: &Table, ty: Ty) -> bool {
+    match ty {
+        Ty::String | Ty::INT | Ty::UINT32 | Ty::Buffer(_) | Ty::Array(_, Integer::Int) => true,
+        Ty::Record(id, _) | Ty::OwnedRecord(id, _) => {
+            id >= table.record_base && table.functions.contains_key(&name(id))
+        }
+        Ty::Map(m) => m.key == crate::maps::Key::Text && supported(table, m.item.ty()),
+        Ty::Owners(k, None) => supported(table, k.ty()),
+        _ => false,
+    }
+}
+
+fn suffix(ty: Ty) -> String {
+    match ty {
+        Ty::String => "string".into(),
+        Ty::INT => "int".into(),
+        Ty::UINT32 => "word".into(),
+        Ty::Array(n, Integer::Int) => format!("ints{n}"),
+        Ty::Buffer(Element::Byte) => "bytes".into(),
+        Ty::Buffer(Element::Int) => "ints".into(),
+        Ty::Owners(k, None) => format!("slice.{}", suffix(k.ty())),
+        Ty::Map(m) => format!("map.{}", suffix(m.item.ty())),
+        _ => format!("record{}", ty.record_id().unwrap()),
+    }
+}
+
 impl Builder<'_> {
-    pub(super) fn json_destination(&self, args: &[Expr]) -> Option<Ty> {
-        let [_, dst] = args else { return None };
-        let (Value::Address(p, _) | Value::Read(p)) = &dst.kind else { return None };
+    fn json_type(&self, dst: &Expr) -> Option<Ty> {
+        if let Value::Text(_) = &dst.kind {
+            return Some(Ty::String);
+        }
+        let (Value::Address(p,_)|Value::Read(p))=&dst.kind else{return None};
         let slot = *self.vars.get(&p.name)?;
         let ty = self.out.locals[slot].ty;
-        // Inspect only declared types. The ordinary argument checker lowers
-        // the index expression exactly once and validates access permissions.
         match &p.part {
             Part::Whole => Some(ty),
             Part::Field(field) => {
@@ -41,27 +81,106 @@ impl Builder<'_> {
             _ => None,
         }
     }
+    pub(super) fn json_adapter(
+        &self,
+        func: &mut String,
+        args: &[Expr],
+        at: Span,
+    ) -> Result<Option<Signature>> {
+        if !matches!(
+            func.as_str(),
+            "json.Unmarshal" | "json.UnmarshalRequired" | "json.Marshal"
+        ) {
+            return Ok(None);
+        }
+        let encode = func == "json.Marshal";
+        let index = usize::from(!encode);
+        if args.len() != index + 1 {
+            return Err(at.error("E102", format!("'{func}' expects {} arguments", index + 1)));
+        }
+        let input = &args[index];
+        let Some(ty)=self.json_type(input) else{
+            if func=="json.Unmarshal"{return Ok(None)}
+            return Err(input.at.error("E102","expected a named JSON value"));
+        };
+        if func == "json.Unmarshal" && matches!(ty, Ty::INT | Ty::UINT32) {
+            if ty == Ty::UINT32 {
+                *func = WORD.into();
+            }
+            return Ok(None);
+        }
+        if matches!(ty.record_id(),Some(id) if id<self.table.record_base) {
+            return Err(input
+                .at
+                .error(
+                    "E102",
+                    "JSON record decoding requires the declaring package",
+                )
+                .help("define a conversion alongside the struct and call it here"));
+        }
+        if !supported(self.table, ty) {
+            return Err(input
+                .at
+                .error(
+                    "E102",
+                    "unsupported JSON shape, file handle or cleanup method",
+                )
+                .help(
+                    "use signed integers, uint32, strings, arrays, string-key maps or data records",
+                ));
+        }
+        if !encode && ty.record_id().is_none() && ty.needs_release() {
+            let owner = match &input.kind {
+                Value::Address(p, true) if matches!(p.part, Part::Whole | Part::Field(_)) => {
+                    self.out.locals[self.vars[&p.name]].mode == Mode::Value
+                }
+                _ => false,
+            };
+            if !owner {
+                return Err(input
+                    .at
+                    .error(
+                        "E102",
+                        "JSON replacement requires a whole owned destination",
+                    )
+                    .help("use &mut on an owner, then borrow it after decoding"));
+            }
+        }
+        *func = format!("{func}.{}", suffix(ty));
+        Ok(Some(adapter(ty, encode)))
+    }
 }
 
-// A private scope keeps scanner helpers inaccessible to user code and prevents
-// collisions between compiler-generated locals and user-defined symbols.
+// Generate only the adapters used in reachable source bodies, sorted by symbol.
 pub(super) fn decoders(
     table: &Table,
     records: &[frontend::Record],
     bundled: &[Function],
     result: &mut Vec<Function>,
 ) -> Result<()> {
-    let calls: HashSet<_> = result
-        .iter()
-        .flat_map(|f| &f.code)
-        .filter_map(|inst| {
-            if let Action::Call(_, name, _) = &inst.op {
-                Some(name.clone())
-            } else {
-                None
+    let mut requested = std::collections::BTreeMap::new();
+    for f in result.iter() {
+        for inst in &f.code {
+            let Action::Call(_,symbol,args)=&inst.op else{continue};
+            let encode = symbol.starts_with("json.Marshal.");
+            if symbol == WORD
+                || !(encode
+                    || symbol.starts_with("json.Unmarshal.")
+                    || symbol.starts_with("json.UnmarshalRequired."))
+            {
+                continue;
             }
-        })
-        .collect();
+            let ty = match args[usize::from(!encode)] {
+                Argument::Borrow(place, ..) => f.ty(place),
+                Argument::StaticString(_) => Ty::String,
+                _ => unreachable!("checked JSON argument"),
+            };
+            requested.insert(symbol.clone(), (ty, encode));
+        }
+    }
+    if requested.is_empty() {
+        return Ok(());
+    }
     let mut private = Table {
         options: table.options,
         fields: table.fields.clone(),
@@ -70,6 +189,13 @@ pub(super) fn decoders(
         ..Table::default()
     };
     private.packages.insert("json".into(), "json".into());
+    private.functions.insert(
+        "json.issue".into(),
+        Signature {
+            args: vec![(Mode::Value, Ty::TextLiteral)],
+            ret: vec![Ty::Error],
+        },
+    );
     for f in bundled.iter().filter(|f| f.name.starts_with("json.")) {
         private.functions.insert(
             f.name.clone(),
@@ -82,18 +208,31 @@ pub(super) fn decoders(
             },
         );
     }
-    for record in records {
-        let ty = table.types[&record.name];
-        let symbol = name(ty.record_id().unwrap());
-        if !calls.contains(&symbol) {
-            continue;
+    for (symbol, (ty, encode)) in requested {
+        let mut gen = Generator {
+            records,
+            table,
+            code: String::new(),
+            seq: 0,
+            required: symbol.starts_with("json.UnmarshalRequired."),
+            aliases: vec![],
+        };
+        if encode {
+            gen.marshal(ty)
+        } else {
+            gen.unmarshal(ty)
         }
+        private.json_output_slot =
+            (!encode && ty.record_id().is_none() && ty.needs_release()).then_some(1);
         private.types.insert("Target".into(), ty);
-        private.functions.insert(symbol.clone(), signature(ty));
-        let mut decoder = frontend::parse(&source(record), true)?.functions.remove(0);
-        decoder.name = symbol;
+        private.types.extend(gen.aliases);
+        private
+            .functions
+            .insert(symbol.clone(), adapter(ty, encode));
+        let mut function = frontend::parse(&gen.code, true)?.functions.remove(0);
+        function.name = symbol;
         result.push(lower_body(
-            decoder,
+            function,
             &private,
             &mut Tasks::default(),
             vec![],
@@ -103,64 +242,241 @@ pub(super) fn decoders(
     Ok(())
 }
 
-fn source(record: &frontend::Record) -> String {
-    let mut code = String::from(
-        r#"package adapter
+struct Generator<'a> {
+    records: &'a [frontend::Record],
+    table: &'a Table,
+    code: String,
+    seq: usize,
+    required: bool,
+    aliases: Vec<(String, Ty)>,
+}
 
-func decode(data &[]byte, dst &mut Target) error {
-    var parsed Target
-    i := json.skip(data, 0)
-    if json.at(data, i) != 123 { return json.malformed() }
-    i = json.skip(data, i + 1)
-    if json.at(data, i) != 125 {
-        for {
-            key, after, err := json.text(data, i)
-            if err != nil { return err }
-            i = json.skip(data, after)
-            if json.at(data, i) != 58 { return json.malformed() }
-            i = json.skip(data, i + 1)
-            matched := false
-"#,
-    );
-    // The frontend restricts names to identifiers and keys to ASCII letters,
-    // digits, dots, underscores and hyphens. No source fragments are accepted.
-    for field in &record.fields {
-        let parser = match field.kind {
-            frontend::FieldKind::String => "text",
-            frontend::FieldKind::Integer(Integer::Uint32) => "word",
-            frontend::FieldKind::Integer(Integer::Int) => "number",
-            frontend::FieldKind::Integer(_)
-            | frontend::FieldKind::Buffer(_)
-            | frontend::FieldKind::Collection(_)
-            | frontend::FieldKind::Nested(_) => unreachable!("record has no JSON decoder"),
-            frontend::FieldKind::File(_) => unreachable!("file records have no JSON decoder"),
-        };
-        writeln!(
-            code,
-            r#"            if key == "{}" {{
-                value, end, failure := json.{parser}(data, i)
-                if failure != nil {{ return failure }}
-                parsed.{} = value
-                i = end
-                matched = true
-            }}"#,
-            field.key, field.name
-        )
-        .unwrap();
+impl<'a> Generator<'a> {
+    fn next(&mut self) -> usize {
+        self.seq += 1;
+        self.seq
     }
-    code.push_str(
-        r#"            if !matched { return json.malformed() }
-            i = json.skip(data, i)
-            if json.at(data, i) == 125 { break }
-            if json.at(data, i) != 44 { return json.malformed() }
-            i = json.skip(data, i + 1)
+    fn record(&self, ty: Ty) -> &'a frontend::Record {
+        &self.records[ty.record_id().unwrap() - self.table.record_base]
+    }
+    fn field(&self, kind: &frontend::FieldKind) -> Ty {
+        use frontend::FieldKind::*;
+        match kind {
+            Integer(i) => i.ty(),
+            String => Ty::String,
+            Buffer(e) => Ty::Buffer(*e),
+            Nested(n) => self.table.types[n],
+            Collection(item) => Ty::Owners(*item, None),
+            File(_) => unreachable!("file owner"),
         }
     }
-    if json.skip(data, i + 1) != len(data) { return json.malformed() }
-    *dst = parsed
-    return nil
-}
-"#,
-    );
-    code
+    fn local(&mut self, ty: Ty) -> String {
+        let n = self.next();
+        self.aliases.push((format!("T{n}"), ty));
+        writeln!(self.code, "var v{n} T{n}").unwrap();
+        format!("v{n}")
+    }
+    fn marshal(&mut self, ty: Ty) {
+        self.code.push_str(
+            "package adapter\nfunc marshal(src &Target) ([]byte,error){\nvar out []byte\n",
+        );
+        self.write_value(
+            ty,
+            if matches!(ty, Ty::Number(_)) {
+                "*src"
+            } else {
+                "src"
+            },
+        );
+        self.code.push_str("return out,nil\n}\n");
+    }
+    fn write_value(&mut self, ty: Ty, src: &str) {
+        let n = self.next();
+        match ty {
+            Ty::String => writeln!(self.code, "out=json.quote(out,{src})").unwrap(),
+            Ty::Number(_) => writeln!(self.code, "out=json.decimal(out,int({src}))").unwrap(),
+            Ty::Record(..) | Ty::OwnedRecord(..) => {
+                writeln!(self.code, "out=append(out,123)").unwrap();
+                for (i, field) in self.record(ty).fields.iter().enumerate() {
+                    if i != 0 {
+                        self.code.push_str("out=append(out,44)\n");
+                    }
+                    writeln!(
+                        self.code,
+                        "out=json.quote(out,\"{}\")\nout=append(out,58)",
+                        field.key
+                    )
+                    .unwrap();
+                    let value = format!("{src}.{}", field.name);
+                    let ft = self.field(&field.kind);
+                    if matches!(ft, Ty::String | Ty::Number(_)) {
+                        self.write_value(ft, &value)
+                    } else {
+                        writeln!(self.code, "f{n}x{i}:=&{value}").unwrap();
+                        self.write_value(ft, &format!("f{n}x{i}"));
+                    }
+                }
+                self.code.push_str("out=append(out,125)\n");
+            }
+            Ty::Buffer(_) | Ty::Owners(_, None) | Ty::Array(..) => {
+                writeln!(self.code,"out=append(out,91)\nfor j{n},v{n}:=range {src}{{\nif j{n}!=0{{out=append(out,44)}}").unwrap();
+                let item = if let Ty::Owners(item, None) = ty {
+                    item.ty()
+                } else {
+                    Ty::INT
+                };
+                self.write_value(item, &format!("v{n}"));
+                self.code.push_str("}\nout=append(out,93)\n");
+            }
+            Ty::Map(m) => {
+                writeln!(
+                    self.code,
+                    "out=append(out,123)
+var keys{n} []string
+for k{n}:=range {src}{{keys{n}=append(keys{n},json.dupKey(k{n}))}}
+order{n}:=json.keyOrder(keys{n})
+for j{n},index{n}:=range order{n}{{
+if j{n}!=0{{out=append(out,44)}}
+key{n}:=&keys{n}[index{n}]
+out=json.quote(out,key{n})
+out=append(out,58)
+v{n}:={src}[key{n}]"
+                )
+                .unwrap();
+                self.write_value(m.item.ty(), &format!("v{n}"));
+                self.code.push_str("}\nout=append(out,125)\n");
+            }
+            _ => unreachable!("JSON target"),
+        }
+    }
+    fn unmarshal(&mut self, ty: Ty) {
+        self.code.push_str("package adapter\nfunc decode(data &[]byte,dst &mut Target) error {\ni:=json.skip(data,0)\n");
+        let var = self.read_value(ty, "$");
+        self.code.push_str("if json.skip(data,i)!=len(data){return json.issue(\"syntax|$|invalid JSON object\")}\n");
+        if matches!(ty, Ty::Array(..)) {
+            writeln!(self.code, "for j:=0;j<len({var});j++{{dst[j]={var}[j]}}").unwrap();
+        } else {
+            writeln!(self.code, "*dst={var}").unwrap()
+        }
+        self.code.push_str("return nil\n}\n");
+    }
+
+    fn read_value(&mut self, ty: Ty, path: &str) -> String {
+        let n = self.next();
+        let syntax = format!("json.issue(\"syntax|{path}|invalid JSON object\")");
+        let issue = format!("json.issue(\"value|{path}|invalid JSON value\")");
+        let v = match ty {
+            Ty::String | Ty::Number(_) => {
+                let (parser, text) = match ty {
+                    Ty::String => ("text", "invalid JSON object"),
+                    Ty::UINT32 => ("word", "expected one unsigned 32-bit JSON integer"),
+                    _ => ("number", "expected one signed JSON integer"),
+                };
+                writeln!(self.code,"v{n},end{n},err{n}:=json.{parser}(data,i)\nif err{n}!=nil{{return json.issue(\"value|{path}|{text}\")}}\ni=end{n}").unwrap();
+                return format!("v{n}");
+            }
+            _ => self.local(ty),
+        };
+        match ty {
+            Ty::Map(_) | Ty::Record(..) | Ty::OwnedRecord(..) => {
+                if self.required && ty.record_id().is_some() {
+                    for j in 0..self.record(ty).fields.len() {
+                        writeln!(self.code, "seen{n}x{j}:=false").unwrap()
+                    }
+                }
+                writeln!(
+                    self.code,
+                    "if json.at(data,i)!=123{{return {issue}}}
+i=json.skip(data,i+1)
+if json.at(data,i)!=125{{
+for{{
+key{n},after{n},e{n}:=json.text(data,i)
+if e{n}!=nil{{return {syntax}}}
+i=json.skip(data,after{n})
+if json.at(data,i)!=58{{return {syntax}}}
+i=json.skip(data,i+1)"
+                )
+                .unwrap();
+                if let Ty::Map(m) = ty {
+                    let item = self.read_value(m.item.ty(), &format!("{path}.*"));
+                    writeln!(self.code, "{v}[key{n}]={item}").unwrap();
+                } else {
+                    writeln!(self.code, "matched{n}:=false").unwrap();
+                    for (i, f) in self.record(ty).fields.iter().enumerate() {
+                        writeln!(self.code, "if key{n}==\"{}\"{{", f.key).unwrap();
+                        let value =
+                            self.read_value(self.field(&f.kind), &format!("{path}.{}", f.key));
+                        writeln!(self.code, "{v}.{}={value}\nmatched{n}=true", f.name).unwrap();
+                        if self.required {
+                            writeln!(self.code, "seen{n}x{i}=true").unwrap()
+                        }
+                        self.code.push_str("}\n");
+                    }
+                    writeln!(self.code, "if !matched{n}{{return {syntax}}}").unwrap();
+                }
+                writeln!(
+                    self.code,
+                    "i=json.skip(data,i)
+if json.at(data,i)==125{{break}}
+if json.at(data,i)!=44{{return {syntax}}}
+i=json.skip(data,i+1)
+}}
+}}
+i++"
+                )
+                .unwrap();
+                if self.required && ty.record_id().is_some() {
+                    for (j, f) in self.record(ty).fields.iter().enumerate() {
+                        writeln!(self.code,"if !seen{n}x{j}{{return json.issue(\"missing|{path}.{}|missing JSON field\")}}",f.key).unwrap()
+                    }
+                }
+            }
+            Ty::Buffer(_) | Ty::Array(..) | Ty::Owners(_, None) => {
+                writeln!(
+                    self.code,
+                    "if json.at(data,i)!=91{{return {issue}}}
+i=json.skip(data,i+1)
+count{n}:=0
+if json.at(data,i)!=93{{
+for{{"
+                )
+                .unwrap();
+                let item = if let Ty::Owners(k, None) = ty {
+                    k.ty()
+                } else {
+                    Ty::INT
+                };
+                let val = self.read_value(item, &format!("{path}[]"));
+                if let Ty::Buffer(Element::Byte) = ty {
+                    writeln!(self.code, "if {val}<0||{val}>255{{return {issue}}}").unwrap();
+                }
+                if matches!(ty, Ty::Array(..)) {
+                    writeln!(
+                        self.code,
+                        "if count{n}>=len({v}){{return {issue}}}\n{v}[count{n}]={val}"
+                    )
+                    .unwrap();
+                } else {
+                    writeln!(self.code, "{v}=append({v},{val})").unwrap()
+                }
+                writeln!(
+                    self.code,
+                    "count{n}++
+i=json.skip(data,i)
+if json.at(data,i)==93{{break}}
+if json.at(data,i)!=44{{return {syntax}}}
+i=json.skip(data,i+1)
+}}
+}}
+i++"
+                )
+                .unwrap();
+                if matches!(ty, Ty::Array(..)) {
+                    writeln!(self.code, "if count{n}!=len({v}){{return {issue}}}").unwrap();
+                }
+            }
+            _ => unreachable!("JSON target"),
+        }
+        v
+    }
 }
