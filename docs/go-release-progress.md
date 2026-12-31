@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify handler compilation, escaped notes and loopback responses. Review the tagged file server and prefix handler, then update their scope and evidence. |
+| First open checks | Rerun HTTP and closure checks after reserving a distinct path import. Finish MIME lookup and content detection. |
 
 ## go1.0.1 work log
 
@@ -261,6 +261,10 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - Adapted [Redirect](go-reuse.md#http-services) with relative path resolution and the two numeric quote escapes from the tagged change. Request fields are borrowed for dispatch. Only the first uncommitted response takes ownership of Location. The recorder frees it and the server moves it to the checked transport.
 - The [recorder](../tests/pass/go-http-redirect.gown) and [loopback](../tests/data/net/service.gown) cover GET, other methods, malformed targets, byte-exact responses and invalid header values. Updated the handle and worker expectations for the three new exchanges. Known status values outside 100 through 599 must fail before emission. Full URL authority parsing, file serving and client redirect policy remain open.
 - The branch still needs the full hosted results for [string expressions](https://github.com/tsmvision/gown/actions/runs/53053669614) and the [status table](https://github.com/tsmvision/gown/actions/runs/53054104158). This checkpoint does not close the release.
+
+### 2026-12-31 · Keep handler path parameters in scope
+
+- The [Ubuntu compiler check](https://github.com/tsmvision/gown/actions/runs/53054621783/job/164284895668) stopped with `E101` because the new `path` package name in the HTTP module shadowed `matchRoute`'s existing path parameter. This prevented an existing worker test from reaching its expected `E207`. Import the module privately as `slashpath` and preserve the handler signatures.
 
 ## Standing instructions
 

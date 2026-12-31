@@ -40,7 +40,7 @@ func redirectLocation(old, target &string) string {
 		if len(old) == 0 {
 			prefix = "/"
 		} else {
-			dir, _ := path.Split(old)
+			dir, _ := slashpath.Split(old)
 			prefix = dir
 		}
 	}
@@ -48,7 +48,7 @@ func redirectLocation(old, target &string) string {
 	end := 0
 	for end < len(full) && full[end] != 63 { end++ }
 	if end == 0 { return "" + target }
-	clean := path.Clean(full[:end])
+	clean := slashpath.Clean(full[:end])
 	if full[end-1] == 47 && clean[len(clean)-1] != 47 { clean += "/" }
 	return clean + full[end:]
 }

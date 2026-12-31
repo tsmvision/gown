@@ -2,7 +2,7 @@ package http
 
 import (
 	"html"
-	"path"
+	slashpath "path"
 )
 
 // Patterns have already passed validation at registration. Match the method
