@@ -1,0 +1,64 @@
+// Copyright 2021 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// From Go 1.27.5 src/internal/fuzz/queue.go. Replace interface values
+// with T and clear a vacated slot by transferring its previous owner.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package queue
+
+import "slices"
+
+type Queue[T int | []byte] struct {
+	Elems []T
+	Head int
+	Length int
+}
+
+func (q &Queue[T]) Len() int {
+	return q.Length
+}
+
+func (q &Queue[T]) Cap() int {
+	data := &q.Elems
+	return len(data)
+}
+
+func (q &mut Queue[T]) grow() {
+	oldCap := q.Cap()
+	newCap := oldCap * 2
+	if newCap == 0 { newCap = 8 }
+	next := make([]T, 0, newCap)
+	old := &mut q.Elems
+	for i := 0; i < q.Length; i++ {
+		var zero T
+		value := slices.Exchange(old, (q.Head + i) % oldCap, zero)
+		next = append(next, value)
+	}
+	for i := q.Length; i < newCap; i++ {
+		var empty T
+		next = append(next, empty)
+	}
+	q.Elems = next
+	q.Head = 0
+}
+
+func (q &mut Queue[T]) Enqueue(value T) {
+	if q.Length + 1 > q.Cap() {
+		q.grow()
+	}
+	i := (q.Head + q.Length) % q.Cap()
+	data := &mut q.Elems
+	slices.Exchange(data, i, value)
+	q.Length++
+}
+
+func (q &mut Queue[T]) Dequeue() (T, bool) {
+	var zero T
+	if q.Length == 0 { return zero, false }
+	data := &mut q.Elems
+	result := slices.Exchange(data, q.Head, zero)
+	q.Head = (q.Head + 1) % q.Cap()
+	q.Length--
+	return result, true
+}

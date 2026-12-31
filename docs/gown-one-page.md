@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 0.11.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 0.12.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-This section covers the complete language accepted by Gown 0.11.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+This section covers the complete language accepted by Gown 0.12.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
@@ -274,7 +274,7 @@ For a [multiple-result initializer](../examples/if-results.gown), use `if v, ok 
 
 An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause and the latest prefix. `errors.Is` compares causes. `println(err)` prints the prefix and cause, or `<nil>` for success. Wrapping `nil` preserves `nil`.
 
-`int64` and `int` name the same signed type. A struct field can hold any integer, `string`, `[]byte`, `[]int`, an earlier owning record or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
+`int64` and `int` name the same signed type. A struct field can hold any integer, `string`, `[]byte`, `[]int`, a slice of strings or buffers, an earlier owning record or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
 
 A struct with an owning field or an `@drop` annotation moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving an individual owning field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
 
@@ -1473,6 +1473,43 @@ The [generic caller](../examples/local/generic.gown) imports [values](../example
 ./target/debug/gown run examples/local/generic.gown --package demo/values=examples/local/values.gown
 ```
 
+### Generic records and methods
+
+Declare one type parameter after the record name. Use the parameter in fields and methods. Each method binds the receiver's parameter in brackets. Supply a concrete argument when declaring a variable or writing a keyed literal. Each permitted body must type-check even if a caller only uses one argument.
+
+```gown
+package main
+
+type Box[T int | []byte] struct {
+    Value T
+}
+
+func (b &mut Box[T]) Set(v T) {
+    b.Value = v
+}
+
+func main() {
+    n := Box[int]{Value: 1}
+    n.Set(42)
+    var bytes Box[[]byte]
+    data := []byte{7}
+    bytes.Set(data)
+    view := &bytes.Value
+    println(n.Value)
+    println(view[0])
+}
+```
+
+Choose an explicit union or use the following finite sets for a record parameter. `copyable` covers the integer types. `comparable` also includes `string`. `owned` includes `string`, `[]byte` and `[]int`. `any` is the union of `copyable` and `owned`. `int64` names `int` and `uint8` names `byte`. Overlapping terms are an error. Existing scalar function constraints have their own domain. Generic records cannot carry `@drop` or `@repr(C)`.
+
+For `Box[int]`, `Set` copies the argument. For `Box[[]byte]`, it takes ownership of the buffer and releases the previous field. A read-only receiver cannot write a field. A field borrow keeps the receiver alive until its last use. The [record example](../examples/generic-records.gown) also compares a `Pair[string]` and clones nested buffers.
+
+The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byte]` with `Elems []T`. During growth, `old := slices.Exchange(&mut items, i, replacement)` moves the previous value out of an owner slice and stores a replacement. This operation also works on `[]int`. Pass an existing exclusive slice reference directly. Using an invalid index fails at compile time when provable, with a runtime bounds check otherwise. Run the [queue example](../examples/queue.gown) from the project root.
+
+```text
+./target/debug/gown run examples/queue.gown --package-root examples/local
+```
+
 ### Packages and generic functions
 
 Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves nineteen bundled packages. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies the reader contract and `bufio` scans lines. `fmt` wraps errors. `os` reads files, `encoding/json` decodes integers and flat records, and `errors` constructs and compares status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
@@ -1617,7 +1654,7 @@ func main() {
 }
 ```
 
-The result is **2**, **5** and **7**. A generic function takes one type parameter. At least one input must use `T` directly, through a borrow or in a callback signature. Fixed inputs of type `int`, `int64`, `uint32` or `bool` can appear anywhere, by value or by borrow. Each result may use `T`, `int`, `int64`, `uint32` or `bool`. A function may also omit its results. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or infer it from the first direct `T`, `&T` or `&mut T` input. The compiler checks one body per permitted scalar type. Imported generic functions retain the same constraints and argument modes. Generic methods remain outside this subset.
+The result is **2**, **5** and **7**. A generic function takes one type parameter. At least one input must use `T` directly, through a borrow or in a callback signature. Fixed inputs of type `int`, `int64`, `uint32` or `bool` can appear anywhere, by value or by borrow. Each result may use `T`, `int`, `int64`, `uint32` or `bool`. A function may also omit its results. The current scalar domain for both `any` and `comparable` includes `int`, `uint32` and `bool`. `cmp.Ordered` covers `int` and `uint32`. Supply the type explicitly with `Min[int]` or infer it from the first direct `T`, `&T` or `&mut T` input. The compiler checks one body per permitted scalar type. Imported generic functions retain the same constraints and argument modes. A method may use the type parameter of its generic receiver. It cannot declare additional type parameters.
 
 When no direct input uses `T`, the compiler matches the callbacks against each allowed type. Exactly one type must fit all of them. In the [inference example](../examples/callback-inference.gown), `Load(Ready)` selects `bool` from the result of `Ready`. In `Map(Keep, Word)`, the generic function `Keep` accepts several types and `Word` selects `uint32`. If several types still match, write `Apply[int](Keep)` or `Apply(Keep[int])`. A conflict or an ambiguous choice fails with `E102`.
 
@@ -1844,9 +1881,13 @@ Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" ( Buffer | "string" ) 
 Results    = "(" Type "," Type { "," Type } ")"
            | "(" ResultDecl { "," ResultDecl } ")" .
 ResultDecl = Names Type .
-Record     = [ Annotation [ ";" ] ] "type" Name "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
+Record     = [ Annotation [ ";" ] ] "type" Name [ "[" Name Domain "]" ] "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
 Annotation = "@" ( "repr" "(" "C" ")" | "drop" "(" Name ")" ) .
-Fields     = Names ( ( Integer | "string" ) [ Tag ] | Name "." "File" ) .
+Fields     = Names ( ( Integer | "string" ) [ Tag ] | Buffer | Name | Name "." "File" ) .
+Domain     = Term { "|" Term } .
+Term       = Concrete | "copyable" | "comparable" | "owned" | "any" .
+Concrete   = Integer | "string" | "[" "]" ( "byte" | "uint8" | Signed ) .
+RecordName = Name [ "." Name ] [ "[" ( Concrete | Name ) "]" ] .
 Tag        = "`" "json" ":" Text "`" .
 Names      = Name { "," Name } .
 Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
@@ -1859,14 +1900,14 @@ InputType  = Scalar | Name .
 Inputs     = OneToFour | InputType "," InputType "," InputType "," InputType "," OneToFour .
 OneToFour  = InputType [ "," InputType [ "," InputType [ "," InputType ] ] ] .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = Integer | Float | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map | Channel | Signal .
+Type       = Integer | Float | "bool" | "error" | "string" | RecordName | Array | Buffer | Map | Channel | Signal .
 Channel    = ( "chan" [ "<-" ] | "<-" "chan" ) Message .
 Message    = Integer | "bool" | "string" | Buffer | Signal | Name [ "." Name ] .
 Signal     = "struct" "{" "}" .
 Map        = "map" "[" MapKey "]" MapValue .
 MapKey     = Integer | Float | "bool" | "string" .
-MapValue   = MapKey | Buffer | Name [ "." Name ] .
-OwnerItem  = "string" | "[" "]" ( Signed | "byte" | "uint8" ) | Name [ "." Name ] .
+MapValue   = MapKey | Buffer | RecordName .
+OwnerItem  = "string" | "[" "]" ( Signed | "byte" | "uint8" ) | RecordName .
 Signed     = "int" | "int64" .
 Float      = "float32" | "float64" .
 Real       = ( Decimal "." [ Decimal ] | "." Decimal ) [ Exponent ] | Decimal Exponent .
@@ -1903,7 +1944,7 @@ Prefix     = ( "-" | "!" | "^" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" Name
            | Call [ "." Name Arguments ]
            | Name [ "." Name ] "[" TypeArg "]"
            | ( Integer | Float ) "(" Expr ")"
-           | Name [ "." Name ] "{" [ Item { "," Item } [ "," ] ] "}"
+           | RecordName "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
            | "make" "(" Map ")"

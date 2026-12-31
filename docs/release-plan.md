@@ -28,6 +28,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.8.0](https://github.com/tsmvision/gown/tree/v0.8.0) | `ce75496` | [425 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52865140210) |
 | [v0.9.0](https://github.com/tsmvision/gown/tree/v0.9.0) | `47d94ed` | [428 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52871124572) |
 | [v0.10.0](https://github.com/tsmvision/gown/tree/v0.10.0) | `09ebca4` | [432 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52872369732) |
+| [v0.11.0](https://github.com/tsmvision/gown/tree/v0.11.0) | `9e3ba12` | [436 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52876987810) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -88,6 +89,12 @@ At `47d94ed`, [Windows](https://github.com/tsmvision/gown/actions/runs/528711245
 At `09ebca4`, [Windows](https://github.com/tsmvision/gown/actions/runs/52872369732/job/163687918874), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52872369732/job/163687919884) and [macOS](https://github.com/tsmvision/gown/actions/runs/52872369732/job/163687916784) passed 432 compiler tests, 29 native build and run pairs and 33 rejection cases across four commands. Ubuntu and macOS passed 103 address sanitizer cases and 512 mutations each. At O0 and O2 the [memory checks](../tests/memory.py) released 834 allocations for growth, 43 for records, ten for nested records, eight for clones and three for replacement. The failed replacement kept the old bytes until the trap.
 
 **Migration and cost.** Initialize each array slot before reading it. A move leaves a vacant slot that must be filled before a whole-array read. Slices begin empty or with a complete literal. [Taking one element](../tests/pass/go-clone.gown) shifts the tail linearly. A deep clone allocates independent payloads. [Growth](../tests/pass/owner-growth.gown) follows Go's capacity formula without allocator size-class rounding.
+
+### 0.11.0 dynamic map tests
+
+At `9e3ba12`, [Windows](https://github.com/tsmvision/gown/actions/runs/52876987810/job/163696128215), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52876987810/job/163696128560) and [macOS](https://github.com/tsmvision/gown/actions/runs/52876987810/job/163696128890) passed 436 compiler tests, 35 native build and run pairs and 39 rejection cases across four commands. Ubuntu and macOS passed 109 address sanitizer cases and 512 mutations each. At O0 and O2 the [memory tests](../tests/memory.py) balanced 68 allocations in the [collision case](../tests/pass/map-growth.gown), six each for key copies and scalar keys, and eight for owning records. Expansion failure reached the expected trap.
+
+**Migration and cost.** A string key moves on a write. To keep it, use `strings.Clone` explicitly. [Range keys](../compiler/gownc/tests/range.rs) are borrowed and cannot transfer into storage. The [grouped implementation](runtime.md#dynamic-maps) compares eight control bytes at once and confirms full equality. Lookup can visit every group. Maps using only literal count operations retain the original layout.
 
 ## Release sequence
 
@@ -271,7 +278,7 @@ Use patch releases for compatible fixes and minor releases for compatible additi
 
 From 0.6.0, follow the [release branch procedure](../CONTRIBUTING.md#release-branches). Publish checkpoints to `release/<version>`. Complete all acceptance checks on the final branch tip before merging into `main`. Recheck the result if integration changes its SHA.
 
-Every accepted release, including each prerelease, has an annotated `v<version>` Git tag. Confirm that the workspace and lockfile versions match and the commit is on `main`. Verify all required jobs on that exact revision. Check the local and remote tag first. Reuse a match and report a conflict without moving the existing tag. Push only the named tag and verify its dereferenced commit with `git ls-remote --tags origin`. A new commit requires its own checks.
+Every accepted release, including each prerelease, has an annotated `v<version>` Git tag. Confirm that the workspace and lockfile versions match and the commit is on `main`. Verify all required jobs on that exact revision. Check the local and remote tag first. Reuse a match and report a conflict without moving the existing tag. Push only the named tag and verify its dereferenced commit with `git ls-remote --tags origin`. A new commit requires its own checks. Once the tag is confirmed and the tested commit is on remote `main`, [remove the matching local and remote release branch](../CONTRIBUTING.md#release-branches). Preserve any later commits. Record the tag and job links so evidence remains accessible after deletion.
 
 - Track these versions separately from the [seven completed phases](roadmap.md#seven-phases). For each change record the target version, accepted and rejected examples, first diagnostic location, tested SHA, hosted job links, resource counts and remaining limits. Keep new tests separate from the original 25 [API cases](roadmap.md#api-case-priorities).
 - Require the same first source error across `check`, `emit-llvm`, `build` and `run`. Check both the cause and the relevant earlier use. Failed compilation must produce no IR or executable and preserve existing output files.

@@ -1,0 +1,10 @@
+package main
+
+import "demo/queue"
+
+func main() {
+	var q queue.Queue[[]byte]
+	payload := []byte{42}
+	q.Enqueue(payload)
+	println(payload[0])
+}

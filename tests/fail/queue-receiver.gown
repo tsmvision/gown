@@ -1,0 +1,9 @@
+package main
+
+import "demo/queue"
+
+func main() {
+	var q queue.Queue[int]
+	shared := &q
+	shared.Enqueue(42)
+}

@@ -1,0 +1,9 @@
+package main
+
+type Cell[T copyable] struct {
+	Value T
+}
+
+func main() {
+	var bad Cell[[]byte]
+}

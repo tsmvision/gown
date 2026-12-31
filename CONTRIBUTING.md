@@ -7,7 +7,9 @@ Use one `release/<version>` branch for each release, including patches and prere
 1. **Start or resume.** Check the worktree, index, upstreams, remote URL and remote heads. When the branch exists, continue there. Otherwise create it from the verified, up-to-date `main`. Keep local edits and unrelated staging intact. Save the release branch, its head, the base on `main`, pending checks and next step when pausing.
 2. **Develop and verify.** Commit implementation, examples, diagnostics, English documentation and release metadata on the release branch. Review explicit paths and run `git diff --cached --check` before each commit. Push only that branch, confirm its remote SHA and follow [hosted verification](#hosted-verification). Fix failures on the same branch. Keep `main` at its last integrated revision while any release requirement is open.
 3. **Integrate.** Confirm all [release evidence](docs/release-plan.md#release-evidence) for the exact remote branch tip. Recheck both remote heads. If `main` advanced independently, integrate it into the release branch first, resolve any conflicts without discarding others' work and verify the resulting revision again. Fast-forward `main` to the verified tip and confirm the remote after pushing. A changed tip requires a fresh check.
-4. **Tag and continue.** Create and push the annotated `v<version>` tag only after the verified revision is on remote `main`. Compare the dereferenced remote tag with the tested SHA. Preserve existing tags and release branches. Start the next active release from the merged `main` through 1.0.0. After the final `v1.0.0` verification, save the result and end implementation. The [later numbering and maintenance proposal](docs/go-language-plan.md#version-policy) requires a new decision.
+4. **Tag.** Create and push the annotated `v<version>` tag only after the verified revision is on remote `main`. Compare the dereferenced remote tag with the tested SHA. Keep the tag and record the commit and hosted check links.
+5. **Remove the completed branch.** Check that the local and remote tips of `release/<version>` still equal the tagged commit and that both copies of `main` contain it. Delete that specific remote branch with a lease on its verified SHA, then delete its local branch with `git branch -d`. Confirm both are gone and the remote tag still resolves to the same commit. If a tip has advanced, preserve the new work and check it before any deletion. When resuming, skip a copy already removed. Never delete unrelated branches or move a published tag.
+6. **Continue.** Start the next active release from the merged `main` through 1.0.0. After the final `v1.0.0` verification, save the result and end implementation. The [later numbering and maintenance proposal](docs/go-language-plan.md#version-policy) requires a new decision.
 
 The ordinary path for a new branch uses these commands after checking that local `main` agrees with the remote.
 
@@ -28,6 +30,24 @@ git ls-remote origin refs/heads/main
 git tag -a v0.6.0 -m "Gown 0.6.0" HEAD
 git push origin refs/tags/v0.6.0
 git ls-remote --tags origin 'refs/tags/v0.6.0^{}'
+```
+
+For the same example, run the following on `main` after confirming the annotated tag on the remote. The lease prevents an intervening push from being deleted. The two branch queries at the end should print nothing.
+
+```sh
+set -e
+verified=$(git rev-parse 'v0.6.0^{commit}')
+test "$(git rev-parse refs/heads/release/0.6.0)" = "$verified"
+test "$(git ls-remote origin refs/heads/release/0.6.0 | cut -f1)" = "$verified"
+test "$(git ls-remote origin 'refs/tags/v0.6.0^{}' | cut -f1)" = "$verified"
+test "$(git rev-parse main)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+git merge-base --is-ancestor "$verified" main
+git push --force-with-lease="refs/heads/release/0.6.0:$verified" origin --delete refs/heads/release/0.6.0
+test "$(git rev-parse refs/heads/release/0.6.0)" = "$verified"
+git branch -d -- release/0.6.0
+test "$(git ls-remote origin 'refs/tags/v0.6.0^{}' | cut -f1)" = "$verified"
+git branch --list release/0.6.0
+git ls-remote --heads origin refs/heads/release/0.6.0
 ```
 
 ## Reusing Go code

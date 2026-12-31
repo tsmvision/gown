@@ -21,7 +21,7 @@ The [Go language plan](docs/go-language-plan.md) and [release index](docs/go-rel
 
 ## Continuing development
 
-From 0.6.0 onward, develop on a separate [release branch](CONTRIBUTING.md#release-branches) for each version. Merge a completed, verified release into `main` and push its annotated Git tag. Preserve branch and verification details across pauses.
+From 0.6.0 onward, develop on a separate [release branch](CONTRIBUTING.md#release-branches) for each version. Merge a completed, verified release into `main` and push its annotated Git tag. After confirming the remote tag, remove the completed branch from GitHub and the local repository. Keep the tag, commit and verification details. Preserve unfinished branches across pauses.
 
 Use the [continuous workflow](AGENTS.md#continuous-roadmap-work) and the [next implementation unit](docs/roadmap.md#next-implementation-unit) whenever work resumes. After reviewing local changes and the remote branch, continue through successive units in the same run up to 1.0.0. A clean checkout, a completed phase or a progress report still leaves the next open item to do. Follow any new user direction immediately.
 

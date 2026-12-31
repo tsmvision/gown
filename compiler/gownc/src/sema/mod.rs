@@ -93,7 +93,27 @@ impl Table {
                 .types
                 .get(self.qualified(n, at)?.as_ref())
                 .copied()
-                .ok_or_else(|| at.error("E101", format!("unknown type '{n}'"))),
+                .ok_or_else(|| {
+                    let base = n.split('[').next().unwrap();
+                    if let Ok(name) = self.qualified(base, at) {
+                        let prefix = format!("{name}[");
+                        let mut accepted = self
+                            .types
+                            .keys()
+                            .filter_map(|s| s.strip_prefix(&prefix)?.strip_suffix(']'))
+                            .collect::<Vec<_>>();
+                        if !accepted.is_empty() {
+                            accepted.sort_unstable();
+                            return at
+                                .error("E102", format!("no matching instance of '{n}'"))
+                                .help(format!(
+                                "supply one of the declared arguments for {base} in brackets: {}",
+                                accepted.join(", ")
+                            ));
+                        }
+                    }
+                    at.error("E101", format!("unknown type '{n}'"))
+                }),
             Type::Array(len, kind) => Ok(Ty::Array(self.dimension(len)?, *kind)),
             Type::Owners(size, spec) => {
                 use crate::OwnedItem;
@@ -209,7 +229,7 @@ fn record_widths<'a>(records: impl IntoIterator<Item = &'a frontend::Record>) ->
                         FieldKind::Integer(k) => integers.push(k),
                         FieldKind::String => descriptors.push(Ty::String),
                         FieldKind::Buffer(k) => descriptors.push(Ty::Buffer(k)),
-                        FieldKind::File(_) | FieldKind::Nested(_) => {}
+                        FieldKind::File(_) | FieldKind::Nested(_) | FieldKind::Collection(_) => {}
                     }
                 }
                 RecordInfo {
@@ -266,6 +286,13 @@ fn lower_declarations(
             + files
             + usize::from(r.cleanup.is_some());
         for field in &r.fields {
+            if let FieldKind::Collection(k) = field.kind {
+                children.push(Ty::Owners(k, None));
+                words += 3;
+                if words > 8192 {
+                    return Err(field.at.error("E102", "record exceeds 8192 storage words"));
+                }
+            }
             if let FieldKind::Nested(n) = &field.kind {
                 let Some(&child @ Ty::OwnedRecord(child_id, layout)) = table.types.get(n) else {
                     return Err(field.at.error("E102",format!("expected an earlier record with owned data for field '{}'",field.name))
@@ -347,7 +374,7 @@ fn lower_declarations(
             .chain(
                 r.fields
                     .iter()
-                    .filter(|f| matches!(f.kind, FieldKind::Nested(_))),
+                    .filter(|f| matches!(f.kind, FieldKind::Nested(_) | FieldKind::Collection(_))),
             )
             .enumerate()
         {
@@ -375,6 +402,7 @@ fn lower_declarations(
     }
     table.register_constants(&module.constants)?;
     let mut functions = table.specialize(module.functions)?;
+    let mut receivers = HashMap::new();
     for f in &mut functions {
         if f.linkage != Linkage::Internal {
             if f.receiver.is_some()
@@ -452,6 +480,14 @@ fn lower_declarations(
                 return Err(f.at.error("E101", "method conflicts with a field"));
             }
             f.name = table.method(ty, &f.name, f.at)?;
+            if let Type::Named(name) = &recv.ty {
+                if name.contains('[') {
+                    receivers.insert(
+                        f.name.clone(),
+                        (recv.at, format!("while checking the method on {name}")),
+                    );
+                }
+            }
             f.args.insert(0, recv);
         }
         if table.generics.contains_key(&f.name)
@@ -517,11 +553,13 @@ fn lower_declarations(
         if tasks.captured.contains(&f.name) {
             continue;
         }
-        let instance = f.name.split_once('.').and_then(|(base, ty)| {
-            table
-                .generics
-                .get(base)
-                .map(|generic| (generic.at, format!("while checking {base}[{ty}]")))
+        let instance = receivers.remove(&f.name).or_else(|| {
+            f.name.split_once('.').and_then(|(base, ty)| {
+                table
+                    .generics
+                    .get(base)
+                    .map(|generic| (generic.at, format!("while checking {base}[{ty}]")))
+            })
         });
         result.push(
             lower_body(f, table, &mut tasks, vec![], None).map_err(|mut error| {
@@ -878,10 +916,20 @@ impl Builder<'_> {
             ) => {
                 let src = self.place(path, at, true)?;
                 self.check_borrow(src, at)?;
-                // An explicit address binds to owned storage. A slice
-                // reborrows a buffer reference in the previous arm.
-                if self.out.locals[src.slot].mode != Mode::Value {
+                // A field projection preserves the receiver's permissions.
+                // The loan checker follows it through the enclosing record.
+                let parent = &self.out.locals[src.slot];
+                let projected = src.index.is_some()
+                    && ((matches!(parent.ty, Ty::OwnedRecord(..))
+                        && matches!(self.out.ty(src), Ty::Buffer(_) | Ty::Owners(_, None)))
+                        || matches!(parent.ty, Ty::Owners(_, None)));
+                if parent.mode != Mode::Value && !projected {
                     return Err(at.error("E102", "borrow an owned location directly"));
+                }
+                if unique && parent.mode == Mode::Shared {
+                    return Err(at
+                        .error("E203", self.shared_write_message(src.slot))
+                        .note(parent.at, "shared receiver declared here"));
                 }
                 let dst = self.declare(
                     name,
@@ -1815,6 +1863,24 @@ impl Builder<'_> {
             }
             Value::Binary(op, a, b) => {
                 if matches!(op, Op::Eq | Op::Ne) {
+                    for e in [&a, &b] {
+                        if let Value::Read(Path {
+                            name,
+                            part: Part::Field(field),
+                        }) = &e.kind
+                        {
+                            let Some(&s)=self.vars.get(name) else{continue};
+                            let ty = self.out.locals[s].ty;
+                            if ty.record_id().is_none() {
+                                continue;
+                            }
+                            let i = self.table.field(ty, field, e.at)?;
+                            let item = self.out.ty(Place::element(s, Operand::Literal(i as i64)));
+                            if matches!(item, Ty::Buffer(_) | Ty::Owners(..)) {
+                                return Err(e.at.error("E102",format!("field '{field}' of type '{}' cannot be compared with == or !=",self.type_name(item))).help("use a comparable constraint or compare individual elements"));
+                            }
+                        }
+                    }
                     if let (Some(x), Some(y)) = (self.string_arg(&a), self.string_arg(&b)) {
                         self.table.require_alloc(at)?;
                         let t = self.temp();
@@ -2344,6 +2410,9 @@ impl Builder<'_> {
             .as_ref()
             .and_then(|alias| self.table.packages.get(alias).map(|p| (alias, p)))
         {
+            if package == "slices" && name == "Exchange" {
+                return self.exchange(args, at, site);
+            }
             if package == "slices"
                 && (name == "Take" || name == "Clone")
                 && self.owner_source(&args).is_some()

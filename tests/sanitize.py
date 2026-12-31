@@ -10,9 +10,14 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 PACKAGE_FLAGS = {
+    "examples/queue.gown": ["--package-root", "examples/local"],
+    "tests/pass/go-queue.gown": ["--package-root", "examples/local"],
     "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
 }
 CASES = {
+    "examples/queue.gown": "9\n16\n63\n0\n7\n",
+    "examples/generic-records.gown": "42\n7\n1\n10\n",
+    "tests/pass/go-queue.gown": "32\n32\n21\n",
     "examples/names.gown": "3\n2\n1\n3\n10\n3\n2\n",
     "tests/pass/map-growth.gown": "64\n0\n62\n2052\n0\n64\n",
     "tests/pass/map-numeric.gown": "256\n271\ny\n1\n7\n1\n",

@@ -247,3 +247,7 @@ A [reader adapter](../compiler/gownc/src/sema/resources.rs) pairs a checked meth
 | `defer f.Close()` is registered | Allow temporary borrowing. Reject replacement, movement and duplicate registration. End dependent borrows before cleanup. |
 
 Follow the [runtime design](runtime.md) for reservations and destruction order. `DropBranch` requires one close attempt on each successful acquisition path and zero on failure. `DeferredMove` rejects transfers after reservation. Detached tasks must never keep a reference beyond its owner's lifetime.
+
+## Generic receivers and slot exchange
+
+A specialized record owns every noncopyable field. Reborrowing a buffer or owner slice through a receiver preserves its permissions and lifetime. A [loan of a queued buffer](../tests/fail/queue-loan.gown) overlaps the exclusive receiver used by `Enqueue`. `slices.Exchange` checks exclusive access, evaluates the index and replacement, then performs an adjacent load and store. The previous value moves to the caller and discarded results are released. The slot stays initialized. [Growth](../examples/local/demo/queue.gown) replaces each old slot with a zero before moving the value into new storage.

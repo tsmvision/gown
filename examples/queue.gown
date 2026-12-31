@@ -1,0 +1,35 @@
+package main
+
+import (
+	"demo/queue"
+	"demo/relay"
+)
+
+func read(buf &[]byte) int {
+	return buf[0]
+}
+
+func main() {
+	var q queue.Queue[[]byte]
+	for i := 0; i < 8; i++ { q.Enqueue([]byte{i}) }
+	for i := 0; i < 3; i++ {
+		_, ok := q.Dequeue()
+		if !ok { println(999) }
+	}
+	for i := 8; i < 12; i++ { q.Enqueue([]byte{i}) }
+	println(q.Len())
+	println(q.Cap())
+	var total int
+	for q.Len() > 0 {
+		b, ok := q.Dequeue()
+		if ok { total = total + read(b) }
+	}
+	println(total)
+	missing, ok := q.Dequeue()
+	if !ok { println(len(missing)) }
+	relay.Send(&mut q, []byte{42})
+	var ids queue.Queue[int]
+	relay.Push(&mut ids, 7)
+	n, found := ids.Dequeue()
+	if found { println(n) }
+}

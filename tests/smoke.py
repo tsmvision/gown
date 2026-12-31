@@ -7,6 +7,19 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+RECORD_PROGRAMS = {
+    "examples/queue.gown": "9\n16\n63\n0\n7\n",
+    "examples/generic-records.gown": "42\n7\n1\n10\n",
+    "tests/pass/go-queue.gown": "32\n32\n21\n",
+}
+
+
+def package_flags(source):
+    if source in ("examples/queue.gown", "tests/pass/go-queue.gown") or source.startswith("tests/fail/queue-"):
+        return ["--package-root", "examples/local"]
+    return []
+
+
 MAP_PROGRAMS = {
     "examples/names.gown": "3\n2\n1\n3\n10\n3\n2\n",
     "tests/pass/map-growth.gown": "64\n0\n62\n2052\n0\n64\n",
@@ -24,6 +37,7 @@ OWNER_PROGRAMS = {
     "tests/pass/owner-queue.gown": "10\nbody\n1\n2\n",
 }
 PASS = {
+    **RECORD_PROGRAMS,
     **MAP_PROGRAMS,
     **OWNER_PROGRAMS,
     "examples/floats.gown": "1.75\n16777216\n16777217\n-2.5\n2.5\n5.25\n-5\n-1.25\n7\n1\n+Inf\n-Inf\nNaN\n1\n2\n-0\n",
@@ -189,6 +203,13 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "select-default": (6, "E002"), "select-moved": (11, "E204"),
         "select-closed": (10, "E208"),
         "defer-nested": (8, "E206"),
+        "queue-loan": (10, "E201"),
+        "queue-args": (6, "E102"),
+        "queue-moved": (9, "E204"),
+        "queue-receiver": (8, "E203"),
+        "record-compare": (9, "E102"),
+        "record-args": (8, "E102"),
+        "exchange-loan": (8, "E201"),
         "map-entry": (7, "E201"),
         "map-key-moved": (7, "E204"),
         "map-range": (7, "E201"),
@@ -309,13 +330,20 @@ def main():
                 sample.write_text(program, encoding="utf8")
                 invoke(cli, "emit-llvm", sample, *(["--lib"] if kind == "library" else []))
         for i,(path,stdout) in enumerate(PASS.items()):
-            invoke(cli, "check", path)
-            ir = invoke(cli, "emit-llvm", path).stdout
+            args = package_flags(path)
+            invoke(cli, "check", path, *args)
+            ir = invoke(cli, "emit-llvm", path, *args).stdout
             assert "define i32 @main()" in ir
             if path in ("tests/pass/defer-loop.gown", "tests/pass/group-generic.gown"):
                 assert "call ptr @defer.push(" in ir and "call void @defer.drain(" in ir
             elif path == "tests/pass/owner-queue.gown":
                 assert "call ptr @chan.make(i64 2, i64 10, ptr @chan.drop." in ir
+            elif path in RECORD_PROGRAMS:
+                if path == "examples/generic-records.gown":
+                    assert "call %buf @owners.clone.bytes(" in ir
+                else:
+                    assert ir.count("define internal void @gown.method.0.Enqueue(") == 1
+                    assert ir.count("define internal void @gown.method.1.Enqueue(") == 1
             elif path in MAP_PROGRAMS:
                 assert "call i64 @map.match(" in ir and "call ptr @map.put(" in ir
                 assert "call void @map.drop." in ir
@@ -381,12 +409,12 @@ def main():
                             "examples/packages.gown", "examples/buffers.gown", "examples/copy.gown", "examples/copy-string.gown",
                             "tests/pass/view-results.gown", "examples/views.gown", "tests/pass/cleanup.gown"):
                 assert "@calloc" not in ir and "@malloc" not in ir, path
-            assert invoke(cli,"run",path).stdout == stdout, path
+            assert invoke(cli,"run",path,*args).stdout == stdout, path
             ll,exe = root/f"{i}.ll",root/f"{i}-native"
             ll.write_text(ir,encoding="utf8")
             invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
             assert invoke(exe).stdout == stdout,path
-            if path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
+            if path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
                         "examples/floats.gown", "examples/decimal.gown", "tests/pass/go-decimals.gown", "tests/pass/go-formats.gown", "tests/pass/float-owner.gown"):
                 invoke(clang,"-O2","-Wno-override-module",ll,"-o",exe)
                 assert invoke(exe).stdout == stdout,path
@@ -406,7 +434,7 @@ def main():
             reports = []
             for action in ["check", "emit-llvm", "build", "run"]:
                 flags = ["-o", output] if action == "build" else []
-                r = invoke(cli, action, path, *flags, fail=True, env=no_backend)
+                r = invoke(cli, action, path, *package_flags(path), *flags, fail=True, env=no_backend)
                 assert r.stderr.startswith(f"{path}:{line}:") and code in r.stderr, r
                 assert not r.stdout and not output.exists() and "^" in r.stderr, r
                 assert Path(path).read_text().splitlines()[line-1] in r.stderr, r

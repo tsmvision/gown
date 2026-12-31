@@ -1,0 +1,40 @@
+// Copyright 2021 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// TestQueue from Go 1.27.5 src/internal/fuzz/queue_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "demo/queue"
+
+func main() {
+	var q queue.Queue[int]
+	if q.Len() != 0 || q.Cap() != 0 { println(999) }
+	n := 32
+	for i := 0; i < n; i++ {
+		q.Enqueue(i)
+		if q.Len() != i + 1 { println(999) }
+		data := &q.Elems
+		if data[q.Head] != 0 { println(999) }
+	}
+	want := 0
+	rotations := []int{1, 2, 3, 5, 8, 13, 21}
+	for _, r := range rotations {
+		s := make([]int, 0, r)
+		for j := 0; j < r; j++ {
+			got, ok := q.Dequeue()
+			if !ok || got != want { println(999) }
+			s = append(s, got)
+			want = (want + 1) % n
+			if q.Len() != n - j - 1 { println(999) }
+		}
+		for k, v := range s {
+			q.Enqueue(v)
+			if q.Len() != n - r + k + 1 { println(999) }
+		}
+	}
+	println(q.Len())
+	println(q.Cap())
+	println(want)
+}

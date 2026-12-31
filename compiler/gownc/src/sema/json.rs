@@ -131,6 +131,7 @@ func decode(data &[]byte, dst &mut Target) error {
             frontend::FieldKind::Integer(Integer::Int) => "number",
             frontend::FieldKind::Integer(_)
             | frontend::FieldKind::Buffer(_)
+            | frontend::FieldKind::Collection(_)
             | frontend::FieldKind::Nested(_) => unreachable!("record has no JSON decoder"),
             frontend::FieldKind::File(_) => unreachable!("file records have no JSON decoder"),
         };

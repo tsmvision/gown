@@ -583,6 +583,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     while let Some(id) = pending.pop() {
         let table = records[&id];
         for child in &table[id].nested {
+            if let Ty::Owners(k, None) = child {
+                collections.entry(owners::symbol(*k)).or_insert((*k, table));
+                continue;
+            }
             let inner = child.record_id().unwrap();
             if records.insert(inner, table).is_none() {
                 pending.push(inner);

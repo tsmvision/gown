@@ -1,0 +1,12 @@
+package main
+
+type Pair[T any] struct {
+	Left T
+	Right T
+}
+
+func (p &Pair[T]) Equal() bool {
+	return p.Left == p.Right
+}
+
+func main() {}

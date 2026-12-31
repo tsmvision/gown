@@ -211,6 +211,10 @@ The [wait group runtime](../compiler/gownc/src/llvm/group.ll) allocates one coun
 
 A pooled worker parks between checks for up to one scheduler tick. A native caller yields between checks. Group reuse keeps the counter. A bare `go` launch cannot extend the wait. Cancellation has no effect on the counter until a worker actually exits.
 
+## Queue storage and slot replacement
+
+The [generic queue](../examples/local/demo/queue.gown) allocates eight slots on first use and doubles the capacity when full. The compiler selects the integer or buffer layout before emitting native code. Both use the same circular indices. During growth, `slices.Exchange` installs a zero value in each old slot and returns its previous contents. Moving a buffer transfers its descriptor. The payload stays in its original allocation. Releasing the old storage therefore leaves the moved payloads alive. When a queue goes out of scope, cleanup releases any elements still in it.
+
 ## Scheduling and future I/O
 
 The [concurrency proposal](concurrency.md) separates shareable channel handles from transferable message owners. It defines send, receive, close and selection behavior and specifies which operations synchronize. Scoped borrows still need proof that the task ends before the owner. A cancellation request alone cannot release a pending I/O buffer.

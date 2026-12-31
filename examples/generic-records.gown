@@ -1,0 +1,46 @@
+package main
+
+import "slices"
+
+type Box[T int | []byte] struct {
+	Value T
+}
+
+func (b &mut Box[T]) Set(value T) {
+	b.Value = value
+}
+
+type Pair[T comparable] struct {
+	Left T
+	Right T
+}
+
+func (p &Pair[T]) Equal() bool {
+	return p.Left == p.Right
+}
+
+type Batch[T string | []byte] struct {
+	Items []T
+}
+
+func main() {
+	n := Box[int]{Value: 4}
+	n.Set(42)
+	println(n.Value)
+	buf := Box[[]byte]{Value: []byte{1}}
+	buf.Set([]byte{7})
+	view := &buf.Value
+	println(view[0])
+	pair := Pair[string]{Left: "ok", Right: "ok"}
+	if pair.Equal() { println(1) }
+	batch := Batch[[]byte]{Items: [][]byte{[]byte{10}}}
+	sets := []Batch[[]byte]{batch}
+	copies := slices.Clone(sets)
+	left := slices.Take(&mut sets, 0)
+	data := &mut left.Items
+	old := slices.Exchange(data, 0, []byte{12})
+	old[0] = 99
+	right := slices.Take(&mut copies, 0)
+	read := &right.Items
+	for _, b := range read { println(b[0]) }
+}

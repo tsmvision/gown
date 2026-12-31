@@ -7,16 +7,17 @@ import signal
 import subprocess
 import tempfile
 
-from smoke import FAIL, PASS
+from smoke import FAIL, PASS, package_flags
 
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
-FIXTURES = ("map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
+FIXTURES = ("go-queue", "map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
             "go-decimals", "go-formats", "go-clone", "owner-growth", "owner-replace", "owner-queue")
-PROGRAMS = ("names", "owners", "nested", "floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
+PROGRAMS = ("queue", "generic-records", "names", "owners", "nested", "floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
             "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer", "wait-group", "closure")
-ERRORS = ("map-entry", "map-key-moved", "map-range", "map-take", "map-value", "map-bounds",
+ERRORS = ("queue-loan", "queue-args", "queue-moved", "queue-receiver", "record-compare", "record-args", "exchange-loan",
+          "map-entry", "map-key-moved", "map-range", "map-take", "map-value", "map-bounds",
           "owner-loan", "owner-hole", "owner-field", "owner-take", "fractional-int", "float-mask", "packet-short", "negative-shift", "byte-width", "signed-width", "moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
           "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close",
@@ -39,13 +40,14 @@ def expect(label, got, expected):
 def check_programs(work):
     for name in (*PROGRAMS, *FIXTURES):
         source = f"tests/pass/{name}.gown" if name in FIXTURES else f"examples/{name}.gown"
-        expect(source, invoke(CLI, "check", source).stdout, "")
-        ir = invoke(CLI, "emit-llvm", source).stdout
+        flags = package_flags(source)
+        expect(source, invoke(CLI, "check", source, *flags).stdout, "")
+        ir = invoke(CLI, "emit-llvm", source, *flags).stdout
         if "define i32 @main()" not in ir:
             raise SystemExit(f"{source}: missing LLVM entry point")
-        expect(name, invoke(CLI, "run", source).stdout, PASS[source])
+        expect(name, invoke(CLI, "run", source, *flags).stdout, PASS[source])
         output = work / f"native {name}{EXT}"
-        built = invoke(CLI, "build", source, "-o", output)
+        built = invoke(CLI, "build", source, *flags, "-o", output)
         expect("explicit output", Path(built.stdout.strip()), output)
         expect(output, invoke(output).stdout, PASS[source])
     entry = "examples/local/main.gown"
@@ -224,7 +226,7 @@ def check_errors(work):
         first = None
         for action in ("check", "emit-llvm", "build", "run"):
             args = ["-o", output] if action == "build" else []
-            result = invoke(CLI, action, path, *args, reject=True,
+            result = invoke(CLI, action, path, *package_flags(path), *args, reject=True,
                             GOWN_CLANG=str(work / f"missing-clang{EXT}"))
             if (result.stdout or output.exists() or not result.stderr.startswith(f"{path}:{line}:")
                     or f": {code}:" not in result.stderr or "^" not in result.stderr):

@@ -101,6 +101,37 @@ impl Builder<'_> {
         Ok((old, ty))
     }
 
+    // Evaluate the replacement before touching storage. The two final
+    // actions exchange ownership without cloning or leaving a hole.
+    pub(super) fn exchange(
+        &mut self,
+        args: Vec<Expr>,
+        at: Span,
+        site: CallSite,
+    ) -> Result<CallResult> {
+        if !matches!(site, CallSite::Direct) || args.len() != 3 {
+            return Err(at.error("E102","slices.Exchange requires an exclusive slice, an index and its replacement in a direct call"));
+        }
+        let mut args = args.into_iter();
+        let source = args.next().unwrap();
+        let pos = source.at;
+        let (arg, ty) = self.borrow_argument(source, Mode::Unique, None, false)?;
+        let Argument::Borrow(p,true,_)=arg else{unreachable!()};
+        let item = match ty {
+            Ty::Owners(k, None) => k.ty(),
+            Ty::Buffer(Element::Int) => Ty::INT,
+            _ => return Err(pos.error("E102", "slices.Exchange accepts []int or an owner slice")),
+        };
+        let view = self.inline_view(p, ty, None, Mode::Unique, pos);
+        let index = args.next().unwrap();
+        let pos = index.at;
+        let i = self.wide_integer(index)?;
+        let replacement = self.expected(args.next().unwrap(), item)?;
+        let elem = Place::element(view, i);
+        let old = self.load(elem, pos);
+        self.emit(pos, Action::Store(elem, replacement));
+        Ok(CallResult::Value(old, item))
+    }
     pub(super) fn owner_source(&self, args: &[Expr]) -> Option<Slot> {
         let path = match &args.first()?.kind {
             Value::Read(path) | Value::Address(path, _) => path,

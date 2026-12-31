@@ -1,0 +1,10 @@
+package main
+
+import "slices"
+
+func main() {
+	items := [][]byte{[]byte{42}}
+	b := &items[0]
+	old := slices.Exchange(&mut items, 0, []byte{1})
+	println(b[0])
+}

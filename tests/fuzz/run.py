@@ -15,6 +15,8 @@ WORK = ROOT / "target" / "fuzz"
 RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
+    "examples/generic-records.gown", "tests/fail/record-compare.gown",
+    "tests/fail/record-args.gown", "tests/fail/exchange-loan.gown",
     "examples/names.gown",
     "tests/pass/map-growth.gown",
     "tests/pass/map-numeric.gown",
@@ -267,6 +269,8 @@ def local_cases():
     yield (("", example("discovery")), ("values", example("values")))
     yield (("", example("regions")), ("demo/region", example("demo/region")),
            ("demo/window", example("demo/window")))
+    yield (("", (ROOT / "examples/queue.gown").read_text(encoding="utf-8")),
+           ("demo/queue", example("demo/queue")), ("demo/relay", example("demo/relay")))
     for entry, libraries in LOCAL:
         yield (("", example(entry)), *((f"demo/{lib}", example(lib)) for lib in libraries))
 

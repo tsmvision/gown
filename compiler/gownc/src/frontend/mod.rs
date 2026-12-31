@@ -4,6 +4,7 @@
 //
 // The binary precedence table adapts src/go/token/token.go from Go 1.27.5.
 // See ../llvm/scheduler/LICENSE and ../llvm/scheduler/PATENTS.
+mod instances;
 mod lexer;
 use crate::{Callback, Direction, Element, Float, Integer, Linkage, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
@@ -41,6 +42,7 @@ pub(crate) enum FieldKind {
     Buffer(Element),
     String,
     Nested(String),
+    Collection(crate::OwnedItem),
     File(String), // Source qualifier, resolved in the importing file.
 }
 pub(crate) struct Field {
@@ -218,6 +220,7 @@ struct Parser {
     literals: Vec<Function>,
     in_literal: bool,
     type_parameter: Option<String>,
+    instance: Option<(String, &'static str)>,
 }
 
 pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
@@ -229,6 +232,7 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
         literals: Vec::new(),
         in_literal: false,
         type_parameter: None,
+        instance: None,
     };
     p.expect("package")?;
     let package_at = p.peek().at;
@@ -253,6 +257,7 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
         }
         p.expect(";")?;
     }
+    let domains = p.domains()?;
     let mut module = Module {
         package,
         package_at,
@@ -265,7 +270,7 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
         if p.eat("const") {
             p.constants(&mut module.constants)?;
         } else if p.is("type") || p.is("@") {
-            module.records.push(p.record()?);
+            p.records(&mut module.records, &domains)?;
         } else if p.eat("extern") {
             p.abi()?;
             p.expect("{")?;
@@ -282,7 +287,9 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
             } else {
                 Linkage::Internal
             };
-            module.functions.push(p.function(linkage)?);
+            if linkage != Linkage::Internal || !p.methods(&mut module.functions, &domains)? {
+                module.functions.push(p.function(linkage)?);
+            }
         }
         p.expect(";")?;
     }
@@ -411,7 +418,8 @@ impl Parser {
         }
         self.expect("type")?;
         let at = self.peek().at;
-        let name = self.name()?;
+        let mut name = self.name()?;
+        self.record_suffix(&mut name)?;
         self.expect("struct")?;
         self.expect("{")?;
         let mut fields = vec![];
@@ -432,11 +440,23 @@ impl Parser {
                     .note(at, "this struct could outlive the borrowed value")
                     .help("store an owned value and borrow the field when needed"));
             }
-            let kind = if self.is("[") {
-                let Type::Buffer(k)=self.array_type(0)? else {
-                    return Err(at.error("E102","expected an owned buffer field"));
-                };
-                FieldKind::Buffer(k)
+            let kind = if let Some(arg) = self.parameter() {
+                match arg {
+                    Type::Named(name) if name == "string" => FieldKind::String,
+                    Type::Named(name) => FieldKind::Integer(Integer::named(&name).unwrap()),
+                    Type::Buffer(k) => FieldKind::Buffer(k),
+                    _ => unreachable!(),
+                }
+            } else if self.is("[") {
+                match self.array_type(0)? {
+                    Type::Buffer(k) => FieldKind::Buffer(k),
+                    Type::Owners(None, item) => FieldKind::Collection(match *item {
+                        Type::Buffer(k) => crate::OwnedItem::Buffer(k),
+                        Type::Named(n) if n == "string" => crate::OwnedItem::Text,
+                        _ => return Err(at.error("E102", "expected a slice of buffers or strings")),
+                    }),
+                    _ => return Err(at.error("E102", "expected an owned buffer field")),
+                }
             } else if self.eat("string") {
                 FieldKind::String
             } else if matches!(self.peek().kind, Kind::Id(_))
@@ -452,7 +472,10 @@ impl Parser {
                 FieldKind::Integer(self.integer_type()?)
             };
             let tag = if let Kind::Tag(tag) = &self.peek().kind {
-                if matches!(kind, FieldKind::Buffer(_) | FieldKind::Nested(_)) {
+                if matches!(
+                    kind,
+                    FieldKind::Buffer(_) | FieldKind::Nested(_) | FieldKind::Collection(_)
+                ) {
                     return Err(self
                         .peek()
                         .at
@@ -563,6 +586,10 @@ impl Parser {
             if self.eat("byte") || self.eat("uint8") {
                 return Ok(Type::Buffer(Element::Byte));
             }
+            if self.bound_type() == Some("int") {
+                self.take();
+                return Ok(Type::Buffer(Element::Int));
+            }
             if self.is("int") || self.is("int64") {
                 self.signed_type()?;
                 return Ok(Type::Buffer(Element::Int));
@@ -589,7 +616,9 @@ impl Parser {
     }
     fn owner_type(&mut self, size: Option<Box<Expr>>) -> Result<Type> {
         // Parse one owner element without recursing into unbounded [] prefixes.
-        let item = if self.eat("[") {
+        let item = if let Some(t) = self.parameter() {
+            t
+        } else if self.eat("[") {
             self.expect("]")?;
             if self.eat("byte") || self.eat("uint8") {
                 Type::Buffer(Element::Byte)
@@ -605,6 +634,7 @@ impl Parser {
                 name.push('.');
                 name.push_str(&self.name()?);
             }
+            self.specialize_name(&mut name)?;
             Type::Named(name)
         };
         Ok(Type::Owners(size, Box::new(item)))
@@ -623,6 +653,9 @@ impl Parser {
         Ok(kind)
     }
     fn type_name(&mut self) -> Result<Type> {
+        if let Some(t) = self.parameter() {
+            return Ok(t);
+        }
         if self.eat("struct") {
             self.expect("{")?;
             self.expect("}")?;
@@ -692,6 +725,7 @@ impl Parser {
             name.push('.');
             name.push_str(&self.name()?);
         }
+        self.specialize_name(&mut name)?;
         Ok(Type::Named(name))
     }
     fn mode(&mut self) -> Mode {
@@ -1519,14 +1553,18 @@ impl Parser {
         let mut name = self.name()?;
         if !self.in_header
             && self.is(".")
-            && matches!(
-                self.tokens.get(self.idx + 2).map(|t| &t.kind),
-                Some(Kind::Sym("{"))
-            )
+            && (self.literal_argument(self.idx + 2)
+                || matches!(
+                    self.tokens.get(self.idx + 2).map(|t| &t.kind),
+                    Some(Kind::Sym("{"))
+                ))
         {
             self.expect(".")?;
             name.push('.');
             name.push_str(&self.name()?);
+        }
+        if !self.in_header && self.literal_argument(self.idx) {
+            self.specialize_name(&mut name)?;
         }
         if !self.in_header && self.eat("{") {
             let mut fields = vec![];

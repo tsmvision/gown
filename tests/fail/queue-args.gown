@@ -1,0 +1,8 @@
+package main
+
+import "demo/queue"
+
+func main() {
+	var q queue.Queue[string]
+	q.Enqueue("hello")
+}

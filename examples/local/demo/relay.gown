@@ -1,0 +1,11 @@
+package relay
+
+import "demo/queue"
+
+func Push(q &mut queue.Queue[int], v int) {
+	q.Enqueue(v)
+}
+
+func Send(q &mut queue.Queue[[]byte], data []byte) {
+	q.Enqueue(data)
+}

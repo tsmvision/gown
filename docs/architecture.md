@@ -242,3 +242,7 @@ The [architect](../AGENTS.md) coordinates changes with semantic analysis and bot
 ## Dynamic map lowering
 
 [Map types](../compiler/gownc/src/maps.rs) carry the key and stored value through MIR. A read-only string query has an access path. An insertion carries an owned temporary or a literal. A [lookup](../compiler/gownc/src/sema/maps.rs) returns a scalar or a slot pointer with a shared loan. `MapBind` associates it with the whole source map. `MapTake` loads before erasing the slot. The [bounds analysis](../compiler/gownc/src/borrowck/limits.rs) tracks known keys, scalar values and payload lengths, forgets uncertain writes and keeps map size separate from entry size. The [emitter](../compiler/gownc/src/llvm/maps.rs) shares drop functions only for matching layouts and cleanup duties.
+
+## Record specialization
+
+The [instance parser](../compiler/gownc/src/frontend/instances.rs) collects finite domains before binding receivers. It reuses the original tokens and spans and substitutes type positions while parsing each concrete declaration. The dependency-first traversal assigns record IDs once for the graph. Alias resolution maps both direct and indirect imports to the same IDs. Fields and method permissions pass through the existing record table. The [emitter](../compiler/gownc/src/llvm/owners.rs) deep-copies nested slices through typed clone helpers and drops them recursively.

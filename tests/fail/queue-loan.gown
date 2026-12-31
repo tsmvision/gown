@@ -1,0 +1,12 @@
+package main
+
+import "demo/queue"
+
+func main() {
+	var q queue.Queue[[]byte]
+	q.Enqueue([]byte{1})
+	data := &q.Elems
+	first := &data[0]
+	q.Enqueue([]byte{2})
+	println(first[0])
+}

@@ -48,10 +48,9 @@ pub(super) fn take(t: Temp, p: Place, f: &Function, root: &str, slot: String) ->
 
 // Each descriptor is replaced exactly once. The temporary shallow
 // representation is never published or dropped as an independent owner.
-fn descriptors(info: &[RecordInfo], kind: Ty, path: &str, fields: &mut Vec<(String, usize)>) {
+fn descriptors(info: &[RecordInfo], kind: Ty, path: &str, fields: &mut Vec<(String, Ty)>) {
     match kind {
-        Ty::String => fields.push((path.into(), 1)),
-        Ty::Buffer(e) => fields.push((path.into(), width(e))),
+        Ty::String | Ty::Buffer(_) | Ty::Owners(_, None) => fields.push((path.into(), kind)),
         Ty::OwnedRecord(id, _) => {
             for (i, &k) in info[id].descriptors.iter().enumerate() {
                 descriptors(info, k, &format!("{path}, 1, {i}"), fields);
@@ -109,7 +108,27 @@ copy:
     let mut fields = vec![];
     descriptors(info, k.ty(), "", &mut fields);
     let mut prev = "%source".to_owned();
-    for (i, (path, w)) in fields.iter().enumerate() {
+    for (i, (path, kind)) in fields.iter().enumerate() {
+        let w = match kind {
+            Ty::String => 1,
+            Ty::Buffer(e) => width(*e),
+            Ty::Owners(k, None) => {
+                // Clone nested slices from their original address. The
+                // shallow descriptor must never become a second owner.
+                let indices = path.replace(", ", ", i32 ");
+                writeln!(
+                    out,
+                    "  %field.ptr{i} = getelementptr {item}, ptr %p, i32 0{indices}
+  %inner{i} = call %buf @owners.clone.{}(ptr %field.ptr{i})
+  %copy{i} = insertvalue {item} {prev}, %buf %inner{i}{path}",
+                    symbol(*k)
+                )
+                .unwrap();
+                prev = format!("%copy{i}");
+                continue;
+            }
+            _ => unreachable!(),
+        };
         if path.is_empty() {
             writeln!(
                 out,
