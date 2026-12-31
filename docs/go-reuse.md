@@ -57,6 +57,20 @@ The [binary package](../library/encoding/binary/binary.gown) ports the little- a
 
 The [unaligned packet](../examples/packets.gown) uses the unsigned fields of `s` in [binary_test.go](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/encoding/binary/binary_test.go). [The expected output](../tests/smoke.py) uses bytes 15 through 29 at zero-based offsets in the upstream `big` and `little` arrays. The first byte is a sentinel, so the three fields start at unaligned offsets. The Gown program tests both writes and appends, checks the trailing neighbor and exercises `uint64` with all bits set.
 
+## Floating-point operations
+
+The 0.9.0 port uses Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183`.
+
+| Go code | Gown adaptation and evidence |
+|---|---|
+| [scanNumber](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/go/scanner/scanner.go) | The [lexer](../compiler/gownc/src/frontend/lexer.rs) scans decimal digits, the optional point and an exponent with a required digit. It leaves other radices outside the grammar. |
+| [representableConst and roundFloat32](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/types2/const.go) | The [evaluator](../compiler/gownc/src/float.rs) checks the rounded value at each declared width. Gown uses finite, fixed precision constants. |
+| [decimal.set, commonPrefixLenIgnoreCase and special](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/internal/strconv/atof.go) | The [Gown functions](../library/strconv/float.gown) validate borrowed decimal text before conversion. The [runtime](../compiler/gownc/src/llvm/decimal.ll) terminates a private copy, calls the host converter at the requested width and frees the copy. |
+| [fmtEFG](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/internal/strconv/ftoa.go) | Keep the general-format exponent thresholds and fixed-width zero padding. Replay [90 numeric decimal cases](../tests/pass/go-formats.gown) from [ftoatests](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/internal/strconv/ftoa_test.go). Find a round-tripping precision by formatting and reparsing at most 9 or 17 digits. This is a bounded search and has a different cost from Go's digit generation. |
+| [atoftests](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/internal/strconv/atof_test.go) | The [first 20 decimal vectors](../tests/pass/go-decimals.gown) retain the inputs, expected text and syntax-error status. Check an extra parse of each output. |
+
+Retain the [license](../library/strconv/LICENSE) and [patent grant](../library/strconv/PATENTS) alongside the library. Test host conversions in the C numeric locale. No Go tools are required for a native Gown build.
+
 ## Provenance and updates
 
 For each imported unit, record the upstream repository, path, tag, full commit, local path, modifications and verification method. Keep the applicable copyright headers, license, notices and any separate file terms. Review the [Go license](https://go.dev/LICENSE), [patent grant](https://go.dev/PATENTS) and the selected files at that revision. Vendored third-party sources and generated inputs can carry different terms. Preserve required notices in distributed sources and include applicable license text and disclaimers in binary release materials. Avoid implying endorsement.

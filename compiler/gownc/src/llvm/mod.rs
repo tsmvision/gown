@@ -2,6 +2,7 @@
 mod bool_abi;
 mod channels;
 mod defer;
+mod float;
 mod tasks;
 use crate::mir::*;
 use crate::{Element, Integer, Linkage, Mode, Op, Options, RecordLayout, Target, Ty};
@@ -42,6 +43,7 @@ fn ty(t: Ty) -> String {
     match t {
         Ty::Bool | Ty::Signal | Ty::Instant => "i64".into(),
         Ty::Number(k) => format!("i{}", k.bits()),
+        Ty::Float(k) => format!("i{}", k.bits()),
         Ty::Mux | Ty::Buffer(_) | Ty::View(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => {
             "%buf".into()
         }
@@ -275,6 +277,7 @@ fn drop_fields(kind: Ty, value: &str, id: usize) -> String {
 
 fn alignment(t: Ty) -> usize {
     match t {
+        Ty::Float(k) => (k.bits() / 8) as usize,
         Ty::Number(k) | Ty::Array(_, k) | Ty::Record(_, k) => (k.bits() / 8) as usize,
         _ => 8,
     }
@@ -388,6 +391,9 @@ ok.shift{t}:
 }
 
 fn compute(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
+    if let Ty::Float(k) = kind {
+        return float::compute(t, op, x, y, k);
+    }
     let args = format!("{} {}, {}", ty(kind), value(x), value(y));
     let cmp = match op {
         Op::Add => return format!("%t{t} = add {args}"),
@@ -524,6 +530,13 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         header.push_str("declare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\n@.decimal = private constant [6 x i8] c\"%lld\\0A\\00\"\n@.unsigned = private constant [6 x i8] c\"%llu\\0A\\00\"\n");
     }
 
+    if fs
+        .iter()
+        .flat_map(|f| &f.code)
+        .any(|i| matches!(i.op, Action::Print(_, Ty::Float(_))))
+    {
+        header.push_str(float::FORMATS);
+    }
     let calls = |target: &str| {
         fs.iter()
             .flat_map(|f| &f.code)
@@ -604,6 +617,17 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             );
         } else {
             header.push_str(runtime)
+        }
+    }
+    if calls("internal.readDecimal")
+        || calls("internal.shortestDecimal")
+        || calls("internal.printDecimal")
+    {
+        let lib = include_str!("decimal.ll");
+        if cfg!(windows) {
+            header.push_str(&lib.replace("@snprintf(", "@_snprintf("));
+        } else {
+            header.push_str(lib);
         }
     }
     if dynamic {
@@ -911,6 +935,8 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Bounds(v,n)=>format!("%ok{id} = icmp ult i64 {}, {n}\n  br i1 %ok{id}, label %in{id}, label %trap{id}\ntrap{id}:\n  call void @llvm.trap()\n  unreachable\nin{id}:",value(v)),
                 Action::Compute(t,op,x,y,kind)=>compute(*t,*op,x,y,*kind),
                 Action::Convert(t,x,from,to)=>convert(*t,x,*from,*to),
+                Action::FloatCast(t,x,from,to)=>float::cast(*t,x,*from,*to),
+                Action::FloatNeg(t,x,k)=>format!("%t{t} = xor i{} {}, {}",k.bits(),value(x),k.negative(0)),
                 Action::ShiftCount(t,x)=>format!("%high.count{t} = icmp ult i64 {v}, 64\n  %t{t} = select i1 %high.count{t}, i64 {v}, i64 64",v=value(x)),
                 Action::Invoke(dst, slot, args) => {
                     let Ty::Callback(callback) = f.locals[*slot].ty else {unreachable!()};
@@ -974,9 +1000,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     }
                 }
                 Action::PrintError(x) => format!("call void @error.print(%error {})", value(x)),
-                Action::Print(x,unsigned) => format!(
+                Action::Print(x,Ty::Float(k))=>float::print(id,x,*k),
+                Action::Print(x,kind) => format!(
                     "call i32 (ptr, ...) @printf(ptr @.{}, i64 {})",
-                    if *unsigned {"unsigned"} else {"decimal"}, value(x)
+                    if *kind==Integer::Uint64.ty() {"unsigned"} else {"decimal"}, value(x)
                 ),
 Action::Text(text) => {
                     let name = text_constant(&mut header,text,&mut text_seq);

@@ -132,6 +132,8 @@ pub(crate) enum Action {
     Compute(Temp, Op, Operand, Operand, Ty),
     Convert(Temp, Operand, Integer, Integer),
     ShiftCount(Temp, Operand),
+    FloatCast(Temp, Operand, Ty, Ty),
+    FloatNeg(Temp, Operand, crate::Float),
     Call(Vec<(Temp, Ty)>, String, Vec<Argument>),
     // A callback parameter is immutable and lives only for this call.
     Invoke(Option<(Temp, Ty)>, Slot, Vec<Operand>),
@@ -144,7 +146,7 @@ pub(crate) enum Action {
     // of earlier unconditional calls, so the two kinds interleave in LIFO order.
     PushDefer(usize, String, Vec<(Operand, Ty)>),
     DrainDefers(usize),
-    Print(Operand, bool),
+    Print(Operand, Ty),
     PrintError(Operand),
     PrintString(Place),
     OwnedText(Temp, String),

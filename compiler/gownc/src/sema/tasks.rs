@@ -247,7 +247,12 @@ impl Free {
             Logical(_, args) | Make(_, args) | Buffer(_, args) | Array(_, _, args) => {
                 self.exprs(args)
             }
-            Not(inner) | Complement(inner) | Convert(_, inner) | Receive(inner) => self.expr(inner),
+            Not(inner)
+            | Negative(inner)
+            | FloatCast(_, inner)
+            | Complement(inner)
+            | Convert(_, inner)
+            | Receive(inner) => self.expr(inner),
             Call(recv, n, args) => {
                 match recv {
                     None => self.use_name(n, e.at),
@@ -266,6 +271,7 @@ impl Free {
             Nil
             | Int(_)
             | Large(_)
+            | Real(_)
             | Bool(_)
             | Text(_)
             | Function(_)

@@ -1,0 +1,36 @@
+package main
+
+const half = .5
+const tax = 125e-2
+const large = 16777217
+
+func show(x float32, y float64) {
+	println(x)
+	println(-x)
+	println(float64(x) + y)
+	println(x * 2)
+	println(x / 2)
+	println(int8(y))
+	if x < 0.0 { println(1) }
+}
+
+func special(z float64) {
+	positive := 1.0 / z
+	negative := -1.0 / z
+	nan := z / z
+	println(positive)
+	println(negative)
+	println(nan)
+	if nan != nan && !(nan < z) && !(nan >= z) { println(1) }
+	if z == -z { println(2) }
+}
+
+func main() {
+	var n float32 = -2.5
+	println(half + tax)
+	println(float32(large))
+	println(float64(large))
+	defer println(-0.0)
+	show(n, 7.75)
+	special(0.)
+}

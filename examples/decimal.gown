@@ -1,0 +1,33 @@
+package main
+
+import "strconv"
+
+func roundTrip(text &string, bits int) {
+	value, err := strconv.ParseFloat(text, bits)
+	if err != nil { println(err); return }
+	output := strconv.FormatFloat(value, 103, -1, bits)
+	again, failure := strconv.ParseFloat(output, bits)
+	if failure != nil || again != value { println("mismatch"); return }
+	println(output)
+}
+
+func main() {
+	original := "x12.5y"
+	roundTrip(original[1:5], 64)
+	roundTrip("-0", 64)
+	roundTrip("0.1", 32)
+	roundTrip("16777217", 32)
+	roundTrip("1.7976931348623157e308", 64)
+	roundTrip("5e-324", 64)
+	roundTrip("1.401298464324817e-45", 32)
+	roundTrip("1e-4", 64)
+	roundTrip("1e-5", 64)
+	roundTrip("1e+", 64)
+	roundTrip("1e400", 64)
+	v, _ := strconv.ParseFloat("NaN", 64)
+	println(v)
+	w, _ := strconv.ParseFloat("-Infinity", 64)
+	println(w)
+	text := strconv.FormatFloat(2.625, 102, 2, 64)
+	println(text)
+}

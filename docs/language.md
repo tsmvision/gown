@@ -1,4 +1,4 @@
-# Gown 0.8.0 language specification
+# Gown 0.9.0 language specification
 
 This document covers the current bootstrap compiler. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
@@ -37,6 +37,7 @@ struct  switch    type       unsafe     var
 bool    true      false      byte       extern     export
 uint32  error     nil        string     int64
 int8    int16     int32      uint8      uint16     uint64
+float32 float64
 ```
 
 The built-ins `println`, `len`, `cap`, `append`, `delete` and `make` cannot be redeclared as ordinary functions, types, parameters or locals. Function names are unique. Only a short declaration in an `if` initializer may hide a visible local or parameter. A block and a loop initializer each introduce a scope. The initializer runs before its new name is visible.
@@ -73,12 +74,15 @@ InputType  = Scalar | Name .
 Inputs     = OneToFour | InputType "," InputType "," InputType "," InputType "," OneToFour .
 OneToFour  = InputType [ "," InputType [ "," InputType [ "," InputType ] ] ] .
 Mode       = [ "&" [ "mut" ] ] .
-Type       = Integer | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map | Channel | Signal .
+Type       = Integer | Float | "bool" | "error" | "string" | Name [ "." Name ] | Array | Buffer | Map | Channel | Signal .
 Channel    = ( "chan" [ "<-" ] | "<-" "chan" ) Message .
 Message    = Integer | "bool" | "string" | Buffer | Signal | Name [ "." Name ] .
 Signal     = "struct" "{" "}" .
 Map        = "map" "[" "string" "]" Signed .
 Signed     = "int" | "int64" .
+Float      = "float32" | "float64" .
+Real       = ( Decimal "." [ Decimal ] | "." Decimal ) [ Exponent ] | Decimal Exponent .
+Exponent   = ( "e" | "E" ) [ "+" | "-" ] Decimal .
 Integer    = Signed | "int8" | "int16" | "int32" | "byte" | "uint8" | "uint16" | "uint32" | "uint64" .
 Buffer     = "[" "]" ( Signed | "byte" | "uint8" ) .
 Array      = "[" Expr "]" Integer .
@@ -106,11 +110,11 @@ Comparison = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" | "|" | "^" ) Product } .
 Product    = Prefix { ( "*" | "/" | "%" | "&" | "&^" | "<<" | ">>" ) Prefix } .
 Prefix     = ( "-" | "!" | "^" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" Name
-           | Decimal | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
+           | Decimal | Real | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | "func" Signature Block
            | Call [ "." Name Arguments ]
            | Name [ "." Name ] "[" TypeArg "]"
-           | Integer "(" Expr ")"
+           | ( Integer | Float ) "(" Expr ")"
            | Name [ "." Name ] "{" [ Item { "," Item } [ "," ] ] "}"
            | ( Array | Buffer ) "{" [ Expr { "," Expr } [ "," ] ] "}"
            | "make" "(" Buffer "," Expr [ "," Expr ] ")"
@@ -126,11 +130,34 @@ Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
 ```
 
+## Floating-point numbers
+
+`float32` and `float64` use IEEE 754 binary32 and binary64. Decimal fractions and exponents such as `.5`, `2.`, `1.25e-3` and `1E6` default to `float64`. A literal in a `float32` context rounds directly to that precision. Each operation rounds to the nearest representable result, with ties to even. Gown keeps the declared precision in both constant evaluation and native arithmetic. Crossing between numeric variables of different types requires a conversion.
+
+```gown
+package main
+
+func half(x float32) float32 {
+	return x / 2
+}
+
+func main() {
+	println(half(2.5))
+	println(float32(16777217))
+}
+```
+
+The program prints `1.25` and `16777216`. The [arithmetic example](../examples/floats.gown) also tests signed zero, infinities and NaN. Use `+`, `-`, `*`, `/` and the six comparisons. Bit operations, shifts and remainder require integers. A floating-point value can be a scalar variable, function argument, result or constant. Integer-only storage such as fixed array elements, record fields and the current C interface retains its existing limits.
+
+If `z` is a positive zero held in a variable, `1.0 / z` gives positive infinity and `1.0 / -z` gives negative infinity. Dividing zero by zero gives NaN. Negative and positive zero compare equal. Every ordered comparison with NaN is false, and `!=` is true. The compiler preserves signed zeros, subnormals and nonfinite values at both optimization levels. A nonfinite constant fails with `E106` and division by zero in a constant expression fails with `E107`.
+
+Use `float32(x)` or `float64(x)` to round at the indicated precision. An [integer conversion of a floating constant](../tests/fail/fractional-int.gown) requires an integral value in range. For variable input, discard the fractional part toward zero. A known nonfinite or out-of-range result fails with `E105`. Dynamically invalid values trap before conversion. `println` uses up to 9 significant digits for `float32` and 17 for `float64`. It prints `NaN`, `+Inf` and `-Inf` for special values.
+
 ## File constants
 
 Declare a file constant with `const Name = expression`. Its initializer may refer to a later constant. Uppercase constants are visible through local imports, as in `config.Size`. The compiler evaluates all declarations, including unused ones. Each name has one value and no address. Initialize a variable with `n := Size` before taking a borrow or changing it.
 
-Use decimal integers, Booleans, constant names, parentheses, integer conversions, arithmetic, comparisons and the Boolean operators `!`, `&&` and `||`. Constant arithmetic checks the range of the result type. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, explicit constant types and local constants are outside this subset.
+Use decimal integers, floating-point literals, Booleans, constant names, parentheses, numeric conversions, arithmetic, comparisons and the Boolean operators `!`, `&&` and `||`. Constant arithmetic checks the range of the result type. An integer constant also fits a `uint32` context when its value is in range. Function calls, strings, explicit constant types and local constants are outside this subset.
 
 ```gown
 package main
@@ -216,7 +243,7 @@ All [integer widths](../examples/widths.gown) are available for scalars, fields,
 | 32 | `int32` | −2,147,483,648 to 2,147,483,647 | `uint32` | 0 to 4,294,967,295 |
 | 64 | `int64`, `int` | −9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 | `uint64` | 0 to 18,446,744,073,709,551,615 |
 
-A decimal literal uses `int` up through `9223372036854775807`. Larger literals through `18446744073709551615` use `uint64`. Larger magnitudes fail with `E001`. A unary minus can spell `-9223372036854775808` directly. An `int` constant can take the expected integer type if it fits. Use an explicit conversion such as `int16(x)` for a variable of a different width or signedness. `println` prints all widths in decimal.
+A decimal integer literal uses `int` up through `9223372036854775807`. Larger literals through `18446744073709551615` use `uint64`. Larger magnitudes fail with `E001`. A unary minus can spell `-9223372036854775808` directly. An `int` constant can take the expected integer type if it fits. Use an explicit conversion such as `int16(x)` for a variable of a different width or signedness. `println` prints all widths in decimal.
 
 Comparisons, division and right shifts use the operand's signedness. Variable arithmetic wraps at the operand width. For example, `var n uint32 = 4294967295` followed by `n++` gives zero. Constant overflow fails with `E106`. Conversions preserve the mathematical value. A [bad constant](../tests/fail/byte-width.gown) fails with `E102`. A [known invalid variable](../tests/fail/signed-width.gown) fails with `E105`. A dynamic conversion checks both sign and range as needed before discarding any bits.
 
@@ -1065,6 +1092,10 @@ When both arguments are the same sequence, `Index` and `LastIndex` return zero, 
 Known inputs also determine `Count` and `Compare` in both packages. For example, `strings.Compare("λ", "λ")` returns zero. Dividing by that result gives `E107` at compile time. A later change to either input leaves the saved result intact.
 
 `strings.Count("aaaaa", "aa")` returns `2`. Each match consumes the entire pattern. The empty pattern also matches at both ends, so `strings.Count("λ猫", "")` returns `3` even though `len("λ猫")` is `5`. An empty string has one such boundary.
+
+In `std`, [`strconv.ParseFloat(text, bitSize)`](../examples/decimal.gown) borrows a string or a substring and returns `(float64, error)`. Choose 32 or 64 for `bitSize`. A 32-bit parse rounds before widening. Decimal input accepts an optional sign, decimal point and exponent. The entire input must match. Special values include `NaN`, `Inf`, `Infinity` and signed infinities, ignoring ASCII case. Invalid syntax returns zero and an error. Decimal overflow returns a signed infinity and an error.
+
+`strconv.FormatFloat(f, format, prec, bitSize)` accepts a `float64` and returns an owned string. Use byte values 101, 102 and 103 for `e`, `f` and `g` respectively. Use `-1` to select a round-tripping precision, or 0 through 340 for an explicit precision. Invalid format, precision or width returns the empty string. In general mode with `prec = -1`, use scientific notation for decimal exponents below −4 or at least 6. For example, `strconv.FormatFloat(1.25, 103, -1, 64)` returns `"1.25"`. The [Go decimal vectors](../tests/pass/go-decimals.gown) exercise both success and failure.
 
 Use `import "strconv"` and `n, err := strconv.Atoi(text)` to parse a decimal `int`. The [example](../examples/atoi.gown) reads `"+0042"` as `42` and prints the original string afterward. The parameter is `text &string`. A literal or borrowed string requires no copy. The operation is available in `alloc` and `std`.
 

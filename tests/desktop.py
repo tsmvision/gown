@@ -12,9 +12,9 @@ from smoke import FAIL, PASS
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
-PROGRAMS = ("packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
+PROGRAMS = ("floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
             "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer", "wait-group", "closure")
-ERRORS = ("packet-short", "negative-shift", "byte-width", "signed-width", "moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
+ERRORS = ("fractional-int", "float-mask", "packet-short", "negative-shift", "byte-width", "signed-width", "moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
           "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close",
           "defer-owner", "defer-loan", "defer-nested", "group-writer", "group-copy", "capture-owner", "capture-borrow")
@@ -34,8 +34,8 @@ def expect(label, got, expected):
 
 
 def check_programs(work):
-    for name in PROGRAMS:
-        source = f"examples/{name}.gown"
+    for name in (*PROGRAMS, "go-decimals", "go-formats"):
+        source = f"tests/pass/{name}.gown" if name.startswith("go-") else f"examples/{name}.gown"
         expect(source, invoke(CLI, "check", source).stdout, "")
         ir = invoke(CLI, "emit-llvm", source).stdout
         if "define i32 @main()" not in ir:
@@ -192,7 +192,11 @@ def check_pool(work):
 
 def check_integer_traps(work):
     traps = {0xC000001D, 0x80000003} if EXT else {-signal.SIGILL, -signal.SIGTRAP}
-    cases = [("negative-shift", "func f(n int) int { return 1 << n }", "f(-1)"),
+    cases = [("float-high", "func f(n float64) int { return int(n) }", "f(1e30)"),
+             ("float-low", "func f(n float32) uint8 { return uint8(n) }", "f(-1.0)"),
+             ("float-nan", "func f(n float64) int { return int(n/n) }", "f(0.0)"),
+             ("float-inf", "func f(n float64) int { return int(1.0/n) }", "f(0.0)"),
+             ("negative-shift", "func f(n int) int { return 1 << n }", "f(-1)"),
              ("narrow-byte", "func f(n int) byte { return byte(n) }", "f(256)"),
              ("narrow-signed", "func f(n int) int8 { return int8(n) }", "f(-129)"),
              ("negative-unsigned", "func f(n int) uint64 { return uint64(n) }", "f(-1)"),
@@ -255,7 +259,7 @@ def main():
                 raise SystemExit(f"unhelpful task option diagnostic: {bad.stderr}")
         check_pool(work)
         measure_tasks(work)
-    print(f"Desktop passed: {len(PROGRAMS)} run/build pairs, local imports, default output, "
+    print(f"Desktop passed: {len(PROGRAMS)+2} run/build pairs, local imports, default output, "
           f"overwrite protection, {len(ERRORS)} rejections across all four commands, "
           "8 producer trials, 8 select trials, 4 timer trials, 3 concurrent close traps, 4 blocked operations")
 

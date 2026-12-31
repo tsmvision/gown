@@ -188,6 +188,10 @@ For scalar operands of `Make`, `Sizes` records the length and capacity separatel
 
 For integer conversions, the builder applies the [source and destination ranges](../compiler/gownc/src/integer.rs) to constants. `Convert` carries both types when a variable changes width or signedness. Known invalid inputs fail with `E105`. The backend tests only the limits that can fail. It uses `sext` for signed widening and `zext` for unsigned widening. Only a checked path reaches `trunc`. A shift validates the count before lowering. `ShiftCount` caps an unsigned 64-bit count at 64, and the backend bounds the actual operation to avoid an invalid LLVM shift.
 
+### Floating-point operations
+
+[Constant evaluation](../compiler/gownc/src/float.rs) and known-value analysis interpret scalar bits at their declared precision. [LLVM lowering](../compiler/gownc/src/llvm/float.rs) moves binary32 and binary64 bits through internal slots and calls as `i32` and `i64`. It bitcasts operands to `float` or `double` for computation. Arithmetic uses no fast-math flags. Ordered equality and relational predicates reject NaN. Inequality uses the unordered predicate. Float-to-integer conversion checks the interval of values whose truncation fits, using ordered comparisons so NaN and infinities cannot reach `fptosi` or `fptoui`. For a signed minimum with no representable neighbor between it and the next lower integer, the lower comparison includes the minimum itself.
+
 ### Worker literals
 
 The [capture pass](../compiler/gownc/src/sema/tasks.rs) walks bindings in source order. It visits initializers before binding names and restores each clause's scope. The enclosing function resolves free names to checked local types. The compiler appends the captures to the explicit parameters of a private worker and emits the same launch operation used for named tasks. A generic instantiation gets its own worker. Ordinary callback literals keep their separate rules. For grouped launches, the first hidden parameter retains the group counter. Reverse destruction releases this parameter after the captured owners. A named group worker uses a small wrapper with the same ordering.

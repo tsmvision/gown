@@ -95,14 +95,13 @@ impl Builder<'_> {
         };
         match op {
             Deferred::Release(_) => unreachable!(),
-            Deferred::Print(x, _) | Deferred::Error(x) => {
-                let is_error = matches!(op, Deferred::Error(_));
-                let value = packet.take(x, if is_error { Ty::Error } else { Ty::INT });
-                packet.emit(if is_error {
-                    Action::PrintError(value)
-                } else {
-                    Action::Print(value, matches!(op, Deferred::Print(_, true)))
-                });
+            Deferred::Print(x, kind) => {
+                let value = packet.take(x, kind);
+                packet.emit(Action::Print(value, kind));
+            }
+            Deferred::Error(x) => {
+                let value = packet.take(x, Ty::Error);
+                packet.emit(Action::PrintError(value));
             }
             Deferred::Text(text) => packet.emit(Action::Text(text)),
             Deferred::String(p) => {

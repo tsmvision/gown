@@ -13,6 +13,8 @@ PACKAGE_FLAGS = {
     "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
 }
 CASES = [
+    # The original, two terminated parse copies and one owned formatted result.
+    ("tests/pass/float-owner.gown", "acquired=4 released=4 resized=0", False),
     ("examples/local/regions.gown", "acquired=3 released=3 resized=0", False),
     # Clone of a zero string is allocation-free. The literal clone, snapshot
     # and replacement each allocate once. Fail the first nonempty clone too.

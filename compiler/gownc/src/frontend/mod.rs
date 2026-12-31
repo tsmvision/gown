@@ -5,7 +5,7 @@
 // The binary precedence table adapts src/go/token/token.go from Go 1.27.5.
 // See ../llvm/scheduler/LICENSE and ../llvm/scheduler/PATENTS.
 mod lexer;
-use crate::{Callback, Direction, Element, Integer, Linkage, Mode, Op, Result, Span};
+use crate::{Callback, Direction, Element, Float, Integer, Linkage, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
 
 pub(crate) struct Module {
@@ -172,6 +172,9 @@ pub(crate) enum Value {
     Nil,
     Int(i64),
     Large(u64),
+    Real(String),
+    Negative(Box<Expr>),
+    FloatCast(Float, Box<Expr>),
     Bool(bool),
     Text(String),
     Read(Path),
@@ -332,6 +335,8 @@ impl Parser {
                     | "uint16"
                     | "uint32"
                     | "uint64"
+                    | "float32"
+                    | "float64"
                     | "string"
                     | "error"
                     | "nil"
@@ -606,6 +611,10 @@ impl Parser {
         }
         if self.is("[") {
             return self.array_type(0);
+        }
+        if matches!(&self.peek().kind, Kind::Id(n) if Float::named(n).is_some()) {
+            let Kind::Id(n)=self.take().kind else {unreachable!()};
+            return Ok(Type::Named(n));
         }
         if let Some(kind) = self.integer() {
             self.take();
@@ -1519,7 +1528,7 @@ impl Parser {
         })
     }
 
-    fn prefix(&mut self, at: Span, depth: usize) -> Result<Value> {
+    fn prefix(&mut self, depth: usize) -> Result<Value> {
         Ok(if self.eat("(") {
             let x = self.expr(depth + 1)?;
             self.expect(")")?;
@@ -1542,14 +1551,12 @@ impl Parser {
                 self.take();
                 return Ok(Value::Int(i64::MIN));
             }
-            Value::Binary(
-                Op::Sub,
-                Box::new(Expr {
-                    at,
-                    kind: Value::Int(0),
-                }),
-                Box::new(self.binary(4, depth + 1)?),
-            )
+            if let Kind::Real(s) = &self.peek().kind {
+                let text = format!("-{s}");
+                self.take();
+                return Ok(Value::Real(text));
+            }
+            Value::Negative(Box::new(self.binary(4, depth + 1)?))
         } else if self.eat("^") {
             Value::Complement(Box::new(self.binary(4, depth + 1)?))
         } else if self.eat("!") {
@@ -1567,6 +1574,10 @@ impl Parser {
 
     fn operand(&mut self, at: Span, depth: usize) -> Result<Value> {
         match &self.peek().kind {
+            Kind::Real(_) => {
+                let Kind::Real(s)=self.take().kind else {unreachable!()};
+                Ok(Value::Real(s))
+            }
             Kind::Int(n) => {
                 let value = *n;
                 self.take();
@@ -1581,9 +1592,17 @@ impl Parser {
                 Ok(Value::Text(t))
             }
             Kind::Sym("[") => self.allocation(at, depth),
-            Kind::Sym("(" | "&" | "*" | "-" | "!" | "^" | "<-") => self.prefix(at, depth),
+            Kind::Sym("(" | "&" | "*" | "-" | "!" | "^" | "<-") => self.prefix(depth),
             Kind::Id(name) => match name.as_str() {
-                n if Integer::named(n).is_some() => self.prefix(at, depth),
+                n if Float::named(n).is_some() => {
+                    let k = Float::named(n).unwrap();
+                    self.take();
+                    self.expect("(")?;
+                    let value = self.expr(depth + 1)?;
+                    self.expect(")")?;
+                    Ok(Value::FloatCast(k, Box::new(value)))
+                }
+                n if Integer::named(n).is_some() => self.prefix(depth),
                 "make" => self.allocation(at, depth),
                 "struct" => {
                     self.type_name()?;

@@ -14,7 +14,7 @@ pub(super) enum Deferred {
     Release(Slot),
     Call(String, Vec<Argument>, Vec<Ty>),
     Close(Operand, Ty),
-    Print(Operand, bool),
+    Print(Operand, Ty),
     Error(Operand),
     Text(String),
     String(Place),
@@ -77,8 +77,8 @@ impl Builder<'_> {
                     Ty::Error => Deferred::Error(x),
                     Ty::String => Deferred::String(self.defer_local(x, ty, pos)?),
                     _ => {
-                        let (v, unsigned) = self.printable(x, ty, pos)?;
-                        Deferred::Print(v, unsigned)
+                        let (v, kind) = self.printable(x, ty, pos)?;
+                        Deferred::Print(v, kind)
                     }
                 }
             }

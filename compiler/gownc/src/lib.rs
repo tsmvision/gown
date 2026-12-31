@@ -1,7 +1,9 @@
 //! Gown's source compiler. Every public code generation path checks loans first.
 #![forbid(unsafe_code)]
 mod borrowck;
+mod float;
 mod frontend;
+use float::Float;
 mod integer;
 use integer::Integer;
 mod llvm;
@@ -61,6 +63,7 @@ type Result<T> = std::result::Result<T, Diagnostic>;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ty {
     Number(Integer),
+    Float(Float),
     Bool,
     Record(usize, Integer), // nominal type ID and widest field for alignment
     OwnedRecord(usize, RecordLayout),

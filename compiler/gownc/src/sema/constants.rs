@@ -95,6 +95,20 @@ pub(super) fn typed(op: Op, l: i64, r: i64, k: Integer, at: Span) -> Result<i64>
 }
 
 fn binary(op: Op, a: Constant, b: Constant, at: Span) -> Result<Constant> {
+    if let (Ty::Float(k), _) | (_, Ty::Float(k)) = (a.ty, b.ty) {
+        let cast = |c: Constant| match c.ty {
+            Ty::Float(t) if t == k => Ok(c.value),
+            Ty::INT => Ok(k.integer(Integer::Int, c.value)),
+            _ => Err(at.error("E102", "incompatible floating-point operands")),
+        };
+        let value = k.eval(op, cast(a)?, cast(b)?, at, true)?;
+        let ty = if matches!(op, Op::Eq | Op::Ne | Op::Lt | Op::Le | Op::Gt | Op::Ge) {
+            Ty::Bool
+        } else {
+            Ty::Float(k)
+        };
+        return Ok(Constant { value, ty, at });
+    }
     if matches!(op, Op::Shl | Op::Shr) {
         if !a.ty.is_integer() || !b.ty.is_integer() {
             return Err(at.error("E102", "shift operands must be integers"));
@@ -162,7 +176,8 @@ enum Step<'a> {
     Logical(Logic, usize, Span),
     Not(Span),
     Complement(Span),
-    Convert(Integer, Span),
+    Convert(Ty, Span),
+    Negative(Span),
 }
 
 // A long chain of forward references uses heap storage. Each named value
@@ -199,6 +214,27 @@ impl<'a> Evaluator<'a> {
                             ty: Integer::Uint64.ty(),
                             at,
                         }),
+                        Value::Real(s) => stack.push(Constant {
+                            value: Float::F64.literal(s, at)?,
+                            ty: Ty::Float(Float::F64),
+                            at,
+                        }),
+                        Value::Negative(inner) => {
+                            work.push(Step::Negative(at));
+                            work.push(Step::Visit(inner));
+                        }
+                        Value::FloatCast(k, inner) => {
+                            if let Value::Real(s) = &inner.kind {
+                                stack.push(Constant {
+                                    value: k.literal(s, at)?,
+                                    ty: Ty::Float(*k),
+                                    at,
+                                });
+                            } else {
+                                work.push(Step::Convert(Ty::Float(*k), at));
+                                work.push(Step::Visit(inner));
+                            }
+                        }
                         Value::Int(value) => stack.push(Constant {
                             value: *value,
                             ty: Ty::INT,
@@ -266,7 +302,7 @@ impl<'a> Evaluator<'a> {
                             work.push(Step::Visit(left));
                         }
                         Value::Convert(kind, inner) => {
-                            work.push(Step::Convert(*kind, at));
+                            work.push(Step::Convert(kind.ty(), at));
                             work.push(Step::Visit(inner));
                         }
                         Value::Complement(inner) => {
@@ -333,16 +369,24 @@ impl<'a> Evaluator<'a> {
                     })?;
                     stack.push(value);
                 }
-                Step::Convert(kind, at) => {
-                    let mut value = stack.pop().unwrap();
-                    if !value.ty.is_integer() {
-                        return Err(
-                            at.error("E102", "integer conversion requires an integer operand")
-                        );
+                Step::Negative(at) => {
+                    let mut v = stack.pop().unwrap();
+                    v.value = match v.ty {
+                        Ty::Number(k) => typed(Op::Sub, 0, v.value, k, at)?,
+                        Ty::Float(k) => k.negative(v.value),
+                        _ => return Err(at.error("E102", "negation requires a numeric operand")),
+                    };
+                    stack.push(v);
+                }
+                Step::Convert(to, at) => {
+                    let mut v = stack.pop().unwrap();
+                    if let (Ty::Number(from), Ty::Number(dst)) = (v.ty, to) {
+                        check_range(from.number(v.value), dst, at)?;
+                    } else {
+                        v.value = Float::convert(v.ty, to, v.value, at, true)?;
                     }
-                    check_range(value.ty.integer().number(value.value), kind, at)?;
-                    value.ty = kind.ty();
-                    stack.push(value);
+                    v.ty = to;
+                    stack.push(v);
                 }
                 Step::Complement(at) => {
                     let mut v = stack.pop().unwrap();

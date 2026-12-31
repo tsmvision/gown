@@ -19,7 +19,9 @@ use tasks::Tasks;
 mod views;
 use crate::frontend::{self, Expr, Logic, Part, Path, Receiver, Statement, Stmt, Type, Value};
 use crate::mir::*;
-use crate::{Element, Integer, Linkage, Mode, Op, Options, Profile, Result, Span, Ty, ViewKind};
+use crate::{
+    Element, Float, Integer, Linkage, Mode, Op, Options, Profile, Result, Span, Ty, ViewKind,
+};
 use std::collections::{HashMap, HashSet};
 use views::CallResult;
 
@@ -78,6 +80,7 @@ impl Table {
         match spec {
             Type::Callback(sig) => sig.resolve(),
             Type::Signal => Ok(Ty::Signal),
+            Type::Named(n) if Float::named(n).is_some() => Ok(Ty::Float(Float::named(n).unwrap())),
             Type::Named(n) if Integer::named(n).is_some() => Ok(Integer::named(n).unwrap().ty()),
             Type::Named(n) if n == "string" => {
                 self.require_alloc(at)?;
@@ -296,6 +299,12 @@ fn lower_declarations(
                     f.name.as_str(),
                     "main"
                         | "printf"
+                        | "snprintf"
+                        | "_snprintf"
+                        | "strtod"
+                        | "strtof"
+                        | "strchr"
+                        | "atoi"
                         | "puts"
                         | "putchar"
                         | "fopen"
@@ -601,6 +610,7 @@ impl Builder<'_> {
     fn type_name(&self, ty: Ty) -> String {
         match ty {
             Ty::Number(k) => k.name().into(),
+            Ty::Float(k) => k.name().into(),
             Ty::Bool => "bool".into(),
             Ty::Callback(sig) => sig.to_string(),
             Ty::Context => "context.Context".into(),
@@ -1023,8 +1033,8 @@ impl Builder<'_> {
                         } else if ty == Ty::Error {
                             self.emit(at, Action::PrintError(x));
                         } else {
-                            let (x, unsigned) = self.printable(x, ty, pos)?;
-                            self.emit(at, Action::Print(x, unsigned));
+                            let (x, kind) = self.printable(x, ty, pos)?;
+                            self.emit(at, Action::Print(x, kind));
                         }
                     }
                 } else {
@@ -1302,12 +1312,26 @@ impl Builder<'_> {
         let Ty::Number(k)=ty else {return Err(at.error("E102","expected an integer"))};
         self.convert(v, k, Integer::Int, at)
     }
-    fn printable(&mut self, x: Operand, ty: Ty, at: Span) -> Result<(Operand, bool)> {
-        if ty == Integer::Uint64.ty() {
-            Ok((x, true))
+    fn printable(&mut self, x: Operand, ty: Ty, at: Span) -> Result<(Operand, Ty)> {
+        if ty == Integer::Uint64.ty() || matches!(ty, Ty::Float(_)) {
+            Ok((x, ty))
         } else {
-            Ok((self.widen(x, ty, at)?, false))
+            Ok((self.widen(x, ty, at)?, Ty::INT))
         }
+    }
+    fn float_cast(&mut self, x: Operand, from: Ty, to: Ty, at: Span) -> Result<Operand> {
+        if from == to {
+            return Ok(x);
+        }
+        if !matches!(from, Ty::Number(_) | Ty::Float(_)) {
+            return Err(at.error("E102", "expected a numeric operand"));
+        }
+        if let Operand::Literal(n) = x {
+            return Ok(Operand::Literal(Float::convert(from, to, n, at, true)?));
+        }
+        let t = self.temp();
+        self.emit(at, Action::FloatCast(t, x, from, to));
+        Ok(Operand::Temp(t))
     }
     fn convert(&mut self, v: Operand, from: Integer, to: Integer, at: Span) -> Result<Operand> {
         if from == to {
@@ -1339,7 +1363,13 @@ impl Builder<'_> {
         if matches!(ty, Ty::Channel(_)) && matches!(e.kind, Value::Nil) {
             return Ok((Operand::Nil, ty));
         }
+        if let (Ty::Float(k), Value::Real(s)) = (ty, &e.kind) {
+            return Ok((Operand::Literal(k.literal(s, at)?), ty));
+        }
         let result = self.value(e)?;
+        if let ((Operand::Literal(n), Ty::INT), Ty::Float(k)) = (result, ty) {
+            return Ok((Operand::Literal(k.integer(Integer::Int, n)), ty));
+        }
         if let (Ty::Channel(from), Ty::Channel(to)) = (result.1, ty) {
             if from.direction == crate::Direction::Both && from.message == to.message {
                 return Ok((result.0, ty));
@@ -1476,8 +1506,40 @@ impl Builder<'_> {
                 self.emit(at, Action::FileNotFound(t));
                 (Operand::Temp(t), Ty::Error)
             }
+            Value::Real(s) => (
+                Operand::Literal(Float::F64.literal(&s, at)?),
+                Ty::Float(Float::F64),
+            ),
+            Value::FloatCast(k, expr) => {
+                let to = Ty::Float(k);
+                if let Value::Real(s) = &expr.kind {
+                    return Ok((Operand::Literal(k.literal(s, at)?), to));
+                }
+                let (x, from) = self.value(*expr)?;
+                (self.float_cast(x, from, to, at)?, to)
+            }
+            Value::Negative(expr) => {
+                let (x, ty) = self.value(*expr)?;
+                let value = match (x, ty) {
+                    (Operand::Literal(n), Ty::Float(k)) => Operand::Literal(k.negative(n)),
+                    (_, Ty::Float(k)) => {
+                        let t = self.temp();
+                        self.emit(at, Action::FloatNeg(t, x, k));
+                        Operand::Temp(t)
+                    }
+                    (Operand::Literal(n), Ty::Number(k)) => {
+                        Operand::Literal(constants::typed(Op::Sub, 0, n, k, at)?)
+                    }
+                    (_, Ty::Number(_)) => self.compute(at, Op::Sub, Operand::Literal(0), x, ty),
+                    _ => return Err(at.error("E102", "negation requires a numeric operand")),
+                };
+                (value, ty)
+            }
             Value::Convert(kind, expr) => {
                 let (input, source) = self.value(*expr)?;
+                if matches!(source, Ty::Float(_)) {
+                    return Ok((self.float_cast(input, source, kind.ty(), at)?, kind.ty()));
+                }
                 if !source.is_integer() {
                     return Err(at.error("E102", "integer conversion requires an integer operand"));
                 }
@@ -1612,6 +1674,7 @@ impl Builder<'_> {
                 };
                 // A literal has no side effects, so either side can supply its type.
                 let (x, y, ty) = if matches!(a.kind, Value::Int(_) | Value::Nil)
+                    || (matches!(a.kind, Value::Real(_)) && !matches!(b.kind, Value::Int(_)))
                     || matches!(&a.kind, Value::Read(path) if matches!(self.table.constant(path), Some(c) if c.ty == Ty::INT))
                 {
                     let (y, ty) = self.value(*b)?;
@@ -1620,6 +1683,19 @@ impl Builder<'_> {
                     let (x, ty) = self.value(*a)?;
                     (x, self.expected(*b, ty)?, ty)
                 };
+                if let Ty::Float(k) = ty {
+                    let result = match op {
+                        Op::Eq | Op::Ne | Op::Lt | Op::Le | Op::Gt | Op::Ge => Ty::Bool,
+                        Op::Add | Op::Sub | Op::Mul | Op::Div => ty,
+                        _ => {
+                            return Err(at.error("E102", "this operator requires integer operands"))
+                        }
+                    };
+                    if let (Operand::Literal(l), Operand::Literal(r)) = (x, y) {
+                        return Ok((Operand::Literal(k.eval(op, l, r, at, true)?), result));
+                    }
+                    return Ok((self.compute(at, op, x, y, ty), result));
+                }
                 if !(ty.is_integer()
                     || matches!(
                         ty,

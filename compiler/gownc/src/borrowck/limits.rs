@@ -1957,7 +1957,7 @@ impl State {
             Action::Zero(s) => {
                 self.forget_extent(s);
                 let fact = match f.locals[s].ty {
-                    Ty::Number(_) | Ty::Bool => Integer(0),
+                    Ty::Number(_) | Ty::Float(_) | Ty::Bool => Integer(0),
                     Ty::Array(..) | Ty::Record(..) | Ty::OwnedRecord(..) => {
                         Fact::Aggregate(Rc::new(Members {
                             default: Some(0),
@@ -2110,6 +2110,18 @@ impl State {
             // path. A uint32 arithmetic operation can wrap, so only signed
             // arithmetic below propagates offsets from an unknown base.
             Action::Convert(t, x, _, _) => (t, self.operand_fact(x)),
+            Action::FloatCast(t, x, from, to) => (
+                t,
+                self.number(x)
+                    .and_then(|n| crate::Float::convert(from, to, n, inst.at, false).ok())
+                    .map(Integer),
+            ),
+            Action::FloatNeg(t, x, k) => (t, self.number(x).map(|n| Integer(k.negative(n)))),
+            Action::Compute(t, op, x, y, Ty::Float(k)) => {
+                let (Some(a),Some(b))=(self.number(x),self.number(y)) else {return};
+                (t, k.eval(op, a, b, inst.at, false).ok().map(Integer))
+            }
+
             Action::ShiftCount(t, x) => (
                 t,
                 self.number(x).map(|n| Integer((n as u64).min(64) as i64)),
@@ -2677,8 +2689,17 @@ impl State {
             {
                 return Err(self.explain(f, y, Op::negative_shift(at)));
             }
-            Action::Compute(_, op @ (Op::Div | Op::Rem), _, y, _) if self.number(y) == Some(0) => {
+            Action::Compute(_, op @ (Op::Div | Op::Rem), _, y, Ty::Number(_))
+                if self.number(y) == Some(0) =>
+            {
                 return Err(self.explain(f, y, op.zero_divisor(at)));
+            }
+            Action::FloatCast(_, x, from, to) => {
+                if let Some(n) = self.number(x) {
+                    if let Err(d) = crate::Float::convert(from, to, n, at, false) {
+                        return Err(self.explain(f, x, d));
+                    }
+                }
             }
             Action::Convert(_, x, from, to) => {
                 if let Some(n) = self.number(x) {
@@ -3044,6 +3065,8 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>]
             | Action::Bounds(x, _)
             | Action::MapSet(_, _, Some(x))
             | Action::Store(_, x)
+            | Action::FloatCast(_, x, _, _)
+            | Action::FloatNeg(_, x, _)
             | Action::ShiftCount(_, x)
             | Action::Convert(_, x, _, _) => record(x),
             Action::Select(_, ref choices, _) => {

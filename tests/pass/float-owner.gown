@@ -1,0 +1,15 @@
+package main
+
+import "strconv"
+
+func main() {
+	s := "x12.5y"
+	x, err := strconv.ParseFloat(s[1:5], 64)
+	if err != nil { println(err); return }
+	result := strconv.FormatFloat(x, 103, -1, 64)
+	y, again := strconv.ParseFloat(result, 64)
+	if again != nil { println(again); return }
+	println(s)
+	println(result)
+	println(y)
+}

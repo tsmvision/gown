@@ -57,6 +57,21 @@ impl Table {
         );
     }
 
+    pub(super) fn decimal_primitives(&mut self) {
+        let fp = Ty::Float(Float::F64);
+        let int = (Mode::Value, Ty::INT);
+        self.register("readDecimal", &[(Mode::Shared, Ty::String), int], &[fp]);
+        self.register(
+            "shortestDecimal",
+            &[(Mode::Value, fp), int],
+            &[Ty::INT, Ty::INT],
+        );
+        self.register(
+            "printDecimal",
+            &[(Mode::Value, fp), int, int],
+            &[Ty::String],
+        );
+    }
     pub(super) fn sync_signatures(&mut self) {
         self.types.insert("sync.WaitGroup".into(), Ty::WaitGroup);
         self.register("sync.WaitGroup.Wait", &[(Mode::Shared, Ty::WaitGroup)], &[]);

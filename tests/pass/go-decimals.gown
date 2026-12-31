@@ -1,0 +1,42 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// First 20 decimal cases of atoftests in Go 1.27.5
+// src/internal/strconv/atof_test.go. See library/strconv/LICENSE and PATENTS.
+package main
+
+import "strconv"
+
+func verify(input &string, want &string, ok bool) {
+	x, err := strconv.ParseFloat(input, 64)
+	if ok != (err == nil) { println("unexpected error status"); return }
+	output := strconv.FormatFloat(x, 103, -1, 64)
+	if output != want { println(input); println(output); return }
+	again, check := strconv.ParseFloat(output, 64)
+	if check != nil || again != x { println("round trip failed") }
+}
+
+func main() {
+	verify("", "0", false)
+	verify("1", "1", true)
+	verify("+1", "1", true)
+	verify("1x", "0", false)
+	verify("1.1.", "0", false)
+	verify("1e23", "1e+23", true)
+	verify("1E23", "1e+23", true)
+	verify("100000000000000000000000", "1e+23", true)
+	verify("1e-100", "1e-100", true)
+	verify("123456700", "1.234567e+08", true)
+	verify("99999999999999974834176", "9.999999999999997e+22", true)
+	verify("100000000000000000000001", "1.0000000000000001e+23", true)
+	verify("100000000000000008388608", "1.0000000000000001e+23", true)
+	verify("100000000000000016777215", "1.0000000000000001e+23", true)
+	verify("100000000000000016777216", "1.0000000000000003e+23", true)
+	verify("-1", "-1", true)
+	verify("-0.1", "-0.1", true)
+	verify("-0", "-0", true)
+	verify("1e-20", "1e-20", true)
+	verify("625e-3", "0.625", true)
+	println(20)
+}

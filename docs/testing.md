@@ -4,6 +4,10 @@
 
 Run the [width checks](../compiler/gownc/tests/widths.rs) and [word tests](../compiler/gownc/tests/byte_order.rs) with the rest of the compiler suite. The [desktop driver](../tests/desktop.py) checks five traps for dynamic shifts and conversions, plus invalid constant, short-view and known-variable diagnostics across all four CLI commands. The [smoke checks](../tests/smoke.py) compare the bit, width and packet examples at O0 and O2. The packet uses [upstream byte vectors](go-reuse.md#integer-operations) for both byte orders. The arithmetic example creates one byte buffer. Check that allocation separately from examples requiring no heap.
 
+## Floating-point checks
+
+The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range checks, known invalid conversions, ownership and IEEE predicates. The [desktop suite](../tests/desktop.py) checks runtime traps on overflow, negative input to an unsigned conversion, infinity and NaN. Compare [arithmetic](../examples/floats.gown), [text](../examples/decimal.gown) [Go decimal vectors](../tests/pass/go-decimals.gown) and [formatting cases](../tests/pass/go-formats.gown) at O0 and O2 in the [smoke suite](../tests/smoke.py). Test both signs of zero, the minimum subnormal values and a substring without its neighbors.
+
 ## Desktop acceptance
 
 The [scheduler checks](scheduler.md#acceptance) replay 15 programs with one and three workers. Use [a waiting foreign function](../tests/scheduler/blocking.gown) to test independent task progress at O0 and O2. Run the [Go relay](scheduler.md#upstream-channel-chain) with 10,000 links on two workers. Measure the [common workload](../tests/scheduler/load.gown) in both modes at 64 tasks. The 10,000-task pooled run requires 10,000 registered waits, three process threads including main, each ID exactly once and zero remaining task records after reclamation. Keep raw times, peak resident bytes and process thread counts in the hosted log.

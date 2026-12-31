@@ -25,6 +25,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.5.0](https://github.com/tsmvision/gown/tree/v0.5.0) | `5261fca` | [404 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52853113488) |
 | [v0.6.0](https://github.com/tsmvision/gown/tree/v0.6.0) | `37162f2` | [414 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52857247153) |
 | [v0.7.0](https://github.com/tsmvision/gown/tree/v0.7.0) | `b1340c8` | [417 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52862426693) |
+| [v0.8.0](https://github.com/tsmvision/gown/tree/v0.8.0) | `ce75496` | [425 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52865140210) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -67,6 +68,12 @@ At `37162f2`, [Windows](https://github.com/tsmvision/gown/actions/runs/528572471
 At `b1340c8`, [Windows](https://github.com/tsmvision/gown/actions/runs/52862426693/job/163647085166), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52862426693/job/163647084811) and [macOS](https://github.com/tsmvision/gown/actions/runs/52862426693/job/163647085189) each passed 417 compiler tests, 16 native examples and 23 rejections. Each ran 10,000 Go relay tasks and a separate 10,000-task parking test on two ordinary workers. The [measurements](scheduler.md#release-measurements) compare both modes on the same runner. Both Unix hosts passed 91 sanitizer cases and 512 mutations.
 
 **Migration and cost.** Native builds with worker launches now use a bounded pool by default. Use `--tasks native` to compare against the previous implementation. A pooled task uses a guarded 256 KiB stack. [CPU-bound loops need explicit suspension points](scheduler.md#host-boundaries). Worker capture still moves owners. Reusing them fails with `E204`. External declarations cannot take the scheduler's reserved names. Sequential builds start no workers.
+
+### 0.8.0 integer tests
+
+At `ce75496`, [Windows](https://github.com/tsmvision/gown/actions/runs/52865140210/job/163656336508), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52865140210/job/163656336035) and [macOS](https://github.com/tsmvision/gown/actions/runs/52865140210/job/163663713328) passed 425 compiler tests, 19 native examples, 27 rejections and five dynamic integer traps. Both Unix jobs compared [packet contents](../examples/packets.gown) and [widths](../examples/widths.gown) at O0 and O2, passed the existing 4,640-word comparison and completed 91 sanitizer cases and 512 mutations.
+
+**Migration and cost.** Integer type names are now reserved. Use `byte` or `uint8` for standalone octets. Buffer reads retain their `int` result. Integer conversions can add a range check before a narrowing or sign change. A [known negative shift](../tests/fail/negative-shift.gown) fails with `E108`. A [short packet](../tests/fail/packet-short.gown) fails with `E104`. Byte order reads and writes use no heap. An append can grow its owned buffer.
 
 ## Release sequence
 

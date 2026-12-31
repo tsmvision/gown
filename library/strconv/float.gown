@@ -1,0 +1,115 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Ported from Go 1.27.5 src/internal/strconv/atof.go and ftoa.go.
+// Gown borrows text and returns an owned string. See LICENSE and PATENTS.
+
+// Adapt decimal.set's optional sign, decimal point and exponent scan.
+// Native conversion receives only validated, explicitly terminated text.
+func decimalToken(s &string) bool {
+	n := len(s)
+	i := 0
+	if n == 0 { return false }
+	if s[0] == 43 || s[0] == 45 { i++ }
+	dot := false
+	digits := false
+	for i < n {
+		c := s[i]
+		if c == 46 {
+			if dot { return false }
+			dot = true
+		} else if c >= 48 && c <= 57 {
+			digits = true
+		} else {
+			break
+		}
+		i++
+	}
+	if !digits { return false }
+	if i < n && (s[i] | 32) == 101 {
+		i++
+		if i < n && (s[i] == 43 || s[i] == 45) { i++ }
+		if i == n { return false }
+		for i < n && s[i] >= 48 && s[i] <= 57 { i++ }
+	}
+	return i == n
+}
+
+// Scan a borrowed prefix directly. Both comparison strings remain live
+// for the duration of this call, including when s is a substring.
+func commonPrefixLenIgnoreCase(s &string, prefix &string) int {
+	n := len(s)
+	if len(prefix) < n { n = len(prefix) }
+	for i := 0; i < n; i++ {
+		c := s[i]
+		if 65 <= c && c <= 90 { c = c + 32 }
+		if c != prefix[i] { return i }
+	}
+	return n
+}
+
+func specialToken(s &string) bool {
+	n := len(s)
+	if n == 3 && commonPrefixLenIgnoreCase(s, "nan") == 3 { return true }
+	i := 0
+	if n > 0 && (s[0] == 43 || s[0] == 45) { i++ }
+	if n - i != 3 && n - i != 8 { return false }
+	return commonPrefixLenIgnoreCase(s[i:], "infinity") == n - i
+}
+
+func ParseFloat(s &string, bitSize int) (float64, error) {
+	if bitSize != 32 && bitSize != 64 { return 0.0, syntax() }
+	if specialToken(s) { return readDecimal(s, bitSize), nil }
+	if !decimalToken(s) { return 0.0, syntax() }
+	x := readDecimal(s, bitSize)
+	if x != 0.0 && x + x == x {
+		return x, errors.New("floating-point value out of range")
+	}
+	return x, nil
+}
+
+// Use the Go fmtEFG decision for shortest general notation. The helper
+// finds a round-tripping significand at the selected precision.
+func FormatFloat(f float64, format byte, prec int, bitSize int) string {
+	if bitSize != 32 && bitSize != 64 { return "" }
+	x := f
+	if bitSize == 32 { x = float64(float32(f)) }
+	if x != x { return "NaN" }
+	if x != 0.0 && x + x == x {
+		if x < 0.0 { return "-Inf" }
+		return "+Inf"
+	}
+	if format != 101 && format != 102 && format != 103 { return "" }
+	if prec < -1 || prec > 340 { return "" }
+	if prec >= 0 { return printDecimal(x, int(format), prec) }
+	nd, exp := shortestDecimal(x, bitSize)
+	mode := format
+	if mode == 103 {
+		if exp < -4 || exp >= 6 { mode = 101 } else { mode = 102 }
+	}
+	if mode == 101 { return printDecimal(x, 101, nd - 1) }
+	places := nd - exp - 1
+	if places < 0 {
+		// As in fmtEFG, emit the selected digits then pad the integer.
+		// Formatting the binary value again could reveal low-order
+		// digits omitted from the shortest representation.
+		s := printDecimal(x, 101, nd - 1)
+		dst := make([]byte, 0, exp + 2)
+		i := 0
+		if s[0] == 45 {
+			dst = append(dst, 45)
+			i++
+		}
+		for i < len(s) && s[i] != 101 {
+			if s[i] != 46 { dst = append(dst, s[i]) }
+			i++
+		}
+		for places < 0 {
+			dst = append(dst, 48)
+			places++
+		}
+		return decimalText(dst)
+	}
+	return printDecimal(x, 102, places)
+}

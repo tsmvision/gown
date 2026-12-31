@@ -10,9 +10,13 @@ A detached call has no join that limits the lifetime of a borrow. In [this handl
 
 A [send](../examples/channel-transfer.gown) consumes a buffer, string or owning record. The worker argument packet, a blocked sender, the queue, the receiver and cleanup each have a distinct lifetime. Exactly one of them owns the payload at a time. The [moved sender](../tests/fail/channel-moved.gown) fails with `E204` at its next use and the [live view](../tests/fail/channel-loan.gown) fails with `E201` at transfer. Channel handles can be shared. References, channels and files cannot be enqueued. The [selection example](concurrency.md#selection) shows when an owned value remains available on a branch.
 
+## Decimal text
+
+[Parsing](../library/strconv/float.gown) borrows a string for one call. The converter reads the selected interval, adds a private terminator, and releases its temporary buffer before returning a number. The caller receives a new owned string from formatting. In the [ownership example](../tests/pass/float-owner.gown) the original string, two parse copies and the formatted output account for four allocations and four releases. Verify both counts with the [memory checks](../tests/memory.py).
+
 ## Current guarantees
 
-Integers, Booleans, fixed arrays and integer-field structs without `@drop` copy by value. A copied integer changes independently. `r := &a` and `p := &mut a` borrow the same storage with different permissions. The following table applies to overlapping locations.
+Integers, floating-point scalars, Booleans, fixed arrays and integer-field structs without `@drop` copy by value. A copied integer changes independently. `r := &a` and `p := &mut a` borrow the same storage with different permissions. The following table applies to overlapping locations.
 
 | Live borrow | Original read or new shared borrow | Original write or new exclusive borrow | Through the existing reference |
 |---|---|---|---|

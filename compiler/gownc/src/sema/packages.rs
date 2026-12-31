@@ -231,6 +231,11 @@ impl Table {
                     "\n",
                     include_str!("../../../../library/internal/space.gown")
                 ),
+                "strconv" if self.options.profile == Profile::Std => concat!(
+                    include_str!("../../../../library/strconv/strconv.gown"),
+                    "\n",
+                    include_str!("../../../../library/strconv/float.gown")
+                ),
                 "strconv" => include_str!("../../../../library/strconv/strconv.gown"),
                 "slices" => include_str!("../../../../library/slices/slices.gown"),
                 _ => return Err(at.error("E101", format!("unknown package '{path}'"))),
@@ -248,9 +253,11 @@ impl Table {
                 },
                 ..Table::default()
             };
-            // Only the bundled JSON decoder can pass validated bytes. The
-            // strings package can copy an existing UTF-8 string, never bytes.
-            let text_copy = if objects {
+            // JSON validates UTF-8 and strconv emits ASCII decimal digits.
+            // The strings package can only copy existing UTF-8 strings.
+            let text_copy = if package == "strconv" && self.options.profile == Profile::Std {
+                Some(("decimalText", Ty::Buffer(Element::Byte)))
+            } else if objects {
                 Some(("decodedText", Ty::Buffer(Element::Byte)))
             } else if package == "strings" {
                 Some(("cloneText", Ty::String))
@@ -265,6 +272,9 @@ impl Table {
                         ret: vec![Ty::String],
                     },
                 );
+            }
+            if package == "strconv" && self.options.profile == Profile::Std {
+                package_scope.decimal_primitives();
             }
             let mut functions = lower_module(module, &mut package_scope)?;
             // Call inference and callback selection need the checked constraint
@@ -293,6 +303,11 @@ impl Table {
             }
             if let Some((name, _)) = text_copy {
                 symbols.insert(name.into(), "internal.decodedText".into());
+            }
+            if package == "strconv" {
+                for name in ["readDecimal", "printDecimal", "shortestDecimal"] {
+                    symbols.insert(name.into(), format!("internal.{name}"));
+                }
             }
             let qualify = |name: &mut String| {
                 if let Some(symbol) = symbols.get(name) {

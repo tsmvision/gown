@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	v := 1.5
+	println(v & 1)
+}
