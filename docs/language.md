@@ -881,6 +881,8 @@ An integer-only struct with `@drop` can run in `core`. A struct with automatic c
 
 ## Offline HTTP handlers
 
+Use `http.StatusText(http.StatusFound)` to obtain the owned string `"Found"`. The `std` profile exposes the 41 status constants from Go 1.0.1. Unknown codes, including 308 and 429 in this release, return `""`. An import alias applies to both the constants and the function.
+
 Use `http.NewServeMux()` or `var mux http.ServeMux` for an empty router in the `std` profile. `mux.HandleFunc(pattern, handler)` stores a literal pattern and a checked function pointer. Use a named function or a function literal with the exact parameters `w &mut http.ResponseWriter, r &mut http.Request` and no result. Function literals have their own scope. A handler literal cannot capture its caller's variables. It may directly launch a worker literal, subject to the same lifetime checks as a named handler.
 
 `httptest.Serve(mux, method, path)` runs a handler in memory. It returns a status integer, an owned Content-Type string and an owned body string. The first matching route wins. A miss returns 404 and two empty strings. Supply a path without a query. The method is uppercase. A route may have one `{name}` segment that matches one nonempty segment. `r.PathValue("name")` returns an owned copy, or an empty string for a missing key.

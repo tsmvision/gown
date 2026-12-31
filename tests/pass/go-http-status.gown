@@ -1,0 +1,67 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/net/http/status.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+package main
+
+import web "net/http"
+
+func expect(code, want int, text &string) {
+	if code != want || web.StatusText(code) != text { println(want) }
+}
+
+func main() {
+	expect(web.StatusContinue, 100, "Continue")
+	expect(web.StatusSwitchingProtocols, 101, "Switching Protocols")
+	expect(web.StatusOK, 200, "OK")
+	expect(web.StatusCreated, 201, "Created")
+	expect(web.StatusAccepted, 202, "Accepted")
+	expect(web.StatusNonAuthoritativeInfo, 203, "Non-Authoritative Information")
+	expect(web.StatusNoContent, 204, "No Content")
+	expect(web.StatusResetContent, 205, "Reset Content")
+	expect(web.StatusPartialContent, 206, "Partial Content")
+	expect(web.StatusMultipleChoices, 300, "Multiple Choices")
+	expect(web.StatusMovedPermanently, 301, "Moved Permanently")
+	expect(web.StatusFound, 302, "Found")
+	expect(web.StatusSeeOther, 303, "See Other")
+	expect(web.StatusNotModified, 304, "Not Modified")
+	expect(web.StatusUseProxy, 305, "Use Proxy")
+	expect(web.StatusTemporaryRedirect, 307, "Temporary Redirect")
+	expect(web.StatusBadRequest, 400, "Bad Request")
+	expect(web.StatusUnauthorized, 401, "Unauthorized")
+	expect(web.StatusPaymentRequired, 402, "Payment Required")
+	expect(web.StatusForbidden, 403, "Forbidden")
+	expect(web.StatusNotFound, 404, "Not Found")
+	expect(web.StatusMethodNotAllowed, 405, "Method Not Allowed")
+	expect(web.StatusNotAcceptable, 406, "Not Acceptable")
+	expect(web.StatusProxyAuthRequired, 407, "Proxy Authentication Required")
+	expect(web.StatusRequestTimeout, 408, "Request Timeout")
+	expect(web.StatusConflict, 409, "Conflict")
+	expect(web.StatusGone, 410, "Gone")
+	expect(web.StatusLengthRequired, 411, "Length Required")
+	expect(web.StatusPreconditionFailed, 412, "Precondition Failed")
+	expect(web.StatusRequestEntityTooLarge, 413, "Request Entity Too Large")
+	expect(web.StatusRequestURITooLong, 414, "Request URI Too Long")
+	expect(web.StatusUnsupportedMediaType, 415, "Unsupported Media Type")
+	expect(web.StatusRequestedRangeNotSatisfiable, 416, "Requested Range Not Satisfiable")
+	expect(web.StatusExpectationFailed, 417, "Expectation Failed")
+	expect(web.StatusTeapot, 418, "I'm a teapot")
+	expect(web.StatusInternalServerError, 500, "Internal Server Error")
+	expect(web.StatusNotImplemented, 501, "Not Implemented")
+	expect(web.StatusBadGateway, 502, "Bad Gateway")
+	expect(web.StatusServiceUnavailable, 503, "Service Unavailable")
+	expect(web.StatusGatewayTimeout, 504, "Gateway Timeout")
+	expect(web.StatusHTTPVersionNotSupported, 505, "HTTP Version Not Supported")
+	expect(-1, -1, "")
+	expect(308, 308, "")
+	expect(429, 429, "")
+	expect(599, 599, "")
+	first := web.StatusText(web.StatusFound)
+	second := web.StatusText(302)
+	first += "!"
+	if first != "Found!" || second != "Found" { println("alias") }
+	println("ok")
+}

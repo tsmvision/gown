@@ -26,6 +26,10 @@ Use the [native template cases](../tests/pass/go-template.gown) for literal text
 
 Require successful parsing followed by a failed execution and zero writes for `{{3|len}}` and `{{"four"|printf "%d"}}`. They exercise fixed and variadic type mismatches separately. `{{5|printf "%d:%d" 4}}` must write `4:5`. Other cases check quoted format-only input, an explicit argument mismatch and the upstream `bug7a` non-callable value. The exact `bug8a` and `bug8b` names and signatures still need user function maps.
 
+## Go 1.0.1 HTTP status text
+
+The [status fixture](../tests/pass/go-http-status.gown) checks all 41 names, integer values and spellings in the tagged table through an import alias. Verify independent owners, empty results for unassigned codes and a socket-free executable. Both compiler entry points must reject a [string status code](../tests/fail/http-status-code.gown) with `E102` at line 6.
+
 ## Go 1.0.1 scalar reflection
 
 The [native fixture](../tests/pass/go-reflect.gown) starts with the upstream nil type case and 13 equality cases. It checks mixed widths, Gown aliases, signed zero and a string owner after a query. Require exactly four calls to `visit` in evaluation order `1234`, even if a type query or a nil operand determines the result.

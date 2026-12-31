@@ -40,7 +40,7 @@ Each row gives a starting case and at least one unresolved part of the contract.
 | fmt | [Error construction](../compiler/gownc/src/sema/packages.rs) | Check the [signed integer formatters](../library/fmt/format.gown) and [minimum signed integer](../tests/pass/go-fmt.gown). Mixed types, rune formatting, writer output and scanning remain open. Separate later wrapping behavior. |
 | io | [Copy](../library/io/copy.gown) | Check short writes, read errors and two conflicting mutable arguments. Review other stream contracts and later helpers. |
 | net | [Desktop networking](../compiler/gownc/src/llvm/net.c) | [Loopback TCP](../tests/tcp.py) covers a subset. Check other transports, addresses, deadlines and concurrent closes. |
-| net/http | [HTTP](../library/net/http) | [Service tests](../tests/service.py) exercise bounded requests. Check handlers, transport, headers, files and shutdown by source version. |
+| net/http | [HTTP](../library/net/http) | [Status text](../tests/pass/go-http-status.gown) covers the tagged table. [Service tests](../tests/service.py) exercise bounded requests. Check handlers, transport, headers, files and shutdown by source version. |
 | net/http/httptest | [Dispatch](../compiler/gownc/src/sema/services.rs) | Compare the server lifecycle and response recorder with the tagged implementation. |
 | os | [File handling](../library/os/file.gown) | Check file ownership, permission errors and platform operations. The later ReadFile and WriteFile names need migration. |
 | path | [Path cases](../tests/data/streams/path_test.gown) | Check root cleanup and split results. Join currently takes two inputs. Add the remaining arities, Match and ErrBadPattern. |

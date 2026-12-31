@@ -9,6 +9,17 @@ fn reject(source: &str, code: &str) {
 }
 
 #[test]
+fn status_codes_use_the_import_binding_and_checked_signature() {
+    let src = include_str!("../../../tests/pass/go-http-status.gown");
+    check(src).unwrap();
+    reject(&src.replacen("web.StatusOK", "http.StatusOK", 1), "E101");
+    reject(
+        include_str!("../../../tests/fail/http-status-code.gown"),
+        "E102",
+    );
+}
+
+#[test]
 fn callbacks_check_signatures_bodies_and_ownership() {
     let ir = emit_llvm(APP).unwrap();
     assert!(ir.contains("call void %handler("));

@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify the two reference diagnostics, string cleanup and scalar reflection. Check HTTP status text and redirect handling. |
+| First open checks | Check the new status text fixture, reflection and borrowed string operations on all three hosts. Adapt the Go 1.0.1 redirect escaping changes. |
 
 ## go1.0.1 work log
 
@@ -248,6 +248,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 ### 2026-12-31 · String reference diagnostics
 
 - [Run 121](https://github.com/tsmvision/gown/actions/runs/53053506298) rejected `t += "!"` at the binding with E102 on Ubuntu. A reference cannot be reassigned. Test the separate attempt `*t += "!"` for E202 at a read-only destination. Keep the [outstanding loan case](../tests/fail/string-append-loan.gown) for E201.
+
+### 2026-12-31 · HTTP status constants and response text
+
+- [Run 121](https://github.com/tsmvision/gown/actions/runs/53053506298) reported the incorrect reference test expectation on all three hosts. [Run 122](https://github.com/tsmvision/gown/actions/runs/53053669614) tests the corrected diagnostics at `cdc0e3e`. The Ubuntu and macOS compiler checks passed and their extended suites are running. The Windows check is pending.
+- Adapted all 41 constants and descriptions from the tagged [status table](go-reuse.md#http-services). The [fixture](../tests/pass/go-http-status.gown) compares values and descriptions, checks the Go 1.0.1 gaps, uses a package alias and changes one string while preserving the other. A string in place of the status number must fail during checking and emission.
+- This supplies the GET response text used by the upstream redirect routine. Location delivery, HTML quoting and the stripped file prefix example still need their own checks. The release remains at gate 1 of 5.
 
 ## Standing instructions
 

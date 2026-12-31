@@ -322,6 +322,8 @@ The [host adapter](../compiler/gownc/src/llvm/net.c) adapts Go 1.27.5 at `f5502b
 
 ## HTTP services
 
+[StatusText and the public constants](../library/net/http/status.gown) and their [test data](../tests/pass/go-http-status.gown) use [Go 1.0.1 status.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/net/http/status.go) under the [license](../upstream/go1.0.1/LICENSE) and [patent grant](../upstream/go1.0.1/PATENTS). The Gown switch returns a fresh string per call and the empty string on a miss. The compiler exposes public constants under the package qualifier so aliases work in calls and integer expressions.
+
 The [checked transport](../library/net/http/transport.gown) adapts Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183` under the [license](../compiler/gownc/src/llvm/scheduler/LICENSE) and [patent grant](../compiler/gownc/src/llvm/scheduler/PATENTS).
 
 - Adapt the accept loop and shutdown wait in [Server.Serve and Server.Shutdown](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/http/server.go). Transfer each accepted socket into a checked worker. Limit simultaneous requests, cancel the pending accept and wait on an atomic active count.

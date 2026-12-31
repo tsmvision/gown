@@ -177,7 +177,11 @@ impl Table {
                         continue;
                     }
                     self.http_signatures();
-                    include_str!("../../../../library/net/http/http.gown")
+                    concat!(
+                        include_str!("../../../../library/net/http/http.gown"),
+                        "\n",
+                        include_str!("../../../../library/net/http/status.gown")
+                    )
                 }
                 "bufio" => {
                     self.scanner_signatures();
@@ -426,6 +430,16 @@ impl Table {
                 package_scope.decimal_primitives();
             }
             let mut functions = lower_module(module, &mut package_scope)?;
+            if path == "net/http" {
+                for (name, constant) in &package_scope.constants {
+                    if sources::public(name) {
+                        self.constants.insert(
+                            format!("{package}.{name}"),
+                            constants::Constant { at, ..*constant },
+                        );
+                    }
+                }
+            }
             // Call inference and callback selection need the checked constraint
             // as well as the specialized signatures. Report it at the import.
             for (name, generic) in package_scope.generics {
