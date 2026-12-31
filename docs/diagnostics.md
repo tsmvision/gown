@@ -301,4 +301,6 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 
 ## Map entry lifetime
 
+In `for k := range m` over a string-keyed map, `k` is borrowed. Writing `m[k]++` first tries to transfer that key and fails with `E205`. Writing `m["x"]++` needs no key transfer but still changes the map during iteration. The [range checks](../compiler/gownc/tests/range.rs) expect `E201` on the latter write. Accumulate updates separately and apply them after the loop.
+
 A [write during an entry loan](../tests/fail/map-entry.gown) reports `E201` on line 7 with the lookup on line 6 and the last read on line 8. A [write through the borrowed entry](../tests/fail/map-value.gown) reports `E202`. Remove the value with `maps.Take(&mut m, key)` before mutating it. A [moved string key](../tests/fail/map-key-moved.gown) produces `E204`. Use `strings.Clone(key)` for insertion when a later read needs the original. A [known entry length](../tests/fail/map-bounds.gown) produces `E104` for index 2 into two bytes.
