@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	key := "name"
+	var counts map[string]int
+	counts[key]++
+	println(key)
+}

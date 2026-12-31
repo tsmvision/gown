@@ -1,0 +1,32 @@
+package main
+
+import "maps"
+
+type Request struct {
+	Code int
+	Path string
+	Data []byte
+}
+
+func makeRequest(i int) Request {
+	return Request{Code: i, Path: "name", Data: []byte{i}}
+}
+
+func main() {
+	var requests map[string]Request
+	key := "job"
+	requests["job"] = makeRequest(1)
+	requests[key] = makeRequest(2)
+	peek, ok := requests["job"]
+	if ok { println(peek.Code) }
+	requests["other"] = makeRequest(3)
+	item, found := maps.Take(&mut requests, "job")
+	if found { println(item.Path) }
+	next := requests["other"]
+	println(next.Code)
+	none, missing := maps.Take(&mut requests, "job")
+	if !missing { println(none.Code) }
+	requests["third"] = item
+	_, removed := maps.Take(&mut requests, "other")
+	if removed { println(len(requests)) }
+}

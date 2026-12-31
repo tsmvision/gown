@@ -13,6 +13,12 @@ PACKAGE_FLAGS = {
     "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
 }
 CASES = {
+    "examples/names.gown": "3\n2\n1\n3\n10\n3\n2\n",
+    "tests/pass/map-growth.gown": "64\n0\n62\n2052\n0\n64\n",
+    "tests/pass/map-numeric.gown": "256\n271\ny\n1\n7\n1\n",
+    "tests/pass/map-owned-key.gown": "2\n9\n10\n42\n",
+    "tests/pass/go-map-copy.gown": "1\n5\n4\n",
+    "tests/pass/map-records.gown": "2\nname\n3\n0\n1\n",
     "examples/owners.gown": "42\n77\n8\n3\n111\n42\n",
     "examples/nested.gown": "one\n1\n2\ntwo\n3\n0\ntwo\n3\n0\n",
     "tests/pass/go-clone.gown": "1\n2\n3\n1\n2\n3\n3\n2\n2\n0\n0\n",

@@ -12,10 +12,12 @@ from smoke import FAIL, PASS
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
-FIXTURES = ("go-decimals", "go-formats", "go-clone", "owner-growth", "owner-replace", "owner-queue")
-PROGRAMS = ("owners", "nested", "floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
+FIXTURES = ("map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
+            "go-decimals", "go-formats", "go-clone", "owner-growth", "owner-replace", "owner-queue")
+PROGRAMS = ("names", "owners", "nested", "floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
             "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer", "wait-group", "closure")
-ERRORS = ("owner-loan", "owner-hole", "owner-field", "owner-take", "fractional-int", "float-mask", "packet-short", "negative-shift", "byte-width", "signed-width", "moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
+ERRORS = ("map-entry", "map-key-moved", "map-range", "map-take", "map-value", "map-bounds",
+          "owner-loan", "owner-hole", "owner-field", "owner-take", "fractional-int", "float-mask", "packet-short", "negative-shift", "byte-width", "signed-width", "moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
           "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close",
           "defer-owner", "defer-loan", "defer-nested", "group-writer", "group-copy", "capture-owner", "capture-borrow")

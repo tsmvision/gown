@@ -3,6 +3,7 @@ mod bool_abi;
 mod channels;
 mod defer;
 mod float;
+mod maps;
 mod owners;
 mod tasks;
 use crate::mir::*;
@@ -53,7 +54,7 @@ fn ty(t: Ty) -> String {
         | Ty::Buffer(_)
         | Ty::View(_)
         | Ty::ByteBuffer
-        | Ty::StringIntMap
+        | Ty::Map(_)
         | Ty::String => "%buf".into(),
         Ty::Channel(_)
         | Ty::Context
@@ -247,6 +248,9 @@ done:
 }
 
 fn drop_value(kind: Ty, value: &str, id: usize) -> String {
+    if let Ty::Map(m) = kind {
+        return format!("call void @map.drop.{}(%buf {value})", maps::symbol(m));
+    }
     if let Ty::Owners(k, _) = kind {
         return format!("call void @owners.drop.{}(%buf {value})", owners::symbol(k));
     }
@@ -518,8 +522,29 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     // Let the target lay out each integer struct, including tail padding.
     let mut records = std::collections::BTreeMap::new();
     let mut collections = std::collections::BTreeMap::new();
+    let mut maps = std::collections::BTreeMap::new();
+    let grouped = maps::grouped(fs);
     for f in fs {
-        for kind in f.ret.iter().copied().chain(f.locals.iter().map(|l| l.ty)) {
+        let discarded = f.code.iter().filter_map(|i| {
+            if let Action::Discard(_, t @ Ty::Map(_)) = i.op {
+                Some(t)
+            } else {
+                None
+            }
+        });
+        for kind in f
+            .ret
+            .iter()
+            .copied()
+            .chain(f.locals.iter().map(|l| l.ty))
+            .chain(discarded)
+        {
+            let kind = if let Ty::Map(m) = kind {
+                maps.entry(maps::symbol(m)).or_insert(m);
+                m.item.ty()
+            } else {
+                kind
+            };
             let kind = if let Ty::Owners(k, _) = kind {
                 collections
                     .entry(owners::symbol(k))
@@ -638,7 +663,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             .iter()
             .flat_map(|f| &f.code)
             .any(|i| matches!(i.op, Action::NoRows(_)));
-    let strings = files || sql || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
+    let strings = grouped || files || sql || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
         || f.locals.iter().any(|l| l.ty == Ty::String || matches!(l.ty, Ty::OwnedRecord(_, layout) if layout.descriptors != 0))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
@@ -695,7 +720,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         }
     }
     header.push_str(&nested_helpers);
-    if !collections.is_empty() {
+    if grouped || !collections.is_empty() {
         let source = include_str!("owners.ll");
         if options.external_allocator {
             header.push_str(&source.replace("@realloc(", "@gown_resize("));
@@ -783,17 +808,25 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     {
         header.push_str(include_str!("bytes.ll"));
     }
-    if fs
-        .iter()
-        .any(|f| f.locals.iter().any(|l| l.ty == Ty::StringIntMap))
-    {
-        header.push_str(include_str!("map.ll"));
-        if fs
+    if !maps.is_empty() {
+        let api = fs
             .iter()
             .flat_map(|f| &f.code)
-            .any(|i| matches!(&i.op, Action::Call(_, name, _) if name.starts_with("maps.")))
-        {
-            header.push_str(&include_str!("maps.ll").replace("PREDICATE_RESULT", abi.result));
+            .any(|i| matches!(&i.op,Action::Call(_,name,_) if name.starts_with("maps.")));
+        if grouped {
+            header.push_str(include_str!("map_groups.ll"));
+            for m in maps.into_values() {
+                maps::helpers(&mut header, m);
+            }
+            if api {
+                header.push_str(&maps::library(abi.result));
+            }
+        } else {
+            header.push_str(include_str!("map.ll"));
+            header.push_str("define internal void @map.drop.i64(%buf %v) { call void @buf.drop(%buf %v) ret void }\n");
+            if api {
+                header.push_str(&include_str!("maps.ll").replace("PREDICATE_RESULT", abi.result));
+            }
         }
     }
     if strings {
@@ -987,10 +1020,15 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     let Ty::Array(n, _) = f.locals[*s].ty else { unreachable!() };
                     format!("%t{t} = add i64 0, {n}")
                 }
-                Action::Length(t,s,_) if f.locals[*s].ty == Ty::StringIntMap => format!(
+                Action::Length(t,s,_) if !grouped && f.locals[*s].ty == Ty::COUNTS => format!(
                     "%desc{id} = load %buf, ptr {}, align 8\n  %words{id} = extractvalue %buf %desc{id}, 1\n  %t{t} = lshr i64 %words{id}, 1", addr[*s]),
                 Action::Length(t,s,cap)=>format!("%desc{id} = load %buf, ptr {}, align 8\n  %t{t} = extractvalue %buf %desc{id}, {}",addr[*s],if *cap{2}else{1}),
-                Action::MapLookup(t, ok, s, key) => {
+                Action::MapBind(dst,_,t)=>{addr[*dst]=format!("%t{t}");continue;}
+                Action::MapIter(t,s,index,key)=>{
+                    let Ty::Map(m)=f.locals[*s].ty else{unreachable!()};
+                    maps::iter(*t,m,&addr[*s],index,*key)
+                }
+                Action::MapLookup(t, ok, s, MapKey::Literal(key)) if !grouped => {
                     let next = keys.len();
                     let k = *keys.entry(key.as_str()).or_insert(next);
                     let mut result = format!("%pair{id} = call {{ i64, i64 }} @map.get(ptr {}, i64 {k})\n  %t{t} = extractvalue {{ i64, i64 }} %pair{id}, 0", addr[*s]);
@@ -999,7 +1037,13 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     }
                     result
                 }
+                Action::MapLookup(_,_,s,_)|Action::MapSet(s,..)|Action::MapTake(_,_,s,_) if grouped=>{
+                    let Ty::Map(m)=f.locals[*s].ty else{unreachable!()};
+                    maps::access(&inst.op,id,m,&addr[*s],ptr,&mut header,&mut text_seq)
+                }
+                Action::MapLookup(..)|Action::MapTake(..)=>unreachable!(),
                 Action::MapSet(s, key, x) => {
+                    let MapKey::Literal(key)=key else{unreachable!()};
                     let next = keys.len();
                     let k = *keys.entry(key.as_str()).or_insert(next);
                     match x {

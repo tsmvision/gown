@@ -57,7 +57,7 @@ pub(super) fn check(f: &Function, access: &[Vec<(Place, bool)>]) -> Result<()> {
                     crate::Ty::File => "file",
                     crate::Ty::Row => "row",
                     crate::Ty::Mux => "HTTP multiplexer",
-                    crate::Ty::StringIntMap => "map",
+                    crate::Ty::Map(_) => "map",
                     crate::Ty::OwnedRecord(..) => "struct",
                     crate::Ty::String => "string",
                     crate::Ty::Owners(..) => "collection",

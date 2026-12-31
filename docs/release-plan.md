@@ -27,6 +27,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.7.0](https://github.com/tsmvision/gown/tree/v0.7.0) | `b1340c8` | [417 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52862426693) |
 | [v0.8.0](https://github.com/tsmvision/gown/tree/v0.8.0) | `ce75496` | [425 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52865140210) |
 | [v0.9.0](https://github.com/tsmvision/gown/tree/v0.9.0) | `47d94ed` | [428 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52871124572) |
+| [v0.10.0](https://github.com/tsmvision/gown/tree/v0.10.0) | `09ebca4` | [432 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52872369732) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -81,6 +82,12 @@ At `ce75496`, [Windows](https://github.com/tsmvision/gown/actions/runs/528651402
 At `47d94ed`, [Windows](https://github.com/tsmvision/gown/actions/runs/52871124572/job/163676568176), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52871124572/job/163676567686) and [macOS](https://github.com/tsmvision/gown/actions/runs/52871124572/job/163676568186) passed 428 compiler tests, 23 native build and run pairs, 29 rejections and nine dynamic conversion and shift traps. Keep the [20 parsing](../tests/pass/go-decimals.gown) and [90 formatting](../tests/pass/go-formats.gown) cases from Go. The [power sweep](../tests/decimal_powers.py) checked all 2,375 positive binary powers at O0 and O2 on both Unix hosts. Each also passed 97 address sanitizer cases and 512 mutations.
 
 **Migration and cost.** The two new numeric names are reserved. An invalid conversion can now fail at compile time or run a range guard before native conversion. A [borrowed substring](../tests/pass/float-owner.gown) takes one temporary allocation to parse. Shortest formatting uses the upstream [scaling table](../library/strconv/upstream/pow10tab.go) and one owned result buffer. Parsing and explicit precision still use the host's decimal functions.
+
+### 0.10.0 owner collection tests
+
+At `09ebca4`, [Windows](https://github.com/tsmvision/gown/actions/runs/52872369732/job/163687918874), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52872369732/job/163687919884) and [macOS](https://github.com/tsmvision/gown/actions/runs/52872369732/job/163687916784) passed 432 compiler tests, 29 native build and run pairs and 33 rejection cases across four commands. Ubuntu and macOS passed 103 address sanitizer cases and 512 mutations each. At O0 and O2 the [memory checks](../tests/memory.py) released 834 allocations for growth, 43 for records, ten for nested records, eight for clones and three for replacement. The failed replacement kept the old bytes until the trap.
+
+**Migration and cost.** Initialize each array slot before reading it. A move leaves a vacant slot that must be filled before a whole-array read. Slices begin empty or with a complete literal. [Taking one element](../tests/pass/go-clone.gown) shifts the tail linearly. A deep clone allocates independent payloads. [Growth](../tests/pass/owner-growth.gown) follows Go's capacity formula without allocator size-class rounding.
 
 ## Release sequence
 
@@ -161,7 +168,7 @@ Append records through several reallocations, replace an element and exit early.
 
 ### 0.11.0 Dynamic maps
 
-Extend [literal-key maps](runtime.md#literal-key-maps) to runtime strings, scalar keys and owned values from 0.10. Lookup borrows a string key. Insertion takes an owned key or an explicit copy. Define iteration, replacement, deletion and `maps.Take` for moving out a value.
+Extend [literal-key maps](runtime.md#literal-key-maps) to [runtime strings](runtime.md#dynamic-maps), scalar keys and owned values from 0.10. Lookup borrows a string key. Insertion takes an owned key or an explicit copy. Define iteration, replacement, deletion and `maps.Take` for moving out a value.
 
 Count names read from a file, then group byte buffers by name. Check membership and values independently of iteration order. Exercise collisions, growth and replacement. Reject mutation while an entry is borrowed and reuse of a key moved into the map.
 

@@ -1,0 +1,14 @@
+package main
+
+import "maps"
+
+func main() {
+	var groups map[string][][]byte
+	groups["x"] = [][]byte{[]byte{4}}
+	data, ok := groups["x"]
+	if ok {
+		parts, found := maps.Take(&mut groups, "x")
+		if found { println(len(parts)) }
+		println(len(data))
+	}
+}

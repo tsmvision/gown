@@ -238,3 +238,7 @@ The host backend emits one `alloca i64, align 8` for `n`. Both bindings update t
 | External ABI | Target layouts, public symbols and calling conventions | Calls in both directions and alignment |
 
 The [architect](../AGENTS.md) coordinates changes with semantic analysis and both MIR consumers. Integrate each role’s results, verify all affected stages and [continue the roadmap](../AGENTS.md#continuous-roadmap-work) after each published unit. Express permission, lifetime and cleanup decisions in MIR. Leave general inlining, register allocation, vectorization and CPU instruction selection to LLVM.
+
+## Dynamic map lowering
+
+[Map types](../compiler/gownc/src/maps.rs) carry the key and stored value through MIR. A read-only string query has an access path. An insertion carries an owned temporary or a literal. A [lookup](../compiler/gownc/src/sema/maps.rs) returns a scalar or a slot pointer with a shared loan. `MapBind` associates it with the whole source map. `MapTake` loads before erasing the slot. The [bounds analysis](../compiler/gownc/src/borrowck/limits.rs) tracks known keys, scalar values and payload lengths, forgets uncertain writes and keeps map size separate from entry size. The [emitter](../compiler/gownc/src/llvm/maps.rs) shares drop functions only for matching layouts and cleanup duties.

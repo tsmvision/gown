@@ -1,0 +1,35 @@
+// Copyright 2021 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from TestCopy in Go 1.27.5 src/maps/maps_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+// Use runtime string keys for Gown's integer map helpers.
+// Self-copy would require overlapping borrows and is tested as E201.
+package main
+
+import (
+	"maps"
+	"strings"
+)
+
+func main() {
+	var original map[string]int
+	names := []string{"1", "2", "4", "8"}
+	for i, key := range names {
+		original[strings.Clone(key)] = 2 << i
+	}
+	copied := maps.Clone(original)
+	if maps.Equal(copied, original) { println(1) }
+	var extra map[string]int
+	extra["16"] = 32
+	maps.Copy(&mut copied, extra)
+	var want map[string]int
+	want["1"] = 2
+	want["2"] = 4
+	want["4"] = 8
+	want["8"] = 16
+	want["16"] = 32
+	if maps.Equal(copied, want) { println(len(copied)) }
+	if !maps.Equal(copied, original) { println(len(original)) }
+}

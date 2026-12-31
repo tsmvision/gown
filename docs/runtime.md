@@ -66,7 +66,15 @@ Return suitably aligned zeroed storage or null. Resizing a null pointer allocate
 
 A failed allocation traps. The [replacement probe](../tests/pass/owner-replace.gown) verifies the old slot before the test harness takes over trap cleanup. Terminal traps have no unwinding guarantee. Early returns take the ordinary cleanup path. `slices.Clone` is explicit and costs one allocation for nonempty outer storage plus one for each nonempty payload.
 
+## Dynamic maps
+
+The [typed emitter](../compiler/gownc/src/llvm/maps.rs) picks one map representation across a module. A module using runtime keys, new value types, entry iteration or `maps.Take` uses [groups of eight](../compiler/gownc/src/llvm/map_groups.ll). Each group starts with an eight-byte control word. The low seven bits of the hash select candidate slots, then a full equality check distinguishes collisions. Live slots form a dense prefix. A lookup may scan every group. This design favors small maps and has linear worst-case time.
+
+String keys use a descriptor with a private marker for static bytes. Numeric keys store their canonical bits in the length field. Values follow the key with target-specific padding. Growing a map uses the checked owner growth helper. Deletion moves the last live slot, replaces its control byte and clears the old tail. A missing lookup points to an immutable typed zero. Each [map operation](../compiler/gownc/src/sema/maps.rs) enforces ownership before lowering. The [count map helpers](../compiler/gownc/src/llvm/map_api.ll) duplicate dynamic keys only for explicit copies.
+
 ## Literal-key maps
+
+Modules using only literal-key `map[string]int` operations without entry iteration or `Take` retain the compact representation below.
 
 The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating key IDs and signed values in one owned integer buffer. The compiler assigns equal decoded string literals the same ID across the module. Maps cannot cross a C boundary. The first insertion grows the buffer through the selected allocator. Overwrite and deletion reuse storage. Removal fills the gap with the last pair. Dropping the owner releases the allocation once.
 
@@ -76,7 +84,7 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 `maps.Copy` visits each source entry once and uses the normal insertion or replacement path in the destination. An empty source requires no work. New keys can grow the destination through the resize hook. Both inputs retain ownership of their storage. A resize failure traps without unwinding.
 
-Lookups and updates scan the pairs in linear time. This implementation targets small maps. Dynamic strings, general key and value types, iteration and hash-based indexing remain open. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
+Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
 ## Error values and JSON decoding
 

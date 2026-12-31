@@ -59,7 +59,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 
 [Shared results](../examples/views.gown) now cover `ViewLastUse`, `ViewAfterReset`, `LocalEscape` and `Snapshot`. `NoAlloc` uses `uint32` in the `core` profile. The [diagnostic regressions](../compiler/gownc/tests/diagnostics.rs) require source errors to stop compilation before LLVM emission. Invalidated borrows, moved owners and escaping views identify related locations.
 
-[MapValue](../examples/maps.gown) completes P0 for the original cases. Keys are currently text literals. Lookup copies an integer and an optional Boolean. [Native checks](../tests/pass/map-keys.gown) cover deletion, overwrites, moves and cleanup.
+[MapValue](../examples/maps.gown) completes P0 for the original cases. [Runtime keys](../examples/names.gown) extend that work to string and scalar keys, stored owners, iteration and removal with ownership transfer.
 
 P1 includes [integer decoding](../library/encoding/json/json.gown), multiple return values and error propagation. `ImmutableOutput` rejects a shared output and `ReadOnlyStillOwned` preserves the input. [Owned string paths and `os.ReadFile`](../examples/read-file.gown) support host file input, including missing-file matching. The [file probe](../tests/files.py) verifies read and close failures.
 
@@ -525,7 +525,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.6.0` match their verified remote revisions.
 
-[0.9.0 floating-point numbers](release-plan.md#090-floating-point-tests) passed on Windows, Ubuntu and macOS and are merged and tagged. Continue [0.10.0 collections of owners](release-plan.md#0100-collections-of-owners) on `release/0.10.0`. Verify the [initialization checks](../compiler/gownc/tests/owners.rs), [growth](../tests/pass/owner-growth.gown), [clone and removal](../tests/pass/go-clone.gown), [nested data](../examples/nested.gown) and the [failed replacement probe](../tests/memory.c). Verify memory counts and optimization levels on the hosted runners, then merge and tag. Begin [0.11.0 dynamic maps](release-plan.md#0110-dynamic-maps) with owned keys and borrowed lookups.
+[0.10.0 collections of owners](release-plan.md#0100-owner-collection-tests) passed on Windows, Ubuntu and macOS and are merged and tagged. Continue [0.11.0 dynamic maps](release-plan.md#0110-dynamic-maps) on `release/0.11.0`. Verify the [file input](../examples/names.gown), [collision and growth checks](../tests/pass/map-growth.gown), [adapted Go copy case](../tests/pass/go-map-copy.gown), ownership diagnostics and cleanup on the hosted runners. Merge and tag after all three pass. Then begin [0.12.0 generic types and methods](release-plan.md#0120-generic-types-and-methods) with a queue for integers and buffers.
 
 ## API case priorities
 

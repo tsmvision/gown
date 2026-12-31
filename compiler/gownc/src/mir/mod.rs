@@ -100,6 +100,14 @@ pub(crate) struct Choice {
     pub(crate) send: Option<Operand>,
 }
 
+#[derive(Clone)]
+pub(crate) enum MapKey {
+    Literal(String),
+    Read(Place),
+    Transfer(Operand),
+    Scalar(Operand),
+}
+
 pub(crate) enum Action {
     Load(Temp, Place),
     // Generated only for the body of a loop guarded by index < len.
@@ -109,8 +117,12 @@ pub(crate) enum Action {
     Move(Temp, Slot),
     Length(Temp, Slot, bool),
     Slice(Temp, Slot, (Operand, Span), (Operand, Span)),
-    // Map entries are copied out and never produce addressable places.
-    MapLookup(Temp, Option<Temp>, Slot, String),
+    // Owners yield a read-only slot pointer. The binding records the map
+    // as its origin. Scalar lookups and takes yield independent values.
+    MapLookup(Temp, Option<Temp>, Slot, MapKey),
+    MapTake(Temp, Temp, Slot, MapKey),
+    MapBind(Slot, Place, Temp),
+    MapIter(Temp, Slot, Operand, bool),
     // Each communication consumes one retained handle, never the caller's binding.
     MakeChannel(Temp, Operand, crate::Message),
     Send(Operand, Operand, Ty),
@@ -121,7 +133,7 @@ pub(crate) enum Action {
     // A receive destination is evaluated only on the winning path.
     Select(Temp, Vec<Choice>, bool),
     Selected(Temp, Temp, usize, Ty),
-    MapSet(Slot, String, Option<Operand>), // None deletes a key.
+    MapSet(Slot, MapKey, Option<Operand>), // None deletes a key.
     Make(Temp, Element, Operand, Operand),
     // A fixed array starts with vacant slots. An owner slice starts empty.
     Vacant(Slot, crate::OwnedItem, usize),

@@ -1,0 +1,46 @@
+package main
+
+import (
+	"bufio"
+	"maps"
+	"os"
+	"strings"
+)
+
+func main() {
+	f, err := os.Open("tests/data/names.txt")
+	if err != nil {
+		println(err)
+		return
+	}
+	defer f.Close()
+
+	var counts map[string]int
+	var groups map[string][][]byte
+	scanner := bufio.NewScanner(&mut f)
+	for scanner.Scan() {
+		name := scanner.Text()
+		n := counts[name] + 1
+		counts[strings.Clone(name)] = n
+		parts, _ := maps.Take(&mut groups, name)
+		parts = append(parts, []byte{n})
+		groups[name] = parts
+	}
+	if scanner.Err() != nil { println(scanner.Err()) }
+	println(counts["Ada"])
+	println(counts["Go"])
+	println(counts["Gown"])
+	var total int
+	for key, rows := range groups {
+		if counts[key] != len(rows) { println(999) }
+		for _, part := range rows {
+			total = total + part[0]
+		}
+	}
+	println(len(groups))
+	println(total)
+	rows, ok := groups["Ada"]
+	if ok { println(len(rows)) }
+	delete(groups, "Ada")
+	println(len(groups))
+}

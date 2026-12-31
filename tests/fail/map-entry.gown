@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	var items map[string][]byte
+	items["one"] = []byte{42}
+	borrowed := items["one"]
+	items["two"] = []byte{7}
+	println(borrowed[0])
+}

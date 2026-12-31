@@ -123,9 +123,14 @@ impl Table {
                     message,
                 }))
             }
-            Type::StringIntMap => {
+            Type::Map(key, item) => {
+                use crate::maps::{Entry, Key, Map};
                 self.require_alloc(at)?;
-                Ok(Ty::StringIntMap)
+                let key = Key::from_ty(self.resolve(key, at)?).ok_or_else(|| {
+                    at.error("E102", "expected a string, bool or numeric map key")
+                })?;
+                let item=Entry::from_ty(self.resolve(item,at)?).ok_or_else(||at.error("E102","expected a scalar, string, buffer, owner slice or owning record as map value"))?;
+                Ok(Ty::Map(Map { key, item }))
             }
             Type::Buffer(kind) => {
                 self.require_alloc(at)?;
@@ -671,6 +676,9 @@ impl Builder<'_> {
     fn shared_write_message(&self, slot: Slot) -> String {
         let name = &self.out.locals[slot].name;
         for inst in &self.out.code {
+            if matches!(inst.op,Action::MapBind(dst,..) if dst==slot) {
+                return format!("'{name}' is borrowed from a map at line {}. Use maps.Take(&mut m, key) to remove and own the value before writing to it",inst.at.line);
+            }
             if let Action::Bind(dst, src, pointer) = inst.op {
                 if dst == slot {
                     if pointer.is_some() || self.out.locals[src.slot].mode != Mode::Value {
@@ -716,7 +724,11 @@ impl Builder<'_> {
                 };
                 format!("{prefix} {}", self.type_name(channel.message.ty()))
             }
-            Ty::StringIntMap => "map[string]int".into(),
+            Ty::Map(m) => format!(
+                "map[{}]{}",
+                self.type_name(m.key.ty()),
+                self.type_name(m.item.ty())
+            ),
             Ty::String => "string".into(),
             Ty::Array(n, k) => format!("[{n}]{}", k.name()),
             Ty::Owners(k, size) => format!(
@@ -911,6 +923,17 @@ impl Builder<'_> {
                 }
             }
             Statement::Let(name, e) => {
+                if let Value::Read(path) = &e.kind {
+                    if let Some((s, ty, key)) = self.map_path(path, at, false)? {
+                        let item = ty.item.ty();
+                        if item.needs_release() {
+                            let key = self.map_key(key, ty, false)?;
+                            let slot = self.map_lookup(s, key, None, at);
+                            self.bind_entry(name, s, slot, item, at)?;
+                            return Ok(false);
+                        }
+                    }
+                }
                 let (val, ty) = self.value(e)?;
                 let dst = self.declare(name, ty, Mode::Value, at)?;
                 self.emit(at, Action::Store(Place::local(dst), val))
@@ -953,8 +976,22 @@ impl Builder<'_> {
                 }
             }
             Statement::Assign(path, e) => {
-                if let Some((s, key)) = self.map_entry(&path, at, true)? {
-                    let v = self.expected(e, Ty::INT)?;
+                if let Some((s, ty, key)) = self.map_path(&path, at, true)? {
+                    // A named key stays available to the RHS until the store.
+                    let (key, v) = if matches!(
+                        key.kind,
+                        Value::Read(Path {
+                            part: Part::Whole,
+                            ..
+                        })
+                    ) && ty.key == crate::maps::Key::Text
+                    {
+                        let v = self.expected(e, ty.item.ty())?;
+                        (self.map_key(key, ty, true)?, v)
+                    } else {
+                        let key = self.map_key(key, ty, true)?;
+                        (key, self.expected(e, ty.item.ty())?)
+                    };
                     self.emit(at, Action::MapSet(s, key, Some(v)));
                     return Ok(false);
                 }
@@ -974,9 +1011,14 @@ impl Builder<'_> {
                 self.emit(at, Action::Store(dest, val));
             }
             Statement::Step(path, op) => {
-                if let Some((s, key)) = self.map_entry(&path, at, true)? {
+                if let Some((s, ty, key)) = self.map_path(&path, at, true)? {
+                    let kind = ty.item.ty();
+                    if !kind.is_integer() {
+                        return Err(at.error("E102", "increment requires an integer map value"));
+                    }
+                    let key = self.map_key(key, ty, true)?;
                     let old = Operand::Temp(self.map_lookup(s, key.clone(), None, at));
-                    let new = self.compute(at, op, old, Operand::Literal(1), Ty::INT);
+                    let new = self.compute(at, op, old, Operand::Literal(1), kind);
                     self.emit(at, Action::MapSet(s, key, Some(new)));
                     return Ok(false);
                 }
@@ -1241,6 +1283,7 @@ impl Builder<'_> {
                 .error("E101", "a short declaration needs at least one new name")
                 .help("bind a result or use a call statement to discard every result"));
         }
+        let mut loan = None;
         let values = if let Value::Call(recv, name, args) = expr.kind {
             if recv.is_none() && builtin(&name) {
                 return Err(expr
@@ -1256,7 +1299,7 @@ impl Builder<'_> {
                 let (value, ok, ty) = self.receive(*channel, expr.at)?;
                 vec![(value, ty), (ok, Ty::Bool)]
             } else {
-                self.comma_ok(expr)?
+                self.comma_ok(expr, &mut loan)?
             }
         } else {
             return Err(expr
@@ -1279,6 +1322,14 @@ impl Builder<'_> {
         // the same reverse result order as a standalone call statement.
         let mut discarded = Vec::new();
         for (name, (t, ty)) in names.into_iter().zip(values) {
+            if let Some((source, entry)) = loan {
+                if entry == t {
+                    if name != "_" {
+                        self.bind_entry(name, source, t, ty, at)?;
+                    }
+                    continue;
+                }
+            }
             if name == "_" {
                 if ty.needs_release() {
                     discarded.push((t, ty));
@@ -1355,9 +1406,9 @@ impl Builder<'_> {
             )),
             Part::Index(i) => {
                 let ty = local.ty;
-                if ty == Ty::StringIntMap {
-                    return Err(at.error("E102", "map entries cannot be borrowed or used as simultaneous assignment targets")
-                        .help("copy the value into a local and store the updated value back by key"));
+                if matches!(ty, Ty::Map(_)) {
+                    return Err(at.error("E102", "map entries have no address and cannot be simultaneous assignment targets")
+                        .help("read with value := m[key] or use maps.Take(&mut m, key) for ownership"));
                 }
                 if !matches!(
                     ty,
@@ -1660,8 +1711,13 @@ impl Builder<'_> {
                 if let Some(value) = self.table.constant(&path) {
                     return Ok((Operand::Literal(value.value), value.ty));
                 }
-                if let Some((s, key)) = self.map_entry(&path, at, false)? {
-                    return Ok((Operand::Temp(self.map_lookup(s, key, None, at)), Ty::INT));
+                if let Some((s, ty, key)) = self.map_path(&path, at, false)? {
+                    let item = ty.item.ty();
+                    if item.needs_release() {
+                        return Err(at.error("E205","map lookup lends its value").help("bind the lookup with := or use maps.Take(&mut m, key) to move the value"));
+                    }
+                    let key = self.map_key(key, ty, false)?;
+                    return Ok((Operand::Temp(self.map_lookup(s, key, None, at)), item));
                 }
                 if matches!(path.part, Part::Whole) {
                     if let Some(&slot) = self.vars.get(&path.name) {
@@ -1924,14 +1980,15 @@ impl Builder<'_> {
                 let (t, _, ty) = self.receive(*channel, at)?;
                 (Operand::Temp(t), ty)
             }
-            Value::MakeMap => {
+            Value::MakeMap(spec) => {
+                let ty = self.table.resolve(&spec, at)?;
                 self.table.require_alloc(at)?;
                 let t = self.temp();
                 self.emit(
                     at,
                     Action::Make(t, Element::Int, Operand::Literal(0), Operand::Literal(0)),
                 );
-                (Operand::Temp(t), Ty::StringIntMap)
+                (Operand::Temp(t), ty)
             }
             Value::NewOwners(spec, args) => self.new_owners(spec, args, at)?,
             Value::Owners(spec, items) => self.owners_literal(spec, items, at)?,
@@ -2049,17 +2106,13 @@ impl Builder<'_> {
                     Ty::Array(n, _) | Ty::Owners(_, Some(n)) => {
                         (Operand::Literal(n as i64), Ty::INT)
                     }
-                    Ty::StringIntMap if op == "cap" => {
+                    Ty::Map(_) if op == "cap" => {
                         return Err(at.error("E102", "cap is undefined for maps"))
                     }
                     Ty::String if op == "cap" => {
                         return Err(at.error("E102", "cap is undefined for strings"))
                     }
-                    Ty::Owners(..)
-                    | Ty::Buffer(_)
-                    | Ty::StringIntMap
-                    | Ty::String
-                    | Ty::Channel(_) => {
+                    Ty::Owners(..) | Ty::Buffer(_) | Ty::Map(_) | Ty::String | Ty::Channel(_) => {
                         let t = self.temp();
                         self.emit(at, Action::Length(t, s, op == "cap"));
                         (Operand::Temp(t), Ty::INT)
@@ -2296,6 +2349,9 @@ impl Builder<'_> {
                 && self.owner_source(&args).is_some()
             {
                 return self.owners_operation(&name, args, at, site);
+            }
+            if package == "maps" && name == "Take" {
+                return self.take_entry(args, at, site);
             }
             let symbol = format!("{package}.{name}");
             if package.starts_with("local.") || package == "cmp" {

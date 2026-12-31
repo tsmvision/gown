@@ -298,3 +298,7 @@ The compiler tracks exact integers in scalars, fixed arrays, struct fields and l
 | [divide-zero.gown](../tests/fail/divide-zero.gown) | Line 5, `E107` | The selected array element is zero. Use a nonzero divisor. |
 | [remainder-zero.gown](../tests/fail/remainder-zero.gown) | Line 4, `E107` | Subtracting the width from itself produces a zero divisor. |
 | [overflow.gown](../tests/fail/overflow.gown) | Line 4, `E106` | Keep the constant within signed 64-bit range. |
+
+## Map entry lifetime
+
+A [write during an entry loan](../tests/fail/map-entry.gown) reports `E201` on line 7 with the lookup on line 6 and the last read on line 8. A [write through the borrowed entry](../tests/fail/map-value.gown) reports `E202`. Remove the value with `maps.Take(&mut m, key)` before mutating it. A [moved string key](../tests/fail/map-key-moved.gown) produces `E204`. Use `strings.Clone(key)` for insertion when a later read needs the original. A [known entry length](../tests/fail/map-bounds.gown) produces `E104` for index 2 into two bytes.

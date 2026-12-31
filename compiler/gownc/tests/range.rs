@@ -90,7 +90,7 @@ fn range_checks_syntax_type_scope_and_explicit_indices() {
         ("for range 123 {}", "E102"),
         ("s := \"abc\"; for range s {}", "E102"),
         ("for range []int{1, 2} {}", "E102"),
-        ("var m map[string]int; for range m {}", "E102"),
+        ("var m map[string]int; for k := range m { m[k]++ }", "E201"),
         ("for range data { println(data[2]) }", "E104"),
         (
             "for _, v := range data { data[len(data)]++ ; break }",

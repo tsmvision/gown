@@ -1,0 +1,28 @@
+package main
+import "maps"
+
+func main() {
+	var codes map[uint16]uint32
+	codes[256] = 270
+	codes[256]++
+	for code, number := range codes {
+		println(code)
+		println(number)
+	}
+	var labels map[bool]string
+	labels[false] = "n"
+	labels[true] = "y"
+	text, ok := labels[true]
+	if ok { println(text) }
+	var weights map[float32]float64
+	weights[-0.0] = 3.5
+	weights[0.0] = 7.5
+	println(len(weights))
+	v, exists := maps.Take(&mut weights, -0.0)
+	if exists { println(int(v)) }
+	var entries map[float64]bool
+	entries[-1.25] = true
+	for k, val := range entries {
+		if val && k == -1.25 { println(1) }
+	}
+}

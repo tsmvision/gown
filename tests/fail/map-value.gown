@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	var m map[bool][]byte
+	m[true] = []byte{1}
+	item := m[true]
+	item[0] = 2
+}

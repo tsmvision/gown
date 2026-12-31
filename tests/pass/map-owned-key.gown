@@ -1,0 +1,28 @@
+package main
+import (
+	"maps"
+	"strings"
+)
+
+func main() {
+	key := "key"
+	var a map[string]int
+	a[strings.Clone(key)]++
+	a[strings.Clone(key)]++
+	a["Key"] = 42
+	b := maps.Clone(a)
+	if maps.Equal(a, b) { println(b["key"]) }
+	delete(a, key)
+	a["key"] = 9
+	maps.Copy(&mut b, a)
+	if maps.EqualFunc(a, b, func(x, y int) bool { return x == y }) {
+		println(b[key])
+	}
+	b[key] = b[key] + 1
+	if !maps.Equal(a, b) { println(b["key"]) }
+	var total int
+	for name, count := range b {
+		if name == "Key" { total = total + count }
+	}
+	println(total)
+}

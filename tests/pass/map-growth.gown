@@ -1,0 +1,33 @@
+package main
+
+import "maps"
+
+func main() {
+	m := make(map[int][]byte)
+	for i := 0; i < 65; i++ {
+		m[i * 128] = []byte{i}
+	}
+	m[0] = []byte{100}
+	m[128] = []byte{101}
+	delete(m, 128)
+	delete(m, 128)
+	delete(m, 63 * 128)
+	last, found := maps.Take(&mut m, 64 * 128)
+	if found { println(last[0]) }
+	missing, ok := maps.Take(&mut m, 128)
+	if !ok { println(len(missing)) }
+	var total int
+	for i, data := range m {
+		if i != 0 && i != data[0] * 128 { println(999) }
+		total = total + data[0]
+	}
+	println(len(m))
+	println(total)
+	for i := 0; i < 65; i++ {
+		delete(m, i * 128)
+	}
+	println(len(m))
+	m[128] = last
+	item := m[128]
+	println(item[0])
+}

@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	var m map[int][]byte
+	m[3] = []byte{1, 2}
+	item := m[3]
+	println(item[2])
+}

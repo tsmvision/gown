@@ -24,7 +24,7 @@ fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
         Action::ReturnView(s) => vec![(Place::local(*s), false)],
         Action::Scanner(_, p, _) => vec![(*p, true)],
         Action::ReserveClose(s) => vec![(Place::local(*s), false)],
-        Action::Bind(dst, src, _) | Action::Reader(dst, src, _) => {
+        Action::Bind(dst, src, _) | Action::Reader(dst, src, _) | Action::MapBind(dst, src, _) => {
             vec![(*src, f.locals[*dst].mode == Mode::Unique)]
         }
         Action::Move(_, s) => vec![(Place::local(*s), true)],
@@ -34,10 +34,18 @@ fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
         }
         Action::TakeOwner(_, p) => vec![(*p, true)],
         Action::PrintString(p) => vec![(*p, false)],
-        Action::Length(_, s, _) | Action::Slice(_, s, ..) | Action::MapLookup(_, _, s, _) => {
+        Action::Length(_, s, _) | Action::Slice(_, s, ..) | Action::MapIter(_, s, ..) => {
             vec![(Place::local(*s), false)]
         }
-        Action::MapSet(s, ..) => vec![(Place::local(*s), true)],
+        Action::MapSet(s, key, _)
+        | Action::MapTake(_, _, s, key)
+        | Action::MapLookup(_, _, s, key) => {
+            let mut a = vec![(Place::local(*s), !matches!(op, Action::MapLookup(..)))];
+            if let MapKey::Read(p) = key {
+                a.push((*p, false));
+            }
+            a
+        }
         Action::Load(_, s) | Action::RangeLoad(_, s) => vec![(*s, false)],
         Action::Store(s, _) => vec![(*s, true)],
         Action::Call(_, _, args) | Action::Detached(_, args) => args
@@ -76,8 +84,10 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
                     *last = (*last).max(u);
                 }
             }
-            if let Action::Bind(r, _, _) | Action::Reader(r, _, _) | Action::Scanner(r, _, _) =
-                inst.op
+            if let Action::Bind(r, _, _)
+            | Action::MapBind(r, _, _)
+            | Action::Reader(r, _, _)
+            | Action::Scanner(r, _, _) = inst.op
             {
                 uses.remove(&r);
             }
@@ -200,6 +210,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
 
         access.push(accesses(f, &inst.op));
         if let Action::Bind(dst, owner, _)
+        | Action::MapBind(dst, owner, _)
         | Action::Reader(dst, owner, _)
         | Action::Scanner(dst, owner, _) = inst.op
         {
@@ -207,6 +218,9 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                 owner,
                 bounds: match inst.op {
                     Action::Bind(_, _, Some(t)) => subranges.get(&t).copied(),
+                    // A slot loan overlaps the map, but its length and
+                    // projections are independent of the map's key count.
+                    Action::MapBind(..) => Some(ViewBounds::default()),
                     _ => None,
                 },
                 unique: f.locals[dst].mode == Mode::Unique

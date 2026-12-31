@@ -279,7 +279,7 @@ impl Free {
             | Text(_)
             | Function(_)
             | Instance(..)
-            | MakeMap
+            | MakeMap(_)
             | Signal
             | MakeChannel(_, None) => (),
         }

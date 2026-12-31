@@ -691,3 +691,7 @@ The small examples check correctness. Avoid timing constant expressions or conso
 4. Report `100 × (Gown median / baseline median − 1)` for each baseline. A positive value means Gown took longer. Judge the proposed 10% goal by absolute differences per workload and baseline. Preserve signed values and raw data even for faster runs.
 
 Suggested columns are workload, size, language, toolchain, options, environment, runs, median, interquartile range, allocations, checksum and relative change. Collect other workload results separately.
+
+## Dynamic map checks
+
+[File input](../examples/names.gown) counts three distinct names and groups six buffers. Verify totals and individual names independently of iteration order. The [growth case](../tests/pass/map-growth.gown) gives 65 different integer keys the same fingerprint. Check replacement, deletion twice, last-slot relocation, removal, reuse and a failed expansion. The [record case](../tests/pass/map-records.gown) discards an owning result. Run the [key copy](../tests/pass/map-owned-key.gown), [Go copy case](../tests/pass/go-map-copy.gown) and [scalar keys](../tests/pass/map-numeric.gown) at O0 and O2. Check balanced acquisition and release with the external allocator. [Compiler cases](../compiler/gownc/tests/dynamic_maps.rs) require matching errors before emission.

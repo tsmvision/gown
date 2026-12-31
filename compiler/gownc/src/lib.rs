@@ -7,6 +7,7 @@ use float::Float;
 mod integer;
 use integer::Integer;
 mod llvm;
+mod maps;
 mod mir;
 mod sema;
 
@@ -90,7 +91,7 @@ pub(crate) enum Ty {
     Row,
     RoutePattern,
     HeaderName,
-    StringIntMap,
+    Map(maps::Map),
     Channel(Channel),
     String,
     View(ViewKind), // Borrowed result. Locals use the underlying type and Mode.
@@ -277,6 +278,7 @@ impl fmt::Display for Callback {
 }
 
 impl Ty {
+    const COUNTS: Self = Self::Map(maps::Map::COUNTS);
     const INT: Self = Self::Number(Integer::Int);
     const UINT32: Self = Self::Number(Integer::Uint32);
 
@@ -319,7 +321,7 @@ impl Ty {
                 | Self::Scanner
                 | Self::Mux
                 | Self::Row
-                | Self::StringIntMap
+                | Self::Map(_)
                 | Self::Channel(_)
                 | Self::Context
                 | Self::Cancel

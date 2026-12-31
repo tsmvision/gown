@@ -773,7 +773,7 @@ fn extent_owner(f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
     if owner.index.is_none()
         && matches!(
             f.locals[owner.slot].ty,
-            Ty::Buffer(_) | Ty::String | Ty::ByteBuffer | Ty::StringIntMap | Ty::Owners(..)
+            Ty::Buffer(_) | Ty::String | Ty::ByteBuffer | Ty::Map(_) | Ty::Owners(..)
         )
     {
         owner.slot
@@ -1617,6 +1617,63 @@ impl State {
         members.get(self.number(index)?).map(Fact::Integer)
     }
 
+    // Each map has one key type. Canonicalize exactly like the native
+    // lookup, including signed zero. Never infer equality for NaN.
+    fn known_key(
+        &self,
+        f: &Function,
+        s: Slot,
+        key: &MapKey,
+        loans: &[Option<Loan>],
+    ) -> Option<String> {
+        let fact = match key {
+            MapKey::Literal(text) => return Some(text.clone()),
+            MapKey::Scalar(x) => {
+                let bits = self.number(*x)?;
+                let Ty::Map(m)=f.locals[s].ty else{unreachable!()};
+                if let crate::maps::Key::Real(k) = m.key {
+                    let value = k.decode(bits);
+                    if value.is_nan() {
+                        return None;
+                    }
+                    if value == 0.0 {
+                        return Some("0".into());
+                    }
+                }
+                return Some(bits.to_string());
+            }
+            MapKey::Read(p) if p.index.is_none() => {
+                self.locals.get(&extent_owner(f, p.slot, loans))?.clone()
+            }
+            MapKey::Read(_) => return None,
+            MapKey::Transfer(x) => self.operand_fact(*x)?,
+        };
+        let Fact::Buffer{len:Some(n),contents,..}=fact else{return None};
+        if n == 0 {
+            return Some(String::new());
+        }
+        let Contents::Literal(data)=contents? else{return None};
+        std::str::from_utf8(data.interval(n)?)
+            .ok()
+            .map(str::to_owned)
+    }
+
+    fn update_key(&mut self, owner: Slot, key: Option<&str>, entry: Entry) {
+        let Some(key)=key else{
+            self.forget_map_length(owner);
+            self.locals.remove(&owner);
+            return;
+        };
+        let old = self.map_keys(owner).and_then(|map| map.get(key));
+        if !matches!(
+            (old, entry),
+            (Some(Entry::Present(_)), Entry::Present(_)) | (Some(Entry::Missing), Entry::Missing)
+        ) {
+            self.forget_map_length(owner);
+        }
+        self.map_mut(owner).set(key, entry);
+    }
+
     fn map_keys(&self, owner: Slot) -> Option<&MapFacts> {
         match self.locals.get(&owner)? {
             Fact::Map { keys, .. } => Some(keys),
@@ -1965,7 +2022,7 @@ impl State {
                         }))
                     }
                     Ty::Channel(_) => NilChannel,
-                    Ty::StringIntMap => Fact::empty_map(),
+                    Ty::Map(_) => Fact::empty_map(),
                     Ty::Owners(..) | Ty::Buffer(_) | Ty::ByteBuffer | Ty::String => {
                         Fact::buffer(Some(0), Some(0))
                     }
@@ -2019,7 +2076,7 @@ impl State {
                     self.forget_extent(p.slot);
                     if let Some(mut fact) = self.operand_fact(x) {
                         // make(map[string]int) lowers to an empty buffer.
-                        if f.locals[p.slot].ty == Ty::StringIntMap
+                        if matches!(f.locals[p.slot].ty, Ty::Map(_))
                             && matches!(fact, Buffer { len: Some(0), .. })
                         {
                             fact = Fact::empty_map();
@@ -2055,22 +2112,43 @@ impl State {
             }
             Action::MapSet(s, ref key, value) => {
                 let owner = root(Place::local(s), loans).slot;
-                let entry = value.map_or(Entry::Missing, |x| Entry::Present(self.number(x)));
-                let old = self.map_keys(owner).and_then(|map| map.get(key));
-                if !matches!(
-                    (old, entry),
-                    (Some(Entry::Present(_)), Entry::Present(_))
-                        | (Some(Entry::Missing), Entry::Missing)
-                ) {
-                    self.forget_map_length(owner);
-                }
-                self.map_mut(owner).set(key, entry);
+                let key = self.known_key(f, s, key, loans);
+                // On owner maps the optional integer is a known element
+                // length. Capacity and bytes are never inferred from length.
+                let entry = value.map_or(Entry::Missing, |v| {
+                    Entry::Present(match self.operand_fact(v) {
+                        Some(Buffer { len, .. }) => len,
+                        _ => self.number(v),
+                    })
+                });
+                self.update_key(owner, key.as_deref(), entry);
                 return;
             }
-            Action::MapLookup(t, ok, s, ref key) => {
+            Action::MapBind(s, _, t) => {
+                self.forget_extent(s);
+                self.locals.remove(&s);
+                if let Some(fact @ Buffer { .. }) = self.temps.get(&t) {
+                    self.locals.insert(s, fact.clone());
+                }
+                return;
+            }
+            Action::MapLookup(t, _, s, ref key) | Action::MapTake(t, _, s, ref key) => {
                 let owner = root(Place::local(s), loans).slot;
-                let Some(map) = self.map_keys(owner) else { return };
-                let (present, value) = match map.get(key) {
+                let key = self.known_key(f, s, key, loans);
+                let entry = self.map_keys(owner).and_then(|map| match &key {
+                    Some(k) => map.get(k),
+                    None if map.exact && map.minimum == 0 => Some(Entry::Missing),
+                    None => None,
+                });
+                let ok = match inst.op {
+                    Action::MapLookup(_, ok, ..) => ok,
+                    Action::MapTake(_, ok, ..) => {
+                        self.update_key(owner, key.as_deref(), Entry::Missing);
+                        Some(ok)
+                    }
+                    _ => unreachable!(),
+                };
+                let (present, value) = match entry {
                     Some(Entry::Missing) => (false, Some(0)),
                     Some(Entry::Present(value)) => (true, value),
                     None => return,
@@ -2078,7 +2156,15 @@ impl State {
                 if let Some(flag) = ok {
                     self.temps.insert(flag, Integer(i64::from(present)));
                 }
-                (t, value.map(Integer))
+                let Ty::Map(m)=f.locals[s].ty else{unreachable!()};
+                let result = match m.item.ty() {
+                    Ty::OwnedRecord(..) => None,
+                    Ty::String | Ty::Owners(..) | Ty::Buffer(_) => {
+                        Some(Fact::buffer(value, (!present).then_some(0)))
+                    }
+                    _ => value.map(Integer),
+                };
+                (t, result)
             }
             Action::Vacant(s, _, n) => {
                 self.forget_extent(s);
@@ -3114,6 +3200,18 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>]
             }
         }
         match inst.op {
+            Action::MapIter(_, _, index, _) => record(index),
+            Action::MapBind(_, _, t) => record(Operand::Temp(t)),
+            Action::MapLookup(_, _, _, ref key)
+            | Action::MapTake(_, _, _, ref key)
+            | Action::MapSet(_, ref key, _) => {
+                if let MapKey::Transfer(x) | MapKey::Scalar(x) = key {
+                    record(*x);
+                }
+                if let Action::MapSet(_, _, Some(x)) = inst.op {
+                    record(x);
+                }
+            }
             Action::Bind(_, _, Some(t)) => record(Operand::Temp(t)),
             Action::TakeOwner(_, p) => record(p.index.unwrap()),
             Action::Slice(_, _, (x, _), (y, _))
@@ -3130,7 +3228,6 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>]
             | Action::Send(x, ..)
             | Action::CheckByte(x)
             | Action::Bounds(x, _)
-            | Action::MapSet(_, _, Some(x))
             | Action::Store(_, x)
             | Action::FloatCast(_, x, _, _)
             | Action::FloatNeg(_, x, _)

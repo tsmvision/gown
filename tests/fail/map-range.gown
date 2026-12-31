@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	var entries map[int]int
+	entries[1] = 2
+	for key := range entries {
+		delete(entries, key)
+	}
+}

@@ -61,7 +61,7 @@ pub(crate) struct CallbackType {
 pub(crate) enum Type {
     Callback(CallbackType),
     Named(String),
-    StringIntMap,
+    Map(Box<Type>, Box<Type>),
     Channel(Direction, Box<Type>),
     Signal,
     Array(Box<Expr>, Integer),
@@ -198,7 +198,7 @@ pub(crate) enum Value {
     Make(Element, Vec<Expr>),
     NewOwners(Type, Vec<Expr>),
     Owners(Type, Vec<Expr>),
-    MakeMap,
+    MakeMap(Type),
     MakeChannel(Type, Option<Box<Expr>>),
     Signal,
     Receive(Box<Expr>),
@@ -650,10 +650,22 @@ impl Parser {
         }
         if self.eat("map") {
             self.expect("[")?;
-            self.expect("string")?;
+            if self.is("map") || self.is("[") || self.is("chan") || self.is("<-") {
+                return Err(self
+                    .peek()
+                    .at
+                    .error("E102", "map keys must be strings or scalars"));
+            }
+            let key = self.type_name()?;
             self.expect("]")?;
-            self.signed_type()?;
-            return Ok(Type::StringIntMap);
+            if self.is("map") || self.is("chan") || self.is("<-") {
+                return Err(self.peek().at.error(
+                    "E102",
+                    "nested maps and channel values cannot be stored in maps",
+                ));
+            }
+            let item = self.type_name()?;
+            return Ok(Type::Map(Box::new(key), Box::new(item)));
         }
         if self.is("[") {
             return self.array_type(0);
@@ -1562,9 +1574,9 @@ impl Parser {
                     self.expect(")")?;
                     Value::MakeChannel(channel, capacity)
                 }
-                Type::StringIntMap => {
+                ty @ Type::Map(..) => {
                     self.expect(")")?;
-                    Value::MakeMap
+                    Value::MakeMap(ty)
                 }
                 spec @ Type::Owners(None, _) => {
                     self.expect(",")?;

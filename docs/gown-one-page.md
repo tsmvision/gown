@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 0.10.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 0.11.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-This section covers the complete language accepted by Gown 0.10.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+This section covers the complete language accepted by Gown 0.11.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
@@ -1016,7 +1016,7 @@ A slice index in a value context would duplicate an owner. Take or borrow the el
 
 ### Range loops
 
-`range` visits a named array, slice or shared buffer view in ascending index order. For [owner elements](#collections-of-owners), each iteration receives a shared borrow. A call that returns a view, such as `buf.Bytes()`, runs once. Empty inputs take no iterations.
+For maps, `range` yields keys and optionally values. For sequences, `range` visits a named array, slice or shared buffer view in ascending index order. For [owner elements](#collections-of-owners), each iteration receives a shared borrow. A call that returns a view, such as `buf.Bytes()`, runs once. Empty inputs take no iterations.
 
 ```gown
 package main
@@ -1253,11 +1253,41 @@ This prints `2`, `111` and `1`. The clone keeps the original two bytes. Moving `
 
 ### Owned maps and comma-ok lookups
 
-Use `m := make(map[string]int)` or `var m map[string]int` for an empty, writable map. Both forms allocate on the first insertion. Keys must be string literals. `m["k"] = 3` inserts or replaces an entry. `m["k"]++` and `m["k"]--` update a count, starting from zero if absent. `len(m)` counts keys. `delete(m, "k")` removes a key if present. Maps have no `cap` operation.
+Declare an empty map with `var m map[K]V` or `m := make(map[K]V)`. The first insertion allocates storage. Keys can be strings, booleans, integers or floats. Both signed zeros denote the same key. A NaN never matches any key. Values can also be byte or integer buffers, owning records or growable [slices of owners](#collections-of-owners). Keep files, custom cleanup, fixed arrays, channels and nested maps outside the value type.
 
-A lookup copies an `int`. A missing key yields zero. The compiler uses known lengths and lookup values to reject invalid indices, sizes and zero divisors before emission. After `data := make([]int, len(m))`, `data[len(m)]` fails with `E104` even for an unknown key count if the count has stayed the same. Use `value, ok := m["k"]` to distinguish a missing key from a stored zero. The second result is a `bool`. Use `_, ok := m["k"]` to keep only the presence flag or `value, _ := m["k"]` to keep only the value. Each bound name must be new.
+`m[key] = value` inserts or replaces an entry. `m[key]++` and `m[key]--` update an integer, starting at zero when absent. A write consumes an owned string key even on replacement. Use `strings.Clone(key)` to keep the original. A literal key needs no transfer. Lookup, `delete(m, key)` and `maps.Take` borrow a string key. Use a literal or a named string for these reads. `len(m)` counts entries. Maps have no `cap` operation.
 
-Passing or assigning a map by value moves it. Borrow with `&map[string]int` for reading or `&mut map[string]int` for updates. You cannot take the address of a map entry. Finish reading a shared map borrow before changing any key.
+`v, ok := m[key]` distinguishes a stored zero from a missing key. A miss gives the value type's zero and `false`. Either result may be `_`. A scalar lookup copies the value. For an owner, `v := m[key]` borrows the stored value for reading. You cannot take its address or change the map while that borrow is live. Use `v, ok := maps.Take(&mut m, key)` to remove a value and receive ownership. A missing key leaves the map unchanged. `delete` releases a removed value.
+
+Passing or assigning the whole map by value moves it. Borrow with `&map[K]V` or `&mut map[K]V`. A `range` loop visits keys in unspecified order. A single binding receives the key. A second binding receives its value. Scalars are copies and owners are shared borrows. The loop borrows the map until its last use. The [name counter](../examples/names.gown) reads keys from a file and groups owned byte buffers by name.
+
+```gown
+package main
+
+import (
+    "maps"
+    "strings"
+)
+
+func main() {
+    key := "job"
+    var jobs map[string][]byte
+    jobs[strings.Clone(key)] = []byte{42}
+    data, ok := jobs[key]
+    if ok { println(data[0]) }
+    owned, found := maps.Take(&mut jobs, key)
+    if found {
+        owned[0] = 7
+        jobs[key] = owned
+    }
+    for name, bytes := range jobs {
+        println(name)
+        println(bytes[0])
+    }
+}
+```
+
+Known keys, counts and entry lengths can prove bounds and arithmetic errors at compile time. A lookup whose key depends on input still has a runtime presence flag. `maps.Clone`, `maps.Copy`, `maps.Equal` and `maps.EqualFunc` currently accept `map[string]int`.
 
 Import `"maps"` and use `saved := maps.Clone(m)` to copy a `map[string]int`. The call borrows `m` for reading. Both maps remain writable and changes to either leave the other unchanged. Cloning an empty map requires no allocation. The package requires `alloc` or `std`.
 
@@ -1833,14 +1863,17 @@ Type       = Integer | Float | "bool" | "error" | "string" | Name [ "." Name ] |
 Channel    = ( "chan" [ "<-" ] | "<-" "chan" ) Message .
 Message    = Integer | "bool" | "string" | Buffer | Signal | Name [ "." Name ] .
 Signal     = "struct" "{" "}" .
-Map        = "map" "[" "string" "]" Signed .
+Map        = "map" "[" MapKey "]" MapValue .
+MapKey     = Integer | Float | "bool" | "string" .
+MapValue   = MapKey | Buffer | Name [ "." Name ] .
+OwnerItem  = "string" | "[" "]" ( Signed | "byte" | "uint8" ) | Name [ "." Name ] .
 Signed     = "int" | "int64" .
 Float      = "float32" | "float64" .
 Real       = ( Decimal "." [ Decimal ] | "." Decimal ) [ Exponent ] | Decimal Exponent .
 Exponent   = ( "e" | "E" ) [ "+" | "-" ] Decimal .
 Integer    = Signed | "int8" | "int16" | "int32" | "byte" | "uint8" | "uint16" | "uint32" | "uint64" .
-Buffer     = "[" "]" ( Signed | "byte" | "uint8" ) .
-Array      = "[" Expr "]" Integer .
+Buffer     = "[" "]" ( Signed | "byte" | "uint8" ) | "[" "]" OwnerItem .
+Array      = "[" Expr "]" ( Integer | OwnerItem ) .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
            | If | Switch | Select | For | "break" | "continue" | "defer" Call
