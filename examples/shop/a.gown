@@ -1,0 +1,9 @@
+package main
+
+import "demo/shop/order"
+
+func init() { println(30) }
+func total() int {
+    t := order.Cart[int]{N: 2}
+    return t.Total()
+}

@@ -477,6 +477,10 @@ pub fn is_local_package_path(path: &str) -> bool {
 /// Keep successful loads in request order to resolve diagnostic indices.
 pub trait PackageLoader {
     fn load(&mut self, path: &str) -> std::result::Result<&str, String>;
+    /// Return all files of a package in deterministic declaration order.
+    fn load_files(&mut self, path: &str) -> std::result::Result<Vec<&str>, String> {
+        self.load(path).map(|s| vec![s])
+    }
 }
 
 /// Explicit packages come first, followed by successful loader calls in order.
@@ -510,15 +514,20 @@ fn validate_options(options: Options) -> Result<()> {
     Ok(())
 }
 
+/// Number of diagnostic lines occupied by a source including the EOF marker.
+pub fn source_lines(source: &str) -> usize {
+    source.lines().count() + 1
+}
+
 fn checked(
-    source: &str,
+    source: &[&str],
     options: Options,
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<Vec<mir::Function>> {
     validate_options(options)?;
     sema::lower(
-        frontend::parse(source, options.library)?,
+        frontend::parse_files(source, options.library)?,
         options,
         packages,
         loader,
@@ -548,7 +557,18 @@ pub fn check_with_loader(
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<()> {
-    checked(source, options, packages, loader).map(|_| ())
+    check_files(&[source], options, packages, loader)
+}
+
+/// Validate a package in declaration order. Lines include each preceding
+/// file's EOF marker as specified by `source_lines`.
+pub fn check_files(
+    sources: &[&str],
+    options: Options,
+    packages: &[Package<'_>],
+    loader: Option<&mut dyn PackageLoader>,
+) -> PackageResult<()> {
+    checked(sources, options, packages, loader).map(|_| ())
 }
 
 /// Resolve imports and complete the same validation as `check_with_loader` before emission.
@@ -558,8 +578,18 @@ pub fn emit_llvm_with_loader(
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<String> {
+    emit_llvm_files(&[source], options, packages, loader)
+}
+
+/// Validate and emit one module for the package and its reachable imports.
+pub fn emit_llvm_files(
+    sources: &[&str],
+    options: Options,
+    packages: &[Package<'_>],
+    loader: Option<&mut dyn PackageLoader>,
+) -> PackageResult<String> {
     Ok(llvm::module(
-        &checked(source, options, packages, loader)?,
+        &checked(sources, options, packages, loader)?,
         options,
     ))
 }

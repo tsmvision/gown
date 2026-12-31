@@ -525,7 +525,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.6.0` match their verified remote revisions.
 
-[0.12.0 generic records and methods](release-plan.md#0120-generic-record-tests) passed on Windows, Ubuntu and macOS and are merged and tagged. Continue [0.13.0 user-defined interfaces](release-plan.md#0130-user-defined-interfaces) on `release/0.13.0`. Verify borrowed stream dispatch, result lifetimes, short reads and the [copy loop](../library/io/copy.gown). Merge and tag after acceptance. Then begin [0.14.0 local modules](release-plan.md#0140-packages-and-local-modules).
+[0.13.0 borrowed interfaces](release-plan.md#0130-borrowed-interface-tests) passed on Windows, Ubuntu and macOS and are merged and tagged. Continue [0.14.0 local modules](release-plan.md#0140-packages-and-local-modules) on `release/0.14.0`. Verify the [multi-file project](../examples/shop/gown.mod) from two checkouts, initialization order, root boundaries and conflicts. Merge, tag and clean up after acceptance. Then begin [0.15.0 formatting and tests](release-plan.md#0150-formatting-and-tests).
 
 ## API case priorities
 

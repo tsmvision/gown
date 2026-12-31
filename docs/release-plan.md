@@ -30,6 +30,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.10.0](https://github.com/tsmvision/gown/tree/v0.10.0) | `09ebca4` | [432 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52872369732) |
 | [v0.11.0](https://github.com/tsmvision/gown/tree/v0.11.0) | `9e3ba12` | [436 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52876987810) |
 | [v0.12.0](https://github.com/tsmvision/gown/tree/v0.12.0) | `a9f8afd` | [439 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52878672217) |
+| [v0.13.0](https://github.com/tsmvision/gown/tree/v0.13.0) | `ff2f115` | [443 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52879812888) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -102,6 +103,12 @@ At `9e3ba12`, [Windows](https://github.com/tsmvision/gown/actions/runs/528769878
 At `a9f8afd`, [Windows](https://github.com/tsmvision/gown/actions/runs/52878672217/job/163701738942), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52878672217/job/163701738365) and [macOS](https://github.com/tsmvision/gown/actions/runs/52878672217/job/163701738744) passed 439 compiler tests, 38 native build and run pairs and 46 rejection cases across four commands. Ubuntu and macOS passed 112 address sanitizer cases and 512 mutations each. At O0 and O2 the [memory tests](../tests/memory.py) balanced all 16 allocations for [two queue types](../examples/queue.gown) and all 11 each for [nested clones](../examples/generic-records.gown) and [queue rotations](../tests/pass/go-queue.gown).
 
 **Migration and cost.** Each declared type argument gets its own checked layout and methods. The compiler checks even unused variants. Constrain the domain to the operations the method supports. An owned buffer moves through the [queue](../examples/local/demo/queue.gown) without cloning.
+
+### 0.13.0 borrowed interface tests
+
+At `ff2f115`, [Windows](https://github.com/tsmvision/gown/actions/runs/52879812888/job/163705491396), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52879812888/job/163705491177) and [macOS](https://github.com/tsmvision/gown/actions/runs/52879812888/job/163705491756) passed 443 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. At O0 and O2 the [memory tests](../tests/memory.py) counted one allocation for a [borrowed label](../examples/interfaces.gown) and three each for the [stream example](../examples/streams.gown) and the [copy loop](../tests/pass/go-copy-buffer.gown). Each allocation was released once.
+
+**Migration and cost.** The existing exclusive `io.Reader` parameter remains valid. New declarations mark methods that mutate the receiver with `mut`. A conversion uses a local table with a receiver and one pointer per method. A call through this table loads the target indirectly.
 
 ## Release sequence
 

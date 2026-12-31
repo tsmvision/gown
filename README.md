@@ -73,6 +73,8 @@ The [local package example](examples/local/main.gown) prints `42`. All four CLI 
 ./target/debug/gown run examples/local/main.gown --package demo/counter=examples/local/counter.gown --package demo/math=examples/local/math.gown
 ```
 
+The [shop example](examples/shop/gown.mod) combines two entry files, a local package and a pinned dependency. Run `./target/debug/gown run examples/shop` to print the initialization order followed by `42`. All four commands accept a directory. See [package and manifest rules](docs/language.md#local-modules).
+
 ## Compiler status
 
 | Area | Available in the bootstrap compiler | Planned |

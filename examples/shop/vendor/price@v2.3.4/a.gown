@@ -1,0 +1,4 @@
+package price
+
+func init() { println(10) }
+func Base() int { return cents() }

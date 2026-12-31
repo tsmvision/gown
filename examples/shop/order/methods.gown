@@ -1,0 +1,8 @@
+package order
+
+import "vendor/price"
+
+func init() { println(21) }
+func (c &Cart[T]) Total() int {
+    return c.N * price.Base()
+}

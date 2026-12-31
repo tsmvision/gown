@@ -238,81 +238,162 @@ struct Parser {
 }
 
 pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
-    let mut p = Parser {
-        tokens: lexer::lex(s)?,
-        idx: 0,
-        in_header: false,
-        in_dimension: false,
-        literals: Vec::new(),
-        in_literal: false,
-        type_parameter: None,
-        instance: None,
-    };
-    p.expect("package")?;
-    let package_at = p.peek().at;
-    let package = if library {
-        p.name()?
-    } else {
-        p.expect("main")?;
-        "main".into()
-    };
-    p.expect(";")?;
-    let mut imports = vec![];
-    while p.eat("import") {
-        if p.eat("(") {
-            while !p.eat(")") {
-                imports.push(p.import()?);
-                if !p.is(")") {
-                    p.expect(";")?;
-                }
+    parse_files(&[s], library)
+}
+
+// Adapt Go 1.27.5 src/go/ast/filter.go MergePackageFiles. Parse files
+// independently in the order supplied by the loader. Share generic domains
+// across method files and retain every declaration for duplicate checking.
+pub(crate) fn parse_files(files: &[&str], library: bool) -> Result<Module> {
+    let mut parsers = Vec::new();
+    let mut result: Option<Module> = None;
+    let mut domains = std::collections::HashMap::new();
+    let mut seen = std::collections::HashMap::new();
+    let mut offset = 0;
+    for s in files {
+        let mut tokens = lexer::lex(s).map_err(|mut d| {
+            d.span.line += offset;
+            for (at, _) in &mut d.related {
+                at.line += offset;
             }
-        } else {
-            imports.push(p.import()?);
+            d
+        })?;
+        for t in &mut tokens {
+            t.at.line += offset;
         }
-        p.expect(";")?;
-    }
-    let domains = p.domains()?;
-    let mut module = Module {
-        package,
-        package_at,
-        imports,
-        constants: vec![],
-        records: vec![],
-        interfaces: vec![],
-        functions: vec![],
-    };
-    while p.peek().kind != Kind::End {
-        if p.eat("const") {
-            p.constants(&mut module.constants)?;
-        } else if p.is("type")
-            && matches!(p.tokens.get(p.idx+2).map(|t|&t.kind),Some(Kind::Id(n)) if n=="interface")
-        {
-            module.interfaces.push(p.interface()?);
-        } else if p.is("type") || p.is("@") {
-            p.records(&mut module.records, &domains)?;
-        } else if p.eat("extern") {
-            p.abi()?;
-            p.expect("{")?;
-            while !p.eat("}") {
-                module.functions.push(p.function(Linkage::Import)?);
-                if !p.is("}") {
-                    p.expect(";")?;
-                }
-            }
+        offset += crate::source_lines(s);
+        let mut p = Parser {
+            tokens,
+            idx: 0,
+            in_header: false,
+            in_dimension: false,
+            literals: Vec::new(),
+            in_literal: false,
+            type_parameter: None,
+            instance: None,
+        };
+        p.expect("package")?;
+        let package_at = p.peek().at;
+        let package = if library {
+            p.name()?
         } else {
-            let linkage = if p.eat("export") {
-                p.abi()?;
-                Linkage::Export
+            p.expect("main")?;
+            "main".into()
+        };
+        p.expect(";")?;
+        let mut imports = vec![];
+        while p.eat("import") {
+            if p.eat("(") {
+                while !p.eat(")") {
+                    imports.push(p.import()?);
+                    if !p.is(")") {
+                        p.expect(";")?;
+                    }
+                }
             } else {
-                Linkage::Internal
+                imports.push(p.import()?);
+            }
+            p.expect(";")?;
+        }
+
+        if let Some(first) = &result {
+            if first.package != package {
+                return Err(package_at
+                    .error(
+                        "E101",
+                        format!("package '{package}' does not match '{}'", first.package),
+                    )
+                    .note(first.package_at, "first package declaration"));
+            }
+        } else {
+            let module = Module {
+                package,
+                package_at,
+                imports: Vec::new(),
+                constants: vec![],
+                records: vec![],
+                interfaces: vec![],
+                functions: vec![],
             };
-            if linkage != Linkage::Internal || !p.methods(&mut module.functions, &domains)? {
-                module.functions.push(p.function(linkage)?);
+
+            result = Some(module);
+        }
+        let module = result.as_mut().unwrap();
+        let mut here = std::collections::HashSet::new();
+        for imp in imports {
+            let local = imp
+                .alias
+                .as_deref()
+                .unwrap_or_else(|| imp.path.rsplit('/').next().unwrap());
+            if here.insert(imp.path.clone()) {
+                let pair = (imp.path.clone(), local.to_owned());
+                if seen.insert(pair, imp.at).is_some() {
+                    continue;
+                }
+            }
+            module.imports.push(imp);
+        }
+        for (name, choices) in p.domains()? {
+            if domains.insert(name.clone(), choices).is_some() {
+                return Err(package_at.error("E101", format!("duplicate generic type '{name}'")));
             }
         }
-        p.expect(";")?;
+        parsers.push(p);
     }
-    module.functions.extend(p.literals);
+    let mut module =
+        result.ok_or_else(|| Span { line: 1, column: 1 }.error("E101", "empty package"))?;
+    let mut literals = Vec::new();
+    for mut p in parsers {
+        p.literals = literals;
+        while p.peek().kind != Kind::End {
+            if p.eat("const") {
+                p.constants(&mut module.constants)?;
+            } else if p.is("type")
+                && matches!(p.tokens.get(p.idx+2).map(|t|&t.kind),Some(Kind::Id(n)) if n=="interface")
+            {
+                module.interfaces.push(p.interface()?);
+            } else if p.is("type") || p.is("@") {
+                p.records(&mut module.records, &domains)?;
+            } else if p.eat("extern") {
+                p.abi()?;
+                p.expect("{")?;
+                while !p.eat("}") {
+                    module.functions.push(p.function(Linkage::Import)?);
+                    if !p.is("}") {
+                        p.expect(";")?;
+                    }
+                }
+            } else {
+                let linkage = if p.eat("export") {
+                    p.abi()?;
+                    Linkage::Export
+                } else {
+                    Linkage::Internal
+                };
+                if linkage != Linkage::Internal || !p.methods(&mut module.functions, &domains)? {
+                    module.functions.push(p.function(linkage)?);
+                }
+            }
+            p.expect(";")?;
+        }
+
+        literals = p.literals;
+    }
+    module.functions.extend(literals);
+    for (i, fun) in module.functions.iter_mut().enumerate() {
+        if fun.name == "init" && fun.receiver.is_none() {
+            if !fun.args.is_empty()
+                || !fun.ret.is_empty()
+                || fun.linkage != Linkage::Internal
+                || fun.generic.is_some()
+            {
+                return Err(fun
+                    .at
+                    .error("E101", "expected func init() with no parameters or results"));
+            }
+            fun.name = format!("init.{i}");
+        }
+    }
     Ok(module)
 }
 impl Parser {

@@ -705,3 +705,7 @@ Run [queue cases](../compiler/gownc/tests/generic_records.rs) with both dependen
 ## Interface and stream checks
 
 The [compiler tests](../compiler/gownc/tests/interfaces.rs) compare method permissions, aliases, returned loans and private methods across packages. The [shared label](../examples/interfaces.gown) has one allocation. The [two stream implementations](../examples/streams.gown) and [upstream cases](../tests/pass/go-copy-buffer.gown) each require two strings and a scratch buffer. Count all releases at O0 and O2. The two streams deliver bytes 65, 66 and 67. Expect a total of 198 even when the last read also reports an error. Check each failure through all four CLI commands before generating executable output.
+
+## Reproducible local modules
+
+[Module tests](../tests/modules.py) copy the [same sources](../examples/shop/gown.mod) to two clean paths. Check byte-identical IR, native execution, build output, shared initialization and an unpinned override on every desktop host. Reject malformed manifests, differing requirements, duplicate declarations, cycles, invalid paths and escaped borrows on all four commands. Unix jobs also reject a source symlink. Verify that no failed command emits IR or invokes the linker. The [compiler tests](../compiler/gownc/tests/modules.rs) cover separate EOF markers, shared generic domains, duplicate methods and initializer order.

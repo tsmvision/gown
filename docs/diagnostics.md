@@ -312,3 +312,7 @@ A [disallowed argument](../tests/fail/queue-args.gown) fails with `E102` and lis
 ## Interface errors
 
 A [missing method](../tests/fail/interface-missing.gown) names the requirement. A [wrong signature](../tests/fail/interface-mode.gown) shows the required and actual modes and results with `E102`. A [shared call to a mutable method](../tests/fail/interface-mut.gown) points to the original parameter with `E203`. An [escaping interface](../tests/fail/interface-result.gown) reports `E205`. A [detached call](../tests/fail/interface-detached.gown) identifies the receiver and task boundary with `E207`.
+
+## Module resolution
+
+Malformed directives and conflicting requirements report `E101`. Fix the root version or remove the competing mapping. The CLI identifies the original file and one-based source position for a diagnostic in a directory package, including related locations from a different file. An invalid UTF-8 source reports `E001` before parsing. A normal import failure points to the import in the caller. The [negative suite](../tests/modules.py) checks that all four commands agree.

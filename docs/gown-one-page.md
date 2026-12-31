@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 0.13.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 0.14.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,11 +39,11 @@ make build
 
 ## Implemented syntax
 
-This section covers the complete language accepted by Gown 0.13.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+This section covers the complete language accepted by Gown 0.14.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
-An executable has one UTF-8 entry file and may import local source packages. Start with `package main`. Declare exactly one `func main()` with no parameters or result. Other functions can appear before or after it. File scope accepts constants, functions, struct declarations and methods. Imports precede these declarations. Library mode accepts a package name without an entry point.
+An executable has one entry package with one or more UTF-8 files and may import local source packages. Start with `package main`. Declare exactly one `func main()` with no parameters or result. Other functions can appear before or after it. File scope accepts constants, functions, structs, interfaces and methods. Imports precede these declarations. Library mode accepts a package name without an entry point.
 
 Identifiers match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. Names such as `size2` and `_count` work. A lone `_` discards a constant group entry or a position in a multiple-result short declaration. It never introduces a name. Each block has a local scope. Only an `if` initializer may shadow a local or parameter. Types, functions and built-ins cannot be shadowed. Declare a local before reading it. The initializer is evaluated before its new name becomes available.
 
@@ -1463,6 +1463,29 @@ The first fragment changes `n` while `v` will still be read. The second complete
 
 A call borrows its reference arguments together. Passing overlapping locations is valid for two shared reads. If either parameter is mutable, overlapping arguments conflict. The whole struct overlaps all its fields. Distinct fields or different literal indices are disjoint. A computed index may overlap any element. Passing the same mutable reference as both arguments does not bypass that rule. Passing it to two successive calls is allowed. Only a shared buffer view from a single borrowed input may cross a return. Nested references and rebinding remain unsupported.
 
+### Multi-file packages and initialization
+
+Pass a file to compile only that source as the entry package, or a directory to compile its immediate `.gown` files in filename order. The compiler skips names starting with a dot or underscore, names containing `@` and files ending in `_test.gown`. It rejects discovered symbolic links. Every source has its own package clause and import section. Constants, types, functions, methods and import names share one package scope. Identical imports in separate files share a binding. Within one file a repeated import is an error. A path must have one local name throughout a package.
+
+Export a constant, function, type, field or method by capitalizing its name. Record fields that contain another record still require the child type to be declared first. Compile-time constants may refer to later constants. There are no mutable package variables.
+
+Declare `func init() { ... }` to run setup before `main`. The compiler visits imports in first appearance order, completes dependencies first and initializes each reachable package once. Within one package, initialization functions run in filename order, then in declaration order. They cannot take parameters, return results, have a type parameter or be called by name. A directory and a file with the same stem are ambiguous as an import.
+
+### Local modules
+
+A [gown.mod](../examples/shop/gown.mod) in the entry directory or beside the entry file enables offline module lookup. An explicit `--package-root DIR` selects `DIR` and its own manifest instead. The loader does not search parent directories.
+
+```text
+module demo/shop
+require vendor/price v2.3.4
+```
+
+A manifest has one `module PATH` and one `require PATH vX.Y.Z` per external package. Use one directive per line. Blank lines and `//` comments separated from arguments by whitespace are allowed. Module paths follow the import path rules below. No dependency download or version negotiation occurs.
+
+- In the [sample project](../examples/shop/main.gown), `demo/shop/order` resolves to `order/` under the root. The two files share the [record](../examples/shop/order/cart.gown) and [method](../examples/shop/order/methods.gown). `vendor/price` selects the [pinned directory](../examples/shop/vendor/price@v2.3.4/gown.mod). Its own requirements, if any, must agree with the root pins.
+- Use `--package` to override an unpinned dependency with a source file inside the module. A pin conflicts with an explicit mapping. `--package-version` may add an external pin or repeat the exact manifest version. A local path cannot be versioned. An external path needs an exact pin or explicit mapping.
+- Run `./target/debug/gown run examples/shop`. Expect `10`, `20`, `21`, `30`, `31` and `42` on separate lines. Both import paths share one pricing package and run its initializer once.
+
 ### Local source packages
 
 The [entry file](../examples/local/main.gown) imports `"demo/counter"` and gives `"demo/math"` the alias `m`. The [counter package](../examples/local/counter.gown) uses the same [math package](../examples/local/math.gown). Run this from the repository root after `make build`. It prints `42`.
@@ -1473,7 +1496,7 @@ The [entry file](../examples/local/main.gown) imports `"demo/counter"` and gives
 
 For automatic lookup, run `./target/debug/gown run examples/local/discovery.gown --package-root examples/local`. The [example](../examples/local/discovery.gown) imports `"values"`, loads [values.gown](../examples/local/values.gown) and prints `42`. Its dependency `cmp` comes from the compiler.
 
-- Use `--package-root DIR` once with `check`, `emit-llvm`, `build` or `run`. An import of `"demo/math"` then looks for `DIR/demo/math.gown`. Only reachable packages are discovered. Without this option the CLI uses bundled packages and explicit mappings only. All resolution is offline.
+- Use `--package-root DIR` once with `check`, `emit-llvm`, `build` or `run`. Without a manifest, `"demo/math"` looks for `DIR/demo/math.gown` or the directory `DIR/demo/math`. Only reachable packages are discovered. Without this option or a manifest the CLI uses bundled packages and explicit mappings only. All resolution is offline.
 - Repeat `--package PATH=FILE` to provide individual UTF-8 files relative to the working directory. These mappings take precedence over directory lookup. Neither mechanism can replace a bundled package.
 - Import paths use slash-separated components containing ASCII letters, digits, `.`, `_` and `-`. Empty components, `.` and `..` are invalid. Discovered files must be regular files. The CLI rejects symbolic links below the selected directory.
 - Each local file declares a package matching the last path component. Import names must be unique. Use distinct aliases when two dependencies share a short name.
@@ -1484,8 +1507,8 @@ For automatic lookup, run `./target/debug/gown run examples/local/discovery.gown
 Use `--package-version PATH=vX.Y.Z` with `--package-root DIR` to select an exact local version for the entire import graph. For example, `./target/debug/gown run examples/local/versioned.gown --package-root examples/local --package-version demo/pricing=v1.0.0` runs the [same entry file](../examples/local/versioned.gown) with [v1.0.0](../examples/local/demo/pricing@v1.0.0.gown) and prints `30`. Selecting [v1.1.0](../examples/local/demo/pricing@v1.1.0.gown) prints `36`. Both sources declare `package pricing`.
 
 - Each component after `v` is a decimal integer without leading zeros, except `0` itself. Repeat the flag for different paths. Each path can have one version or one explicit source mapping.
-- All imports of `PATH` use `DIR/PATH@vX.Y.Z.gown`. A missing version fails at the import even when an unversioned file exists. The compiler reads only reachable versions. It performs no downloads or version negotiation.
-- The version selects a filename. Reproducible builds also require preserving that file's contents with the project.
+- All imports of `PATH` use `DIR/PATH@vX.Y.Z.gown` or the directory `DIR/PATH@vX.Y.Z`. A missing version fails at the import even when an unversioned file exists. The compiler reads only reachable versions. It performs no downloads or version negotiation.
+- The version selects local sources. Preserve their contents with the project for reproducible builds.
 
 Pass an exported function from a mapped package directly as a callback. In the [callback example](../examples/local/callbacks.gown), `dispatch.Apply(20, 22, m.Add)` expects `func(int, int) int`. The [dispatch package](../examples/local/dispatch.gown) imports the same function as `numbers.Add`. Both uses refer to one function and print `42`. Private functions are unavailable outside their package. A callback must match every argument mode, integer width and result.
 

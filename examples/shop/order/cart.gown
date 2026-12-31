@@ -1,0 +1,8 @@
+package order
+
+import "vendor/price"
+
+const Fee = 3
+
+type Cart[T int] struct { N T }
+func init() { println(20) }

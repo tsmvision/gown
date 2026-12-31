@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+mod project;
+use project::{PackageRoot, Sources};
 use std::{
     collections::BTreeMap,
     env, fs, io,
@@ -15,6 +17,8 @@ const USAGE: &str = concat!("Gown ", env!("CARGO_PKG_VERSION"), " (bootstrap)
 OPTIONS: --lib  --profile core|alloc|std  --target host|thumbv7em-none-eabi
   --tasks pool|native  --allocator system|external  --package PATH=FILE (repeatable)  --package-root DIR
   --package-version PATH=vX.Y.Z (repeatable, needs --package-root)
+FILE may be a package directory. A local gown.mod declares module PATH
+and exact require PATH vX.Y.Z dependencies. No packages are downloaded.
 Set GOWN_CLANG to the path of an LLVM Clang executable.");
 
 struct Scratch(PathBuf);
@@ -85,7 +89,15 @@ fn compile(file: &Path, ir: &str, run: bool, output: Option<&str>) -> Result<u8,
     let out = match output {
         Some(path) => PathBuf::from(path),
         None => {
-            let mut name = file.file_stem().ok_or("invalid file name")?.to_owned();
+            let dir;
+            let mut name = if file.is_dir() {
+                dir = file.canonicalize().map_err(|e| e.to_string())?;
+                dir.file_name()
+            } else {
+                file.file_stem()
+            }
+            .ok_or("invalid file name")?
+            .to_owned();
             name.push(env::consts::EXE_SUFFIX);
             PathBuf::from("build").join(name)
         }
@@ -112,9 +124,33 @@ fn compile(file: &Path, ir: &str, run: bool, output: Option<&str>) -> Result<u8,
     Ok(0)
 }
 fn render(filename: &str, source: &str, error: gownc::Diagnostic) -> String {
+    render_at(filename, source, error, None)
+}
+fn render_files(files: &Sources, mut error: gownc::Diagnostic) -> String {
+    let (filename, source, at) = files.location(error.span);
+    error.span = at;
+    // Ownership diagnostics can also name a use in the explanation.
+    // All of these uses belong to the function in the primary file.
+    if matches!(error.code, "E201" | "E202" | "E203") {
+        if let Some((prefix, rest)) = error.message.rsplit_once(" line ") {
+            let end = rest.bytes().take_while(u8::is_ascii_digit).count();
+            if let Ok(line) = rest[..end].parse() {
+                let (_, _, local) = files.location(gownc::Span { line, column: 1 });
+                error.message = format!("{prefix} line {}{}", local.line, &rest[end..]);
+            }
+        }
+    }
+    render_at(filename, source, error, Some(files))
+}
+fn render_at(
+    filename: &str,
+    source: &str,
+    error: gownc::Diagnostic,
+    files: Option<&Sources>,
+) -> String {
     use std::fmt::Write;
     let mut out = format!("{filename}:{error}");
-    let excerpt = |out: &mut String, at: gownc::Span| {
+    let excerpt = |out: &mut String, source: &str, at: gownc::Span| {
         let Some(line) = source.split('\n').nth(at.line.saturating_sub(1)) else { return };
         let line = line.strip_suffix('\r').unwrap_or(line);
         // Locations are UTF-8 byte columns. Preserve tabs in the pointer line.
@@ -141,10 +177,11 @@ fn render(filename: &str, source: &str, error: gownc::Diagnostic) -> String {
         )
         .unwrap();
     };
-    excerpt(&mut out, error.span);
+    excerpt(&mut out, source, error.span);
     for (at, note) in error.related {
+        let (filename, source, at) = files.map_or((filename, source, at), |f| f.location(at));
         write!(out, "\nnote: {filename}:{}:{}: {note}", at.line, at.column).unwrap();
-        excerpt(&mut out, at);
+        excerpt(&mut out, source, at);
     }
     if let Some(help) = error.help {
         write!(out, "\nhelp: {help}").unwrap();
@@ -190,82 +227,6 @@ fn exact_version(version: &str) -> bool {
         }
     }
     parts.next().is_none()
-}
-
-// The compiler requests only validated import names, once per dependency.
-// Keep each file's spelling and contents for diagnostics after the graph walk.
-struct PackageRoot {
-    dir: PathBuf,
-    files: Vec<(String, String)>,
-    versions: BTreeMap<String, String>,
-    source_error: Option<String>,
-}
-
-impl PackageRoot {
-    fn new(dir: &str) -> Result<Self, String> {
-        let dir = PathBuf::from(dir);
-        if !dir.is_dir() {
-            return Err(format!("{}: expected a package directory", dir.display()));
-        }
-        Ok(Self {
-            dir,
-            files: Vec::new(),
-            versions: BTreeMap::new(),
-            source_error: None,
-        })
-    }
-
-    fn file(&self, name: &str) -> Result<PathBuf, String> {
-        let mut file = self.dir.clone();
-        // Check every component before descending. Never follow a discovered
-        // symlink or open a device, directory or pipe as a source file.
-        let mut parts = name.split('/').peekable();
-        while let Some(part) = parts.next() {
-            let last = parts.peek().is_none();
-            if last {
-                if let Some(pin) = self.versions.get(name) {
-                    file.push(format!("{part}@{pin}.gown"));
-                } else {
-                    file.push(format!("{part}.gown"));
-                }
-            } else {
-                file.push(part);
-            }
-            let ty = fs::symlink_metadata(&file)
-                .map_err(|e| format!("{}: {e}", file.display()))?
-                .file_type();
-            if ty.is_symlink() {
-                return Err(format!(
-                    "{}: symbolic links are not allowed",
-                    file.display()
-                ));
-            }
-            if (last && !ty.is_file()) || (!last && !ty.is_dir()) {
-                return Err(format!(
-                    "{}: expected a regular package source and directories",
-                    file.display()
-                ));
-            }
-        }
-        Ok(file)
-    }
-}
-
-impl gownc::PackageLoader for PackageRoot {
-    fn load(&mut self, name: &str) -> Result<&str, String> {
-        let file = self.file(name)?;
-        let filename = file
-            .to_str()
-            .ok_or("non-UTF-8 package file name")?
-            .to_owned();
-        let source = read_source(&filename).map_err(|message| {
-            // Preserve the source's own UTF-8 location and repair hint.
-            self.source_error = Some(message);
-            "could not read package source".to_owned()
-        })?;
-        self.files.push((filename, source));
-        Ok(&self.files.last().unwrap().1)
-    }
 }
 
 fn execute() -> Result<u8, String> {
@@ -374,21 +335,30 @@ fn execute() -> Result<u8, String> {
         }
         _ => return Err(USAGE.into()),
     };
+    let path = Path::new(filename);
+    if package_root.is_none() {
+        package_root = PackageRoot::adjacent(path)?;
+    }
     if !versions.is_empty() {
         let root = package_root
             .as_mut()
             .ok_or("--package-version requires --package-root DIR")?;
-        for (name, _) in &mappings {
-            if versions.contains_key(*name) {
+        for (name, version) in versions {
+            root.pin(name, version)?;
+        }
+    }
+    if let Some(root) = &package_root {
+        for (name, file) in &mappings {
+            if root.versions.contains_key(*name) {
                 return Err(format!(
-                    "choose either --package or --package-version for '{name}'"
+                    "E101: choose either --package or an exact version for '{name}'"
                 ));
             }
+            root.explicit(file)?;
         }
-        root.versions = versions;
     }
-    let path = Path::new(filename);
-    let source = read_source(filename)?;
+    let entry = Sources::read(path)?;
+    let source = entry.texts();
     let mut sources = Vec::new();
     for (name, file) in mappings {
         sources.push((name, file, read_source(file)?));
@@ -401,9 +371,9 @@ fn execute() -> Result<u8, String> {
         .as_mut()
         .map(|root| root as &mut dyn gownc::PackageLoader);
     let result = if cmd == "check" {
-        gownc::check_with_loader(&source, options, &packages, loader).map(|_| None)
+        gownc::check_files(&source, options, &packages, loader).map(|_| None)
     } else {
-        gownc::emit_llvm_with_loader(&source, options, &packages, loader).map(Some)
+        gownc::emit_llvm_files(&source, options, &packages, loader).map(Some)
     };
     let ir = result.map_err(|error| {
         if let Some(message) = package_root
@@ -413,13 +383,13 @@ fn execute() -> Result<u8, String> {
             return message;
         }
         match error.package {
-            None => render(filename, &source, error.diagnostic),
+            None => render_files(&entry, error.diagnostic),
             Some(id) if id < sources.len() => {
                 render(sources[id].1, &sources[id].2, error.diagnostic)
             }
             Some(id) => {
-                let (file, text) = &package_root.as_ref().unwrap().files[id - sources.len()];
-                render(file, text, error.diagnostic)
+                let files = &package_root.as_ref().unwrap().files[id - sources.len()];
+                render_files(files, error.diagnostic)
             }
         }
     })?;

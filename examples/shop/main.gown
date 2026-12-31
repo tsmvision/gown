@@ -1,0 +1,11 @@
+package main
+
+import (
+    "demo/shop/order"
+    "vendor/price"
+)
+
+func init() { println(31) }
+func main() {
+    println(total() + price.Base() + order.Fee)
+}

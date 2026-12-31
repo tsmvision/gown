@@ -132,22 +132,20 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
     exports
 }
 
-fn local_module(package: Package<'_>) -> Result<frontend::Module> {
-    let module = frontend::parse(package.source, true)?;
-    if Some(module.package.as_str()) != package.path.rsplit('/').next() || module.package == "main"
-    {
+fn local_module(path: &str, sources: &[&str]) -> Result<frontend::Module> {
+    let module = frontend::parse_files(sources, true)?;
+    if Some(module.package.as_str()) != path.rsplit('/').next() || module.package == "main" {
         return Err(module
             .package_at
             .error(
                 "E101",
                 format!(
                     "package '{}' does not match import '{}'",
-                    module.package, package.path
+                    module.package, path
                 ),
             )
             .help("use the final import path component as the library package name"));
     }
-
     for f in &module.functions {
         if f.linkage != Linkage::Internal {
             return Err(f.at.error("E301", "declare C symbols in the entry file"));
@@ -176,7 +174,7 @@ fn order(
         if let Some(import) = unit.module.imports.get(unit.next) {
             unit.next += 1;
             let path = import.path.as_str();
-            let (id, package) = if let Some(&id) = paths.get(path) {
+            let (id, files) = if let Some(&id) = paths.get(path) {
                 if visited.contains(&id) {
                     continue;
                 }
@@ -185,7 +183,7 @@ fn order(
                         .help("remove this dependency or move shared functions into a separate package")));
                 }
                 // Every previously discovered package is active or visited.
-                (id, packages[id])
+                (id, vec![packages[id].source])
             } else {
                 let Some(provider) = loader.as_deref_mut() else { continue };
                 if bundled(path) {
@@ -197,7 +195,7 @@ fn order(
                         import.at.error("E101", "invalid local import path"),
                     ));
                 }
-                let source = provider.load(path).map_err(|reason| {
+                let files = provider.load_files(path).map_err(|reason| {
                     located(
                         unit.id,
                         import
@@ -207,10 +205,10 @@ fn order(
                 })?;
                 let id = paths.len();
                 paths.insert(path.to_owned(), id);
-                (id, Package { path, source })
+                (id, files)
             };
             active.insert(id);
-            let module = local_module(package).map_err(|e| located(Some(id), e))?;
+            let module = local_module(path, &files).map_err(|e| located(Some(id), e))?;
             stack.push(Unit {
                 id: Some(id),
                 module,
@@ -262,8 +260,10 @@ pub(crate) fn lower(
     let mut linked = HashSet::new();
     let mut view_bounds = HashMap::new();
     let mut result = Vec::new();
+    let mut initializers = Vec::new();
     for Unit { id, mut module, .. } in ordered {
         let report = |e| located(id, e);
+        let module_at = module.package_at;
         table.options = Options {
             library: id.is_some() || options.library,
             ..options
@@ -324,11 +324,33 @@ pub(crate) fn lower(
                 result.push(f);
             }
         }
+        let starts = functions
+            .iter()
+            .enumerate()
+            .filter_map(|(i, f)| f.name.starts_with("init.").then_some(i))
+            .collect::<Vec<_>>();
         if let Some(id) = id {
             exports.insert(
                 id,
                 qualify(&mut functions, &mut table, &format!("local.{id}")),
             );
+        }
+        for index in starts {
+            initializers.push(functions[index].name.clone());
+        }
+        if id.is_none() && !options.library {
+            let main = functions.iter_mut().find(|f| f.name == "main").unwrap();
+            // Insert before labels. Branches within main must never re-run setup.
+            if !initializers.is_empty() {
+                let at = module_at;
+                main.code.splice(
+                    ..0,
+                    initializers.drain(..).map(|name| Instruction {
+                        at,
+                        op: Action::Call(vec![], name, vec![]),
+                    }),
+                );
+            }
         }
         borrowck::collect_subranges(&functions, &mut view_bounds);
         for f in &functions {
