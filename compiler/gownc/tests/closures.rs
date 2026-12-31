@@ -84,6 +84,24 @@ func main() {
 }
 
 #[test]
+fn unconditional_worker_defers_do_not_allocate_queue_entries() {
+    let src = include_str!("../../../examples/closure.gown");
+    assert!(!emit_llvm(src).unwrap().contains("call ptr @defer.push("));
+    let nested = r#"package main
+func main() {
+    go func() {
+        go func() { defer println(1) }()
+        defer println(2)
+    }()
+}"#;
+    let ir = emit_llvm(nested).unwrap();
+    assert!(!ir.contains("call ptr @defer.push("));
+    let conditional = nested.replace("defer println(1)", "if true { defer println(1) }");
+    let ir = emit_llvm(&conditional).unwrap();
+    assert_eq!(ir.matches("call ptr @defer.push(").count(), 1);
+}
+
+#[test]
 fn nested_launch_depth_does_not_reset_the_block_limit() {
     let src = format!(
         "package main\nfunc main() {{ {}println(42){} }}",

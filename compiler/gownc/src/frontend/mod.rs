@@ -237,7 +237,7 @@ struct Parser {
     in_header: bool,
     in_dimension: bool,
     literals: Vec<Function>,
-    in_literal: bool,
+    literal_depth: Option<usize>,
     type_parameter: Option<String>,
     instance: Option<(String, &'static str)>,
 }
@@ -273,7 +273,7 @@ pub(crate) fn parse_files(files: &[&str], library: bool) -> Result<Module> {
             in_header: false,
             in_dimension: false,
             literals: Vec::new(),
-            in_literal: false,
+            literal_depth: None,
             type_parameter: None,
             instance: None,
         };
@@ -1128,10 +1128,11 @@ impl Parser {
     // A literal has a private symbol and an independent function scope. It
     // cannot retain a reference to the stack frame that registers it.
     fn literal(&mut self, at: Span, launch_depth: Option<usize>) -> Result<Value> {
-        if self.in_literal && launch_depth.is_none() {
+        if self.literal_depth.is_some() && launch_depth.is_none() {
             return Err(at.error("E002", "a nested literal requires a direct go launch"));
         }
-        let enclosing = std::mem::replace(&mut self.in_literal, true);
+        let depth = launch_depth.unwrap_or(0);
+        let enclosing = self.literal_depth.replace(depth);
         let header = std::mem::take(&mut self.in_header);
         let Signature {
             args,
@@ -1155,10 +1156,10 @@ impl Parser {
             linkage: Linkage::Internal,
             receiver: None,
         });
-        let body = self.block(launch_depth.unwrap_or(0))?;
+        let body = self.block(depth)?;
         self.literals[index].body = body;
         self.in_header = header;
-        self.in_literal = enclosing;
+        self.literal_depth = enclosing;
         Ok(Value::Function(name))
     }
     fn block(&mut self, depth: usize) -> Result<Vec<Stmt>> {
@@ -1421,7 +1422,9 @@ impl Parser {
             }
             Statement::Go(call)
         } else if self.eat("defer") {
-            Statement::Defer(self.expr(0)?, depth != 0)
+            // A worker has its own top-level defers even when its syntax
+            // contributes to the enclosing parser's block depth limit.
+            Statement::Defer(self.expr(0)?, depth != self.literal_depth.unwrap_or(0))
         } else if self.eat("break") {
             Statement::Break
         } else if self.eat("continue") {
@@ -1578,7 +1581,9 @@ impl Parser {
         match name.as_str() {
             "int" | "int64" => Some("int"),
             "uint32" | "bool" => Some(name),
-            _ if !self.in_literal && self.type_parameter.as_ref() == Some(name) => Some(name),
+            _ if self.literal_depth.is_none() && self.type_parameter.as_ref() == Some(name) => {
+                Some(name)
+            }
             _ => None,
         }
     }
