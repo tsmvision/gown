@@ -42,6 +42,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.22.0](https://github.com/tsmvision/gown/tree/v0.22.0) | `795b092` | [469 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52900797317) |
 | [v0.23.0](https://github.com/tsmvision/gown/tree/v0.23.0) | `4cc9020` | [470 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52903181141) |
 | [v1.0.0-alpha.1](https://github.com/tsmvision/gown/tree/v1.0.0-alpha.1) | `3951a8a` | [472 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52904498675) |
+| [v1.0.0-beta.1](https://github.com/tsmvision/gown/tree/v1.0.0-beta.1) | `6692bca` | [472 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52906358549) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -205,6 +206,16 @@ At `3951a8a`, [Windows](https://github.com/tsmvision/gown/actions/runs/529044986
 | [Windows](https://github.com/tsmvision/gown/actions/runs/52904498675/job/163792370200) | gown-1.0.0-alpha.1-windows-amd64.tar.gz | `ddf1d00c0cb40be2be2670bc4acdb119c1c6bc5083bcfc480577be1042ea9d30` |
 | [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52904498675/job/163792370332) | gown-1.0.0-alpha.1-linux-amd64.tar.gz | `e0496f408998a140b44490183a6cef091a5c652dc49694e8809f78de92c73181` |
 | [macOS](https://github.com/tsmvision/gown/actions/runs/52904498675/job/163792370351) | gown-1.0.0-alpha.1-darwin-arm64.tar.gz | `80a9e5656a572f30897e4b50f3dd6d10f10a0d35fd6d6b868f01043b90fabb17` |
+
+### 1.0.0-beta.1 public interface freeze verification
+
+At `6692bca`, [Windows](https://github.com/tsmvision/gown/actions/runs/52906358549/job/163793011811), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52906358549/job/163793011947) and [macOS](https://github.com/tsmvision/gown/actions/runs/52906358549/job/163793011397) passed 472 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. Five [earlier consumers](migration.md#earlier-consumers) matched the published source digests. On each fresh host the installed compiler built the generic library, worker pool, converter, HTTP service and C bridge without any source edits.
+
+| Fresh installation | Archive | SHA-256 |
+|---|---|---|
+| [Windows](https://github.com/tsmvision/gown/actions/runs/52906358549/job/163797179521) | gown-1.0.0-beta.1-windows-amd64.tar.gz | `ef028edb8e5f7f6181b2a25c1a35d272fcb7bdb69b7fc3afe129561290eab205` |
+| [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52906358549/job/163797179483) | gown-1.0.0-beta.1-linux-amd64.tar.gz | `da92cf233da3e8337048a1087c6d6c19eaff5c872d32b940b6e3a57f1e1e3240` |
+| [macOS](https://github.com/tsmvision/gown/actions/runs/52906358549/job/163797179522) | gown-1.0.0-beta.1-darwin-arm64.tar.gz | `ab623c42b121197453e80552c9f88c6f9eaa79c7acae39a5073fa05a945fa366` |
 
 ## Release sequence
 

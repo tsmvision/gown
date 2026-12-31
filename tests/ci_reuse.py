@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from verified_release import HOSTS, INSTALL, NATIVE, PACKAGE, SAVE, UNIX, release_run
+from verified_release import BUNDLE, QUALIFY, HOSTS, INSTALL, NATIVE, PACKAGE, SAVE, UNIX, release_run
 
 SHA = "a" * 40
 REPO = "example/gown"
@@ -17,6 +17,10 @@ JOBS = [dict(name=f"desktop ({host})", head_sha=SHA, conclusion="success",
         for host in HOSTS]
 JOBS += [dict(name=f"install ({host})", head_sha=SHA, conclusion="success",
               steps=[dict(name=INSTALL, conclusion="success")]) for host in HOSTS]
+
+
+JOBS.append(dict(name="qualify", head_sha=SHA, conclusion="success",
+                 steps=[dict(name=QUALIFY, conclusion="success"), dict(name=BUNDLE, conclusion="success")]))
 
 
 def lookup(run=RUN, jobs=JOBS):
@@ -47,4 +51,5 @@ for i in range(len(JOBS)):
             jobs[i]["steps"][k]["conclusion"] = "skipped"
             assert lookup(jobs=jobs) is None
 assert lookup(jobs=JOBS[:3]) is None
-print("Only a matching release push with three host and three installation checks can be reused")
+assert lookup(jobs=JOBS[:-1]) is None
+print("Only complete release builds, installations and distribution checks can be reused")

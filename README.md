@@ -34,6 +34,10 @@ func main() {
 
 In the [borrowing example](examples/borrowing.gown), `r := &a` grants read-only access. After the last use of `r`, the program can borrow `a` exclusively with `p := &mut a` and write through `*p`.
 
+## Release candidate
+
+Read the [release notes](docs/release-notes.md) for the included features and known limits. The candidate goes through the complete [distribution checks](docs/testing.md#distribution-checks).
+
 ## Compatibility
 
 See [migrating to Gown 1.0](docs/migration.md) for the changes since 0.1.0. The [1.0 support matrix](docs/compatibility.md) connects the grammar and stable errors to working examples and rejected programs. Experimental features and deferred proposals are labeled separately.

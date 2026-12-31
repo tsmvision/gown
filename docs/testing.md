@@ -768,3 +768,9 @@ The [matrix](compatibility.md) names a program and a rejection for each topic. T
 ## Installed consumers
 
 Verify the five [earlier consumers](migration.md#earlier-consumers) on all three fresh runners. Each source must match the SHA-256 of its tagged version after converting CRLF to LF. Compile the archived Gown examples with the installed CLI and run the resulting binaries independently. Recreate the C header before compiling the original C caller. Exercise both successful conversion and rejection of a missing required field without changing the previous output. A mismatch blocks a release.
+
+## Distribution checks
+
+Each clean runner rejects a truncated archive before extraction and confirms that earlier programs still run. The [qualification job](../.github/workflows/desktop.yml) starts after all six build and installation jobs pass. The [release tool](../scripts/release.py) checks the three archived manifests, matching version, source revision, CPU, OS and SHA-256 digests. It retains the three original archive files, three checksum files, an evidence report and the generated notes together. Reuse requires successful qualification as well as the six host jobs.
+
+Only the final [version tag workflow](../.github/workflows/publish.yml) may publish. It checks the tag and main against the tested commit and requires the complete release branch run on that revision. It downloads the exact qualified files, compares manifests and digests again, and publishes seven assets with the generated notes. It checks the digests on GitHub after upload. Earlier tags remain annotated source milestones.

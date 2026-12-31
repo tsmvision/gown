@@ -10,6 +10,8 @@ NATIVE = "Build and test the compiler and native programs"
 PACKAGE = "Package the native toolchain"
 SAVE = "Save the installation bundle"
 INSTALL = "Check installation without a checkout"
+QUALIFY = "Verify the three installation archives"
+BUNDLE = "Save the release files"
 UNIX = "Run regression, AddressSanitizer and fuzz tests"
 
 
@@ -28,7 +30,10 @@ def verified(jobs, sha):
             passed = {s["name"] for s in job["steps"] if s["conclusion"] == "success"}
             if not required.issubset(passed):
                 return False
-    return True
+    final = [j for j in jobs if j["name"] == "qualify"]
+    if len(final) != 1 or final[0]["head_sha"] != sha or final[0]["conclusion"] != "success":
+        return False
+    return {QUALIFY, BUNDLE}.issubset(s["name"] for s in final[0]["steps"] if s["conclusion"] == "success")
 
 
 def release_run(api, repo, sha, version):

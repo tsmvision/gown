@@ -16,6 +16,12 @@ TARGETS = {("Windows", "amd64"): "windows-amd64", ("Linux", "x86_64"): "linux-am
            ("Darwin", "arm64"): "darwin-arm64"}
 
 
+def checked_extract(archive, expected, prefix):
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
+        raise ValueError("checksum mismatch before installation")
+    return extract(archive, prefix)
+
+
 def extract(archive, prefix):
     prefix.mkdir()
     with tarfile.open(archive, "r:gz") as reader:
@@ -101,7 +107,7 @@ def verify():
     archive, = DIST.glob("gown-*.tar.gz")
     sha = hashlib.sha256(archive.read_bytes()).hexdigest()
     assert Path(str(archive) + ".sha256").read_bytes() == f"{sha}  {archive.name}\n".encode()
-    stable = extract(archive, WORK / "installed")
+    stable = checked_extract(archive, sha, WORK / "installed")
     manifest = json.loads((stable / "manifest.json").read_text(encoding="utf-8"))
     version = manifest["version"]
     target = TARGETS[platform.system(), platform.machine().lower()]
@@ -141,7 +147,17 @@ def verify():
     consumers(stable)
     print("Verified archive", archive.name, sha, manifest["revision"])
 
-    other = extract(archive, WORK / "upgrade candidate")
+    # A rejected candidate never reaches extraction or replaces the earlier version.
+    corrupt = WORK / archive.name
+    corrupt.write_bytes(archive.read_bytes()[:-20])
+    try:
+        checked_extract(corrupt, sha, WORK / "broken upgrade")
+    except ValueError as problem:
+        assert "checksum" in str(problem)
+    else:
+        raise AssertionError("truncated upgrade was accepted")
+    assert not (WORK / "broken upgrade").exists() and call(exe).stdout == "42\n"
+    other = checked_extract(archive, sha, WORK / "upgrade candidate")
     assert call(cli(other), "run", app).stdout == "42\n"
     bad = WORK / ("must not exist" + EXT)
     args = ("build", app, "-o", bad)
@@ -163,6 +179,7 @@ def verify():
     assert "complete gown" in call(cli(other), *args, reject=True).stderr and not bad.exists()
     assert call(gown, "run", app).stdout == call(exe).stdout == "42\n"
     assert call(earlier, "run", app).stdout == "42\n"
+    print("Rollback passed: rejected a truncated candidate before extraction")
     print("Installation passed: version, format, test, native output, missing linker, mismatched packages and rollback")
 
 
