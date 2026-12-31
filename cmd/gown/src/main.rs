@@ -12,7 +12,7 @@ use std::{
     process::{Command, ExitCode},
 };
 
-const USAGE: &str = concat!("Gown ", env!("CARGO_PKG_VERSION"), " (bootstrap)
+const USAGE: &str = concat!("Gown ", env!("CARGO_PKG_VERSION"), "
   gown check FILE [OPTIONS]
   gown emit-llvm FILE [OPTIONS]
   gown emit-header FILE [OPTIONS]

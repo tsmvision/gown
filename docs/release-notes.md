@@ -1,4 +1,4 @@
-# Gown 1.0 release candidate
+# Gown 1.0.0
 
 Gown adapts Go implementations and syntax to explicit ownership, checked borrowing and native code generation. The compiler rejects conflicting loans, invalid moves and other proven errors before writing an executable. Native applications use deterministic cleanup without a garbage collector.
 

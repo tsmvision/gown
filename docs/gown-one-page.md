@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version 1.0.0-rc.1** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version 1.0.0** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-For a prebuilt toolchain, follow the [installation guide](install.md). This section covers the complete language accepted by Gown 1.0.0-rc.1. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+For a prebuilt toolchain, follow the [installation guide](./install.md). This section covers the complete language accepted by Gown 1.0.0. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 
@@ -2236,7 +2236,7 @@ Build with `cargo build --workspace --locked --offline`. Use `.\target\debug\gow
 
 ## Proposed syntax
 
-The fragments in this section are design sketches. They can mix supported constructs, incomplete declarations and proposals. They are excluded from the set of compilable examples. See the [feature freeze](compatibility.md) for the status of each area.
+The fragments in this section are design sketches. They can mix supported constructs, incomplete declarations and proposals. They are excluded from the set of compilable examples. See the [feature freeze](./compatibility.md) for the status of each area.
 
 ### Packages and declarations
 

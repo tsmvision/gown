@@ -4,7 +4,7 @@ The [language specification](language.md) describes executable features. This ro
 
 ## Current release
 
-The current goal is complete. Gown built and ran native programs on **Windows, Linux and macOS** at [`63952e0`](https://github.com/tsmvision/gown/commit/63952e00a87d00c7229b39e6b6563029027973ad). See the [test record](testing.md#verified-desktop-revision). The [desktop suite](../tests/desktop.py) uses the same compiler tests, native examples and expected failures on each host. Its [workflow](../.github/workflows/desktop.yml) runs on pushes to `release/**` and `main`. Record each host result and the tested revision. A workflow definition, a cross-compiled object or a result from another host does not establish a pass.
+The original 0.1.0 desktop goal is complete. Gown built and ran native programs on **Windows, Linux and macOS** at [`63952e0`](https://github.com/tsmvision/gown/commit/63952e00a87d00c7229b39e6b6563029027973ad). See the [test record](testing.md#verified-desktop-revision). The [desktop suite](../tests/desktop.py) uses the same compiler tests, native examples and expected failures on each host. Its [workflow](../.github/workflows/desktop.yml) runs on pushes to `release/**` and `main`. Record each host result and the tested revision. A workflow definition, a cross-compiled object or a result from another host does not establish a pass.
 
 Use phases 1 through 6 for the existing language and compiler baseline. Phase 7 covers native desktop execution. This version is complete when the baseline passes `make verify` and all three hosts pass the desktop checks on the same revision. Additional workloads, benchmark targets, embedded experiments, physical boards and interrupt measurements are future work. Earlier reports below preserve their original scope.
 
@@ -519,13 +519,13 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 ## Next implementation unit
 
-The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan.md) is active. Continue through its versions in order and check the [hosted results](testing.md#desktop-acceptance) for each pushed SHA. A version is complete only when its acceptance criteria pass on the required hosts.
+The implementation boundary is 1.0.0. The [distribution record](release-plan.md#final-distribution) identifies the release assets and the exact hosted run. After verifying those assets and confirming the remote tag, preserve the checkpoint. Subsequent development needs a new owner decision.
 
 [0.2.0 native workers](release-plan.md#020-native-workers) and [0.3.0 owned messages](release-plan.md#030-transfer-tests) passed the desktop criteria. The [verified parser fix](https://github.com/tsmvision/gown/actions/runs/52849038718) includes the original overflow input and a nested-block variant. Keep the existing expression limit and default test stack.
 
 [0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.6.0` match their verified remote revisions.
 
-[1.0.0-beta.1 public interface freeze](release-plan.md#100-beta1-public-interface-freeze-verification) passed on Windows, Ubuntu and macOS and is merged and tagged. Continue [1.0.0-rc.1 candidate qualification](release-plan.md#stabilization) on `release/1.0.0-rc.1`. Repeat memory, compatibility, concurrency and clean installation checks from a single revision. Verify rollback from a rejected candidate. Merge, tag and clean up after acceptance. Then verify the final version and its distribution files.
+[1.0.0-rc.1 candidate qualification](release-plan.md#100-rc1-candidate-qualification-verification) passed on Windows, Ubuntu and macOS and is merged and tagged. The [final 1.0.0 distribution](release-plan.md#final-distribution) is the end of this plan. Use the published evidence to check the source, exact jobs and installed archives. Keep the verified 1.0.0 tag and leave later plans inactive.
 
 ## API case priorities
 

@@ -43,6 +43,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.23.0](https://github.com/tsmvision/gown/tree/v0.23.0) | `4cc9020` | [470 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52903181141) |
 | [v1.0.0-alpha.1](https://github.com/tsmvision/gown/tree/v1.0.0-alpha.1) | `3951a8a` | [472 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52904498675) |
 | [v1.0.0-beta.1](https://github.com/tsmvision/gown/tree/v1.0.0-beta.1) | `6692bca` | [472 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52906358549) |
+| [v1.0.0-rc.1](https://github.com/tsmvision/gown/tree/v1.0.0-rc.1) | `c9329f5` | [472 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52907985718) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -217,6 +218,16 @@ At `6692bca`, [Windows](https://github.com/tsmvision/gown/actions/runs/529063585
 | [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52906358549/job/163797179483) | gown-1.0.0-beta.1-linux-amd64.tar.gz | `da92cf233da3e8337048a1087c6d6c19eaff5c872d32b940b6e3a57f1e1e3240` |
 | [macOS](https://github.com/tsmvision/gown/actions/runs/52906358549/job/163797179522) | gown-1.0.0-beta.1-darwin-arm64.tar.gz | `ab623c42b121197453e80552c9f88c6f9eaa79c7acae39a5073fa05a945fa366` |
 
+### 1.0.0-rc.1 candidate qualification verification
+
+At `c9329f5`, [Windows](https://github.com/tsmvision/gown/actions/runs/52907985718/job/163798318016), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52907985718/job/163798317745) and [macOS](https://github.com/tsmvision/gown/actions/runs/52907985718/job/163798318010) passed 472 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. All three clean hosts rejected a truncated upgrade before extraction. Five historical consumers passed with zero edits. The distribution job matched three checksums to the same tested revision and retained the original archives.
+
+| Fresh installation | Archive | SHA-256 |
+|---|---|---|
+| [Windows](https://github.com/tsmvision/gown/actions/runs/52907985718/job/163802900527) | gown-1.0.0-rc.1-windows-amd64.tar.gz | `35168aee13c63bf724e2a26a82fc649b581c954a927391b3b518e300d1129569` |
+| [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52907985718/job/163802900530) | gown-1.0.0-rc.1-linux-amd64.tar.gz | `9904784f80245e2bbe48861a807a843b8e8ff4c5c5a03b485dce8c32544e15bc` |
+| [macOS](https://github.com/tsmvision/gown/actions/runs/52907985718/job/163802900554) | gown-1.0.0-rc.1-darwin-arm64.tar.gz | `5eb6f4f7e6772488cd806594a3bc5c3c431cf0dbbecf121855450d4d2a56233b` |
+
 ## Release sequence
 
 The active plan allocates **22 development releases, three prereleases and one stable release** after 0.1.0. The first group delivers useful concurrency before optimizing scheduling. The second establishes the type and ownership rules needed by reusable libraries. Projects and test tools follow before live networking. The last group tests what developers will actually install.
@@ -389,9 +400,13 @@ A prerelease starts only after the preceding evidence is available. Keep impleme
 | **1.0.0-rc.1** | Build the proposed release archives from a single revision. Run the complete compatibility, memory, concurrency, installation, upgrade and rollback checks. Restrict subsequent candidates to fixes for release blockers. | All required jobs pass on the candidate SHA. No unresolved safety, wrong-code, data-loss, compatibility or installation blocker remains. Test the rollback procedure for a rejected candidate. |
 | **1.0.0** | Finalize version metadata, repeat the release checks on the final SHA, and verify the exact archives intended for distribution. Publish the support matrix, compatibility policy, migration guide, release notes, checksums and known limitations with the release. | A clean installation on each supported host builds and runs the reference applications. Archived results identify the source, tools and artifacts. The 1.x compatibility tests become mandatory for subsequent releases. |
 
+### Final distribution
+
+The [Gown 1.0.0 release](https://github.com/tsmvision/gown/releases/tag/v1.0.0) carries the installation archives, SHA-256 files and [machine-readable verification report](https://github.com/tsmvision/gown/releases/download/v1.0.0/evidence.json). The report identifies the source commit, the Actions run and the toolchain for each platform. Check the [support matrix](compatibility.md), [migration guide](migration.md), [installation and rollback](install.md) and [release notes](release-notes.md) alongside that report. The release workflow requires the final tag and main to match the source in all three checked archives.
+
 ### Compatibility after 1.0.0
 
-The proposed contract covers documented source behavior, ownership and cleanup rules, public package signatures, stable CLI flags, exit status, machine-readable diagnostics and the supported C boundary on each named target. Rebuilding may be necessary. Compiler internals, MIR, emitted IR, exact diagnostic wording, scheduler order and experimental APIs remain outside the contract.
+The 1.0 contract covers documented source behavior, ownership and cleanup rules, public package signatures, stable CLI flags, exit status, machine-readable diagnostics and the supported C boundary on each named target. Rebuilding may be necessary. Compiler internals, MIR, emitted IR, exact diagnostic wording, scheduler order and experimental APIs remain outside the contract.
 
 Use patch releases for compatible fixes and minor releases for compatible additions. Reserve incompatible public changes for the next major version. When correcting unsound acceptance of invalid code, explain the affected rule and publish migration examples. Keep a corpus of supported 1.0 programs to check later compilers. This policy draws on [Semantic Versioning](https://semver.org/) and [Go's source compatibility policy](https://go.dev/doc/go1compat).
 
