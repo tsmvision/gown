@@ -754,3 +754,9 @@ The [runner](../tests/desktop.py) starts a fresh process with one pooled worker 
 4. In separate processes inject the first allocation failure in each phase. Only the expected allocation trap after injection may exit with status 77. A timeout, signal, incorrect stage, stale output, unbalanced ownership or diagnostic disagreement fails the job.
 
 The fuzz driver also compares header generation and debug emission with the normal checker on each input. Valid main programs exercise the documentation reader. Seeds include sockets, HTTP, file copying, structured data and the combined workload. Preserve a failing seed and reduce it before accepting a release.
+
+## Clean installation
+
+On the release push [packaging](../scripts/package.py) builds the release binary from a clean revision, writes a machine-readable manifest, and saves a tar archive and SHA-256 checksum. Each [installation job](../tests/installed.py) uses an independent workspace without a repository checkout. The checker and the earlier 0.21.0 compiler travel beside the archive as CI fixtures. Distribute only the archive and checksum.
+
+Check the digest, architecture, version, revision, offline links, runtime and Go notices. Run formatting, Gown tests, a native build and its output with spaces in all paths. Start with the tagged 0.21.0 compiler, install alongside it, reject an incomplete or inconsistent second extraction and retest both the first extraction and the older compiler. Require distinct errors for missing Clang, an unresolved native symbol and incompatible packages. Main can reuse release results only after all three desktop checks and all three installation jobs pass on the same SHA.

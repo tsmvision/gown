@@ -34,6 +34,10 @@ func main() {
 
 In the [borrowing example](examples/borrowing.gown), `r := &a` grants read-only access. After the last use of `r`, the program can borrow `a` exclusively with `p := &mut a` and write through `*p`.
 
+## Install a distribution
+
+Use the [host installation guide](docs/install.md) to verify the checksum and extract the archive for your host. Keep the previous version alongside the new one until the project builds and tests pass. Python runs the development checks. The distributed compiler and native programs run without it.
+
 ## Build and run
 
 Install Rust and Cargo 1.68 or later, Clang with LLVM opaque pointer support and a native linker. Run commands from the project root. Use the [development guide](CONTRIBUTING.md) for test prerequisites and project-local caches.

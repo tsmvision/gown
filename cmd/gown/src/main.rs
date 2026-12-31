@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod diagnostics;
+mod distribution;
 mod format;
 mod project;
 mod testing;
@@ -103,9 +104,9 @@ fn link(temp: &Scratch, ir: &str) -> Result<PathBuf, String> {
     linker.args(["-Xlinker", "legacy_stdio_definitions.lib"]);
     let status = linker
         .status()
-        .map_err(|e| format!("failed to start Clang: {e}"))?;
+        .map_err(|e| format!("failed to start Clang: {e}. Install the platform linker and Clang or set GOWN_CLANG to its executable"))?;
     if !status.success() {
-        return Err(format!("Clang failed ({status})"));
+        return Err(format!("Clang failed ({status}). Check the native linker and SDK for this host or set GOWN_CLANG"));
     }
     Ok(exe)
 }
@@ -292,6 +293,7 @@ fn diagnose(
 }
 
 fn execute() -> Result<u8, String> {
+    distribution::check()?;
     let args: Vec<_> = env::args().skip(1).collect();
     let a: Vec<_> = args.iter().map(String::as_str).collect();
     if a.first() == Some(&"fmt") {

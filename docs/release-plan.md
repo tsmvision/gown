@@ -39,6 +39,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.19.0](https://github.com/tsmvision/gown/tree/v0.19.0) | `9c494c3` | [462 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52891088343) |
 | [v0.20.0](https://github.com/tsmvision/gown/tree/v0.20.0) | `7794346` | [465 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52896699218) |
 | [v0.21.0](https://github.com/tsmvision/gown/tree/v0.21.0) | `c213a35` | [469 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52899160654) |
+| [v0.22.0](https://github.com/tsmvision/gown/tree/v0.22.0) | `795b092` | [469 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52900797317) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -165,6 +166,21 @@ At `7794346`, [Windows](https://github.com/tsmvision/gown/actions/runs/528966992
 At `c213a35`, [Windows](https://github.com/tsmvision/gown/actions/runs/52899160654/job/163769453624), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52899160654/job/163769453839) and [macOS](https://github.com/tsmvision/gown/actions/runs/52899160654/job/163769453300) passed 469 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. The [developer checks](../tests/desktop.py) confirmed six matching machine-readable reports on UTF-8 and CRLF input, public API filtering and a native call mapped back to the third line of caller.gown on every host.
 
 **Migration and cost.** Text diagnostics remain the default. Debug line tables include entry-package paths and use O0. The normal release path stays at O2.
+
+### 0.22.0 robustness and performance verification
+
+At `795b092`, [Windows](https://github.com/tsmvision/gown/actions/runs/52900797317/job/163774822569), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52900797317/job/163774822980) and [macOS](https://github.com/tsmvision/gown/actions/runs/52900797317/job/163774822899) passed 469 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. The [combined workload](testing.md#release-workload) verified all 4096 rendezvous, a 200000-element conversion, 64 HTTP requests, 64 cancellations and three allocation failure stages. All worker tasks exited and all successful trials balanced allocations and releases.
+
+**Migration and cost.** No program change is needed. Each host compared the tagged 0.21.0 baseline and candidate built by its own toolchain. Medians exclude one warmup. Values include the instrumentation. They describe this input only.
+
+| Host | Build | CPU (µs) | Peak bytes | Allocations | Executable bytes |
+|---|---|---:|---:|---:|---:|
+| windows | baseline | 140625 | 9543680 | 1170 | 206848 |
+| windows | candidate | 140625 | 9515008 | 1170 | 206848 |
+| ubuntu | baseline | 55634 | 28004352 | 1170 | 71752 |
+| ubuntu | candidate | 54268 | 28004352 | 1170 | 71752 |
+| macos | baseline | 95784 | 6438912 | 1174 | 89640 |
+| macos | candidate | 95779 | 6438912 | 1174 | 89640 |
 
 ## Release sequence
 

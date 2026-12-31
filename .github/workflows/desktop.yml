@@ -80,3 +80,35 @@ jobs:
           make -j 3 verify
           make sanitize
           make fuzz
+      - name: Package the native toolchain
+        run: ${{ matrix.python }} scripts/package.py
+      - name: Save the installation bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gown-${{ matrix.os }}
+          path: target/dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  install:
+    needs: desktop
+    if: ${{ !cancelled() && needs.desktop.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            python: python
+          - os: ubuntu-24.04
+            python: python3
+          - os: macos-26
+            python: python3
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gown-${{ matrix.os }}
+          path: dist
+      - name: Check installation without a checkout
+        run: ${{ matrix.python }} dist/installed.py

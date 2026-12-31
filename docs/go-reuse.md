@@ -166,3 +166,7 @@ Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183` supplies these adaptatio
 
 - The [API selector](../compiler/gownc/src/frontend/doc.rs) adapts [filterDecl, fileExports and filterFieldList](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/go/doc/exports.go) to Gown's parsed declarations and grouped members. Preserve original source order, report a generic declaration once and add the permissions determined by the signature.
 - The [diagnostic formatter](../cmd/gown/src/diagnostics.rs) adapts [appendString](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/encoding/json/encode.go) to a Rust string. Emit control escapes, preserve UTF-8 text and escape Unicode line separators before writing a single record.
+
+## Toolchain location
+
+[Distribution checks](../cmd/gown/src/distribution.rs) port the executable-relative lookup from Go 1.27.5 [findGOROOT](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/go/internal/cfg/cfg.go) and the [compiler version check](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/base/flag.go). Gown has a single native bin directory, embeds its bundled packages and reads only the adjacent distribution stamp. It has no configurable global package tree. A missing stamp in a versioned distribution or a mismatch stops compilation before any output opens.

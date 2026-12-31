@@ -7,20 +7,27 @@ import tomllib
 
 HOSTS = ("windows-2025, python", "ubuntu-24.04, python3", "macos-26, python3")
 NATIVE = "Build and test the compiler and native programs"
+PACKAGE = "Package the native toolchain"
+SAVE = "Save the installation bundle"
+INSTALL = "Check installation without a checkout"
 UNIX = "Run regression, AddressSanitizer and fuzz tests"
 
 
 def verified(jobs, sha):
     for host in HOSTS:
-        matches = [j for j in jobs if j["name"] == f"desktop ({host})"]
-        if len(matches) != 1:
-            return False
-        job = matches[0]
-        if job["head_sha"] != sha or job["conclusion"] != "success":
-            return False
-        passed = {s["name"] for s in job["steps"] if s["conclusion"] == "success"}
-        if NATIVE not in passed or (not host.startswith("windows") and UNIX not in passed):
-            return False
+        checks = {NATIVE, PACKAGE, SAVE}
+        if not host.startswith("windows"):
+            checks.add(UNIX)
+        for stage, required in (("desktop", checks), ("install", {INSTALL})):
+            matches = [j for j in jobs if j["name"] == f"{stage} ({host})"]
+            if len(matches) != 1:
+                return False
+            job = matches[0]
+            if job["head_sha"] != sha or job["conclusion"] != "success":
+                return False
+            passed = {s["name"] for s in job["steps"] if s["conclusion"] == "success"}
+            if not required.issubset(passed):
+                return False
     return True
 
 
