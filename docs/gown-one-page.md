@@ -653,6 +653,8 @@ An invalid type, duplicate key or malformed parameter returns empty text, a zero
 
 `mime.FormatMediaType(kind, params)` reads both arguments and returns a new string. Supply a type and subtype separated by a slash. Invalid tokens or non-ASCII parameter values yield empty text. Parameter order is unspecified. A [live lookup](../tests/fail/mime-loan.gown) prevents updating the map until its last use.
 
+`mime.TypeByExtension(ext)` borrows the extension and returns an owned type or `""`. The Go 1.0.1 built-ins match `.css`, `.gif`, `.htm`, `.html`, `.jpg`, `.js`, `.pdf`, `.png` and `.xml` exactly. For example `.js` yields `application/x-javascript`. Lookup uses no host MIME database or custom registrations.
+
 ### Multipart readers
 
 Import `"mime/multipart"` in `alloc` or `std`. Use `r := multipart.NewReader(&mut source, boundary)` with an `io.Reader` and a string. The constructor reads the input into owned storage and copies the boundary. The input loan ends when it returns. Use `part, err := r.NextPart()` in order. A complete closing boundary returns `io.EOF` even if the final newline is absent. An incomplete header, body or boundary returns an error.
@@ -911,6 +913,8 @@ The [fallible cleanup example](../examples/fallible-cleanup.gown) reports `close
 An integer-only struct with `@drop` can run in `core`. A struct with automatic cleanup cannot use `@repr(C)` or serve as a JSON destination.
 
 ### Offline HTTP handlers
+
+`http.DetectContentType(data)` reads at most 512 bytes from a borrowed `[]byte` in `std`. It returns an owned MIME string. Signatures take priority over the text check. Empty input yields `text/plain; charset=utf-8`. Unrecognized binary data yields `application/octet-stream`.
 
 Use `http.StatusText(http.StatusFound)` to obtain the owned string `"Found"`. The `std` profile exposes the 41 status constants from Go 1.0.1. Unknown codes, including 308 and 429 in this release, return `""`. An import alias applies to both the constants and the function.
 

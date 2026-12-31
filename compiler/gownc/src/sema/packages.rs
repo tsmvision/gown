@@ -184,6 +184,8 @@ impl Table {
                         "\n",
                         include_str!("../../../../library/net/http/redirect.gown"),
                         "\n",
+                        include_str!("../../../../library/net/http/sniff.gown"),
+                        "\n",
                         include_str!("../../../../library/internal/unhex.gown")
                     )
                 }
@@ -237,6 +239,8 @@ impl Table {
                 "html" => include_str!("../../../../library/html/escape.gown"),
                 "mime" => concat!(
                     include_str!("../../../../library/mime/mediatype.gown"),
+                    "\n",
+                    include_str!("../../../../library/mime/type.gown"),
                     "\n",
                     include_str!("../../../../library/mime/continuation.gown"),
                     "\n",

@@ -1,0 +1,97 @@
+// Copyright 2011 The Go Authors.  All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/net/http/sniff.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+const sniffLen = 512
+
+func sniffSpace(c int) bool {
+	return c == 9 || c == 10 || c == 12 || c == 13 || c == 32
+}
+
+// ASCII signatures either match exactly or fold the tag's letters.
+// An HTML tag must also end at a space or closing angle bracket.
+func sniffMatch(data &[]byte, start int, pattern &string, tag bool) bool {
+	end := start + len(pattern)
+	if end > len(data) { return false }
+	if tag && (end == len(data) || data[end] != 32 && data[end] != 62) { return false }
+	for i := 0; i < len(pattern); i++ {
+		b := data[start+i]
+		if tag && 65 <= pattern[i] && pattern[i] <= 90 { b &= 223 }
+		if b != pattern[i] { return false }
+	}
+	return true
+}
+
+func sniffHTML(data &[]byte, start int) bool {
+	if sniffMatch(data, start, "<!DOCTYPE HTML", true) { return true }
+	if sniffMatch(data, start, "<HTML", true) { return true }
+	if sniffMatch(data, start, "<HEAD", true) { return true }
+	if sniffMatch(data, start, "<SCRIPT", true) { return true }
+	if sniffMatch(data, start, "<IFRAME", true) { return true }
+	if sniffMatch(data, start, "<H1", true) { return true }
+	if sniffMatch(data, start, "<DIV", true) { return true }
+	if sniffMatch(data, start, "<FONT", true) { return true }
+	if sniffMatch(data, start, "<TABLE", true) { return true }
+	if sniffMatch(data, start, "<A", true) { return true }
+	if sniffMatch(data, start, "<STYLE", true) { return true }
+	if sniffMatch(data, start, "<TITLE", true) { return true }
+	if sniffMatch(data, start, "<B", true) { return true }
+	if sniffMatch(data, start, "<BODY", true) { return true }
+	if sniffMatch(data, start, "<BR", true) { return true }
+	if sniffMatch(data, start, "<P", true) { return true }
+	if sniffMatch(data, start, "<!--", true) { return true }
+	return false
+}
+
+// Cap the shared view before any signature or delimiter lookup.
+func DetectContentType(data &[]byte) string {
+	if len(data) > sniffLen { return sniff(data[:sniffLen]) }
+	return sniff(data)
+}
+
+func sniff(data &[]byte) string {
+	n := len(data)
+	first := 0
+	for first < n && sniffSpace(data[first]) { first++ }
+	if sniffHTML(data, first) { return "text/html; charset=utf-8" }
+	if sniffMatch(data, first, "<?xml", false) { return "text/xml; charset=utf-8" }
+	if sniffMatch(data, 0, "%PDF-", false) { return "application/pdf" }
+	if sniffMatch(data, 0, "%!PS-Adobe-", false) { return "application/postscript" }
+
+	// The tagged byte-order masks have width four, even for a two-byte mark.
+	if n >= 4 {
+		if data[0] == 254 && data[1] == 255 { return "text/plain; charset=utf-16be" }
+		if data[0] == 255 && data[1] == 254 { return "text/plain; charset=utf-16le" }
+		if data[0] == 239 && data[1] == 187 && data[2] == 191 { return "text/plain; charset=utf-8" }
+	}
+	if sniffMatch(data, 0, "GIF87a", false) || sniffMatch(data, 0, "GIF89a", false) {
+		return "image/gif"
+	}
+	if n >= 8 && data[0] == 137 && sniffMatch(data, 1, "PNG", false) {
+		if data[4] == 13 && data[5] == 10 && data[6] == 26 && data[7] == 10 { return "image/png" }
+	}
+	if n >= 3 && data[0] == 255 && data[1] == 216 && data[2] == 255 { return "image/jpeg" }
+	if sniffMatch(data, 0, "BM", false) { return "image/bmp" }
+	if sniffMatch(data, 0, "RIFF", false) && sniffMatch(data, 8, "WEBPVP", false) { return "image/webp" }
+	if n >= 4 && data[0] == 0 && data[1] == 0 && data[2] == 1 && data[3] == 0 { return "image/vnd.microsoft.icon" }
+	if n >= 5 && sniffMatch(data, 0, "OggS", false) && data[4] == 0 { return "application/ogg" }
+	if sniffMatch(data, 0, "RIFF", false) && sniffMatch(data, 8, "WAVE", false) { return "audio/wave" }
+	if n >= 4 && data[0] == 26 && data[1] == 69 && data[2] == 223 && data[3] == 163 { return "video/webm" }
+	if n >= 7 && sniffMatch(data, 0, "Rar ", false) && data[4] == 26 && data[5] == 7 && data[6] == 0 {
+		return "application/x-rar-compressed"
+	}
+	if n >= 4 && sniffMatch(data, 0, "PK", false) && data[2] == 3 && data[3] == 4 { return "application/zip" }
+	if n >= 3 && data[0] == 31 && data[1] == 139 && data[2] == 8 { return "application/x-gzip" }
+
+	// Keep the original control-byte ranges and disabled MP4 detection.
+	for i := first; i < n; i++ {
+		b := data[i]
+		if b <= 8 || b == 11 || 14 <= b && b <= 26 || 28 <= b && b <= 31 {
+			return "application/octet-stream"
+		}
+	}
+	return "text/plain; charset=utf-8"
+}

@@ -20,6 +20,28 @@ fn status_codes_use_the_import_binding_and_checked_signature() {
 }
 
 #[test]
+fn content_detection_borrows_the_input_and_preserves_profile_boundaries() {
+    check(include_str!("../../../tests/pass/go-content-type.gown")).unwrap();
+    reject(
+        include_str!("../../../tests/fail/content-type-owner.gown"),
+        "E204",
+    );
+    let lookup = r#"package main
+import "mime"
+func main() {
+    ext := ".html"
+    kind := mime.TypeByExtension(ext)
+}"#;
+    let alloc = Options {
+        profile: Profile::Alloc,
+        ..Default::default()
+    };
+    check_with(lookup, alloc).unwrap();
+    gownc::emit_llvm_with(lookup, alloc).unwrap();
+    reject(&lookup.replace("(ext)", "(2)"), "E102");
+}
+
+#[test]
 fn redirect_checks_status_and_borrowed_arguments() {
     let src = include_str!("../../../tests/fail/http-redirect-status.gown");
     reject(src, "E105");

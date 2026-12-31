@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Rerun HTTP and closure checks after reserving a distinct path import. Finish MIME lookup and content detection. |
+| First open checks | Check the MIME table, sniffing and redirects on all three hosts. Review the stripped file server example and the bounds of the current file layer. |
 
 ## go1.0.1 work log
 
@@ -265,6 +265,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 ### 2026-12-31 · Keep handler path parameters in scope
 
 - The [Ubuntu compiler check](https://github.com/tsmvision/gown/actions/runs/53054621783/job/164284895668) stopped with `E101` because the new `path` package name in the HTTP module shadowed `matchRoute`'s existing path parameter. This prevented an existing worker test from reaching its expected `E207`. Import the module privately as `slashpath` and preserve the handler signatures.
+
+### 2026-12-31 · File extensions and content signatures
+
+- [cdc0e3e](https://github.com/tsmvision/gown/commit/cdc0e3e37d1f124eb959ddfd00735c4fc3d76b6f) passed [run 122](https://github.com/tsmvision/gown/actions/runs/53053669614), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53053669614/job/164285935383). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53053669614/job/164281795858) and [installation](https://github.com/tsmvision/gown/actions/runs/53053669614/job/164285782775) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53053669614/job/164281796288) and [installation](https://github.com/tsmvision/gown/actions/runs/53053669614/job/164285782771) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53053669614/job/164281796164) and [installation](https://github.com/tsmvision/gown/actions/runs/53053669614/job/164285782848) passed. This covers string addition, ordering, alias safety and both corrected reference diagnostics. The archive passed by 18:23 New York.
+- The [built-in MIME lookup](../library/mime/type.gown) follows the nine tagged spellings and returns owned strings. [HTTP content detection](../library/net/http/sniff.gown) reads at most 512 bytes and retains the tagged control ranges, four-byte mask widths, exact and folded signatures and disabled MP4 case. The [fixtures](testing.md#go-101-content-types) check boundaries, short inputs and use after a move.
+- These are prerequisites for the tagged file handler. Custom MIME registration, host-specific mappings and the file server example are still open. [Run 125](https://github.com/tsmvision/gown/actions/runs/53054766562) passed the first Ubuntu compiler step after the package alias correction.
 
 ## Standing instructions
 

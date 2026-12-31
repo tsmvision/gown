@@ -1,0 +1,86 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Includes the ten enabled go1.0.1 src/pkg/net/http/sniff_test.go cases.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "net/http"
+
+func check(data &[]byte, want &string) {
+	got := http.DetectContentType(data)
+	if got != want { println(want); println(got) }
+}
+
+func text(s, want &string) {
+	data := make([]byte, len(s))
+	copy(&mut data, s)
+	check(data, want)
+}
+
+func main() {
+	plain := "text/plain; charset=utf-8"
+	html := "text/html; charset=utf-8"
+	bin := "application/octet-stream"
+	text("", plain)
+	binary := []byte{1, 2, 3}
+	check(binary, bin)
+	text("<HtMl><bOdY>blah blah blah</body></html>", html)
+	text("<HTML></HTML>", html)
+	text("   <!DOCTYPE HTML>...", html)
+	text("\r\n<html>...", html)
+	text("This is not HTML. It has ☃ though.", plain)
+	text("\n<?xml!", "text/xml; charset=utf-8")
+	text("GIF87a", "image/gif")
+	text("GIF89a...", "image/gif")
+
+	text("<html", plain)
+	text("<HTMLx>", plain)
+	text("<b/>", plain)
+	text("<!-- comment -->", html)
+	text("  <A href=x>", html)
+	text("\t<dIv>", html)
+	text("<?XML", plain)
+	text(" %PDF-", plain)
+	text("%PDF-", "application/pdf")
+	text("%!PS-Adobe-3", "application/postscript")
+	text("BM", "image/bmp")
+	text("RIFFabcdWEBPVP", "image/webp")
+	text("RIFF1234WAVE", "audio/wave")
+	text("RIFF", plain)
+
+	be := []byte{254,255,0,1}
+	le := []byte{255,254,0,1}
+	mark := []byte{239,187,191,0}
+	check(be, "text/plain; charset=utf-16be")
+	check(le, "text/plain; charset=utf-16le")
+	check(be[:3], bin)
+	check(mark, plain)
+	png := []byte{137,80,78,71,13,10,26,10}
+	jpeg := []byte{255,216,255}
+	ico := []byte{0,0,1,0}
+	ogg := []byte{79,103,103,83,0}
+	webm := []byte{26,69,223,163}
+	rar := []byte{82,97,114,32,26,7,0}
+	zip := []byte{80,75,3,4}
+	gzip := []byte{31,139,8}
+	check(png, "image/png")
+	check(jpeg, "image/jpeg")
+	check(ico, "image/vnd.microsoft.icon")
+	check(ogg, "application/ogg")
+	check(webm, "video/webm")
+	check(rar, "application/x-rar-compressed")
+	check(zip, "application/zip")
+	check(gzip, "application/x-gzip")
+	check(png[:7], bin)
+	if png[0] != 137 { println("modified") }
+	more := make([]byte,513)
+	for i := 0; i < 512; i++ { more[i] = 32 }
+	check(more, plain)
+	more[511] = 0
+	check(more, bin)
+	more[511] = 27
+	check(more, plain)
+	println("ok")
+}

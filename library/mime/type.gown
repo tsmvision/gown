@@ -1,0 +1,20 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/mime/type.go (built-in extension table).
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+// Look up the exact spelling, including the leading dot.
+func TypeByExtension(ext &string) string {
+	if ext == ".css" { return "text/css; charset=utf-8" }
+	if ext == ".gif" { return "image/gif" }
+	if ext == ".htm" { return "text/html; charset=utf-8" }
+	if ext == ".html" { return "text/html; charset=utf-8" }
+	if ext == ".jpg" { return "image/jpeg" }
+	if ext == ".js" { return "application/x-javascript" }
+	if ext == ".pdf" { return "application/pdf" }
+	if ext == ".png" { return "image/png" }
+	if ext == ".xml" { return "text/xml; charset=utf-8" }
+	return ""
+}

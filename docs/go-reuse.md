@@ -102,6 +102,8 @@ The [native cases](../tests/pass/go-pem.gown) use inert bytes in place of the [u
 
 ## MIME headers in go1.0.1
 
+[Extension lookup](../library/mime/type.gown) and its [nine entries](../tests/pass/go-mime.gown) preserve the case-sensitive built-in table in [type.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/mime/type.go) under the [license](../upstream/go1.0.1/LICENSE) and [patent grant](../upstream/go1.0.1/PATENTS). There is no mutable registry yet. Reading a host MIME database and registering new mappings require separate platform and synchronization work.
+
 The [media type port](../library/mime/mediatype.gown) follows the tagged [grammar](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/mime/grammar.go) and [parser](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/mime/mediatype.go). Return the original error with empty results even when checking the first token or subtype. Go's nil map becomes an owned zero map in Gown. Map insertion takes the key and value. Losing a partial parse drops all of its storage.
 
 [Extended parameters](../library/mime/continuation.gown) keep a flat table of numbered sections and a separate set of base names. This preserves the lookup order without aliasing a writable nested map. Validate UTF-8 after joining sections so one character may span several sections. Share [hex decoding](../library/internal/unhex.gown) with URL queries. A literal plus sign stays a plus in a MIME parameter.
@@ -321,6 +323,8 @@ The [host adapter](../compiler/gownc/src/llvm/net.c) adapts Go 1.27.5 at `f5502b
 - Adapt the numeric loop from [parsePort](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/port.go) to bounded bytes. Require unsigned decimal ports and reject out-of-range values before creating a socket. This adapter omits service name lookup and DNS.
 
 ## HTTP services
+
+[Content detection](../library/net/http/sniff.gown) follows the signature order in [sniff.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/net/http/sniff.go). The [fixture](../tests/pass/go-content-type.gown) includes all ten enabled [upstream cases](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/net/http/sniff_test.go) under the [license](../upstream/go1.0.1/LICENSE) and [patent grant](../upstream/go1.0.1/PATENTS). Bound a shared byte slice once and replace signature interfaces with checked prefix comparisons. Keep the four-byte minimum for byte-order masks and the original RAR spelling. MP4 matching was disabled in the tag.
 
 [StatusText and the public constants](../library/net/http/status.gown) and their [test data](../tests/pass/go-http-status.gown) use [Go 1.0.1 status.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/net/http/status.go) under the [license](../upstream/go1.0.1/LICENSE) and [patent grant](../upstream/go1.0.1/PATENTS). The Gown switch returns a fresh string per call and the empty string on a miss. The compiler exposes public constants under the package qualifier so aliases work in calls and integer expressions.
 

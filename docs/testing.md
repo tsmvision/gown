@@ -26,6 +26,10 @@ Use the [native template cases](../tests/pass/go-template.gown) for literal text
 
 Require successful parsing followed by a failed execution and zero writes for `{{3|len}}` and `{{"four"|printf "%d"}}`. They exercise fixed and variadic type mismatches separately. `{{5|printf "%d:%d" 4}}` must write `4:5`. Other cases check quoted format-only input, an explicit argument mismatch and the upstream `bug7a` non-callable value. The exact `bug8a` and `bug8b` names and signatures still need user function maps.
 
+## Go 1.0.1 content types
+
+The [MIME tests](../tests/pass/go-mime.gown) exercise all nine built-in extensions, case differences, missing dots and independent string owners. Run [content detection](../tests/pass/go-content-type.gown) on all three hosts with HTML delimiters, skipped whitespace, text controls, truncated masks, image and archive headers, and bytes at offsets 511 and 512. Require `E204` at line 8 for the [moved buffer](../tests/fail/content-type-owner.gown) before any executable or IR is produced.
+
 ## Go 1.0.1 redirects
 
 Run [the recorder cases](../tests/pass/go-http-redirect.gown) on all three hosts. Cover relative paths, slash cleanup, query preservation, malformed escapes, a prior status, both quote entities and the two final newlines. Require an empty note on HEAD and POST. Reject a [constant 600](../tests/fail/http-redirect-status.gown) with `E105` at line 6. The [loopback tests](../tests/data/net/service.gown) compare the raw Location with the escaped GET note and require a clean 500 response for a line break or 2049-byte target. Include all three exchanges in the worker, handle and heap totals.

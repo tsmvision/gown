@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Cases adapted from go1.0.1 src/pkg/mime/mediatype_test.go.
+// Cases adapted from go1.0.1 src/pkg/mime/mediatype_test.go and type.go.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package main
 
@@ -30,7 +30,30 @@ func format(typ &string, params &map[string]string, want &string) {
 	if got != want { println("format"); println(got) }
 }
 
+func extension(ext, want &string) {
+	if mime.TypeByExtension(ext) != want { println(ext) }
+}
+
 func main() {
+	extension(".css", "text/css; charset=utf-8")
+	extension(".gif", "image/gif")
+	extension(".htm", "text/html; charset=utf-8")
+	extension(".html", "text/html; charset=utf-8")
+	extension(".jpg", "image/jpeg")
+	extension(".js", "application/x-javascript")
+	extension(".pdf", "application/pdf")
+	extension(".png", "image/png")
+	extension(".xml", "text/xml; charset=utf-8")
+	extension(".HTML", "")
+	extension("css", "")
+	extension("", "")
+	extension(".unknown", "")
+	name := "a.html"
+	label := mime.TypeByExtension(name[1:])
+	label += "!"
+	extension(".html", "text/html; charset=utf-8")
+	if name != "a.html" || label != "text/html; charset=utf-8!" { println("owner") }
+
 	p0 := parse("form-data; name=\"foo\"", "form-data", 1)
 	check(p0, "name", "foo")
 	p1 := parse(" form-data ; name=foo", "form-data", 1)

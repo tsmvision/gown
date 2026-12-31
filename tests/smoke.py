@@ -153,6 +153,7 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-content-type.gown": "ok\n",
     "tests/pass/go-http-redirect.gown": "ok\n",
     "tests/pass/go-http-status.gown": "ok\n",
     "tests/pass/go-string-ops.gown": "ok\n",
@@ -293,6 +294,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "time-unix": (6, "E102"),
         "time-parse": (6, "E102"),
         "os-permission": (6, "E102"),
+        "content-type-owner": (8, "E204"),
         "http-redirect-status": (6, "E105"),
         "http-status-code": (6, "E102"),
         "string-append-loan": (6, "E201"),
@@ -463,6 +465,8 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-content-type.gown":
+                assert "call %buf @gown.http.DetectContentType(" in ir and "@socket(" not in ir
             elif path == "tests/pass/go-http-redirect.gown":
                 assert "call void @gown.http.Redirect(" in ir and "@socket(" not in ir
             elif path == "tests/pass/go-http-status.gown":
@@ -503,7 +507,7 @@ def main():
                 for op in ("getLine", "Decode", "Encode", "EncodeToMemory"):
                     assert f"@gown.pem.{op}(" in ir
             elif path == "tests/pass/go-mime.gown":
-                for op in ("ParseMediaType", "FormatMediaType", "combine", "decodePart"):
+                for op in ("ParseMediaType", "FormatMediaType", "combine", "decodePart", "TypeByExtension"):
                     assert f"@gown.mime.{op}(" in ir
             elif path == "tests/pass/go-fmt.gown":
                 for op in ("Sprint", "Sprintf", "Sprintln", "integer"):

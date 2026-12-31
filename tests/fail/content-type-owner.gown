@@ -1,0 +1,11 @@
+package main
+
+import "net/http"
+
+func main() {
+	data := []byte{1, 2}
+	moved := data
+	kind := http.DetectContentType(data)
+	println(kind)
+	println(len(moved))
+}
