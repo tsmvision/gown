@@ -1,4 +1,4 @@
-# Gown 0.17.0 language specification
+# Gown 0.18.0 language specification
 
 This document covers the current bootstrap compiler. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
@@ -507,6 +507,47 @@ func main() {
 This prints `42`. The body of `report` may call `Value`. Calling `Add` there fails with `E203`. A larger interface can provide the methods of a smaller one. Across packages use exported methods. A designated cleanup method cannot satisfy an interface.
 
 A method may return `&string`, `&[]byte` or `&[]int` borrowed from its receiver when it has no other borrowed input. The [label example](../examples/interfaces.gown) reads a string through the interface and updates its owner after the last use. A live view prevents a conflicting write. Interfaces are borrowed parameters. Returning an interface by value, storing it in a field or sending it to a detached task would let the borrow escape and fails at compile time.
+
+## TCP streams
+
+Import `"net"` under the std profile. The following program binds a loopback listener to an available port, prints its address and waits up to one second for a client.
+
+```gown
+package main
+import (
+    "net"
+    "time"
+)
+func main() {
+    l, err := net.Listen("tcp", "127.0.0.1:0")
+    if err != nil { println(err); return }
+    defer l.Close()
+    println(l.Addr())
+    start := time.Now()
+    l.SetDeadline(start.Add(time.Second))
+    c, problem := l.Accept()
+    if problem != nil { println(problem); return }
+    defer c.Close()
+    c.SetDeadline(start.Add(2 * time.Second))
+    p := []byte{42}
+    n, failure := c.Write(p)
+    if failure != nil { println(failure); return }
+    println(n)
+}
+```
+
+| Call | Result and permissions |
+|---|---|
+| `net.Listen(network, address)`, `net.Dial(network, address)` | Return a `net.Listener` or `net.Conn` owner and an error. Check the error before using the handle. |
+| `l.Addr()`, `l.Accept()` | Borrow the listener to get an owned address string. Accept requires exclusive access and returns a connection and an error. |
+| `c.Read(&mut data)`, `c.Write(data)` | Borrow the connection exclusively. A read exclusively borrows its output and returns the available prefix. A write borrows its input until it finishes or fails. Both return a byte count and an error. |
+| `l.SetDeadline(at)`, `c.SetDeadline(at)` | Set an absolute monotonic deadline for accepts or both directions of I/O. `c.SetReadDeadline(at)` and `c.SetWriteDeadline(at)` affect one direction. Each returns an error. |
+| `net.DialContext(ctx, network, address)`, `l.AcceptContext(ctx)`, `c.ReadContext(ctx, &mut data)`, `c.WriteContext(ctx, data)` | Borrow a context during the operation and observe cancellation while waiting. |
+| `l.Close()`, `c.Close()` | Consume the owner and return a status. Use `defer` for cleanup on function exit. |
+
+Use `"tcp"` or `"tcp4"`, an IPv4 literal or `localhost` and a decimal port. An empty host listens on all IPv4 interfaces and dials loopback. Only listeners accept port 0. Use `127.0.0.1:0` to limit a test to the local machine. DNS lookup, IPv6, UDP and TLS are outside this release.
+
+`start.Add(d)` returns a new `time.Time`. A zero `time.Time` clears a deadline. Expiration returns `context.DeadlineExceeded` and cancellation returns `context.Canceled`. Process the completed prefix even on error. An orderly disconnect returns `io.EOF` on a nonempty read. The [framed echo example](../examples/tcp.gown) moves a connection to a worker and loops over short reads via `io.Reader`. Connections also implement `io.Writer`.
 
 ## Files, readers and deferred cleanup
 
@@ -1293,7 +1334,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves twenty bundled packages for ordinary programs. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves twenty-one bundled packages for ordinary programs. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` and `net/http/httptest` provide in-process request handling. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 

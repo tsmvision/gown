@@ -82,6 +82,44 @@ impl Table {
         self.register("sync.WaitGroup.Wait", &[(Mode::Shared, Ty::WaitGroup)], &[]);
     }
 
+    pub(super) fn net_signatures(&mut self) {
+        use Mode::{Shared, Unique, Value};
+        use Ty::{Conn, Context, Error, Instant, Listener};
+        let text = (Shared, Ty::String);
+        let ctx = (Shared, Context);
+        let listener = (Unique, Listener);
+        let conn = (Unique, Conn);
+        let when = (Value, Instant);
+        self.types.insert("net.Listener".into(), Listener);
+        self.types.insert("net.Conn".into(), Conn);
+        self.register("net.Listen", &[text, text], &[Listener, Error]);
+        self.register("net.Dial", &[text, text], &[Conn, Error]);
+        self.register("net.DialContext", &[ctx, text, text], &[Conn, Error]);
+        self.register("net.Listener.Addr", &[(Shared, Listener)], &[Ty::String]);
+        self.register("net.Listener.Accept", &[listener], &[Conn, Error]);
+        self.register(
+            "net.Listener.AcceptContext",
+            &[listener, ctx],
+            &[Conn, Error],
+        );
+        self.register("net.Listener.SetDeadline", &[listener, when], &[Error]);
+        self.register("net.Listener.Close", &[(Value, Listener)], &[Error]);
+        self.register("net.Conn.Close", &[(Value, Conn)], &[Error]);
+        for method in ["SetDeadline", "SetReadDeadline", "SetWriteDeadline"] {
+            self.register(&format!("net.Conn.{method}"), &[conn, when], &[Error]);
+        }
+        for (method, mut sig) in [
+            ("Read", resources::read_signature(Conn)),
+            ("Write", resources::write_signature(Conn)),
+        ] {
+            self.functions
+                .insert(format!("net.Conn.{method}"), sig.clone());
+            sig.args.insert(1, ctx);
+            self.functions
+                .insert(format!("net.Conn.{method}Context"), sig);
+        }
+    }
+
     pub(super) fn context_signatures(&mut self) {
         use Ty::*;
         let signal = Channel(crate::Channel {
@@ -119,6 +157,11 @@ impl Table {
         self.register("time.Duration", &[(Mode::Value, Ty::INT)], &[Ty::INT]);
         self.register("time.After", &[(Mode::Value, Ty::INT)], &[ticks]);
         self.register("time.Now", &[], &[Ty::Instant]);
+        self.register(
+            "time.Time.Add",
+            &[(Mode::Shared, Ty::Instant), (Mode::Value, Ty::INT)],
+            &[Ty::Instant],
+        );
         self.register("time.Since", &[(Mode::Value, Ty::Instant)], &[Ty::INT]);
         for (unit, value) in [
             ("Nanosecond", 1),

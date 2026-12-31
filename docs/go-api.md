@@ -311,3 +311,7 @@ These sources document existing names, calls and behavior. Gown proposes its own
 - **Routing and data**　[Gin](https://gin-gonic.com/en/docs/quickstart/) · [chi](https://github.com/go-chi/chi) · [GORM](https://gorm.io/docs/method_chaining.html) · [pgx](https://pkg.go.dev/github.com/jackc/pgx/v5) · [go-redis](https://redis.io/docs/latest/develop/clients/go/)
 - **Tools and services**　[Cobra](https://pkg.go.dev/github.com/spf13/cobra) · [Viper](https://github.com/spf13/viper) · [Zap](https://github.com/uber-go/zap) · [Testify](https://github.com/stretchr/testify) · [errgroup](https://pkg.go.dev/golang.org/x/sync/errgroup) · [gRPC](https://pkg.go.dev/google.golang.org/grpc)
 - **Systems**　[TinyGo GPIO](https://tinygo.org/docs/concepts/peripherals/gpio/) · [unix](https://pkg.go.dev/golang.org/x/sys/unix) · [cgo](https://pkg.go.dev/cmd/cgo) · [Rust borrow checking](https://rustc-dev-guide.rust-lang.org/borrow-check.html) · [Rust destruction](https://rustc-dev-guide.rust-lang.org/mir/drop-elaboration.html) · [LLVM frontend](https://llvm.org/docs/Frontend/PerformanceTips.html)
+
+## TCP ownership
+
+Use [net.Listen and net.Dial](language.md#tcp-streams) for the bounded IPv4 API. A listener and a connection each have one owner. Pass a connection by value to `go echo(c, done)` or use an exclusive stream interface for synchronous I/O. Context variants let a different task cancel an outstanding operation without acquiring a second connection owner.

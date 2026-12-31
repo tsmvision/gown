@@ -128,6 +128,13 @@ impl Table {
                     }
                     continue;
                 }
+                "net" => {
+                    if self.options.profile != Profile::Std {
+                        return Err(at.error("E302", "net requires the std profile"));
+                    }
+                    self.net_signatures();
+                    continue;
+                }
                 "net/http" | "net/http/httptest" => {
                     if self.options.profile != Profile::Std {
                         return Err(at.error("E302", format!("{path} requires the std profile")));

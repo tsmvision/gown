@@ -178,7 +178,10 @@ impl Builder<'_> {
                     .note(pos, "capture crosses the task boundary here")
                     .help("pass an independent value or keep this operation synchronous"));
             }
-            if !ty.shared_handle() && crate::Message::from_ty(ty).is_none() {
+            if !matches!(ty, Ty::Conn | Ty::Listener)
+                && !ty.shared_handle()
+                && crate::Message::from_ty(ty).is_none()
+            {
                 return Err(at
                     .error("E303", format!("'{n}' cannot be transferred to a worker"))
                     .note(pos, "used by this worker"));

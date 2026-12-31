@@ -326,3 +326,7 @@ Malformed directives and conflicting requirements report `E101`. Fix the root ve
 An immutable destination or a collection view cannot receive a decoded owner. Use `&mut` on the destination itself. `E201` on the data and destination means the input is still borrowed during replacement. Keep the input and output separate. A moved map or record fails with `E204`.
 
 At runtime use `errors.As(err, &mut issue)` with `var issue json.DecodeError`. `issue.Path()` names the failing schema path. `issue.Kind()` returns 1 for a missing required field, 2 for an invalid value and 3 for malformed structure. A failed match leaves the target unchanged. A [wrapped conversion failure](../examples/convert/config/convert.gown) retains its cause across the package boundary.
+
+## TCP handles
+
+After `go echo(c, done)` or `c.Close()`, a second operation on `c` reports `E204` with the original transfer location. A live view that conflicts with the next read or write reports `E201`. Use a writable receiver for I/O. Transferring an owner reserved by `defer c.Close()` fails with `E206`. Move cleanup into the worker that owns the connection. Importing `net` requires std. Invalid network names and addresses return runtime errors.

@@ -76,6 +76,8 @@ pub(crate) enum Ty {
     Buffer(Element),
     ByteBuffer,
     File,
+    Conn,
+    Listener,
     Interface(usize),
     Scanner,
     Mux,
@@ -324,6 +326,8 @@ impl Ty {
                 | Self::Owners(..)
                 | Self::ByteBuffer
                 | Self::File
+                | Self::Conn
+                | Self::Listener
                 | Self::Scanner
                 | Self::Mux
                 | Self::Row
@@ -446,6 +450,8 @@ pub enum Profile {
 }
 /// C source used to link pooled host programs. Sequential binaries never need it.
 pub const TASK_RUNTIME: &str = include_str!("llvm/scheduler/runtime.c");
+/// Host TCP implementation, linked only for checked network operations.
+pub const NET_RUNTIME: &str = include_str!("llvm/net.c");
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {

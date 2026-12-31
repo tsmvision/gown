@@ -218,6 +218,13 @@ define internal i64 @gown.time.Now() {
   ret i64 %now
 }
 
+declare i64 @llvm.sadd.sat.i64(i64, i64)
+define internal i64 @gown.time.Time.Add(ptr %instant, i64 %delay) {
+  %start = load i64, ptr %instant, align 8
+  %sum = call i64 @llvm.sadd.sat.i64(i64 %start, i64 %delay)
+  ret i64 %sum
+}
+
 define internal i64 @gown.time.Duration(i64 %n) {
   ret i64 %n
 }

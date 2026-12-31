@@ -149,7 +149,7 @@ impl Builder<'_> {
             let symbol = self.table.callable_method(local.ty, &name, at)?;
             self.table.cleanup_methods.contains_key(&symbol)
         } else {
-            local.ty == Ty::File && name == "Close"
+            matches!(local.ty, Ty::File | Ty::Conn | Ty::Listener) && name == "Close"
         };
         if !designated || !args.is_empty() || local.mode != Mode::Value {
             return Err(unsupported());

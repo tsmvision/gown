@@ -77,6 +77,7 @@ fn ty(t: Ty) -> String {
         | Ty::TextLiteral => "ptr".into(),
         Ty::Row => "{ %buf, %error }".into(),
         Ty::Scanner => "%scanner".into(),
+        Ty::Conn | Ty::Listener => "%socket".into(),
         Ty::Error => "%error".into(),
         Ty::OwnedRecord(record, layout) => record_type(record, layout).0,
         Ty::Record(id, _) => format!("%record.{id}"),
@@ -270,6 +271,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
         return format!(
             "%line{id} = extractvalue %scanner {value}, 0\n  call void @buf.drop(%buf %line{id})"
         );
+    }
+    if matches!(kind, Ty::Conn | Ty::Listener) {
+        return format!("call %error @gown.net.Conn.Close(%socket {value})");
     }
     if kind == Ty::File {
         return format!("call %error @gown.os.File.Close(ptr {value})");
@@ -652,6 +656,12 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         fs.iter()
             .any(|f| f.ret.contains(&kind) || f.locals.iter().any(|l| l.ty == kind))
     };
+    let network = uses(Ty::Conn)
+        || uses(Ty::Listener)
+        || fs
+            .iter()
+            .flat_map(|f| &f.code)
+            .any(|inst| matches!(&inst.op,Action::Call(_,name,_) if name.starts_with("net.")));
     let files = calls("os.Open")
         || calls("os.ReadFile")
         || uses(Ty::File)
@@ -670,11 +680,11 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             .iter()
             .flat_map(|f| &f.code)
             .any(|i| matches!(i.op, Action::NoRows(_)));
-    let strings = uses(Ty::DecodeError) || grouped || files || sql || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
+    let strings = network || uses(Ty::DecodeError) || grouped || files || sql || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
         || f.locals.iter().any(|l| l.ty == Ty::String || matches!(l.ty, Ty::OwnedRecord(_, layout) if layout.descriptors != 0))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
-    let timed = uses(Ty::Context) || uses(Ty::Cancel) || fs.iter().flat_map(|f| &f.code).any(|i| {
+    let timed = network || uses(Ty::Context) || uses(Ty::Cancel) || fs.iter().flat_map(|f| &f.code).any(|i| {
         matches!(&i.op, Action::Call(_, name, _) if name.starts_with("time.") || name.starts_with("context.")) ||
         matches!(i.op, Action::ContextError(..))
     });
@@ -752,6 +762,9 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     }
     if dynamic {
         header.push_str(include_str!("defer.ll"));
+    }
+    if network {
+        header.push_str("%socket = type { i64, i64, i64 }\n");
     }
     if !workers.is_empty() {
         tasks::runtime(&mut header, fs, &workers, &abi, pool);
@@ -854,7 +867,8 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     {
         header.push_str("@.not_found = private constant [15 x i8] c\"file not found\\00\"\n");
     }
-    if files
+    if network
+        || files
         || readers
         || fs
             .iter()
@@ -914,6 +928,14 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         if calls("os.ReadFile") {
             header.push_str(include_str!("read-file.ll"));
         }
+    }
+    if network {
+        let pause = if pool {
+            "declare i32 @gown_task_try_pause()\ndefine i32 @gown_net_pause() {\n  %b = call i32 @gown_task_try_pause()\n  ret i32 %b\n}"
+        } else {
+            "define i32 @gown_net_pause() { ret i32 0 }"
+        };
+        header.push_str(&include_str!("net.ll").replace("HOST_PAUSE", pause));
     }
     if uses(Ty::DecodeError) {
         header.push_str(include_str!("decode-error.ll"));

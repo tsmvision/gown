@@ -1,0 +1,69 @@
+package main
+
+import (
+    "context"
+    "io"
+    "net"
+    "time"
+)
+
+func wait(c net.Conn, ctx context.Context, entered chan<- int, done chan<- int) {
+    p := make([]byte, 1)
+    entered <- 1
+    n, err := c.ReadContext(ctx, &mut p)
+    if n == 0 && err == context.Canceled {
+        c.Close()
+        done <- 1
+    } else {
+        done <- -1
+    }
+}
+
+func stop(cancel context.CancelFunc) {
+    cancel()
+}
+
+func main() {
+    l, listenErr := net.Listen("tcp4", "127.0.0.1:0")
+    if listenErr != nil { println(listenErr); return }
+    start := time.Now()
+    l.SetDeadline(start.Add(time.Millisecond))
+    _, timeout := l.Accept()
+    if timeout == context.DeadlineExceeded { println("accept deadline") }
+    var zero time.Time
+    l.SetDeadline(zero)
+    ctx, cancel := context.WithCancel(context.Background())
+    cancel()
+    _, acceptErr := l.AcceptContext(ctx)
+    if acceptErr == context.Canceled { println("accept canceled") }
+    addr := l.Addr()
+    _, early := net.DialContext(ctx, "tcp", addr)
+    if early == context.Canceled { println("dial canceled") }
+    client, err := net.Dial("tcp", addr)
+    if err != nil { println(err); return }
+    peer, openErr := l.Accept()
+    if openErr != nil { println(openErr); return }
+    payload := []byte{42}
+    client.SetWriteDeadline(start)
+    n, writeErr := client.Write(payload)
+    if n == 0 && writeErr == context.DeadlineExceeded { println("write deadline") }
+    client.SetWriteDeadline(zero)
+    _, canceled := client.WriteContext(ctx, payload)
+    if canceled == context.Canceled { println("write canceled") }
+    peer.SetReadDeadline(start)
+    _, readErr := peer.Read(&mut payload)
+    if readErr == context.DeadlineExceeded { println("read deadline") }
+    peer.SetReadDeadline(zero)
+    receive, shutdown := context.WithCancel(context.Background())
+    entered := make(chan int)
+    done := make(chan int)
+    go wait(peer, receive, entered, done)
+    if <-entered == 1 { go stop(shutdown) }
+    if <-done == 1 { println("read canceled") }
+    got, end := client.Read(&mut payload)
+    if got == 0 && end == io.EOF { println("eof") }
+    _, bad := net.Dial("udp", addr)
+    if bad != nil { println("bad network") }
+    _, port := net.Listen("tcp", "127.0.0.1:65536")
+    if port != nil { println("bad port") }
+}

@@ -270,3 +270,7 @@ The optimized `dispatch_word` exposed the same rotation issue in `CMP` T2. The e
 Inspect `target/cortex-m4/firmware.elf` and `firmware.map` for O2 or `firmware-O0.elf` and `firmware-O0.map` for O0. This synthetic model does not validate physical hardware, hardware interrupts, timing or a vendor register map.
 
 RISC-V, WebAssembly and GPUs are longer-term targets. GPU work needs its own address spaces, kernel entry points and synchronization contracts.
+
+## TCP boundary
+
+The [socket adapter](../compiler/gownc/src/llvm/net.c) stores a native descriptor plus one in an unsigned 64-bit slot. Zero is inactive. Two signed 64-bit slots carry monotonic deadlines. The native adapter borrows the storage and byte descriptors for each call. Returned error strings have static storage. Winsock initializes once per process and uses `closesocket`. On macOS the adapter requests `SO_NOSIGPIPE`. On Linux each send uses `MSG_NOSIGNAL`. Build standalone network IR with the same adapter, Winsock on Windows and the [task runtime](../compiler/gownc/src/llvm/scheduler/runtime.c) for pooled tasks.

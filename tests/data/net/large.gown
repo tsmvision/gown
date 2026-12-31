@@ -1,0 +1,42 @@
+package main
+import (
+    "net"
+    "time"
+)
+
+func send(c net.Conn, done chan<- int) {
+    data := make([]byte, 131089)
+    for i := 0; i < len(data); i++ { data[i] = i % 251 }
+    n, err := c.Write(data)
+    if err != nil { n = -1 }
+    c.Close()
+    done <- n
+}
+
+func main() {
+    l, err := net.Listen("tcp", "127.0.0.1:0")
+    if err != nil { println(err); return }
+    addr := l.Addr()
+    left, e := net.Dial("tcp", addr)
+    if e != nil { println(e); return }
+    right, failure := l.Accept()
+    if failure != nil { println(failure); return }
+    now := time.Now()
+    stop := now.Add(10 * time.Second)
+    left.SetDeadline(stop)
+    right.SetDeadline(stop)
+    done := make(chan int)
+    go send(left, done)
+    data := make([]byte, 97)
+    n := 0
+    for n < 131089 {
+        count, problem := right.Read(&mut data)
+        for i := 0; i < count; i++ {
+            if data[i] != n % 251 { println("mismatch"); return }
+            n++
+        }
+        if problem != nil { println(problem); return }
+    }
+    println(n)
+    println(<-done)
+}

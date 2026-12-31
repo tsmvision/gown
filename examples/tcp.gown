@@ -1,0 +1,62 @@
+package main
+
+import (
+    "io"
+    "net"
+    "time"
+)
+
+func exact(r &mut io.Reader, data &mut []byte) bool {
+    n := 0
+    for n < len(data) {
+        got, err := r.Read(&mut data[n:])
+        n = n + got
+        if err != nil || got == 0 { break }
+    }
+    return n == len(data)
+}
+
+func writeFrame(w &mut io.Writer, data &[]byte) bool {
+    if len(data) > 255 { return false }
+    header := []byte{len(data)}
+    n, err := w.Write(header)
+    if n != 1 || err != nil { return false }
+    sent, problem := w.Write(data)
+    return sent == len(data) && problem == nil
+}
+
+func echo(c net.Conn, done chan<- int) {
+    defer c.Close()
+    now := time.Now()
+    c.SetDeadline(now.Add(5 * time.Second))
+    header := make([]byte, 1)
+    if !exact(&mut c, &mut header) { done <- -1; return }
+    data := make([]byte, header[0])
+    if !exact(&mut c, &mut data) { done <- -2; return }
+    if !writeFrame(&mut c, data) { done <- -3; return }
+    done <- len(data)
+}
+
+func main() {
+    listener, err := net.Listen("tcp", "127.0.0.1:0")
+    if err != nil { println(err); return }
+    addr := listener.Addr()
+    client, dialErr := net.Dial("tcp", addr)
+    if dialErr != nil { println(dialErr); return }
+    now := time.Now()
+    listener.SetDeadline(now.Add(5 * time.Second))
+    server, acceptErr := listener.Accept()
+    if acceptErr != nil { println(acceptErr); return }
+    listener.Close()
+    done := make(chan int, 1)
+    go echo(server, done)
+    client.SetDeadline(now.Add(5 * time.Second))
+    request := []byte{0, 42, 255, 10}
+    if !writeFrame(&mut client, request) { return }
+    reply := make([]byte, 5)
+    if exact(&mut client, &mut reply) {
+        for _, b := range reply { println(b) }
+    }
+    println(<-done)
+    if client.Close() == nil { println("closed") }
+}

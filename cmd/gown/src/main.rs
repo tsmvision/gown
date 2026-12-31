@@ -76,6 +76,16 @@ fn link(temp: &Scratch, ir: &str) -> Result<PathBuf, String> {
             linker.arg("-pthread");
         }
     }
+    if ir
+        .lines()
+        .any(|s| s.starts_with("declare ptr @gown_net_open("))
+    {
+        let network = temp.0.join("net.c");
+        fs::write(&network, gownc::NET_RUNTIME).map_err(|e| e.to_string())?;
+        linker.args(["-x", "c"]).arg(network);
+        #[cfg(windows)]
+        linker.arg("-lws2_32");
+    }
     // The IR calls printf by name, bypassing the inline MSVC stdio headers.
     #[cfg(all(windows, target_env = "msvc"))]
     linker.args(["-Xlinker", "legacy_stdio_definitions.lib"]);

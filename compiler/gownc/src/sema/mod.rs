@@ -189,6 +189,9 @@ impl Table {
     }
     fn method(&self, ty: Ty, name: &str, at: Span) -> Result<String> {
         if let Some(receiver) = match ty {
+            Ty::Conn => Some("net.Conn"),
+            Ty::Listener => Some("net.Listener"),
+            Ty::Instant => Some("time.Time"),
             Ty::DecodeError => Some("json.DecodeError"),
             Ty::Database => Some("sql.DB"),
             Ty::Context => Some("context.Context"),
@@ -445,6 +448,8 @@ fn lower_declarations(
     for f in &mut functions {
         if f.linkage != Linkage::Internal {
             if f.receiver.is_some()
+                || f.name.starts_with("gown_net_")
+                || f.name == "gown_task_try_pause"
                 || matches!(
                     f.name.as_str(),
                     "main"
@@ -510,6 +515,9 @@ fn lower_declarations(
                     ty,
                     Ty::ByteBuffer
                         | Ty::File
+                        | Ty::Conn
+                        | Ty::Listener
+                        | Ty::DecodeError
                         | Ty::Mux
                         | Ty::Database
                         | Ty::Context
@@ -784,6 +792,8 @@ impl Builder<'_> {
             Ty::Signal => "struct{}".into(),
             Ty::Instant => "time.Time".into(),
             Ty::File => "os.File".into(),
+            Ty::Conn => "net.Conn".into(),
+            Ty::Listener => "net.Listener".into(),
             Ty::Scanner => "bufio.Scanner".into(),
             Ty::Interface(id) => self.table.interfaces[id].name.clone(),
             Ty::Writer => "http.ResponseWriter".into(),
@@ -2769,7 +2779,11 @@ impl Builder<'_> {
             }
         }
         if let Some(start) = detached {
-            let transferable = |t: &Ty| t.shared_handle() || crate::Message::from_ty(*t).is_some();
+            let transferable = |t: &Ty| {
+                matches!(t, Ty::Conn | Ty::Listener)
+                    || t.shared_handle()
+                    || crate::Message::from_ty(*t).is_some()
+            };
             let supported = self.table.options.profile == Profile::Std
                 && self.table.workers.contains(&name)
                 && sig.ret.iter().all(transferable)

@@ -233,4 +233,8 @@ The [generic queue](../examples/local/demo/queue.gown) allocates eight slots on 
 
 The [concurrency proposal](concurrency.md) separates shareable channel handles from transferable message owners. It defines send, receive, close and selection behavior and specifies which operations synchronize. Scoped borrows still need proof that the task ends before the owner. A cancellation request alone cannot release a pending I/O buffer.
 
-The [host scheduler](../compiler/gownc/src/llvm/scheduler/runtime.c) starts workers lazily. Each live task reserves a fixed 256 KiB stack. A sequential program needs no scheduler. The proposed [TCP and HTTP work](release-plan.md#networking-and-native-integration) reuses the same task and cancellation rules.
+The [host scheduler](../compiler/gownc/src/llvm/scheduler/runtime.c) starts workers lazily. Each live task reserves a fixed 256 KiB stack. A sequential program needs no scheduler. [TCP streams](#tcp-streams) reuse the same task and cancellation rules.
+
+## TCP streams
+
+The [host implementation](../compiler/gownc/src/llvm/net.c) opens nonblocking IPv4 sockets. A read returns the first available span. A write repeats after a short send, stopping at the first error and returning the completed count. An operation rechecks context state and its absolute deadline before each attempt and after a readiness wait. Cancellation on a pending call leaves a usable connection. Failed setup closes any descriptor already opened. The listener's address is copied to an owned string. Zero handles cannot operate. See the [API and address rules](language.md#tcp-streams).

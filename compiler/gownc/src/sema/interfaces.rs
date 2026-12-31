@@ -146,7 +146,9 @@ impl Builder<'_> {
         let spec = &self.table.interfaces[id];
         // Other bundled handles may have a private runtime ABI or a special
         // cleanup protocol. Expose the native file read and write contracts.
-        if ty.record_id().is_none() && !matches!(ty, Ty::Interface(_) | Ty::File) {
+        if ty.record_id().is_none()
+            && !matches!(ty, Ty::Interface(_) | Ty::File | Ty::Conn | Ty::Listener)
+        {
             return Err(at
                 .error(
                     "E102",

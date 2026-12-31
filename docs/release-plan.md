@@ -34,6 +34,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.14.0](https://github.com/tsmvision/gown/tree/v0.14.0) | `b9b3a57` | [447 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52882213656) |
 | [v0.15.0](https://github.com/tsmvision/gown/tree/v0.15.0) | `9711ace` | [450 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52884789579) |
 | [v0.16.0](https://github.com/tsmvision/gown/tree/v0.16.0) | `b5f9734` | [453 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52886255435) |
+| [v0.17.0](https://github.com/tsmvision/gown/tree/v0.17.0) | `5fe8892` | [456 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52888222601) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -130,6 +131,12 @@ At `9711ace`, [Windows](https://github.com/tsmvision/gown/actions/runs/528847895
 At `b5f9734`, [Windows](https://github.com/tsmvision/gown/actions/runs/52886255435/job/163727063451), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52886255435/job/163727063440) and [macOS](https://github.com/tsmvision/gown/actions/runs/52886255435/job/163727063057) passed 453 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. The [stream tests](../tests/streams.py) verified exact binary, UTF-8 and empty file copies, portable path handling, seven additional rejection cases, errors from opening, writing and closing files and three closes per trial at O0 and O2.
 
 **Migration and cost.** Existing readers keep their signatures. Writers borrow byte slices. A copy owns 32 KiB of scratch space unless the caller supplies a buffer.
+
+### 0.17.0 structured JSON verification
+
+At `5fe8892`, [Windows](https://github.com/tsmvision/gown/actions/runs/52888222601/job/163733572820), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52888222601/job/163733572416) and [macOS](https://github.com/tsmvision/gown/actions/runs/52888222601/job/163733572796) passed 456 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. The [structured data tests](../tests/structured.py) confirmed nested conversion across packages, typed failures, deterministic maps, fixed arrays and eleven additional rejections. Unix hosts verified allocation balance and rollback on 164 truncated input prefixes at O0 and O2.
+
+**Migration and cost.** Required fields are opt-in. Codecs are generated per requested shape. Map encoding sorts indexes into temporary key copies.
 
 ## Release sequence
 

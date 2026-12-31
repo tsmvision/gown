@@ -301,6 +301,13 @@ int gown_task_pause(void) {
     return 0;
 }
 
+// A socket cannot park a native caller on the task scheduler.
+int gown_task_try_pause(void) {
+    if (!local) return 0;
+    gown_task_pause();
+    return 1;
+}
+
 static ENTRY drive(void *arg) {
     Worker *worker = arg;
     local = worker;

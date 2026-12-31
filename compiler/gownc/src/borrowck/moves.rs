@@ -55,6 +55,8 @@ pub(super) fn check(f: &Function, access: &[Vec<(Place, bool)>]) -> Result<()> {
                 };
                 let kind = match f.locals[p.slot].ty {
                     crate::Ty::File => "file",
+                    crate::Ty::Conn => "TCP connection",
+                    crate::Ty::Listener => "TCP listener",
                     crate::Ty::Row => "row",
                     crate::Ty::Mux => "HTTP multiplexer",
                     crate::Ty::Map(_) => "map",

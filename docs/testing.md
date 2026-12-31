@@ -721,3 +721,7 @@ The [compiler tests](../compiler/gownc/tests/interfaces.rs) compare method permi
 ## Structured JSON checks
 
 [Validation](../tests/structured.py) compiles the [two-package converter](../examples/convert/main.gown) and distinguishes missing and invalid fields through wrapped errors. Check the exact bytes of nested records, minimum and maximum integers, escaped text and sorted map keys. Require typed failures to preserve the old destination and an unrelated error to leave a previously matched target intact. Reject eleven invalid programs on four commands. At O0 and O2 run every truncated prefix of the record through the [allocation harness](../tests/memory.c) and check the unchanged original bytes and balanced releases.
+
+## TCP checks
+
+The [TCP suite](../tests/tcp.py) uses only an ephemeral IPv4 loopback port. Run the framed exchange, [deadline and cancellation cases](../tests/data/net/deadlines.gown) and [131089-byte transfer](../tests/data/net/large.gown) three times each with native tasks and a single pooled worker. Check all bytes, read EOF, deadline clearing, cancellation and bounded completion. Force 73-byte sends for the counted fixture and require [three closes](../tests/net_probe.c) at O0 and O2. Check nine invalid programs under all four compiler actions without a linker or output artifact.

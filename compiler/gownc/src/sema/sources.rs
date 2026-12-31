@@ -23,6 +23,7 @@ fn bundled(path: &str) -> bool {
             | "context"
             | "time"
             | "sync"
+            | "net"
             | "net/http"
             | "net/http/httptest"
             | "bufio"

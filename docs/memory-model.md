@@ -255,3 +255,7 @@ A specialized record owns every noncopyable field. Reborrowing a buffer or owner
 ## Interface loans
 
 A borrowed interface never owns the record. Conversion creates a loan of the original place. Passing a wider interface where a narrower one is required keeps this origin. The [view test](../tests/fail/interface-view.gown) rejects a mutation at line 10 and points to the borrow at line 9 and use at line 11. [Returning a local label](../tests/fail/interface-escape.gown) would release the owner while its bytes remain borrowed. Passing the same receiver as both an exclusive interface and a separate argument also [fails](../tests/fail/interface-overlap.gown).
+
+## Listener and connection ownership
+
+Accepting a connection leaves the listener in place. Each successful accept or dial creates an independent owner. Passing it by value to a worker transfers responsibility for closing it. Each operation holds its receiver and the corresponding buffer loans until the call returns, including time spent suspended in the scheduler. An `io.Reader` or `io.Writer` view retains the owner's lifetime. A completed read releases the exclusive buffer loan on both success and failure. An explicit close consumes the handle. Automatic cleanup closes a live handle on scope exit. A deferred close reserves it until the deferred call runs.
