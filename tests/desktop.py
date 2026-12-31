@@ -29,7 +29,8 @@ ERRORS = ("interface-missing", "interface-mut", "interface-result", "interface-v
           "owner-loan", "owner-hole", "owner-field", "owner-take", "fractional-int", "float-mask", "packet-short", "negative-shift", "byte-width", "signed-width", "moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
           "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close",
-          "defer-owner", "defer-loan", "defer-nested", "group-writer", "group-copy", "capture-owner", "capture-borrow")
+          "defer-owner", "defer-loan", "defer-nested", "group-writer", "group-copy", "capture-owner", "capture-borrow",
+          "nested-capture-owner", "nested-capture-borrow")
 
 
 def invoke(*args, cwd=ROOT, reject=False, **settings):
@@ -335,7 +336,7 @@ def check_pool(work):
         for workers in ("1", "3"):
             expect(f"{name} pool {workers}", invoke(exe, GOWN_WORKERS=workers).stdout, PASS[source])
     for name in ("channel-workers", "select-workers", "select-owners", "deadlines",
-                 "group-generic", "defer-loop", "channel-payloads"):
+                 "group-generic", "defer-loop", "channel-payloads", "nested-capture"):
         source = f"tests/pass/{name}.gown"
         exe = work / f"pool-{name}{EXT}"
         invoke(CLI, "build", source, "--tasks", "pool", "-o", exe)

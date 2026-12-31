@@ -5,6 +5,7 @@
 - The new `gown version` command prints `gown version go1.0.1`. The existing flags `--version` and `-V` print `gown go1.0.1`.
 - The CLI, archive metadata, library stamp and manuals use the exact Go release ID. An installation rejects a library stamp from any other release. Local dependency versions still use `vX.Y.Z`.
 - JSON field tags accept the punctuation, Unicode letters and decimal digits from the tagged Go encoder. Typed decode errors retain the entire path, including vertical bars.
+- A worker literal can directly launch a child worker. Ownership follows the original binding through both launches. An escaping borrow reports the launch, binding and captured use.
 
 ## Inherited behavior under review
 

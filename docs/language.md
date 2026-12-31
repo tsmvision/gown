@@ -673,7 +673,7 @@ An integer-only struct with `@drop` can run in `core`. A struct with automatic c
 
 ## Offline HTTP handlers
 
-Use `http.NewServeMux()` or `var mux http.ServeMux` for an empty router in the `std` profile. `mux.HandleFunc(pattern, handler)` stores a literal pattern and a checked function pointer. Use a named function or a function literal with the exact parameters `w &mut http.ResponseWriter, r &mut http.Request` and no result. Function literals have their own scope. Captures and nested literals are unsupported.
+Use `http.NewServeMux()` or `var mux http.ServeMux` for an empty router in the `std` profile. `mux.HandleFunc(pattern, handler)` stores a literal pattern and a checked function pointer. Use a named function or a function literal with the exact parameters `w &mut http.ResponseWriter, r &mut http.Request` and no result. Function literals have their own scope. A handler literal cannot capture its caller's variables. It may directly launch a worker literal, subject to the same lifetime checks as a named handler.
 
 `httptest.Serve(mux, method, path)` runs a handler in memory. It returns a status integer, an owned Content-Type string and an owned body string. The first matching route wins. A miss returns 404 and two empty strings. Supply a path without a query. The method is uppercase. A route may have one `{name}` segment that matches one nonempty segment. `r.PathValue("name")` returns an owned copy, or an empty string for a missing key.
 
@@ -836,7 +836,24 @@ func main() {
 }
 ```
 
-A name bound inside the literal stays local. For a free local name, copy a scalar, retain a shared handle or move an eligible owner at launch. Using that owner again fails with `E204`. A worker cannot capture a borrow, request writer or callback parameter, even when the caller waits for its output. `E207` identifies the launch, original binding and captured use. Nested literals and captures in ordinary callback arguments remain unsupported.
+A name bound inside the literal stays local. For a free local name, copy a scalar, retain a shared handle or move an eligible owner at launch. Using that owner again fails with `E204`. A worker cannot capture a borrow, request writer or callback parameter, even when the caller waits for its output. `E207` identifies the launch, original binding and captured use. A literal can launch another worker with `go func() { ... }()`. The child can use an enclosing worker's parameters. A name used only by the child still crosses the outer launch when it comes from the original caller. A parameter or local declaration in the worker hides a same-named variable outside it. Nested literals in ordinary argument position and captures by ordinary callbacks remain unsupported.
+
+The [nested worker](../tests/pass/nested-capture.gown) prints `42`. The first launch moves `data` into the parent. The second moves it to the child. Only the child reads its contents.
+
+```gown
+package main
+
+func main() {
+	data := []byte{40}
+	out := make(chan int)
+	go func(delta int) {
+		go func() {
+			out <- data[0] + delta
+		}()
+	}(2)
+	println(<-out)
+}
+```
 
 In the named worker example the worker blocks until the receiver accepts `42`. Closing the channel ends the loop. Receiving the final value does not imply that the worker has returned.
 

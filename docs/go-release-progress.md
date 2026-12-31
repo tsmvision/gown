@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify the release ID changes, complete the Go 1 inventory, identify migrations for features introduced later, port the first patch regression cases and confirm fresh three-host results on the implementation SHA. |
+| First open checks | Verify nested captures and JSON keys, complete the Go 1 inventory, identify migrations for features introduced later, port the first patch regression cases and confirm fresh three-host results on the implementation SHA. |
 
 ## go1.0.1 work log
 
@@ -32,10 +32,16 @@ Use `git log -1 --format=%H -- docs/go-release-progress.md` for the latest recor
 
 ### 2026-12-31 · Initial inventory and JSON keys
 
-- [37b20ff](https://github.com/tsmvision/gown/commit/37b20ff26a4ee53375a49fd40dfe31716708bda5) is the first pushed implementation checkpoint. [Run 85](https://github.com/tsmvision/gown/actions/runs/53033832062) started from that exact SHA. Windows passed the desktop job. Recheck the remaining jobs before marking this revision verified.
+- [37b20ff](https://github.com/tsmvision/gown/commit/37b20ff26a4ee53375a49fd40dfe31716708bda5) passed [run 85](https://github.com/tsmvision/gown/actions/runs/53033832062), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53033832062/job/164220981790). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53033832062/job/164216526090) and [installation](https://github.com/tsmvision/gown/actions/runs/53033832062/job/164220641845) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53033832062/job/164216525957) and [installation](https://github.com/tsmvision/gown/actions/runs/53033832062/job/164220641858) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53033832062/job/164216525368) and [installation](https://github.com/tsmvision/gown/actions/runs/53033832062/job/164220641871) passed. Both Unix desktop jobs include the full regression, sanitizer and fuzz runs. This verifies the release ID change.
 - [Baseline review](go1-baseline.md) records all 127 package paths, the four additional registered imports and 74 changed paths. Regenerate the per-declaration inventory with `python3 -B scripts/go1_inventory.py`. Package presence and the 24,534 API rows carry no completion credit.
 - [JSON field keys](go-reuse.md#json-field-names-in-go101) now use the upstream punctuation rule and Unicode 6.0.0 tables. The offline comparison checks all 452 ranges. Require [hosted round trips and diagnostics](testing.md#go-101-field-names) on this commit. Verify the original field value and exact path after a failed decode.
 - Next, adapt [escape analysis](go-releases/2012.md#go101) to nested worker captures. Keep the [inherited work](go1-baseline.md#inherited-package-review), migration tests and remaining patch cases open. Resume from the latest working revision on this branch.
+
+### 2026-12-31 · Nested task captures
+
+- The [inventory and JSON revision](https://github.com/tsmvision/gown/commit/33e7f8ebfcdd389ac1ed7c2cda0810aa5851204b) was pushed to the release branch. [Run 86](https://github.com/tsmvision/gown/actions/runs/53034634685) passed the Windows desktop job. Verify the remaining jobs on that revision.
+- [Capture flow](go-reuse.md#nested-capture-flow-in-go101) now propagates free names to their original bindings. [Runtime and rejection tests](testing.md#go-101-nested-workers) check a moved byte buffer, a copied scalar and a retained channel. Require the same E204, E205 and E207 failures from the checker and emitter. A nested callback argument is still unsupported.
+- Verify this commit on all three hosts. Review the [remaining changes](go1-baseline.md#first-patch-review), starting with the HTML and query escaping cases. Keep earlier gaps visible until the complete release is accepted.
 
 ## Standing instructions
 

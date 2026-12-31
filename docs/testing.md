@@ -16,6 +16,10 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 nested workers
+
+The [nested worker](../tests/pass/nested-capture.gown) prints 42 on a pool with one or three workers. In the [native memory probe](../tests/memory.py), expect two workers, one channel, two argument packets and one byte buffer. Count four allocations and four releases at O0 and O2. Trace the one-byte allocation separately, disallow resizing and join both workers before checking the final totals. The [compiler tests](../compiler/gownc/tests/closures.rs) cover local shadowing, a transfer inside the parent, an ordinary callback launching a direct child and the block nesting limit. Reject [a moved buffer](../tests/fail/nested-capture-owner.gown) and [an escaping borrow](../tests/fail/nested-capture-borrow.gown) through the CLI with no generated output.
+
 ## Go 1.0.1 field names
 
 [Compiler cases](../compiler/gownc/tests/json_records.rs) exercise Unicode range endpoints, a hole in a strided range, letters added after Unicode 6.0, non-decimal numerals, reserved characters and duplicate tags. Check the tag's first byte on line 2 at column 23 and the same diagnostic from both compiler entry points. In [structured tests](../tests/structured.py), build the [tagged record](../tests/data/json/tagkeys.gown) at O0 and O2. Decode literal and escaped names, compare encoded bytes and require the complete typed path and original value for missing or invalid fields.

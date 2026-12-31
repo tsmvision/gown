@@ -616,12 +616,17 @@ fn lower_declarations(
             })
         });
         result.push(
-            lower_body(f, table, &mut tasks, vec![], None).map_err(|mut error| {
-                if let Some(note) = instance {
-                    error.related.push(note);
-                }
-                error
-            })?,
+            lower_body(f, table, &mut tasks, vec![], None)
+                .and_then(|body| {
+                    tasks.lower_workers(table)?;
+                    Ok(body)
+                })
+                .map_err(|mut error| {
+                    if let Some(note) = instance {
+                        error.related.push(note);
+                    }
+                    error
+                })?,
         );
     }
     result.extend(tasks.generated);

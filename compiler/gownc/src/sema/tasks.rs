@@ -1,10 +1,23 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+// See upstream/go1.0.1/LICENSE and PATENTS for the escape-flow adaptation.
+
 //! A worker literal is specialized in its enclosing scope. Captures are
 //! additional by-value parameters in first-use order, never frame pointers.
 use super::*;
+use std::collections::VecDeque;
+
+struct PendingWorker {
+    literal: frontend::Function,
+    captures: Vec<Local>,
+    name: String,
+}
 
 #[derive(Default)]
 pub(super) struct Tasks {
     literals: HashMap<String, frontend::Function>,
+    pending: VecDeque<PendingWorker>,
     pub(super) captured: HashSet<String>,
     pub(super) generated: Vec<Function>,
 }
@@ -20,6 +33,22 @@ impl Tasks {
             literals,
             ..Self::default()
         }
+    }
+
+    // Drain each enclosing function's workers before visiting the next
+    // declaration. Nested launches never recursively enter the MIR builder.
+    pub(super) fn lower_workers(&mut self, table: &Table) -> Result<()> {
+        while let Some(worker) = self.pending.pop_front() {
+            let body = lower_body(
+                worker.literal,
+                table,
+                self,
+                worker.captures,
+                Some(worker.name),
+            )?;
+            self.generated.push(body);
+        }
+        Ok(())
     }
 }
 
@@ -143,12 +172,13 @@ impl Builder<'_> {
     ) -> Result<()> {
         let literal = self.tasks.literals[&name].clone();
         self.tasks.captured.insert(name.clone());
-        let mut free = Free::default();
-        free.bound
-            .extend(literal.args.iter().map(|p| p.name.clone()));
-        free.bound
-            .extend(literal.result_names.iter().map(|(_, n)| n.clone()));
-        free.block(&literal.body);
+        let mut free = Free {
+            literals: &self.tasks.literals,
+            bound: Vec::new(),
+            names: Vec::new(),
+            seen: HashSet::new(),
+        };
+        free.function(&literal);
         let mut captures: Vec<_> = guard.into_iter().collect();
         for (n, pos) in free.names {
             let Some(&slot) = self.vars.get(&n) else { continue };
@@ -206,23 +236,36 @@ impl Builder<'_> {
         // Any helpers synthesized inside this body must already see the
         // specialization. Renaming afterward leaves duplicate defer entries.
         let worker = format!("{name}.{}", self.out.name);
-        let body = lower_body(literal, self.table, self.tasks, captures, Some(worker))?;
-        self.emit(at, Action::Launch(body.name.clone(), args));
-        self.tasks.generated.push(body);
+        self.emit(at, Action::Launch(worker.clone(), args));
+        self.tasks.pending.push_back(PendingWorker {
+            literal,
+            captures,
+            name: worker,
+        });
         Ok(())
     }
 }
 
 // Walk lexical bindings, including short declarations in a clause or a
 // loop header. A declaration takes effect only after its initializer.
-#[derive(Default)]
-struct Free {
+struct Free<'a> {
+    literals: &'a HashMap<String, frontend::Function>,
     bound: Vec<String>,
     names: Vec<(String, Span)>,
     seen: HashSet<String>,
 }
 
-impl Free {
+impl Free<'_> {
+    // Adapt the flow back to a captured binding in go1.0.1 src/cmd/gc/esc.c.
+    // Propagate only names that are free at each enclosing launch site.
+    fn function(&mut self, f: &frontend::Function) {
+        let mark = self.bound.len();
+        self.bound.extend(f.args.iter().map(|p| p.name.clone()));
+        self.bound
+            .extend(f.result_names.iter().map(|(_, n)| n.clone()));
+        self.block(&f.body);
+        self.bound.truncate(mark);
+    }
     fn use_name(&mut self, n: &str, at: Span) {
         if !self.bound.iter().any(|b| b == n) && self.seen.insert(n.into()) {
             self.names.push((n.into(), at));
@@ -262,7 +305,13 @@ impl Free {
             | Receive(inner) => self.expr(inner),
             Call(recv, n, args) => {
                 match recv {
-                    None => self.use_name(n, e.at),
+                    None => {
+                        if let Some(child) = self.literals.get(n) {
+                            self.function(child);
+                        } else {
+                            self.use_name(n, e.at);
+                        }
+                    }
                     Some(Receiver::Name(owner)) => self.use_name(owner, e.at),
                     Some(Receiver::Result(inner)) => self.expr(inner),
                     Some(Receiver::Member(_)) => (),

@@ -2,6 +2,12 @@
 
 [Go code adapted for Gown](go-reuse.md) follows the same ownership rules as every Gown program. A shared borrow grants read access, an exclusive borrow permits mutation and transfer invalidates use by the prior owner. Reject a provable lifetime violation at compile time, including one accepted in the original Go implementation. No implicit copy or alternative language mode relaxes these checks.
 
+## Nested worker captures
+
+Every launch transfers values at its own source location. In [the nested example](../tests/pass/nested-capture.gown), the outer worker must own `data` even though only its child reads the bytes. The channel handle is retained and `delta` is copied. The buffer moves twice and is dropped exactly once. No task holds a pointer to either caller's stack.
+
+A [use after launch](../tests/fail/nested-capture-owner.gown) reports E204 on line 10 and identifies the move on line 5. An [escaping borrow](../tests/fail/nested-capture-borrow.gown) reports E207 at the first unsafe launch on line 6, with notes for the binding on line 5 and use on line 8. A loan created inside the parent is checked when that parent starts the child. The compiler checks these paths before emitting code, regardless of whether the caller later receives a result.
+
 ## HTTP request scope
 
 The router owns its registration table and stores static patterns and function pointers. A registered handler cannot capture locals. The recorder creates a fresh writer and request for each call. Both are borrow-only parameters. The [header conflict](../tests/fail/http-header.gown) shows that the writer cannot be reused while the header is still needed. Path values and the two output strings have independent ownership.

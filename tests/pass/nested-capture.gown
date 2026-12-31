@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	data := []byte{40}
+	out := make(chan int)
+	go func(delta int) {
+		go func() {
+			out <- data[0] + delta
+		}()
+	}(2)
+	println(<-out)
+}

@@ -8,6 +8,92 @@ fn reject(src: &str, code: &str) -> Diagnostic {
 }
 
 #[test]
+fn nested_workers_transfer_the_original_owner_and_report_escaping_loans() {
+    let src = include_str!("../../../tests/pass/nested-capture.gown");
+    let ir = emit_llvm(src).unwrap();
+    for symbol in ["literal.0.main", "literal.1.literal.0.main"] {
+        let call = format!("call void @task.launch.{symbol}(");
+        assert_eq!(ir.matches(&call).count(), 1, "{call}");
+    }
+    let d = reject(
+        include_str!("../../../tests/fail/nested-capture-borrow.gown"),
+        "E207",
+    );
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (6, 5, 8)
+    );
+    assert!(d.message.contains("'p'"));
+    let d = reject(
+        include_str!("../../../tests/fail/nested-capture-owner.gown"),
+        "E204",
+    );
+    assert_eq!((d.span.line, d.related[0].0.line), (10, 5));
+    reject(include_str!("../../../tests/fail/escape.gown"), "E205");
+}
+
+#[test]
+fn nested_workers_respect_local_bindings_and_each_transfer() {
+    let src = r#"package main
+func main() {
+    data := []byte{10}
+    go func() {
+        data := []byte{20}
+        go func() { println(data[0]) }()
+    }()
+    println(data[0])
+}"#;
+    emit_llvm(src).unwrap();
+    let inner_use = src.replace("}()\n    }()", "}()\n        println(data[0])\n    }()");
+    let d = reject(&inner_use, "E204");
+    assert_eq!((d.span.line, d.related[0].0.line), (7, 6));
+    let param = src.replace(
+        "func() { println(data[0]) }()",
+        "func(data int) { println(data) }(42)",
+    );
+    emit_llvm(&param).unwrap();
+    let loan = src
+        .replace("data := []byte{20}", "n := 42\n        r := &n")
+        .replace("println(data[0]) }()", "println(*r) }()");
+    let d = reject(&loan, "E207");
+    assert_eq!((d.span.line, d.related[0].0.line), (7, 6));
+    let grandchild = src.replace(
+        "println(data[0]) }()",
+        "go func() { println(data[0]) }() }()",
+    );
+    emit_llvm(&grandchild).unwrap();
+}
+
+#[test]
+fn a_nested_worker_can_own_a_callback_argument_without_capturing_its_caller() {
+    let src = r#"package main
+func run(f func(int) int) int { return f(42) }
+func main() {
+    println(run(func(n int) int {
+        go func() { println(n) }()
+        return n
+    }))
+}"#;
+    emit_llvm(src).unwrap();
+    let nested = src.replace("println(n)", "println(run(func(i int) int { return i }))");
+    reject(&nested, "E002");
+    let escape = src
+        .replace("println(run(func(n", "local := 42\n    println(run(func(n")
+        .replace("println(n)", "println(local)");
+    reject(&escape, "E101");
+}
+
+#[test]
+fn nested_launch_depth_does_not_reset_the_block_limit() {
+    let src = format!(
+        "package main\nfunc main() {{ {}println(42){} }}",
+        "go func() { ".repeat(41),
+        " }()".repeat(41)
+    );
+    assert!(reject(&src, "E002").message.contains("nesting limit"));
+}
+
+#[test]
 fn nested_defers_use_the_enclosing_worker_specialization() {
     let src = include_str!("../../../tests/pass/group-generic.gown");
     let ir = emit_llvm(src).unwrap();

@@ -20,6 +20,12 @@ The [range lookup](../compiler/gownc/src/frontend/unicode.rs) adapts [letter.go]
 
 The [record case](../tests/data/json/tagkeys.gown) adapts [TestStructTagObjectKey](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/json/tagkey_test.go). Gown also needs [typed error paths](../compiler/gownc/src/llvm/issues.rs). Split the private error descriptor at the first and last separators so a key containing a vertical bar survives a failed transaction.
 
+## Nested capture flow in go1.0.1
+
+[escfunc, esc and flow](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/gc/esc.c) analyze a closure independently and follow parameter references to the original binding. The [regressions](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/test/escape2.go) include a captured reference sent across a channel in foo125, a nested reference in foo129 and an asynchronous escape in foo132.
+
+Gown's [capture walk](../compiler/gownc/src/sema/tasks.rs) follows the same value flow at each launch. [Gown ownership](memory-model.md#nested-worker-captures) transfers an available owner in a task packet and rejects an escaping borrow. No implicit heap promotion extends a loan. [Compiler cases](../compiler/gownc/tests/closures.rs) check original and intermediate bindings, parameter shadowing and callbacks. The adapted cases cover directly launched children. General function values and synchronous closures still need separate baseline review. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).
+
 ## Choose the source
 
 For each [release after 1.0.0](go-language-plan.md#release-workflow), the [matching Go tag](go-release-index.md) determines the source and the complete feature set. For example, use `golang/go` at `go1.1` to produce `tsmvision/gown` at `go1.1`. Read the [Go 1.1 notes](https://go.dev/doc/go1.1) and compare the source and tests with `go1.0.3`. For each [change](go-language-plan.md#adapting-a-source-change), locate the corresponding Gown code before editing. Keep a working port, adapt additions and fixes with their tests, and follow verified removals or replacements.

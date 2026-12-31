@@ -38,6 +38,7 @@ CASES = {
     "tests/pass/defer-loop.gown": "3\n1\n5\n4\n3\n2\n1\n9\n7\n6\n5\n4\n3\n2\n1\n42\n",
     "examples/defer.gown": "1\n3\n2\n42\n11\n13\n7\n1\n4\n2\n42\n11\n14\n7\n",
     "examples/closure.gown": "41\n2\n42\n",
+    "tests/pass/nested-capture.gown": "42\n",
     "examples/wait-group.gown": "4\n48\n1\n",
     "examples/cancel.gown": "7\n",
     "tests/pass/deadlines.gown": "1\n2\n3\n4\n0\n0\n5\n",

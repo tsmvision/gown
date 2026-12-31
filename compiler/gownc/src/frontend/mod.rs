@@ -1127,11 +1127,11 @@ impl Parser {
     }
     // A literal has a private symbol and an independent function scope. It
     // cannot retain a reference to the stack frame that registers it.
-    fn literal(&mut self, at: Span) -> Result<Value> {
-        if self.in_literal {
-            return Err(at.error("E002", "nested function literals are unsupported"));
+    fn literal(&mut self, at: Span, launch_depth: Option<usize>) -> Result<Value> {
+        if self.in_literal && launch_depth.is_none() {
+            return Err(at.error("E002", "a nested literal requires a direct go launch"));
         }
-        self.in_literal = true;
+        let enclosing = std::mem::replace(&mut self.in_literal, true);
         let header = std::mem::take(&mut self.in_header);
         let Signature {
             args,
@@ -1139,10 +1139,10 @@ impl Parser {
             ret,
             result_names,
         } = self.signature(Linkage::Internal, None, false)?;
-        let body = self.block(0)?;
-        self.in_header = header;
-        self.in_literal = false;
-        let name = format!("literal.{}", self.literals.len());
+        // Register parents first. A callback can itself launch a worker that
+        // needs to be specialized before its private declaration is visited.
+        let index = self.literals.len();
+        let name = format!("literal.{index}");
         self.literals.push(Function {
             name: name.clone(),
             at,
@@ -1150,11 +1150,15 @@ impl Parser {
             borrowed,
             ret,
             result_names,
-            body,
+            body: Vec::new(),
             generic: None,
             linkage: Linkage::Internal,
             receiver: None,
         });
+        let body = self.block(launch_depth.unwrap_or(0))?;
+        self.literals[index].body = body;
+        self.in_header = header;
+        self.in_literal = enclosing;
         Ok(Value::Function(name))
     }
     fn block(&mut self, depth: usize) -> Result<Vec<Stmt>> {
@@ -1401,7 +1405,7 @@ impl Parser {
         } else if self.eat("go") {
             let call = if self.is("func") {
                 let site = self.take().at;
-                let Value::Function(name) = self.literal(site)? else { unreachable!() };
+                let Value::Function(name) = self.literal(site, Some(depth + 1))? else { unreachable!() };
                 self.expect("(")?;
                 Expr {
                     at: site,
@@ -1857,7 +1861,7 @@ impl Parser {
                 }
                 "func" => {
                     self.take();
-                    self.literal(at)
+                    self.literal(at, None)
                 }
                 "nil" | "true" | "false" => {
                     let value = match name.as_str() {

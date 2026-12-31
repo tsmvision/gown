@@ -245,6 +245,7 @@ def check_workers(work):
         (ROOT / "tests/pass/select-workers.gown", 1, 6),
         (ROOT / "tests/pass/select-owners.gown", 0, 7),
         (ROOT / "examples/closure.gown", 2, 5),
+        (ROOT / "tests/pass/nested-capture.gown", 2, 4),
         (ROOT / "tests/pass/group-generic.gown", 2, 6),
         (ROOT / "examples/wait-group.gown", 5, 11),
         (ROOT / "examples/cancel.gown", 1, 5),
@@ -272,11 +273,13 @@ def check_workers(work):
                             ROOT / "tests/task_memory.c", "-o", exe], check=True, timeout=30)
             for fail, start, status, launched, acquired, released in cases:
                 expected = f"workers={launched} acquired={acquired} released={released}"
-                watch = "1" if path.name == "channel-transfer.gown" else "0"
+                watch = "1" if path.name in ("channel-transfer.gown", "nested-capture.gown") else "0"
                 p = subprocess.run([exe, str(fail), str(start), watch], capture_output=True,
                                    text=True, timeout=10)
                 if path.name == "group.gown" and p.stdout.splitlines()[:-1] != ["42", "1", "0"]:
                     raise SystemExit(f"Wait must observe deferred output and buffer release at {opt}: {p}")
+                if path.name == "nested-capture.gown" and p.stdout.splitlines()[:-1] != ["42"]:
+                    raise SystemExit(f"Nested worker lost its captured payload at {opt}: {p}")
                 if path.name == "clock.gown" and p.stdout.splitlines()[:-1] != ["7", "9", "10", "1", "11", "42", "8"]:
                     raise SystemExit(f"incorrect timer or cancellation result at {opt}: {p}")
                 if p.returncode != status or p.stdout.splitlines()[-1:] != [expected]:
