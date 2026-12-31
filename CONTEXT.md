@@ -19,6 +19,8 @@ The [release plan](docs/release-plan.md) is complete through [1.0.0](docs/releas
 
 ## After 1.0.0
 
+Read the [current checkpoint](docs/go-release-progress.md#current-checkpoint) first. The [per-release implementation plans](docs/go-implementation-plan.md) link each upstream change to its Gown work and acceptance cases. Keep the plan, active implementation and verified releases distinct.
+
 Keep the existing releases through 1.0.0. For each [official Go release](docs/go-release-index.md) after that point, use its [exact identifier and feature set](docs/go-language-plan.md#version-policy). Copy the full Go tag for the Gown release name and annotated tag, including the prefix and all components as in `go1.1`, `go1.1.1` and `go1.21.0`. Start with the matching Go sources, release notes and tests. Carry forward unchanged functionality and adapt only the changes needed for that version and Gown's safety and native access rules. Check for both missing and premature features.
 
 Once the owner starts the [next series](docs/go-language-plan.md#release-workflow), verify every release on Windows, Linux (Ubuntu) and macOS with GitHub Actions. After verification, integration, tagging and branch cleanup, immediately continue to the next official release without waiting for another instruction.

@@ -52,6 +52,8 @@ git branch --list release/go1.0.1
 git ls-remote --heads origin refs/heads/release/go1.0.1
 ```
 
+Before editing a later release, read the [resume record](docs/go-release-progress.md) and [individual implementation plan](docs/go-implementation-plan.md). Update the [release record](docs/go-release-progress.md#record-for-each-release) as evidence becomes available.
+
 ## Reusing Go code
 
 Use the [Go reuse guide](docs/go-reuse.md) and [source comparison](docs/go-release-index.md) for the exact target. Read the notes and diff the two tagged trees. Carry forward unchanged functionality. Adapt the changed source and its tests to Gown's safety and native access rules. Include both revisions, actual changes, required notices, regression cases and comparison results in the review. Check the complete target for missing functionality and accidental exposure of later features.

@@ -4,7 +4,7 @@
 
 **Current status.** Gown [1.0.0](release-plan.md#final-distribution) shipped at [`ca03753`](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). The [26 milestones](roadmap.md#how-to-continue) are complete. The owner has reserved the decision to start the next series. Once started, the following procedure applies continuously to every official stable Go release, including each patch.
 
-[Workflow](#release-workflow) · [Numbering](#version-policy) · [Source changes](#adapting-a-source-change) · [First patches](#first-three-patches) · [Go 1.1 example](#gown-11-from-go-11) · [Language changes](#language-work-by-release) · [Release checks](#release-checks) · [Coverage](#measuring-100-percent)
+[Individual plans](go-implementation-plan.md) · [Resume record](go-release-progress.md) · [Workflow](#release-workflow) · [Numbering](#version-policy) · [Source changes](#adapting-a-source-change) · [First patches](#first-three-patches) · [Go 1.1 example](#gown-11-from-go-11) · [Language changes](#language-work-by-release) · [Release checks](#release-checks) · [Coverage](#measuring-100-percent)
 
 ## Release workflow
 
@@ -42,7 +42,7 @@ Follow official publication dates. Keep simultaneous releases separate. For exam
 
 ## Adapting a source change
 
-The **complete tagged source** defines the required functionality. The **difference from the preceding source** defines what to edit. Read the [release notes](https://go.dev/doc/devel/release), tagged specification, implementation and tests together. Notes often omit fixes. Check both endpoints of the comparison in the [index](go-release-index.md), including the test changes. An initial release compares with the preceding current release, a patch with the previous confirmed release in its own series.
+The **complete tagged source** defines the required functionality. The **difference from the preceding source** defines what to edit. Read the [individual implementation plan](go-implementation-plan.md#review-the-complete-change), [release notes](https://go.dev/doc/devel/release), tagged specification, implementation and tests together. Notes often omit fixes. Check both endpoints of the comparison in the [index](go-release-index.md), including the test changes. An initial release compares with the preceding current release, a patch with the previous confirmed release in its own series.
 
 | Go change | Action in Gown | Evidence |
 |---|---|---|

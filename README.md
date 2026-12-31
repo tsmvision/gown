@@ -12,6 +12,8 @@ The [release plan from 0.1.0 to 1.0.0](docs/release-plan.md) starts with [Go-sty
 
 Adapt the corresponding Go source and tests using the release notes and the changes between tags. Once development starts, each release must pass GitHub Actions on Windows, Linux and macOS. After merging, tagging and cleaning up its branch, work continues immediately on the next official version.
 
+The [implementation plans](docs/go-implementation-plan.md) cover each release, starting with [`go1.0.1`](docs/go-releases/2012.md#go101). Select a release ID in the [index](docs/go-release-index.md) for its Go sources, Gown changes and tests. The [release record](docs/go-release-progress.md) tracks the next action.
+
 ## A first program
 
 Pass a small integer by value when a function only needs the number. Use `&mut` when the function needs to change the caller's variable. This program prints `42`.
