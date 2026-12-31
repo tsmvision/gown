@@ -12,6 +12,14 @@ The upstream [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e03
 
 [runVersion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/version.go) supplies the no-argument rule and output format in the [CLI](../cmd/gown/src/main.rs). Substitute the tool name and use the embedded value. Check both the normal command and an extra argument in the [desktop suite](../tests/desktop.py). Keep Gown's existing short options and validate the installation separately in [clean extraction tests](../tests/installed.py).
 
+## MIME headers in go1.0.1
+
+The [media type port](../library/mime/mediatype.gown) follows the tagged [grammar](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/mime/grammar.go) and [parser](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/mime/mediatype.go). Return the original error with empty results even when checking the first token or subtype. Go's nil map becomes an owned zero map in Gown. Map insertion takes the key and value. Losing a partial parse drops all of its storage.
+
+[Extended parameters](../library/mime/continuation.gown) keep a flat table of numbered sections and a separate set of base names. This preserves the lookup order without aliasing a writable nested map. Validate UTF-8 after joining sections so one character may span several sections. Share [hex decoding](../library/internal/unhex.gown) with URL queries. A literal plus sign stays a plus in a MIME parameter.
+
+The [tagged tests](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/mime/mediatype_test.go) cover token errors, quoted text, RFC 2231, duplicate names and serialization. The formatter accepts ASCII parameter values. Keep extension lookup and multipart handling separate. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).
+
 ## Signed integer formatting in go1.0.1
 
 The [formatter](../library/fmt/format.gown) uses [format.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/fmt/format.go) for scratch storage, integer digits, signs, padding and prefixes. The [printing loop](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/fmt/print.go#L995) supplies flag parsing, width and precision, operand order and diagnostic text. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).

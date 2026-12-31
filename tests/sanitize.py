@@ -40,6 +40,11 @@ CASES = {
     "examples/closure.gown": "41\n2\n42\n",
     "tests/pass/nested-capture.gown": "42\n",
     "examples/variadic.gown": "0\n6\n42\n123\n3\n456\n65\n",
+    "tests/pass/go-mime.gown": (
+        "mime: invalid media parameter\nmime: expected token after slash\n"
+        "mime: unexpected content after media subtype\nmime: duplicate parameter name\n"
+        "mime: no media type\nmime: expected slash after first token\nok\n"
+    ),
     "tests/pass/go-fmt.gown": "ok\n",
     "tests/pass/go-filepath.gown": "92\n59\nok\n" if os.name == "nt" else "47\n58\nok\n",
     "tests/pass/go-base64.gown": (

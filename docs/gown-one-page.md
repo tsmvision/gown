@@ -630,6 +630,14 @@ func main() {
 
 The first group yields three bytes. The second group needs another padding byte at offset seven. This example prints `3` and `7`. Use `ascii85.CorruptInputError` for an ASCII85 input. A mismatch leaves the target unchanged. Both positions survive `fmt.Errorf` wrapping. Custom alphabets and streaming constructors remain open.
 
+### MIME headers
+
+Import `"mime"` in `alloc` or `std`. Use `kind, params, err := mime.ParseMediaType(header)` to parse a content type or disposition. It borrows the header. The caller owns both the returned text and the `map[string]string`. A type such as `Text/Plain` becomes `text/plain`. A parameter such as `Charset=UTF-8` has key `charset` and value `UTF-8`.
+
+An invalid type, duplicate key or malformed parameter returns empty text, a zero map and a non-nil error. No partial parameters escape. The [header cases](../tests/pass/go-mime.gown) include quoted values and numbered RFC 2231 continuations. A single extended value takes precedence over ordinary text. Percent escapes use UTF-8 or US-ASCII. A decoded value containing NUL or invalid UTF-8 becomes empty.
+
+`mime.FormatMediaType(kind, params)` reads both arguments and returns a new string. Supply a type and subtype separated by a slash. Invalid tokens or non-ASCII parameter values yield empty text. Parameter order is unspecified. A [live lookup](../tests/fail/mime-loan.gown) prevents updating the map until its last use.
+
 ### HTML text and URL queries
 
 The [escaping cases](../tests/pass/go-escape.gown) use the `alloc` or `std` profile. All three operations borrow a string and return an independent owner. The result stays valid after its input is replaced.

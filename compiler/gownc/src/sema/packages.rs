@@ -196,8 +196,21 @@ impl Table {
                 "path/filepath" => include_str!("../../../../library/path/filepath/path.gown"),
                 "path" => include_str!("../../../../library/path/path.gown"),
                 "html" => include_str!("../../../../library/html/escape.gown"),
+                "mime" => concat!(
+                    include_str!("../../../../library/mime/mediatype.gown"),
+                    "\n",
+                    include_str!("../../../../library/mime/continuation.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/unhex.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/space.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/utf8.gown")
+                ),
                 "net/url" => concat!(
                     include_str!("../../../../library/net/url/url.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/unhex.gown"),
                     "\n",
                     include_str!("../../../../library/internal/utf8.gown")
                 ),
@@ -342,7 +355,7 @@ impl Table {
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
                 "base64" | "fmt" => &[("decodedText", BYTES)],
-                "html" | "url" => &[("decodedText", BYTES), ("cloneText", Ty::String)],
+                "html" | "url" | "mime" => &[("decodedText", BYTES), ("cloneText", Ty::String)],
                 "path" | "filepath" => &[("pathText", BYTES), ("cloneText", Ty::String)],
                 "strings" => &[("cloneText", Ty::String)],
                 _ => &[],

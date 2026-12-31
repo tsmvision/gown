@@ -26,6 +26,7 @@ fn bundled(path: &str) -> bool {
             | "net"
             | "net/url"
             | "html"
+            | "mime"
             | "net/http"
             | "net/http/httptest"
             | "bufio"

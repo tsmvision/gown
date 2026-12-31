@@ -12,6 +12,9 @@
 - A single `return decode(data)` can forward every result of a call in order. A wrong result count or type reports `E103`.
 - Offline repository imports under `--package-root` recognize an exact `@go1` checkout for unpinned hosted paths. Explicit mappings and manifest versions keep precedence.
 - The new `path/filepath` package handles lexical paths, volume names, relative paths and path lists using native separators. The existing `path` package keeps slash semantics on all hosts.
+- A final parameter such as `values ...int` takes individual integers or an owned slice expanded with `values...`. Deferred calls and workers take ownership at registration or launch.
+- `fmt.Sprint`, `fmt.Sprintln` and `fmt.Sprintf` return owned strings for integer arguments. Binary formatting preserves the sign and all 64 digits of the minimum signed value.
+- `mime.ParseMediaType` returns empty results and a diagnostic for malformed headers. `mime.FormatMediaType` writes ASCII parameters from a borrowed map.
 
 ## Inherited behavior under review
 

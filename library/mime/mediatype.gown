@@ -1,0 +1,171 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/mime/grammar.go and mediatype.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package mime
+
+import "errors"
+
+func tokenChar(c int) bool {
+	if c <= 32 || c >= 127 { return false }
+	switch c {
+	case 40, 41, 60, 62, 64, 44, 59, 58, 92, 34, 47, 91, 93, 63, 61:
+		return false
+	}
+	return true
+}
+
+func tokenEnd(s &string, start int) int {
+	i := start
+	for i < len(s) && tokenChar(s[i]) { i++ }
+	return i
+}
+
+func skipSpace(s &string, start int) int {
+	i := start
+	for i < len(s) {
+		b := -1
+		c := -1
+		if i+1 < len(s) { b = s[i+1] }
+		if i+2 < len(s) { c = s[i+2] }
+		n := spaceWidth(s[i], b, c)
+		// U+180E still belonged to White_Space in Unicode 6.
+		if s[i] == 225 && b == 160 && c == 142 { n = 3 }
+		if n == 0 { break }
+		i = i + n
+	}
+	return i
+}
+
+func lower(s &string, start, end int) string {
+	var out []byte
+	for i := start; i < end; i++ {
+		c := s[i]
+		if c >= 65 && c <= 90 { c = c + 32 }
+		out = append(out, c)
+	}
+	return decodedText(out)
+}
+
+func checkType(s &string) error {
+	i := tokenEnd(s, 0)
+	if i == 0 { return errors.New("mime: no media type") }
+	if i == len(s) { return nil }
+	if s[i] != 47 { return errors.New("mime: expected slash after first token") }
+	end := tokenEnd(s, i+1)
+	if end == i+1 { return errors.New("mime: expected token after slash") }
+	if end != len(s) { return errors.New("mime: unexpected content after media subtype") }
+	return nil
+}
+
+func consumeValue(s &string, start int) (string, int) {
+	if start == len(s) { return "", start }
+	quote := s[start]
+	if quote != 34 && quote != 39 {
+		end := tokenEnd(s, start)
+		return cloneText(s[start:end]), end
+	}
+	var out []byte
+	for i := start+1; i < len(s); i++ {
+		c := s[i]
+		if c == quote { return decodedText(out), i+1 }
+		if c == 92 {
+			i++
+			if i == len(s) { break }
+			c = s[i]
+		} else if c == 13 || c == 10 {
+			break
+		}
+		out = append(out, c)
+	}
+	return "", start
+}
+
+// All error paths drop partial entries and return a fresh zero map.
+func failed(err error) (string, map[string]string, error) {
+	var empty map[string]string
+	return "", empty, err
+}
+
+func ParseMediaType(v &string) (string, map[string]string, error) {
+	start := skipSpace(v, 0)
+	i := start
+	end := i
+	for i < len(v) && v[i] != 59 {
+		i = skipSpace(v, i)
+		if i >= len(v) || v[i] == 59 { break }
+		i++
+		end = i
+	}
+	media := lower(v, start, end)
+	err := checkType(media)
+	if err != nil { return failed(err) }
+	var params map[string]string
+	var parts map[string]string
+	var bases map[string]int
+	invalid := errors.New("mime: invalid media parameter")
+	duplicate := errors.New("mime: duplicate parameter name")
+	for i < len(v) {
+		if v[i] != 59 { return failed(invalid) }
+		i = skipSpace(v, i+1)
+		if i == len(v) { return media, params, nil }
+		stop := tokenEnd(v, i)
+		if stop == i { return failed(invalid) }
+		key := lower(v, i, stop)
+		i = skipSpace(v, stop)
+		if i == len(v) || v[i] != 61 { return failed(invalid) }
+		value, next := consumeValue(v, skipSpace(v, i+1))
+		if len(value) == 0 { return failed(invalid) }
+		i = skipSpace(v, next)
+		star := 0
+		for star < len(key) && key[star] != 42 { star++ }
+		if star < len(key) {
+			if _, found := parts[key]; found { return failed(duplicate) }
+			base := cloneText(key[:star])
+			bases[base] = 1
+			parts[key] = value
+		} else {
+			if _, found := params[key]; found { return failed(duplicate) }
+			params[key] = value
+		}
+	}
+	for name := range bases {
+		joined, ok := combine(parts, name)
+		if ok { params[cloneText(name)] = joined }
+	}
+	return media, params, nil
+}
+
+func writeText(out []byte, s &string) []byte {
+	for i := 0; i < len(s); i++ { out = append(out, s[i]) }
+	return out
+}
+
+func FormatMediaType(t &string, params &map[string]string) string {
+	slash := tokenEnd(t, 0)
+	if slash == 0 || slash >= len(t) || t[slash] != 47 { return "" }
+	if slash+1 == len(t) || tokenEnd(t, slash+1) != len(t) { return "" }
+	var out []byte
+	out = writeText(out, lower(t, 0, len(t)))
+	for key, value := range params {
+		if len(key) == 0 || tokenEnd(key, 0) != len(key) { return "" }
+		out = append(out, 59, 32)
+		out = writeText(out, lower(key, 0, len(key)))
+		out = append(out, 61)
+		if len(value) != 0 && tokenEnd(value, 0) == len(value) {
+			out = writeText(out, value)
+			continue
+		}
+		out = append(out, 34)
+		for j := 0; j < len(value); j++ {
+			c := value[j]
+			if c >= 128 { return "" }
+			if c == 34 || c == 13 { out = append(out, 92) }
+			out = append(out, c)
+		}
+		out = append(out, 34)
+	}
+	return decodedText(out)
+}

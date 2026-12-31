@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 MIME headers
+
+The [host program](../tests/pass/go-mime.gown) runs all 38 parser rows, three malformed headers from the patch and three formatter rows from the tagged MIME table. Check the six exact error lines in [the output oracle](../tests/smoke.py) followed by `ok`. Exercise replacement of the input while retaining the map, UTF-8 split over two segments, malformed escapes, unsupported bytes, case-insensitive duplicates and partial failures. Include the URL fixtures after changes to the shared hex decoder.
+
+[Compiler cases](../compiler/gownc/tests/media_type.rs) cover aliases, profile limits and a [conflicting map update](../tests/fail/mime-loan.gown) on line 8. Expect `E201` from both checking and emission. Require the desktop builder to leave no executable. Run the successful program under the sanitizer as well.
+
 ## Go 1.0.1 integer formatting
 
 Run the [integer cases](../tests/pass/go-fmt.gown) as native programs on all three hosts. The only output is `ok`. The first 39 cases use the distinct signed integer inputs and expected strings from the [tagged table](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/fmt/fmt_test.go). They include `int64(-1 << 63)` formatted with `%b`. Another 27 calls cover dynamic widths, exceptional inputs, UTF-8, both limits, precision above 65, plain printing and ownership. Check in the sanitizer suite too.

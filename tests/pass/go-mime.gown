@@ -1,0 +1,140 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Cases adapted from go1.0.1 src/pkg/mime/mediatype_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "mime"
+
+func parse(src, want &string, count int) map[string]string {
+	media, params, err := mime.ParseMediaType(src)
+	if err != nil || media != want || len(params) != count { println("header"); println(src) }
+	return params
+}
+
+func check(params &map[string]string, key, want &string) {
+	value, found := params[key]
+	if !found || value != want { println("parameter"); println(key); println(value); println(want) }
+}
+
+func bad(src &string, diagnostic bool) {
+	media, params, err := mime.ParseMediaType(src)
+	if err == nil || len(media) != 0 || len(params) != 0 { println("expected empty results"); println(src) }
+	if diagnostic { println(err) }
+}
+
+func format(typ &string, params &map[string]string, want &string) {
+	got := mime.FormatMediaType(typ, params)
+	if got != want { println("format"); println(got) }
+}
+
+func main() {
+	p0 := parse("form-data; name=\"foo\"", "form-data", 1)
+	check(p0, "name", "foo")
+	p1 := parse(" form-data ; name=foo", "form-data", 1)
+	check(p1, "name", "foo")
+	p2 := parse("FORM-DATA;name=\"foo\"", "form-data", 1)
+	check(p2, "name", "foo")
+	p3 := parse(" FORM-DATA ; name=\"foo\"", "form-data", 1)
+	check(p3, "name", "foo")
+	p4 := parse(" FORM-DATA ; name=\"foo\"", "form-data", 1)
+	check(p4, "name", "foo")
+	p5 := parse("form-data; key=value;  blah=\"value\";name=\"foo\" ", "form-data", 3)
+	check(p5, "key", "value")
+	check(p5, "blah", "value")
+	check(p5, "name", "foo")
+	bad("foo; key=val1; key=the-key-appears-again-which-is-bogus", false)
+	p7 := parse("application/x-stuff; title*=us-ascii'en-us'This%20is%20%2A%2A%2Afun%2A%2A%2A", "application/x-stuff", 1)
+	check(p7, "title", "This is ***fun***")
+	p8 := parse("message/external-body; access-type=URL; URL*0=\"ftp://\";URL*1=\"cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar\"", "message/external-body", 2)
+	check(p8, "access-type", "URL")
+	check(p8, "url", "ftp://cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar")
+	p9 := parse("application/x-stuff; title*0*=us-ascii'en'This%20is%20even%20more%20; title*1*=%2A%2A%2Afun%2A%2A%2A%20; title*2=\"isn't it!\"", "application/x-stuff", 1)
+	check(p9, "title", "This is even more ***fun*** isn't it!")
+	p10 := parse("attachment; filename=\"f\\oo.html\"", "attachment", 1)
+	check(p10, "filename", "foo.html")
+	p11 := parse("attachment; filename=\"\\\"quoting\\\" tested.html\"", "attachment", 1)
+	check(p11, "filename", "\"quoting\" tested.html")
+	p12 := parse("attachment; filename=\"Here's a semicolon;.html\"", "attachment", 1)
+	check(p12, "filename", "Here's a semicolon;.html")
+	p13 := parse("attachment; foo=\"\\\"\\\\\";filename=\"foo.html\"", "attachment", 2)
+	check(p13, "foo", "\"\\")
+	check(p13, "filename", "foo.html")
+	p14 := parse("attachment; filename=foo.html", "attachment", 1)
+	check(p14, "filename", "foo.html")
+	p15 := parse("attachment; filename=foo.html ;", "attachment", 1)
+	check(p15, "filename", "foo.html")
+	p16 := parse("attachment; filename='foo.html'", "attachment", 1)
+	check(p16, "filename", "foo.html")
+	p17 := parse("attachment; filename=\"foo-%41.html\"", "attachment", 1)
+	check(p17, "filename", "foo-%41.html")
+	p18 := parse("attachment; filename=\"foo-%\\41.html\"", "attachment", 1)
+	check(p18, "filename", "foo-%41.html")
+	bad("filename=foo.html", false)
+	bad("x=y; filename=foo.html", false)
+	bad("\"foo; filename=bar;baz\"; filename=qux", false)
+	bad("inline; attachment; filename=foo.html", false)
+	bad("attachment; filename=\"foo.html\".txt", false)
+	bad("attachment; filename=\"bar", false)
+	p25 := parse("attachment; creation-date=\"Wed, 12 Feb 1997 16:29:51 -0500\"", "attachment", 1)
+	check(p25, "creation-date", "Wed, 12 Feb 1997 16:29:51 -0500")
+	p26 := parse("foobar", "foobar", 0)
+	p27 := parse("attachment; filename* =UTF-8''foo-%c3%a4.html", "attachment", 1)
+	check(p27, "filename", "foo-ä.html")
+	p28 := parse("attachment; filename*=UTF-8''A-%2541.html", "attachment", 1)
+	check(p28, "filename", "A-%41.html")
+	p29 := parse("attachment; filename*0=\"foo.\"; filename*1=\"html\"", "attachment", 1)
+	check(p29, "filename", "foo.html")
+	p30 := parse("attachment; filename*0*=UTF-8''foo-%c3%a4; filename*1=\".html\"", "attachment", 1)
+	check(p30, "filename", "foo-ä.html")
+	p31 := parse("attachment; filename*0=\"foo\"; filename*01=\"bar\"", "attachment", 1)
+	check(p31, "filename", "foo")
+	p32 := parse("attachment; filename*0=\"foo\"; filename*2=\"bar\"", "attachment", 1)
+	check(p32, "filename", "foo")
+	p33 := parse("attachment; filename*1=\"foo\"; filename*2=\"bar\"", "attachment", 0)
+	p34 := parse("attachment; filename*1=\"bar\"; filename*0=\"foo\"", "attachment", 1)
+	check(p34, "filename", "foobar")
+	p35 := parse("attachment; filename=\"foo-ae.html\"; filename*=UTF-8''foo-%c3%a4.html", "attachment", 1)
+	check(p35, "filename", "foo-ä.html")
+	p36 := parse("attachment; filename*=UTF-8''foo-%c3%a4.html; filename=\"foo-ae.html\"", "attachment", 1)
+	check(p36, "filename", "foo-ä.html")
+	p37 := parse("form-data; firstname=\"Брэд\"; lastname=\"Фицпатрик\"", "form-data", 2)
+	check(p37, "firstname", "Брэд")
+	check(p37, "lastname", "Фицпатрик")
+	bad("bogus ;=========", true)
+	bad("bogus/<script>alert</script>", true)
+	bad("bogus/bogus<script>alert</script>", true)
+	bad("type/sub; key=one; KEY=two", true)
+	bad("", true)
+	bad("one two", true)
+	bad("text/html; k=v; =incomplete", false)
+	bad("text/html; name*=bad; name*=other", false)
+	bad("text/html; k=\"unescaped\nline\"", false)
+	bad("a/b; name=''", false)
+
+	original := " TEXT/PLAIN ; Charset=UTF-8"
+	saved := parse(original, "text/plain", 1)
+	original = "replaced"
+	check(saved, "charset", "UTF-8")
+	split := parse("attachment; name*0*=UTF-8''%C3; name*1*=%A4", "attachment", 1)
+	check(split, "name", "ä")
+	invalid := parse("attachment; n*=UTF-8''%00; b*=UTF-8''%FF; c*=UTF-8''%2", "attachment", 3)
+	check(invalid, "n", "")
+	check(invalid, "b", "")
+	check(invalid, "c", "")
+
+	var params map[string]string
+	format("noslash", params, "")
+	format("foo/BAR", params, "foo/bar")
+	params["X"] = "Y"
+	format("foo/BAR", params, "foo/bar; x=Y")
+	params["X"] = "A \"label\""
+	format("text/PLAIN", params, "text/plain; x=\"A \\\"label\\\"\"")
+	params["X"] = "ä"
+	format("text/plain", params, "")
+	params["bad key"] = "unquoted"
+	format("text/plain", params, "")
+	println("ok")
+}

@@ -1,0 +1,10 @@
+package main
+
+import "mime"
+
+func main() {
+	_, params, _ := mime.ParseMediaType("text/html; charset=UTF-8")
+	borrowed := params["charset"]
+	params["charset"] = "us-ascii"
+	println(borrowed)
+}

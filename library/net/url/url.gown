@@ -46,13 +46,6 @@ func QueryEscape(s &string) string {
 	return decodedText(out)
 }
 
-func unhex(c int) int {
-	if 48 <= c && c <= 57 { return c - 48 }
-	if 97 <= c && c <= 102 { return c - 87 }
-	if 65 <= c && c <= 70 { return c - 55 }
-	return -1
-}
-
 func QueryUnescape(s &string) (string, error) {
 	n := 0
 	hasPlus := false
