@@ -652,6 +652,30 @@ Use `f, err := os.Open(path)` to open a binary file for reading. A failed open r
 
 Import `"path"` for lexical slash-separated paths on all three hosts. `path.Clean(name)` removes redundant separators and dot elements. It preserves leading unresolved `..` in relative paths. Only the root `/` keeps a trailing slash. `path.Join(dir, file)` accepts two elements. `path.Dir` and `path.Base` return owned strings, and `dir, file := path.Split(name)` copies both components including the last slash in `dir`. `path.Ext(name)` borrows the suffix starting at the last dot in the final component. `path.IsAbs(name)` tests for a leading slash. These functions treat backslashes and drive prefixes as ordinary characters and never resolve symbolic links.
 
+Import `"path/filepath"` for [host path operations](../tests/pass/go-filepath.gown) in `alloc` or `std`. These calls work on text alone. The `Separator` and `ListSeparator` constants are integer byte values. Windows uses backslash and semicolon. Linux and macOS use slash and colon.
+
+- `filepath.Clean(name)` removes redundant separators and dot elements. Only a root such as `/` or a Windows drive root keeps its trailing separator. Windows recognizes both slash forms and protects the server and share of a UNC volume. A bare drive such as `C:` cleans to `C:.`.
+- `filepath.VolumeName(name)` returns the drive or share on Windows and empty text on other hosts. `filepath.IsAbs(name)` requires a rooted path with a volume on Windows. `filepath.ToSlash(name)` and `filepath.FromSlash(name)` change individual separators without cleaning.
+- `filepath.Join(a, b)`, `filepath.Base(name)` and `filepath.Dir(name)` return independent strings. `dir, file := filepath.Split(name)` keeps the last separator in `dir` and returns two owners. `filepath.Ext(name)` borrows the final extension. Keep `name` available through its last use.
+- `filepath.SplitList(s)` returns an owned `[]string`. Empty input yields an empty list. Separators at the start, end or next to another separator preserve empty entries.
+- `s, err := filepath.Rel(base, target)` computes a relative path from cleaned elements. Equal paths yield `"."`. Different volumes, incompatible roots or an unresolved parent in the remaining base return an empty string and an error.
+
+```gown
+package main
+
+import "path/filepath"
+
+func main() {
+    name := filepath.Join("docs", "readme.txt")
+    ext := filepath.Ext(name)
+    println(ext)
+    next, err := filepath.Rel("docs", name)
+    if err == nil { println(next) }
+}
+```
+
+The output is `.txt` followed by `readme.txt` on all three hosts.
+
 A struct can own one or more files in the `std` profile. Move an open handle into the struct with `job := Input{File: file}`. Borrow its field directly with `bufio.NewScanner(&mut job.File)`. A live scanner prevents replacement of that file and transfer of the whole struct. Other fields remain available. Replacing an active file closes it. Cleanup closes the remaining files in reverse declaration order. An omitted handle starts inactive. A struct containing a file cannot cross the C interface or serve as a JSON destination. File fields cannot have JSON tags.
 
 ```gown
@@ -1461,7 +1485,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves 25 bundled packages for ordinary programs. `encoding/ascii85` and `encoding/base64` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves 26 bundled packages for ordinary programs. `path/filepath` uses the host separators. `encoding/ascii85` and `encoding/base64` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 

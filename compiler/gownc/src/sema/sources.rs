@@ -32,6 +32,7 @@ fn bundled(path: &str) -> bool {
             | "io"
             | "os"
             | "path"
+            | "path/filepath"
             | "fmt"
             | "errors"
             | "encoding/ascii85"

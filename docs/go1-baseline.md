@@ -91,7 +91,7 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | net socket files | 4 | Preserve descriptor identity during concurrent close and release the resource exactly once. |
 | net/url | 2 | Encode the additional reserved punctuation in the upstream query fixture. Preserve the unreserved tilde. |
 | os | 1 | Recognize both the Windows denied-access error and the package permission sentinel. |
-| path and path/filepath | 2 | Document and verify that only a root keeps its final separator after Clean. |
+| path and path/filepath | 2 | [Verify that only a root keeps its final separator after Clean](testing.md#go-101-host-paths). |
 | reflect | 2 | Require TypeOf(nil) to return nil. Check equality where either or both inputs are nil. |
 | runtime | 1 | Record Caller skip 1 as the caller's caller and distinguish Callers. |
 | text/template | 3 | Use the element type for a final piped argument to a variadic function. Check apostrophe escaping. |

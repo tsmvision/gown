@@ -193,6 +193,7 @@ impl Table {
                     );
                     include_str!("../../../../library/os/file.gown")
                 }
+                "path/filepath" => include_str!("../../../../library/path/filepath/path.gown"),
                 "path" => include_str!("../../../../library/path/path.gown"),
                 "html" => include_str!("../../../../library/html/escape.gown"),
                 "net/url" => concat!(
@@ -307,6 +308,18 @@ impl Table {
                 },
                 ..Table::default()
             };
+            if package == "filepath" {
+                let (separator, list) = if cfg!(windows) { (92, 59) } else { (47, 58) };
+                for (name, value) in [("Separator", separator), ("ListSeparator", list)] {
+                    let constant = constants::Constant {
+                        value,
+                        ty: Ty::INT,
+                        at,
+                    };
+                    package_scope.constants.insert(name.into(), constant);
+                    self.constants.insert(format!("filepath.{name}"), constant);
+                }
+            }
             // Only the corresponding decoder can create a typed input error.
             if codec.is_some() {
                 package_scope.functions.insert(
@@ -327,7 +340,7 @@ impl Table {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
                 "base64" => &[("decodedText", BYTES)],
                 "html" | "url" => &[("decodedText", BYTES), ("cloneText", Ty::String)],
-                "path" => &[("pathText", BYTES), ("cloneText", Ty::String)],
+                "path" | "filepath" => &[("pathText", BYTES), ("cloneText", Ty::String)],
                 "strings" => &[("cloneText", Ty::String)],
                 _ => &[],
             };

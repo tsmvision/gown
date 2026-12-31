@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Confirm the Base64, return forwarding and offline repository results. Continue with path cleaning, the remaining [patch cases](go1-baseline.md#first-patch-review), inherited API gaps and migrations for later features. |
+| First open checks | Confirm return forwarding, offline repository selection and host paths. Continue with the signed minimum in binary format, the remaining [patch cases](go1-baseline.md#first-patch-review), inherited API gaps and migrations for later features. |
 
 ## go1.0.1 work log
 
@@ -84,6 +84,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [24f8fd6](https://github.com/tsmvision/gown/commit/24f8fd63d728f8861f346dd095d8ee15e0ffff1f) reached all three common native checks on [run 92](https://github.com/tsmvision/gown/actions/runs/53039140391). Windows passed, with additional Ubuntu, macOS, installation and archive checks outstanding at this checkpoint. The [macOS](https://github.com/tsmvision/gown/actions/runs/53038683266/job/164232507869) and [Windows](https://github.com/tsmvision/gown/actions/runs/53038683266/job/164232508116) logs for run 91 confirm the same original E103 location as Ubuntu.
 - Added [offline repository selection](go-reuse.md#repository-snapshots-in-go101) to the unpinned package lookup path. It checks the actual spelling of the checkout and preserves explicit sources and versions. The [module tests](testing.md#go-101-repository-selection) cover selection, missing tags and invalid import paths without network or Git changes.
 - Verify this push on all three systems. Compare the two path cleaning contracts with the Go 1.0.1 comments, including Windows volumes and roots. The earlier implementation covers slash paths only.
+
+### 2026-12-31 · Host paths
+
+- [Run 92](https://github.com/tsmvision/gown/actions/runs/53039140391) passed Windows and Ubuntu. [55c9fab](https://github.com/tsmvision/gown/commit/55c9fabb64960456a90bab7c5e19f1e95e906ed4) passed the common native step on all three hosts in [run 93](https://github.com/tsmvision/gown/actions/runs/53039635317). At this checkpoint the macOS regression, installation and archive results were still outstanding.
+- [Ported the Go host path rules](go-reuse.md#host-paths-in-go101) while keeping the existing slash cleaner. The [host fixture](testing.md#go-101-host-paths) checks separator bytes, roots, UNC boundaries and relative paths. Test both success and a live extension loan before marking this unit verified.
+- Review the first failing job on each pushed SHA. Continue with the 65-byte signed binary example in the tagged formatter. Keep open the remaining parts of the filepath package, including filesystem operations and variadic joins.
 
 ## Standing instructions
 

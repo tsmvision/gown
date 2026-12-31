@@ -1,0 +1,324 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Cases adapted from go1.0.1 src/pkg/path/filepath/path_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"path"
+	"path/filepath"
+)
+
+func expect(actual, want &string) {
+	if actual != want { println("got"); println(actual); println("want"); println(want) }
+}
+
+func host(actual, unix, windows &string) {
+	if filepath.Separator == 92 { expect(actual, windows) } else { expect(actual, unix) }
+}
+
+func clean(name, unix, windows &string) {
+	expect(path.Clean(name), unix)
+	got := filepath.Clean(name)
+	host(got, unix, windows)
+	expect(filepath.Clean(got), got)
+}
+
+func split(name, dir, file &string) {
+	a, b := filepath.Split(name)
+	expect(a, dir)
+	expect(b, file)
+}
+
+func rel(a, b, unix, windows &string) {
+	r, err := filepath.Rel(a, b)
+	if unix == "err" {
+		if err == nil || len(r) != 0 { println("missing error") }
+		return
+	}
+	if err != nil { println(err); return }
+	host(r, unix, windows)
+}
+
+func ext(name, want &string) {
+	s := filepath.Ext(name)
+	expect(s, want)
+}
+
+func absolute(name &string, want bool) {
+	if filepath.IsAbs(name) != want { println("absolute"); println(name) }
+}
+
+func list(paths &string) {
+	parts := filepath.SplitList(paths)
+	if len(parts) != 4 { println("list size"); return }
+	for i, part := range parts {
+		if i == 0 || i == 3 { expect(part, "") }
+		if i == 1 { expect(part, "a") }
+		if i == 2 { expect(part, "b") }
+	}
+}
+
+func cleanCases() {
+	clean("", ".", ".")
+	clean("abc", "abc", "abc")
+	clean("abc/def", "abc/def", "abc\\def")
+	clean("a/b/c", "a/b/c", "a\\b\\c")
+	clean(".", ".", ".")
+	clean("..", "..", "..")
+	clean("../..", "../..", "..\\..")
+	clean("../../abc", "../../abc", "..\\..\\abc")
+	clean("/abc", "/abc", "\\abc")
+	clean("/", "/", "\\")
+	clean("abc/", "abc", "abc")
+	clean("abc/def/", "abc/def", "abc\\def")
+	clean("a/b/c/", "a/b/c", "a\\b\\c")
+	clean("./", ".", ".")
+	clean("../", "..", "..")
+	clean("../../", "../..", "..\\..")
+	clean("/abc/", "/abc", "\\abc")
+	clean("abc//def//ghi", "abc/def/ghi", "abc\\def\\ghi")
+	clean("//abc", "/abc", "\\abc")
+	clean("///abc", "/abc", "\\abc")
+	clean("//abc//", "/abc", "\\abc")
+	clean("abc//", "abc", "abc")
+	clean("abc/./def", "abc/def", "abc\\def")
+	clean("/./abc/def", "/abc/def", "\\abc\\def")
+	clean("abc/.", "abc", "abc")
+	clean("abc/def/ghi/../jkl", "abc/def/jkl", "abc\\def\\jkl")
+	clean("abc/def/../ghi/../jkl", "abc/jkl", "abc\\jkl")
+	clean("abc/def/..", "abc", "abc")
+	clean("abc/def/../..", ".", ".")
+	clean("/abc/def/../..", "/", "\\")
+	clean("abc/def/../../..", "..", "..")
+	clean("/abc/def/../../..", "/", "\\")
+	clean("abc/def/../../../ghi/jkl/../../../mno", "../../mno", "..\\..\\mno")
+	clean("abc/./../def", "def", "def")
+	clean("abc//./../def", "def", "def")
+	clean("abc/../../././../def", "../../def", "..\\..\\def")
+}
+
+func commonCases() {
+	host(filepath.Join("a", "b"), "a/b", "a\\b")
+	host(filepath.Join("a", ""), "a", "a")
+	host(filepath.Join("", "b"), "b", "b")
+	host(filepath.Join("/", "a"), "/a", "\\a")
+	host(filepath.Join("/", ""), "/", "\\")
+	host(filepath.Join("a/", "b"), "a/b", "a\\b")
+	host(filepath.Join("a/", ""), "a", "a")
+	host(filepath.Join("", ""), "", "")
+	host(filepath.Base(""), ".", ".")
+	host(filepath.Base("."), ".", ".")
+	host(filepath.Base("/."), ".", ".")
+	host(filepath.Base("/"), "/", "\\")
+	host(filepath.Base("////"), "/", "\\")
+	host(filepath.Base("x/"), "x", "x")
+	host(filepath.Base("abc"), "abc", "abc")
+	host(filepath.Base("abc/def"), "def", "def")
+	host(filepath.Base("a/b/.x"), ".x", ".x")
+	host(filepath.Base("a/b/c."), "c.", "c.")
+	host(filepath.Base("a/b/c.x"), "c.x", "c.x")
+	host(filepath.Dir(""), ".", ".")
+	host(filepath.Dir("."), ".", ".")
+	host(filepath.Dir("/."), "/", "\\")
+	host(filepath.Dir("/"), "/", "\\")
+	host(filepath.Dir("////"), "/", "\\")
+	host(filepath.Dir("/foo"), "/", "\\")
+	host(filepath.Dir("x/"), "x", "x")
+	host(filepath.Dir("abc"), ".", ".")
+	host(filepath.Dir("abc/def"), "abc", "abc")
+	host(filepath.Dir("a/b/.x"), "a/b", "a\\b")
+	host(filepath.Dir("a/b/c."), "a/b", "a\\b")
+	host(filepath.Dir("a/b/c.x"), "a/b", "a\\b")
+	split("a/b", "a/", "b")
+	split("a/b/", "a/b/", "")
+	split("a/", "a/", "")
+	split("a", "", "a")
+	split("/", "/", "")
+	ext("path.go", ".go")
+	ext("path.pb.go", ".go")
+	ext("a.dir/b", "")
+	ext("a.dir/b.go", ".go")
+	ext("a.dir/", "")
+}
+
+func relativeCases() {
+	rel("a/b", "a/b", ".", ".")
+	rel("a/b/.", "a/b", ".", ".")
+	rel("a/b", "a/b/.", ".", ".")
+	rel("./a/b", "a/b", ".", ".")
+	rel("a/b", "./a/b", ".", ".")
+	rel("ab/cd", "ab/cde", "../cde", "..\\cde")
+	rel("ab/cd", "ab/c", "../c", "..\\c")
+	rel("a/b", "a/b/c/d", "c/d", "c\\d")
+	rel("a/b", "a/b/../c", "../c", "..\\c")
+	rel("a/b/../c", "a/b", "../b", "..\\b")
+	rel("a/b/c", "a/c/d", "../../c/d", "..\\..\\c\\d")
+	rel("a/b", "c/d", "../../c/d", "..\\..\\c\\d")
+	rel("a/b/c/d", "a/b", "../..", "..\\..")
+	rel("a/b/c/d", "a/b/", "../..", "..\\..")
+	rel("a/b/c/d/", "a/b", "../..", "..\\..")
+	rel("a/b/c/d/", "a/b/", "../..", "..\\..")
+	rel("../../a/b", "../../a/b/c/d", "c/d", "c\\d")
+	rel("/a/b", "/a/b", ".", ".")
+	rel("/a/b/.", "/a/b", ".", ".")
+	rel("/a/b", "/a/b/.", ".", ".")
+	rel("/ab/cd", "/ab/cde", "../cde", "..\\cde")
+	rel("/ab/cd", "/ab/c", "../c", "..\\c")
+	rel("/a/b", "/a/b/c/d", "c/d", "c\\d")
+	rel("/a/b", "/a/b/../c", "../c", "..\\c")
+	rel("/a/b/../c", "/a/b", "../b", "..\\b")
+	rel("/a/b/c", "/a/c/d", "../../c/d", "..\\..\\c\\d")
+	rel("/a/b", "/c/d", "../../c/d", "..\\..\\c\\d")
+	rel("/a/b/c/d", "/a/b", "../..", "..\\..")
+	rel("/a/b/c/d", "/a/b/", "../..", "..\\..")
+	rel("/a/b/c/d/", "/a/b", "../..", "..\\..")
+	rel("/a/b/c/d/", "/a/b/", "../..", "..\\..")
+	rel("/../../a/b", "/../../a/b/c/d", "c/d", "c\\d")
+	rel(".", "a/b", "a/b", "a\\b")
+	rel(".", "..", "..", "..")
+	rel("..", ".", "err", "err")
+	rel("..", "a", "err", "err")
+	rel("../..", "..", "err", "err")
+	rel("a", "/a", "err", "err")
+	rel("/a", "a", "err", "err")
+}
+
+func windowsCases() {
+	expect(filepath.Clean("c:"), "c:.")
+	expect(filepath.Clean("c:\\"), "c:\\")
+	expect(filepath.Clean("c:\\abc"), "c:\\abc")
+	expect(filepath.Clean("c:abc\\..\\..\\.\\.\\..\\def"), "c:..\\..\\def")
+	expect(filepath.Clean("c:\\abc\\def\\..\\.."), "c:\\")
+	expect(filepath.Clean("c:\\..\\abc"), "c:\\abc")
+	expect(filepath.Clean("c:..\\abc"), "c:..\\abc")
+	expect(filepath.Clean("\\"), "\\")
+	expect(filepath.Clean("/"), "\\")
+	expect(filepath.Clean("\\\\i\\..\\c$"), "\\c$")
+	expect(filepath.Clean("\\\\i\\..\\i\\c$"), "\\i\\c$")
+	expect(filepath.Clean("\\\\i\\..\\I\\c$"), "\\I\\c$")
+	expect(filepath.Clean("\\\\host\\share\\foo\\..\\bar"), "\\\\host\\share\\bar")
+	expect(filepath.Clean("//host/share/foo/../baz"), "\\\\host\\share\\baz")
+	expect(filepath.Clean("\\\\a\\b\\..\\c"), "\\\\a\\b\\c")
+	expect(filepath.Clean("\\\\a\\b"), "\\\\a\\b")
+	expect(filepath.Join("directory", "file"), "directory\\file")
+	expect(filepath.Join("C:\\Windows\\", "System32"), "C:\\Windows\\System32")
+	expect(filepath.Join("C:\\Windows\\", ""), "C:\\Windows")
+	expect(filepath.Join("C:\\", "Windows"), "C:\\Windows")
+	expect(filepath.Join("C:", "Windows"), "C:\\Windows")
+	expect(filepath.Join("\\\\host\\share", "foo"), "\\\\host\\share\\foo")
+	expect(filepath.Join("//host/share", "foo/bar"), "\\\\host\\share\\foo\\bar")
+	expect(filepath.Base("c:\\"), "\\")
+	expect(filepath.Base("c:."), ".")
+	expect(filepath.Base("c:\\a\\b"), "b")
+	expect(filepath.Base("c:a\\b"), "b")
+	expect(filepath.Base("c:a\\b\\c"), "c")
+	expect(filepath.Base("\\\\host\\share\\"), "\\")
+	expect(filepath.Base("\\\\host\\share\\a"), "a")
+	expect(filepath.Base("\\\\host\\share\\a\\b"), "b")
+	expect(filepath.Dir("c:\\"), "c:\\")
+	expect(filepath.Dir("c:."), "c:.")
+	expect(filepath.Dir("c:\\a\\b"), "c:\\a")
+	expect(filepath.Dir("c:a\\b"), "c:a")
+	expect(filepath.Dir("c:a\\b\\c"), "c:a\\b")
+	expect(filepath.Dir("\\\\host\\share\\"), "\\\\host\\share\\")
+	expect(filepath.Dir("\\\\host\\share\\a"), "\\\\host\\share\\")
+	expect(filepath.Dir("\\\\host\\share\\a\\b"), "\\\\host\\share\\a")
+	expect(filepath.VolumeName("c:/foo/bar"), "c:")
+	expect(filepath.VolumeName("c:"), "c:")
+	expect(filepath.VolumeName("2:"), "")
+	expect(filepath.VolumeName(""), "")
+	expect(filepath.VolumeName("\\\\\\host"), "")
+	expect(filepath.VolumeName("\\\\\\host\\"), "")
+	expect(filepath.VolumeName("\\\\\\host\\share"), "")
+	expect(filepath.VolumeName("\\\\\\host\\\\share"), "")
+	expect(filepath.VolumeName("\\\\host"), "")
+	expect(filepath.VolumeName("//host"), "")
+	expect(filepath.VolumeName("\\\\host\\"), "")
+	expect(filepath.VolumeName("//host/"), "")
+	expect(filepath.VolumeName("\\\\host\\share"), "\\\\host\\share")
+	expect(filepath.VolumeName("//host/share"), "//host/share")
+	expect(filepath.VolumeName("\\\\host\\share\\"), "\\\\host\\share")
+	expect(filepath.VolumeName("//host/share/"), "//host/share")
+	expect(filepath.VolumeName("\\\\host\\share\\foo"), "\\\\host\\share")
+	expect(filepath.VolumeName("//host/share/foo"), "//host/share")
+	expect(filepath.VolumeName("\\\\host\\share\\\\foo\\\\\\bar\\\\\\\\baz"), "\\\\host\\share")
+	expect(filepath.VolumeName("//host/share//foo///bar////baz"), "//host/share")
+	expect(filepath.VolumeName("\\\\host\\share\\foo\\..\\bar"), "\\\\host\\share")
+	expect(filepath.VolumeName("//host/share/foo/../bar"), "//host/share")
+	split("c:", "c:", "")
+	split("c:/", "c:/", "")
+	split("c:/foo", "c:/", "foo")
+	split("c:/foo/bar", "c:/foo/", "bar")
+	split("//host/share", "//host/share", "")
+	split("//host/share/", "//host/share/", "")
+	split("//host/share/foo", "//host/share/", "foo")
+	split("\\\\host\\share", "\\\\host\\share", "")
+	split("\\\\host\\share\\", "\\\\host\\share\\", "")
+	split("\\\\host\\share\\foo", "\\\\host\\share\\", "foo")
+	rel("C:a\\b\\c", "C:a/b/d", "..\\d", "..\\d")
+	rel("C:\\", "D:\\", "err", "err")
+	rel("C:", "D:", "err", "err")
+	absolute("C:\\", true)
+	absolute("c\\", false)
+	absolute("c::", false)
+	absolute("c:", false)
+	absolute("/", false)
+	absolute("\\", false)
+	absolute("\\Windows", false)
+	absolute("c:a\\b", false)
+	absolute("\\\\host\\share\\foo", true)
+	absolute("//host/share/foo/bar", true)
+	absolute("", false)
+	absolute("c:", false)
+	absolute("/", false)
+	absolute("c:/", true)
+	absolute("/usr/bin/gcc", false)
+	absolute("c:/usr/bin/gcc", true)
+	absolute("..", false)
+	absolute("c:..", false)
+	absolute("/a/../bb", false)
+	absolute("c:/a/../bb", true)
+	absolute(".", false)
+	absolute("c:.", false)
+	absolute("./", false)
+	absolute("c:./", false)
+	absolute("lala", false)
+	absolute("c:lala", false)
+}
+
+func unixCases() {
+	absolute("", false)
+	absolute("/", true)
+	absolute("/usr/bin/gcc", true)
+	absolute("..", false)
+	absolute("/a/../bb", true)
+	absolute(".", false)
+	absolute("./", false)
+	absolute("lala", false)
+}
+
+func main() {
+	println(filepath.Separator)
+	println(filepath.ListSeparator)
+	cleanCases()
+	commonCases()
+	relativeCases()
+	host(filepath.Clean("猫/本/../a/"), "猫/a", "猫\\a")
+	host(filepath.FromSlash("a//b"), "a//b", "a\\\\b")
+	host(filepath.ToSlash("a\\b\\c"), "a\\b\\c", "a/b/c")
+	empty := filepath.SplitList("")
+	if len(empty) != 0 { println("empty list") }
+	if filepath.Separator == 92 {
+		windowsCases()
+		list(";a;b;")
+	} else {
+		unixCases()
+		expect(filepath.VolumeName("C:/base"), "")
+		expect(filepath.Clean("c:\\dir\\"), "c:\\dir\\")
+		list(":a:b:")
+	}
+	println("ok")
+}

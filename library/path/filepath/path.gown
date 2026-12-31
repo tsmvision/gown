@@ -1,0 +1,190 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/path/filepath/path.go, path_unix.go
+// and path_windows.go (Copyright 2010 The Go Authors).
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package filepath
+
+import (
+	"path"
+	"errors"
+)
+
+func slash(b int) bool {
+	return b == 47 || b == Separator
+}
+
+func volumeLen(name &string) int {
+	n := len(name)
+	if Separator == 47 || n < 2 { return 0 }
+	c := name[0]
+	if name[1] == 58 && (c >= 65 && c <= 90 || c >= 97 && c <= 122) { return 2 }
+	// A UNC volume has two leading separators, a server and a share.
+	if n < 5 || !slash(c) || !slash(name[1]) || slash(name[2]) || name[2] == 46 { return 0 }
+	i := 3
+	for i < n && !slash(name[i]) { i++ }
+	i++
+	if i >= n || slash(name[i]) || name[i] == 46 { return 0 }
+	for i < n && !slash(name[i]) { i++ }
+	return i
+}
+
+func VolumeName(name &string) string {
+	n := volumeLen(name)
+	return cloneText(name[:n])
+}
+
+func IsAbs(name &string) bool {
+	n := volumeLen(name)
+	if Separator != 47 && n == 0 { return false }
+	return n < len(name) && slash(name[n])
+}
+
+func replace(name &string, old, next int) string {
+	if old == next { return cloneText(name) }
+	out := make([]byte, len(name))
+	for i := 0; i < len(name); i++ {
+		if name[i] == old { out[i] = next } else { out[i] = name[i] }
+	}
+	return pathText(out)
+}
+
+func ToSlash(name &string) string { return replace(name, Separator, 47) }
+func FromSlash(name &string) string { return replace(name, 47, Separator) }
+
+func combine(a, b &string, withSep bool) string {
+	i := len(a)
+	if withSep { i++ }
+	out := make([]byte, i+len(b))
+	copy(&mut out, a)
+	if withSep { out[i-1] = Separator }
+	copy(&mut out[i:], b)
+	return pathText(out)
+}
+
+// Keep the volume outside Clean's backtracking window. A final separator
+// survives only on a root. Preserve the spelling of a bare UNC share.
+func Clean(name &string) string {
+	if Separator == 47 { return path.Clean(name) }
+	n := volumeLen(name)
+	if n > 2 && n == len(name) { return FromSlash(name) }
+	suffix := ToSlash(name[n:])
+	clean := path.Clean(suffix)
+	joined := combine(name[:n], clean, false)
+	return FromSlash(joined)
+}
+
+func Join(dir, file &string) string {
+	if len(dir) == 0 {
+		if len(file) == 0 { return "" }
+		return Clean(file)
+	}
+	full := combine(dir, file, true)
+	return Clean(full)
+}
+
+func splitAt(name &string, volume, end int) int {
+	i := end
+	for i > volume && !slash(name[i-1]) { i-- }
+	return i
+}
+
+func Split(name &string) (string, string) {
+	i := splitAt(name, volumeLen(name), len(name))
+	return cloneText(name[:i]), cloneText(name[i:])
+}
+
+func Base(name &string) string {
+	if len(name) == 0 { return "." }
+	end := len(name)
+	for end > 0 && slash(name[end-1]) { end-- }
+	n := volumeLen(name[:end])
+	i := splitAt(name, n, end)
+	if i == end { return FromSlash("/") }
+	return cloneText(name[i:end])
+}
+
+func Dir(name &string) string {
+	n := volumeLen(name)
+	i := splitAt(name, n, len(name))
+	dir := Clean(name[n:i])
+	return combine(name[:n], dir, false)
+}
+
+func Ext(name &string) &string {
+	for i := len(name)-1; i >= 0 && !slash(name[i]); i-- {
+		if name[i] == 46 { return name[i:] }
+	}
+	return name[len(name):]
+}
+
+func SplitList(name &string) []string {
+	var result []string
+	if len(name) == 0 { return result }
+	start := 0
+	for i := 0; i <= len(name); i++ {
+		if i == len(name) || name[i] == ListSeparator {
+			part := cloneText(name[start:i])
+			result = append(result, part)
+			start = i+1
+		}
+	}
+	return result
+}
+
+func same(a, b &string) bool { return a == b }
+
+func componentEnd(name &string, start int) int {
+	i := start
+	for i < len(name) && name[i] != Separator { i++ }
+	return i
+}
+
+// Compare entire elements after removing the volume and common root.
+// A leading unmatched ".." in the base needs filesystem information.
+func relative(base, target &string) (string, error) {
+	b := 0
+	t := 0
+	rooted := len(base) > 0 && base[0] == Separator
+	if rooted != (len(target) > 0 && target[0] == Separator) {
+		return "", errors.New("Rel: incompatible roots")
+	}
+	if rooted { b++; t++ }
+	if base == "." { b = len(base) }
+	for b < len(base) && t < len(target) {
+		bi := componentEnd(base, b)
+		ti := componentEnd(target, t)
+		if !same(base[b:bi], target[t:ti]) { break }
+		b = bi
+		t = ti
+		if b < len(base) { b++ }
+		if t < len(target) { t++ }
+	}
+	if b == len(base) { return cloneText(target[t:]), nil }
+	if same(base[b:componentEnd(base,b)], "..") {
+		return "", errors.New("Rel: unresolved parent in base")
+	}
+	var out []byte
+	for b < len(base) {
+		if len(out) > 0 { out = append(out, Separator) }
+		out = append(out, 46, 46)
+		b = componentEnd(base, b)+1
+	}
+	if t < len(target) {
+		out = append(out, Separator)
+		for i := t; i < len(target); i++ { out = append(out, target[i]) }
+	}
+	return pathText(out), nil
+}
+
+func Rel(base, target &string) (string, error) {
+	x := Clean(base)
+	y := Clean(target)
+	if x == y { return ".", nil }
+	bv := volumeLen(base)
+	tv := volumeLen(target)
+	if !same(base[:bv], target[:tv]) { return "", errors.New("Rel: different volumes") }
+	return relative(x[bv:], y[tv:])
+}

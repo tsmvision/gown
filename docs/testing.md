@@ -16,6 +16,10 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 host paths
+
+The [host fixture](../tests/pass/go-filepath.gown) checks the two separator constants, 36 shared cleaning cases, 41 other shared operations and 39 relative paths. Add eight Unix absolute path cases or 100 Windows cases, including 16 more cleaning examples and 22 volume names. Use literal expected values in each arm, including both forms of UNC paths. Check a second clean, a Unicode component, separator conversion and preservation of empty list entries. Each host must print its path separator byte, list separator byte and `ok`. The [compiler cases](../compiler/gownc/tests/file_output.rs) check a nonprinting `alloc` caller and [an owner replacement](../tests/fail/filepath-loan.gown) with a live extension. Expect `E201` on line 8 and no IR or executable.
+
 ## Go 1.0.1 repository selection
 
 The [selector tests](../cmd/gown/src/project/repository.rs) use the original 35 labels in both orders, omit `go1` and try close spellings and an empty list. The [module checks](../tests/modules.py) use distinct numeric outputs for a default checkout, a tagged file, a tagged directory and an exact dependency version. Keep explicit mappings and manifest requirements authoritative. Test an uppercase label even on a case-insensitive file system. Missing slashes, missing hostnames, ambiguous checkouts, missing manifest pins and symbolic links on Unix must fail consistently on `check`, `emit-llvm`, `build` and `run` without an executable. The fixture performs no fetches.

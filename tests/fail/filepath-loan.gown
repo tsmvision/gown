@@ -1,0 +1,10 @@
+package main
+
+import "path/filepath"
+
+func main() {
+	name := "input.dat"
+	ext := filepath.Ext(name)
+	name = "output.txt"
+	println(ext)
+}

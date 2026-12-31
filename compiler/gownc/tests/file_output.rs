@@ -1,6 +1,36 @@
 use gownc::{check, check_with, emit_llvm, Options, Profile};
 
 #[test]
+fn host_path_operations_keep_lexical_results_and_borrow_only_the_extension() {
+    let app = include_str!("../../../tests/pass/go-filepath.gown");
+    let ir = emit_llvm(app).unwrap();
+    for op in ["Clean", "Rel", "VolumeName", "SplitList", "Ext"] {
+        assert!(ir.contains(&format!("@gown.filepath.{op}(")));
+    }
+    assert!(!ir.contains("@fopen("));
+    let library = r#"package main
+import "path/filepath"
+func main() { result := filepath.Clean("a/b/..") }"#;
+    check_with(
+        library,
+        Options {
+            profile: Profile::Alloc,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let bad = include_str!("../../../tests/fail/filepath-loan.gown");
+    let problem = check(bad).unwrap_err();
+    assert_eq!((problem.code, problem.span.line), ("E201", 8));
+    assert_eq!(emit_llvm(bad).unwrap_err(), problem);
+    check(&bad.replace("filepath.Ext", "filepath.Base")).unwrap();
+    let alias = bad
+        .replace("import \"", "import fp \"")
+        .replace("filepath.Ext(name)", "fp.Separator");
+    assert!(emit_llvm(&alias).is_ok());
+}
+
+#[test]
 fn copying_and_writing_use_checked_streams() {
     let app = include_str!("../../../examples/copy-file.gown");
     let ir = emit_llvm(app).unwrap();
