@@ -1,0 +1,46 @@
+package main
+
+import (
+	"io"
+	"net"
+	"time"
+)
+
+// The worker owns the client. The peer can read EOF, never the client's
+// descriptor. Alternate explicit, deferred and ordinary scope cleanup.
+func finish(c net.Conn, mode int, done chan<- int) {
+	if mode == 0 {
+		if c.Close() != nil { done <- 0; return }
+		done <- 1
+		return
+	}
+	if mode == 1 {
+		defer c.Close()
+		done <- 1
+		return
+	}
+	done <- 1
+}
+
+func main() {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil { println(err); return }
+	addr := listener.Addr()
+	done := make(chan int)
+	buf := make([]byte, 1)
+	for round := 0; round < 24; round++ {
+		client, dialErr := net.Dial("tcp", addr)
+		if dialErr != nil { println(dialErr); return }
+		peer, acceptErr := listener.Accept()
+		if acceptErr != nil { println(acceptErr); return }
+		now := time.Now()
+		peer.SetDeadline(now.Add(5*time.Second))
+		go finish(client, round%3, done)
+		if <-done != 1 { println("close"); return }
+		n, why := peer.Read(&mut buf)
+		if n != 0 || why != io.EOF { println("eof"); return }
+		if peer.Close() != nil { println("peer"); return }
+	}
+	if listener.Close() != nil { println("listener"); return }
+	println("ok")
+}

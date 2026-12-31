@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Check length and capacity of owned collection fields, rerun the FlagSet cases and exercise TCP closure lifetimes. |
+| First open checks | Verify exact close identity across workers and the FlagSet fixture. Complete ordinary route memory checks, then cover the other tagged behavior. |
 
 ## go1.0.1 work log
 
@@ -310,6 +310,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [Run 132](https://github.com/tsmvision/gown/actions/runs/53057118112/job/164292971531) progressed past the ownership replacement check and diagnosed `len(f.args)` as `E102`. The field path accepted byte and integer buffers but omitted slices of owned elements.
 - Use the already checked shared field projection for dynamic owner slices. [Test length and capacity](../compiler/gownc/tests/owners.rs) through a borrowed record, check runtime dimensions in [the flag fixture](../tests/pass/go-flags.gown), and keep non-slice and moved-record errors in both entry points.
+
+### 2026-12-31 · TCP close and transfer lifetimes
+
+- Compared the [tagged TCP close change](go-reuse.md#tcp-streams) with Gown's consuming close operation. Existing lowering extracts the handle by value, so the close routine already avoids rewriting a shared descriptor field. Added [worker transfers](../tests/data/net/close.gown) through 24 dial and accept cycles with explicit, deferred and automatic close.
+- A test-only [probe](../tests/net_probe.c) checks the set of live descriptors and counts each opening and closing at both optimization levels. A second close and a close during an exclusive borrow must fail in all four CLI paths without output artifacts. UDP, raw IP, Unix-domain sockets and listener duplication remain open.
+- [Run 129](https://github.com/tsmvision/gown/actions/runs/53056365011/job/164290512187) reached the existing route resize mismatch after the unsigned value test passed. [Run 130](https://github.com/tsmvision/gown/actions/runs/53056540877) includes the allocation fix. The [owner field check](https://github.com/tsmvision/gown/actions/runs/53057303436) is still pending.
 
 ## Standing instructions
 

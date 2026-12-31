@@ -11,12 +11,14 @@ EXT = ".exe" if os.name == "nt" else ""
 LLVM = ROOT / "compiler/gownc/src/llvm"
 LARGE = ROOT / "tests/data/net/large.gown"
 LARGE_OUT = "131089\n131089\n"
+CLOSE = ROOT / "tests/data/net/close.gown"
 CASES = [
     (ROOT / "examples/tcp.gown", "4\n0\n42\n255\n10\n4\nclosed\n"),
     (ROOT / "tests/data/net/deadlines.gown",
      "accept deadline\naccept canceled\ndial canceled\nwrite deadline\nwrite canceled\n"
      "read deadline\nread canceled\neof\nbad network\nbad port\n"),
     (LARGE, LARGE_OUT),
+    (CLOSE, "ok\n"),
 ]
 
 
@@ -26,28 +28,35 @@ def call(work, *cmd):
 
 
 def counted(cli, work):
-    ir = call(work, cli, "emit-llvm", LARGE, "--tasks", "pool")
-    assert "call i32 @gown_task_try_pause()" in ir
-    assert "call void @gown_task_submit(ptr @task.entry.send, ptr %p, i32 0)" in ir
-    source = work / "large.ll"
-    source.write_text(ir.replace("@main()", "@gown_test()"))
     adapter = work / "net.c"
     c = (LLVM / "net.c").read_text()
     # Force small writes as well as short reads, with no timing dependence.
     assert "left > 65536 ? 65536" in c
     c = c.replace("left > 65536 ? 65536", "left > 73 ? 73")
+    hook = "*s = (Stream){(uint64_t)fd + 1, 0, 0};"
+    assert c.count(hook) == 1 and c.count("gown_net_close(") == 1
+    c = c.replace(hook, hook + " extern void probe_open(uint64_t); probe_open(s->encoded);")
     adapter.write_text(c.replace("gown_net_close(", "real_net_close("))
     flags = ["-Xlinker", "legacy_stdio_definitions.lib", "-Xlinker", "ws2_32.lib"] if EXT else ["-pthread"]
     exe = work / ("counted" + EXT)
-    for opt in ("-O0", "-O2"):
-        call(work, CLANG, opt, "-Wno-override-module", source, LLVM / "scheduler/runtime.c",
-             adapter, ROOT / "tests/net_probe.c", "-o", exe, *flags)
-        got = call(work, exe)
-        assert got == LARGE_OUT + "closes=3\n", got
+    for fixture, output, expected in [(LARGE, LARGE_OUT, 3), (CLOSE, "ok\n", 49)]:
+        ir = call(work, cli, "emit-llvm", fixture, "--tasks", "pool")
+        assert "call i32 @gown_task_try_pause()" in ir
+        if fixture == LARGE:
+            assert "call void @gown_task_submit(ptr @task.entry.send, ptr %p, i32 0)" in ir
+        source = work / f"{fixture.stem}.ll"
+        source.write_text(ir.replace("@main()", "@gown_test()"))
+        for opt in ("-O0", "-O2"):
+            call(work, CLANG, opt, "-Wno-override-module", source, LLVM / "scheduler/runtime.c",
+                 adapter, ROOT / "tests/net_probe.c", "-o", exe, *flags)
+            got = call(work, exe)
+            assert got == output + f"opens={expected} closes={expected}\n", got
 
 
 BAD = [
     ("go consume(c); c.Close()", "E204"),
+    ("c.Close(); c.Close()", "E204"),
+    ("ref:=&mut c; c.Close(); ref.Write(p)", "E201"),
     ("c.Close(); c.Read(&mut p)", "E204"),
     ("defer c.Close(); go consume(c)", "E206"),
     ("ref:=&mut c; go consume(c); ref.Write(p)", "E201"),
@@ -95,7 +104,7 @@ def run(cli, work):
                 result = call(area, exe)
                 assert result == expected, (source, tasks, result)
     counted(cli, area)
-    print("TCP: 18 loopback trials, deadlines, cancellation, EOF, 9 rejections, 3 closes at O0/O2")
+    print("TCP: 24 loopback trials, deadlines, cancellation, EOF, 11 rejections, 3 and 49 closes at O0/O2")
 
 
 if __name__ == "__main__":

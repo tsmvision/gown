@@ -25,6 +25,7 @@ fn native_and_pooled_owners_use_the_same_socket_boundary() {
 fn avoid_use_after_transfer_or_close() {
     for (body, kind) in [
         ("go work(c); c.Close()", "TCP connection"),
+        ("c.Close(); c.Close()", "TCP connection"),
         ("l.Close(); l.Accept()", "TCP listener"),
     ] {
         let src=format!("package main\nimport \"net\"\nfunc work(c net.Conn){{}}\nfunc main(){{var c net.Conn; var l net.Listener; {body}}}");
@@ -33,6 +34,18 @@ fn avoid_use_after_transfer_or_close() {
         assert!(e.message.contains(kind));
         assert_eq!(e, emit_llvm(&src).unwrap_err());
     }
+}
+
+#[test]
+fn repeated_transfers_close_by_value_or_by_scope() {
+    let source = include_str!("../../../tests/data/net/close.gown");
+    check(source).unwrap();
+    let ir = emit_llvm(source).unwrap();
+    assert!(ir.contains("call ptr @gown_net_close(i64"));
+    let conflict = "package main\nimport \"net\"\nfunc main(){var c net.Conn; p:=[]byte{42}; ref:=&mut c; c.Close(); ref.Write(p)}";
+    let diagnostic = check(conflict).unwrap_err();
+    assert_eq!(diagnostic.code, "E201");
+    assert_eq!(emit_llvm(conflict).unwrap_err(), diagnostic);
 }
 
 #[test]

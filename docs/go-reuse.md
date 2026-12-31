@@ -325,6 +325,8 @@ Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183` supplies the following c
 
 ## TCP streams
 
+The [Go 1.0.1 TCP close change](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/net/tcpsock_posix.go#L107-L112) removes a write to the descriptor field after close. Gown's [close path](../compiler/gownc/src/llvm/net.ll) already takes the socket by value. An exclusive operation excludes another close, and a worker transfer makes subsequent use of the original owner a compile-time error. Exercise the distinction with [worker cleanup](../tests/data/net/close.gown) and a [live descriptor table](../tests/net_probe.c). Raw IP, UDP, Unix-domain connections and descriptor duplication require their own implementations.
+
 The [host adapter](../compiler/gownc/src/llvm/net.c) adapts Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183` under the [license](../compiler/gownc/src/llvm/scheduler/LICENSE) and [patent grant](../compiler/gownc/src/llvm/scheduler/PATENTS).
 
 - Port the retry loops in [FD.Read and FD.Write](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/internal/poll/fd_unix.go) to the three desktop socket APIs. Preserve completed counts and retry interrupted or blocked operations. Gown uses its exclusive receiver and retained buffer loans in place of descriptor locks. The pooled path suspends the current task between readiness checks.

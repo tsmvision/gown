@@ -890,7 +890,7 @@ The [compiler tests](../compiler/gownc/tests/interfaces.rs) compare method permi
 
 ## TCP checks
 
-The [TCP suite](../tests/tcp.py) uses only an ephemeral IPv4 loopback port. Run the framed exchange, [deadline and cancellation cases](../tests/data/net/deadlines.gown) and [131089-byte transfer](../tests/data/net/large.gown) three times each with native tasks and a single pooled worker. Check all bytes, read EOF, deadline clearing, cancellation and bounded completion. Force 73-byte sends for the counted fixture and require [three closes](../tests/net_probe.c) at O0 and O2. Check nine invalid programs under all four compiler actions without a linker or output artifact.
+The [TCP suite](../tests/tcp.py) uses only an ephemeral IPv4 loopback port. Run the framed exchange, [deadline and cancellation cases](../tests/data/net/deadlines.gown), [131089-byte transfer](../tests/data/net/large.gown) and [repeated worker transfers](../tests/data/net/close.gown) three times each with native tasks and a single pooled worker. Check all bytes, read EOF, deadline clearing, cancellation and bounded completion. Force 73-byte sends for the counted fixture and require [matching opens and closes](../tests/net_probe.c) at O0 and O2. The large transfer owns three descriptors. The 24 serial exchanges own 49, including the listener. The live set must end empty after explicit, deferred and implicit cleanup. The OS may reuse previously closed numbers. Check eleven invalid programs under all four compiler actions without a linker or output artifact.
 
 ## HTTP services
 
