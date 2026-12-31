@@ -2418,8 +2418,8 @@ impl Builder<'_> {
                     ) => {
                         let p = self.place(path.clone(), expr.at, true)?;
                         let kind = self.out.ty(p);
-                        if !matches!(kind, Ty::Buffer(_) | Ty::String) {
-                            return Err(at.error("E102", "expected a string or buffer field"));
+                        if !matches!(kind, Ty::Buffer(_) | Ty::Owners(_, None) | Ty::String) {
+                            return Err(at.error("E102", "expected a string or slice field"));
                         }
                         self.inline_view(p, kind, None, Mode::Shared, expr.at)
                     }

@@ -131,3 +131,29 @@ func main() {
         assert_eq!(d, emit_llvm(&source).unwrap_err());
     }
 }
+
+#[test]
+fn length_and_capacity_take_a_shared_view_of_an_owner_slice_field() {
+    let source = r#"package main
+type Args struct { Names []string; Count int }
+func sizes(a &Args) (int, int) { return len(a.Names), cap(a.Names) }
+func main() {
+    var a Args
+    a.Names = []string{"a", "b"}
+    n, c := sizes(a)
+    if n != 2 || c < n { println("size") }
+}"#;
+    check(source).unwrap();
+    emit_llvm(source).unwrap();
+    for (bad, code) in [
+        (source.replace("len(a.Names)", "len(a.Count)"), "E102"),
+        (
+            source.replace("n, c := sizes(a)", "moved := a; n, c := sizes(a)"),
+            "E204",
+        ),
+    ] {
+        let d = check(&bad).unwrap_err();
+        assert_eq!(d.code, code, "{d}");
+        assert_eq!(emit_llvm(&bad).unwrap_err(), d);
+    }
+}

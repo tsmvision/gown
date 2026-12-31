@@ -1264,6 +1264,8 @@ This prints `one`, `1` and `one`. The [growth and replacement example](../exampl
 | `for i, item := range rows` | Copy the index and borrow the element for reading. A write through `item` fails with `E202`. |
 | `copy := slices.Clone(rows)` | Explicitly copy each owned field, including nested buffers. The result has the same type and its own storage. |
 
+For a record field such as `Names []string`, `len(a.Names)` and `cap(a.Names)` borrow the field while reading its descriptor. They preserve the owner and its elements.
+
 A slice index in a value context would duplicate an owner. Take or borrow the element explicitly. Moving a single field out of an owning record also fails with `E205`. Reading a [vacant fixed slot](../tests/fail/owner-hole.gown) fails with `E209`. A [live borrow across growth](../tests/fail/owner-loan.gown) fails with `E201`. The compiler checks known bounds before emission and guards dynamic indices before changing any descriptor.
 
 ## Range loops

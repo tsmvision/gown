@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Rerun the flag suite with an explicit exchange. Continue the descriptor lifetime test and check the compact route counters. |
+| First open checks | Check length and capacity of owned collection fields, rerun the FlagSet cases and exercise TCP closure lifetimes. |
 
 ## go1.0.1 work log
 
@@ -305,6 +305,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 ### 2026-12-31 · Exchange a flag value under an exclusive loan
 
 - The [Ubuntu compilation](https://github.com/tsmvision/gown/actions/runs/53056962484/job/164292465374) correctly rejected replacing an owned string through a borrowed collection using normal assignment at `flag.gown` line 80. Use the existing `slices.Exchange` operation to preserve initialization and release the old value. The compiler's `E102` rule remains intact.
+
+### 2026-12-31 · Support len and cap on owned slice fields
+
+- [Run 132](https://github.com/tsmvision/gown/actions/runs/53057118112/job/164292971531) progressed past the ownership replacement check and diagnosed `len(f.args)` as `E102`. The field path accepted byte and integer buffers but omitted slices of owned elements.
+- Use the already checked shared field projection for dynamic owner slices. [Test length and capacity](../compiler/gownc/tests/owners.rs) through a borrowed record, check runtime dimensions in [the flag fixture](../tests/pass/go-flags.gown), and keep non-slice and moved-record errors in both entry points.
 
 ## Standing instructions
 

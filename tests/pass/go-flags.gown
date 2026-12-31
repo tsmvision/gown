@@ -21,7 +21,15 @@ func check(s, want &string) {
 	if s != want { println(s) }
 }
 
+type Args struct { Names []string }
+
+func sizes(a &Args) (int, int) { return len(a.Names), cap(a.Names) }
+
 func main() {
+	var argList Args
+	argList.Names = []string{"a", "b"}
+	length, capacity := sizes(argList)
+	if length != 2 || capacity < length { println("descriptor") }
 	flags := flag.NewFlagSet("test", flag.ContinueOnError)
 	if flags.Parsed() { println("early") }
 	ip := flags.Int("flagname", 1234, "help message for flagname")

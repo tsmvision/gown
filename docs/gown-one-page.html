@@ -1408,6 +1408,7 @@ func main() {
 | <code>x := slices.Take(&amp;mut rows, i)</code> | Remove an element by index from an owned slice. Later elements shift left. The allocation keeps its capacity. |
 | <code>for i, item := range rows</code> | Copy the index and borrow the element for reading. A write through <code>item</code> fails with <code>E202</code>. |
 | <code>copy := slices.Clone(rows)</code> | Explicitly copy each owned field, including nested buffers. The result has the same type and its own storage. |</p>
+<p>For a record field such as <code>Names []string</code>, <code>len(a.Names)</code> and <code>cap(a.Names)</code> borrow the field while reading its descriptor. They preserve the owner and its elements.</p>
 <p>A slice index in a value context would duplicate an owner. Take or borrow the element explicitly. Moving a single field out of an owning record also fails with <code>E205</code>. Reading a <a href="../tests/fail/owner-hole.gown">vacant fixed slot</a> fails with <code>E209</code>. A <a href="../tests/fail/owner-loan.gown">live borrow across growth</a> fails with <code>E201</code>. The compiler checks known bounds before emission and guards dynamic indices before changing any descriptor.</p>
 </div>
 <div class="topic" id="range-loops"><h3><span class="num">40</span>Range loops</h3>
