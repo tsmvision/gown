@@ -1,0 +1,11 @@
+package main
+
+import "io"
+
+type Writer struct { N int }
+func (w &mut Writer) Write(p &mut []byte) (int, error) { return 0, nil }
+func output(w &mut io.Writer) {}
+func main() {
+    var w Writer
+    output(&mut w)
+}

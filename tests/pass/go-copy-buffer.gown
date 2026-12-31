@@ -1,0 +1,72 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Go 1.27.5 src/io/io_test.go, TestCopyBuffer, TestCopyReadErrWriteErr
+// and TestCopyLargeWriter. See compiler/gownc/src/llvm/scheduler/LICENSE
+// and PATENTS.
+package main
+
+import (
+    "io"
+    "errors"
+)
+
+func byteAt(text &string, i int) int { return text[i] }
+
+type Input struct { Data string; Pos int }
+func (r &mut Input) Read(p &mut []byte) (int, error) {
+    if r.Pos == len(r.Data) { return 0, io.EOF }
+    p[0] = byteAt(r.Data, r.Pos)
+    r.Pos++
+    return 1, nil
+}
+
+type Output struct { Want string; Pos int }
+func (w &mut Output) Write(p &[]byte) (int, error) {
+    if len(p) != 1 || byteAt(w.Want, w.Pos) != p[0] { return 0, errors.New("wrong data") }
+    w.Pos++
+    return 1, nil
+}
+
+type Final struct { Mode int }
+func (r &mut Final) Read(p &mut []byte) (int, error) {
+    if r.Mode == 1 { return 0, nil }
+    if r.Mode == 2 { return len(p)+1, nil }
+    p[0] = 0
+    return 1, errors.New("readError")
+}
+
+type Fault struct { Mode int }
+func (w &mut Fault) Write(p &[]byte) (int, error) {
+    if w.Mode == 0 { return 0, errors.New("writeError") }
+    if w.Mode == 1 { return len(p)+1, nil }
+    if w.Mode == 2 { return len(p)+1, errors.New("largeWriterError") }
+    return 0, nil
+}
+
+func report(w &mut io.Writer, r &mut io.Reader, buf &mut []byte) {
+    n, err := io.CopyBuffer(w, r, buf)
+    println(n)
+    if err != nil { println(err) }
+}
+
+func main() {
+    src := Input{Data: "hello, world."}
+    dst := Output{Want: "hello, world."}
+    tiny := make([]byte, 1)
+    report(&mut dst, &mut src, &mut tiny)
+    println(dst.Pos)
+    var r Final
+    var w Fault
+    for i := 0; i < 4; i++ {
+        w.Mode = i
+        report(&mut w, &mut r, &mut tiny)
+    }
+    r.Mode = 1
+    report(&mut w, &mut r, &mut tiny)
+    r.Mode = 2
+    report(&mut w, &mut r, &mut tiny)
+    var empty []byte
+    report(&mut w, &mut r, &mut empty)
+}

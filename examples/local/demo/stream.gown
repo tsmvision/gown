@@ -1,0 +1,18 @@
+package stream
+
+import "io"
+
+// Read needs exclusive access to the cursor. Label only borrows the text.
+type Source interface {
+    mut Read(p &mut []byte) (int, error)
+    Label() &string
+}
+
+func Name(src &Source) &string {
+    return src.Label()
+}
+
+func Pump(dst &mut io.Writer, src &mut Source, scratch &mut []byte) (int, error) {
+    n, err := io.CopyBuffer(dst, src, scratch)
+    return n, err
+}

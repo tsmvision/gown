@@ -7,6 +7,12 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+INTERFACE_PROGRAMS = {
+    "examples/interfaces.gown": "8\nGown\n9\n",
+    "examples/streams.gown": "cursor\n2\ntail\n1\nlast byte\n198\n",
+    "tests/pass/go-copy-buffer.gown": "13\n13\n0\nwriteError\n0\ninvalid write result\n0\nlargeWriterError\n0\nshort write\n0\nreader made no progress\n0\ninvalid read result\n0\nempty copy buffer\n",
+}
+
 RECORD_PROGRAMS = {
     "examples/queue.gown": "9\n16\n63\n0\n7\n",
     "examples/generic-records.gown": "42\n7\n1\n10\n",
@@ -15,7 +21,7 @@ RECORD_PROGRAMS = {
 
 
 def package_flags(source):
-    if source in ("examples/queue.gown", "tests/pass/go-queue.gown") or source.startswith("tests/fail/queue-"):
+    if source in ("examples/streams.gown", "examples/queue.gown", "tests/pass/go-queue.gown") or source.startswith("tests/fail/queue-"):
         return ["--package-root", "examples/local"]
     return []
 
@@ -37,6 +43,7 @@ OWNER_PROGRAMS = {
     "tests/pass/owner-queue.gown": "10\nbody\n1\n2\n",
 }
 PASS = {
+    **INTERFACE_PROGRAMS,
     **RECORD_PROGRAMS,
     **MAP_PROGRAMS,
     **OWNER_PROGRAMS,
@@ -203,6 +210,14 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "select-default": (6, "E002"), "select-moved": (11, "E204"),
         "select-closed": (10, "E208"),
         "defer-nested": (8, "E206"),
+        "interface-missing": (8, "E102"),
+        "interface-mut": (5, "E203"),
+        "interface-result": (6, "E205"),
+        "interface-view": (10, "E201"),
+        "interface-escape": (9, "E205"),
+        "interface-mode": (10, "E102"),
+        "interface-overlap": (9, "E201"),
+        "interface-detached": (9, "E207"),
         "queue-loan": (10, "E201"),
         "queue-args": (6, "E102"),
         "queue-moved": (9, "E204"),
@@ -338,6 +353,10 @@ def main():
                 assert "call ptr @defer.push(" in ir and "call void @defer.drain(" in ir
             elif path == "tests/pass/owner-queue.gown":
                 assert "call ptr @chan.make(i64 2, i64 10, ptr @chan.drop." in ir
+            elif path in INTERFACE_PROGRAMS:
+                assert "%iface.method" in ir
+                assert "alloca [" in ir
+                assert "@gown.method.interface." not in ir
             elif path in RECORD_PROGRAMS:
                 if path == "examples/generic-records.gown":
                     assert "call %buf @owners.clone.bytes(" in ir
@@ -414,7 +433,7 @@ def main():
             ll.write_text(ir,encoding="utf8")
             invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
             assert invoke(exe).stdout == stdout,path
-            if path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
+            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
                         "examples/floats.gown", "examples/decimal.gown", "tests/pass/go-decimals.gown", "tests/pass/go-formats.gown", "tests/pass/float-owner.gown"):
                 invoke(clang,"-O2","-Wno-override-module",ll,"-o",exe)
                 assert invoke(exe).stdout == stdout,path

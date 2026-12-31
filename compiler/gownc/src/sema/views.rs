@@ -239,7 +239,7 @@ impl Builder<'_> {
         // bindings. The root must be the sole borrowed parameter.
         let mut root = s;
         for inst in self.out.code.iter().rev() {
-            if let Action::Bind(dst, p, _) = inst.op {
+            if let Action::Bind(dst, p, _) | Action::Interface(dst, p, _) = inst.op {
                 if dst == root {
                     root = p.slot
                 }

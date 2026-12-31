@@ -210,11 +210,17 @@ impl Table {
         }
         if let Type::Named(n) = &p.ty {
             let qualified = self.qualified(n, p.at)?;
-            if qualified == "io.Reader" {
-                if p.mode != Mode::Unique {
+            if let Some(&ty @ Ty::Interface(_)) = self.types.get(qualified.as_ref()) {
+                if matches!(ty, Ty::READER | Ty::IO_WRITER) && p.mode != Mode::Unique {
                     return Err(p.at.error("E102", format!("{n} parameters require &mut")));
                 }
-                return Ok((Mode::Unique, Ty::Reader));
+                if p.mode == Mode::Value {
+                    return Err(p
+                        .at
+                        .error("E205", format!("interface '{n}' must borrow its receiver"))
+                        .help("declare &T for reads or &mut T for updates"));
+                }
+                return Ok((p.mode, ty));
             }
             let ty = match qualified.as_ref() {
                 "http.ResponseWriter" => Some(Ty::Writer),

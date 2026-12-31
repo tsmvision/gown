@@ -24,7 +24,9 @@ fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
         Action::ReturnView(s) => vec![(Place::local(*s), false)],
         Action::Scanner(_, p, _) => vec![(*p, true)],
         Action::ReserveClose(s) => vec![(Place::local(*s), false)],
-        Action::Bind(dst, src, _) | Action::Reader(dst, src, _) | Action::MapBind(dst, src, _) => {
+        Action::Bind(dst, src, _)
+        | Action::Interface(dst, src, _)
+        | Action::MapBind(dst, src, _) => {
             vec![(*src, f.locals[*dst].mode == Mode::Unique)]
         }
         Action::Move(_, s) => vec![(Place::local(*s), true)],
@@ -86,7 +88,7 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
             }
             if let Action::Bind(r, _, _)
             | Action::MapBind(r, _, _)
-            | Action::Reader(r, _, _)
+            | Action::Interface(r, _, _)
             | Action::Scanner(r, _, _) = inst.op
             {
                 uses.remove(&r);
@@ -211,7 +213,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
         access.push(accesses(f, &inst.op));
         if let Action::Bind(dst, owner, _)
         | Action::MapBind(dst, owner, _)
-        | Action::Reader(dst, owner, _)
+        | Action::Interface(dst, owner, _)
         | Action::Scanner(dst, owner, _) = inst.op
         {
             loans[dst] = Some(Loan {

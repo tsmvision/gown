@@ -9,12 +9,16 @@ ROOT = Path(__file__).resolve().parents[1]
 CLANG = os.getenv("GOWN_CLANG", "clang")
 CLI = Path(sys.argv[1]).resolve()
 PACKAGE_FLAGS = {
+    "examples/streams.gown": ["--package-root", "examples/local"],
     "examples/queue.gown": ["--package-root", "examples/local"],
     "tests/pass/go-queue.gown": ["--package-root", "examples/local"],
     "examples/local/regions.gown": ["--package-root", "examples/local"],
     "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
 }
 CASES = [
+    ("examples/interfaces.gown", "acquired=1 released=1 resized=0", False),
+    ("examples/streams.gown", "acquired=3 released=3 resized=0", False),
+    ("tests/pass/go-copy-buffer.gown", "acquired=3 released=3 resized=0", False),
     ("examples/queue.gown", "acquired=16 released=16 resized=0", False),
     ("examples/generic-records.gown", "acquired=11 released=11 resized=0", False),
     ("tests/pass/go-queue.gown", "acquired=11 released=11 resized=0", False),
@@ -309,6 +313,7 @@ def run():
                 p = subprocess.run([exe], capture_output=True, text=True, env=env, timeout=10)
                 if p.returncode != (77 if fail else 0) or p.stdout.splitlines()[-1:] != [counts]:
                     raise SystemExit(f"{file} {opt}: expected {counts}, got {p}")
+        print("interfaces O0/O2: shared label 1/1, streams 3/3, Go copy loop 3/3")
         print("generic records O0/O2: mixed queues 16/16, nested clones 11/11, Go queue rotations 11/11")
         print("dynamic maps O0/O2: growth 68/68 and resize trap, keys 6/6, scalars 6/6, records 8/8")
         print("owner collections O0/O2: growth 834/834, records 43/43, nested 10/10, clones 8/8, replacement 3/3 and allocation trap")

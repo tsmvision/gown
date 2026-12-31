@@ -154,19 +154,19 @@ Expose ordinary imports such as `import "bytes"`. Internally, `core` allows oper
 
 ### Public declarations behind the calls
 
-These excerpts group declarations from multiple packages. `Read` mutates the destination. `Write` only reads the input bytes. Methods on `Reader` and `Writer` allow receiver mutation by default. A read-only receiver method can also implement them because it requires fewer permissions.
+These excerpts group declarations from multiple packages. `Read` mutates the destination. `Write` only reads the input bytes. Declare both methods with `mut` to grant exclusive receiver access. Other methods have shared receivers by default. Implementations match receiver permissions exactly.
 
 ```go
 // io
 type Reader interface {
-    Read(p &mut []byte) (n int, err error)
+    mut Read(p &mut []byte) (n int, err error)
 }
 
 type Writer interface {
-    Write(p &[]byte) (n int, err error)
+    mut Write(p &[]byte) (n int, err error)
 }
 
-func Copy(dst &mut Writer, src &mut Reader) (int64, error)
+func CopyBuffer(dst &mut Writer, src &mut Reader, buf &mut []byte) (int, error)
 
 // bytes
 func (b &Buffer) Bytes() &[]byte

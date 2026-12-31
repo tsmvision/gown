@@ -33,7 +33,7 @@ fn blocking_targets(fs: &[Function]) -> HashSet<&str> {
             .copied()
             .chain(f.locals.iter().map(|l| l.ty))
             .any(|ty| match ty {
-                Ty::File | Ty::Reader | Ty::Scanner => true,
+                Ty::File | Ty::Interface(_) | Ty::Scanner => true,
                 Ty::OwnedRecord(_, layout) => layout.files != 0,
                 _ => false,
             });

@@ -10,11 +10,15 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 PACKAGE_FLAGS = {
+    "examples/streams.gown": ["--package-root", "examples/local"],
     "examples/queue.gown": ["--package-root", "examples/local"],
     "tests/pass/go-queue.gown": ["--package-root", "examples/local"],
     "examples/local/records.gown": ["--package", "demo/tickets=examples/local/tickets.gown"],
 }
 CASES = {
+    "examples/interfaces.gown": "8\nGown\n9\n",
+    "examples/streams.gown": "cursor\n2\ntail\n1\nlast byte\n198\n",
+    "tests/pass/go-copy-buffer.gown": "13\n13\n0\nwriteError\n0\ninvalid write result\n0\nlargeWriterError\n0\nshort write\n0\nreader made no progress\n0\ninvalid read result\n0\nempty copy buffer\n",
     "examples/queue.gown": "9\n16\n63\n0\n7\n",
     "examples/generic-records.gown": "42\n7\n1\n10\n",
     "tests/pass/go-queue.gown": "32\n32\n21\n",

@@ -701,3 +701,7 @@ The [record ownership probe](../tests/pass/map-records.gown) allocates a path an
 ## Generic records and methods
 
 Run [queue cases](../compiler/gownc/tests/generic_records.rs) with both dependency orders and an import alias. Verify one method definition per argument. Check the upstream integer rotations with lengths 1, 2, 3, 5, 8, 13 and 21. [The buffer queue](../examples/queue.gown) removes three entries, wraps, grows from eight to sixteen and leaves one buffer queued for cleanup. Check the sum of 3 through 11 and the missing result. At O0 and O2 require 16 balanced allocations for this case, 11 for the integer rotations and 11 for [nested clones](../examples/generic-records.gown). Add the queue graph to mapped fuzz inputs.
+
+## Interface and stream checks
+
+The [compiler tests](../compiler/gownc/tests/interfaces.rs) compare method permissions, aliases, returned loans and private methods across packages. The [shared label](../examples/interfaces.gown) has one allocation. The [two stream implementations](../examples/streams.gown) and [upstream cases](../tests/pass/go-copy-buffer.gown) each require two strings and a scratch buffer. Count all releases at O0 and O2. The two streams deliver bytes 65, 66 and 67. Expect a total of 198 even when the last read also reports an error. Check each failure through all four CLI commands before generating executable output.

@@ -1,0 +1,39 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from Go 1.27.5 src/io/io.go, copyBuffer.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package io
+
+import "errors"
+
+// Write the final bytes even if the read also returned an error.
+func CopyBuffer(dst &mut io.Writer, src &mut io.Reader, buf &mut []byte) (int, error) {
+    if len(buf) == 0 { return 0, errors.New("empty copy buffer") }
+    written := 0
+    idle := 0
+    for {
+        nr, er := src.Read(buf)
+        if nr < 0 || nr > len(buf) { return written, errors.New("invalid read result") }
+        if nr > 0 {
+            idle = 0
+            nw, ew := dst.Write(buf[:nr])
+            if nw < 0 || nw > nr {
+                nw = 0
+                if ew == nil { ew = errors.New("invalid write result") }
+            }
+            written = written + nw
+            if ew != nil { return written, ew }
+            if nr != nw { return written, errors.New("short write") }
+        } else {
+            idle++
+        }
+        if er != nil {
+            if errors.Is(er, io.EOF) { break }
+            return written, er
+        }
+        if idle == 100 { return written, errors.New("reader made no progress") }
+    }
+    return written, nil
+}

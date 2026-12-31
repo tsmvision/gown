@@ -1,0 +1,47 @@
+package main
+
+import (
+    "demo/stream"
+    "io"
+    "errors"
+)
+
+type Cursor struct { Name string; Count int }
+func (c &Cursor) Label() &string { return c.Name }
+func (c &mut Cursor) Read(p &mut []byte) (int, error) {
+    if c.Count == 2 { return 0, io.EOF }
+    p[0] = 65 + c.Count
+    c.Count++
+    return 1, nil
+}
+
+type Tail struct { Tag string }
+func (t &Tail) Label() &string { return t.Tag }
+func (t &mut Tail) Read(p &mut []byte) (int, error) {
+    p[0] = 67
+    return 1, errors.New("last byte")
+}
+
+type Sink struct { Total int }
+func (s &mut Sink) Write(p &[]byte) (int, error) {
+    for _, b := range p { s.Total = s.Total + b }
+    return len(p), nil
+}
+
+func process(src &mut stream.Source, dst &mut Sink, buf &mut []byte) {
+    name := stream.Name(src)
+    println(name)
+    n, err := stream.Pump(dst, src, buf)
+    println(n)
+    if err != nil { println(err) }
+}
+
+func main() {
+    first := Cursor{Name: "cursor"}
+    last := Tail{Tag: "tail"}
+    var dst Sink
+    scratch := make([]byte, 8)
+    process(&mut first, &mut dst, &mut scratch)
+    process(&mut last, &mut dst, &mut scratch)
+    println(dst.Total)
+}

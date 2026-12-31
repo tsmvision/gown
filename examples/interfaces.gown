@@ -1,0 +1,20 @@
+package main
+type Source interface {
+    Label() &string
+    mut Update(n int)
+    Get() int
+}
+type Tag struct { Text string; N int }
+func (t &Tag) Label() &string { return t.Text }
+func (t &mut Tag) Update(n int) { t.N = n }
+func (t &Tag) Get() int { return t.N }
+func show(t &Source) &string { println(t.Get()); return t.Label() }
+func change(t &mut Source) { t.Update(8) }
+func main() {
+    t := Tag{Text: "Gown", N: 5}
+    change(&mut t)
+    s := show(t)
+    println(s)
+    t.N++
+    println(t.N)
+}

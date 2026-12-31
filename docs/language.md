@@ -1,4 +1,4 @@
-# Gown 0.12.0 language specification
+# Gown 0.13.0 language specification
 
 This document covers the current bootstrap compiler. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
@@ -48,13 +48,15 @@ After semicolon insertion, quoted strings denote tokens, brackets mark optional 
 
 ```ebnf
 File       = "package" Name ";" { Import ";" }
-             { ( Constant | Record | Function | External ) ";" } .
+             { ( Constant | Record | Interface | Function | External ) ";" } .
 Constant   = "const" ( Name "=" Expr | "(" [ ConstSpec { ";" ConstSpec } [ ";" ] ] ")" ) .
 ConstSpec  = ( Name | "_" ) [ "=" Expr ] .
 Import     = "import" ( Package | "(" [ Package { ";" Package } [ ";" ] ] ")" ) .
 Package    = [ Name ] Text .
 External   = "extern" Text "{" [ Prototype { ";" Prototype } [ ";" ] ] "}" .
 Prototype  = "func" Name Signature .
+Interface  = "type" Name "interface" "{" Method { ";" Method } [ ";" ] "}" .
+Method     = [ "mut" ] Name Signature .
 Signature  = "(" [ Group { "," Group } ] ")" [ Type | "&" ( Buffer | "string" ) | Results ] .
 Results    = "(" Type "," Type { "," Type } ")"
            | "(" ResultDecl { "," ResultDecl } ")" .
@@ -437,6 +439,36 @@ On Windows, Linux and macOS, `import "os"` provides `os.ReadFile(path)` in the `
 
 See the [file example](../examples/read-file.gown).
 
+## Borrowed interfaces
+
+Declare at least one method. The default receiver is shared. Use `mut` for a method that needs exclusive access. The caller passes the original record to a parameter of type `&I` or `&mut I`. Method names, receiver permissions, parameter types and modes, and the result list must match. Parameter and result names may differ. No registration is needed.
+
+```gown
+package main
+
+type Counter interface {
+    Value() int
+    mut Add(n int)
+}
+
+type Sum struct { N int }
+func (s &Sum) Value() int { return s.N }
+func (s &mut Sum) Add(n int) { s.N = s.N + n }
+
+func report(c &Counter) { println(c.Value()) }
+func update(c &mut Counter) { c.Add(42) }
+
+func main() {
+    var sum Sum
+    update(&mut sum)
+    report(sum)
+}
+```
+
+This prints `42`. The body of `report` may call `Value`. Calling `Add` there fails with `E203`. A larger interface can provide the methods of a smaller one. Across packages use exported methods. A designated cleanup method cannot satisfy an interface.
+
+A method may return `&string`, `&[]byte` or `&[]int` borrowed from its receiver when it has no other borrowed input. The [label example](../examples/interfaces.gown) reads a string through the interface and updates its owner after the last use. A live view prevents a conflicting write. Interfaces are borrowed parameters. Returning an interface by value, storing it in a field or sending it to a detached task would let the borrow escape and fails at compile time.
+
 ## Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
@@ -502,6 +534,8 @@ In a nested block, use independent values or shared handles. Each registration n
 Use `defer f.Close()` in the outer function block to reserve an owned file. Temporary borrows remain legal. Moving, replacing, explicitly closing or reserving it again fails with `E206`. On a normal return the function prepares its results, releases dependent scanners, runs the registered calls in reverse order and releases remaining owners. Deferred and automatic closes discard errors. Call `Close` explicitly when its result matters.
 
 An `&mut io.Reader` parameter accepts a file or a struct with `func (r &mut T) Read(p &mut []byte) (int, error)`. Pass `&mut src` or an existing exclusive reference. `n, err := r.Read(&mut p)` can report data and an error together. Process the first `n` bytes even when `err == io.EOF`.
+
+An `&mut io.Writer` parameter accepts a struct implementing `func (w &mut T) Write(p &[]byte) (int, error)`. The writer can update its own state and only read the payload. `n, err := io.CopyBuffer(&mut dst, &mut src, &mut scratch)` borrows the endpoints and a nonempty byte buffer. It writes the returned prefix before reporting a read error, treats EOF as success and reports a short write. See [two implementations](../examples/streams.gown) using the same consumer and the [stream package](../examples/local/demo/stream.gown). Run the example with `--package-root examples/local`.
 
 Bind a line scanner with `s := bufio.NewScanner(&mut f)`. It borrows the reader exclusively through its last use. `s.Scan()` advances one line, removing LF and an optional final CR. Read the last unterminated line before checking `s.Err()`. EOF is a normal stop. A line with invalid UTF-8 or NUL stops scanning with an error. A scanner stays in its original local.
 

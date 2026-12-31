@@ -85,7 +85,11 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
         types: table
             .types
             .drain()
-            .filter(|(name, ty)| public(name) && !name.contains('.') && ty.record_id().is_some())
+            .filter(|(name, ty)| {
+                public(name)
+                    && !name.contains('.')
+                    && (ty.record_id().is_some() || matches!(ty, Ty::Interface(_)))
+            })
             .map(|(name, ty)| (format!("{prefix}.{name}"), ty))
             .collect(),
         functions: Vec::new(),

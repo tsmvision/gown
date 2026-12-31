@@ -160,7 +160,7 @@ impl Builder<'_> {
                         | Ty::Request
                         | Ty::Header
                         | Ty::Callback(..)
-                        | Ty::Reader
+                        | Ty::Interface(_)
                         | Ty::Scanner
                 )
             {

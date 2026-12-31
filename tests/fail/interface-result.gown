@@ -1,0 +1,10 @@
+package main
+
+type Counter interface { Value() int }
+type Cell struct { N int }
+func (c &Cell) Value() int { return c.N }
+func bad() Counter {
+    var c Cell
+    return c
+}
+func main() {}

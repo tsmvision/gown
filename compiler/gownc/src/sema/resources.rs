@@ -54,7 +54,7 @@ impl Table {
         self.functions.insert(
             "bufio.NewScanner".into(),
             Signature {
-                args: vec![(Mode::Unique, Ty::Reader)],
+                args: vec![(Mode::Unique, Ty::READER)],
                 ret: vec![Ty::Scanner],
             },
         );
@@ -79,8 +79,8 @@ impl Table {
     }
 
     pub(super) fn io_signatures(&mut self) {
-        self.functions
-            .insert("io.Reader.Read".into(), read_signature(Ty::Reader));
+        self.types.insert("io.Reader".into(), Ty::READER);
+        self.types.insert("io.Writer".into(), Ty::IO_WRITER);
     }
 
     pub(super) fn file_signatures(&mut self) {
@@ -104,7 +104,7 @@ impl Table {
     }
 }
 
-fn read_signature(ty: Ty) -> Signature {
+pub(super) fn read_signature(ty: Ty) -> Signature {
     Signature {
         args: vec![
             (Mode::Unique, ty),
@@ -148,35 +148,5 @@ impl Builder<'_> {
         self.emit(at, Action::ReserveClose(slot));
         self.deferred.push((Deferred::Release(slot), at));
         Ok(())
-    }
-
-    // The adapter never escapes its input lifetime. Its Read method must accept
-    // two exclusive borrows and return the count and the error together.
-    pub(super) fn reader(&mut self, source: Place, at: Span) -> Result<Place> {
-        let ty = self.out.ty(source);
-        if ty == Ty::Reader {
-            return Ok(source);
-        }
-        let expected = read_signature(ty);
-        let mismatch = || {
-            at.error(
-                "E102",
-                "io.Reader requires Read(p &mut []byte) (int, error) on an exclusive receiver",
-            )
-        };
-        let method = self.table.method(ty, "Read", at).map_err(|_| mismatch())?;
-        let sig = self.table.functions.get(&method).ok_or_else(mismatch)?;
-        if sig.args != expected.args || sig.ret != expected.ret {
-            return Err(mismatch());
-        }
-        let s = self.out.locals.len();
-        self.out.locals.push(Local {
-            at,
-            name: String::new(),
-            ty: Ty::Reader,
-            mode: Mode::Unique,
-        });
-        self.emit(at, Action::Reader(s, source, method));
-        Ok(Place::local(s))
     }
 }

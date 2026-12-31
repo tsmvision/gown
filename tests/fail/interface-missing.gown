@@ -1,0 +1,9 @@
+package main
+
+type Label interface { Name() &string }
+type Empty struct {}
+func printName(x &Label) { println(x.Name()) }
+func main() {
+    var e Empty
+    printName(e)
+}

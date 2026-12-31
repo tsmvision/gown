@@ -73,7 +73,7 @@ pub(crate) enum Ty {
     Buffer(Element),
     ByteBuffer,
     File,
-    Reader,
+    Interface(usize),
     Scanner,
     Mux,
     Writer,
@@ -278,6 +278,8 @@ impl fmt::Display for Callback {
 }
 
 impl Ty {
+    pub(crate) const READER: Self = Self::Interface(0);
+    pub(crate) const IO_WRITER: Self = Self::Interface(1);
     const COUNTS: Self = Self::Map(maps::Map::COUNTS);
     const INT: Self = Self::Number(Integer::Int);
     const UINT32: Self = Self::Number(Integer::Uint32);

@@ -3,6 +3,7 @@ mod channels;
 mod constants;
 mod defer;
 use defer::{CallSite, Deferred};
+mod interfaces;
 mod json;
 mod maps;
 mod owners;
@@ -58,6 +59,8 @@ struct Table {
     types: HashMap<String, Ty>,
     constants: HashMap<String, constants::Constant>,
     record_base: usize,
+    interfaces: Vec<interfaces::Spec>,
+    interface_base: usize,
     fields: std::rc::Rc<Vec<HashMap<String, usize>>>,
     c_records: HashSet<usize>,
     record_fields: RecordFields,
@@ -89,6 +92,19 @@ impl Table {
             }
             Type::Named(n) if n == "error" => Ok(Ty::Error),
             Type::Named(n) if n == "bool" => Ok(Ty::Bool),
+            Type::Named(n)
+                if matches!(
+                    self.types.get(self.qualified(n, at)?.as_ref()),
+                    Some(Ty::Interface(_))
+                ) =>
+            {
+                Err(at
+                    .error(
+                        "E205",
+                        format!("interface '{n}' cannot be stored or returned by value"),
+                    )
+                    .help("borrow the receiver for the duration of the call"))
+            }
             Type::Named(n) => self
                 .types
                 .get(self.qualified(n, at)?.as_ref())
@@ -185,8 +201,8 @@ impl Table {
         if ty == Ty::Scanner {
             return Ok(format!("bufio.Scanner.{name}"));
         }
-        if ty == Ty::Reader {
-            return Ok(format!("io.Reader.{name}"));
+        if let Ty::Interface(id) = ty {
+            return self.interface_method(id, name, at);
         }
         if ty == Ty::File {
             return Ok(format!("os.File.{name}"));
@@ -253,6 +269,11 @@ fn lower_declarations(
     let mut result = Vec::new();
 
     let json = table.packages.values().any(|p| p == "json") && !module.records.is_empty();
+    let interface_names = module
+        .interfaces
+        .iter()
+        .map(|d| d.name.as_str())
+        .collect::<HashSet<_>>();
     for r in &module.records {
         let id = table.fields.len();
         if r.repr_c {
@@ -294,6 +315,17 @@ fn lower_declarations(
                 }
             }
             if let FieldKind::Nested(n) = &field.kind {
+                if interface_names.contains(n.as_str())
+                    || matches!(table.types.get(n), Some(Ty::Interface(_)))
+                {
+                    return Err(field
+                        .at
+                        .error(
+                            "E205",
+                            format!("field '{}' cannot store a borrowed interface", field.name),
+                        )
+                        .help("keep an owned record in the field and borrow it at the call"));
+                }
                 let Some(&child @ Ty::OwnedRecord(child_id, layout)) = table.types.get(n) else {
                     return Err(field.at.error("E102",format!("expected an earlier record with owned data for field '{}'",field.name))
                         .help("declare the child type first and avoid recursive storage"));
@@ -401,6 +433,7 @@ fn lower_declarations(
         }
     }
     table.register_constants(&module.constants)?;
+    table.register_interfaces(module.interfaces)?;
     let mut functions = table.specialize(module.functions)?;
     let mut receivers = HashMap::new();
     for f in &mut functions {
@@ -510,17 +543,7 @@ fn lower_declarations(
             })
             .collect::<Result<Vec<_>>>()?;
         if f.borrowed {
-            let kind = match ret.as_slice() {
-                [Ty::Buffer(element)] => ViewKind::Buffer(*element),
-                [Ty::String] => ViewKind::Text,
-                _ => {
-                    return Err(f.at.error(
-                        "E205",
-                        "only shared buffer and string views may be returned",
-                    ))
-                }
-            };
-            ret = vec![Ty::View(kind)];
+            ret = interfaces::view(ret, f.at)?;
         }
         if f.name == "main" && (!f.args.is_empty() || !ret.is_empty()) {
             return Err(f.at.error("E101", "expected func main() with no result"));
@@ -749,7 +772,7 @@ impl Builder<'_> {
             Ty::Instant => "time.Time".into(),
             Ty::File => "os.File".into(),
             Ty::Scanner => "bufio.Scanner".into(),
-            Ty::Reader => "io.Reader".into(),
+            Ty::Interface(id) => self.table.interfaces[id].name.clone(),
             Ty::Writer => "http.ResponseWriter".into(),
             Ty::Request => "http.Request".into(),
             Ty::Header => "http.Header".into(),
@@ -1787,7 +1810,7 @@ impl Builder<'_> {
                         )
                         .help("use Text() for an owned copy of the current line"));
                 }
-                if matches!(ty, Ty::Reader | Ty::Writer | Ty::Request | Ty::Header) {
+                if matches!(ty, Ty::Interface(_) | Ty::Writer | Ty::Request | Ty::Header) {
                     return Err(at.error(
                         "E205",
                         format!("a {} borrow cannot become a value", self.type_name(ty)),
@@ -2251,7 +2274,7 @@ impl Builder<'_> {
         self.check_borrow(p, arg.at)?;
         let local = &self.out.locals[p.slot];
         let ty = expected.unwrap_or_else(|| self.out.ty(p));
-        if ty != Ty::Reader && self.out.ty(p) != ty {
+        if !matches!(ty, Ty::Interface(_)) && self.out.ty(p) != ty {
             return Err(arg.at.error(
                 "E102",
                 format!(
@@ -2296,8 +2319,8 @@ impl Builder<'_> {
                 return Err(arg.at.error("E203", msg));
             }
         }
-        let p = if ty == Ty::Reader {
-            self.reader(p, arg.at)?
+        let p = if let Ty::Interface(id) = ty {
+            self.interface(p, id, mode, arg.at)?
         } else {
             p
         };

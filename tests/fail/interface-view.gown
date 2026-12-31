@@ -1,0 +1,12 @@
+package main
+
+type Named interface { Label() &string }
+type Cell struct { Text string }
+func (c &Cell) Label() &string { return c.Text }
+func name(c &Named) &string { return c.Label() }
+func main() {
+    c := Cell{Text: "before"}
+    old := name(c)
+    c.Text = "later"
+    println(old)
+}

@@ -3,6 +3,7 @@ mod bool_abi;
 mod channels;
 mod defer;
 mod float;
+mod interfaces;
 mod maps;
 mod owners;
 mod tasks;
@@ -70,7 +71,7 @@ fn ty(t: Ty) -> String {
         | Ty::RoutePattern
         | Ty::HeaderName
         | Ty::File
-        | Ty::Reader
+        | Ty::Interface(_)
         | Ty::TextLiteral => "ptr".into(),
         Ty::Row => "{ %buf, %error }".into(),
         Ty::Scanner => "%scanner".into(),
@@ -659,7 +660,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 .chain(f.locals.iter().map(|l| l.ty))
                 .any(|ty| matches!(ty, Ty::OwnedRecord(_, layout) if layout.files > 0))
         });
-    let readers = uses(Ty::Reader);
+    let readers = uses(Ty::READER);
     let scanners = uses(Ty::Scanner) || calls("bufio.NewScanner");
     let sql = uses(Ty::Database)
         || calls("sql.OpenTest")
@@ -870,9 +871,6 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     if scanners {
         header.push_str(include_str!("scanner.ll"));
     }
-    if readers {
-        header.push_str(include_str!("reader.ll"));
-    }
     if files {
         let accessor = match std::env::consts::OS {
             "macos" => "__error",
@@ -920,10 +918,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         writeln!(out, "\ndefine {}{attrs} {{\nentry:", signature(f, &abi)).unwrap();
         let mut addr = Vec::new();
         for (i, l) in f.locals.iter().enumerate() {
-            if l.ty == Ty::Reader && i >= f.params {
-                writeln!(out, "  %s{i} = alloca %reader, align 8").unwrap();
-                addr.push(format!("%s{i}"));
-            } else if l.mode == Mode::Value && !matches!(l.ty, Ty::Callback(..)) {
+            if l.mode == Mode::Value && !matches!(l.ty, Ty::Callback(..)) {
                 let t = ty(l.ty);
                 writeln!(out, "  %s{i} = alloca {t}, align 8").unwrap();
                 if i < f.params {
@@ -948,6 +943,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             .unwrap();
         }
         channels::reserve(&mut out, f);
+        interfaces::reserve(&mut out, f, &mut addr);
         // A returned view contains a borrowed data pointer and its bounds.
         // Reserve its descriptor in the caller once, even for a call in a loop.
         for inst in &f.code {
@@ -982,10 +978,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 Action::Selected(t, ok, i, kind) => channels::selected(*t, *ok, *i, *kind),
                 Action::Receive(t, ok, handle, kind) => channels::receive(*t, *ok, handle, *kind),
                 Action::Scanner(dst, _, temp) => format!("store %scanner %t{temp}, ptr %s{dst}, align 8"),
-                Action::Reader(dst, source, method) => {
-                    let owner = ptr(*source);
-                    format!("%object{id} = insertvalue %reader zeroinitializer, ptr {owner}, 0\n  %reader{id} = insertvalue %reader %object{id}, ptr @gown.{method}, 1\n  store %reader %reader{id}, ptr %s{dst}, align 8")
-                }
+                Action::Interface(dst,source,methods)=> interfaces::bind(*dst,&ptr(*source),methods),
                 Action::NoRows(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.no_rows, 0"),
                 Action::ContextError(t, timeout) => {
                     let error = if *timeout { "deadline" } else { "canceled" };
@@ -1101,6 +1094,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                 }
                 Action::Call(dst, name, args) => {
                     let foreign = c_names.contains(name.as_str());
+                    let slot=interfaces::index(name);
                     let mut conversions = String::new();
                     let params = args
                         .iter()
@@ -1113,6 +1107,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                             Argument::Forward(slot, _) => format!("ptr {}", addr[*slot]),
                             Argument::Value(x,Ty::Bool,_) if abi.takes_i1(name) => abi.argument(&mut conversions, id, index, x),
                             Argument::Value(x,t,_) => format!("{} {}",ty(*t), value(x)),
+                            Argument::Borrow(s, ..) if index==0 && slot.is_some()=>{
+                                interfaces::target(&mut conversions,id,&ptr(*s),slot.unwrap());
+                                format!("ptr %iface.object{id}")
+                            }
                             Argument::Borrow(s, ..) => format!("ptr {}", ptr(*s)),
                             Argument::Text(text) => {
                                 let name = text_constant(&mut header,text,&mut text_seq);
@@ -1127,7 +1125,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                         .join(", ");
                     out.push_str(&conversions);
                     let prefix=if foreign{""}else{"gown."};
-                    let target = format!("@{prefix}{name}({params})");
+                    let target = if slot.is_some(){format!("%iface.method{id}({params})")}else{format!("@{prefix}{name}({params})")};
                     match dst.as_slice() {
                         [] => format!("call void {target}"),
                         &[(t,Ty::Bool)] if abi.returns_i1(name) => abi.call(t, &target),

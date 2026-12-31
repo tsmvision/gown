@@ -29,6 +29,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.9.0](https://github.com/tsmvision/gown/tree/v0.9.0) | `47d94ed` | [428 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52871124572) |
 | [v0.10.0](https://github.com/tsmvision/gown/tree/v0.10.0) | `09ebca4` | [432 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52872369732) |
 | [v0.11.0](https://github.com/tsmvision/gown/tree/v0.11.0) | `9e3ba12` | [436 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52876987810) |
+| [v0.12.0](https://github.com/tsmvision/gown/tree/v0.12.0) | `a9f8afd` | [439 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52878672217) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -95,6 +96,12 @@ At `09ebca4`, [Windows](https://github.com/tsmvision/gown/actions/runs/528723697
 At `9e3ba12`, [Windows](https://github.com/tsmvision/gown/actions/runs/52876987810/job/163696128215), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52876987810/job/163696128560) and [macOS](https://github.com/tsmvision/gown/actions/runs/52876987810/job/163696128890) passed 436 compiler tests, 35 native build and run pairs and 39 rejection cases across four commands. Ubuntu and macOS passed 109 address sanitizer cases and 512 mutations each. At O0 and O2 the [memory tests](../tests/memory.py) balanced 68 allocations in the [collision case](../tests/pass/map-growth.gown), six each for key copies and scalar keys, and eight for owning records. Expansion failure reached the expected trap.
 
 **Migration and cost.** A string key moves on a write. To keep it, use `strings.Clone` explicitly. [Range keys](../compiler/gownc/tests/range.rs) are borrowed and cannot transfer into storage. The [grouped implementation](runtime.md#dynamic-maps) compares eight control bytes at once and confirms full equality. Lookup can visit every group. Maps using only literal count operations retain the original layout.
+
+### 0.12.0 generic record tests
+
+At `a9f8afd`, [Windows](https://github.com/tsmvision/gown/actions/runs/52878672217/job/163701738942), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52878672217/job/163701738365) and [macOS](https://github.com/tsmvision/gown/actions/runs/52878672217/job/163701738744) passed 439 compiler tests, 38 native build and run pairs and 46 rejection cases across four commands. Ubuntu and macOS passed 112 address sanitizer cases and 512 mutations each. At O0 and O2 the [memory tests](../tests/memory.py) balanced all 16 allocations for [two queue types](../examples/queue.gown) and all 11 each for [nested clones](../examples/generic-records.gown) and [queue rotations](../tests/pass/go-queue.gown).
+
+**Migration and cost.** Each declared type argument gets its own checked layout and methods. The compiler checks even unused variants. Constrain the domain to the operations the method supports. An owned buffer moves through the [queue](../examples/local/demo/queue.gown) without cloning.
 
 ## Release sequence
 

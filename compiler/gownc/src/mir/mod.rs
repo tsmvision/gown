@@ -108,6 +108,13 @@ pub(crate) enum MapKey {
     Scalar(Operand),
 }
 
+// Every table entry is a checked function pointer. Projection copies a
+// pointer from another borrowed interface without extending its lifetime.
+pub(crate) enum MethodRef {
+    Direct(String),
+    Project(usize),
+}
+
 pub(crate) enum Action {
     Load(Temp, Place),
     // Generated only for the body of a loop guarded by index < len.
@@ -144,7 +151,7 @@ pub(crate) enum Action {
     ByteLiteral(Temp, Vec<u8>),
     Append(Temp, Element, Operand, Operand),
     ReserveClose(Slot),
-    Reader(Slot, Place, String),
+    Interface(Slot, Place, Vec<MethodRef>),
     Scanner(Slot, Place, Temp),
     EndOfFile(Temp),
     ContextError(Temp, bool),

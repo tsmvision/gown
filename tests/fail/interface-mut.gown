@@ -1,0 +1,7 @@
+package main
+
+type Counter interface { mut Inc() }
+func increment(c &Counter) {
+    c.Inc()
+}
+func main() {}

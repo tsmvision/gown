@@ -246,3 +246,7 @@ The [architect](../AGENTS.md) coordinates changes with semantic analysis and bot
 ## Record specialization
 
 The [instance parser](../compiler/gownc/src/frontend/instances.rs) collects finite domains before binding receivers. It reuses the original tokens and spans and substitutes type positions while parsing each concrete declaration. The dependency-first traversal assigns record IDs once for the graph. Alias resolution maps both direct and indirect imports to the same IDs. Fields and method permissions pass through the existing record table. The [emitter](../compiler/gownc/src/llvm/owners.rs) deep-copies nested slices through typed clone helpers and drops them recursively.
+
+## Interface dispatch
+
+[Signature checking](../compiler/gownc/src/sema/interfaces.rs) registers type names before resolving methods, including references to a different interface in the same package. Global nominal IDs keep package types distinct. A checked conversion to a smaller method set projects existing function pointers. The MIR `Interface` instruction preserves the receiver place and mode. [LLVM emission](../compiler/gownc/src/llvm/interfaces.rs) reserves storage in the entry block, populates it at each conversion and uses the checked signature for indirect calls. A method invoked through an interface can block, so the task scheduler conservatively treats these calls like file operations.

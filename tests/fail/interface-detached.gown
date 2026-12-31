@@ -1,0 +1,10 @@
+package main
+
+type Source interface { Count() int }
+type Data struct { N int }
+func (x &Data) Count() int { return x.N }
+func show(x &Source) { println(x.Count()) }
+func main() {
+    var d Data
+    go show(d)
+}

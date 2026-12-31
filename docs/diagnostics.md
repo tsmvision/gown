@@ -308,3 +308,7 @@ A [write during an entry loan](../tests/fail/map-entry.gown) reports `E201` on l
 ## Generic record errors
 
 A [disallowed argument](../tests/fail/queue-args.gown) fails with `E102` and lists the available arguments. An [unconstrained comparison](../tests/fail/record-compare.gown) identifies the field and the concrete receiver whose buffer cannot be compared. An attempted [growth during a borrow](../tests/fail/queue-loan.gown) fails with `E201` at the call and points to the earlier borrow and its last use. [Writing through a shared receiver](../tests/fail/queue-receiver.gown) fails with `E203` and [reading a transferred buffer](../tests/fail/queue-moved.gown) fails with `E204`.
+
+## Interface errors
+
+A [missing method](../tests/fail/interface-missing.gown) names the requirement. A [wrong signature](../tests/fail/interface-mode.gown) shows the required and actual modes and results with `E102`. A [shared call to a mutable method](../tests/fail/interface-mut.gown) points to the original parameter with `E203`. An [escaping interface](../tests/fail/interface-result.gown) reports `E205`. A [detached call](../tests/fail/interface-detached.gown) identifies the receiver and task boundary with `E207`.

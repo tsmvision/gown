@@ -15,6 +15,7 @@ pub(crate) struct Module {
     pub(crate) imports: Vec<Import>,
     pub(crate) constants: Vec<Const>,
     pub(crate) records: Vec<Record>,
+    pub(crate) interfaces: Vec<Interface>,
     pub(crate) functions: Vec<Function>,
 }
 pub(crate) struct Import {
@@ -205,11 +206,24 @@ pub(crate) enum Value {
     Signal,
     Receive(Box<Expr>),
 }
-struct Signature {
-    args: Vec<Param>,
-    borrowed: bool,
-    ret: Vec<Type>,
-    result_names: Vec<(Span, String)>,
+pub(crate) struct Interface {
+    pub(crate) at: Span,
+    pub(crate) name: String,
+    pub(crate) methods: Vec<Method>,
+}
+
+pub(crate) struct Method {
+    pub(crate) at: Span,
+    pub(crate) name: String,
+    pub(crate) mode: Mode,
+    pub(crate) signature: Signature,
+}
+
+pub(crate) struct Signature {
+    pub(crate) args: Vec<Param>,
+    pub(crate) borrowed: bool,
+    pub(crate) ret: Vec<Type>,
+    pub(crate) result_names: Vec<(Span, String)>,
 }
 
 struct Parser {
@@ -264,11 +278,16 @@ pub(crate) fn parse(s: &str, library: bool) -> Result<Module> {
         imports,
         constants: vec![],
         records: vec![],
+        interfaces: vec![],
         functions: vec![],
     };
     while p.peek().kind != Kind::End {
         if p.eat("const") {
             p.constants(&mut module.constants)?;
+        } else if p.is("type")
+            && matches!(p.tokens.get(p.idx+2).map(|t|&t.kind),Some(Kind::Id(n)) if n=="interface")
+        {
+            module.interfaces.push(p.interface()?);
         } else if p.is("type") || p.is("@") {
             p.records(&mut module.records, &domains)?;
         } else if p.eat("extern") {
@@ -387,6 +406,45 @@ impl Parser {
             }
         }
         Err(t.at.error("E002", "expected identifier"))
+    }
+
+    fn interface(&mut self) -> Result<Interface> {
+        self.expect("type")?;
+        let at = self.peek().at;
+        let name = self.name()?;
+        self.expect("interface")?;
+        self.expect("{")?;
+        let mut methods = Vec::new();
+        let mut seen = std::collections::HashMap::new();
+        while !self.eat("}") {
+            let mode = if self.eat("mut") {
+                Mode::Unique
+            } else {
+                Mode::Shared
+            };
+            let pos = self.peek().at;
+            let method = self.name()?;
+            if let Some(first) = seen.insert(method.clone(), pos) {
+                return Err(pos
+                    .error("E101", format!("duplicate interface method '{method}'"))
+                    .note(first, "first declaration"));
+            }
+            let signature = self.signature(Linkage::Internal, None, true)?;
+            methods.push(Method {
+                at: pos,
+                name: method,
+                mode,
+                signature,
+            });
+            if !self.is("}") {
+                self.expect(";")?;
+            }
+        }
+        if methods.is_empty() {
+            return Err(at.error("E102", "an interface needs at least one method"));
+        }
+        methods.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(Interface { at, name, methods })
     }
 
     fn record(&mut self) -> Result<Record> {
@@ -801,7 +859,7 @@ impl Parser {
             borrowed,
             ret,
             result_names,
-        } = self.signature(linkage, generic.as_ref().map(|p| p.name.as_str()))?;
+        } = self.signature(linkage, generic.as_ref().map(|p| p.name.as_str()), false)?;
         let body = if linkage == Linkage::Import {
             Vec::new()
         } else {
@@ -885,7 +943,12 @@ impl Parser {
         Ok(Type::Callback(CallbackType { inputs, result }))
     }
 
-    fn signature(&mut self, linkage: Linkage, parameter: Option<&str>) -> Result<Signature> {
+    fn signature(
+        &mut self,
+        linkage: Linkage,
+        parameter: Option<&str>,
+        interface: bool,
+    ) -> Result<Signature> {
         self.expect("(")?;
         let mut args = vec![];
         if !self.eat(")") {
@@ -923,7 +986,8 @@ impl Parser {
         }
         let mut result_names = Vec::new();
         let ret = if !borrowed
-            && (self.is("{") || linkage == Linkage::Import && (self.is(";") || self.is("}")))
+            && (self.is("{")
+                || (interface || linkage == Linkage::Import) && (self.is(";") || self.is("}")))
         {
             vec![]
         } else if !borrowed && self.eat("(") {
@@ -994,7 +1058,7 @@ impl Parser {
             borrowed,
             ret,
             result_names,
-        } = self.signature(Linkage::Internal, None)?;
+        } = self.signature(Linkage::Internal, None, false)?;
         let body = self.block(0)?;
         self.in_header = header;
         self.in_literal = false;

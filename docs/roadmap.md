@@ -525,7 +525,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.6.0` match their verified remote revisions.
 
-[0.11.0 dynamic maps](release-plan.md#0110-dynamic-map-tests) passed on Windows, Ubuntu and macOS and are merged and tagged. Continue [0.12.0 generic types and methods](release-plan.md#0120-generic-types-and-methods) on `release/0.12.0`. Verify the [queue](../examples/queue.gown), [Go rotations](../tests/pass/go-queue.gown), [shared package instances](../compiler/gownc/tests/generic_records.rs) and nested cleanup. Merge and tag on a complete pass. Then begin [0.13.0 user-defined interfaces](release-plan.md#0130-user-defined-interfaces) with borrowed receivers and stream contracts.
+[0.12.0 generic records and methods](release-plan.md#0120-generic-record-tests) passed on Windows, Ubuntu and macOS and are merged and tagged. Continue [0.13.0 user-defined interfaces](release-plan.md#0130-user-defined-interfaces) on `release/0.13.0`. Verify borrowed stream dispatch, result lifetimes, short reads and the [copy loop](../library/io/copy.gown). Merge and tag after acceptance. Then begin [0.14.0 local modules](release-plan.md#0140-packages-and-local-modules).
 
 ## API case priorities
 

@@ -1,0 +1,10 @@
+package main
+
+type Sink interface { mut Reset() }
+type Log struct { N int }
+func (l &mut Log) Reset() { l.N = 0 }
+func both(a &mut Sink, b &Log) { a.Reset() }
+func main() {
+    var l Log
+    both(&mut l, l)
+}

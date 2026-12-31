@@ -1,0 +1,11 @@
+package main
+
+type Named interface { Label() &string }
+type Cell struct { Text string }
+func (c &Cell) Label() &string { return c.Text }
+func name(c &Named) &string { return c.Label() }
+func bad() &string {
+    c := Cell{Text: "short-lived"}
+    return name(c)
+}
+func main() {}

@@ -251,3 +251,7 @@ Follow the [runtime design](runtime.md) for reservations and destruction order. 
 ## Generic receivers and slot exchange
 
 A specialized record owns every noncopyable field. Reborrowing a buffer or owner slice through a receiver preserves its permissions and lifetime. A [loan of a queued buffer](../tests/fail/queue-loan.gown) overlaps the exclusive receiver used by `Enqueue`. `slices.Exchange` checks exclusive access, evaluates the index and replacement, then performs an adjacent load and store. The previous value moves to the caller and discarded results are released. The slot stays initialized. [Growth](../examples/local/demo/queue.gown) replaces each old slot with a zero before moving the value into new storage.
+
+## Interface loans
+
+A borrowed interface never owns the record. Conversion creates a loan of the original place. Passing a wider interface where a narrower one is required keeps this origin. The [view test](../tests/fail/interface-view.gown) rejects a mutation at line 10 and points to the borrow at line 9 and use at line 11. [Returning a local label](../tests/fail/interface-escape.gown) would release the owner while its bytes remain borrowed. Passing the same receiver as both an exclusive interface and a separate argument also [fails](../tests/fail/interface-overlap.gown).

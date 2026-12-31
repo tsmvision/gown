@@ -136,7 +136,7 @@ impl Table {
                 "io" => {
                     self.require_alloc(at)?;
                     self.io_signatures();
-                    continue;
+                    include_str!("../../../../library/io/copy.gown")
                 }
                 "os" => {
                     if self.options.profile != Profile::Std {
@@ -272,6 +272,10 @@ impl Table {
                         ret: vec![Ty::String],
                     },
                 );
+            }
+            if package == "io" {
+                package_scope.packages.insert("io".into(), "io".into());
+                package_scope.io_signatures();
             }
             if package == "strconv" && self.options.profile == Profile::Std {
                 package_scope.decimal_primitives();
