@@ -1,0 +1,11 @@
+package main
+
+import "path"
+
+func main() {
+	pattern := "*.gown"
+	owned := pattern
+	ok, err := path.Match(pattern, "test.gown")
+	println(ok)
+	println(owned)
+}

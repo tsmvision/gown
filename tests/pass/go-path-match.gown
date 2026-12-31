@@ -1,0 +1,91 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/path/match_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"errors"
+	slash "path"
+)
+
+func test(pattern, name &string, want, invalid bool) {
+	got, err := slash.Match(pattern, name)
+	if got != want || (err != nil) != invalid || errors.Is(err, slash.ErrBadPattern) != invalid {
+		println("match")
+		println(pattern)
+		println(name)
+	}
+}
+
+func main() {
+	test("abc", "abc", true, false)
+	test("*", "abc", true, false)
+	test("*c", "abc", true, false)
+	test("a*", "a", true, false)
+	test("a*", "abc", true, false)
+	test("a*", "ab/c", false, false)
+	test("a*/b", "abc/b", true, false)
+	test("a*/b", "a/c/b", false, false)
+	test("a*b*c*d*e*/f", "axbxcxdxe/f", true, false)
+	test("a*b*c*d*e*/f", "axbxcxdxexxx/f", true, false)
+	test("a*b*c*d*e*/f", "axbxcxdxe/xxx/f", false, false)
+	test("a*b*c*d*e*/f", "axbxcxdxexxx/fff", false, false)
+	test("a*b?c*x", "abxbbxdbxebxczzx", true, false)
+	test("a*b?c*x", "abxbbxdbxebxczzy", false, false)
+	test("ab[c]", "abc", true, false)
+	test("ab[b-d]", "abc", true, false)
+	test("ab[e-g]", "abc", false, false)
+	test("ab[^c]", "abc", false, false)
+	test("ab[^b-d]", "abc", false, false)
+	test("ab[^e-g]", "abc", true, false)
+	test("a\\*b", "a*b", true, false)
+	test("a\\*b", "ab", false, false)
+	test("a?b", "a☺b", true, false)
+	test("a[^a]b", "a☺b", true, false)
+	test("a???b", "a☺b", false, false)
+	test("a[^a][^a][^a]b", "a☺b", false, false)
+	test("[a-ζ]*", "α", true, false)
+	test("*[a-ζ]", "A", false, false)
+	test("a?b", "a/b", false, false)
+	test("a*b", "a/b", false, false)
+	test("[\\]a]", "]", true, false)
+	test("[\\-]", "-", true, false)
+	test("[x\\-]", "x", true, false)
+	test("[x\\-]", "-", true, false)
+	test("[x\\-]", "z", false, false)
+	test("[\\-x]", "x", true, false)
+	test("[\\-x]", "-", true, false)
+	test("[\\-x]", "a", false, false)
+	test("[]a]", "]", false, true)
+	test("[-]", "-", false, true)
+	test("[x-]", "x", false, true)
+	test("[x-]", "-", false, true)
+	test("[x-]", "z", false, true)
+	test("[-x]", "x", false, true)
+	test("[-x]", "-", false, true)
+	test("[-x]", "a", false, true)
+	test("\\", "a", false, true)
+	test("[a-b-c]", "a", false, true)
+	test("*x", "xxx", true, false)
+	test("", "", true, false)
+	test("", "a", false, false)
+	test("**", "", true, false)
+	test("**", "a/b", false, false)
+	test("**/*.gown", "src/猫.gown", true, false)
+	test("file[0-9]?.txt", "file2🌙.txt", true, false)
+	test("a[/]b", "a/b", true, false)
+	test("a[*]b", "a*b", true, false)
+	test("a\\?b", "a?b", true, false)
+	test("[猫-猫]", "猫", true, false)
+	test("[", "a", false, true)
+	test("[\\", "a", false, true)
+	test("x[", "y", false, false)
+	test("[", "", false, false)
+	test("x*[z", "xx", false, true)
+	imitation := errors.New("syntax error in pattern")
+	if errors.Is(imitation, slash.ErrBadPattern) { println("identity") }
+	println("ok")
+}

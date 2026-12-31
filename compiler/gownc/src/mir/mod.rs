@@ -167,6 +167,7 @@ pub(crate) enum Action {
     EndOfFile(Temp),
     ContextError(Temp, bool),
     NoRows(Temp),
+    BadPattern(Temp),
     Release(Place),
     Discard(Temp, Ty),
     // The user-defined cleanup method has already returned its status.

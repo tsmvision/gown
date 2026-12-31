@@ -1954,6 +1954,14 @@ impl Builder<'_> {
             Value::Read(Path {
                 name,
                 part: Part::Field(field),
+            }) if field == "ErrBadPattern" && self.table.package(&name) == Some("path") => {
+                let t = self.temp();
+                self.emit(at, Action::BadPattern(t));
+                (Operand::Temp(t), Ty::Error)
+            }
+            Value::Read(Path {
+                name,
+                part: Part::Field(field),
             }) if field == "ErrNoRows" && self.table.package(&name) == Some("sql") => {
                 let t = self.temp();
                 self.emit(at, Action::NoRows(t));

@@ -235,7 +235,11 @@ impl Table {
                     "\n",
                     include_str!("../../../../library/internal/space.gown")
                 ),
-                "path" => include_str!("../../../../library/path/path.gown"),
+                "path" => concat!(
+                    include_str!("../../../../library/path/path.gown"),
+                    "\n",
+                    include_str!("../../../../library/path/match.gown")
+                ),
                 "html" => include_str!("../../../../library/html/escape.gown"),
                 "mime" => concat!(
                     include_str!("../../../../library/mime/mediatype.gown"),
@@ -427,6 +431,9 @@ impl Table {
                         ret: vec![Ty::String],
                     },
                 );
+            }
+            if package == "path" {
+                package_scope.packages.insert("path".into(), "path".into());
             }
             if package == "os" {
                 package_scope.packages.insert("os".into(), "os".into());

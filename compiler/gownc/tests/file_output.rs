@@ -14,6 +14,18 @@ fn file_predicates_check_errors_before_emission() {
 }
 
 #[test]
+fn path_match_keeps_one_error_identity_and_rejects_moved_patterns() {
+    let app = include_str!("../../../tests/pass/go-path-match.gown");
+    let ir = emit_llvm(app).unwrap();
+    assert_eq!(ir.matches("@.bad_pattern = private constant").count(), 1);
+    assert!(ir.contains(r#"[24 x i8] c"syntax error in pattern\00""#));
+    let bad = include_str!("../../../tests/fail/path-match-moved.gown");
+    let problem = check(bad).unwrap_err();
+    assert_eq!((problem.code, problem.span.line), ("E204", 8));
+    assert_eq!(emit_llvm(bad).unwrap_err(), problem);
+}
+
+#[test]
 fn host_path_operations_keep_lexical_results_and_borrow_only_the_extension() {
     let app = include_str!("../../../tests/pass/go-filepath.gown");
     let ir = emit_llvm(app).unwrap();

@@ -772,6 +772,8 @@ Use `f, err := os.Open(path)` to open a binary file for reading. A failed open r
 
 Import `"path"` for lexical slash-separated paths on all three hosts. `path.Clean(name)` removes redundant separators and dot elements. It preserves leading unresolved `..` in relative paths. Only the root `/` keeps a trailing slash. `path.Join(dir, file)` accepts two elements. `path.Dir` and `path.Base` return owned strings, and `dir, file := path.Split(name)` copies both components including the last slash in `dir`. `path.Ext(name)` borrows the suffix starting at the last dot in the final component. `path.IsAbs(name)` tests for a leading slash. These functions treat backslashes and drive prefixes as ordinary characters and never resolve symbolic links.
 
+Use `ok, err := path.Match("src/*.gown", name)` to match the entire name. Both inputs are borrowed. A star matches zero or more characters and `?` matches one. Neither crosses `/`. Write `[a-z]` for a range, `[^a-z]` to exclude it and `"\\*"` for a literal star. An ordinary mismatch returns `false, nil`. Test `errors.Is(err, path.ErrBadPattern)` for a malformed pattern encountered during matching.
+
 Import `"path/filepath"` for [host path operations](../tests/pass/go-filepath.gown) in `alloc` or `std`. These calls work on text alone. The `Separator` and `ListSeparator` constants are integer byte values. Windows uses backslash and semicolon. Linux and macOS use slash and colon.
 
 - `filepath.Clean(name)` removes redundant separators and dot elements. Only a root such as `/` or a Windows drive root keeps its trailing separator. Windows recognizes both slash forms and protects the server and share of a UNC volume. A bare drive such as `C:` cleans to `C:.`.

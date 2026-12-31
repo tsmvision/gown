@@ -152,6 +152,10 @@ The [native program](../examples/variadic.gown) prints `0`, `6`, `42`, `123`, `3
 
 [Compiler cases](../compiler/gownc/tests/variadic.rs) check malformed declarations, wrong types, misplaced expansion, a fixed-arity function with the same name in another package, the core profile, spacing and generated documentation. Run the shared fixtures through the sanitizer on Ubuntu and macOS.
 
+## Go 1.0.1 path matching
+
+Run [all 49 tagged cases and 15 additional patterns](../tests/pass/go-path-match.gown), including escaped characters, Unicode ranges, a four-byte character, repeated stars, slashes in classes, complete consumption and malformed suffixes. Expect `ok`. Verify a distinct error with the same text fails the identity test. [A moved pattern](../tests/fail/path-match-moved.gown) must report `E204` on line 8 without emitting code. The IR must define the sentinel once.
+
 ## Go 1.0.1 host paths
 
 The [host fixture](../tests/pass/go-filepath.gown) checks the two separator constants, 36 shared cleaning cases, 41 other shared operations and 39 relative paths. Add eight Unix absolute path cases or 100 Windows cases, including 16 more cleaning examples and 22 volume names. Use literal expected values in each arm, including both forms of UNC paths. Check a second clean, a Unicode component, separator conversion and preservation of empty list entries. Each host must print its path separator byte, list separator byte and `ok`. The [compiler cases](../compiler/gownc/tests/file_output.rs) check a nonprinting `alloc` caller and [an owner replacement](../tests/fail/filepath-loan.gown) with a live extension. Expect `E201` on line 8 and no IR or executable.

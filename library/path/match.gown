@@ -1,0 +1,140 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/path/match.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+// Gown strings contain valid UTF-8. Star retries can start at a
+// continuation byte, which the tagged decoder consumes as RuneError.
+func matchRune(s &string, pos int) (int, int) {
+	b := s[pos]
+	if b < 128 { return b, pos+1 }
+	if b < 192 { return 65533, pos+1 }
+	width := 2
+	r := b & 31
+	if b >= 240 {
+		width = 4
+		r = b & 7
+	} else if b >= 224 {
+		width = 3
+		r = b & 15
+	}
+	for i := 1; i < width; i++ { r = r*64 + (s[pos+i] & 63) }
+	return r, pos+width
+}
+
+// Return the start and end of the next non-star chunk. A star protected
+// by a backslash or inside a bracket expression belongs to the chunk.
+func scanChunk(pattern &string, pos int) (int, int) {
+	for pos < len(pattern) && pattern[pos] == 42 { pos++ }
+	start := pos
+	inClass := false
+	for pos < len(pattern) {
+		b := pattern[pos]
+		if b == 42 && !inClass { break }
+		if b == 92 {
+			if pos+1 < len(pattern) { pos++ }
+		} else if b == 91 {
+			inClass = true
+		} else if b == 93 {
+			inClass = false
+		}
+		pos++
+	}
+	return start, pos
+}
+
+// A class element must leave room for the closing bracket.
+func getEsc(pattern &string, pos, end int) (int, int) {
+	if pos == end || pattern[pos] == 45 || pattern[pos] == 93 { return -1, pos }
+	if pattern[pos] == 92 {
+		pos++
+		if pos == end { return -1, pos }
+	}
+	r, next := matchRune(pattern, pos)
+	if next >= end { return -1, next }
+	return r, next
+}
+
+func matchClass(pattern &string, pos, end, r int) (int, bool) {
+	negated := pos < end && pattern[pos] == 94
+	if negated { pos++ }
+	found := false
+	for {
+		lo, next := getEsc(pattern, pos, end)
+		if lo < 0 { return -1, false }
+		pos = next
+		hi := lo
+		if pattern[pos] == 45 {
+			last, after := getEsc(pattern, pos+1, end)
+			if last < 0 { return -1, false }
+			hi = last
+			pos = after
+		}
+		if lo <= r && r <= hi { found = true }
+		if pattern[pos] == 93 { return pos+1, found != negated }
+	}
+	return -1, false
+}
+
+// Return the next byte offset, -1 on mismatch or -2 on malformed syntax.
+func matchChunk(pattern, name &string, start, end, pos int) int {
+	i := start
+	for i < end {
+		if pos == len(name) { return -1 }
+		b := pattern[i]
+		if b == 91 {
+			r, next := matchRune(name, pos)
+			stop, ok := matchClass(pattern, i+1, end, r)
+			if stop < 0 { return -2 }
+			if !ok { return -1 }
+			i = stop
+			pos = next
+		} else if b == 63 {
+			if name[pos] == 47 { return -1 }
+			_, after := matchRune(name, pos)
+			pos = after
+			i++
+		} else {
+			if b == 92 {
+				i++
+				if i == end { return -2 }
+			}
+			if pattern[i] != name[pos] { return -1 }
+			pos++
+			i++
+		}
+	}
+	return pos
+}
+
+// Match consumes the complete name. Use offsets so a retry never creates
+// a borrowed string starting in the middle of a UTF-8 code point.
+func Match(pattern, name &string) (bool, error) {
+	i := 0
+	pos := 0
+	for i < len(pattern) {
+		start, end := scanChunk(pattern, i)
+		star := start > i
+		if star && start == end {
+			for pos < len(name) {
+				if name[pos] == 47 { return false, nil }
+				pos++
+			}
+			return true, nil
+		}
+		for {
+			next := matchChunk(pattern, name, start, end, pos)
+			if next == -2 { return false, path.ErrBadPattern }
+			if next >= 0 && (next == len(name) || end < len(pattern)) {
+				pos = next
+				break
+			}
+			if !star || pos == len(name) || name[pos] == 47 { return false, nil }
+			pos++
+		}
+		i = end
+	}
+	return pos == len(name), nil
+}

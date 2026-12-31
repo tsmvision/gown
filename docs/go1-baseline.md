@@ -43,7 +43,7 @@ Each row gives a starting case and at least one unresolved part of the contract.
 | net/http | [HTTP](../library/net/http) | [Status text](../tests/pass/go-http-status.gown) covers the tagged table. [Service tests](../tests/service.py) exercise bounded requests. Check handlers, transport, headers, files and shutdown by source version. |
 | net/http/httptest | [Dispatch](../compiler/gownc/src/sema/services.rs) | Compare the server lifecycle and response recorder with the tagged implementation. |
 | os | [File handling](../library/os/file.gown) | Check file ownership, permission errors and platform operations. The later ReadFile and WriteFile names need migration. |
-| path | [Path cases](../tests/data/streams/path_test.gown) | Check root cleanup and split results. Join currently takes two inputs. Add the remaining arities, Match and ErrBadPattern. |
+| path | [Path cases](../tests/data/streams/path_test.gown) | Check root cleanup and split results. Check [Match and ErrBadPattern](testing.md#go-101-path-matching). Join currently takes two inputs. Add the remaining arities. |
 | strconv | [Numeric conversion](../library/strconv) | Check base selection, overflow, rounding, quotes and invalid bytes. |
 | strings | [Text operations](../library/strings/strings.gown) | Check empty substrings, UTF-8 boundaries and the lifetime of trimmed views. Audit later Clone and Compare names. |
 | sync | [Worker lowering](../compiler/gownc/src/sema/tasks.rs) | Compare WaitGroup Add, Done and Wait. Keep later Go helpers separate. Check locks and conditions. |
@@ -85,7 +85,7 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | flag | 1 | Adapt [the corrected pointer example](language.md#command-line-flags) with typed name lookups. Verify [declarations and parsing](testing.md#go-101-flag-declarations). |
 | fmt | 2 | Verify [65 bytes for the sign and 64 binary digits](testing.md#go-101-integer-formatting) of the minimum int64. |
 | html | 1 | Write numeric references for quotes and apostrophes. Preserve all other escaping rules. |
-| mime | 2 | Check [empty results and exact error text](testing.md#go-101-mime-headers) for invalid type, subtype and parameter inputs. Extension lookup remains open. |
+| mime | 2 | Check [empty results and exact error text](testing.md#go-101-mime-headers) for invalid type, subtype and parameter inputs. Check [built-in extension lookup](../library/mime/type.gown) separately from host files and user registration. |
 | mime/multipart | 3 | Read [both nested parts and the outer attachment](testing.md#go-101-multipart-boundaries). Accept a closing boundary without a final newline. |
 | net/http | 2 | Verify [redirect quoting](../tests/pass/go-http-redirect.gown) and the [wire response](../tests/data/net/service.gown). Exercise [the stripped prefix example](../tests/pass/go-file-server.gown) with a trusted project fixture. General handler values, directories and binary files remain open. |
 | net socket files | 4 | Verify [TCP descriptor identity and ownership](testing.md#tcp-checks) on worker transfer. Other socket types and listener duplication remain open. |
