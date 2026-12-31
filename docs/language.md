@@ -495,6 +495,8 @@ For a named string or string reference `s`, `len(s)` counts bytes and `s[i]` rea
 
 On Windows, Linux and macOS, `import "os"` provides `os.ReadFile(path)` in the `std` profile. It borrows the path and returns an owned `[]byte` and an `error`. An empty file succeeds with length zero. A failed read or close returns an empty buffer and a non-nil error. Import `"errors"` and use `errors.Is(err, os.ErrNotExist)` to distinguish a missing file.
 
+The `os` package exposes `ErrInvalid`, `ErrPermission`, `ErrExist` and `ErrNotExist`. Use `os.IsPermission(err)`, `os.IsExist(err)` and `os.IsNotExist(err)` to inspect the cause of a failed open. The predicates preserve a cause wrapped with `fmt.Errorf("load: %w", err)`. A nil error or a new error with the same message returns false. Windows access denial and Unix `EACCES` or `EPERM` match `os.ErrPermission`.
+
 See the [file example](../examples/read-file.gown).
 
 ## Borrowed interfaces

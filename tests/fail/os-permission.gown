@@ -1,0 +1,7 @@
+package main
+
+import "os"
+
+func main() {
+	if os.IsPermission(5) { println("denied") }
+}

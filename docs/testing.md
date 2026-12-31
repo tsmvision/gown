@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 file errors
+
+[Check cause identity](../tests/pass/go-os-errors.gown) against nil, a wrapped status, an unrelated sentinel and an independently constructed error with identical text. Require [an integer passed to IsPermission](../tests/fail/os-permission.gown) to fail with `E102` on line 6 without producing IR or a binary.
+
+The [stream tests](../tests/streams.py) replace only the native `fopen` symbol with [a failing provider](../tests/data/streams/open-errors.c). Run [seven opens](../tests/data/streams/open-errors.gown) at O0 and O2 without changing host permissions. Verify access denial, both existence and missing-path cases, and a distinct read failure. On Windows, a sharing violation must stay distinct even with the same CRT code as access denial. On Unix check both `EPERM` and `EACCES`.
+
 ## Go 1.0.1 time parsing and formatting
 
 Run the [tagged examples](../tests/pass/go-time-format.gown) on all three hosts. Compare local calendar fields, fractional nanoseconds and exact strings. The reference instant for the formatting table is 1,233,810,057,012,345,600 Unix nanoseconds. Check both RFC 822 layouts, upper and lower case, extra spaces, the two-digit year boundary, midnight and a numeric offset. Require the omitted fraction to accept both `.0` and `.7`. The latter must produce 700,000,000 nanoseconds.

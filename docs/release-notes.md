@@ -22,6 +22,7 @@
 - `time.Unix` normalizes negative and oversized nanoseconds. Timestamps carry calendar time and retain the monotonic reading used for timers and network deadlines.
 - Date and clock methods read UTC and local fields. Windows uses the base offset throughout the year when no daylight transitions are configured.
 - `time.Parse` accepts a single fractional digit after whole seconds. `Time.Format` and `Time.String` return owned text. Parse errors currently carry static descriptions.
+- `os.IsPermission` recognizes Windows access denial and Unix permission failures. `os.IsExist` and `os.IsNotExist` identify a collision or a missing path.
 
 ## Inherited behavior under review
 

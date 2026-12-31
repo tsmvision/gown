@@ -1,0 +1,26 @@
+package main
+
+import "os"
+
+func classify(path &string) {
+	_, err := os.ReadFile(path)
+	if os.IsPermission(err) {
+		println("denied")
+	} else if os.IsExist(err) {
+		println("exists")
+	} else if os.IsNotExist(err) {
+		println("missing")
+	} else {
+		println(err)
+	}
+}
+
+func main() {
+	classify("access")
+	classify("permission")
+	classify("collision")
+	classify("exists")
+	classify("missing")
+	classify("path")
+	classify("other")
+}

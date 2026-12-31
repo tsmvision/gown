@@ -1,0 +1,22 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	fs "os"
+)
+
+func main() {
+	_, err := fs.ReadFile("missing-directory-for-gown-check/missing")
+	if !fs.IsNotExist(err) || fs.IsExist(err) || fs.IsPermission(err) { println("missing") }
+	if !fs.IsExist(fs.ErrExist) || !fs.IsNotExist(fs.ErrNotExist) { println("exist") }
+	if !fs.IsPermission(fs.ErrPermission) { println("permission") }
+	wrapped := fmt.Errorf("load: %w", fs.ErrPermission)
+	if !fs.IsPermission(wrapped) || !errors.Is(wrapped, fs.ErrPermission) { println("wrapped") }
+	imitation := errors.New("permission denied")
+	if fs.IsPermission(imitation) || fs.IsPermission(fs.ErrInvalid) { println("identity") }
+	if fs.IsPermission(nil) || fs.IsExist(nil) || fs.IsNotExist(nil) { println("nil") }
+	println(fs.ErrPermission)
+	println(fs.ErrExist)
+	println(fs.ErrInvalid)
+}

@@ -1,6 +1,19 @@
 use gownc::{check, check_with, emit_llvm, Options, Profile};
 
 #[test]
+fn file_predicates_check_errors_before_emission() {
+    let ir = emit_llvm(include_str!("../../../tests/pass/go-os-errors.gown")).unwrap();
+    for name in ["IsPermission", "IsExist", "IsNotExist"] {
+        assert!(ir.contains(&format!("@gown.os.{name}(")));
+    }
+    assert_eq!(ir.contains("@_get_doserrno("), cfg!(windows));
+    let bad = include_str!("../../../tests/fail/os-permission.gown");
+    let problem = check(bad).unwrap_err();
+    assert_eq!((problem.code, problem.span.line), ("E102", 6));
+    assert_eq!(emit_llvm(bad).unwrap_err(), problem);
+}
+
+#[test]
 fn host_path_operations_keep_lexical_results_and_borrow_only_the_extension() {
     let app = include_str!("../../../tests/pass/go-filepath.gown");
     let ir = emit_llvm(app).unwrap();

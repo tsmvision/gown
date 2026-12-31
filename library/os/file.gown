@@ -6,6 +6,15 @@
 // See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
 package os
 
+import "errors"
+
+// Portable predicates from go1.0.1 src/pkg/os/error.go, error_posix.go
+// and error_windows.go. Host errors are classified before path cleanup.
+// Copyright 2009, 2012 The Go Authors. See upstream/go1.0.1/LICENSE and PATENTS.
+func IsPermission(err error) bool { return errors.Is(err, os.ErrPermission) }
+func IsExist(err error) bool { return errors.Is(err, os.ErrExist) }
+func IsNotExist(err error) bool { return errors.Is(err, os.ErrNotExist) }
+
 // A write error takes precedence over an error flushing the same file.
 func WriteFile(name &string, data &[]byte, perm int) error {
     f, err := openWrite(name, perm)

@@ -5,6 +5,14 @@ pub(crate) type Slot = usize;
 pub(crate) type Temp = usize;
 pub(crate) type Label = usize;
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum FileError {
+    Invalid,
+    Permission,
+    Exist,
+    NotExist,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum ByteSearch {
     First,
@@ -190,7 +198,7 @@ pub(crate) enum Action {
     PrintString(Place),
     OwnedText(Temp, String),
     StaticText(Slot, String),
-    FileNotFound(Temp),
+    FileError(Temp, FileError),
     Text(String),
     Label(Label),
     Jump(Label),

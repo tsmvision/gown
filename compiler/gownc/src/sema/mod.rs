@@ -1885,9 +1885,20 @@ impl Builder<'_> {
             Value::Read(Path {
                 name,
                 part: Part::Field(field),
-            }) if field == "ErrNotExist" && self.table.package(&name) == Some("os") => {
+            }) if self.table.package(&name) == Some("os") => {
+                let cause = match field.as_str() {
+                    "ErrInvalid" => FileError::Invalid,
+                    "ErrPermission" => FileError::Permission,
+                    "ErrExist" => FileError::Exist,
+                    "ErrNotExist" => FileError::NotExist,
+                    _ => {
+                        return Err(
+                            at.error("E101", format!("unknown file status '{name}.{field}'"))
+                        )
+                    }
+                };
                 let t = self.temp();
-                self.emit(at, Action::FileNotFound(t));
+                self.emit(at, Action::FileError(t, cause));
                 (Operand::Temp(t), Ty::Error)
             }
             Value::Real(s) => (

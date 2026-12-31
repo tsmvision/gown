@@ -56,6 +56,21 @@ func main() {
     assert second.read_bytes() == b""
 
 
+def open_errors(cli, work):
+    case = ROOT / "tests/data/streams/open-errors.gown"
+    ir = call(work, cli, "emit-llvm", case)
+    assert ir.count("@fopen(") == 2
+    module = work / "open-errors.ll"
+    module.write_text(ir.replace("@fopen(", "@probe_open("), encoding="utf-8")
+    flags = ["-Xlinker", "legacy_stdio_definitions.lib"] if EXT else []
+    expected = "denied\ndenied\nexists\nexists\nmissing\nmissing\nfile read failed\n"
+    for opt in ("-O0", "-O2"):
+        exe = work / ("open-errors" + opt + EXT)
+        call(work, CLANG, opt, "-Wno-override-module", module, case.with_suffix(".c"), "-o", exe, *flags)
+        got = call(work, exe)
+        assert got == expected, (opt, got)
+
+
 def failures(cli, work):
     module = work / "writes.ll"
     exe = work / ("writes" + EXT)
@@ -107,6 +122,7 @@ def run(cli, work):
     area = work / "stream tests"
     area.mkdir()
     files(cli, area)
+    open_errors(cli, area)
     failures(cli, area)
     rejection(cli, area)
     paths = ROOT / "tests/data/streams/path_test.gown"

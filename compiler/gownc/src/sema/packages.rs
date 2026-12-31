@@ -403,6 +403,7 @@ impl Table {
                 );
             }
             if package == "os" {
+                package_scope.packages.insert("os".into(), "os".into());
                 package_scope.file_signatures();
                 package_scope.functions.insert(
                     "openWrite".into(),

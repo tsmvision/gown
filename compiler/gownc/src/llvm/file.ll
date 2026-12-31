@@ -7,6 +7,7 @@ declare i32 @fgetc(ptr)
 declare i32 @ferror(ptr)
 declare i32 @fclose(ptr)
 declare ptr @HOST_ERRNO()
+HOST_FILE_ERRORS
 
 define internal { ptr, %error } @file.open(ptr %path, ptr %mode, i32 %perm) {
 entry:
@@ -27,17 +28,17 @@ terminate:
 open:
   %temporary = phi %buf [ zeroinitializer, %entry ], [ %copy, %terminate ]
   %name = phi ptr [ %direct, %entry ], [ %cstr, %terminate ]
+  HOST_CLEAR_ERROR
   %file = call ptr @file.stream(ptr %name, ptr %mode, i32 %perm)
   %failed = icmp eq ptr %file, null
   br i1 %failed, label %open_error, label %success
 open_error:
   %ep = call ptr @HOST_ERRNO()
   %errno = load i32, ptr %ep, align 4
-  call void @buf.drop(%buf %temporary)
-  %missing = icmp eq i32 %errno, 2
   %reading = icmp eq ptr %mode, @.rb
   %kind = select i1 %reading, ptr @.read_error, ptr @.write_error
-  %reason = select i1 %missing, ptr @.not_found, ptr %kind
+  %reason = call ptr @file.cause(i32 %errno, ptr %kind)
+  call void @buf.drop(%buf %temporary)
   %failure = insertvalue { ptr, %error } zeroinitializer, ptr %reason, 1, 0
   ret { ptr, %error } %failure
 success:

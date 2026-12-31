@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Check parsing and formatting on each desktop and confirm the pending Pacific rerun. Continue with the remaining [package deltas](go1-baseline.md#first-patch-review) and inherited API gaps. |
+| First open checks | Verify the OS error predicates and confirm the two preceding calendar runs. Continue with multipart boundaries, the [remaining patch cases](go1-baseline.md#first-patch-review) and inherited API gaps. |
 
 ## go1.0.1 work log
 
@@ -173,6 +173,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [2d97014](https://github.com/tsmvision/gown/commit/2d970142d71a3179252294517cd94b33719de324) passed [run 106](https://github.com/tsmvision/gown/actions/runs/53046975193), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53046975193/job/164263689471). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53046975193/job/164259863751) and [installation](https://github.com/tsmvision/gown/actions/runs/53046975193/job/164263445367) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53046975193/job/164259863732) and [installation](https://github.com/tsmvision/gown/actions/runs/53046975193/job/164263445303) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53046975193/job/164259863526) and [installation](https://github.com/tsmvision/gown/actions/runs/53046975193/job/164263445360) passed. The corrected time arithmetic, timer delivery and network deadlines are verified.
 - Recheck [run 108](https://github.com/tsmvision/gown/actions/runs/53048017663) for the separate Pacific expectations.
 - Exercise all [25 parse rows and 17 format rows](testing.md#go-101-time-parsing-and-formatting) after [porting the layout scanner](go-reuse.md#time-parsing-and-formatting-in-go101). Preserve the two-byte fractional suffix, the old rules for zeros and nines and explicit error results. Dynamic parsing errors and complete location handling remain open.
+
+### 2026-12-31 · Portable file errors
+
+- [Run 108](https://github.com/tsmvision/gown/actions/runs/53048017663) passed Windows and Ubuntu after correcting the recurring rule. [Run 109](https://github.com/tsmvision/gown/actions/runs/53048314111) passed the native build and test step on each host. Confirm remaining regressions, installations and qualification on the corresponding revisions.
+- Classify [platform error codes](go-reuse.md#file-errors-in-go101) at the file boundary. Check the [portable sentinels and native failures](testing.md#go-101-file-errors). The Windows probe must distinguish denied access from a sharing violation.
 
 ## Standing instructions
 

@@ -886,9 +886,12 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
         || fs
             .iter()
             .flat_map(|f| &f.code)
-            .any(|i| matches!(i.op, Action::FileNotFound(_)))
+            .any(|i| matches!(i.op, Action::FileError(..)))
     {
         header.push_str("@.not_found = private constant [15 x i8] c\"file not found\\00\"\n");
+        header.push_str("@.permission = private constant [18 x i8] c\"permission denied\\00\"\n");
+        header.push_str("@.exists = private constant [20 x i8] c\"file already exists\\00\"\n");
+        header.push_str("@.invalid = private constant [17 x i8] c\"invalid argument\\00\"\n");
     }
     if network
         || files
@@ -945,6 +948,22 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
         header.push_str(
             &concat!(include_str!("file.ll"), "\n", include_str!("write-file.ll"))
                 .replace("HOST_ERRNO", accessor)
+                .replace(
+                    "HOST_CLEAR_ERROR",
+                    if cfg!(windows) {
+                        "call i32 @_set_doserrno(i32 0)"
+                    } else {
+                        ""
+                    },
+                )
+                .replace(
+                    "HOST_FILE_ERRORS",
+                    if cfg!(windows) {
+                        include_str!("file-error-windows.ll")
+                    } else {
+                        include_str!("file-error-posix.ll")
+                    },
+                )
                 .replace("HOST_OPEN", open)
                 .replace("HOST_FDOPEN", attach)
                 .replace("HOST_CLOSE", close)
@@ -1264,7 +1283,15 @@ Action::Text(text) => {
                     let name = text_constant(&mut header,text,&mut text_seq);
                     format!("%t{t} = call %buf @string.own(ptr {name}, i64 {})",text.len())
                 }
-                Action::FileNotFound(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.not_found, 0"),
+                Action::FileError(t, cause) => {
+                    let symbol = match cause {
+                        FileError::Invalid => "invalid",
+                        FileError::Permission => "permission",
+                        FileError::Exist => "exists",
+                        FileError::NotExist => "not_found",
+                    };
+                    format!("%t{t} = insertvalue %error zeroinitializer, ptr @.{symbol}, 0")
+                },
                 Action::PrintString(s) => format!("call void @string.print(ptr {})", ptr(*s)),
 
                 Action::Label(label)=>format!("bb{label}:"),
