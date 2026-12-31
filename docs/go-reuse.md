@@ -4,6 +4,14 @@ This guide records the sources used in [Gown 1.0.0](release-plan.md#final-distri
 
 Start from the Go implementation. Keep working algorithms and change their data flow to satisfy Gown's ownership, borrowing and low-level requirements. Go source compatibility is outside the goal. Gown has one language and one safety model. A runtime design that depends on implicit aliasing must be adapted before it can be used.
 
+## Release identity in go1.0.1
+
+Use the [unmodified VERSION file](../VERSION) from [golang/go at 2fffba7](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/VERSION). Preserve its seven bytes, including the lowercase prefix and absence of a line terminator. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS). Each archive retains both notices for this source and the existing notices for later ports.
+
+The upstream [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/dist/build.c) reads the distribution file first. [Gown](../cmd/gown/src/distribution.rs) embeds it at build time. [Release tooling](../scripts/release_id.py) reads the same bytes and fails on a malformed ID. The existing [index](go-release-index.md) restricts the ID to an actual release. There is no fallback to a VCS date, Cargo version or a locally generated number.
+
+[runVersion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/version.go) supplies the no-argument rule and output format in the [CLI](../cmd/gown/src/main.rs). Substitute the tool name and use the embedded value. Check both the normal command and an extra argument in the [desktop suite](../tests/desktop.py). Keep Gown's existing short options and validate the installation separately in [clean extraction tests](../tests/installed.py).
+
 ## Choose the source
 
 For each [release after 1.0.0](go-language-plan.md#release-workflow), the [matching Go tag](go-release-index.md) determines the source and the complete feature set. For example, use `golang/go` at `go1.1` to produce `tsmvision/gown` at `go1.1`. Read the [Go 1.1 notes](https://go.dev/doc/go1.1) and compare the source and tests with `go1.0.3`. For each [change](go-language-plan.md#adapting-a-source-change), locate the corresponding Gown code before editing. Keep a working port, adapt additions and fixes with their tests, and follow verified removals or replacements.

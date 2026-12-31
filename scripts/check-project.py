@@ -7,6 +7,8 @@ import tomllib
 from collections import Counter
 from pathlib import Path
 
+from release_id import release_id
+
 ROOT = Path(__file__).resolve().parents[1]
 ROLES = ("architect", "frontend", "types", "memory", "llvm", "qa", "platform", "runtime")
 
@@ -29,6 +31,7 @@ def check_docs():
         require(str(path.relative_to(ROOT)) in guide, f"AGENTS.md: missing {path.name}")
 
     docs = sorted(ROOT.glob("*.md")) + sorted((ROOT / "docs").glob("*.md"))
+    docs.extend(sorted((ROOT / "docs/go-releases").glob("*.md")))
     docs.extend(sorted((ROOT / "docs/history/outputs").glob("*.md")))
     for doc in docs:
         content = doc.read_text(encoding="utf-8")
@@ -45,6 +48,36 @@ def check_docs():
     require(grammar.findall(spec) == grammar.findall(manual) and grammar.search(spec),
             "Grammar differs between the manual and language specification")
     print(f"project: {len(ROLES)} agent definitions, local links in {len(docs)} documents")
+
+
+def check_release_plan():
+    """Keep each release ID, branch, tag and next action tied to the index."""
+    docs = ROOT / "docs"
+    index = (docs / "go-release-index.md").read_text(encoding="utf-8")
+    entries = []
+    for row in index.splitlines():
+        if not row.startswith("| 20"):
+            continue
+        date, label, _, comparison, _, _ = row[2:-2].split(" | ")
+        version = comparison.rsplit("..", 1)[-1].removesuffix(")")
+        anchor = version.replace(".", "")
+        link = f"{date[:4]}.md#{anchor}"
+        require(label == f"[`{version}`](go-releases/{link})", f"wrong release link for {version}")
+        entries.append((version, link))
+    plans = []
+    for page in sorted((docs / "go-releases").glob("*.md")):
+        for section in page.read_text(encoding="utf-8").split("\n## ")[1:]:
+            name, _, body = section.partition("\n")
+            plans.append((name, page.name + "#" + name.replace(".", ""), body))
+    require(entries == [(name, link) for name, link, _ in plans], "release plan order differs from the index")
+    ids = [name for name, _ in entries]
+    require(len(ids) == len(set(ids)) and release_id() in ids, "missing or repeated release identifier")
+    for i, (name, _, body) in enumerate(plans):
+        require(f"Branch `release/{name}`" in body and f"Tag `{name}`" in body, f"wrong branch or tag for {name}")
+        if i + 1 < len(entries):
+            following, link = entries[i + 1]
+            require(f"Next [`{following}`]({link})" in body, f"wrong next release after {name}")
+    print(f"release: {release_id()}, {len(ids)} indexed plans in publication order")
 
 
 def check_baseline(case):
@@ -163,5 +196,6 @@ def check_benchmarks():
 
 if __name__ == "__main__":
     check_docs()
+    check_release_plan()
     check_cases()
     check_benchmarks()

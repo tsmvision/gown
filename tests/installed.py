@@ -110,20 +110,24 @@ def verify():
     stable = checked_extract(archive, sha, WORK / "installed")
     manifest = json.loads((stable / "manifest.json").read_text(encoding="utf-8"))
     version = manifest["version"]
+    assert (stable / "VERSION").read_bytes() == version.encode("ascii")
+    assert (stable / "library/gown.version").read_bytes() == (version + "\n").encode("ascii")
     target = TARGETS[platform.system(), platform.machine().lower()]
     assert manifest["target"] == target and manifest["revision"] == os.environ["GITHUB_SHA"]
     assert stable.name == f"gown-{version}-{target}"
     assert all((stable / file).is_file() for file in (
-        "GO-LICENSE", "GO-PATENTS", "library/slices/slices.gown", "docs/install.md",
+        "GO-LICENSE", "GO-PATENTS", "GO1-LICENSE", "GO1-PATENTS",
+        "library/slices/slices.gown", "docs/install.md",
         "compiler/gownc/src/llvm/scheduler/runtime.c", "compiler/gownc/src/llvm/net.c"))
     manual = stable / "docs/gown-one-page.html"
     page = manual.read_text(encoding="utf-8")
-    assert version in page
+    assert f'<span class="version">{version}</span>' in page
     for href in re.findall(r'href="([^"#]+)', page):
         if not href.startswith(("https:", "http:")):
             assert (manual.parent / href).exists(), href
     assert not list(stable.rglob("*.py"))
     gown = cli(stable)
+    assert call(gown, "version").stdout == f"gown version {version}\n"
     assert call(gown, "--version").stdout.strip() == "gown " + version
     app = WORK / "my app"
     app.mkdir()
@@ -171,10 +175,11 @@ def verify():
     assert "missing_test_symbol_71" in result.stdout + result.stderr and "native linker" in result.stderr
     assert not bad.exists()
     stamp = other / "library/gown.version"
-    stamp.write_bytes(b"0.0.1\n")
-    result = call(cli(other), *args, reject=True)
-    assert "incompatible package set" in result.stderr and "matching archive" in result.stderr
-    assert not bad.exists()
+    for wrong in ("0.0.1", version[2:], "v" + version[2:], version + ".0", version + " "):
+        stamp.write_bytes((wrong + "\n").encode("ascii"))
+        result = call(cli(other), *args, reject=True)
+        assert "incompatible package set" in result.stderr and "matching archive" in result.stderr
+        assert not bad.exists()
     stamp.unlink()
     assert "complete gown" in call(cli(other), *args, reject=True).stderr and not bad.exists()
     assert call(gown, "run", app).stdout == call(exe).stdout == "42\n"

@@ -7,13 +7,13 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import tomllib
 
+from release_id import check_release_branch, release_id
 from verified_release import release_run
 
 HOSTS = {"windows-2025": "windows-amd64", "ubuntu-24.04": "linux-amd64", "macos-26": "darwin-arm64"}
 DEST = Path("target/distribution")
-VERSION = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
+VERSION = release_id()
 
 
 def require(ok, problem):
@@ -37,12 +37,16 @@ def inspect(folder, target, sha):
     require(check.read_bytes() == f"{value}  {archive.name}\n".encode(), f"checksum mismatch for {target}")
     with tarfile.open(archive, "r:gz") as reader:
         manifest = json.load(reader.extractfile(name + "/manifest.json"))
+        require(reader.extractfile(name + "/VERSION").read() == VERSION.encode("ascii")
+                and reader.extractfile(name + "/library/gown.version").read() == (VERSION + "\n").encode("ascii"),
+                f"incorrect release identifier in {target}")
         require(manifest["revision"] == sha and manifest["version"] == VERSION
                 and manifest["target"] == target, f"incorrect revision or platform for {target}")
     return archive, check, dict(manifest, archive=archive.name, sha256=value)
 
 
 def prepare(sha, repo, run):
+    check_release_branch(os.environ.get("GITHUB_REF", ""), VERSION)
     DEST.mkdir(parents=True)
     reports = []
     for host, target in HOSTS.items():
@@ -55,7 +59,7 @@ def prepare(sha, repo, run):
     url = f"https://github.com/{repo}"
     evidence = dict(source=sha, version=VERSION, run=run, archives=reports)
     (DEST / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
-    links = [f"[{label}]({url}/blob/v{VERSION}/docs/{path}.md)" for label, path in
+    links = [f"[{label}]({url}/blob/{VERSION}/docs/{path}.md)" for label, path in
              (("Install and roll back", "install"), ("Compatibility", "compatibility"),
               ("Migration", "migration"), ("Manual", "gown-one-page"))]
     notes = [Path("docs/release-notes.md").read_text().strip(),
@@ -78,13 +82,14 @@ def verify(sha, run):
     require(evidence == dict(source=sha, version=VERSION, run=run, archives=reports),
             "release files differ from the verified build")
     notes = (DEST / "notes.md").read_text()
-    require(sha in notes and all(r["sha256"] in notes for r in reports), "incomplete notes")
+    require(notes.startswith(f"# {VERSION}\n") and f"/blob/{VERSION}/docs/" in notes
+            and sha in notes and all(r["sha256"] in notes for r in reports), "incomplete notes")
     return files
 
 
 def publish(sha, repo):
     tag = "v1.0.0"
-    require(repo == "tsmvision/gown" and "v" + VERSION == tag
+    require(repo == "tsmvision/gown" and VERSION == tag
             and os.environ["GITHUB_REF"] == "refs/tags/" + tag, "wrong release target")
 
     def api(path):
@@ -98,7 +103,7 @@ def publish(sha, repo):
                     "--repo", repo, "--dir", DEST], timeout=120, check=True)
     files = verify(sha, run)
     subprocess.run(["gh", "release", "create", tag, "--repo", repo, "--verify-tag",
-                    "--title", "Gown " + VERSION, "--notes-file", DEST / "notes.md", *files],
+                    "--title", VERSION, "--notes-file", DEST / "notes.md", *files],
                    timeout=240, check=True)
     release = api("releases/tags/" + tag)
     assets = {a["name"]: a["digest"] for a in release["assets"]}

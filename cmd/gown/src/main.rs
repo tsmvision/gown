@@ -12,7 +12,7 @@ use std::{
     process::{Command, ExitCode},
 };
 
-const USAGE: &str = concat!("Gown ", env!("CARGO_PKG_VERSION"), "
+const USAGE: &str = concat!("Gown ", include_str!("../../../VERSION"), "
   gown check FILE [OPTIONS]
   gown emit-llvm FILE [OPTIONS]
   gown emit-header FILE [OPTIONS]
@@ -21,6 +21,7 @@ const USAGE: &str = concat!("Gown ", env!("CARGO_PKG_VERSION"), "
   gown run FILE [--tasks pool|native] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
   gown fmt FILE|DIR [--check]
   gown test FILE|DIR [--run NAME] [--timeout 30s] [OPTIONS]
+  gown version
   gown --version
 OPTIONS: --diagnostics text|json  --debug (emit-llvm, build, run)  --lib  --profile core|alloc|std  --target host|thumbv7em-none-eabi
   --tasks pool|native  --allocator system|external  --package PATH=FILE (repeatable)  --package-root DIR
@@ -316,8 +317,13 @@ fn execute() -> Result<u8, String> {
             println!("{USAGE}");
             return Ok(0);
         }
+        // Adapted from go1.0.1 src/cmd/go/version.go (The Go Authors).
+        ["version"] => {
+            println!("gown version {}", distribution::VERSION);
+            return Ok(0);
+        }
         ["--version" | "-V"] => {
-            println!("gown {}", env!("CARGO_PKG_VERSION"));
+            println!("gown {}", distribution::VERSION);
             return Ok(0);
         }
         [cmd @ ("check" | "emit-llvm" | "emit-header" | "doc" | "build" | "run" | "test"), f, flags @ ..] =>

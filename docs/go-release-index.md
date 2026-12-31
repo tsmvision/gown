@@ -1,6 +1,6 @@
 # Official Go releases and their Gown counterparts
 
-**Planning only.** The **Release ID** column gives the exact official Go release name, including its prefix. Use the same name and number for the [Gown release and Git tag](go-language-plan.md#version-policy) and match the feature set of the linked Go source tree. [Gown 1.0.0](release-plan.md#final-distribution) remains the last completed release. Once development starts, apply the [release workflow](go-language-plan.md#release-workflow) to each row. Finish the current row and immediately take the next official release in order.
+**Active release sequence.** See the [current checkpoint](go-release-progress.md#current-checkpoint) for the first unfinished entry. The **Release ID** column gives the exact official Go release name, including its prefix. Use the same name and number for the [Gown release and Git tag](go-language-plan.md#version-policy) and match the feature set of the linked Go source tree. [Gown 1.0.0](release-plan.md#final-distribution) remains the last completed release. Apply the [release workflow](go-language-plan.md#release-workflow) to each row. Finish the current row and immediately take the next official release in order.
 
 Select a **Release ID** to open its [implementation plan](go-implementation-plan.md). Each entry includes the exact source comparison, a Gown implementation sequence, code locations, regression cases, branch base and the next release. See the [current checkpoint](go-release-progress.md) for actual completion.
 

@@ -5,6 +5,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from verified_release import BUNDLE, QUALIFY, HOSTS, INSTALL, NATIVE, PACKAGE, SAVE, UNIX, release_run
+from release_id import check_release_branch, release_id
 
 SHA = "a" * 40
 REPO = "example/gown"
@@ -23,17 +24,29 @@ JOBS.append(dict(name="qualify", head_sha=SHA, conclusion="success",
                  steps=[dict(name=QUALIFY, conclusion="success"), dict(name=BUNDLE, conclusion="success")]))
 
 
-def lookup(run=RUN, jobs=JOBS):
+def lookup(run=RUN, jobs=JOBS, version="0.23.0"):
     def api(path):
         if path.endswith("/jobs"):
             assert path == "actions/runs/1234/jobs"
             return {"jobs": jobs}
         assert "desktop.yml/runs?" in path and f"head_sha={SHA}" in path
         return {"workflow_runs": [run]}
-    return release_run(api, REPO, SHA, "0.23.0")
+    return release_run(api, REPO, SHA, version)
 
 
 assert lookup() == 1234
+for version in (release_id(), "go1.1", "go1.20.14", "go1.21.0"):
+    branch = "release/" + version
+    check_release_branch("refs/heads/" + branch, version)
+    assert lookup({**RUN, "head_branch": branch}, version=version) == 1234
+    for wrong in (version[2:], "v" + version[2:], version + ".0", version.rsplit(".", 1)[0]):
+        assert lookup({**RUN, "head_branch": "release/" + wrong}, version=version) is None
+        try:
+            check_release_branch("refs/heads/release/" + wrong, version)
+        except ValueError as error:
+            assert version in str(error)
+        else:
+            raise AssertionError(wrong)
 for diff in [dict(head_branch="main"), dict(head_branch="release/0.23.1"), dict(head_sha="b"*40),
              dict(conclusion="failure"), dict(event="workflow_dispatch"),
              dict(head_repository={"full_name": "outside/gown"})]:

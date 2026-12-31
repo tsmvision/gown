@@ -2,7 +2,7 @@
 
 [Resume record](go-release-progress.md) · [Release rules](go-language-plan.md#release-workflow) · [All release IDs](go-release-index.md) · [Go source reuse](go-reuse.md) · [Desktop acceptance](testing.md#desktop-acceptance)
 
-**Planning status on 2026-12-31.** The [official history](https://go.dev/doc/devel/release) and [Go tags](https://github.com/golang/go/tags) identify 296 completed releases after the `go1` baseline through `go1.27.5`. The plans cover 27 initial releases and 269 patches. The shipped Gown line ends at [`v1.0.0`](release-plan.md#final-distribution). Implementation of the later series has yet to start.
+**Implementation status on 2026-12-31.** The [official history](https://go.dev/doc/devel/release) and [Go tags](https://github.com/golang/go/tags) identify 296 completed releases after the `go1` baseline through `go1.27.5`. The plans cover 27 initial releases and 269 patches. The shipped Gown line ends at [`v1.0.0`](release-plan.md#final-distribution). Implementation began with [go1.0.1](go-releases/2012.md#go101) on 2026-12-31. Check the [release record](go-release-progress.md) for live progress and gaps.
 
 ## Find a release
 

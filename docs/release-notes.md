@@ -1,8 +1,15 @@
-# Gown 1.0.0
+# go1.0.1
+
+**Development snapshot.** [Gown 1.0.0](https://github.com/tsmvision/gown/blob/v1.0.0/docs/release-notes.md) remains the published version. See the [current checkpoint](go-release-progress.md) for work still required against [Go 1.0.1](https://go.dev/doc/devel/release#go1.0.1).
+
+- The new `gown version` command prints `gown version go1.0.1`. The existing flags `--version` and `-V` print `gown go1.0.1`.
+- The CLI, archive metadata, library stamp and manuals use the exact Go release ID. An installation rejects a library stamp from any other release. Local dependency versions still use `vX.Y.Z`.
+
+## Inherited behavior under review
 
 Gown adapts Go implementations and syntax to explicit ownership, checked borrowing and native code generation. The compiler rejects conflicting loans, invalid moves and other proven errors before writing an executable. Native applications use deterministic cleanup without a garbage collector.
 
-This release includes channel-based workers, cancellation, select, wait groups, generic functions and records, borrowed interfaces, local modules, file conversion, typed JSON errors, loopback TCP and HTTP, and a synchronous C boundary. The CLI includes formatting, package tests, public documentation, JSON diagnostics, C headers and native builds.
+The 1.0.0 baseline includes channel-based workers, cancellation, select, wait groups, generic functions and records, borrowed interfaces, local modules, file conversion, typed JSON errors, loopback TCP and HTTP, and a synchronous C boundary. The CLI includes formatting, package tests, public documentation, JSON diagnostics, C headers and native builds.
 
 ## Supported installations
 

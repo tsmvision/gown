@@ -4,6 +4,8 @@ from pathlib import Path
 import argparse
 import re
 
+from release_id import release_id
+
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 PAGE = DOCS / "gown-one-page.html"
 LABELS = {"library": "Library · requires a C implementation", "ebnf": "EBNF", "gown": "Runnable program", "go": "Design draft", "text": "Reference"}
@@ -50,10 +52,9 @@ def example(lang, code, number):
 
 def render(page, source):
     version = re.search(r"^\*\*Version ([0-9A-Za-z.-]+)\*\*", source, re.M)
-    manifest = (DOCS.parent / "Cargo.toml").read_text(encoding="utf-8")
-    if not version or f'version = "{version[1]}"' not in manifest.splitlines():
-        raise SystemExit("Match the manual version to the workspace version")
-    page, labels = re.subn(r'(Gown language manual · |<span class="version">v)[0-9A-Za-z.-]+(?=<)',
+    if not version or version[1] != release_id():
+        raise SystemExit("Match the manual version to VERSION")
+    page, labels = re.subn(r'(Gown language manual · |<span class="version">)[0-9A-Za-z.-]+(?=<)',
                             lambda match: match[1] + version[1], page)
     if labels != 3:
         raise SystemExit("Expected a version in the title, navigation and footer")

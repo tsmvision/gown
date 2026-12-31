@@ -16,6 +16,8 @@ Download the matching `.tar.gz` archive and its `.sha256` file from the same rel
 
 Run `tar -xzf FILE.tar.gz` in a new directory. Enter the extracted `gown-VERSION-HOST` directory and check the revision and build tools in `manifest.json`. Keep this directory together. Use the full path to `bin/gown` or put this version's bin directory first on PATH for the current session. On Windows the executable is `bin\gown.exe`.
 
+For builds starting with `go1.0.1`, the archive directory, `VERSION`, `manifest.json` and `library/gown.version` share one release ID. Run `gown version` to display it, for example `gown version go1.0.1`. The existing `--version` and `-V` options produce the shorter `gown go1.0.1` form. Use `--version` for earlier installations.
+
 ```sh
 gown --version
 gown fmt examples/hello.gown --check

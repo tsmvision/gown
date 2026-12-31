@@ -27,7 +27,7 @@ Track each target with its own [release evidence](release-plan.md#release-eviden
 
 The [published 1.0.0 release](release-plan.md#final-distribution) completes all 26 milestones. The [next series](go-language-plan.md#release-workflow) follows the [official Go releases](go-release-index.md) in publication order, beginning with `go1.0.1` → `go1.0.2` → `go1.0.3` → [`go1.1`](go-language-plan.md#gown-11-from-go-11) → `go1.1.1`. Keep each [release ID](go-language-plan.md#version-policy), including the `go` prefix, and its feature set intact. Read the notes, compare the tagged Go sources and tests, and [adapt the changes](go-language-plan.md#adapting-a-source-change) to Gown's safety and native interfaces.
 
-Once the owner starts this series, use [GitHub Actions](testing.md#desktop-acceptance) for every version. A failed or pending Windows, Linux (Ubuntu), macOS, installation or archive check keeps the release open. When the required checks pass, [integrate and tag](go-language-plan.md#release-checks) the verified revision and confirm branch cleanup. Record the result and immediately begin the next official release within scope.
+The owner activated this series on 2026-12-31. Use [GitHub Actions](testing.md#desktop-acceptance) for every version. A failed or pending Windows, Linux (Ubuntu), macOS, installation or archive check keeps the release open. When the required checks pass, [integrate and tag](go-language-plan.md#release-checks) the verified revision and confirm branch cleanup. Record the result and immediately begin the next official release within scope.
 
 ## How to continue
 
@@ -525,7 +525,7 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 ## Next implementation unit
 
-The [1.0.0 distribution](release-plan.md#final-distribution) is complete. Keep routine Git checks active. The first unit when the owner starts the [next series](go-language-plan.md#release-workflow) is to compare [inherited Go 1 behavior](go-language-plan.md#inherited-work) and the [`go1` → `go1.0.1` changes](go-release-index.md#2012) with Gown 1.0.0. Start from the [go1.0.1 implementation plan](go-releases/2012.md#go101) and [baseline inventory](go-implementation-plan.md#establish-the-go1-baseline). Keep the first unfinished version and outstanding checks in the [tracked release record](go-release-progress.md). Update this section as the active target changes.
+The [1.0.0 distribution](release-plan.md#final-distribution) is complete. Keep routine Git checks active. Work on `release/go1.0.1` is active. After connecting [VERSION](../VERSION) to the CLI, packages and verification tools, compare [inherited Go 1 behavior](go-language-plan.md#inherited-work) and the [`go1` → `go1.0.1` changes](go-release-index.md#2012) with Gown 1.0.0. Start from the [go1.0.1 implementation plan](go-releases/2012.md#go101) and [baseline inventory](go-implementation-plan.md#establish-the-go1-baseline). Keep the first unfinished version and outstanding checks in the [tracked release record](go-release-progress.md). Update this section as the active target changes.
 
 [0.2.0 native workers](release-plan.md#020-native-workers) and [0.3.0 owned messages](release-plan.md#030-transfer-tests) passed the desktop criteria. The [verified parser fix](https://github.com/tsmvision/gown/actions/runs/52849038718) includes the original overflow input and a nested-block variant. Keep the existing expression limit and default test stack.
 

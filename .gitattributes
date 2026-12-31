@@ -4,3 +4,5 @@
 tests/data/*.json text eol=lf
 tests/data/*.txt text eol=lf
 tests/scheduler/upstream/** text eol=lf
+VERSION text eol=lf
+upstream/go1.0.1/** text eol=lf

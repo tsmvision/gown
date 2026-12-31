@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Gown language manual · 1.0.0</title>
+<title>Gown language manual · go1.0.1</title>
 <style>
 :root {
   --paper:#faf9f5; --ink:#172f33; --soft:#486162; --line:#d2dcd5;
@@ -157,7 +157,7 @@ details{display:none}
     <svg viewBox="0 0 48 54" aria-hidden="true"><path fill="#00695e" d="M2 12 24 1l22 11-10 6-12-6-12 6v18l12 6 12-6v-6H24V20h22v22L24 53 2 42Z"/><path fill="#39a993" d="M2 12 12 18v18L2 42Z"/><path fill="#9bd7bb" d="m24 1 22 11-10 6-12-6Z"/></svg>
     <h1>Gown</h1><span class="subtitle">Language manual</span>
   </div>
-  <nav aria-label="Manual sections"><a href="#implemented-syntax">Syntax</a><a href="#complete-grammar">Grammar</a><a href="#proposed-syntax">Design draft</a><span class="version">v1.0.0</span></nav>
+  <nav aria-label="Manual sections"><a href="#implemented-syntax">Syntax</a><a href="#complete-grammar">Grammar</a><a href="#proposed-syntax">Design draft</a><span class="version">go1.0.1</span></nav>
 </header>
 <details><summary>On this page</summary><nav class="toc" aria-label="Mobile contents"><a class="group" href="#implemented-syntax">Implemented syntax</a>
 <a href="#source-files-and-names">Source files and names</a>
@@ -323,7 +323,7 @@ details{display:none}
 <a class="group" href="#references">References</a></aside>
 <article>
 <section id="implemented-syntax"><h2>Implemented syntax</h2>
-<p>For a prebuilt toolchain, follow the <a href="./install.md">installation guide</a>. This section covers the complete language accepted by Gown 1.0.0. Each full program starts with <code>package main</code>. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.</p>
+<p>For a prebuilt toolchain, follow the <a href="./install.md">installation guide</a>. This section covers the language accepted by this development snapshot. The <a href="./go-release-progress.md">release record</a> tracks the remaining work for go1.0.1. Each full program starts with <code>package main</code>. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.</p>
 <div class="topic" id="source-files-and-names"><h3><span class="num">01</span>Source files and names</h3>
 <p>An executable has one entry package with one or more UTF-8 files and may import local source packages. Start with <code>package main</code>. Declare exactly one <code>func main()</code> with no parameters or result. Other functions can appear before or after it. File scope accepts constants, functions, structs, interfaces and methods. Imports precede these declarations. Library mode accepts a package name without an entry point.</p>
 <p>Identifiers match <code>[A-Za-z_][A-Za-z0-9_]*</code> and are case-sensitive. Names such as <code>size2</code> and <code>_count</code> work. A lone <code>_</code> discards a constant group entry or a position in a multiple-result short declaration. It never introduces a name. Each block has a local scope. Only an <code>if</code> initializer may shadow a local or parameter. Types, functions and built-ins cannot be shadowed. Declare a local before reading it. The initializer is evaluated before its new name becomes available.</p>
@@ -1920,11 +1920,12 @@ gown run FILE [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package
 gown fmt FILE|DIR [--check]
 gown test FILE|DIR [--run NAME] [--timeout 30s] [OPTIONS]
 gown --help
+gown version
 gown --version
 OPTIONS include --diagnostics text|json, --debug, --lib, --profile core|alloc|std,
 --target host|thumbv7em-none-eabi, --tasks pool|native, --allocator system|external,
 --package PATH=FILE, --package-root DIR and --package-version PATH=vX.Y.Z</code></pre></figure>
-<p>Build with <code>cargo build --workspace --locked --offline</code>. Use <code>.\target\debug\gown.exe</code> in Windows PowerShell or <code>./target/debug/gown</code> on Linux and macOS. <code>check</code> is silent on success. <code>emit-llvm</code> writes checked IR to standard output. <code>build</code> writes a new host executable at the default path or a fresh path supplied with <code>-o</code>. It will not overwrite an existing file. <code>run</code> compiles and executes a temporary binary. Both native commands use Clang at <code>-O2</code> by default. With <code>--debug</code> they use <code>-O0</code> and include source line information. Set <code>GOWN_CLANG</code> to select the executable. <code>help</code>, <code>-h</code> and no arguments also show help. <code>-V</code> prints the version.</p>
+<p>Build with <code>cargo build --workspace --locked --offline</code>. Use <code>.\target\debug\gown.exe</code> in Windows PowerShell or <code>./target/debug/gown</code> on Linux and macOS. <code>check</code> is silent on success. <code>emit-llvm</code> writes checked IR to standard output. <code>build</code> writes a new host executable at the default path or a fresh path supplied with <code>-o</code>. It will not overwrite an existing file. <code>run</code> compiles and executes a temporary binary. Both native commands use Clang at <code>-O2</code> by default. With <code>--debug</code> they use <code>-O0</code> and include source line information. Set <code>GOWN_CLANG</code> to select the executable. <code>help</code>, <code>-h</code> and no arguments also show help. <code>gown version</code> prints <code>gown version go1.0.1</code>. Both <code>gown --version</code> and <code>gown -V</code> print <code>gown go1.0.1</code>. The release ID keeps every component of the corresponding Go tag.</p>
 </div>
 </section>
 <section id="proposed-syntax"><h2>Proposed syntax</h2>
@@ -2073,7 +2074,7 @@ type Point struct {
 </section>
 </article>
 </div>
-<footer><span>Gown language manual · 1.0.0</span><a href="#top">Back to top ↑</a></footer>
+<footer><span>Gown language manual · go1.0.1</span><a href="#top">Back to top ↑</a></footer>
 </main>
 <script>
 for (const button of document.querySelectorAll('[data-copy]')) {

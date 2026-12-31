@@ -1,9 +1,9 @@
 """Reuse a fully verified release tip after a fast-forward to main."""
 import json
 import os
-from pathlib import Path
 import subprocess
-import tomllib
+
+from release_id import release_id
 
 HOSTS = ("windows-2025, python", "ubuntu-24.04, python3", "macos-26, python3")
 NATIVE = "Build and test the compiler and native programs"
@@ -58,7 +58,7 @@ def main():
         return json.loads(data)
 
     try:
-        version = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
+        version = release_id()
         prior = release_run(api, repo, sha, version)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as error:
         print(f"Could not verify a prior release run ({type(error).__name__}). Running all hosts.")

@@ -2,7 +2,7 @@
 
 **Gown 1.0.0 lets a developer install Gown on Windows, Linux or macOS, build and test a multi-package application, and run concurrent programs with documented ownership rules.** See [compatibility after 1.0.0](#compatibility-after-100) for the impact of following historical Go versions.
 
-**After this plan.** The [1.0.0 release](#final-distribution) completes the original 26 milestones. Once the owner starts the [Go release workflow](go-language-plan.md#release-workflow), follow each [official Go release](go-release-index.md) with the same number and functionality. Complete its three-host GitHub Actions checks, integration, tag and branch cleanup before immediately moving to the next entry.
+**After this plan.** The [1.0.0 release](#final-distribution) completes the original 26 milestones. In the active [Go release workflow](go-language-plan.md#release-workflow), follow each [official Go release](go-release-index.md) with the same number and functionality. Complete its three-host GitHub Actions checks, integration, tag and branch cleanup before immediately moving to the next entry.
 
 ### Language direction
 

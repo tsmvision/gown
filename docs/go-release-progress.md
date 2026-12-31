@@ -8,11 +8,27 @@ Read this page on startup and after a pause. Check the repository and the latest
 |---|---|
 | Published Gown release | [`v1.0.0`](https://github.com/tsmvision/gown/releases/tag/v1.0.0) at [`ca03753`](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 milestones are complete. Preserve this tag and its assets. |
 | Release evidence | [Desktop checks](https://github.com/tsmvision/gown/actions/runs/52911036923), [publication](https://github.com/tsmvision/gown/actions/runs/52913377884) and [distribution record](release-plan.md#final-distribution). |
-| Work after 1.0.0 | Planning only. [Release rules](go-language-plan.md#release-workflow), [296 exact release IDs](go-release-index.md) and [individual implementation plans](go-implementation-plan.md) are documented. No later implementation branch or release has started. |
-| Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. Each entry is a plan. Tests on documentation commits provide no evidence of a completed port. |
-| Next implementation | When the owner starts the series, open `release/go1.0.1` from verified `main`. [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
+| Work after 1.0.0 | Active since 2026-12-31 at the owner's request. [Release rules](go-language-plan.md#release-workflow), [296 exact release IDs](go-release-index.md) and [individual implementation plans](go-implementation-plan.md) are documented. Continue through the official sequence until the owner pauses or changes scope. |
+| Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
+| Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Release ID plumbing, the complete Go 1 inventory, migrations for features introduced later, first patch regression cases and fresh three-host results on the implementation SHA. |
+| First open checks | Verify the release ID changes, complete the Go 1 inventory, identify migrations for features introduced later, port the first patch regression cases and confirm fresh three-host results on the implementation SHA. |
+
+## go1.0.1 work log
+
+### 2026-12-31 · Release identity
+
+The starting commit [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb) integrates the 296 plans. [Run 84](https://github.com/tsmvision/gown/actions/runs/53031713845) verified this documentation revision. All eight jobs passed. The planning branch was removed after verification. The existing `v1.0.0` tag remains at `ca03753`.
+
+| Host | Native and package | Clean installation |
+|---|---|---|
+| Windows | [Passed](https://github.com/tsmvision/gown/actions/runs/53031713845/job/164209552348) | [Passed](https://github.com/tsmvision/gown/actions/runs/53031713845/job/164213519413) |
+| Ubuntu | [Passed](https://github.com/tsmvision/gown/actions/runs/53031713845/job/164209552390) | [Passed](https://github.com/tsmvision/gown/actions/runs/53031713845/job/164213519560) |
+| macOS | [Passed](https://github.com/tsmvision/gown/actions/runs/53031713845/job/164209552428) | [Passed](https://github.com/tsmvision/gown/actions/runs/53031713845/job/164213519455) |
+
+The [first patch](go-releases/2012.md#go101) is in progress on `release/go1.0.1`. The commit containing this entry introduces [VERSION](../VERSION) from the Go tag, the [version command](go-reuse.md#release-identity-in-go101) and exact CI, package and manual IDs. Test `gown version` for `gown version go1.0.1`. Reject `gown version extra` and inconsistent library stamps. The Cargo manifests and local package format remain unchanged. See [release checks](testing.md#desktop-acceptance) for the required hosted evidence.
+
+Use `git log -1 --format=%H -- docs/go-release-progress.md` for the latest recorded tip and `git rev-parse HEAD` for the working tip. Confirm the corresponding [run](https://github.com/tsmvision/gown/actions/workflows/desktop.yml?query=branch%3Arelease%2Fgo1.0.1) before crediting any new result. Next, compare the inherited Go 1 operations and review all 74 changed paths. Keep this release open until the [baseline and patch criteria](go-implementation-plan.md#establish-the-go1-baseline) pass.
 
 ## Standing instructions
 
@@ -22,7 +38,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 - Read the matching release notes, then compare both pinned Go trees, tests and API records. [Reuse upstream implementations](go-reuse.md) and earlier ports. Create, modify or remove only the required behavior. Explain independent code and retain provenance and notices.
 - Preserve Go-style declarations, calls, packages, error handling, tasks and channels. Gown retains Rust-style ownership, borrowing, deterministic cleanup and C/C++-style native access. Go source compatibility is outside scope. Never rely on hidden clones or garbage collection. Report proven safety violations during compilation and emit no IR or executable.
 - Use [GitHub Actions](testing.md#desktop-acceptance) for Windows, Linux (Ubuntu) and macOS. Reuse results only for the matching revision and required jobs. Keep routine local macOS, OrbStack and physical-board work outside this queue.
-- During active work, proceed across tasks and releases without waiting for another instruction between them. Commit and push reviewed checkpoints to [tsmvision/gown](https://github.com/tsmvision/gown). Follow the user's pause and scope limits. Keep the original 1.0.0 limit until the owner starts the later series.
+- During active work, proceed across tasks and releases without waiting for another instruction between them. Commit and push reviewed checkpoints to [tsmvision/gown](https://github.com/tsmvision/gown). Follow the user's pause and scope limits. The owner lifted the former 1.0.0 limit when starting this series.
 
 ## Resume in order
 
@@ -30,7 +46,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 2. Check the branch, worktree, index, remote heads and relevant annotated tag targets. Retrieve the latest documentation checkpoint with `git log -1 -- docs/go-release-progress.md`. Distinguish the integrated documentation revision from the last shipped release.
 3. Review any unfinished edits and pending checks before selecting a new task. If a release was interrupted, resume its existing branch at the first unfinished action. If integration already succeeded, check the tag and cleanup before repeating a step. Preserve any branch that has advanced.
 4. During the implementation series, follow the [first unfinished official entry](go-release-index.md). Compare its base and target with the official history, inspect the full source difference and use the linked annual plan. Continue independent work on this version while waiting for a runner. Resolve failed checks before advancing.
-5. When asked to pause, stop new work and save the current branch, base, tip, latest verified revision, unfinished changes, pending job links and next action. Preserve local work if a commit is inappropriate. On resumption, reconcile the saved record with Git and CI.
+5. On `stop` or `pause`, stop new work and save the current branch, base, tip, latest verified revision, unfinished changes, pending job links and next action. Preserve local work if a commit is inappropriate. Record the last delivered hourly update, pending edits and the exact test to run next. On `resume`, reconcile the saved record with Git and CI and immediately continue the first open action.
 
 The optional project-local record `target/gown-progress.json` holds transient details such as a pending job, report time or branch tip. Git, published tags, CI and this tracked record are sufficient to reconstruct the release state when that local file is absent. Never store credentials or personal environment details in the tracked record.
 

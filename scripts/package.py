@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import tarfile
 
+from release_id import check_release_branch, release_id
+
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "target/dist"
 EXT = ".exe" if os.name == "nt" else ""
@@ -25,12 +27,14 @@ def package():
     revision = output("git", "rev-parse", "HEAD")
     if revision != os.environ["GITHUB_SHA"] or output("git", "status", "--porcelain", "--untracked-files=no"):
         raise SystemExit("Expected an unmodified release revision")
-    version = re.search(r'^version = "([^"]+)"$', (ROOT / "Cargo.toml").read_text(), re.M)[1]
+    version = release_id()
+    check_release_branch(os.environ.get("GITHUB_REF", ""), version)
     name = f"gown-{version}-{target}"
     subprocess.run(["cargo", "build", "--workspace", "--release", "--locked", "--offline"],
                    cwd=ROOT, timeout=300, check=True)
     binary = ROOT / "target/release" / ("gown" + EXT)
     assert output(binary, "--version") == "gown " + version
+    assert output(binary, "version") == "gown version " + version
     DIST.mkdir(parents=True)
     stage = ROOT / "target/package" / name
     (stage / "bin").mkdir(parents=True)
@@ -52,8 +56,10 @@ def package():
             if not dest.is_relative_to(stage.resolve()) or not dest.exists():
                 raise SystemExit(f"missing offline manual reference: {href}")
     (stage / "library/gown.version").write_bytes((version + "\n").encode())
+    shutil.copyfile(ROOT / "VERSION", stage / "VERSION")
     for notice in ("LICENSE", "PATENTS"):
         shutil.copyfile(stage / "library/slices" / notice, stage / ("GO-" + notice))
+        shutil.copyfile(ROOT / "upstream/go1.0.1" / notice, stage / ("GO1-" + notice))
     shutil.copyfile(stage / "docs/install.md", stage / "INSTALL.md")
     manifest = dict(version=version, target=target, revision=revision, os=platform.platform(),
                     rust=output("rustc", "--version"), clang=output("clang", "--version").splitlines()[0])

@@ -404,6 +404,13 @@ def main():
     for action in ("build", "test"):
         subprocess.run(["cargo", action, "--workspace", "--locked", "--offline"],
                        cwd=ROOT, check=True, timeout=900)
+    version = (ROOT / "VERSION").read_bytes().decode("ascii")
+    for flag in ("--version", "-V"):
+        expect(flag, invoke(CLI, flag).stdout, f"gown {version}\n")
+    expect("version", invoke(CLI, "version").stdout, f"gown version {version}\n")
+    expect("help version", invoke(CLI, "--help").stdout.splitlines()[0], f"Gown {version}")
+    bad = invoke(CLI, "version", "extra", reject=True)
+    assert not bad.stdout and "gown version" in bad.stderr
     with tempfile.TemporaryDirectory(prefix="gown desktop ", dir=tmp) as folder:
         work = Path(folder)
         check_programs(work)

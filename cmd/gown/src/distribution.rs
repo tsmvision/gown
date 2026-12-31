@@ -5,7 +5,8 @@
 
 use std::{env, fs, path::Path};
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+// The upstream release ID is independent of Cargo's package version.
+pub const VERSION: &str = include_str!("../../../VERSION");
 
 pub fn check() -> Result<(), String> {
     let exe = env::current_exe().map_err(|e| format!("cannot locate gown executable: {e}"))?;
@@ -35,10 +36,14 @@ pub fn check() -> Result<(), String> {
 }
 
 fn validate(stamp: &Path, installed: &str) -> Result<(), String> {
-    if installed.trim_end() == VERSION {
+    let id = installed
+        .strip_suffix("\r\n")
+        .or_else(|| installed.strip_suffix('\n'))
+        .unwrap_or(installed);
+    if id == VERSION {
         Ok(())
     } else {
-        Err(format!("incompatible package set {:?} in {} for gown {VERSION}. Extract the complete matching archive into a fresh directory",installed.trim_end(),stamp.display()))
+        Err(format!("incompatible package set {id:?} in {} for gown {VERSION}. Extract the complete matching archive into a fresh directory", stamp.display()))
     }
 }
 
@@ -46,12 +51,20 @@ fn validate(stamp: &Path, installed: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
-    fn package_version_must_match_including_prerelease() {
+    fn installed_release_id_is_exact_except_for_one_line_ending() {
         let path = Path::new("library/gown.version");
+        assert!(VERSION.starts_with("go"));
+        validate(path, VERSION).unwrap();
+        validate(path, &format!("{VERSION}\n")).unwrap();
         validate(path, &format!("{VERSION}\r\n")).unwrap();
         for other in [
             "",
             "0",
+            env!("CARGO_PKG_VERSION"),
+            &VERSION[2..],
+            &format!("v{}", &VERSION[2..]),
+            &format!("{VERSION} "),
+            &format!("{VERSION}\n\n"),
             &format!("{VERSION}.2"),
             &format!("{VERSION}\n0.8.1"),
         ] {

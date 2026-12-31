@@ -8,9 +8,9 @@ This version targets **Windows, Linux and macOS**. The [verified releases](docs/
 
 The [release plan from 0.1.0 to 1.0.0](docs/release-plan.md) starts with [Go-style tasks and channels](docs/concurrency.md). The [worker example](examples/worker.gown) sends `42` with channel capacities zero, one and eight.
 
-[Gown 1.0.0](docs/release-plan.md#final-distribution) is the latest completed release. The [plan after 1.0.0](docs/go-language-plan.md#release-workflow) follows each [official Go release](docs/go-release-index.md) with the **same release format, number and feature set**. Gown will copy the [full Go release ID](docs/go-language-plan.md#version-policy) for the release name and Git tag, including the prefix and all dots and digits. The first releases are `go1.0.1`, `go1.0.2`, `go1.0.3`, [`go1.1`](docs/go-language-plan.md#gown-11-from-go-11) and `go1.1.1`.
+[Gown 1.0.0](docs/release-plan.md#final-distribution) is the latest completed release. The [plan after 1.0.0](docs/go-language-plan.md#release-workflow) follows each [official Go release](docs/go-release-index.md) with the **same release format, number and feature set**. Gown copies the [full Go release ID](docs/go-language-plan.md#version-policy) for the release name and Git tag, including the prefix and all dots and digits. The first releases are `go1.0.1`, `go1.0.2`, `go1.0.3`, [`go1.1`](docs/go-language-plan.md#gown-11-from-go-11) and `go1.1.1`.
 
-Adapt the corresponding Go source and tests using the release notes and the changes between tags. Once development starts, each release must pass GitHub Actions on Windows, Linux and macOS. After merging, tagging and cleaning up its branch, work continues immediately on the next official version.
+Adapt the corresponding Go source and tests using the release notes and the changes between tags. Development has started with [go1.0.1](docs/go-release-progress.md#current-checkpoint). Each release must pass GitHub Actions on Windows, Linux and macOS. After merging, tagging and cleaning up its branch, work continues immediately on the next official version.
 
 The [implementation plans](docs/go-implementation-plan.md) cover each release, starting with [`go1.0.1`](docs/go-releases/2012.md#go101). Select a release ID in the [index](docs/go-release-index.md) for its Go sources, Gown changes and tests. The [release record](docs/go-release-progress.md) tracks the next action.
 
@@ -40,7 +40,7 @@ In the [borrowing example](examples/borrowing.gown), `r := &a` grants read-only 
 
 ## Gown 1.0.0
 
-[Download the desktop release](https://github.com/tsmvision/gown/releases/tag/v1.0.0) and read the [release notes](docs/release-notes.md) for the included features and known limits. The [evidence report](https://github.com/tsmvision/gown/releases/download/v1.0.0/evidence.json) identifies the exact source revision, checks, compilers and archive checksums.
+[Download the desktop release](https://github.com/tsmvision/gown/releases/tag/v1.0.0) and read the [release notes](https://github.com/tsmvision/gown/blob/v1.0.0/docs/release-notes.md) for the included features and known limits. The [evidence report](https://github.com/tsmvision/gown/releases/download/v1.0.0/evidence.json) identifies the exact source revision, checks, compilers and archive checksums.
 
 ## Compatibility
 
