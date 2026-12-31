@@ -26,6 +26,10 @@ Use the [native template cases](../tests/pass/go-template.gown) for literal text
 
 Require successful parsing followed by a failed execution and zero writes for `{{3|len}}` and `{{"four"|printf "%d"}}`. They exercise fixed and variadic type mismatches separately. `{{5|printf "%d:%d" 4}}` must write `4:5`. Other cases check quoted format-only input, an explicit argument mismatch and the upstream `bug7a` non-callable value. The exact `bug8a` and `bug8b` names and signatures still need user function maps.
 
+## Go 1.0.1 file handlers
+
+Use the [adapted example](../tests/pass/go-file-server.gown) with the repository's [test file](../tests/data/net/site/somefile). Verify prefix removal and mismatch, nested names, static and file routes on a moved mux, 404 responses for missing or invalid entries, non-GET requests and the direct root handler. A [borrowed local root](../tests/fail/file-handler-borrow.gown) must fail with `E102` on line 6. The [service harness](../tests/service.py) creates a private tree for loopback requests. Check extension precedence, a body of exactly 65536 bytes, one extra byte and malformed UTF-8. Include the extra four requests in the handle and heap counts.
+
 ## Go 1.0.1 content types
 
 The [MIME tests](../tests/pass/go-mime.gown) exercise all nine built-in extensions, case differences, missing dots and independent string owners. Run [content detection](../tests/pass/go-content-type.gown) on all three hosts with HTML delimiters, skipped whitespace, text controls, truncated masks, image and archive headers, and bytes at offsets 511 and 512. Require `E204` at line 8 for the [moved buffer](../tests/fail/content-type-owner.gown) before any executable or IR is produced.
@@ -882,7 +886,7 @@ The [TCP suite](../tests/tcp.py) uses only an ephemeral IPv4 loopback port. Run 
 
 ## HTTP services
 
-[Service checks](../tests/service.py) compare a recorder and an ephemeral loopback GET, then exercise concurrent requests, malformed headers, a full header buffer, a response beyond the body limit, cancellation during a pending client read and shutdown during two incomplete requests. Run both programs three times in each task mode with one pooled worker. The [counting probe](../tests/http_probe.c) waits for every worker to exit. Require 14 tasks completed, 28 successful handles closed and zero live external allocations at O0 and O2. The rejection suite covers five additional programs on four commands. Keep the [existing writer rejection](../tests/fail/writer-escape.gown) in the shared suite.
+[Service checks](../tests/service.py) compare a recorder and an ephemeral loopback GET, then exercise concurrent requests, malformed headers, a full header buffer, a response beyond the body limit, cancellation during a pending client read and shutdown during two incomplete requests. Run both programs three times in each task mode with one pooled worker. The [counting probe](../tests/http_probe.c) waits for every worker to exit. Require 18 tasks completed, 36 successful handles closed and zero live external allocations at O0 and O2. The rejection suite covers five additional programs on four commands. Keep the [existing writer rejection](../tests/fail/writer-escape.gown) in the shared suite.
 
 ## Generated header checks
 

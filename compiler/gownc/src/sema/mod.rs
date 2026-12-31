@@ -2761,6 +2761,9 @@ impl Builder<'_> {
                 },
             )
         }
+        if name == "http.ServeMux.Handle" {
+            args = http::file_mount(self.table, args, at)?;
+        }
         if name == "sql.OpenTest" && args.len() == 2 {
             name.push_str(".exec");
         }

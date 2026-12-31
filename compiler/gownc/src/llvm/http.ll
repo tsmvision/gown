@@ -1,5 +1,5 @@
-; In-process HTTP dispatch for httptest.Serve. A mux owns a vector of pairs
-; of pointers to static patterns and checked, environment-free functions.
+; A mux owns a vector of static pointers. Each entry has a pattern,
+; checked handler, optional prefix to strip and optional file root.
 ; Status, Content-Type, body, network dispatch, failed limit and owned Location.
 %http.writer = type { i64, %buf, %buf, i1, i1, %buf }
 
@@ -18,23 +18,34 @@ define internal i1 @http.fits(ptr %writer, i64 %used, i64 %extra, i64 %bound) {
 }
 @.http.limit = private constant [20 x i8] c"HTTP response limit\00"
 ; Path parameter views and borrowed pointers to the method and path.
-%http.request = type { %buf, %buf, ptr, ptr }
+%http.request = type { %buf, %buf, ptr, ptr, ptr, ptr }
 
 define internal %buf @gown.http.NewServeMux() {
   ret %buf zeroinitializer
 }
 
 define internal void @gown.http.ServeMux.HandleFunc(ptr %mux, ptr %pattern, ptr %handler) {
+  call void @http.register(ptr %mux, ptr %pattern, ptr %handler, ptr null, ptr null)
+  ret void
+}
+
+define internal void @http.register(ptr %mux, ptr %pattern, ptr %handler, ptr %strip, ptr %root) {
   %old = load %buf, ptr %mux, align 8
   %size = extractvalue %buf %old, 1
   %a = call %buf @buf.append(%buf %old, i64 0, i64 8)
   %b = call %buf @buf.append(%buf %a, i64 0, i64 8)
-  %base = extractvalue %buf %b, 0
+  %c = call %buf @buf.append(%buf %b, i64 0, i64 8)
+  %d = call %buf @buf.append(%buf %c, i64 0, i64 8)
+  %base = extractvalue %buf %d, 0
   %slot = getelementptr ptr, ptr %base, i64 %size
   %next = getelementptr ptr, ptr %slot, i64 1
   store ptr %pattern, ptr %slot, align 8
   store ptr %handler, ptr %next, align 8
-  store %buf %b, ptr %mux, align 8
+  %prefix = getelementptr ptr, ptr %slot, i64 2
+  %dir = getelementptr ptr, ptr %slot, i64 3
+  store ptr %strip, ptr %prefix, align 8
+  store ptr %root, ptr %dir, align 8
+  store %buf %d, ptr %mux, align 8
   ret void
 }
 
@@ -191,7 +202,7 @@ test:
   %done = icmp eq i64 %i, %length
   br i1 %done, label %miss, label %match
 match:
-  %next = add i64 %i, 2
+  %next = add i64 %i, 4
   %slot = getelementptr ptr, ptr %base, i64 %i
   %pattern = load ptr, ptr %slot, align 8
   %ranges = call { i64, i64, i64, i64 } @gown.http.matchRoute(ptr %pattern, ptr %method, ptr %path)
@@ -208,7 +219,13 @@ serve:
   %b = insertvalue %http.request %a, %buf %value, 1
   %c = insertvalue %http.request %b, ptr %method, 2
   %d = insertvalue %http.request %c, ptr %path, 3
-  store %http.request %d, ptr %request, align 8
+  %prefix = getelementptr ptr, ptr %slot, i64 2
+  %dir = getelementptr ptr, ptr %slot, i64 3
+  %strip = load ptr, ptr %prefix, align 8
+  %root = load ptr, ptr %dir, align 8
+  %e = insertvalue %http.request %d, ptr %strip, 4
+  %f = insertvalue %http.request %e, ptr %root, 5
+  store %http.request %f, ptr %request, align 8
   %blank = insertvalue %http.writer zeroinitializer, i1 %network, 3
   store %http.writer %blank, ptr %writer, align 8
   %addr = getelementptr ptr, ptr %slot, i64 1

@@ -905,6 +905,9 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
     }
     if fs.iter().any(|f| f.name == "http.matchRoute") {
         header.push_str(include_str!("http.ll"));
+        if calls("http.ServeMux.Handle") {
+            header.push_str(include_str!("http-files.ll"));
+        }
         if http_server {
             header.push_str(include_str!("server.ll"));
         }

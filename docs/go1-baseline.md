@@ -87,7 +87,7 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | html | 1 | Write numeric references for quotes and apostrophes. Preserve all other escaping rules. |
 | mime | 2 | Check [empty results and exact error text](testing.md#go-101-mime-headers) for invalid type, subtype and parameter inputs. Extension lookup remains open. |
 | mime/multipart | 3 | Read [both nested parts and the outer attachment](testing.md#go-101-multipart-boundaries). Accept a closing boundary without a final newline. |
-| net/http | 2 | Verify [redirect quoting](../tests/pass/go-http-redirect.gown) and the [wire response](../tests/data/net/service.gown). The stripped file server prefix example is open. |
+| net/http | 2 | Verify [redirect quoting](../tests/pass/go-http-redirect.gown) and the [wire response](../tests/data/net/service.gown). Exercise [the stripped prefix example](../tests/pass/go-file-server.gown) with a trusted project fixture. General handler values, directories and binary files remain open. |
 | net socket files | 4 | Preserve descriptor identity during concurrent close and release the resource exactly once. |
 | net/url | 2 | Encode the additional reserved punctuation in the upstream query fixture. Preserve the unreserved tilde. |
 | os | 1 | Recognize [Windows access denial and the package permission sentinel](testing.md#go-101-file-errors). Keep sharing violations separate. |

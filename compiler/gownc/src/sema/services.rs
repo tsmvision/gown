@@ -291,6 +291,11 @@ impl Table {
         );
         self.register("http.NewServeMux", &[], &[Mux]);
         self.register(
+            "http.ServeMux.Handle",
+            &[(Unique, Mux), text, text, text],
+            &[],
+        );
+        self.register(
             "http.ServeMux.HandleFunc",
             &[(Unique, Mux), (Value, RoutePattern), (Value, Handler)],
             &[],

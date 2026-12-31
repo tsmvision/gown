@@ -42,6 +42,24 @@ func main() {
 }
 
 #[test]
+fn file_mounts_keep_only_static_strings_and_load_file_support_on_demand() {
+    let src = include_str!("../../../tests/pass/go-file-server.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert!(ir.contains("call void @gown.http.ServeMux.Handle("));
+    assert!(ir.contains("@gown.http.files.serveFile("));
+    assert!(!ir.contains("@socket("));
+    assert!(!emit_llvm(APP).unwrap().contains("@gown.os.Open("));
+    reject(
+        include_str!("../../../tests/fail/file-handler-borrow.gown"),
+        "E102",
+    );
+    reject(&src.replace("web.Dir(", "bad.Dir("), "E102");
+    reject(&src.replace("web.FileServer(", "web.NewServer("), "E102");
+    reject(&src.replace("\"/tmpfiles/\"", "\"/tmpfiles\""), "E102");
+    reject(&src.replace("\"/wrong/\"", "123"), "E102");
+}
+
+#[test]
 fn redirect_checks_status_and_borrowed_arguments() {
     let src = include_str!("../../../tests/fail/http-redirect-status.gown");
     reject(src, "E105");

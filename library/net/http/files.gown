@@ -1,0 +1,81 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/net/http/server.go (StripPrefix)
+// and fs.go (Dir, FileServer, serveFile and ServeContent).
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package http
+
+func missing() (int, string, string) {
+	return 404, "text/plain; charset=utf-8", "404 page not found\n"
+}
+
+// Reject empty and dot segments, platform separators and device basenames.
+// The root is a trusted directory. Existing symlinks are followed by os.Open.
+func filePart(part &string) bool {
+	n := len(part)
+	if n == 0 || part[n-1] == 46 { return false }
+	base := n
+	for i := 0; i < n; i++ {
+		b := part[i]
+		if b == 46 && base == n { base = i }
+		if 65 <= b && b <= 90 || 97 <= b && b <= 122 || 48 <= b && b <= 57 { continue }
+		if b != 45 && b != 46 && b != 95 && b != 126 { return false }
+	}
+	if base == 3 || base == 4 {
+		a := part[0] | 32
+		b := part[1] | 32
+		c := part[2] | 32
+		if base == 3 {
+			if a == 99 && b == 111 && c == 110 { return false }
+			if a == 112 && b == 114 && c == 110 { return false }
+			if a == 97 && b == 117 && c == 120 { return false }
+			if a == 110 && b == 117 && c == 108 { return false }
+		} else if part[3] >= 48 && part[3] <= 57 {
+			if a == 99 && b == 111 && c == 109 { return false }
+			if a == 108 && b == 112 && c == 116 { return false }
+		}
+	}
+	return true
+}
+
+func serveFile(url, prefix, root &string) (int, string, string) {
+	if len(prefix) > len(url) { return missing() }
+	for i := 0; i < len(prefix); i++ {
+		if url[i] != prefix[i] { return missing() }
+	}
+	start := len(prefix)
+	if start < len(url) && url[start] == 47 { start++ }
+	if start >= len(url) || len(url)-start > 2048 { return missing() }
+	segment := start
+	dot := len(url)
+	for i := start; i < len(url); i++ {
+		if url[i] == 47 {
+			if !filePart(url[segment:i]) { return missing() }
+			segment = i+1
+			dot = len(url)
+		} else if url[i] == 46 {
+			dot = i
+		}
+	}
+	if !filePart(url[segment:]) { return missing() }
+	var name string
+	if len(root) == 0 { name = "./" + url[start:] } else { name = root + "/" + url[start:] }
+	f, err := os.Open(name)
+	if err != nil { return missing() }
+	defer f.Close()
+	// Read one byte past the limit so a truncated file is never returned.
+	data := make([]byte, 65537)
+	used := 0
+	for used < len(data) {
+		n, why := f.Read(&mut data[used:])
+		used += n
+		if why == io.EOF { break }
+		if why != nil || n == 0 { return missing() }
+	}
+	if used > 65536 || !valid(data[:used]) { return 500, "", "" }
+	kind := TypeByExtension(url[dot:])
+	if len(kind) == 0 { kind = detect(data[:used]) }
+	return 200, kind, asText(data[:used])
+}

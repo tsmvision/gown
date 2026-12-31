@@ -1,0 +1,54 @@
+// Copyright 2012 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/net/http/example_test.go (ExampleFileServer).
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	web "net/http"
+	"net/http/httptest"
+)
+
+func expect(m &web.ServeMux, path &string, status int, kind, text &string) {
+	code, header, body := httptest.Serve(m, "GET", path)
+	if code != status || header != kind || body != text { println(path); println(code); println(body) }
+}
+
+func absent(m &web.ServeMux, path &string) {
+	expect(m, path, 404, "text/plain; charset=utf-8", "404 page not found\n")
+}
+
+func register(m &mut web.ServeMux) {
+	m.Handle("/tmpfiles/", web.StripPrefix("/tmpfiles/", web.FileServer(web.Dir("tests/data/net/site"))))
+	m.Handle("/wrong/", web.StripPrefix("/other/", web.FileServer(web.Dir("tests/data/net/site"))))
+	m.HandleFunc("GET /health", func(w &mut web.ResponseWriter, r &mut web.Request) {
+		w.WriteHeader(web.StatusNoContent)
+	})
+	m.Handle("/", web.FileServer(web.Dir("tests/data/net/site")))
+}
+
+func main() {
+	m := web.NewServeMux()
+	register(&mut m)
+	routes := m
+	plain := "text/plain; charset=utf-8"
+	for i := 0; i < 4; i++ {
+		expect(routes, "/tmpfiles/somefile", 200, plain, "hello")
+		expect(routes, "/tmpfiles/nested/style.css", 200, "text/css; charset=utf-8", "body{}")
+		expect(routes, "/somefile", 200, plain, "hello")
+		expect(routes, "/health", 204, "", "")
+	}
+	absent(routes, "/tmpfiles/")
+	absent(routes, "/tmpfiles/missing")
+	absent(routes, "/wrong/somefile")
+	absent(routes, "/tmpfiles/../service.gown")
+	absent(routes, "/tmpfiles/..\\service.gown")
+	absent(routes, "/tmpfiles/nested/../somefile")
+	absent(routes, "/tmpfiles/C:foo")
+	absent(routes, "/tmpfiles/NUL.txt")
+	code, kind, body := httptest.Serve(routes, "POST", "/tmpfiles/somefile")
+	if code != 404 || kind != "" || body != "" { println("method") }
+	println("ok")
+}
