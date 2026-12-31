@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import tomllib
 
-HOSTS = ("windows-2025, python", "ubuntu-24.04, python3", "macos-15, python3")
+HOSTS = ("windows-2025, python", "ubuntu-24.04, python3", "macos-26, python3")
 NATIVE = "Build and test the compiler and native programs"
 UNIX = "Run regression, AddressSanitizer and fuzz tests"
 

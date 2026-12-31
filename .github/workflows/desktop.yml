@@ -39,7 +39,7 @@ jobs:
             python: python
           - os: ubuntu-24.04
             python: python3
-          - os: macos-15
+          - os: macos-26
             python: python3
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
