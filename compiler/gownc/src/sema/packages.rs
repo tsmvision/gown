@@ -341,6 +341,8 @@ impl Table {
                 "strings" => concat!(
                     include_str!("../../../../library/strings/strings.gown"),
                     "\n",
+                    include_str!("../../../../library/strings/split.gown"),
+                    "\n",
                     include_str!("../../../../library/internal/space.gown")
                 ),
                 "strconv" if self.options.profile == Profile::Std => concat!(
@@ -411,9 +413,10 @@ impl Table {
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
                 "base64" | "fmt" | "pem" | "time" => &[("decodedText", BYTES)],
-                "html" | "url" | "mime" => &[("decodedText", BYTES), ("cloneText", Ty::String)],
+                "html" | "url" | "mime" | "strings" => {
+                    &[("decodedText", BYTES), ("cloneText", Ty::String)]
+                }
                 "path" | "filepath" => &[("pathText", BYTES), ("cloneText", Ty::String)],
-                "strings" => &[("cloneText", Ty::String)],
                 _ => &[],
             };
             for &(name, ty) in text_copies {

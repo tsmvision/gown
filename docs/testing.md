@@ -122,6 +122,10 @@ The [host program](../tests/pass/go-mime.gown) runs all 38 parser rows, three ma
 
 [Compiler cases](../compiler/gownc/tests/media_type.rs) cover aliases, profile limits and a [conflicting map update](../tests/fail/mime-loan.gown) on line 8. Expect `E201` from both checking and emission. Require the desktop builder to leave no executable. Run the successful program under the sanitizer as well.
 
+## Go 1.0.1 splitting and joining
+
+Check [the tagged examples](../tests/pass/go-split.gown) by piece count, contents and reconstruction. Cover both separator policies, empty separators and inputs, multibyte code points, Unicode whitespace and limits through the maximum integer. Replace a label after joining a server name and check that both the original and joined text survive. Reject [joining a moved slice](../tests/fail/join-moved.gown) with `E204` at line 8.
+
 ## Go 1.0.1 flag declarations
 
 Use [the flag tests](../tests/pass/go-flags.gown) to check integer, string and boolean defaults, both dash forms, repeated settings, stopping rules, lookup snapshots, independent suffixes and errors. Verify that a moved [argument vector](../tests/fail/flag-args-moved.gown) gives `E204` at line 9. Import aliases, the `core` rejection and both compiler entry points are covered by [the compiler tests](../compiler/gownc/tests/flags.rs).

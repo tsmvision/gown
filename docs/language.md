@@ -469,6 +469,8 @@ func main() {
 
 This prints `4` and `aλb`. The view uses the original storage until its last use. Replacing or moving `text` earlier gives `E201`. A literal argument such as `view("abc")` has static storage. Bind a call that produces an owned string to a local before lending it. An escaping local or a view of an owned temporary gives `E205`.
 
+`parts := strings.Split(s, sep)` returns an owned `[]string`. `strings.SplitAfter(s, sep)` keeps each separator with the previous piece. Add a final limit to `SplitN` or `SplitAfterN`. A negative limit keeps all pieces, zero returns an empty list and a positive limit leaves the remaining text in the last piece. An empty separator splits at Unicode code points. `strings.Fields(s)` omits empty pieces and splits on runs of whitespace. `strings.Join(parts, sep)` borrows both arguments and returns independent text. Changing a piece leaves the input and any earlier join intact.
+
 Use `copy := strings.Clone(s)` to get a separate owner. The signature is `func Clone(text &string) string`. A literal, an owner or a shared reference can supply the input. A nonempty result owns a UTF-8 copy. An empty result needs no allocation. In the [clone example](../examples/string-clone.gown), replacing the original leaves the copy of `λ猫` intact with a length of five bytes.
 
 Use `s[low:high]` to borrow [part of a string](../examples/text-slices.gown). The offsets count UTF-8 bytes. The lower bound defaults to zero and the exclusive upper bound defaults to `len(s)`. Both must be code point boundaries, including for an empty slice.

@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify the TCP lifetime helper and invalid nested cleanup. Track the remaining desktop jobs for the typed flag set and compact routes. Adapt server certificate selection. |
+| First open checks | Check string split and join at both optimization levels and verify the TCP lifetime reproducer. Trace the server certificate selection fix in the Go patch. |
 
 ## go1.0.1 work log
 
@@ -321,6 +321,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [Ubuntu](https://github.com/tsmvision/gown/actions/runs/53057422666/job/164293949333) identified `E206` at the conditional `defer c.Close()` in the new lifetime fixture. Give the connection to a helper whose outer block registers the cleanup. Keep the original nested declaration as a rejection on four commands. No cleanup rule has changed.
 - The [flag and descriptor check](https://github.com/tsmvision/gown/actions/runs/53057303436) reached the extended Ubuntu suite, including the native flag declarations and argument tests.
+
+### 2026-12-31 · Own each split result and borrow labels when joining
+
+- [f9863ee](https://github.com/tsmvision/gown/commit/f9863ee5fd31d48a3c270147327451fdcd351b23) passed [run 130](https://github.com/tsmvision/gown/actions/runs/53056540877), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53056540877/job/164295038736). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53056540877/job/164291090549) and [installation](https://github.com/tsmvision/gown/actions/runs/53056540877/job/164294823056) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53056540877/job/164291090545) and [installation](https://github.com/tsmvision/gown/actions/runs/53056540877/job/164294823022) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53056540877/job/164291090313) and [installation](https://github.com/tsmvision/gown/actions/runs/53056540877/job/164294823071) passed. The HTTP memory gate now checks the distinct reallocation counts and the integer fixtures check the full unsigned range.
+- Adapted `strings.Split`, `SplitN`, `SplitAfter`, `SplitAfterN`, `Fields` and `Join` from the pinned source. The limit-zero case returns an empty slice. Every part survives destruction of the source, including a final unsplit suffix. The join result survives destruction of all parts.
+- Run the original table rows, additional UTF-8, whitespace and lifetime cases, `join-moved.gown` at E204 line 8, and the sanitizer checks. Runs [133](https://github.com/tsmvision/gown/actions/runs/53057303436) and [135](https://github.com/tsmvision/gown/actions/runs/53057598860) still have pending jobs.
 
 ## Standing instructions
 

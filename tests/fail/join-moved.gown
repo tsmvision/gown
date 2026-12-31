@@ -1,0 +1,11 @@
+package main
+
+import "strings"
+
+func main() {
+	names := strings.Split("x.y", ".")
+	moved := names
+	text := strings.Join(names, ".")
+	println(text)
+	println(len(moved))
+}

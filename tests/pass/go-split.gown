@@ -1,0 +1,93 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/strings/strings_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "strings"
+
+func expect(parts &[]string, count int, joined &string) {
+	if len(parts) != count || strings.Join(parts, "|") != joined { println("parts"); println(joined) }
+}
+
+func split(s, sep &string, n, count int, want &string) {
+	parts := strings.SplitN(s, sep, n)
+	expect(parts, count, want)
+	if n != 0 && strings.Join(parts, sep) != s { println("split") }
+	if n < 0 {
+		all := strings.Split(s, sep)
+		expect(all, count, want)
+	}
+}
+
+func after(s, sep &string, n, count int, want &string) {
+	parts := strings.SplitAfterN(s, sep, n)
+	expect(parts, count, want)
+	if n != 0 && strings.Join(parts, "") != s { println("after") }
+	if n < 0 {
+		all := strings.SplitAfter(s, sep)
+		expect(all, count, want)
+	}
+}
+
+func fields(s &string, count int, want &string) {
+	parts := strings.Fields(s)
+	expect(parts, count, want)
+}
+
+func main() {
+	split("abcd", "a", 0, 0, "")
+	split("abcd", "a", -1, 2, "|bcd")
+	split("abcd", "z", -1, 1, "abcd")
+	split("abcd", "", -1, 4, "a|b|c|d")
+	split("1,2,3,4", ",", -1, 4, "1|2|3|4")
+	split("1....2....3....4", "...", -1, 4, "1|.2|.3|.4")
+	split("☺☻☹", "☹", -1, 2, "☺☻|")
+	split("☺☻☹", "~", -1, 1, "☺☻☹")
+	split("☺☻☹", "", -1, 3, "☺|☻|☹")
+	split("1 2 3 4", " ", 3, 3, "1|2|3 4")
+	split("1 2", " ", 3, 2, "1|2")
+	split("123", "", 2, 2, "1|23")
+	split("123", "", 17, 3, "1|2|3")
+	after("abcd", "a", -1, 2, "a|bcd")
+	after("abcd", "z", -1, 1, "abcd")
+	after("abcd", "", -1, 4, "a|b|c|d")
+	after("1,2,3,4", ",", -1, 4, "1,|2,|3,|4")
+	after("1....2....3....4", "...", -1, 4, "1...|.2...|.3...|.4")
+	after("☺☻☹", "☹", -1, 2, "☺☻☹|")
+	after("☺☻☹", "~", -1, 1, "☺☻☹")
+	after("☺☻☹", "", -1, 3, "☺|☻|☹")
+	after("1 2 3 4", " ", 3, 3, "1 |2 |3 4")
+	after("1 2 3", " ", 3, 3, "1 |2 |3")
+	after("1 2", " ", 3, 2, "1 |2")
+	after("123", "", 2, 2, "1|23")
+	after("123", "", 17, 3, "1|2|3")
+	fields("", 0, "")
+	fields(" ", 0, "")
+	fields(" \t ", 0, "")
+	fields("  abc  ", 1, "abc")
+	fields("1 2 3 4", 4, "1|2|3|4")
+	fields("1  2  3  4", 4, "1|2|3|4")
+	fields("1\t\t2\t\t3\t4", 4, "1|2|3|4")
+	fields("1 2 3 4", 4, "1|2|3|4")
+	fields("   ", 0, "")
+	fields("\n™\t™\n", 2, "™|™")
+	fields("☺☻☹", 1, "☺☻☹")
+	split("", "", -1, 0, "")
+	split("abcd", "", 4, 4, "a|b|c|d")
+	split("☺☻☹", "", 3, 3, "☺|☻|☹")
+	split("abcd", "", 2, 2, "a|bcd")
+	split("", ",", -1, 1, "")
+	split("猫🌙a", "", 2, 2, "猫|🌙a")
+	split("a,,", ",", 9223372036854775807, 3, "a||")
+	after("a,b,c", ",", 0, 0, "")
+	after("a,b,c", ",", 1, 1, "a,b,c")
+	original := "api.example.com"
+	labels := strings.Split(original, ".")
+	joined := strings.Join(labels, ".")
+	labels[0] = "*"
+	if original != joined || strings.Join(labels, ".") != "*.example.com" { println("owner") }
+	println("ok")
+}

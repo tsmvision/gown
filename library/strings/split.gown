@@ -1,0 +1,87 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/strings/strings.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+// A valid UTF-8 string has one leading byte per rune. Each piece becomes
+// an independent owner, including the unsplit tail at a positive limit.
+func explode(s &string, n int) []string {
+	var parts []string
+	start := 0
+	for start < len(s) {
+		if n > 0 && len(parts) == n-1 {
+			parts = append(parts, Clone(s[start:]))
+			break
+		}
+		end := start+1
+		for end < len(s) && s[end] >= 128 && s[end] < 192 { end++ }
+		parts = append(parts, Clone(s[start:end]))
+		start = end
+	}
+	return parts
+}
+
+func genSplit(s, sep &string, save, n int) []string {
+	if n == 0 { var empty []string; return empty }
+	if len(sep) == 0 { return explode(s, n) }
+	// Bound capacity by actual matches even with a very large limit.
+	count := Count(s, sep)+1
+	if n > 0 && n < count { count = n }
+	parts := make([]string, 0, count)
+	start := 0
+	i := 0
+	for i <= len(s)-len(sep) && len(parts)+1 < count {
+		if s[i] == sep[0] && matchAt(s, sep, i) {
+			parts = append(parts, Clone(s[start:i+save]))
+			start = i+len(sep)
+			i = start
+		} else {
+			i++
+		}
+	}
+	return append(parts, Clone(s[start:]))
+}
+
+func Split(s, sep &string) []string { return genSplit(s, sep, 0, -1) }
+func SplitN(s, sep &string, n int) []string { return genSplit(s, sep, 0, n) }
+func SplitAfter(s, sep &string) []string { return genSplit(s, sep, len(sep), -1) }
+func SplitAfterN(s, sep &string, n int) []string { return genSplit(s, sep, len(sep), n) }
+
+func Fields(s &string) []string {
+	var parts []string
+	start := 0
+	i := 0
+	for i < len(s) {
+		width := spaceAt(s, i, len(s))
+		if width == 0 {
+			i++
+		} else {
+			if i > start { parts = append(parts, Clone(s[start:i])) }
+			i += width
+			start = i
+		}
+	}
+	if i > start { parts = append(parts, Clone(s[start:])) }
+	return parts
+}
+
+func putText(dst &mut []byte, start int, text &string) int {
+	for i := 0; i < len(text); i++ { dst[start+i] = text[i] }
+	return start+len(text)
+}
+
+func Join(parts &[]string, sep &string) string {
+	if len(parts) == 0 { return "" }
+	if len(parts) == 1 { return Clone(parts[0]) }
+	n := len(sep) * (len(parts)-1)
+	for _, s := range parts { n += len(s) }
+	data := make([]byte, n)
+	pos := 0
+	for i, part := range parts {
+		if i != 0 { pos = putText(&mut data, pos, sep) }
+		pos = putText(&mut data, pos, part)
+	}
+	return decodedText(data)
+}

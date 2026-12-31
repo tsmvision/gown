@@ -118,3 +118,15 @@ fn addition_and_ordering_borrow_strings_and_reject_expired_views() {
         assert_eq!(emit_llvm(&program).unwrap_err(), d);
     }
 }
+
+#[test]
+fn splitting_and_joining_keep_independent_text_owners() {
+    let src = include_str!("../../../tests/pass/go-split.gown");
+    check(src).unwrap();
+    let ir = emit_llvm(src).unwrap();
+    assert!(ir.contains("@gown.strings.Join("));
+    let moved = include_str!("../../../tests/fail/join-moved.gown");
+    let d = check(moved).unwrap_err();
+    assert_eq!((d.code, d.span.line), ("E204", 8));
+    assert_eq!(emit_llvm(moved).unwrap_err(), d);
+}
