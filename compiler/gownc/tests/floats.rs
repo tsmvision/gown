@@ -73,10 +73,17 @@ fn text_conversion_owns_only_the_output_and_private_helpers_stay_private() {
         include_str!("../../../tests/pass/go-decimals.gown"),
     ] {
         let ir = emit_llvm(src).unwrap();
+        assert!(ir.contains("@.decimal.powers = private constant [696 x"));
+        assert!(ir.contains("call i64 @gown.strconv.uscale"));
+        assert!(ir.contains("call %buf @gown.internal.finishDecimal"));
+        assert!(!ir.contains("@strchr("));
         assert!(
             ir.contains("@gown.internal.readDecimal") && ir.contains("@gown.internal.printDecimal")
         );
     }
     let src="package main\nimport \"strconv\"\nfunc main(){ println(strconv.readDecimal(\"12.5\",64)) }";
     assert_eq!("E101", check(src).unwrap_err().code);
+    let forged = "package main\nimport \"strconv\"\nfunc main(){ bytes := []byte{255}; println(strconv.finishDecimal(bytes)) }";
+    assert_eq!("E101", check(forged).unwrap_err().code);
+    assert_eq!(check(forged).unwrap_err(), emit_llvm(forged).unwrap_err());
 }

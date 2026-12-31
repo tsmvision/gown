@@ -69,10 +69,12 @@ func ParseFloat(s &string, bitSize int) (float64, error) {
 	return x, nil
 }
 
-// Use the Go fmtEFG decision for shortest general notation. The helper
-// finds a round-tripping significand at the selected precision.
+// Shortest conversion uses the Go scaling and interval algorithm.
+// Explicit precision uses the host's decimal rounding operation.
 func FormatFloat(f float64, format byte, prec int, bitSize int) string {
 	if bitSize != 32 && bitSize != 64 { return "" }
+	if format != 101 && format != 102 && format != 103 { return "" }
+	if prec < -1 || prec > 340 { return "" }
 	x := f
 	if bitSize == 32 { x = float64(float32(f)) }
 	if x != x { return "NaN" }
@@ -80,36 +82,6 @@ func FormatFloat(f float64, format byte, prec int, bitSize int) string {
 		if x < 0.0 { return "-Inf" }
 		return "+Inf"
 	}
-	if format != 101 && format != 102 && format != 103 { return "" }
-	if prec < -1 || prec > 340 { return "" }
 	if prec >= 0 { return printDecimal(x, int(format), prec) }
-	nd, exp := shortestDecimal(x, bitSize)
-	mode := format
-	if mode == 103 {
-		if exp < -4 || exp >= 6 { mode = 101 } else { mode = 102 }
-	}
-	if mode == 101 { return printDecimal(x, 101, nd - 1) }
-	places := nd - exp - 1
-	if places < 0 {
-		// As in fmtEFG, emit the selected digits then pad the integer.
-		// Formatting the binary value again could reveal low-order
-		// digits omitted from the shortest representation.
-		s := printDecimal(x, 101, nd - 1)
-		dst := make([]byte, 0, exp + 2)
-		i := 0
-		if s[0] == 45 {
-			dst = append(dst, 45)
-			i++
-		}
-		for i < len(s) && s[i] != 101 {
-			if s[i] != 46 { dst = append(dst, s[i]) }
-			i++
-		}
-		for places < 0 {
-			dst = append(dst, 48)
-			places++
-		}
-		return decimalText(dst)
-	}
-	return printDecimal(x, 102, places)
+	return shortest(x, format, bitSize)
 }

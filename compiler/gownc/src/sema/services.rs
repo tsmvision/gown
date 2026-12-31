@@ -61,10 +61,15 @@ impl Table {
         let fp = Ty::Float(Float::F64);
         let int = (Mode::Value, Ty::INT);
         self.register("readDecimal", &[(Mode::Shared, Ty::String), int], &[fp]);
+        let word = Integer::Uint64.ty();
+        let u = (Mode::Value, word);
+        self.register("decimalBits", &[(Mode::Value, fp), int], &[word]);
+        self.register("mul64", &[u, u], &[word, word]);
+        self.register("decimalPower", &[int], &[word, word]);
         self.register(
-            "shortestDecimal",
-            &[(Mode::Value, fp), int],
-            &[Ty::INT, Ty::INT],
+            "finishDecimal",
+            &[(Mode::Value, Ty::Buffer(Element::Byte))],
+            &[Ty::String],
         );
         self.register(
             "printDecimal",

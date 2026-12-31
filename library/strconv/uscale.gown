@@ -1,0 +1,133 @@
+// Copyright 2026 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from Go 1.27.5 src/internal/strconv/uscale.go and ftoa.go.
+// See LICENSE and PATENTS. The private native operations expose the bits
+// of a number, a full product and a checked pair of scaling constants.
+
+func log10Pow2(x int) int { return (x * 78913) >> 18 }
+func log2Pow10(x int) int { return (x * 108853) >> 15 }
+func skewed(e int) int { return (e * 631305 - 261663) >> 21 }
+
+// pmHi * 2^64 - pmLo represents a power of ten. The two low result
+// bits distinguish exact, below half, halfway and above half.
+func uscale(x, pmHi, pmLo uint64, shift int) uint64 {
+	hi, mid := mul64(x, pmHi)
+	s := shift & 63
+	if hi >> s << s != hi { return hi >> s | 1 }
+	mid2, _ := mul64(x, pmLo)
+	if mid < mid2 { hi = hi - 1 }
+	if mid - mid2 > 1 { return hi >> s | 1 }
+	return hi >> s
+}
+
+// Return d and p for the shortest representation d * 10^p that
+// parses to m * 2^e. The high bit of m is set even for subnormals.
+func shortFloat(m uint64, e, mantBits, minExp int) (uint64, int) {
+	z := 63 - mantBits
+	if e < minExp { z = z + minExp - e }
+	p := -log10Pow2(e + z)
+	one := uint64(1)
+	lower := m - (one << (z - 1))
+	upper := m + (one << (z - 1))
+	if m == one << 63 && e > minExp {
+		// The preceding binade has half the spacing.
+		p = -skewed(e + z)
+		lower = m - (one << (z - 2))
+	}
+	odd := (m >> z) & 1
+	pmHi, pmLo := decimalPower(p)
+	shift := -(e + log2Pow10(p) + 3)
+	dmin := (uscale(lower, pmHi, pmLo, shift) + odd + 3) >> 2
+	dmax := (uscale(upper, pmHi, pmLo, shift) - odd) >> 2
+	d := dmax / 10
+	if d * 10 >= dmin { return d, 1 - p }
+	d = dmin
+	if d < dmax {
+		u := uscale(m, pmHi, pmLo, shift)
+		d = (u + 1 + ((u >> 2) & 1)) >> 2
+	}
+	return d, -p
+}
+
+func shortest(x float64, format byte, bits int) string {
+	mantBits := 52
+	expBits := 11
+	bias := -1023
+	minExp := -1085
+	if bits == 32 {
+		mantBits = 23
+		expBits = 8
+		bias = -127
+		minExp = -189
+	}
+	raw := decimalBits(x, bits)
+	neg := raw >> (expBits + mantBits) != 0
+	one := uint64(1)
+	exp := int((raw >> mantBits) & ((one << expBits) - 1))
+	mant := raw & ((one << mantBits) - 1)
+	if exp == 0 { exp++ } else { mant = mant | (one << mantBits) }
+	if mant == 0 { return fmtEFG(neg, 0, 0, format) }
+	e := exp + bias - mantBits
+	for (mant >> 63) == 0 {
+		mant = mant << 1
+		e--
+	}
+	d, p := shortFloat(mant, e, mantBits, minExp)
+	return fmtEFG(neg, d, p, format)
+}
+
+// Fill a small local array from the right, then move the validated
+// ASCII output into its string. No borrowed data survives the call.
+func fmtEFG(neg bool, d uint64, p int, format byte) string {
+	for d != 0 && d % 10 == 0 {
+		d = d / 10
+		p++
+	}
+	var digits [20]byte
+	start := 19
+	digits[start] = byte(d % 10 + 48)
+	d = d / 10
+	for d > 0 {
+		start--
+		digits[start] = byte(d % 10 + 48)
+		d = d / 10
+	}
+	nd := 20 - start
+	dp := nd + p
+	exp := dp - 1
+	scientific := format == 101 || (format == 103 && (exp < -4 || exp >= 6))
+	size := nd + 7
+	if !scientific {
+		size = nd + 2
+		if dp > nd { size = dp + 1 }
+		if dp <= 0 { size = nd + 3 - dp }
+	}
+	dst := make([]byte, 0, size)
+	if neg { dst = append(dst, 45) }
+	if scientific {
+		dst = append(dst, digits[start])
+		if nd > 1 { dst = append(dst, 46) }
+		for i := 1; i < nd; i++ { dst = append(dst, digits[start + i]) }
+		dst = append(dst, 101)
+		if exp < 0 {
+			dst = append(dst, 45)
+			exp = -exp
+		} else { dst = append(dst, 43) }
+		if exp >= 100 { dst = append(dst, 48 + exp / 100) }
+		dst = append(dst, 48 + (exp / 10) % 10, 48 + exp % 10)
+	} else {
+		if dp <= 0 { dst = append(dst, 48) }
+		for i := 0; i < dp; i++ {
+			if i < nd { dst = append(dst, digits[start + i]) } else { dst = append(dst, 48) }
+		}
+		if dp < nd {
+			dst = append(dst, 46)
+			for i := dp; i < nd; i++ {
+				if i < 0 { dst = append(dst, 48) } else { dst = append(dst, digits[start + i]) }
+			}
+		}
+	}
+	return finishDecimal(dst)
+}

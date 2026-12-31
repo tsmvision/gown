@@ -620,9 +620,10 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
         }
     }
     if calls("internal.readDecimal")
-        || calls("internal.shortestDecimal")
+        || calls("internal.decimalPower")
         || calls("internal.printDecimal")
     {
+        float::powers(&mut header);
         let lib = include_str!("decimal.ll");
         if cfg!(windows) {
             header.push_str(&lib.replace("@snprintf(", "@_snprintf("));

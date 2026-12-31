@@ -144,3 +144,25 @@ done.print{id}:",
         k.bits()
     )
 }
+
+// Embed the upstream table unchanged in the compiler. Emit the pairs only
+// in a module using the decimal library. No Go installation is required.
+pub(super) fn powers(out: &mut String) {
+    let source = include_str!("../../../../library/strconv/upstream/pow10tab.go");
+    let mut count = 0;
+    out.push_str("@.decimal.powers = private constant [696 x { i64, i64 }] [\n");
+    for line in source.lines() {
+        let Some(pair) = line.trim().strip_prefix("{0x") else {continue};
+        let (high, rest) = pair.split_once(", 0x").unwrap();
+        let (low, _) = rest.split_once('}').unwrap();
+        let hi = u64::from_str_radix(high, 16).unwrap();
+        let lo = u64::from_str_radix(low, 16).unwrap();
+        if count != 0 {
+            out.push_str(",\n");
+        }
+        write!(out, "  {{ i64, i64 }} {{ i64 {hi}, i64 {lo} }}").unwrap();
+        count += 1;
+    }
+    assert_eq!(count, 696);
+    out.push_str("\n], align 8\n");
+}

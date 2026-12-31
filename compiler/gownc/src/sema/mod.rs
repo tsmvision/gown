@@ -303,8 +303,6 @@ fn lower_declarations(
                         | "_snprintf"
                         | "strtod"
                         | "strtof"
-                        | "strchr"
-                        | "atoi"
                         | "puts"
                         | "putchar"
                         | "fopen"

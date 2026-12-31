@@ -234,7 +234,9 @@ impl Table {
                 "strconv" if self.options.profile == Profile::Std => concat!(
                     include_str!("../../../../library/strconv/strconv.gown"),
                     "\n",
-                    include_str!("../../../../library/strconv/float.gown")
+                    include_str!("../../../../library/strconv/float.gown"),
+                    "\n",
+                    include_str!("../../../../library/strconv/uscale.gown")
                 ),
                 "strconv" => include_str!("../../../../library/strconv/strconv.gown"),
                 "slices" => include_str!("../../../../library/slices/slices.gown"),
@@ -255,9 +257,7 @@ impl Table {
             };
             // JSON validates UTF-8 and strconv emits ASCII decimal digits.
             // The strings package can only copy existing UTF-8 strings.
-            let text_copy = if package == "strconv" && self.options.profile == Profile::Std {
-                Some(("decimalText", Ty::Buffer(Element::Byte)))
-            } else if objects {
+            let text_copy = if objects {
                 Some(("decodedText", Ty::Buffer(Element::Byte)))
             } else if package == "strings" {
                 Some(("cloneText", Ty::String))
@@ -305,7 +305,14 @@ impl Table {
                 symbols.insert(name.into(), "internal.decodedText".into());
             }
             if package == "strconv" {
-                for name in ["readDecimal", "printDecimal", "shortestDecimal"] {
+                for name in [
+                    "readDecimal",
+                    "printDecimal",
+                    "decimalBits",
+                    "mul64",
+                    "decimalPower",
+                    "finishDecimal",
+                ] {
                     symbols.insert(name.into(), format!("internal.{name}"));
                 }
             }

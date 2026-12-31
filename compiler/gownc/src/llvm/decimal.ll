@@ -3,8 +3,6 @@
 declare float @strtof(ptr, ptr)
 declare double @strtod(ptr, ptr)
 declare i32 @snprintf(ptr, i64, ptr, ...)
-declare ptr @strchr(ptr, i32)
-declare i32 @atoi(ptr)
 @.decimal.e = private constant [5 x i8] c"%.*e\00"
 @.decimal.f = private constant [5 x i8] c"%.*f\00"
 @.decimal.g = private constant [5 x i8] c"%.*g\00"
@@ -34,49 +32,50 @@ finish:
   ret i64 %raw
 }
 
-; For a finite number try each significand length up to the round-trip
-; limit. The selected exponent is the one after decimal rounding.
-define internal { i64, i64 } @gown.internal.shortestDecimal(i64 %raw, i64 %bits) {
+; A Gown number already travels as raw bits. Narrow before exposing
+; binary32, including the sign bit on zero.
+define internal i64 @gown.internal.decimalBits(i64 %raw, i64 %width) {
 entry:
-  %bufptr = alloca [48 x i8], align 8
+  %small = icmp eq i64 %width, 32
+  br i1 %small, label %narrow, label %wide
+narrow:
   %v = bitcast i64 %raw to double
-  %small = icmp eq i64 %bits, 32
-  %last = select i1 %small, i32 8, i32 16
-  br label %loop
-loop:
-  %prec = phi i32 [ 0, %entry ], [ %next, %again ]
-  %n = call i32 (ptr, i64, ptr, ...) @snprintf(ptr %bufptr, i64 48, ptr @.decimal.e, i32 %prec, double %v)
-  %fits = icmp ult i32 %n, 48
-  call void @buf.check(i1 %fits)
-  br i1 %small, label %single, label %wide
-single:
-  %f = call float @strtof(ptr %bufptr, ptr null)
-  %asdouble = fpext float %f to double
-  br label %check
+  %f = fptrunc double %v to float
+  %bits = bitcast float %f to i32
+  %out = zext i32 %bits to i64
+  ret i64 %out
 wide:
-  %d = call double @strtod(ptr %bufptr, ptr null)
-  br label %check
-check:
-  %parsed = phi double [ %asdouble, %single ], [ %d, %wide ]
-  %equal = fcmp oeq double %parsed, %v
-  br i1 %equal, label %found, label %again
-again:
-  %more = icmp ult i32 %prec, %last
-  call void @buf.check(i1 %more)
-  %next = add i32 %prec, 1
-  br label %loop
-found:
-  %ep = call ptr @strchr(ptr %bufptr, i32 101)
-  %valid = icmp ne ptr %ep, null
-  call void @buf.check(i1 %valid)
-  %start = getelementptr i8, ptr %ep, i64 1
-  %e = call i32 @atoi(ptr %start)
-  %exp = sext i32 %e to i64
-  %width = zext i32 %prec to i64
-  %digits = add i64 %width, 1
-  %a = insertvalue { i64, i64 } zeroinitializer, i64 %digits, 0
-  %out = insertvalue { i64, i64 } %a, i64 %exp, 1
+  ret i64 %raw
+}
+
+; Same result order as bits.Mul64.
+define internal { i64, i64 } @gown.internal.mul64(i64 %x, i64 %y) {
+entry:
+  %a = zext i64 %x to i128
+  %b = zext i64 %y to i128
+  %product = mul i128 %a, %b
+  %shifted = lshr i128 %product, 64
+  %high = trunc i128 %shifted to i64
+  %low = trunc i128 %product to i64
+  %pair = insertvalue { i64, i64 } zeroinitializer, i64 %high, 0
+  %out = insertvalue { i64, i64 } %pair, i64 %low, 1
   ret { i64, i64 } %out
+}
+
+define internal { i64, i64 } @gown.internal.decimalPower(i64 %exp) {
+entry:
+  %index = add i64 %exp, 348
+  %valid = icmp ult i64 %index, 696
+  call void @buf.check(i1 %valid)
+  %p = getelementptr [696 x { i64, i64 }], ptr @.decimal.powers, i64 0, i64 %index
+  %pair = load { i64, i64 }, ptr %p, align 8
+  ret { i64, i64 } %pair
+}
+
+; Private to the ASCII formatter. The argument is moved, never borrowed.
+define internal %buf @gown.internal.finishDecimal(%buf %text) {
+entry:
+  ret %buf %text
 }
 
 ; Space for the sign, 309 integer digits, the point, up to 340
