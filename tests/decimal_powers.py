@@ -1,4 +1,4 @@
-"""Independent shortest decimal checks for all positive powers of two."""
+"""Check the shortest decimal representation of every finite power of two."""
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path

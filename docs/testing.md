@@ -8,7 +8,7 @@ Run the [width checks](../compiler/gownc/tests/widths.rs) and [word tests](../co
 
 The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range checks, known invalid conversions, ownership and IEEE predicates. The [desktop suite](../tests/desktop.py) checks runtime traps on overflow, negative input to an unsigned conversion, infinity and NaN. Compare [arithmetic](../examples/floats.gown), [text](../examples/decimal.gown) [Go decimal vectors](../tests/pass/go-decimals.gown) and [formatting cases](../tests/pass/go-formats.gown) at O0 and O2 in the [smoke suite](../tests/smoke.py). Test both signs of zero, the minimum subnormal values and a substring without its neighbors.
 
-The [decimal sweep](../tests/decimal.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
+The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
 ## Desktop acceptance
 
