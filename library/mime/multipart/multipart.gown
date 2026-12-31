@@ -33,17 +33,15 @@ func readAll(src &mut io.Reader) ([]byte, int) {
 	scratch := make([]byte, 4096)
 	var data []byte
 	idle := 0
-	for {
+	for idle < 100 {
 		n, err := src.Read(&mut scratch)
 		if n < 0 || n > len(scratch) { return data, 1 }
 		for i := 0; i < n; i++ { data = append(data, scratch[i]) }
 		if err == io.EOF { return data, 0 }
 		if err != nil { return data, 1 }
-		if n == 0 {
-			idle++
-			if idle >= 100 { return data, 1 }
-		} else { idle = 0 }
+		if n == 0 { idle++ } else { idle = 0 }
 	}
+	return data, 1
 }
 
 func NewReader(src &mut io.Reader, boundary &string) Reader {
