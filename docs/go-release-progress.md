@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Confirm reflection, string ordering, concatenation and borrowed view rejection. Continue [the remaining Go 1.0.1 changes](go1-baseline.md#first-patch-review). |
+| First open checks | Verify the two reference diagnostics, string cleanup and scalar reflection. Check HTTP status text and redirect handling. |
 
 ## go1.0.1 work log
 
@@ -244,6 +244,10 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [a5b6f4d](https://github.com/tsmvision/gown/commit/a5b6f4d4ab7d7a3175a326df2bdb92f399cf39ce) passed [run 118](https://github.com/tsmvision/gown/actions/runs/53052003324), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53052003324/job/164280294613). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53052003324/job/164276417709) and [installation](https://github.com/tsmvision/gown/actions/runs/53052003324/job/164280145914) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53052003324/job/164276417398) and [installation](https://github.com/tsmvision/gown/actions/runs/53052003324/job/164280145979) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53052003324/job/164276417813) and [installation](https://github.com/tsmvision/gown/actions/runs/53052003324/job/164280145983) passed. This confirms the original direct comparison and the lifetime checks at 18:09 New York time.
 - [Run 120](https://github.com/tsmvision/gown/actions/runs/53053064989) passed the Unix native steps. Check all remaining jobs.
 - Compare the [adapted string operations](go-reuse.md#string-operators-in-go101) against [the native and error cases](testing.md#go-101-string-operators). Keep allocation behavior and constant expression limits visible.
+
+### 2026-12-31 · String reference diagnostics
+
+- [Run 121](https://github.com/tsmvision/gown/actions/runs/53053506298) rejected `t += "!"` at the binding with E102 on Ubuntu. A reference cannot be reassigned. Test the separate attempt `*t += "!"` for E202 at a read-only destination. Keep the [outstanding loan case](../tests/fail/string-append-loan.gown) for E201.
 
 ## Standing instructions
 

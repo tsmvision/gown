@@ -103,7 +103,8 @@ fn addition_and_ordering_borrow_strings_and_reject_expired_views() {
         ("s := \"x\"; t := s; s += \"y\"", "E204"),
         ("s := \"x\"; t := s; y := s + t", "E204"),
         ("r := view(\"a\" + \"b\")", "E205"),
-        ("s := \"x\"; t := view(s); t += \"!\"", "E202"),
+        ("s := \"x\"; t := view(s); t += \"!\"", "E102"),
+        ("s := \"x\"; t := view(s); *t += \"!\"", "E202"),
         (
             "var m map[string]string; k := \"key\"; m[k] += \"x\"; println(k)",
             "E204",
