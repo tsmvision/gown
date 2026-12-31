@@ -153,6 +153,7 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-multipart.gown": "ok\n",
     "tests/pass/go-os-errors.gown": "permission denied\nfile already exists\ninvalid argument\n",
     "tests/pass/go-time-format.gown": "ok\n",
     "tests/pass/go-calendar.gown": "ok\n",
@@ -285,6 +286,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "time-unix": (6, "E102"),
         "time-parse": (6, "E102"),
         "os-permission": (6, "E102"),
+        "multipart-moved": (8, "E204"),
         "variadic-moved": (8, "E204"),
         "base64-short": (8, "E104"),
         "ascii85-short": (8, "E104"),
@@ -446,6 +448,8 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-multipart.gown":
+                assert "@gown.multipart.NewReader(" in ir and "@gown.multipart.delimiter(" in ir
             elif path == "tests/pass/go-os-errors.gown":
                 assert "@gown.os.IsPermission(" in ir and "@file.cause(" in ir
             elif path == "tests/pass/go-time-format.gown":

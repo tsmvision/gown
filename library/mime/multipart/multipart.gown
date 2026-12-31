@@ -1,0 +1,163 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/mime/multipart/multipart.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package multipart
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+)
+
+// The input loan ends at construction. Keep each part's bytes independent
+// of the reader so a nested parse can finish before the next outer part.
+type Reader struct {
+	data []byte
+	boundary string
+	pos int
+	newline int
+	failed int
+}
+
+type Part struct {
+	Header []byte
+	body []byte
+	pos int
+}
+
+func readAll(src &mut io.Reader) ([]byte, int) {
+	scratch := make([]byte, 4096)
+	var data []byte
+	idle := 0
+	for {
+		n, err := src.Read(&mut scratch)
+		if n < 0 || n > len(scratch) { return data, 1 }
+		for i := 0; i < n; i++ { data = append(data, scratch[i]) }
+		if err == io.EOF { return data, 0 }
+		if err != nil { return data, 1 }
+		if n == 0 {
+			idle++
+			if idle >= 100 { return data, 1 }
+		} else { idle = 0 }
+	}
+}
+
+func NewReader(src &mut io.Reader, boundary &string) Reader {
+	content, status := readAll(src)
+	return Reader{data: content, boundary: strings.Clone(boundary), pos: 0, newline: 0, failed: status}
+}
+
+func read(data &[]byte, pos int, dst &mut []byte) (int, error) {
+	if len(dst) == 0 { return 0, nil }
+	if pos >= len(data) { return 0, io.EOF }
+	n := copy(dst, data[pos:])
+	return n, nil
+}
+
+func (p &mut Part) Read(dst &mut []byte) (int, error) {
+	n, err := read(p.body, p.pos, dst)
+	p.pos = p.pos + n
+	return n, err
+}
+
+func (p &mut Part) Close() error {
+	p.pos = len(p.body)
+	return nil
+}
+
+// Return the exclusive line end and the newline width. A bare final
+// carriage return remains data unless it is followed by LF.
+func line(data &[]byte, start int) (int, int) {
+	i := start
+	for i < len(data) && data[i] != 10 { i++ }
+	if i == len(data) { return i, 0 }
+	if i > start && data[i-1] == 13 { return i-1, 2 }
+	return i, 1
+}
+
+// A closing delimiter is exact. Only an opening delimiter allows
+// horizontal whitespace and that line must end with a newline.
+func delimiter(data &[]byte, boundary &string, start, end, width, nl int) int {
+	if end-start < 2 || data[start] != 45 || data[start+1] != 45 { return 0 }
+	if end-start-2 < len(boundary) { return 0 }
+	for i := 0; i < len(boundary); i++ {
+		if data[start+2+i] != boundary[i] { return 0 }
+	}
+	tail := start + 2 + len(boundary)
+	// go1.0.1 returns io.EOF here even when width is zero.
+	if end-tail == 2 && data[tail] == 45 && data[tail+1] == 45 { return 2 }
+	if width == 0 || nl != 0 && width != nl { return 0 }
+	for j := tail; j < end; j++ {
+		if data[j] != 32 && data[j] != 9 { return 0 }
+	}
+	return 1
+}
+
+func bodyStart(data &[]byte, start int) (int, int) {
+	i := start
+	for i < len(data) {
+		end, width := line(data, i)
+		if width == 0 { break }
+		if i == end { return end + width, i }
+		if data[i] == 32 || data[i] == 9 {
+			if i == start { break }
+		} else {
+			colon := i
+			for colon < end && data[colon] != 58 { colon++ }
+			if colon == i || colon == end { break }
+		}
+		i = end + width
+	}
+	return -1, -1
+}
+
+func nextPart(data &[]byte, boundary &string, start, nl int) (Part, int, int, error) {
+	var empty Part
+	i := start
+	for i < len(data) {
+		end, width := line(data, i)
+		kind := delimiter(data, boundary, i, end, width, nl)
+		if kind == 2 { return empty, -1, nl, io.EOF }
+		if kind == 1 {
+			header := end + width
+			body, last := bodyStart(data, header)
+			if body < 0 { return empty, -1, nl, errors.New("multipart: malformed header") }
+			at := body
+			prev := 0
+			for at < len(data) {
+				stop, size := line(data, at)
+				if (at == body || prev == width) && delimiter(data, boundary, at, stop, size, width) != 0 {
+					limit := at - prev
+					fields := bytes.Clone(data[header:last])
+					payload := bytes.Clone(data[body:limit])
+					part := Part{Header: fields, body: payload, pos: 0}
+					return part, at, width, nil
+				}
+				if size == 0 { break }
+				prev = size
+				at = stop + size
+			}
+			return empty, -1, nl, errors.New("multipart: unexpected EOF")
+		}
+		if nl != 0 || width == 0 { break }
+		i = end + width
+	}
+	return empty, -1, nl, errors.New("multipart: NextPart: EOF")
+}
+
+func (r &mut Reader) NextPart() (Part, error) {
+	var empty Part
+	if r.pos < 0 { return empty, io.EOF }
+	if r.failed != 0 {
+		r.pos = -1
+		return empty, errors.New("multipart: read failed")
+	}
+	part, next, width, err := nextPart(r.data, r.boundary, r.pos, r.newline)
+	r.pos = next
+	r.newline = width
+	return part, err
+}

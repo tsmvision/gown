@@ -862,3 +862,28 @@ func main() { if a.Apply(v.Flip) { println(a.Read(v.Get)) } }"#;
         reject(&src.replace("v.Flip", "v.missing"), &files, None, "E101");
     }
 }
+
+#[test]
+fn nested_multipart_uses_one_checked_reader_type_across_packages() {
+    let helper = Package {
+        path: "demo/part",
+        source: r#"package part
+import m "mime/multipart"
+func Close(p &mut m.Part) error { return p.Close() }"#,
+    };
+    let source = r#"package main
+import ("demo/part"; "mime/multipart")
+func main() { var p multipart.Part; println(part.Close(&mut p)) }"#;
+    let ir = emit_llvm_with_packages(source, Options::default(), &[helper]).unwrap();
+    assert_eq!(ir.matches("@gown.multipart.NewReader(").count(), 1);
+    let bad = include_str!("../../../tests/fail/multipart-moved.gown");
+    let err = reject(bad, &[], None, "E204");
+    assert_eq!(err.diagnostic.span.line, 8);
+    reject(
+        &source.replace("p multipart.Part", "p multipart.Reader"),
+        &[helper],
+        None,
+        "E102",
+    );
+    assert!(!gownc::is_local_package_path("mime/multipart"));
+}

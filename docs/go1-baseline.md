@@ -86,7 +86,7 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | fmt | 2 | Verify [65 bytes for the sign and 64 binary digits](testing.md#go-101-integer-formatting) of the minimum int64. |
 | html | 1 | Write numeric references for quotes and apostrophes. Preserve all other escaping rules. |
 | mime | 2 | Check [empty results and exact error text](testing.md#go-101-mime-headers) for invalid type, subtype and parameter inputs. Extension lookup remains open. |
-| mime/multipart | 3 | Read both inner parts and the outer attachment. Accept a closing boundary without a final newline. |
+| mime/multipart | 3 | Read [both nested parts and the outer attachment](testing.md#go-101-multipart-boundaries). Accept a closing boundary without a final newline. |
 | net/http | 2 | Check HTML quote escaping and the file server example with a stripped prefix. |
 | net socket files | 4 | Preserve descriptor identity during concurrent close and release the resource exactly once. |
 | net/url | 2 | Encode the additional reserved punctuation in the upstream query fixture. Preserve the unreserved tilde. |

@@ -111,3 +111,16 @@ fn duplicate_names_are_checked_per_receiver_after_merging_files() {
         assert_eq!(d, emit_llvm_files(&files, options, &[], None).unwrap_err());
     }
 }
+
+#[test]
+fn a_bundled_record_package_does_not_shift_provider_indices() {
+    let source = r#"package main
+import ("mime/multipart"; "demo/math")
+func main() { var p multipart.Part; println(math.Add(len(p.Header))) }"#;
+    let ir = emit_llvm_files(&[source], Options::default(), &[], Some(&mut Group)).unwrap();
+    assert!(ir.contains("call i64 @gown.local.0.Add("));
+    let bad = source.replace("p.Header", "p.body");
+    let e = check_files(&[&bad], Options::default(), &[], Some(&mut Group)).unwrap_err();
+    assert_eq!(e.package, None);
+    assert_eq!(e.diagnostic.code, "E101");
+}

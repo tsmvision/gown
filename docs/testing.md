@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 multipart boundaries
+
+[Read both inner parts and the outer attachment](../tests/pass/go-multipart.gown). Drop the CRLF before the outer boundary exactly once. The inner closing delimiter now has no newline and must return `io.EOF`. Read the first body after advancing to the second one. Check repeated EOF, LF, CRLF, preambles, empty bodies, longer boundary prefixes, missing or malformed delimiters, failed reads, invalid counts and stalled readers. [Reusing a moved reader](../tests/fail/multipart-moved.gown) must fail at line 8 with `E204` on all four CLI paths.
+
+[Graph checks](../compiler/gownc/tests/local_packages.rs) require one nominal part type across two import paths. The [provider test](../compiler/gownc/tests/modules.rs) checks private fields and stable local source indices.
+
 ## Go 1.0.1 file errors
 
 [Check cause identity](../tests/pass/go-os-errors.gown) against nil, a wrapped status, an unrelated sentinel and an independently constructed error with identical text. Require [an integer passed to IsPermission](../tests/fail/os-permission.gown) to fail with `E102` on line 6 without producing IR or a binary.

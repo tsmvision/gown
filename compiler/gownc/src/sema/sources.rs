@@ -2,8 +2,33 @@
 use super::*;
 use crate::{borrowck, Package, PackageDiagnostic, PackageLoader, PackageResult};
 
+// Bundled packages with records use the same nominal identities, field
+// privacy, ownership checks and dependency order as provider-backed code.
+// They never consume a provider's source index.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum PackageId {
+    Local(usize),
+    Bundled(&'static str),
+}
+
+impl PackageId {
+    fn symbol(self) -> String {
+        match self {
+            Self::Local(index) => format!("local.{index}"),
+            Self::Bundled(name) => name.into(),
+        }
+    }
+
+    fn source(self) -> Option<usize> {
+        match self {
+            Self::Local(index) => Some(index),
+            Self::Bundled(_) => None,
+        }
+    }
+}
+
 struct Unit {
-    id: Option<usize>,
+    id: Option<PackageId>,
     module: frontend::Module,
     next: usize,
 }
@@ -27,6 +52,7 @@ fn bundled(path: &str) -> bool {
             | "net/url"
             | "html"
             | "mime"
+            | "mime/multipart"
             | "net/http"
             | "net/http/httptest"
             | "bufio"
@@ -173,7 +199,8 @@ fn local_module(path: &str, sources: &[&str]) -> Result<frontend::Module> {
 
 fn order(
     root: frontend::Module,
-    paths: &mut HashMap<String, usize>,
+    paths: &mut HashMap<String, PackageId>,
+    profile: Profile,
     packages: &[Package<'_>],
     mut loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<Vec<Unit>> {
@@ -184,6 +211,7 @@ fn order(
         module: root,
         next: 0,
     }];
+    let mut next_source = packages.len();
     let mut active = HashSet::new();
     let mut visited = HashSet::new();
     let mut ordered = Vec::new();
@@ -191,16 +219,37 @@ fn order(
         if let Some(import) = unit.module.imports.get(unit.next) {
             unit.next += 1;
             let path = import.path.as_str();
-            let (id, files) = if let Some(&id) = paths.get(path) {
+            let parent = unit.id.and_then(PackageId::source);
+            let known = paths.get(path).copied();
+            if let Some(id) = known {
                 if visited.contains(&id) {
                     continue;
                 }
                 if active.contains(&id) {
-                    return Err(located(unit.id, import.at.error("E101", format!("import cycle through '{path}'"))
+                    return Err(located(parent, import.at.error("E101", format!("import cycle through '{path}'"))
                         .help("remove this dependency or move shared functions into a separate package")));
                 }
-                // Every previously discovered package is active or visited.
-                (id, vec![packages[id].source])
+            }
+            let (id, files) = if let Some(PackageId::Local(index)) = known {
+                // Every dynamically loaded package is already active or visited.
+                (PackageId::Local(index), vec![packages[index].source])
+            } else if path == "mime/multipart" {
+                if profile == Profile::Core {
+                    return Err(located(
+                        parent,
+                        import
+                            .at
+                            .error("E302", "mime/multipart requires alloc or std"),
+                    ));
+                }
+                let id = PackageId::Bundled("multipart");
+                paths.insert(path.to_owned(), id);
+                (
+                    id,
+                    vec![include_str!(
+                        "../../../../library/mime/multipart/multipart.gown"
+                    )],
+                )
             } else {
                 let Some(provider) = loader.as_deref_mut() else { continue };
                 if bundled(path) {
@@ -208,24 +257,25 @@ fn order(
                 }
                 if !valid_path(path) {
                     return Err(located(
-                        unit.id,
+                        parent,
                         import.at.error("E101", "invalid local import path"),
                     ));
                 }
                 let files = provider.load_files(path).map_err(|reason| {
                     located(
-                        unit.id,
+                        parent,
                         import
                             .at
                             .error("E101", format!("cannot load package '{path}': {reason}")),
                     )
                 })?;
-                let id = paths.len();
+                let id = PackageId::Local(next_source);
+                next_source += 1;
                 paths.insert(path.to_owned(), id);
                 (id, files)
             };
             active.insert(id);
-            let module = local_module(path, &files).map_err(|e| located(Some(id), e))?;
+            let module = local_module(path, &files).map_err(|e| located(id.source(), e))?;
             stack.push(Unit {
                 id: Some(id),
                 module,
@@ -259,27 +309,30 @@ pub(crate) fn lower(
                 package.path
             )));
         }
-        if paths.insert(package.path.to_owned(), id).is_some() {
+        if paths
+            .insert(package.path.to_owned(), PackageId::Local(id))
+            .is_some()
+        {
             return Err(error(format!(
                 "duplicate local package mapping '{}'",
                 package.path
             )));
         }
     }
-    let ordered = order(root, &mut paths, packages, loader)?;
+    let ordered = order(root, &mut paths, options.profile, packages, loader)?;
     // Allocate one immutable width table before lowering. Its rows follow
     // dependency order and are shared by all MIR bodies, including adapters.
     let mut table = Table {
         record_fields: record_widths(ordered.iter().flat_map(|u| &u.module.records)),
         ..Table::default()
     };
-    let mut exports: HashMap<usize, Exports> = HashMap::new();
+    let mut exports: HashMap<PackageId, Exports> = HashMap::new();
     let mut linked = HashSet::new();
     let mut view_bounds = HashMap::new();
     let mut result = Vec::new();
     let mut initializers = Vec::new();
     for Unit { id, mut module, .. } in ordered {
-        let report = |e| located(id, e);
+        let report = |e| located(id.and_then(PackageId::source), e);
         let module_at = module.package_at;
         table.options = Options {
             library: id.is_some() || options.library,
@@ -289,6 +342,7 @@ pub(crate) fn lower(
         // indexed by an already resolved nominal identity survive a file.
         table.record_base = table.fields.len();
         table.packages.clear();
+        table.text_constants.clear();
         table.testing = None;
         table.local_imports.clear();
         table.function_sites.clear();
@@ -301,13 +355,13 @@ pub(crate) fn lower(
             if let Some(&child) = paths.get(import.path.as_str()) {
                 table
                     .local_imports
-                    .insert(import.path.clone(), format!("local.{child}"));
+                    .insert(import.path.clone(), child.symbol());
                 let exported = &exports[&child];
                 table.types.extend(exported.types.iter().cloned());
                 if import.path == "testing"
-                    && matches!(packages.get(child), Some(p) if p.source==crate::testing::SOURCE)
+                    && matches!(child.source().and_then(|i| packages.get(i)), Some(p) if p.source==crate::testing::SOURCE)
                 {
-                    table.testing = table.types.get(&format!("local.{child}.T")).copied();
+                    table.testing = table.types.get(&format!("{}.T", child.symbol())).copied();
                 }
                 for (name, value) in &exported.constants {
                     table.constants.insert(
@@ -356,10 +410,7 @@ pub(crate) fn lower(
             .filter_map(|(i, f)| f.name.starts_with("init.").then_some(i))
             .collect::<Vec<_>>();
         if let Some(id) = id {
-            exports.insert(
-                id,
-                qualify(&mut functions, &mut table, &format!("local.{id}")),
-            );
+            exports.insert(id, qualify(&mut functions, &mut table, &id.symbol()));
         }
         for index in starts {
             initializers.push(functions[index].name.clone());

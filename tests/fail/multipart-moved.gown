@@ -1,0 +1,10 @@
+package main
+
+import "mime/multipart"
+
+func main() {
+	var r multipart.Reader
+	next := r
+	_, err := r.NextPart()
+	println(err)
+}

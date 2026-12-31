@@ -646,6 +646,12 @@ An invalid type, duplicate key or malformed parameter returns empty text, a zero
 
 `mime.FormatMediaType(kind, params)` reads both arguments and returns a new string. Supply a type and subtype separated by a slash. Invalid tokens or non-ASCII parameter values yield empty text. Parameter order is unspecified. A [live lookup](../tests/fail/mime-loan.gown) prevents updating the map until its last use.
 
+### Multipart readers
+
+Import `"mime/multipart"` in `alloc` or `std`. Use `r := multipart.NewReader(&mut source, boundary)` with an `io.Reader` and a string. The constructor reads the input into owned storage and copies the boundary. The input loan ends when it returns. Use `part, err := r.NextPart()` in order. A complete closing boundary returns `io.EOF` even if the final newline is absent. An incomplete header, body or boundary returns an error.
+
+Each `multipart.Part` owns its raw `Header` bytes and body. Use `n, err := part.Read(&mut dst)` or pass `&mut part` to a nested reader. `part.Close()` skips any unread body. The next outer part leaves earlier owners intact. Moving the reader transfers its position and storage. See the [nested example](../tests/pass/go-multipart.gown).
+
 ### PEM blocks
 
 Import `"encoding/pem"` in `alloc` or `std`. The [PEM example](../tests/pass/go-pem.gown) reads two blocks with different line endings and writes the first one again.
