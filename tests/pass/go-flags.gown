@@ -1,0 +1,85 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/flag/flag.go and flag_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "flag"
+
+func reject(args []string) {
+	flags := flag.NewFlagSet("bad", flag.ContinueOnError)
+	port := flags.Int("port", 80, "listen port")
+	ready := flags.Bool("ready", false, "ready")
+	if flags.Parse(args) == nil { println("accepted") }
+	n, err := port.Get(flags)
+	if n != 80 || err != nil { println("partial number") }
+}
+
+func check(s, want &string) {
+	if s != want { println(s) }
+}
+
+func main() {
+	flags := flag.NewFlagSet("test", flag.ContinueOnError)
+	if flags.Parsed() { println("early") }
+	ip := flags.Int("flagname", 1234, "help message for flagname")
+	before, initialErr := ip.Get(flags)
+	if before != 1234 || initialErr != nil { println("default") }
+	a := flags.Bool("bool", false, "bool value")
+	b := flags.Bool("bool2", false, "bool2 value")
+	number := flags.Int("int", 0, "int value")
+	label := flags.String("string", "0", "string value")
+	args := []string{"-bool", "-bool2=true", "--int", "22", "-string", "hello", "--flagname=0x23", "one-extra-argument", "-bool=false"}
+	if flags.Parse(args) != nil { println("parse") }
+	value, numErr := ip.Get(flags)
+	if value != 35 || numErr != nil { println("input") }
+	av, aErr := a.Get(flags)
+	bv, bErr := b.Get(flags)
+	n, nErr := number.Get(flags)
+	text, sErr := label.Get(flags)
+	if !av || !bv || n != 22 || text != "hello" { println("values") }
+	if aErr != nil || bErr != nil || nErr != nil || sErr != nil { println("errors") }
+	if !flags.Parsed() || flags.NFlag() != 5 || flags.NArg() != 2 { println("count") }
+	check(flags.Arg(0), "one-extra-argument")
+	check(flags.Arg(1), "-bool=false")
+	check(flags.Arg(2), "")
+	check(flags.Arg(-1), "")
+	rest := flags.Args()
+	rest[0] = "changed"
+	check(flags.Arg(0), "one-extra-argument")
+
+	item, ok := flags.Lookup("flagname")
+	if !ok || item.Name != "flagname" || item.Usage != "help message for flagname" { println("lookup") }
+	if item.DefValue != "1234" || item.Value != "35" { println("metadata") }
+	if flags.Set("flagname", "077") != nil { println("set") }
+	if flags.NFlag() != 5 || item.Value != "35" { println("snapshot") }
+	got, finalErr := ip.Get(flags)
+	if got != 63 || finalErr != nil { println("octal") }
+	if flags.Set("none", "1") == nil { println("unknown") }
+	replay := []string{"-bool=0", "--string=a=b", "--", "-int", "19"}
+	if flags.Parse(replay) != nil { println("reparse") }
+	on, _ := a.Get(flags)
+	last, _ := label.Get(flags)
+	if on || last != "a=b" || flags.NArg() != 2 { println("termination") }
+	check(flags.Arg(0), "-int")
+
+	var zero flag.FlagSet
+	zero.String("x", "old", "usage")
+	single := []string{"-x=", "-", "-x=ignored"}
+	if zero.Parse(single) != nil { println("zero set") }
+	empty, found := zero.Lookup("x")
+	if !found || empty.Value != "" || zero.NArg() != 2 { println("empty") }
+	zero.Int("x", 0, "duplicate")
+	if zero.Set("x", "1") == nil { println("redefined") }
+	reject([]string{"-unknown"})
+	reject([]string{"-help"})
+	reject([]string{"-h"})
+	reject([]string{"---bad"})
+	reject([]string{"-=bad"})
+	reject([]string{"-port"})
+	reject([]string{"-port=9223372036854775808"})
+	reject([]string{"-ready=bad"})
+	println("ok")
+}

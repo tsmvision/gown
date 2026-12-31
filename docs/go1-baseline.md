@@ -82,7 +82,7 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | encoding/base64 | 2 | [Distinguish missing final padding from an incorrect padding character](testing.md#go-101-base64) and report the correct input offset. |
 | encoding/json | 2 | [Test tag punctuation, letters, digits and typed error paths](testing.md#go-101-field-names). |
 | encoding/pem | 2 | Check [trailing whitespace and progress](testing.md#go-101-pem-blocks) on successful and rejected blocks. Track the separate field and remainder representation. |
-| flag | 1 | Adapt the corrected pointer and printing examples when documenting flag declarations. |
+| flag | 1 | Adapt [the corrected pointer example](language.md#command-line-flags) with typed name lookups. Verify [declarations and parsing](testing.md#go-101-flag-declarations). |
 | fmt | 2 | Verify [65 bytes for the sign and 64 binary digits](testing.md#go-101-integer-formatting) of the minimum int64. |
 | html | 1 | Write numeric references for quotes and apostrophes. Preserve all other escaping rules. |
 | mime | 2 | Check [empty results and exact error text](testing.md#go-101-mime-headers) for invalid type, subtype and parameter inputs. Extension lookup remains open. |

@@ -688,6 +688,30 @@ func main() {
 
 `EncodeToMemory` borrows the three fields and returns the complete byte buffer. `pem.Encode(&mut dst, label, headers, payload)` writes to an `io.Writer` and returns an error for a failed or short write. Each Base64 line holds at most 64 characters. Like the tagged reader, `Decode` recognizes the closing marker by its prefix. This operation parses text and bytes only.
 
+## Command-line flags
+
+In `alloc` or `std`, use a local `flag.FlagSet` with `flag.ContinueOnError`. Its zero value is ready for use. Declare `Int`, `Bool` and `String` flags before parsing the argument list. The set owns the values. Each declaration returns a typed name. Call `ip.Get(flags)` to read the integer from that set after parsing. This replaces the pointer dereference in the Go 1.0.1 example. Keep the descriptor with the set that declared it. A name and kind must match.
+
+```gown
+package main
+
+import "flag"
+
+func main() {
+	flags := flag.NewFlagSet("demo", flag.ContinueOnError)
+	ip := flags.Int("flagname", 1234, "help message for flagname")
+	args := []string{"-flagname=42", "report"}
+	if flags.Parse(args) != nil { return }
+	value, err := ip.Get(flags)
+	if err == nil { println(value) }
+	println(flags.Arg(0))
+}
+```
+
+This prints `42` and `report`. `Parse` takes ownership of the argument slice, which excludes the executable name. Use `-name=value`, `--name=value` or a separate value after a non-boolean flag. A bare boolean selects true. Parsing stops at the first positional argument or after `--`. `Arg(i)` returns `""` outside the remaining range. `Args()` returns an independent list. `NArg()`, `NFlag()` and `Parsed()` report remaining arguments, distinct flags set and whether parsing was attempted.
+
+`Set(name, value)` validates before replacing a value. `item, ok := flags.Lookup(name)` returns a snapshot with `Name`, `Usage`, `DefValue` and `Value` strings. Invalid declarations, including duplicate names, make subsequent parsing and setting fail. Handle missing values, unknown flags, help requests and invalid conversions through the returned error. Automatic command-line acquisition, global flag variables, process exit and generated usage output remain open.
+
 ## Scalar reflection
 
 Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns a copyable, opaque `reflect.Type`. Compare it with another type or with `nil`. Both `reflect.TypeOf(nil)` and the initial value of `var t reflect.Type` are nil. Zero numbers, `false` and the empty string have non-nil types.
@@ -1622,7 +1646,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves 32 bundled packages for ordinary programs, including `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85` and `encoding/base64` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves 33 bundled packages for ordinary programs, including `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85` and `encoding/base64` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 

@@ -1,0 +1,10 @@
+package main
+
+import "flag"
+
+func main() {
+	var flags flag.FlagSet
+	args := []string{"--", "file"}
+	flags.Parse(args)
+	println(len(args))
+}

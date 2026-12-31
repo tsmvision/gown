@@ -153,6 +153,7 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-flags.gown": "ok\n",
     "tests/pass/go-parse-values.gown": "ok\n",
     "tests/pass/go-file-server.gown": "ok\n",
     "tests/pass/go-content-type.gown": "ok\n",
@@ -296,6 +297,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "time-unix": (6, "E102"),
         "time-parse": (6, "E102"),
         "os-permission": (6, "E102"),
+        "flag-args-moved": (9, "E204"),
         "parse-bool-moved": (8, "E204"),
         "file-handler-borrow": (6, "E102"),
         "content-type-owner": (8, "E204"),
@@ -469,6 +471,8 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-flags.gown":
+                assert "@gown.flag.find(" in ir and "@gown.strconv.ParseInt(" in ir
             elif path == "tests/pass/go-parse-values.gown":
                 assert all(f"@gown.strconv.{op}(" in ir for op in ("ParseInt", "ParseUint", "ParseBool", "FormatBool", "AppendBool"))
             elif path == "tests/pass/go-file-server.gown":

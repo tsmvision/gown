@@ -44,6 +44,7 @@ fn located(package: Option<usize>, diagnostic: crate::Diagnostic) -> PackageDiag
 // Keep the source and the reserved import path in one registry.
 fn bundled_source(path: &str) -> Option<(&'static str, &'static str)> {
     match path {
+        "flag" => Some(("flag", include_str!("../../../../library/flag/flag.gown"))),
         "mime/multipart" => Some((
             "multipart",
             include_str!("../../../../library/mime/multipart/multipart.gown"),

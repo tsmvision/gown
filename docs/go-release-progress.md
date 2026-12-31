@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Check the ordinary route allocation counts and the mixed file and callback fixture. Follow the corrected unsigned conversion test and begin flag declarations. |
+| First open checks | Verify flag declarations in alloc and std with native, rejection and cleanup checks. Collect the corrected route and conversion results. Review TCP close semantics next. |
 
 ## go1.0.1 work log
 
@@ -294,6 +294,13 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [Run 127 on Ubuntu](https://github.com/tsmvision/gown/actions/runs/53055669225/job/164288309626) reported five acquisitions, five releases and three resizes for the single-route example. The established expectation is two resizes. File metadata had doubled the ordinary route entry size.
 - Use the [validated route prefix](architecture.md#http-transport) to select a two-pointer or four-pointer entry and read the extra pair only for file handlers. Retain the existing memory expectations and use the mixed-route fixture to cross both layouts. No change to the allocation checker.
 - [Run 129](https://github.com/tsmvision/gown/actions/runs/53056365011) includes the conversion test fix. Its parent still uses the larger ordinary entries, so recheck the full suite on the new tip.
+
+### 2026-12-31 · Parse integer, boolean and text flags in a local set
+
+- [4f13bf4](https://github.com/tsmvision/gown/commit/4f13bf4816e88378dc9e31ad3ee998f652329ba8) passed [run 126](https://github.com/tsmvision/gown/actions/runs/53055032021), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53055032021/job/164291005656). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53055032021/job/164286216223) and [installation](https://github.com/tsmvision/gown/actions/runs/53055032021/job/164290877344) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53055032021/job/164286215932) and [installation](https://github.com/tsmvision/gown/actions/runs/53055032021/job/164290877211) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53055032021/job/164286216154) and [installation](https://github.com/tsmvision/gown/actions/runs/53055032021/job/164290877256) passed. The nine MIME extensions and bounded signature cases completed by 18:37 New York.
+- Adapted [the corrected declaration example](language.md#command-line-flags) to explicit typed names and a shared read of a local flag set. Preserve the dash and equals forms, the argument suffix and distinct visit counts. Each Parse takes the argument slice by value. [Compiler cases](../compiler/gownc/tests/flags.rs) cover aliases, invalid defaults, profile gating and use after transfer.
+- The first implementation uses three value kinds and explicit argument vectors. The set clones its existing columns as declarations are added. Global command-line state, other numeric values, usage callbacks and custom value implementations still need work.
+- The earlier [file run](https://github.com/tsmvision/gown/actions/runs/53055669225) failed its ordinary route allocation assertion. The [combined fix](https://github.com/tsmvision/gown/actions/runs/53056540877) includes the original memory expectations and complete unsigned overflow comparison.
 
 ## Standing instructions
 
