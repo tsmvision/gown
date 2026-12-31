@@ -36,7 +36,7 @@ def package():
     (stage / "bin").mkdir(parents=True)
     shutil.copy2(binary, stage / "bin" / binary.name)
     llvm = "compiler/gownc/src/llvm/"
-    tracked = output("git", "ls-files", "library", "examples", "tests/pass", "tests/fail",
+    tracked = output("git", "ls-files", "library", "examples", "tests/pass", "tests/fail", "tests/platform/*.gown",
                      "tests/data", llvm + "scheduler", llvm + "net.c", "docs/*.md",
                      "docs/gown-one-page.html").splitlines()
     for path in tracked:
@@ -45,6 +45,12 @@ def package():
         dest = stage / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / path, dest)
+    manual = stage / "docs/gown-one-page.html"
+    for href in re.findall(r'href="([^"#]+)', manual.read_text(encoding="utf-8")):
+        if not href.startswith(("https:", "http:")):
+            dest = (manual.parent / href).resolve()
+            if not dest.is_relative_to(stage.resolve()) or not dest.exists():
+                raise SystemExit(f"missing offline manual reference: {href}")
     (stage / "library/gown.version").write_bytes((version + "\n").encode())
     for notice in ("LICENSE", "PATENTS"):
         shutil.copyfile(stage / "library/slices" / notice, stage / ("GO-" + notice))
