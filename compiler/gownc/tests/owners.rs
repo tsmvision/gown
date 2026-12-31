@@ -106,10 +106,23 @@ fn accesses_preserve_move_and_loan_boundaries() {
 
 #[test]
 fn collection_boundaries_cannot_hide_external_resources() {
+    let tagged = r#"package main
+import "encoding/json"
+type Data struct { Values []int `json:"data"` }
+func main() {
+    var dst Data
+    encoded, err := json.Marshal(dst)
+    if err == nil { json.Unmarshal(encoded, &mut dst) }
+}"#;
+    check(tagged).unwrap();
+    emit_llvm(tagged).unwrap();
     for (decl, code) in [
         ("type Bad struct { Self Bad }", "E102"),
         ("@repr(C)\ntype Bad struct { Data []byte }", "E301"),
-        ("type Bad struct { Data []int `json:\"data\"` }", "E102"),
+        (
+            "type Bad struct { Data []int `json:\"data\"`; data int }",
+            "E101",
+        ),
         ("type Bad struct { Borrow &[]byte }", "E205"),
     ] {
         let source = format!("package main\n{decl}\nfunc main(){{}}");
