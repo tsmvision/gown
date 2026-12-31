@@ -179,7 +179,25 @@ fn dynamic_count_can_index_longer_grown_or_unrelated_storage() {
 fn byte_copy_borrows_utf8_without_a_terminator_or_a_move() {
     let s = include_str!("../../../examples/copy-string.gown");
     let ir = emit_llvm(s).unwrap();
-    assert_eq!(ir.matches("call %buf @gown.strings.Clone(").count(), 1);
+    // Only the caller's explicit Clone("xy") creates a second owner.
+    // Separate the two application functions from the strings package.
+    for (signature, clones) in [
+        ("define i32 @main()", 1),
+        ("define internal i64 @gown.write(", 0),
+    ] {
+        let body = ir
+            .split_once(signature)
+            .unwrap()
+            .1
+            .split_once("\n}")
+            .unwrap()
+            .0;
+        assert_eq!(
+            body.matches("call %buf @gown.strings.Clone(").count(),
+            clones,
+            "{body}"
+        );
+    }
     let literal = emit_llvm(&source(
         r#"dst := make([]byte,3); copy(&mut dst,"λ"); println(dst[2])"#,
     ))
