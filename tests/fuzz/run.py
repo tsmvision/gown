@@ -15,6 +15,10 @@ WORK = ROOT / "target" / "fuzz"
 RUSTC = os.getenv("RUSTC", "rustc")
 CLANG = os.getenv("GOWN_CLANG", "clang")
 SEEDS = [
+    "examples/owners.gown", "examples/nested.gown", "tests/pass/go-clone.gown",
+    "tests/pass/owner-growth.gown", "tests/pass/owner-replace.gown", "tests/pass/owner-queue.gown",
+    "tests/fail/owner-field.gown", "tests/fail/owner-loan.gown",
+    "tests/fail/owner-hole.gown", "tests/fail/owner-take.gown",
     "examples/floats.gown", "examples/decimal.gown", "tests/pass/go-decimals.gown", "tests/pass/go-formats.gown", "tests/pass/float-owner.gown",
     "tests/fail/fractional-int.gown", "tests/fail/float-mask.gown",
     "examples/packets.gown", "tests/fail/packet-short.gown",

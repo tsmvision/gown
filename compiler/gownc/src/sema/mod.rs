@@ -5,6 +5,7 @@ mod defer;
 use defer::{CallSite, Deferred};
 mod json;
 mod maps;
+mod owners;
 mod packages;
 mod range;
 mod resources;
@@ -94,6 +95,20 @@ impl Table {
                 .copied()
                 .ok_or_else(|| at.error("E101", format!("unknown type '{n}'"))),
             Type::Array(len, kind) => Ok(Ty::Array(self.dimension(len)?, *kind)),
+            Type::Owners(size, spec) => {
+                use crate::OwnedItem;
+                self.require_alloc(at)?;
+                let item=match self.resolve(spec,at)?{
+                    Ty::String=>OwnedItem::Text,
+                    Ty::Buffer(k)=>OwnedItem::Buffer(k),
+                    Ty::OwnedRecord(id,l) if l.files==0 && !l.custom_drop=>OwnedItem::Record(id,l),
+                    _=>return Err(at.error("E102","expected a string, buffer or owning record without files or custom cleanup")),
+                };
+                Ok(Ty::Owners(
+                    item,
+                    size.as_ref().map(|n| self.dimension(n)).transpose()?,
+                ))
+            }
             Type::Channel(direction, message) => {
                 if self.options.profile != Profile::Std {
                     return Err(at.error("E302", "channels require the std profile"));
@@ -177,17 +192,28 @@ fn lower_module(mut module: frontend::Module, table: &mut Table) -> Result<Vec<F
 }
 
 fn record_widths<'a>(records: impl IntoIterator<Item = &'a frontend::Record>) -> RecordFields {
+    use frontend::FieldKind;
     std::rc::Rc::new(
         records
             .into_iter()
-            .map(|r| {
-                r.fields
-                    .iter()
-                    .filter_map(|field| match field.kind {
-                        frontend::FieldKind::Integer(kind) => Some(kind),
-                        _ => None,
-                    })
-                    .collect()
+            .map(|record| {
+                let mut integers = vec![];
+                let mut descriptors = vec![];
+                for field in &record.fields {
+                    match field.kind {
+                        FieldKind::Integer(k) => integers.push(k),
+                        FieldKind::String => descriptors.push(Ty::String),
+                        FieldKind::Buffer(k) => descriptors.push(Ty::Buffer(k)),
+                        FieldKind::File(_) | FieldKind::Nested(_) => {}
+                    }
+                }
+                RecordInfo {
+                    integers,
+                    descriptors,
+                    nested: vec![],
+                    depth: 0,
+                    words: 0,
+                }
             })
             .collect(),
     )
@@ -220,14 +246,54 @@ fn lower_declarations(
                 files += 1;
             }
         }
-        let strings = r
-            .fields
-            .iter()
-            .filter(|f| f.kind == FieldKind::String)
-            .count();
-        let widths = &table.record_fields[id];
+        // Inline children must have a complete, acyclic layout. The
+        // storage bound also limits expansion of repeated nested fields.
+        let mut children = vec![];
+        let mut depth = 0;
+        let mut bytes = 0usize;
+        for k in &table.record_fields[id].integers {
+            let width = k.bits() as usize / 8;
+            bytes = (bytes + width - 1) & !(width - 1);
+            bytes += width;
+        }
+        let mut words = (bytes + 7) / 8
+            + 3 * table.record_fields[id].descriptors.len()
+            + files
+            + usize::from(r.cleanup.is_some());
+        for field in &r.fields {
+            if let FieldKind::Nested(n) = &field.kind {
+                let Some(&child @ Ty::OwnedRecord(child_id, layout)) = table.types.get(n) else {
+                    return Err(field.at.error("E102",format!("expected an earlier record with owned data for field '{}'",field.name))
+                        .help("declare the child type first and avoid recursive storage"));
+                };
+                if layout.files != 0 || layout.custom_drop {
+                    return Err(field.at.error(
+                        "E102",
+                        "nested records cannot contain files or custom cleanup",
+                    ));
+                }
+                let info = &table.record_fields[child_id];
+                depth = depth.max(info.depth + 1);
+                words += info.words;
+                if depth > 32 || words > 8192 {
+                    return Err(field.at.error(
+                        "E102",
+                        "nested record exceeds 32 levels or 8192 storage words",
+                    ));
+                }
+                children.push(child);
+            }
+        }
+        let info = &mut std::rc::Rc::make_mut(&mut table.record_fields)[id];
+        info.words = words;
+        info.depth = depth;
+        info.nested = children;
+        let info = &table.record_fields[id];
+        let nested = info.nested.len();
+        let widths = &info.integers;
+        let descriptors = info.descriptors.len();
         let integers = widths.len();
-        let ty = if strings == 0 && files == 0 && r.cleanup.is_none() {
+        let ty = if descriptors == 0 && files == 0 && nested == 0 && r.cleanup.is_none() {
             let widest = widths
                 .iter()
                 .copied()
@@ -239,7 +305,8 @@ fn lower_declarations(
                 id,
                 crate::RecordLayout {
                     integers,
-                    strings,
+                    descriptors,
+                    nested,
                     files,
                     custom_drop: r.cleanup.is_some(),
                 },
@@ -262,11 +329,20 @@ fn lower_declarations(
             .fields
             .iter()
             .filter(|f| matches!(f.kind, FieldKind::Integer(_)))
-            .chain(r.fields.iter().filter(|f| f.kind == FieldKind::String))
+            .chain(
+                r.fields
+                    .iter()
+                    .filter(|f| matches!(f.kind, FieldKind::String | FieldKind::Buffer(_))),
+            )
             .chain(
                 r.fields
                     .iter()
                     .filter(|f| matches!(f.kind, FieldKind::File(_))),
+            )
+            .chain(
+                r.fields
+                    .iter()
+                    .filter(|f| matches!(f.kind, FieldKind::Nested(_))),
             )
             .enumerate()
         {
@@ -281,6 +357,8 @@ fn lower_declarations(
         }
         std::rc::Rc::make_mut(&mut table.fields).push(fields);
         if json
+            && nested == 0
+            && info.descriptors.iter().all(|t| *t == Ty::String)
             && files == 0
             && r.cleanup.is_none()
             && widths
@@ -545,6 +623,13 @@ fn lower_body(
 
 impl Builder<'_> {
     fn emit(&mut self, at: Span, op: Action) {
+        let op = match op {
+            Action::Zero(slot) => match self.out.locals[slot].ty {
+                Ty::Owners(item, Some(n)) => Action::Vacant(slot, item, n),
+                _ => op,
+            },
+            _ => op,
+        };
         self.out.code.push(Instruction { at, op })
     }
     fn temp(&mut self) -> Temp {
@@ -634,6 +719,11 @@ impl Builder<'_> {
             Ty::StringIntMap => "map[string]int".into(),
             Ty::String => "string".into(),
             Ty::Array(n, k) => format!("[{n}]{}", k.name()),
+            Ty::Owners(k, size) => format!(
+                "[{}]{}",
+                size.map(|n| n.to_string()).unwrap_or_default(),
+                self.type_name(k.ty())
+            ),
             Ty::Buffer(Element::Byte) => "[]byte".into(),
             Ty::Buffer(Element::Int) => "[]int".into(),
             Ty::View(ViewKind::Text) => "&string".into(),
@@ -1269,12 +1359,15 @@ impl Builder<'_> {
                     return Err(at.error("E102", "map entries cannot be borrowed or used as simultaneous assignment targets")
                         .help("copy the value into a local and store the updated value back by key"));
                 }
-                if !matches!(ty, Ty::Array(..) | Ty::Buffer(_) | Ty::String) {
+                if !matches!(
+                    ty,
+                    Ty::Array(..) | Ty::Owners(..) | Ty::Buffer(_) | Ty::String
+                ) {
                     return Err(at.error("E102", "expected an array or buffer"));
                 }
                 let pos = i.at;
                 let idx = self.wide_integer(*i)?;
-                if let Ty::Array(n, _) = ty {
+                if let Ty::Array(n, _) | Ty::Owners(_, Some(n)) = ty {
                     if let Operand::Literal(v) = idx {
                         if v < 0 || v as usize >= n {
                             return Err(pos
@@ -1606,6 +1699,28 @@ impl Builder<'_> {
                 }
                 if ty.needs_release() {
                     self.available(p.slot, at)?;
+                    if let (Ty::Owners(_, size), Some(index)) =
+                        (self.out.locals[p.slot].ty, p.index)
+                    {
+                        if self.out.locals[p.slot].mode != Mode::Value {
+                            return Err(at.error(
+                                "E205",
+                                "cannot take an element out of a borrowed collection",
+                            ));
+                        }
+                        if size.is_none() {
+                            return Err(at.error("E205","reading this element as a value would duplicate its owner")
+                               .help("borrow the element or use slices.Take(&mut items, index) to remove it"));
+                        }
+                        if !matches!(index, Operand::Literal(_)) {
+                            return Err(at
+                                .error("E205", "moving an array element needs a constant index")
+                                .help("use a literal index or borrow the element"));
+                        }
+                        let t = self.temp();
+                        self.emit(at, Action::TakeOwner(t, p));
+                        return Ok((Operand::Temp(t), ty));
+                    }
                     if p.index.is_some() {
                         let local = &self.out.locals[p.slot];
                         return Err(at.error(
@@ -1818,6 +1933,8 @@ impl Builder<'_> {
                 );
                 (Operand::Temp(t), Ty::StringIntMap)
             }
+            Value::NewOwners(spec, args) => self.new_owners(spec, args, at)?,
+            Value::Owners(spec, items) => self.owners_literal(spec, items, at)?,
             Value::Make(kind, args) => {
                 self.table.require_alloc(at)?;
                 if !(1..=2).contains(&args.len()) {
@@ -1850,6 +1967,17 @@ impl Builder<'_> {
                 {
                     if let Some(&slot) = self.vars.get(name) {
                         let local = &self.out.locals[slot];
+                        if let Ty::Owners(k, size) = local.ty {
+                            if size.is_some() {
+                                return Err(at.error("E102", "a fixed array cannot grow"));
+                            }
+                            if local.mode != Mode::Value {
+                                return Err(owner
+                                    .at
+                                    .error("E205", "cannot append through a borrowed slice"));
+                            }
+                            return self.append_owners(owner, k, args, at);
+                        }
                         if local.mode != Mode::Value && matches!(local.ty, Ty::Buffer(_)) {
                             return Err(owner.at.error("E205", format!("cannot append through borrowed buffer '{name}'"))
                                 .note(local.at, "this binding borrows the allocation")
@@ -1899,22 +2027,18 @@ impl Builder<'_> {
                         name,
                         part: Part::Whole,
                     }) => self.slot(name, at)?,
-                    Value::Read(Path {
-                        part: Part::Field(_),
-                        ..
-                    }) if op == "len" => {
-                        let p = self
-                            .string_place(expr)
-                            .ok_or_else(|| at.error("E102", "expected a string field"))?;
-                        let slot = self.out.locals.len();
-                        self.out.locals.push(Local {
-                            at,
-                            name: String::new(),
-                            ty: Ty::String,
-                            mode: Mode::Shared,
-                        });
-                        self.emit(at, Action::Bind(slot, p, None));
-                        slot
+                    Value::Read(
+                        path @ Path {
+                            part: Part::Field(_),
+                            ..
+                        },
+                    ) => {
+                        let p = self.place(path.clone(), expr.at, true)?;
+                        let kind = self.out.ty(p);
+                        if !matches!(kind, Ty::Buffer(_) | Ty::String) {
+                            return Err(at.error("E102", "expected a string or buffer field"));
+                        }
+                        self.inline_view(p, kind, None, Mode::Shared, expr.at)
                     }
                     Value::Call(..) | Value::View(..) => {
                         self.view_slot(args.into_iter().next().unwrap(), at)?
@@ -1922,14 +2046,20 @@ impl Builder<'_> {
                     _ => return Err(at.error("E102", "expected an array, buffer or view")),
                 };
                 match self.out.locals[s].ty {
-                    Ty::Array(n, _) => (Operand::Literal(n as i64), Ty::INT),
+                    Ty::Array(n, _) | Ty::Owners(_, Some(n)) => {
+                        (Operand::Literal(n as i64), Ty::INT)
+                    }
                     Ty::StringIntMap if op == "cap" => {
                         return Err(at.error("E102", "cap is undefined for maps"))
                     }
                     Ty::String if op == "cap" => {
                         return Err(at.error("E102", "cap is undefined for strings"))
                     }
-                    Ty::Buffer(_) | Ty::StringIntMap | Ty::String | Ty::Channel(_) => {
+                    Ty::Owners(..)
+                    | Ty::Buffer(_)
+                    | Ty::StringIntMap
+                    | Ty::String
+                    | Ty::Channel(_) => {
                         let t = self.temp();
                         self.emit(at, Action::Length(t, s, op == "cap"));
                         (Operand::Temp(t), Ty::INT)
@@ -2161,6 +2291,12 @@ impl Builder<'_> {
             .as_ref()
             .and_then(|alias| self.table.packages.get(alias).map(|p| (alias, p)))
         {
+            if package == "slices"
+                && (name == "Take" || name == "Clone")
+                && self.owner_source(&args).is_some()
+            {
+                return self.owners_operation(&name, args, at, site);
+            }
             let symbol = format!("{package}.{name}");
             if package.starts_with("local.") || package == "cmp" {
                 let (base, explicit) = name

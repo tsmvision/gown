@@ -1,4 +1,4 @@
-# Gown 0.9.0 language specification
+# Gown 0.10.0 language specification
 
 This document covers the current bootstrap compiler. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
@@ -147,7 +147,7 @@ func main() {
 }
 ```
 
-The program prints `1.25` and `16777216`. The [arithmetic example](../examples/floats.gown) also tests signed zero, infinities and NaN. Use `+`, `-`, `*`, `/` and the six comparisons. Bit operations, shifts and remainder require integers. A floating-point value can be a scalar variable, function argument, result or constant. Integer-only storage such as fixed array elements, record fields and the current C interface retains its existing limits.
+The program prints `1.25` and `16777216`. The [arithmetic example](../examples/floats.gown) also tests signed zero, infinities and NaN. Use `+`, `-`, `*`, `/` and the six comparisons. Bit operations, shifts and remainder require integers. A floating-point value can be a scalar variable, function argument, result or constant. Floating-point elements, record fields and C parameters remain unsupported.
 
 If `z` is a positive zero held in a variable, `1.0 / z` gives positive infinity and `1.0 / -z` gives negative infinity. Dividing zero by zero gives NaN. Negative and positive zero compare equal. Every ordered comparison with NaN is false, and `!=` is true. The compiler preserves signed zeros, subnormals and nonfinite values at both optimization levels. A nonfinite constant fails with `E106` and division by zero in a constant expression fails with `E107`.
 
@@ -363,9 +363,9 @@ For a [multiple-result initializer](../examples/if-results.gown), use `if v, ok 
 
 An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause and the latest prefix. `errors.Is` compares causes. `println(err)` prints the prefix and cause, or `<nil>` for success. Wrapping `nil` preserves `nil`.
 
-`int64` and `int` name the same signed type. A struct field can hold any integer, `string` or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
+`int64` and `int` name the same signed type. A struct field can hold any integer, `string`, `[]byte`, `[]int`, an earlier owning record or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and contain one or more ASCII letters, digits, underscores, dots or hyphens. Untagged fields use their exact names.
 
-A struct with a string field, a file field or an `@drop` annotation moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving an individual string or file field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
+A struct with an owning field or an `@drop` annotation moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving an individual owning field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
 
 Import `"encoding/json"` to use `json.Unmarshal(data, &mut dst)`. Use an `int`, `int64`, `uint32` or flat struct as the destination. A struct can mix these integer types with owned strings. An [unsigned destination](../examples/json-uint32.gown) accepts decimal values from 0 through 4294967295. A minus sign, even in `-0`, or a larger value returns a decoding error. Signed destinations accept `-0`. The decoder borrows the input. A read-only destination fails compilation. The call replaces the destination only after validating the entire input, including trailing whitespace. A decoding error leaves its old value intact.
 
@@ -562,7 +562,7 @@ See the [driver example](../examples/sql.gown) and [row cleanup fixture](../test
 
 ## Aggregates and control flow
 
-- Zero values are 0, `false`, zero-filled structs and arrays, and empty buffers. Distinct named structs and arrays of different lengths have distinct types. Fixed arrays and integer-only structs without `@drop` copy by value.
+- Zero values are 0, `false`, zero-filled structs and integer arrays, and empty buffers. Fixed arrays of owners start with vacant slots. Distinct named structs and arrays of different lengths have distinct types. Fixed integer arrays and integer-only structs without `@drop` copy by value.
 - The [struct example](../examples/fields.gown) uses integer fields in declaration order. Keyed literals zero omitted fields. Keep keyed literals outside `if`, `switch` and `for` headers. A method receiver is copied, moved or borrowed according to its type and declared permission.
 - The [array example](../examples/arrays.gown) uses `[N]int` and `len(a)`. Fixed lengths range from 0 through 65536. An out-of-range literal index gives `E104`. Check computed indices before calculating their addresses and trap on failure.
 - Conditions require `bool`. Place `else` on the line of the preceding closing brace. A missing loop condition means repeat indefinitely. `continue` runs the update before testing again. `break` ends the nearest loop or switch. Updates cannot introduce names.
@@ -628,7 +628,7 @@ A full queue or an empty open channel blocks until another operation makes progr
 
 ### Owned messages
 
-Channels can also carry `string`, `[]byte`, `[]int` and structs containing only integer and string fields. Sending transfers ownership of the backing storage. The same rule applies when passing an owner to a worker. A live borrow prevents the move (`E201`). After the move, the next use of the old owner fails with `E204` unless the variable has been reinitialized. Borrowed fields fail with `E205`. Channels, file handles and references cannot be messages.
+Channels can also carry `string`, `[]byte`, `[]int` and flat [records with integer, string and buffer fields](../tests/pass/owner-queue.gown). Sending transfers ownership of the backing storage. The same rule applies when passing an owner to a worker. A live borrow prevents the move (`E201`). After the move, the next use of the old owner fails with `E204` unless the variable has been reinitialized. Borrowed fields fail with `E205`. Channels, file handles and references cannot be messages.
 
 ```gown
 package main
@@ -779,9 +779,56 @@ func main() {
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+## Collections of owners
+
+An array or slice can hold strings, byte buffers, integer buffers or records that own those values. A [nested record](../examples/nested.gown) may store an earlier owning record. Use a local borrow or a helper to access its fields. Keep files and custom cleanup outside these element and child types. Buffer and nested fields cannot use JSON tags or C layout. Collections of owners require the `alloc` or `std` profile.
+
+```gown
+package main
+
+import "slices"
+
+type Entry struct {
+	Name string
+	Data []byte
+}
+
+func main() {
+	rows := make([]Entry, 0, 1)
+	rows = append(rows, Entry{Name: "one", Data: []byte{42}})
+	snapshot := slices.Clone(rows)
+	first := slices.Take(&mut rows, 0)
+	println(first.Name)
+	for _, item := range snapshot {
+		println(len(item.Data))
+	}
+	var pair [2]Entry
+	pair[0] = first
+	moved := pair[0]
+	println(moved.Name)
+}
+```
+
+This prints `one`, `1` and `one`. The [growth and replacement example](../examples/owners.gown) modifies one copy and returns early.
+
+| Operation | Result |
+|---|---|
+| `var pair [2]Entry` | Reserve two vacant slots. Store into a slot before reading or borrowing it. A whole-array borrow, move or iteration needs every slot initialized on every incoming path. |
+| `[2]Entry{a, b}`, `[]Entry{a, b}` | Move both owners into the collection. Supply every fixed slot in a literal. |
+| `var rows []Entry`, `make([]Entry, 0, n)` | Start empty. An optional capacity reserves storage. Only zero is accepted as the initial length in `make`. |
+| `rows = append(rows, x)` | Consume the named slice and `x`. The result owns the elements and any new allocation. Finish all live element borrows before growth. |
+| `rows[i] = x` | Evaluate `x` before releasing the previous element. Replacing a vacant fixed slot initializes it. |
+| `p := &rows[i]`, `p := &mut rows[i]` | Borrow one element. Distinct literal indices permit independent access. An unresolved index can overlap any element. |
+| `x := pair[0]` | Move a whole fixed element at a constant index. Reinitialize that slot before using it again. |
+| `x := slices.Take(&mut rows, i)` | Remove an element by index from an owned slice. Later elements shift left. The allocation keeps its capacity. |
+| `for i, item := range rows` | Copy the index and borrow the element for reading. A write through `item` fails with `E202`. |
+| `copy := slices.Clone(rows)` | Explicitly copy each owned field, including nested buffers. The result has the same type and its own storage. |
+
+A slice index in a value context would duplicate an owner. Take or borrow the element explicitly. Moving a single field out of an owning record also fails with `E205`. Reading a [vacant fixed slot](../tests/fail/owner-hole.gown) fails with `E209`. A [live borrow across growth](../tests/fail/owner-loan.gown) fails with `E201`. The compiler checks known bounds before emission and guards dynamic indices before changing any descriptor.
+
 ## Range loops
 
-`range` visits the elements of a named fixed integer array, a `[]int` or `[]byte` buffer, or a shared view in ascending index order. A call that returns a view, such as `buf.Bytes()`, runs once. Empty inputs take no iterations.
+`range` visits a named array, slice or shared buffer view in ascending index order. For [owner elements](#collections-of-owners), each iteration receives a shared borrow. A call that returns a view, such as `buf.Bytes()`, runs once. Empty inputs take no iterations.
 
 ```gown
 package main
@@ -797,7 +844,7 @@ func main() {
 }
 ```
 
-This prints **42**. Each iteration binds copies of the index and element. The index has type `int`. A value from `[N]uint32` keeps its unsigned width. Other elements produce `int`, including a byte read as a value from 0 to 255. Changing a copy leaves the source and the next index unchanged. Names are local to the loop and must be new.
+This prints **42**. For these integer inputs each iteration binds copies of the index and element. The index has type `int`. An integer array element keeps its declared width. Buffer elements produce `int`, including a byte read as a value from 0 to 255. Changing a copy leaves the source and the next index unchanged. Names are local to the loop and must be new.
 
 | Form | Values available in the body |
 |---|---|
@@ -1095,7 +1142,7 @@ Known inputs also determine `Count` and `Compare` in both packages. For example,
 
 In `std`, [`strconv.ParseFloat(text, bitSize)`](../examples/decimal.gown) borrows a string or a substring and returns `(float64, error)`. Choose 32 or 64 for `bitSize`. A 32-bit parse rounds before widening. Decimal input accepts an optional sign, decimal point and exponent. The entire input must match. Special values include `NaN`, `Inf`, `Infinity` and signed infinities, ignoring ASCII case. Invalid syntax returns zero and an error. Decimal overflow returns a signed infinity and an error.
 
-`strconv.FormatFloat(f, format, prec, bitSize)` accepts a `float64` and returns an owned string. Use byte values 101, 102 and 103 for `e`, `f` and `g` respectively. Use `-1` to select a round-tripping precision, or 0 through 340 for an explicit precision. Invalid format, precision or width returns the empty string. In general mode with `prec = -1`, use scientific notation for decimal exponents below −4 or at least 6. For example, `strconv.FormatFloat(1.25, 103, -1, 64)` returns `"1.25"`. The [Go decimal vectors](../tests/pass/go-decimals.gown) exercise both success and failure.
+`strconv.FormatFloat(f, format, prec, bitSize)` accepts a `float64` and returns an owned string. Use byte values 101, 102 and 103 for `e`, `f` and `g` respectively. Use `-1` to select the shortest round-tripping digits, or 0 through 340 for an explicit precision. Invalid format, precision or width returns the empty string. In general mode with `prec = -1`, use scientific notation for decimal exponents below −4 or at least 6. For example, `strconv.FormatFloat(1.25, 103, -1, 64)` returns `"1.25"`. The [Go decimal vectors](../tests/pass/go-decimals.gown) exercise both success and failure.
 
 Use `import "strconv"` and `n, err := strconv.Atoi(text)` to parse a decimal `int`. The [example](../examples/atoi.gown) reads `"+0042"` as `42` and prints the original string afterward. The parameter is `text &string`. A literal or borrowed string requires no copy. The operation is available in `alloc` and `std`.
 

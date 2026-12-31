@@ -26,6 +26,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.6.0](https://github.com/tsmvision/gown/tree/v0.6.0) | `37162f2` | [414 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52857247153) |
 | [v0.7.0](https://github.com/tsmvision/gown/tree/v0.7.0) | `b1340c8` | [417 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52862426693) |
 | [v0.8.0](https://github.com/tsmvision/gown/tree/v0.8.0) | `ce75496` | [425 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52865140210) |
+| [v0.9.0](https://github.com/tsmvision/gown/tree/v0.9.0) | `47d94ed` | [428 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52871124572) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -74,6 +75,12 @@ At `b1340c8`, [Windows](https://github.com/tsmvision/gown/actions/runs/528624266
 At `ce75496`, [Windows](https://github.com/tsmvision/gown/actions/runs/52865140210/job/163656336508), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52865140210/job/163656336035) and [macOS](https://github.com/tsmvision/gown/actions/runs/52865140210/job/163663713328) passed 425 compiler tests, 19 native examples, 27 rejections and five dynamic integer traps. Both Unix jobs compared [packet contents](../examples/packets.gown) and [widths](../examples/widths.gown) at O0 and O2, passed the existing 4,640-word comparison and completed 91 sanitizer cases and 512 mutations.
 
 **Migration and cost.** Integer type names are now reserved. Use `byte` or `uint8` for standalone octets. Buffer reads retain their `int` result. Integer conversions can add a range check before a narrowing or sign change. A [known negative shift](../tests/fail/negative-shift.gown) fails with `E108`. A [short packet](../tests/fail/packet-short.gown) fails with `E104`. Byte order reads and writes use no heap. An append can grow its owned buffer.
+
+### 0.9.0 floating-point tests
+
+At `47d94ed`, [Windows](https://github.com/tsmvision/gown/actions/runs/52871124572/job/163676568176), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52871124572/job/163676567686) and [macOS](https://github.com/tsmvision/gown/actions/runs/52871124572/job/163676568186) passed 428 compiler tests, 23 native build and run pairs, 29 rejections and nine dynamic conversion and shift traps. Keep the [20 parsing](../tests/pass/go-decimals.gown) and [90 formatting](../tests/pass/go-formats.gown) cases from Go. The [power sweep](../tests/decimal_powers.py) checked all 2,375 positive binary powers at O0 and O2 on both Unix hosts. Each also passed 97 address sanitizer cases and 512 mutations.
+
+**Migration and cost.** The two new numeric names are reserved. An invalid conversion can now fail at compile time or run a range guard before native conversion. A [borrowed substring](../tests/pass/float-owner.gown) takes one temporary allocation to parse. Shortest formatting uses the upstream [scaling table](../library/strconv/upstream/pow10tab.go) and one owned result buffer. Parsing and explicit precision still use the host's decimal functions.
 
 ## Release sequence
 

@@ -1,0 +1,11 @@
+package main
+
+import "slices"
+
+func main() {
+	rows := []string{"one", "two"}
+	first := slices.Take(&mut rows, 0)
+	println(first)
+	second := slices.Take(&mut rows, 1)
+	println(second)
+}

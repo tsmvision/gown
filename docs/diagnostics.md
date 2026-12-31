@@ -71,6 +71,7 @@ Arithmetic can change a saved result. In [search-self.gown](../tests/fail/search
 | `E206` | Cleanup | Invalid reservation, conflicting use of a reserved owner, invalid `@drop` signature or invalid cleanup call | Reserve cleanup once at function scope. Give automatic cleanup a shared receiver, no arguments and at most one `error` result. |
 | `E207` | Lifetime | A detached call could outlive borrowed storage | Remove `go` and finish the call while the owner is alive. |
 | `E208` | Channels | A known closed channel receives a send or second close, or a nil channel is closed | Complete all sends before close. Follow aliases to the earlier close location. |
+| `E209` | Initialization | A [fixed element](../tests/fail/owner-hole.gown) can be vacant on an incoming path, or an owner literal omits values | Initialize the named slot on every path. Start an owner slice with length zero or a complete literal. |
 | `E301` | C ABI | Invalid convention, reserved symbol or unsupported C signature | Use `"C"`, free functions, integer or Boolean values, integer borrows, borrowed nonempty fixed arrays, borrowed `@repr(C)` structs or synchronous callbacks and at most one integer or Boolean result. |
 | `E302` | Target and profile | Allocation in `core`, output in `alloc` or a host profile on Cortex-M4 | Remove the dependency or choose a supported target and profile. |
 | `E303` | Runtime | Unsupported task signature, callee or profile | Use a named Gown worker in `std` with transferable values or call it synchronously. |

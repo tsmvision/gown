@@ -1,0 +1,35 @@
+// Copyright 2021 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// TestClone and deleteTests in Go 1.27.5 src/slices/slices_test.go.
+// Wrap each value in an owning buffer to check deep independence.
+// See library/slices/LICENSE and PATENTS.
+package main
+import "slices"
+
+func change(b &mut []int) { b[0] = 4 }
+
+func report(rows &[][]int) {
+	for _, item := range rows {
+		println(item[0])
+	}
+}
+
+func main() {
+	s1 := [][]int{[]int{1}, []int{2}, []int{3}}
+	s2 := slices.Clone(s1)
+	change(&mut s1[0])
+	report(s2)
+	first := slices.Take(&mut s2, 0)
+	println(first[0])
+	report(s2)
+	last := slices.Take(&mut s2, 1)
+	println(last[0])
+	report(s2)
+	middle := slices.Take(&mut s2, 0)
+	println(middle[0])
+	println(len(s2))
+	empty := slices.Clone(s2)
+	println(len(empty))
+}

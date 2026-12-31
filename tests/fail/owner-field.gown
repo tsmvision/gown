@@ -1,0 +1,9 @@
+package main
+
+type Packet struct { Data []byte }
+
+func main() {
+	p := Packet{Data: []byte{1}}
+	data := p.Data
+	println(len(data))
+}

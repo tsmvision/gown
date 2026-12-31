@@ -68,6 +68,7 @@ pub(crate) enum Ty {
     Record(usize, Integer), // nominal type ID and widest field for alignment
     OwnedRecord(usize, RecordLayout),
     Array(usize, Integer),
+    Owners(OwnedItem, Option<usize>),
     Buffer(Element),
     ByteBuffer,
     File,
@@ -100,8 +101,9 @@ pub(crate) enum Ty {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RecordLayout {
     pub(crate) integers: usize,
-    pub(crate) strings: usize,
+    pub(crate) descriptors: usize,
     pub(crate) files: usize,
+    pub(crate) nested: usize,
     pub(crate) custom_drop: bool,
 }
 
@@ -110,15 +112,42 @@ impl RecordLayout {
     pub(crate) fn field(self, index: usize) -> (usize, usize) {
         if index < self.integers {
             (0, index)
-        } else if index < self.integers + self.strings {
+        } else if index < self.integers + self.descriptors {
             (1, index - self.integers)
+        } else if index < self.integers + self.descriptors + self.files {
+            (2, index - self.integers - self.descriptors)
         } else {
-            debug_assert!(index < self.integers + self.strings + self.files);
-            (2, index - self.integers - self.strings)
+            let i = index - self.integers - self.descriptors - self.files;
+            debug_assert!(i < self.nested);
+            (3, i)
         }
     }
 }
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum OwnedItem {
+    Text,
+    Buffer(Element),
+    Record(usize, RecordLayout),
+}
+impl OwnedItem {
+    // Allocation profiles use the 64-bit desktop layout. The LLVM
+    // allocation independently checks the target's actual stride.
+    pub(crate) fn max_capacity(self, fields: &[mir::RecordInfo]) -> i64 {
+        let words = match self {
+            Self::Text | Self::Buffer(_) => 3,
+            Self::Record(id, _) => fields[id].words,
+        };
+        i64::MAX / (8 * words as i64)
+    }
+    pub(crate) fn ty(self) -> Ty {
+        match self {
+            Self::Text => Ty::String,
+            Self::Buffer(k) => Ty::Buffer(k),
+            Self::Record(id, layout) => Ty::OwnedRecord(id, layout),
+        }
+    }
+}
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Scalar {
     Integer(Integer),
@@ -153,9 +182,11 @@ impl Message {
             Ty::Buffer(e) => Self::Buffer(e),
             Ty::String => Self::String,
             Ty::Record(id, width) => Self::Record(id, width),
-            // Record fields currently consist of integers, strings and files.
+            // Owned buffers and strings move together with the record.
             // No view, file or nested channel may enter a queue.
-            Ty::OwnedRecord(id, layout) if layout.files == 0 => Self::OwnedRecord(id, layout),
+            Ty::OwnedRecord(id, layout) if layout.files == 0 && layout.nested == 0 => {
+                Self::OwnedRecord(id, layout)
+            }
             _ => return None,
         })
     }
@@ -174,13 +205,13 @@ impl Message {
 
     // Reserve a full aligned word for each integer field, including uint32.
     // Payload bytes stay in their original allocation across every handoff.
-    pub(crate) fn words(self, fields: &[Vec<Integer>]) -> i64 {
+    pub(crate) fn words(self, fields: &[mir::RecordInfo]) -> i64 {
         let words = match self {
             Self::Scalar(_) | Self::Signal | Self::Instant => 1,
             Self::Buffer(_) | Self::String => 3,
-            Self::Record(id, _) => fields[id].len(),
+            Self::Record(id, _) => fields[id].integers.len(),
             Self::OwnedRecord(_, layout) => {
-                layout.integers + 3 * layout.strings + usize::from(layout.custom_drop)
+                layout.integers + 3 * layout.descriptors + usize::from(layout.custom_drop)
             }
         };
         words.max(1) as i64
@@ -267,7 +298,9 @@ impl Ty {
     // A cleanup obligation can exist even in an allocation-free core program.
     pub(crate) fn needs_alloc(self) -> bool {
         match self {
-            Self::OwnedRecord(_, layout) => layout.strings != 0 || layout.files != 0,
+            Self::OwnedRecord(_, layout) => {
+                layout.descriptors != 0 || layout.files != 0 || layout.nested != 0
+            }
             _ => self.needs_release(),
         }
     }
@@ -280,6 +313,7 @@ impl Ty {
         matches!(
             self,
             Self::Buffer(_)
+                | Self::Owners(..)
                 | Self::ByteBuffer
                 | Self::File
                 | Self::Scanner

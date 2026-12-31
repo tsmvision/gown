@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	rows := [][]int{[]int{1}}
+	item := &rows[0]
+	rows = append(rows, []int{2})
+	println(item[0])
+}

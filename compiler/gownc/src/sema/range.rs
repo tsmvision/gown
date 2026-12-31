@@ -11,7 +11,7 @@ impl Builder<'_> {
             }) => {
                 let slot = self.slot(&name, at)?;
                 let ty = self.out.locals[slot].ty;
-                if !matches!(ty, Ty::Buffer(_) | Ty::Array(..)) {
+                if !matches!(ty, Ty::Buffer(_) | Ty::Array(..) | Ty::Owners(..)) {
                     return Err(at.error("E102", "range expects a fixed integer array or a buffer"));
                 }
                 Ok(self.inline_view(Place::local(slot), ty, None, Mode::Shared, at))
@@ -84,8 +84,13 @@ impl Builder<'_> {
             let (value, ty) = if i == 0 {
                 (index, Ty::INT)
             } else {
-                let tmp = self.temp();
                 let element = Place::element(view, index);
+                if let Ty::Owners(k, _) = self.out.locals[view].ty {
+                    let dst = self.declare(name, k.ty(), Mode::Shared, pos)?;
+                    self.emit(pos, Action::Bind(dst, element, None));
+                    continue;
+                }
+                let tmp = self.temp();
                 self.emit(at, Action::RangeLoad(tmp, element));
                 (Operand::Temp(tmp), self.out.ty(element))
             };

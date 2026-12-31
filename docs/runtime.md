@@ -60,6 +60,12 @@ Return suitably aligned zeroed storage or null. Resizing a null pointer allocate
 - `bytes.Count(data, part &[]byte) int` borrows both inputs in `alloc` and `std`. A match consumes the full nonempty pattern. An empty pattern matches at each Unicode boundary, including the end. The scanner advances one byte on incomplete, overlong or otherwise invalid UTF-8 and tries again at the next byte. Both paths retain no borrow and allocate nothing.
 - Pair every allocation with its allocator. Define the release unit and lifetime of arenas and pools. Never keep an arena borrow after release or silently promote it to the heap. Consider reference counting only for explicitly shared handles.
 
+## Owner collections
+
+[Arrays and slices of owners](language.md#collections-of-owners) store a pointer, length and capacity. A fixed array reserves its full length and never grows. A slice starts with an empty prefix or a fully initialized literal. The [growth helper](../compiler/gownc/src/llvm/owners.ll) checks capacity times element stride before allocating. It doubles small capacities and transitions toward 1.25 times the old capacity starting at 256. Reallocation transfers the live prefix. Removing an element keeps capacity and shifts the tail with an overlap-safe move.
+
+A failed allocation traps. The [replacement probe](../tests/pass/owner-replace.gown) verifies the old slot before the test harness takes over trap cleanup. Terminal traps have no unwinding guarantee. Early returns take the ordinary cleanup path. `slices.Clone` is explicit and costs one allocation for nonempty outer storage plus one for each nonempty payload.
+
 ## Literal-key maps
 
 The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating key IDs and signed values in one owned integer buffer. The compiler assigns equal decoded string literals the same ID across the module. Maps cannot cross a C boundary. The first insertion grows the buffer through the selected allocator. Overwrite and deletion reuse storage. Removal fills the gap with the last pair. Dropping the owner releases the allocation once.

@@ -1,0 +1,15 @@
+package main
+import "slices"
+
+func main() {
+	var names []string
+	for i := 0; i < 833; i++ {
+		names = append(names, "x")
+		if i == 255 || i == 256 || i == 512 || i == 832 {
+			println(cap(names))
+		}
+	}
+	last := slices.Take(&mut names, 832)
+	println(last)
+	println(len(names))
+}

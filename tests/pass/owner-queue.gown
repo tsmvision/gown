@@ -1,0 +1,25 @@
+package main
+
+type Packet struct {
+	ID uint16
+	Data []byte
+	Name string
+	Offsets []int
+}
+
+func packet(code uint16) Packet {
+	return Packet{ID: code, Data: []byte{42}, Name: "body", Offsets: []int{1, 2}}
+}
+
+func main() {
+	queue := make(chan Packet, 2)
+	first := packet(10)
+	queue <- first
+	queue <- packet(20)
+	close(queue)
+	got := <-queue
+	println(got.ID)
+	println(got.Name)
+	println(len(got.Data))
+	println(len(got.Offsets))
+}

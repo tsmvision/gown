@@ -4,6 +4,12 @@
 
 Run the [width checks](../compiler/gownc/tests/widths.rs) and [word tests](../compiler/gownc/tests/byte_order.rs) with the rest of the compiler suite. The [desktop driver](../tests/desktop.py) checks five traps for dynamic shifts and conversions, plus invalid constant, short-view and known-variable diagnostics across all four CLI commands. The [smoke checks](../tests/smoke.py) compare the bit, width and packet examples at O0 and O2. The packet uses [upstream byte vectors](go-reuse.md#integer-operations) for both byte orders. The arithmetic example creates one byte buffer. Check that allocation separately from examples requiring no heap.
 
+## Owner collection checks
+
+Check [initialization and ownership](../compiler/gownc/tests/owners.rs) before code emission. All three systems run the growth, clone, replacement and nested record programs. Reject [moving a single field](../tests/fail/owner-field.gown), [borrowing across append](../tests/fail/owner-loan.gown), [reading a vacant slot](../tests/fail/owner-hole.gown) and [taking beyond the new end](../tests/fail/owner-take.gown) across all four commands.
+
+At O0 and O2, [count releases](../tests/memory.py) for the [early return](../examples/owners.gown), nested copies, cloned buffers, 833 strings and replacement. Require 43, 10, 8, 834 and 3 releases respectively. During [injected failure](../tests/memory.c) the third allocation returns null. Check the old identifier, pointer, length, capacity and byte before cleaning up outside the counters. Reuse the same programs with address instrumentation. The [queued record](../tests/pass/owner-queue.gown) leaves one message unread. Require seven allocations and releases across the two messages and their queue.
+
 ## Floating-point checks
 
 The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range checks, known invalid conversions, ownership and IEEE predicates. The [desktop suite](../tests/desktop.py) checks runtime traps on overflow, negative input to an unsigned conversion, infinity and NaN. Compare [arithmetic](../examples/floats.gown), [text](../examples/decimal.gown) [Go decimal vectors](../tests/pass/go-decimals.gown) and [formatting cases](../tests/pass/go-formats.gown) at O0 and O2 in the [smoke suite](../tests/smoke.py). Test both signs of zero, the minimum subnormal values and a substring without its neighbors.

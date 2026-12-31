@@ -44,9 +44,18 @@ pub(crate) struct Local {
     pub(crate) ty: Ty,
     pub(crate) mode: Mode,
 }
-// Share integer widths by nominal type. Each row preserves the declaration
-// order of integer fields, including those grouped inside an owner.
-pub(crate) type RecordFields = std::rc::Rc<Vec<Vec<Integer>>>;
+// The backend groups fields with the same storage class but the type
+// checker keeps the exact type of each descriptor. Never treat a byte
+// buffer as validated text just because both have the same layout.
+#[derive(Clone)]
+pub(crate) struct RecordInfo {
+    pub(crate) nested: Vec<Ty>,
+    pub(crate) depth: usize,
+    pub(crate) words: usize,
+    pub(crate) integers: Vec<Integer>,
+    pub(crate) descriptors: Vec<Ty>,
+}
+pub(crate) type RecordFields = std::rc::Rc<Vec<RecordInfo>>;
 
 pub(crate) struct Function {
     pub(crate) record_fields: RecordFields,
@@ -63,17 +72,19 @@ impl Function {
         match (self.locals[place.slot].ty, place.index) {
             (ty, None) => ty,
             (Ty::Record(id, _), Some(Operand::Literal(i))) => {
-                self.record_fields[id][i as usize].ty()
+                self.record_fields[id].integers[i as usize].ty()
             }
             (Ty::OwnedRecord(id, layout), Some(Operand::Literal(i))) => {
                 match layout.field(i as usize) {
-                    (0, member) => self.record_fields[id][member].ty(),
-                    (1, _) => Ty::String,
+                    (0, member) => self.record_fields[id].integers[member].ty(),
+                    (1, member) => self.record_fields[id].descriptors[member],
                     (2, _) => Ty::File,
+                    (3, member) => self.record_fields[id].nested[member],
                     _ => unreachable!(),
                 }
             }
             (Ty::Array(_, kind), _) => kind.ty(),
+            (Ty::Owners(k, _), _) => k.ty(),
             _ => Ty::INT,
         }
     }
@@ -112,6 +123,12 @@ pub(crate) enum Action {
     Selected(Temp, Temp, usize, Ty),
     MapSet(Slot, String, Option<Operand>), // None deletes a key.
     Make(Temp, Element, Operand, Operand),
+    // A fixed array starts with vacant slots. An owner slice starts empty.
+    Vacant(Slot, crate::OwnedItem, usize),
+    NewOwners(Temp, crate::OwnedItem, Operand, Operand),
+    PushOwner(Temp, crate::OwnedItem, Operand, Operand),
+    TakeOwner(Temp, Place),
+    CloneOwners(Temp, Slot),
     ByteLiteral(Temp, Vec<u8>),
     Append(Temp, Element, Operand, Operand),
     ReserveClose(Slot),

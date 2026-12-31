@@ -773,7 +773,7 @@ fn extent_owner(f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
     if owner.index.is_none()
         && matches!(
             f.locals[owner.slot].ty,
-            Ty::Buffer(_) | Ty::String | Ty::ByteBuffer | Ty::StringIntMap
+            Ty::Buffer(_) | Ty::String | Ty::ByteBuffer | Ty::StringIntMap | Ty::Owners(..)
         )
     {
         owner.slot
@@ -1966,7 +1966,9 @@ impl State {
                     }
                     Ty::Channel(_) => NilChannel,
                     Ty::StringIntMap => Fact::empty_map(),
-                    Ty::Buffer(_) | Ty::ByteBuffer | Ty::String => Fact::buffer(Some(0), Some(0)),
+                    Ty::Owners(..) | Ty::Buffer(_) | Ty::ByteBuffer | Ty::String => {
+                        Fact::buffer(Some(0), Some(0))
+                    }
                     _ => return,
                 };
                 self.locals.insert(s, fact);
@@ -2077,6 +2079,44 @@ impl State {
                     self.temps.insert(flag, Integer(i64::from(present)));
                 }
                 (t, value.map(Integer))
+            }
+            Action::Vacant(s, _, n) => {
+                self.forget_extent(s);
+                self.locals
+                    .insert(s, Fact::buffer(Some(n as i64), Some(n as i64)));
+                return;
+            }
+            Action::CloneOwners(t, s) => {
+                let n = self.buffer(extent_owner(f, s, loans)).0;
+                (t, Some(Fact::buffer(n, n)))
+            }
+            Action::NewOwners(t, _, n, c) => {
+                (t, Some(Fact::buffer(self.number(n), self.number(c))))
+            }
+            Action::PushOwner(t, _, Operand::Temp(old), _) => {
+                let Some(&Buffer{len,cap,..})=self.temps.get(&old) else{return};
+                let size = len.and_then(|n| n.checked_add(1));
+                // Mirror the one-element case of Go nextslicecap. Growth
+                // happens only at the current end of the reservation.
+                let capacity = match (size, cap) {
+                    (Some(n), Some(c)) if n <= c => Some(c),
+                    (Some(_), Some(0)) => Some(1),
+                    (Some(_), Some(c)) if c < 256 => c.checked_mul(2),
+                    (Some(_), Some(c)) => c.checked_add(768).and_then(|x| c.checked_add(x >> 2)),
+                    _ => None,
+                };
+                (t, Some(Fact::buffer(size, capacity)))
+            }
+            Action::TakeOwner(_, p) => {
+                if matches!(f.locals[p.slot].ty, Ty::Owners(_, None)) {
+                    let (len, cap) = self.buffer(p.slot);
+                    self.forget_extent(p.slot);
+                    self.locals.insert(
+                        p.slot,
+                        Fact::buffer(len.and_then(|n| n.checked_sub(1)), cap),
+                    );
+                }
+                return;
             }
             Action::Make(t, _, n, c) => (
                 t,
@@ -2511,7 +2551,9 @@ impl State {
             Ok(())
         };
         for &(p, _) in access {
-            if let (Ty::Buffer(_) | Ty::String, Some(index)) = (f.locals[p.slot].ty, p.index) {
+            if let (Ty::Owners(_, None) | Ty::Buffer(_) | Ty::String, Some(index)) =
+                (f.locals[p.slot].ty, p.index)
+            {
                 let s = extent_owner(f, p.slot, loans);
                 let (len, cap) = self.buffer(s);
                 self.check_access(at, index, len, cap)
@@ -2790,6 +2832,28 @@ impl State {
             Action::Bounds(x, n) => self
                 .check_access(at, x, Some(n as i64), None)
                 .map_err(|d| self.explain(f, x, d))?,
+            Action::TakeOwner(_, p) if matches!(f.locals[p.slot].ty, Ty::Owners(_, None)) => {
+                let (len, cap) = self.buffer(p.slot);
+                let index = p.index.unwrap();
+                self.check_access(at, index, len, cap)
+                    .map_err(|d| self.explain(f, index, d))?;
+            }
+            Action::NewOwners(_, item, _, cap) => {
+                let limit = item.max_capacity(&f.record_fields);
+                if let Some(n) = self.number(cap) {
+                    if !(0..=limit).contains(&n) {
+                        return Err(self.explain(
+                            f,
+                            cap,
+                            at.error(
+                                "E105",
+                                format!("collection capacity {n} is outside 0..={limit}"),
+                            ),
+                        ));
+                    }
+                }
+                self.check_size_offset(at, "capacity", cap, limit)?;
+            }
             Action::Make(_, _, x, y) => {
                 let (len, cap) = (self.number(x), self.number(y));
                 for (name, operand, value) in [("length", x, len), ("capacity", y, cap)] {
@@ -3051,7 +3115,10 @@ fn last_uses(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>]
         }
         match inst.op {
             Action::Bind(_, _, Some(t)) => record(Operand::Temp(t)),
+            Action::TakeOwner(_, p) => record(p.index.unwrap()),
             Action::Slice(_, _, (x, _), (y, _))
+            | Action::NewOwners(_, _, x, y)
+            | Action::PushOwner(_, _, x, y)
             | Action::Make(_, _, x, y)
             | Action::Append(_, _, x, y)
             | Action::Compute(_, _, x, y, _) => {
@@ -3115,6 +3182,8 @@ pub(super) fn check(
             inst.op,
             Action::Slice(..)
                 | Action::Append(..)
+                | Action::NewOwners(..)
+                | Action::PushOwner(..)
                 | Action::Make(_, _, Operand::Temp(_), _)
                 | Action::Make(_, _, _, Operand::Temp(_))
         )

@@ -1,4 +1,5 @@
 //! Loans of owned storage are live on paths to a use, up to their definition.
+mod initialized;
 mod interval;
 mod limits;
 mod moves;
@@ -27,6 +28,11 @@ fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
             vec![(*src, f.locals[*dst].mode == Mode::Unique)]
         }
         Action::Move(_, s) => vec![(Place::local(*s), true)],
+        Action::CloneOwners(_, s) => vec![(Place::local(*s), false)],
+        Action::TakeOwner(_, p) if matches!(f.locals[p.slot].ty, crate::Ty::Owners(_, None)) => {
+            vec![(Place::local(p.slot), true)]
+        }
+        Action::TakeOwner(_, p) => vec![(*p, true)],
         Action::PrintString(p) => vec![(*p, false)],
         Action::Length(_, s, _) | Action::Slice(_, s, ..) | Action::MapLookup(_, _, s, _) => {
             vec![(Place::local(*s), false)]
@@ -210,6 +216,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
         }
     }
     moves::check(f, &access)?;
+    initialized::check(f, &access)?;
     let live = liveness(f, &access, &loans);
     // Registrations occur only in the outer block and dominate all later
     // accesses. A mutable reference to an entire record permits replacement.

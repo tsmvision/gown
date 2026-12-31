@@ -7,7 +7,16 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+OWNER_PROGRAMS = {
+    "examples/owners.gown": "42\n77\n8\n3\n111\n42\n",
+    "examples/nested.gown": "one\n1\n2\ntwo\n3\n0\ntwo\n3\n0\n",
+    "tests/pass/go-clone.gown": "1\n2\n3\n1\n2\n3\n3\n2\n2\n0\n0\n",
+    "tests/pass/owner-growth.gown": "256\n512\n832\n1232\nx\n832\n",
+    "tests/pass/owner-replace.gown": "",
+    "tests/pass/owner-queue.gown": "10\nbody\n1\n2\n",
+}
 PASS = {
+    **OWNER_PROGRAMS,
     "examples/floats.gown": "1.75\n16777216\n16777217\n-2.5\n2.5\n5.25\n-5\n-1.25\n7\n1\n+Inf\n-Inf\nNaN\n1\n2\n-0\n",
     "examples/decimal.gown": "12.5\n-0\n0.1\n1.6777216e+07\n1.7976931348623157e+308\n5e-324\n1e-45\n0.0001\n1e-05\ninvalid decimal syntax\nfloating-point value out of range\nNaN\n-Inf\n2.62\n",
     "tests/pass/go-decimals.gown": "20\n",
@@ -171,6 +180,8 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "select-default": (6, "E002"), "select-moved": (11, "E204"),
         "select-closed": (10, "E208"),
         "defer-nested": (8, "E206"),
+        "owner-loan": (6, "E201"), "owner-hole": (8, "E209"),
+        "owner-field": (7, "E205"), "owner-take": (9, "E104"),
         "fractional-int": (4, "E102"), "float-mask": (5, "E102"),
         "packet-short": (7, "E104"),
         "byte-width": (4, "E102"), "signed-width": (5, "E105"),
@@ -288,6 +299,16 @@ def main():
             assert "define i32 @main()" in ir
             if path in ("tests/pass/defer-loop.gown", "tests/pass/group-generic.gown"):
                 assert "call ptr @defer.push(" in ir and "call void @defer.drain(" in ir
+            elif path == "tests/pass/owner-queue.gown":
+                assert "call ptr @chan.make(i64 2, i64 10, ptr @chan.drop." in ir
+            elif path in OWNER_PROGRAMS:
+                assert "call void @owners.drop." in ir
+                if path == "examples/owners.gown":
+                    assert "call %buf @owners.clone." in ir
+                    assert "call %buf @owners.extend(" in ir
+                    assert "call void @owners.remove(" in ir
+                if path == "examples/nested.gown":
+                    assert "call void @nested.drop." in ir
             elif path == "examples/floats.gown":
                 assert "fmul float" in ir and "fdiv double" in ir and " fast " not in ir
                 assert "@calloc" not in ir
@@ -347,7 +368,7 @@ def main():
             ll.write_text(ir,encoding="utf8")
             invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
             assert invoke(exe).stdout == stdout,path
-            if path in ("examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
+            if path in OWNER_PROGRAMS or path in ("examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
                         "examples/floats.gown", "examples/decimal.gown", "tests/pass/go-decimals.gown", "tests/pass/go-formats.gown", "tests/pass/float-owner.gown"):
                 invoke(clang,"-O2","-Wno-override-module",ll,"-o",exe)
                 assert invoke(exe).stdout == stdout,path

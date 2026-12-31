@@ -244,9 +244,12 @@ impl Free {
                 self.expr(a);
                 self.expr(b);
             }
-            Logical(_, args) | Make(_, args) | Buffer(_, args) | Array(_, _, args) => {
-                self.exprs(args)
-            }
+            Logical(_, args)
+            | NewOwners(_, args)
+            | Owners(_, args)
+            | Make(_, args)
+            | Buffer(_, args)
+            | Array(_, _, args) => self.exprs(args),
             Not(inner)
             | Negative(inner)
             | FloatCast(_, inner)

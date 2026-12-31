@@ -17,7 +17,8 @@ pub(super) fn check(f: &Function, access: &[Vec<(Place, bool)>]) -> Result<()> {
             Action::Move(_, s) => {
                 out.insert(s, i);
             }
-            Action::Zero(s)
+            Action::Vacant(s, ..)
+            | Action::Zero(s)
             | Action::Store(
                 Place {
                     slot: s,
@@ -59,6 +60,7 @@ pub(super) fn check(f: &Function, access: &[Vec<(Place, bool)>]) -> Result<()> {
                     crate::Ty::StringIntMap => "map",
                     crate::Ty::OwnedRecord(..) => "struct",
                     crate::Ty::String => "string",
+                    crate::Ty::Owners(..) => "collection",
                     _ => "buffer",
                 };
                 return Err(inst

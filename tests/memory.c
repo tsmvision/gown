@@ -3,8 +3,16 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <assert.h>
+#include <string.h>
 
 static int acquired, released, resized;
+
+/* Mirror the one-word Item and its buffer in owner-replace.gown.
+   Inspect the bytes only in the injected failure process. */
+struct old_item { int64_t id; uint8_t *data; int64_t len, cap; };
+static void *original_slot;
+static uint8_t *original_data;
+static int replacement_failed;
 #if defined(GOWN_TEST_TRAP_BYTES) || defined(GOWN_TEST_TRAP_GROWTH)
 static uint8_t *watched;
 #endif
@@ -17,7 +25,21 @@ int64_t external_bound(int64_t n) { return n; }
 
 void *gown_alloc_zeroed(uint64_t n, uint64_t width) {
     if (getenv("GOWN_TEST_FAIL")) return NULL;
+    if (getenv("GOWN_TEST_FAIL_REPLACE") && acquired == 2) {
+        assert(n == 1 && width == 1);
+        replacement_failed = 1;
+        return NULL;
+    }
     void *p = calloc(n, width);
+    if (getenv("GOWN_TEST_FAIL_REPLACE")) {
+        if (!acquired) {
+            assert(n == 1 && width == sizeof(struct old_item));
+            original_slot = p;
+        } else {
+            assert(n == 1 && width == 1);
+            original_data = p;
+        }
+    }
 #ifdef GOWN_TEST_TRAP_BYTES
     assert(!watched && n == GOWN_TEST_TRAP_BYTES && width == 1);
     watched = p;
@@ -62,6 +84,16 @@ static void report(void) {
 }
 
 _Noreturn void count_trap(void) {
+    if (getenv("GOWN_TEST_FAIL_REPLACE")) {
+        assert(replacement_failed && acquired == 2 && !released && !resized);
+        struct old_item snapshot;
+        memcpy(&snapshot, original_slot, sizeof snapshot);
+        assert(snapshot.id == 1 && snapshot.len == 1 && snapshot.cap == 1);
+        assert(snapshot.data == original_data && *original_data == 42);
+        /* The test owns trap cleanup, outside the program's counters. */
+        free(original_data);
+        free(original_slot);
+    }
 #ifdef GOWN_TEST_TRAP_BYTES
     assert(watched && acquired == 1 && !released && !resized);
     for (int i = 0; i < GOWN_TEST_TRAP_BYTES; i++) printf("%d\n", watched[i]);

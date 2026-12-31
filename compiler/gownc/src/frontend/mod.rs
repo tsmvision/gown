@@ -38,7 +38,9 @@ pub(crate) struct Record {
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum FieldKind {
     Integer(Integer),
+    Buffer(Element),
     String,
+    Nested(String),
     File(String), // Source qualifier, resolved in the importing file.
 }
 pub(crate) struct Field {
@@ -63,6 +65,7 @@ pub(crate) enum Type {
     Channel(Direction, Box<Type>),
     Signal,
     Array(Box<Expr>, Integer),
+    Owners(Option<Box<Expr>>, Box<Type>),
     Buffer(Element),
 }
 #[derive(Clone)]
@@ -193,6 +196,8 @@ pub(crate) enum Value {
     Array(Box<Expr>, Integer, Vec<Expr>),
     Buffer(Element, Vec<Expr>),
     Make(Element, Vec<Expr>),
+    NewOwners(Type, Vec<Expr>),
+    Owners(Type, Vec<Expr>),
     MakeMap,
     MakeChannel(Type, Option<Box<Expr>>),
     Signal,
@@ -427,7 +432,12 @@ impl Parser {
                     .note(at, "this struct could outlive the borrowed value")
                     .help("store an owned value and borrow the field when needed"));
             }
-            let kind = if self.eat("string") {
+            let kind = if self.is("[") {
+                let Type::Buffer(k)=self.array_type(0)? else {
+                    return Err(at.error("E102","expected an owned buffer field"));
+                };
+                FieldKind::Buffer(k)
+            } else if self.eat("string") {
                 FieldKind::String
             } else if matches!(self.peek().kind, Kind::Id(_))
                 && self.tokens[self.idx + 1].kind == Kind::Sym(".")
@@ -436,10 +446,18 @@ impl Parser {
                 self.expect(".")?;
                 self.expect("File")?;
                 FieldKind::File(package)
+            } else if self.integer().is_none() && matches!(self.peek().kind, Kind::Id(_)) {
+                FieldKind::Nested(self.name()?)
             } else {
                 FieldKind::Integer(self.integer_type()?)
             };
             let tag = if let Kind::Tag(tag) = &self.peek().kind {
+                if matches!(kind, FieldKind::Buffer(_) | FieldKind::Nested(_)) {
+                    return Err(self
+                        .peek()
+                        .at
+                        .error("E102", "buffer and nested fields cannot have a JSON tag"));
+                }
                 if matches!(kind, FieldKind::File(_)) {
                     return Err(self
                         .peek()
@@ -545,8 +563,11 @@ impl Parser {
             if self.eat("byte") || self.eat("uint8") {
                 return Ok(Type::Buffer(Element::Byte));
             }
-            self.signed_type()?;
-            return Ok(Type::Buffer(Element::Int));
+            if self.is("int") || self.is("int64") {
+                self.signed_type()?;
+                return Ok(Type::Buffer(Element::Int));
+            }
+            return self.owner_type(None);
         }
         // An array length cannot itself contain another array type. Keep
         // type parsing through make and function literals from restarting
@@ -561,7 +582,32 @@ impl Parser {
         let len = self.expr(depth + 1)?;
         self.in_dimension = false;
         self.expect("]")?;
+        if self.integer().is_none() {
+            return self.owner_type(Some(Box::new(len)));
+        }
         Ok(Type::Array(Box::new(len), self.integer_type()?))
+    }
+    fn owner_type(&mut self, size: Option<Box<Expr>>) -> Result<Type> {
+        // Parse one owner element without recursing into unbounded [] prefixes.
+        let item = if self.eat("[") {
+            self.expect("]")?;
+            if self.eat("byte") || self.eat("uint8") {
+                Type::Buffer(Element::Byte)
+            } else {
+                self.signed_type()?;
+                Type::Buffer(Element::Int)
+            }
+        } else if self.eat("string") {
+            Type::Named("string".to_owned())
+        } else {
+            let mut name = self.name()?;
+            if self.eat(".") {
+                name.push('.');
+                name.push_str(&self.name()?);
+            }
+            Type::Named(name)
+        };
+        Ok(Type::Owners(size, Box::new(item)))
     }
     fn integer(&self) -> Option<Integer> {
         match &self.peek().kind {
@@ -1498,6 +1544,7 @@ impl Parser {
             self.expect("{")?;
             let values = self.list("}", depth)?;
             match t {
+                spec @ Type::Owners(..) => Value::Owners(spec, values),
                 Type::Array(n, kind) => Value::Array(n, kind, values),
                 Type::Buffer(e) => Value::Buffer(e, values),
                 _ => unreachable!(),
@@ -1518,6 +1565,10 @@ impl Parser {
                 Type::StringIntMap => {
                     self.expect(")")?;
                     Value::MakeMap
+                }
+                spec @ Type::Owners(None, _) => {
+                    self.expect(",")?;
+                    Value::NewOwners(spec, self.list(")", depth)?)
                 }
                 Type::Buffer(kind) => {
                     self.expect(",")?;

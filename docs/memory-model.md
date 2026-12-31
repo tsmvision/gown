@@ -16,7 +16,7 @@ A [send](../examples/channel-transfer.gown) consumes a buffer, string or owning 
 
 ## Current guarantees
 
-Integers, floating-point scalars, Booleans, fixed arrays and integer-field structs without `@drop` copy by value. A copied integer changes independently. `r := &a` and `p := &mut a` borrow the same storage with different permissions. The following table applies to overlapping locations.
+Integers, floating-point scalars, Booleans, fixed integer arrays and integer-field structs without `@drop` copy by value. A copied integer changes independently. `r := &a` and `p := &mut a` borrow the same storage with different permissions. The following table applies to overlapping locations.
 
 | Live borrow | Original read or new shared borrow | Original write or new exclusive borrow | Through the existing reference |
 |---|---|---|---|
@@ -64,7 +64,7 @@ The [move analysis](../compiler/gownc/src/borrowck/moves.rs) tracks possibly mov
 - `b := a` transfers an owned `[]int` or `[]byte` to `b`. Reading `a` before reinitialization gives `E204`. No clone is inserted.
 - [Writable subranges](language.md#writable-subranges) use an exclusive loan. A child reborrow suspends the parent until the child’s last use. The checker treats the whole owner as borrowed even for nonoverlapping intervals. A mutable view permits element updates and can never free, replace or grow the allocation.
 - [Shared subranges](language.md#shared-subranges) keep a shared loan on the original owner, including through nested views and returns. The data pointer advances by the lower bound times the element width. Each view has its own length and remaining capacity. A relative index alone cannot prove that a write to the owner is disjoint.
-- [Range loops](language.md#range-loops) borrow the input once. A repeated test keeps this borrow live on any path back to the header. The element is a copy. Fixed arrays use the same loan rule even though ordinary array assignment copies every element. A path ending in `break` or `return` can stop using the source early. Each iteration releases its local owners before continuing, breaking or returning.
+- [Range loops](language.md#range-loops) borrow the input once. A repeated test keeps this borrow live on any path back to the header. Integer elements are copied. Owning elements are borrowed. Fixed integer arrays use the same loan rule even though ordinary assignment copies every integer. A path ending in `break` or `return` can stop using the source early. Each iteration releases its local owners before continuing, breaking or returning.
 - [Buffer copy](../examples/copy.gown) needs exclusive access to the destination and shared access to the source during one call. Last-use checks cover both named and inline views. A live element reference into the destination blocks the call. The operation transfers no ownership. Copying a string into a byte buffer borrows the original string. The same rule protects a field inside a record. A returned string stays live through the call and is then released.
 - [`binary.BigEndian.AppendUint32(a, word)`](../tests/fail/binary-append-loan.gown) and its little-endian counterpart consume `a` at the first argument. Any live borrow conflicts with this move, regardless of spare capacity. Rebind the result to keep the extended buffer.
 - `v := a[:]` borrows a full read-only view. `a = append(a, x)` takes ownership even if there is spare capacity. A later use of `v` or an element reference blocks the append. See [view.gown](../tests/fail/view.gown).
@@ -74,6 +74,14 @@ The [move analysis](../compiler/gownc/src/borrowck/moves.rs) tracks possibly mov
 ## Multiple results
 
 Returning several values evaluates each expression in order. Returning the same owner twice is a move error. Normal exits release only owners left in the function. The caller takes ownership of each returned buffer or map and releases any discarded owners. [Result tests](../compiler/gownc/tests/results.rs) and [allocation probes](../tests/memory.py) cover successful returns, error returns and ignored results.
+
+## Owner elements
+
+A [record](language.md#collections-of-owners) holds string and buffer descriptors in declaration order within their storage class. Field types determine permitted access. A buffer with arbitrary bytes cannot be used as a string. Nested records are stored inline. Drain nested fields in reverse order before the enclosing descriptors. Move an owner as a unit. Use a borrow for individual fields.
+
+The [initialization analysis](../compiler/gownc/src/borrowck/initialized.rs) marks vacant fixed slots at declaration and after a move. A literal-index assignment clears the corresponding bit. A branch join unions all potentially vacant slots. A dynamic write cannot prove which slot it initialized. A dynamic read, shared iteration or whole-array operation requires all slots to be initialized. Unknown loop counts include the zero-trip path. A moved fixed slot is zeroed so cleanup safely skips its payload.
+
+A slice has no holes in its live prefix. A live element borrow conflicts with growth and with removal, which shifts later elements. [Range lowering](../compiler/gownc/src/sema/range.rs) gives the element a shared reborrow and keeps the source live along back edges. `slices.Take` transfers the removed value to its caller and clears the trailing storage. A replacement evaluates the new value before releasing the old one. A fresh cloned element owns every nonempty payload independently.
 
 ## Owned maps
 

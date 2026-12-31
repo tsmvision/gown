@@ -1,0 +1,11 @@
+package main
+
+type Item struct {
+	ID int
+	Data []byte
+}
+
+func main() {
+	rows := []Item{Item{ID: 1, Data: []byte{42}}}
+	rows[0] = Item{ID: 2, Data: []byte{77}}
+}

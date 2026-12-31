@@ -1,0 +1,33 @@
+package main
+
+import "slices"
+
+type Payload struct {
+	Name string
+	Bytes []byte
+	Codes []int
+}
+
+type Envelope struct {
+	Header int
+	Body Payload
+}
+
+func show(p &Payload) {
+	println(p.Name)
+	println(len(p.Bytes))
+	println(cap(p.Codes))
+}
+
+func main() {
+	p := Payload{Name: "one", Bytes: []byte{42}, Codes: []int{3, 5}}
+	packet := Envelope{Header: 7, Body: p}
+	show(packet.Body)
+	packet.Body = Payload{Name: "two", Bytes: []byte{1, 2, 3}}
+	show(packet.Body)
+	rows := []Envelope{packet}
+	copies := slices.Clone(rows)
+	rows[0] = Envelope{Header: 9, Body: Payload{Name: "new"}}
+	read := &copies[0]
+	show(read.Body)
+}

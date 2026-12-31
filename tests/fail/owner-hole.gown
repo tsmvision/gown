@@ -1,0 +1,9 @@
+package main
+
+func show(b &[]byte) { println(len(b)) }
+
+func main() {
+	var rows [2][]byte
+	rows[0] = []byte{1}
+	show(rows[1])
+}

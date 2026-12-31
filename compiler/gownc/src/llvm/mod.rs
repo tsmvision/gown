@@ -3,6 +3,7 @@ mod bool_abi;
 mod channels;
 mod defer;
 mod float;
+mod owners;
 mod tasks;
 use crate::mir::*;
 use crate::{Element, Integer, Linkage, Mode, Op, Options, RecordLayout, Target, Ty};
@@ -26,11 +27,14 @@ fn width(kind: Element) -> usize {
 // A moved slot is all zeroes, distinct from an initialized zero value.
 fn record_type(id: usize, layout: RecordLayout) -> (String, Option<usize>) {
     let mut groups = vec![format!("%record.{id}")];
-    if layout.strings != 0 || layout.files != 0 {
-        groups.push(format!("[{} x %buf]", layout.strings));
+    if layout.descriptors != 0 || layout.files != 0 || layout.nested != 0 {
+        groups.push(format!("[{} x %buf]", layout.descriptors));
     }
-    if layout.files != 0 {
+    if layout.files != 0 || layout.nested != 0 {
         groups.push(format!("[{} x ptr]", layout.files));
+    }
+    if layout.nested != 0 {
+        groups.push(format!("%nested.{id}"));
     }
     let active = layout.custom_drop.then_some(groups.len());
     if layout.custom_drop {
@@ -44,9 +48,13 @@ fn ty(t: Ty) -> String {
         Ty::Bool | Ty::Signal | Ty::Instant => "i64".into(),
         Ty::Number(k) => format!("i{}", k.bits()),
         Ty::Float(k) => format!("i{}", k.bits()),
-        Ty::Mux | Ty::Buffer(_) | Ty::View(_) | Ty::ByteBuffer | Ty::StringIntMap | Ty::String => {
-            "%buf".into()
-        }
+        Ty::Owners(..)
+        | Ty::Mux
+        | Ty::Buffer(_)
+        | Ty::View(_)
+        | Ty::ByteBuffer
+        | Ty::StringIntMap
+        | Ty::String => "%buf".into(),
         Ty::Channel(_)
         | Ty::Context
         | Ty::Cancel
@@ -165,6 +173,16 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
             .unwrap();
             return name;
         }
+        if let Ty::Owners(k, _) = f.locals[p.slot].ty {
+            writeln!(
+                out,
+                "  {name} = call ptr @buf.at(ptr {root}, i64 {}, i64 {})",
+                value(&pos),
+                owners::stride(k)
+            )
+            .unwrap();
+            return name;
+        }
         let element = match f.locals[p.slot].ty {
             Ty::Buffer(e) => Some(e),
             Ty::String => Some(Element::Byte),
@@ -229,6 +247,9 @@ done:
 }
 
 fn drop_value(kind: Ty, value: &str, id: usize) -> String {
+    if let Ty::Owners(k, _) = kind {
+        return format!("call void @owners.drop.{}(%buf {value})", owners::symbol(k));
+    }
     if kind == Ty::WaitGroup {
         return format!("call void @group.release(ptr {value})");
     }
@@ -264,12 +285,15 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
 }
 
 fn drop_fields(kind: Ty, value: &str, id: usize) -> String {
-    let Ty::OwnedRecord(_, layout) = kind else { unreachable!() };
+    let Ty::OwnedRecord(record, layout) = kind else { unreachable!() };
     let mut code = String::new();
+    if layout.nested != 0 {
+        write!(code,"%children{id} = extractvalue {} {value}, 3\n  call void @nested.drop.{record}(%nested.{record} %children{id})\n  ",ty(kind)).unwrap();
+    }
     for i in (0..layout.files).rev() {
         write!(code, "%file{id}.{i} = extractvalue {} {value}, 2, {i}\n  call %error @gown.os.File.Close(ptr %file{id}.{i})\n  ", ty(kind)).unwrap();
     }
-    for i in (0..layout.strings).rev() {
+    for i in (0..layout.descriptors).rev() {
         write!(code, "%field{id}.{i} = extractvalue {} {value}, 1, {i}\n  call void @buf.drop(%buf %field{id}.{i})\n  ", ty(kind)).unwrap();
     }
     code.trim_end().to_owned()
@@ -493,27 +517,77 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     });
     // Let the target lay out each integer struct, including tail padding.
     let mut records = std::collections::BTreeMap::new();
+    let mut collections = std::collections::BTreeMap::new();
     for f in fs {
         for kind in f.ret.iter().copied().chain(f.locals.iter().map(|l| l.ty)) {
-            let kind = if let Ty::Channel(c) = kind {
+            let kind = if let Ty::Owners(k, _) = kind {
+                collections
+                    .entry(owners::symbol(k))
+                    .or_insert((k, f.record_fields.as_ref()));
+                k.ty()
+            } else if let Ty::Channel(c) = kind {
                 c.message.ty()
             } else {
                 kind
             };
             if let Some(id) = kind.record_id() {
-                records.entry(id).or_insert(&f.record_fields[id]);
+                records.entry(id).or_insert(f.record_fields.as_ref());
             }
         }
         for inst in &f.code {
+            if let Action::NewOwners(_, k, ..)
+            | Action::PushOwner(_, k, ..)
+            | Action::Discard(_, Ty::Owners(k, _)) = inst.op
+            {
+                collections
+                    .entry(owners::symbol(k))
+                    .or_insert((k, f.record_fields.as_ref()));
+                if let Some(id) = k.ty().record_id() {
+                    records.entry(id).or_insert(f.record_fields.as_ref());
+                }
+            }
             if let Action::MakeChannel(_, _, m) = inst.op {
                 if let Some(id) = m.ty().record_id() {
-                    records.entry(id).or_insert(&f.record_fields[id]);
+                    records.entry(id).or_insert(f.record_fields.as_ref());
                 }
             }
         }
     }
-    for (id, widths) in records {
-        let members = widths
+    // A parent can be the only type that appears directly in a body.
+    let mut pending = records.keys().copied().collect::<Vec<_>>();
+    while let Some(id) = pending.pop() {
+        let table = records[&id];
+        for child in &table[id].nested {
+            let inner = child.record_id().unwrap();
+            if records.insert(inner, table).is_none() {
+                pending.push(inner);
+            }
+        }
+    }
+    let mut nested_helpers = String::new();
+    for (id, table) in records {
+        let info = &table[id];
+        if !info.nested.is_empty() {
+            let fields = info
+                .nested
+                .iter()
+                .map(|&k| ty(k))
+                .collect::<Vec<_>>()
+                .join(", ");
+            writeln!(nested_helpers,"%nested.{id} = type {{ {fields} }}\ndefine internal void @nested.drop.{id}(%nested.{id} %owner) {{\nentry:").unwrap();
+            for (i, &child) in info.nested.iter().enumerate().rev() {
+                let v = format!("%child{i}");
+                writeln!(
+                    nested_helpers,
+                    "  {v} = extractvalue %nested.{id} %owner, {i}\n  {}",
+                    drop_value(child, &v, i)
+                )
+                .unwrap();
+            }
+            nested_helpers.push_str("  ret void\n}\n");
+        }
+        let members = info
+            .integers
             .iter()
             .map(|w| ty(w.ty()))
             .collect::<Vec<_>>()
@@ -565,7 +639,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             .flat_map(|f| &f.code)
             .any(|i| matches!(i.op, Action::NoRows(_)));
     let strings = files || sql || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
-        || f.locals.iter().any(|l| l.ty == Ty::String || matches!(l.ty, Ty::OwnedRecord(_, layout) if layout.strings != 0))
+        || f.locals.iter().any(|l| l.ty == Ty::String || matches!(l.ty, Ty::OwnedRecord(_, layout) if layout.descriptors != 0))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
     let timed = uses(Ty::Context) || uses(Ty::Cancel) || fs.iter().flat_map(|f| &f.code).any(|i| {
@@ -593,6 +667,7 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
     let pool = options.pool_tasks && !workers.is_empty();
     let dynamic = fs.iter().any(defer::needed);
     if strings
+        || !collections.is_empty()
         || dynamic
         || !workers.is_empty()
         || channels
@@ -617,6 +692,18 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
             );
         } else {
             header.push_str(runtime)
+        }
+    }
+    header.push_str(&nested_helpers);
+    if !collections.is_empty() {
+        let source = include_str!("owners.ll");
+        if options.external_allocator {
+            header.push_str(&source.replace("@realloc(", "@gown_resize("));
+        } else {
+            header.push_str(source);
+        }
+        for (k, info) in collections.into_values() {
+            owners::helpers(&mut header, k, info);
         }
     }
     if calls("internal.readDecimal")
@@ -876,6 +963,14 @@ pub(crate) fn module(fs: &[Function], options: Options) -> String {
                     let name = data_constant(&mut header, bytes, &mut text_seq);
                     let n = bytes.len();
                     format!("%t{t} = call %buf @buf.make(i64 {n}, i64 {n}, i64 1)\n  %init{id} = extractvalue %buf %t{t}, 0\n  call void @llvm.memcpy.p0.p0.i64(ptr %init{id}, ptr {name}, i64 {n}, i1 false)")
+                }
+                Action::Vacant(s,k,n)=>format!("%empty{id} = call %buf @owners.make(i64 {n}, i64 {n}, i64 {})\n  store %buf %empty{id}, ptr {}, align 8",owners::stride(*k),addr[*s]),
+                Action::NewOwners(t,k,n,c)=>format!("%t{t} = call %buf @owners.make(i64 {}, i64 {}, i64 {})",value(n),value(c),owners::stride(*k)),
+                Action::PushOwner(t,k,buf,x)=>owners::push(*t,*k,buf,x),
+                Action::TakeOwner(t,p)=>owners::take(*t,*p,f,&addr[p.slot],ptr(*p)),
+                Action::CloneOwners(t,s)=>{
+                    let Ty::Owners(k,_)=f.locals[*s].ty else{unreachable!()};
+                    format!("%t{t} = call %buf @owners.clone.{}(ptr {})",owners::symbol(k),addr[*s])
                 }
                 Action::Make(t,e,n,c)=>format!("%t{t} = call %buf @buf.make(i64 {}, i64 {}, i64 {})",value(n),value(c),width(*e)),
                 Action::Slice(t, slot, (low, _), (high, _)) => {

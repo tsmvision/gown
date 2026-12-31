@@ -73,6 +73,14 @@ The 0.9.0 port uses Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183`.
 
 Retain the [license](../library/strconv/LICENSE) and [patent grant](../library/strconv/PATENTS) alongside the library. Test host conversions in the C numeric locale. No Go tools are required for a native Gown build.
 
+## Collections of owners
+
+Gown 0.10.0 reuses Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183`. Preserve the [license](../library/slices/LICENSE) and [patent grant](../library/slices/PATENTS).
+
+- [nextslicecap](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/slice.go) supplies the doubling rule, the threshold of 256 and the transition to smaller increases. The [LLVM port](../compiler/gownc/src/llvm/owners.ll) checks the stride before calling the selected allocator. The stored capacity counts usable slots without allocator size-class rounding. Check the [threshold and later steps](../tests/pass/owner-growth.gown).
+- [Delete and Clone](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/slices/slices.go) supply the tail move, tail clearing and independent destination. Gown moves a removed element to the caller and requires exclusive access. The [clone helper](../compiler/gownc/src/llvm/owners.rs) recursively copies payloads because sharing a Go slice header would duplicate ownership.
+- The [clone and removal sample](../tests/pass/go-clone.gown) adapts `TestClone` and the single-element removal in `deleteTests` from [slices_test.go](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/slices/slices_test.go). Wrap each integer in its own buffer, modify the original and check the clone before removing first and last elements.
+
 ## Provenance and updates
 
 For each imported unit, record the upstream repository, path, tag, full commit, local path, modifications and verification method. Keep the applicable copyright headers, license, notices and any separate file terms. Review the [Go license](https://go.dev/LICENSE), [patent grant](https://go.dev/PATENTS) and the selected files at that revision. Vendored third-party sources and generated inputs can carry different terms. Preserve required notices in distributed sources and include applicable license text and disclaimers in binary release materials. Avoid implying endorsement.
