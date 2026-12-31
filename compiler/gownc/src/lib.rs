@@ -5,6 +5,7 @@ mod float;
 mod frontend;
 use float::Float;
 pub use frontend::format_files;
+mod header;
 mod integer;
 use integer::Integer;
 mod llvm;
@@ -594,6 +595,17 @@ pub fn emit_llvm_with_loader(
     loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<String> {
     emit_llvm_files(&[source], options, packages, loader)
+}
+
+/// Generate the public C declarations after exactly the same checks as LLVM.
+pub fn emit_header_files(
+    sources: &[&str],
+    options: Options,
+    packages: &[Package<'_>],
+    loader: Option<&mut dyn PackageLoader>,
+) -> PackageResult<String> {
+    let fs = checked(sources, options, packages, loader)?;
+    Ok(header::generate(&fs, options.external_allocator))
 }
 
 /// Validate and emit one module for the package and its reachable imports.

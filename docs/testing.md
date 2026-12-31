@@ -729,3 +729,7 @@ The [TCP suite](../tests/tcp.py) uses only an ephemeral IPv4 loopback port. Run 
 ## HTTP services
 
 [Service checks](../tests/service.py) compare a recorder and an ephemeral loopback GET, then exercise concurrent requests, malformed headers, a full header buffer, a response beyond the body limit, cancellation during a pending client read and shutdown during two incomplete requests. Run both programs three times in each task mode with one pooled worker. The [counting probe](../tests/http_probe.c) waits for every worker to exit. Require 11 tasks completed, 22 successful handles closed and zero live external allocations at O0 and O2. The rejection suite covers five additional programs on four commands. Keep the [existing writer rejection](../tests/fail/writer-escape.gown) in the shared suite.
+
+## Generated header checks
+
+The [desktop suite](../tests/desktop.py) compares declarations from a package directory and a single source file, parses the generated header twice as C++17 and compiles a [C11 caller](../examples/native/caller.c) with the matching checked LLVM module. Verify both directions, offsets, adjacent records, callbacks, arrays and exact allocator pairing at O0 and O2. Four rejection cases compare the complete diagnostics of check, emit-header, emit-llvm, build and run before linking. The [Rust tests](../compiler/gownc/tests/header.rs) also cover integer widths, visibility, keywords and unsupported by-value layouts.

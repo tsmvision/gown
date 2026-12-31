@@ -274,3 +274,7 @@ The [signature table](../compiler/gownc/src/sema/services.rs) gives each handle 
 ## HTTP transport
 
 [Signature resolution](../compiler/gownc/src/sema/services.rs) keeps the router move-only and the server shareable. When a program uses the HTTP client, Serve or Shutdown, the [private module](../compiler/gownc/src/sema/http.rs) lowers the transport as checked Gown, including the worker and its cleanup. Its calls and launches have package-qualified names. Both the recorder and server call the [same dispatcher](../compiler/gownc/src/llvm/http.ll). Programs that only use the recorder keep their existing socket-free linkage.
+
+## Native declarations
+
+The [header generator](../compiler/gownc/src/header.rs) consumes the same checked functions as LLVM. A record with an explicit C layout retains its name and member names beside its integer widths. Emit only referenced records and external declarations, preserving type identity, field order, mutability, fixed array bounds and synchronous callback types. The CLI writes the completed header to standard output after validation. An unsupported signature or ownership conflict follows the same diagnostic path as IR generation.

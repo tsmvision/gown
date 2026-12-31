@@ -525,7 +525,7 @@ The 0.1.0 desktop baseline is complete. The [release plan to 1.0.0](release-plan
 
 [0.4.0 selection](release-plan.md#040-selection-tests) and [0.5.0 cancellation](release-plan.md#050-cancellation-tests) passed desktop acceptance. The [release tags](release-plan.md#verified-milestones) through `v0.6.0` match their verified remote revisions.
 
-[0.18.0 TCP streams](release-plan.md#0180-tcp-streams-verification) passed on Windows, Ubuntu and macOS and is merged and tagged. Continue [0.19.0 HTTP services](release-plan.md#0190-http-services) on `release/0.19.0`. Verify bounded HTTP requests, cancellation and graceful shutdown. Merge, tag and clean up after acceptance. Then begin [0.20.0 native library boundaries](release-plan.md#0200-native-library-boundaries).
+[0.19.0 HTTP services](release-plan.md#0190-http-services-verification) passed on Windows, Ubuntu and macOS and is merged and tagged. Continue [0.20.0 native library boundaries](release-plan.md#0200-native-library-boundaries) on `release/0.20.0`. Verify generated declarations, offsets, callback lifetimes and cleanup. Merge, tag and clean up after acceptance. Then begin [0.21.0 diagnostics and documentation](release-plan.md#0210-diagnostics-and-documentation).
 
 ## API case priorities
 

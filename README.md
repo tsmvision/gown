@@ -85,6 +85,8 @@ Run `gown run examples/tcp.gown` for a [loopback exchange](examples/tcp.gown). T
 
 Run `gown run examples/service.gown` to compare the same route in memory and on loopback. This [HTTP/1.1 subset](docs/language.md#http-services) serves one GET per connection with bounded headers, response bytes, concurrent connections and I/O time.
 
+Use `gown emit-header examples/native --lib --allocator external` to generate C declarations. The [two-way example](examples/native/) passes a record by reference, calls back synchronously and pairs external allocations with releases. See the [build instructions](docs/language.md#libraries-and-c-calls).
+
 ## Compiler status
 
 | Area | Available in the bootstrap compiler | Planned |
@@ -95,7 +97,7 @@ Run `gown run examples/service.gown` to compare the same route in memory and on 
 | Concurrency | [Scalar channels](examples/channels.gown), [named workers](examples/worker.gown), [worker literals](examples/closure.gown), [owned messages](examples/channel-transfer.gown), [`select`](examples/select.gown), [cancellation](examples/cancel.gown), [timers](tests/pass/deadlines.gown), [deferred calls](examples/defer.gown), [wait groups](examples/wait-group.gown) and [lifetime checks](compiler/gownc/tests/tasks.rs) | [Lightweight scheduling](docs/release-plan.md#concurrency) |
 | Native code | LLVM IR, host executables, [scalar and pointer C interfaces](tests/platform/bridge.gown), [borrowed C structs](tests/platform/layout.gown), [mixed-width fields](examples/mixed-fields.gown), [fixed array pointers](tests/platform/arrays.gown), [event](examples/callback-events.gown), [unary](examples/callbacks.gown) and [binary callbacks](examples/binary-callbacks.gown), allocator selection and [Cortex-M4 core IR](tests/platform/core.gown) | By-value C structs |
 
-A source error stops `check`, `emit-llvm`, `build` and `run` before code generation. [Diagnostics](docs/diagnostics.md) show the offending expression and related ownership locations. Runtime guards handle bounds and allocation failures that depend on execution.
+A source error stops `check`, `emit-llvm`, `emit-header`, `build` and `run` before code generation. [Diagnostics](docs/diagnostics.md) show the offending expression and related ownership locations. Runtime guards handle bounds and allocation failures that depend on execution.
 
 Gown follows Go naming and calling conventions. Contributors [adapt existing Go implementations and tests](docs/go-reuse.md) to Gown. Go source compatibility is outside the project's goals. Native Gown builds run without a Go toolchain or linked Go runtime. The [roadmap](docs/roadmap.md) tracks language features and performance goals.
 

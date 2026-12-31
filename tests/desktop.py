@@ -78,6 +78,34 @@ def check_programs(work):
     expect(output, invoke(exe, cwd=work).stdout, PASS["examples/hello.gown"])
 
 
+def check_header(work):
+    root = ROOT / "examples/native"
+    flags = ("--lib", "--allocator", "external")
+    generated = invoke(CLI, "emit-header", root, *flags).stdout
+    expect("stable header", invoke(CLI, "emit-header", root / "native.gown", *flags).stdout, generated)
+    (work / "native.h").write_text(generated, encoding="utf-8")
+    (work / "verify.cpp").write_text('#include "native.h"\n#include "native.h"\n')
+    clang = os.getenv("GOWN_CLANG", "clang")
+    invoke(clang, "-std=c++17", "-Werror", "-fsyntax-only", work / "verify.cpp", cwd=work)
+    module = work / "native.ll"
+    module.write_text(invoke(CLI, "emit-llvm", root, *flags).stdout)
+    for opt in ("-O0", "-O2"):
+        exe = work / ("native" + opt + EXT)
+        invoke(clang, "-std=c11", opt, "-Wno-override-module", "-I", work, root / "caller.c",
+               module, "-o", exe, cwd=work)
+        expect(opt, invoke(exe, cwd=work).stdout,
+               "offsets=0,8,16 size=24 amount=42 callbacks=2 allocations=1 releases=1\n")
+    for name in ("abi-private", "abi-width", "callback-escape", "abi-field-loan"):
+        path = f"tests/fail/{name}.gown"
+        expected = invoke(CLI, "check", path, reject=True)
+        for action in ("emit-header", "emit-llvm", "run", "build"):
+            args = ("-o", work / "rejected") if action == "build" else ()
+            result = invoke(CLI, action, path, *args, reject=True, GOWN_CLANG=str(work / "missing"))
+            expect(action, (result.stderr, result.stdout), (expected.stderr, ""))
+            assert not (work / "rejected").exists()
+    print("Headers: C11, C++17, 4 rejections, offsets 0/8/16, 2 callbacks, 1 allocation and 1 release at O0/O2")
+
+
 def check_workers(work):
     for name in ("select-workers", "select-owners", "deadlines"):
         source = f"tests/pass/{name}.gown"
@@ -265,6 +293,7 @@ def main():
         check_structured(CLI, work)
         check_tcp(CLI, work)
         check_service(CLI, work)
+        check_header(work)
         check_workers(work)
         check_errors(work)
         check_integer_traps(work)

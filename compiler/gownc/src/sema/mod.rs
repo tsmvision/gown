@@ -258,6 +258,12 @@ fn record_widths<'a>(records: impl IntoIterator<Item = &'a frontend::Record>) ->
                     }
                 }
                 RecordInfo {
+                    c_names: record.repr_c.then(|| {
+                        std::rc::Rc::new((
+                            record.name.clone(),
+                            record.fields.iter().map(|f| f.name.clone()).collect(),
+                        ))
+                    }),
                     integers,
                     descriptors,
                     nested: vec![],
@@ -450,6 +456,7 @@ fn lower_declarations(
     for f in &mut functions {
         if f.linkage != Linkage::Internal {
             if f.receiver.is_some()
+                || crate::header::reserved(&f.name)
                 || f.name.starts_with("gown_net_")
                 || f.name == "gown_task_try_pause"
                 || matches!(

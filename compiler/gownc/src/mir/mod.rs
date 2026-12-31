@@ -49,6 +49,8 @@ pub(crate) struct Local {
 // buffer as validated text just because both have the same layout.
 #[derive(Clone)]
 pub(crate) struct RecordInfo {
+    // Retain names only for records with a declared native layout.
+    pub(crate) c_names: Option<std::rc::Rc<(String, Vec<String>)>>,
     pub(crate) nested: Vec<Ty>,
     pub(crate) depth: usize,
     pub(crate) words: usize,

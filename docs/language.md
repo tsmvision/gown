@@ -1,4 +1,4 @@
-# Gown 0.19.0 language specification
+# Gown 0.20.0 language specification
 
 This document covers the current bootstrap compiler. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
@@ -1281,7 +1281,7 @@ The [entry file](../examples/local/main.gown) imports `"demo/counter"` and gives
 
 For automatic lookup, run `./target/debug/gown run examples/local/discovery.gown --package-root examples/local`. The [example](../examples/local/discovery.gown) imports `"values"`, loads [values.gown](../examples/local/values.gown) and prints `42`. Its dependency `cmp` comes from the compiler.
 
-- Use `--package-root DIR` once with `check`, `emit-llvm`, `build` or `run`. Without a manifest, `"demo/math"` looks for `DIR/demo/math.gown` or the directory `DIR/demo/math`. Only reachable packages are discovered. Without this option or a manifest the CLI uses bundled packages and explicit mappings only. All resolution is offline.
+- Use `--package-root DIR` once with `check`, `emit-llvm`, `emit-header`, `build` or `run`. Without a manifest, `"demo/math"` looks for `DIR/demo/math.gown` or the directory `DIR/demo/math`. Only reachable packages are discovered. Without this option or a manifest the CLI uses bundled packages and explicit mappings only. All resolution is offline.
 - Repeat `--package PATH=FILE` to provide individual UTF-8 files relative to the working directory. These mappings take precedence over directory lookup. Neither mechanism can replace a bundled package.
 - Import paths use slash-separated components containing ASCII letters, digits, `.`, `_` and `-`. Empty components, `.` and `..` are invalid. Discovered files must be regular files. The CLI rejects symbolic links below the selected directory.
 - Each local file declares a package matching the last path component. Import names must be unique. Use distinct aliases when two dependencies share a short name.
@@ -1540,7 +1540,29 @@ Write `a, b = b, a` to swap integers or Booleans. Multiple assignment evaluates 
 
 ## Libraries and C calls
 
-Pass `--lib` to `check` or `emit-llvm` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters accept integer and Boolean values, integer borrows, borrowed fixed integer arrays, borrows of explicitly laid out structs and synchronous callbacks. The result can be one integer, one `bool` or absent. Match `int` with `int64_t`, `uint32` with `uint32_t`, `bool` with `_Bool` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
+Pass `--lib` to `check`, `emit-llvm` or `emit-header` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters accept integer and Boolean values, integer borrows, borrowed fixed integer arrays, borrows of explicitly laid out structs and synchronous callbacks. The result can be one integer, one `bool` or absent. Match `int` with `int64_t`, `uint32` with `uint32_t`, `bool` with `_Bool` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
+
+Run `gown emit-header FILE --lib` to write checked declarations to standard output. Use the same source, package mappings and profile as `emit-llvm`. The compiler validates the entire program first, including move, borrow and callback lifetimes. A rejected program prints diagnostics to standard error and writes no header.
+
+The [native example](../examples/native/native.gown) and its [C caller](../examples/native/caller.c) use the following commands from the project root with `gown` on the path. Create the output directory first. Use a fresh directory because shell redirection truncates existing files before compilation begins.
+
+```text
+mkdir -p target/native
+gown emit-header examples/native --lib --allocator external > target/native/native.h
+gown emit-llvm examples/native --lib --allocator external > target/native/native.ll
+clang -I target/native examples/native/caller.c target/native/native.ll -o target/native/demo
+target/native/demo
+```
+
+| Gown declaration | Generated C declaration |
+|---|---|
+| `int`, `int64`, `uint32` | `int64_t`, `int64_t`, `uint32_t`. Other integer widths use the corresponding fixed-width type. Use pointers below 32 bits. |
+| `&T`, `&mut T` | `const T *` for reads and `T *` for exclusive access through the call. |
+| `&[3]uint32` | `const uint32_t (*p)[3]`, a pointer to the whole array. |
+| `func(int64) int64` | `int64_t (*p)(int64_t)`, valid only during the call. |
+| `@repr(C)` record | A named, unpacked struct. Each member has a `field_` prefix. Use the generated tag from the matching build. |
+
+Append `--allocator external` to both commands to include the three allocator declarations and use one allocator family. Never retain a borrowed pointer or callback after return. Supply initialized, non-null, aligned storage. Prevent aliasing during an exclusive call. The compiler checks Gown callers. The C implementation must meet these obligations. By-value records stay unsupported.
 
 Pass Boolean values directly. For example, `export "C" func ready(enabled bool, count uint32) bool { return enabled && count != 0 }` matches `_Bool ready(_Bool enabled, uint32_t count)`. A [Boolean pointer parameter](../tests/fail/abi-bool-borrow.gown) fails with `E301`. Use a borrowed `uint32` for a writable status word.
 
@@ -1668,7 +1690,7 @@ export "C" func twice(n int) int {
 }
 ```
 
-`check` and `emit-llvm` also accept build options after the filename. The release hosts are Windows, Linux and macOS. The host defaults to `std`. The optional `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
+`check`, `emit-llvm` and `emit-header` also accept build options after the filename. The release hosts are Windows, Linux and macOS. The host defaults to `std`. The optional `--target thumbv7em-none-eabi` selects the Cortex-M4 layout and defaults to `core`. This target requires `core`. All targets keep Gown `int` at 64 bits.
 
 - `--profile core` excludes owned strings, maps, buffers, arbitrary C imports and console output. `--profile alloc` enables owned strings, maps, buffer operations and the bundled `bytes`, `encoding/binary`, `encoding/json`, `io`, `bufio`, `slices`, `strconv` and `strings` packages. `--profile std` adds console output, host file reads and C imports.
 - `--tasks pool` shares worker threads and preserves a task's stack across blocked operations. `build` and `run` use it by default. `GOWN_WORKERS` selects 1 to 64 ordinary workers (default 2). Tasks that may call foreign functions or perform file or console I/O use up to two separate workers. `--tasks native` creates a thread per launch. Standalone `emit-llvm` uses native mode by default. To link explicit pooled IR containing `gown_task_submit`, include the [scheduler source](../compiler/gownc/src/llvm/scheduler/runtime.c) and pass `-pthread` on Unix.

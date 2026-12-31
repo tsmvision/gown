@@ -13,6 +13,7 @@ use std::{
 const USAGE: &str = concat!("Gown ", env!("CARGO_PKG_VERSION"), " (bootstrap)
   gown check FILE [OPTIONS]
   gown emit-llvm FILE [OPTIONS]
+  gown emit-header FILE [OPTIONS]
   gown build FILE [-o OUTPUT] [--tasks pool|native] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
   gown run FILE [--tasks pool|native] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
   gown fmt FILE|DIR [--check]
@@ -294,8 +295,9 @@ fn execute() -> Result<u8, String> {
             println!("gown {}", env!("CARGO_PKG_VERSION"));
             return Ok(0);
         }
-        [cmd @ ("check" | "emit-llvm" | "build" | "run" | "test"), f, flags @ ..] => {
-            let inspect = matches!(*cmd, "check" | "emit-llvm");
+        [cmd @ ("check" | "emit-llvm" | "emit-header" | "build" | "run" | "test"), f, flags @ ..] =>
+        {
+            let inspect = matches!(*cmd, "check" | "emit-llvm" | "emit-header");
             let mut output = None;
             let mut iter = flags.iter();
             let mut profile = None;
@@ -466,6 +468,12 @@ fn execute() -> Result<u8, String> {
     let loader = package_root
         .as_mut()
         .map(|root| root as &mut dyn gownc::PackageLoader);
+    if cmd == "emit-header" {
+        let header = gownc::emit_header_files(&source, options, &packages, loader)
+            .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false))?;
+        print!("{header}");
+        return Ok(0);
+    }
     let result = if cmd == "check" {
         gownc::check_files(&source, options, &packages, loader).map(|_| None)
     } else {

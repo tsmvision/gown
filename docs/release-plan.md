@@ -36,6 +36,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.16.0](https://github.com/tsmvision/gown/tree/v0.16.0) | `b5f9734` | [453 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52886255435) |
 | [v0.17.0](https://github.com/tsmvision/gown/tree/v0.17.0) | `5fe8892` | [456 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52888222601) |
 | [v0.18.0](https://github.com/tsmvision/gown/tree/v0.18.0) | `044a5e6` | [459 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52889334700) |
+| [v0.19.0](https://github.com/tsmvision/gown/tree/v0.19.0) | `9c494c3` | [462 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52891088343) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -144,6 +145,12 @@ At `5fe8892`, [Windows](https://github.com/tsmvision/gown/actions/runs/528882226
 At `044a5e6`, [Windows](https://github.com/tsmvision/gown/actions/runs/52889334700/job/163737235335), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52889334700/job/163737235385) and [macOS](https://github.com/tsmvision/gown/actions/runs/52889334700/job/163737235026) passed 459 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. The [TCP checks](../tests/tcp.py) passed 18 loopback trials on each host. Native tasks and a single pooled worker exchanged framed bytes and 131089-byte streams, observed cancellation, deadline expiration and EOF and rejected nine ownership violations. The counted short-write test closed three distinct sockets at both O0 and O2.
 
 **Migration and cost.** Existing stream implementations keep their signatures. TCP adds one native adapter to socket programs. Pooled tasks poll on wake and native tasks wait up to two milliseconds per readiness check.
+
+### 0.19.0 HTTP services verification
+
+At `9c494c3`, [Windows](https://github.com/tsmvision/gown/actions/runs/52891088343/job/163742992111), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52891088343/job/163742992051) and [macOS](https://github.com/tsmvision/gown/actions/runs/52891088343/job/163742991701) passed 462 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. The [service checks](../tests/service.py) passed 12 loopback trials and five additional rejection cases. A recorder and a network client returned identical status, type and body. Two partial requests drained after shutdown. The instrumented service finished 11 tasks, closed 22 sockets and returned to zero live Gown allocations at O0 and O2.
+
+**Migration and cost.** Register all routes before transferring the router to a server. The [bounded GET subset](language.md#http-services) adds up to 16 active connection tasks. Offline recorder programs keep their socket-free linkage.
 
 ## Release sequence
 
