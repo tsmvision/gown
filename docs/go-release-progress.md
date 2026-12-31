@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify map results, MIME headers, PEM handling and ASN.1 length validation. Continue with SQL argument conversion, the remaining [patch cases](go1-baseline.md#first-patch-review), inherited API gaps and migrations for later features. |
+| First open checks | Confirm the standalone PEM program, ASN.1 tests and SQL driver dispatch. Continue with time layouts, the remaining [patch cases](go1-baseline.md#first-patch-review), inherited API gaps and migrations for later features. |
 
 ## go1.0.1 work log
 
@@ -135,6 +135,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [Run 100 on Ubuntu](https://github.com/tsmvision/gown/actions/runs/53044037475/job/164250182504) passed the native programs and then failed the manual compilation step. The PEM excerpt lacked its package, import and input, resulting in `E002`. It was also present in the ASN.1 checkpoint.
 - Use the same complete program in both English manuals. [Project checks](../scripts/check-project.py) now flag incomplete program headers in the three documents compiled by [the smoke suite](../tests/smoke.py). Continue compiling every example on the runners. Recheck PEM and ASN.1 on the corrected commit before treating either as verified.
+
+### 2026-12-31 · SQL command execution
+
+- [0a1fb78](https://github.com/tsmvision/gown/commit/0a1fb78ba37904d640f097600ee1fe147bab412a) passed [run 99](https://github.com/tsmvision/gown/actions/runs/53043634277), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53043634277/job/164253454546). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53043634277/job/164248844822) and [installation](https://github.com/tsmvision/gown/actions/runs/53043634277/job/164253177229) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53043634277/job/164248844417) and [installation](https://github.com/tsmvision/gown/actions/runs/53043634277/job/164253177166) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53043634277/job/164248844929) and [installation](https://github.com/tsmvision/gown/actions/runs/53043634277/job/164253177369) passed. This verifies the map result parser and MIME cases.
+- [Run 100](https://github.com/tsmvision/gown/actions/runs/53044037475) and [run 101](https://github.com/tsmvision/gown/actions/runs/53044433178) passed Windows and failed the Unix regression step. [Ubuntu on 101](https://github.com/tsmvision/gown/actions/runs/53044433178/job/164251480166) reports the same missing package in the PEM excerpt. [Run 102](https://github.com/tsmvision/gown/actions/runs/53044558071) passed Windows and the native step on Ubuntu and macOS. Confirm the entire workflow before recording the corrected revision.
+- [SQL command execution](go-reuse.md#sql-execution-in-go101) checks integer conversion before driver lookup and releases the argument buffer on every exit. Verify the [conversion error order and results](testing.md#go-101-sql-commands). Compare the Go 1.0.1 time layouts, fractional seconds and Windows zone changes next.
 
 ## Standing instructions
 

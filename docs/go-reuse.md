@@ -12,6 +12,12 @@ The upstream [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e03
 
 [runVersion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/version.go) supplies the no-argument rule and output format in the [CLI](../cmd/gown/src/main.rs). Substitute the tool name and use the embedded value. Check both the normal command and an extra argument in the [desktop suite](../tests/desktop.py). Keep Gown's existing short options and validate the installation separately in [clean extraction tests](../tests/installed.py).
 
+## SQL execution in go1.0.1
+
+The [command adapter](../compiler/gownc/src/llvm/sql.ll) follows the early return in [DB.Exec](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/database/sql/sql.go#L328-L343). The [conversion code](../compiler/gownc/src/sema/services.rs) follows [subsetTypeArgs](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/database/sql/convert.go#L20-L30) and the integer cases in [DefaultParameterConverter](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/database/sql/driver/types.go). Record the one-based argument position and preserve the first failure. No callback can receive an invalid argument. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).
+
+The existing Gown test harness now accepts a second typed callback for commands. The [test](../tests/pass/sql-exec.gown) exercises the same query path after a command. The command borrows a signed integer slice and returns an ID and a row count. A failed result retains its error where Go would return a nil interface. Other argument classes, custom converters, connections, prepared statements and retries remain open.
+
 ## ASN.1 lengths in go1.0.1
 
 The [Gown implementation](../library/encoding/asn1/asn1.gown) follows [parseBase128Int and parseTagAndLength](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/asn1/asn1.go#L352-L409) and [marshalInt64 and int64Length](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/asn1/marshal.go#L99-L125). Before consuming another length octet, reject a prefix at or above `1 << 23`. Keep the patched signed 31-bit length limit across hosts. A leading zero in the long form is an error. The upstream table still accepts `81 01` for length one. Preserve that case.

@@ -68,7 +68,7 @@ fn ty(t: Ty) -> String {
         | Ty::Writer
         | Ty::Header
         | Ty::Driver
-        | Ty::Database
+        | Ty::ExecDriver
         | Ty::Callback(..)
         | Ty::Handler
         | Ty::RoutePattern
@@ -77,6 +77,8 @@ fn ty(t: Ty) -> String {
         | Ty::Interface(_)
         | Ty::DecodeError
         | Ty::TextLiteral => "ptr".into(),
+        Ty::Database => "{ ptr, ptr }".into(),
+        Ty::SqlResult => "{ i64, i64, %error }".into(),
         Ty::Row => "{ %buf, %error }".into(),
         Ty::Scanner => "%scanner".into(),
         Ty::Conn | Ty::Listener => "%socket".into(),
@@ -683,6 +685,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
     let readers = uses(Ty::READER);
     let scanners = uses(Ty::Scanner) || calls("bufio.NewScanner");
     let sql = uses(Ty::Database)
+        || uses(Ty::SqlResult)
         || calls("sql.OpenTest")
         || fs
             .iter()

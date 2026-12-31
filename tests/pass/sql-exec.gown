@@ -1,0 +1,55 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
+
+func lookup(ctx &context.Context, q &string, id int) (string, error) {
+	return "query", nil
+}
+
+func execute(query &string, args &[]int) (int, int, error) {
+	if query == "never" { println("called after conversion failure") }
+	if query == "fail" { return 123, 456, errors.New("command failed") }
+	if len(args) == 0 { return 0, 0, nil }
+	return args[0], len(args), nil
+}
+
+func main() {
+	db := sql.OpenTest(lookup, execute)
+	result, err := db.Exec("record", uint64(42), int8(-3), uint32(4))
+	if err != nil { println(err) }
+	id, e1 := result.LastInsertId()
+	count, e2 := result.RowsAffected()
+	if e1 != nil || e2 != nil || id != 42 || count != 3 { println("result") }
+	max := uint64(9223372036854775807)
+	ok, status := db.Exec("record", max)
+	top, problem := ok.LastInsertId()
+	if top != 9223372036854775807 || problem != nil || status != nil { println("max") }
+	high := max + 1
+	failed, issue := db.Exec("never", 10, high, high)
+	println(issue)
+	rows, again := failed.RowsAffected()
+	if rows != 0 || again != issue { println("failed argument result") }
+	var missing sql.DB
+	_, before := missing.Exec("never", high)
+	println(before)
+	_, inactive := missing.Exec("none")
+	println(inactive)
+	bad, denied := db.Exec("fail")
+	println(denied)
+	zero, saved := bad.LastInsertId()
+	if zero != 0 || saved != denied { println("driver result") }
+	values := []int{-8, 5}
+	expanded, failure := db.Exec("record", values...)
+	first, read := expanded.LastInsertId()
+	if failure != nil || first != -8 || read != nil { println("arguments") }
+	ctx := context.Background()
+	var text string
+	if err := db.QueryRowContext(ctx, "lookup", 1).Scan(&mut text); err != nil || text != "query" {
+		println("query callback")
+	}
+	println("ok")
+}

@@ -196,6 +196,7 @@ impl Table {
             Ty::Instant => Some("time.Time"),
             Ty::DecodeError => Some("json.DecodeError"),
             Ty::Database => Some("sql.DB"),
+            Ty::SqlResult => Some("sql.Result"),
             Ty::Context => Some("context.Context"),
             Ty::WaitGroup => Some("sync.WaitGroup"),
             Ty::Row => Some("sql.Row"),
@@ -532,6 +533,7 @@ fn lower_declarations(
                         | Ty::Mux
                         | Ty::Server
                         | Ty::Database
+                        | Ty::SqlResult
                         | Ty::Context
                         | Ty::Cancel
                         | Ty::WaitGroup
@@ -827,6 +829,7 @@ impl Builder<'_> {
             Ty::Request => "http.Request".into(),
             Ty::Header => "http.Header".into(),
             Ty::Row => "sql.Row".into(),
+            Ty::SqlResult => "sql.Result".into(),
             Ty::Channel(channel) => {
                 let prefix = match channel.direction {
                     crate::Direction::Both => "chan",
@@ -1770,6 +1773,57 @@ impl Builder<'_> {
         Ok(self.load(result, at))
     }
 
+    fn pack_buffer(
+        &mut self,
+        kind: Element,
+        items: Vec<Expr>,
+        at: Span,
+        mut conversion: Option<&mut Operand>,
+    ) -> Result<(Operand, Ty)> {
+        self.table.require_alloc(at)?;
+        let n = Operand::Literal(items.len() as i64);
+        let t = self.temp();
+        // Only direct, in-range constants can bypass the individual
+        // value checks and left-to-right evaluation of a mixed literal.
+        if kind == Element::Byte && !items.is_empty() {
+            let bytes: Option<Vec<_>> = items
+                .iter()
+                .map(|e| match e.kind {
+                    Value::Int(n) => u8::try_from(n).ok(),
+                    _ => None,
+                })
+                .collect();
+            if let Some(bytes) = bytes {
+                self.emit(at, Action::ByteLiteral(t, bytes));
+                return Ok((Operand::Temp(t), Ty::Buffer(kind)));
+            }
+        }
+        self.emit(at, Action::Make(t, kind, n, n));
+        let s = self.out.locals.len();
+        let ty = Ty::Buffer(kind);
+        self.out.locals.push(Local {
+            at,
+            name: String::new(),
+            ty,
+            mode: Mode::Value,
+        });
+        self.emit(at, Action::Store(Place::local(s), Operand::Temp(t)));
+        for (i, item) in items.into_iter().enumerate() {
+            let pos = item.at;
+            let v = if let Some(failure) = conversion.as_deref_mut() {
+                self.sql_argument(item, i, failure)?
+            } else {
+                self.element_value(item, kind == Element::Byte)?
+            };
+            self.emit(
+                pos,
+                Action::Store(Place::element(s, Operand::Literal(i as i64)), v),
+            );
+        }
+        let result = self.temp();
+        self.emit(at, Action::Move(result, s));
+        Ok((Operand::Temp(result), ty))
+    }
     fn value(&mut self, e: Expr) -> Result<(Operand, Ty)> {
         let at = e.at;
         Ok(match e.kind {
@@ -2125,47 +2179,7 @@ impl Builder<'_> {
                     at,
                 )?
             }
-            Value::Buffer(kind, items) => {
-                self.table.require_alloc(at)?;
-                let n = Operand::Literal(items.len() as i64);
-                let t = self.temp();
-                // Only direct, in-range constants can bypass the individual
-                // value checks and left-to-right evaluation of a mixed literal.
-                if kind == Element::Byte && !items.is_empty() {
-                    let bytes: Option<Vec<_>> = items
-                        .iter()
-                        .map(|e| match e.kind {
-                            Value::Int(n) => u8::try_from(n).ok(),
-                            _ => None,
-                        })
-                        .collect();
-                    if let Some(bytes) = bytes {
-                        self.emit(at, Action::ByteLiteral(t, bytes));
-                        return Ok((Operand::Temp(t), Ty::Buffer(kind)));
-                    }
-                }
-                self.emit(at, Action::Make(t, kind, n, n));
-                let s = self.out.locals.len();
-                let ty = Ty::Buffer(kind);
-                self.out.locals.push(Local {
-                    at,
-                    name: String::new(),
-                    ty,
-                    mode: Mode::Value,
-                });
-                self.emit(at, Action::Store(Place::local(s), Operand::Temp(t)));
-                for (i, item) in items.into_iter().enumerate() {
-                    let pos = item.at;
-                    let v = self.element_value(item, kind == Element::Byte)?;
-                    self.emit(
-                        pos,
-                        Action::Store(Place::element(s, Operand::Literal(i as i64)), v),
-                    );
-                }
-                let result = self.temp();
-                self.emit(at, Action::Move(result, s));
-                (Operand::Temp(result), ty)
-            }
+            Value::Buffer(kind, items) => self.pack_buffer(kind, items, at, None)?,
             Value::MakeChannel(channel, capacity) => {
                 let ty = self.table.resolve(&channel, at)?;
                 let Ty::Channel(channel) = ty else { unreachable!() };
@@ -2634,6 +2648,9 @@ impl Builder<'_> {
                 },
             )
         }
+        if name == "sql.OpenTest" && args.len() == 2 {
+            name.push_str(".exec");
+        }
         let adapter = if name == "errors.As" && args.len() == 2 {
             // Inspect the target without evaluating either argument. The normal
             // signature checks below still require a unique loan of the target.
@@ -2766,6 +2783,7 @@ impl Builder<'_> {
         // Adapt ascompatte in go1.0.1 src/cmd/gc/walk.c. A single
         // expanded slice moves directly. Pack other arguments only when
         // their turn comes, after evaluating the fixed parameters.
+        let mut convert_sql = false;
         if let Some(&kind) = self.table.variadic.get(&name) {
             let fixed = sig.args.len() - 1;
             let display = imported_name.as_deref().unwrap_or(&name);
@@ -2791,6 +2809,7 @@ impl Builder<'_> {
                         format!("'{display}' expects at least {fixed} arguments"),
                     ));
                 }
+                convert_sql = name == "sql.DB.Exec";
                 let items = args.split_off(fixed);
                 args.push(Expr {
                     at,
@@ -2811,7 +2830,23 @@ impl Builder<'_> {
         let lends_text = sig.ret == [Ty::View(ViewKind::Text)];
         let rest = sig.args.into_iter().skip(operands.len());
         for (i, (arg, (mode, ty))) in args.into_iter().zip(rest).enumerate() {
-            if matches!(ty, Ty::Handler | Ty::Driver | Ty::Callback(..)) {
+            if name == "sql.DB.Exec" && mode == Mode::Value && ty == Ty::Buffer(Element::Int) {
+                let pos = arg.at;
+                let mut failure = Operand::Nil;
+                let values = if convert_sql {
+                    let Value::Buffer(kind, items) = arg.kind else { unreachable!() };
+                    self.pack_buffer(kind, items, pos, Some(&mut failure))?.0
+                } else {
+                    self.expected(arg, ty)?
+                };
+                operands.push(Argument::Value(values, ty, pos));
+                operands.push(Argument::Value(failure, Ty::Error, pos));
+                continue;
+            }
+            if matches!(
+                ty,
+                Ty::Handler | Ty::Driver | Ty::ExecDriver | Ty::Callback(..)
+            ) {
                 operands.push(self.callback_argument(arg, ty)?);
                 continue;
             }

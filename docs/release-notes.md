@@ -17,6 +17,7 @@
 - `mime.ParseMediaType` returns empty results and a diagnostic for malformed headers. `mime.FormatMediaType` writes ASCII parameters from a borrowed map.
 - `encoding/pem` reads and writes Base64 blocks. A trailing space or tab on a label, header or body line no longer interferes with decoding. The caller owns each field and retains the original input.
 - `encoding/asn1` reads and writes signed integers. Length checks accept a four-byte length up to 2,147,483,647 and reject a leading zero or an overflow.
+- The in-memory SQL driver accepts commands with integer arguments. `DB.Exec` returns a conversion error before invoking the command callback.
 
 ## Inherited behavior under review
 

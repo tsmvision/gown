@@ -120,6 +120,11 @@ CASES = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/sql-exec.gown": (
+        "sql: converting argument #2's type: uint64 values with high bit set are not supported\n"
+        "sql: converting argument #1's type: uint64 values with high bit set are not supported\n"
+        "sql: no driver\ncommand failed\nok\n"
+    ),
     "tests/pass/sql-rows.gown": "<nil>\ncafé\ncafé\nunexpected query\ncafé\nsql: no driver\ncafé\n",
     "examples/http.gown": "200\ntext/plain\n42\n",
     "tests/pass/http-routes.gown": ("404\n200\ntext/plain\nready\n201\ntext/custom\nkey=café\n"

@@ -873,6 +873,14 @@ Register handlers before passing the mux to `http.NewServer(mux)`. This call con
 
 The network writer returns an error if a write would exceed the bound. The first version omits TLS, query parsing, redirects, chunked transfer, streaming bodies, protocol upgrades and persistent connections. Use it for controlled loopback services.
 
+### Executing SQL commands
+
+The in-memory [command example](../tests/pass/sql-exec.gown) uses `db := sql.OpenTest(lookup, execute)` in the `std` profile. The second callback has type `func(query &string, args &[]int) (int64, int64, error)`. Return the last insert ID, the number of rows affected and the driver error. Both callback arguments are shared for the duration of the call.
+
+Use `result, err := db.Exec(query, 42, uint32(7))` for a command. Pass any number of integers or move an existing `[]int` with `db.Exec(query, args...)`. A `uint64` above 9,223,372,036,854,775,807 returns an error naming its one-based position. The driver never sees a failed conversion. A non-integer argument fails compilation.
+
+`result.LastInsertId()` and `result.RowsAffected()` each return `(int64, error)`. After an unsuccessful command both return zero and the original error. The original one-argument `OpenTest` continues to handle queries. A command without a command callback returns a missing-driver error. Connections and prepared statements remain open.
+
 ## Single-row SQL queries
 
 Use `context.Background()` for an inert `context.Context` and `sql.OpenTest(driver)` for an in-memory `sql.DB` in the `std` profile. The driver must be a named function or noncapturing literal with signature `func(ctx &context.Context, query &string, id int64) (string, error)`. It receives the original query and the numeric parameter separately. The test driver defines the `?` placeholder.

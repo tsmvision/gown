@@ -3,6 +3,27 @@ use gownc::{check, check_with, emit_llvm, Options, Profile};
 const APP: &str = include_str!("../../../examples/sql.gown");
 
 #[test]
+fn exec_checks_conversion_before_dispatch_and_takes_the_slice_owner() {
+    let source = include_str!("../../../tests/pass/sql-exec.gown");
+    let ir = emit_llvm(source).unwrap();
+    assert!(ir.contains("call %error @gown.sql.checkArgument("));
+    assert!(ir.contains("@gown.sql.DB.Exec("));
+    let bad = include_str!("../../../tests/fail/sql-exec-moved.gown");
+    let err = check(bad).unwrap_err();
+    assert_eq!((err.code, err.span.line), ("E204", 9));
+    assert_eq!(emit_llvm(bad).unwrap_err(), err);
+    for malformed in [
+        source.replace("lookup, execute", "lookup, lookup"),
+        source.replace("uint64(42)", "true"),
+        source.replace("args &[]int", "args []int"),
+    ] {
+        let problem = check(&malformed).unwrap_err();
+        assert_eq!(problem.code, "E102");
+        assert_eq!(emit_llvm(&malformed).unwrap_err(), problem);
+    }
+}
+
+#[test]
 fn query_checks_shared_inputs_and_exclusive_output() {
     let ir = emit_llvm(APP).unwrap();
     assert!(ir.contains("call { %buf, %error } %driver("));

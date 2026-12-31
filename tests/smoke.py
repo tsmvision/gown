@@ -153,6 +153,11 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/sql-exec.gown": (
+        "sql: converting argument #2's type: uint64 values with high bit set are not supported\n"
+        "sql: converting argument #1's type: uint64 values with high bit set are not supported\n"
+        "sql: no driver\ncommand failed\nok\n"
+    ),
     "tests/pass/sql-rows.gown": "<nil>\ncafé\ncafé\nunexpected query\ncafé\nsql: no driver\ncafé\n",
     "examples/http.gown": "200\ntext/plain\n42\n",
     "tests/pass/http-routes.gown": ("404\n200\ntext/plain\nready\n201\ntext/custom\nkey=café\n"
@@ -270,6 +275,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "mime-loan": (8, "E201"),
         "pem-moved": (8, "E204"),
         "asn1-target": (8, "E203"),
+        "sql-exec-moved": (9, "E204"),
         "variadic-moved": (8, "E204"),
         "base64-short": (8, "E104"),
         "ascii85-short": (8, "E104"),
@@ -431,6 +437,10 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/sql-exec.gown":
+                assert "call %error @gown.sql.checkArgument(" in ir
+                for op in ("DB.Exec", "Result.LastInsertId", "Result.RowsAffected"):
+                    assert f"@gown.sql.{op}(" in ir
             elif path == "tests/pass/go-asn1.gown":
                 for op in ("parseTagAndLength", "Marshal", "Unmarshal"):
                     assert f"@gown.asn1.{op}(" in ir

@@ -172,7 +172,9 @@ The [path matcher](../library/net/http/http.gown) compares method and path bytes
 
 ## Single-row test driver
 
-The [SQL adapter](../compiler/gownc/src/llvm/sql.ll) stores a static function pointer in a copyable `sql.DB`. The driver runs synchronously and receives a shared context, a shared query string and an integer. A zero database produces a missing-driver error. Results pair an owned string and an error. `Scan` consumes the pair and transfers the string only on success. Discarding a row or scanning a failed row releases its storage. The driver controls query interpretation. There is no SQL parser, database connection, cancellation service or connection pool.
+The [SQL adapter](../compiler/gownc/src/llvm/sql.ll) stores the query and optional command function pointers in a copyable `sql.DB`. The query driver runs synchronously and receives a shared context, a shared query string and an integer. A zero database produces a missing-driver error. Results pair an owned string and an error. `Scan` consumes the pair and transfers the string only on success. Discarding a row or scanning a failed row releases its storage. The driver controls query interpretation. There is no SQL parser, database connection, cancellation service or connection pool.
+
+A command callback borrows the query and a transient integer buffer. The caller evaluates arguments in order. The conversion helper keeps the first error. `Exec` tests this status before loading the callback. The buffer is released once on the common return path, including conversion failure, missing driver and driver failure. A copyable `sql.Result` holds two signed counts and the error. Its methods borrow the result. See [SQL conversion checks](testing.md#go-101-sql-commands).
 
 ### Files owned by records
 

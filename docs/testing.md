@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 SQL commands
+
+The [command driver](../tests/pass/sql-exec.gown) prints a failure marker if dispatch happens after an invalid conversion. Require the first invalid argument number even if several values exceed the signed limit. With no driver, conversion failure takes priority over the missing callback. Check success at the signed maximum, an empty list, a transferred slice, an unsuccessful command and a subsequent row query. Require exact output on all three hosts and check cleanup on Ubuntu and macOS.
+
+The [compiler tests](../compiler/gownc/tests/sql.rs) reject the wrong callback signature and non-integer arguments with `E102`. [Reusing the submitted slice](../tests/fail/sql-exec-moved.gown) gives `E204` on line 9 before emission.
+
 ## Go 1.0.1 integer lengths
 
 Run `gown test library/encoding/asn1` in the [hosted tool checks](../tests/tooling.py). Verify all 15 upstream header rows plus empty, truncated and oversized inputs. Compare the tag, class, length, constructed bit and next offset on success. Parse 2,147,483,647 as a header length without allocating that much storage. Reject 2,147,483,648 before shifting. Check that a leading zero gives a different error.

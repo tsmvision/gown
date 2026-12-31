@@ -1,0 +1,10 @@
+package main
+
+import "database/sql"
+
+func main() {
+	var db sql.DB
+	args := []int{1, 2}
+	db.Exec("command", args...)
+	println(len(args))
+}

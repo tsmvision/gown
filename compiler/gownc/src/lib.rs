@@ -95,6 +95,8 @@ pub(crate) enum Ty {
     Instant,
     Database,
     Driver,
+    ExecDriver,
+    SqlResult,
     Row,
     RoutePattern,
     HeaderName,

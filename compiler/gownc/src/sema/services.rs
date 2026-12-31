@@ -186,7 +186,30 @@ impl Table {
         use Mode::*;
         use Ty::*;
         self.types.insert("sql.DB".into(), Database);
+        self.types.insert("sql.Result".into(), SqlResult);
         self.register("sql.OpenTest", &[(Value, Driver)], &[Database]);
+        self.register(
+            "sql.OpenTest.exec",
+            &[(Value, Driver), (Value, ExecDriver)],
+            &[Database],
+        );
+        self.register(
+            "sql.DB.Exec",
+            &[
+                (Shared, Database),
+                (Shared, String),
+                (Value, Buffer(Element::Int)),
+            ],
+            &[SqlResult, Error],
+        );
+        self.variadic.insert("sql.DB.Exec".into(), Element::Int);
+        for op in ["RowsAffected", "LastInsertId"] {
+            self.register(
+                &format!("sql.Result.{op}"),
+                &[(Shared, SqlResult)],
+                &[Ty::INT, Error],
+            );
+        }
         self.register(
             "sql.DB.QueryRowContext",
             &[
@@ -424,6 +447,16 @@ impl Builder<'_> {
                 callback_signature = callback.to_string();
                 (Signature::from(callback), callback_signature.as_str())
             }
+            Ty::ExecDriver => (
+                Signature {
+                    args: vec![
+                        (Mode::Shared, Ty::String),
+                        (Mode::Shared, Ty::Buffer(Element::Int)),
+                    ],
+                    ret: vec![Ty::INT, Ty::INT, Ty::Error],
+                },
+                "func(query &string, args &[]int) (int64, int64, error)",
+            ),
             Ty::Driver => (
                 Signature {
                     args: vec![
@@ -720,6 +753,38 @@ impl Builder<'_> {
             Some((t, ty)) => CallResult::Value(Operand::Temp(t), ty),
             None => CallResult::Void,
         })
+    }
+
+    // go1.0.1 database/sql/convert.go subsetTypeArgs and
+    // database/sql/driver/types.go defaultConverter.ConvertValue. A uint64
+    // has the same 64 bits as an int but needs a range check at the boundary.
+    pub(super) fn sql_argument(
+        &mut self,
+        arg: Expr,
+        index: usize,
+        failure: &mut Operand,
+    ) -> Result<Operand> {
+        let pos = arg.at;
+        let (v, ty) = self.value(arg)?;
+        if ty != Integer::Uint64.ty() {
+            return self.widen(v, ty, pos);
+        }
+        let t = self.temp();
+        let message = format!("sql: converting argument #{}'s type: uint64 values with high bit set are not supported", index+1);
+        self.emit(
+            pos,
+            Action::Call(
+                vec![(t, Ty::Error)],
+                "sql.checkArgument".into(),
+                vec![
+                    Argument::Value(*failure, Ty::Error, pos),
+                    Argument::Value(v, ty, pos),
+                    Argument::Text(message),
+                ],
+            ),
+        );
+        *failure = Operand::Temp(t);
+        Ok(v)
     }
 
     pub(super) fn bind_header(
