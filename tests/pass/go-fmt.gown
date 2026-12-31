@@ -1,0 +1,91 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Integer cases adapted from go1.0.1 src/pkg/fmt/fmt_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "fmt"
+
+func expect(got, want &string) {
+	if got != want {
+		println("got")
+		println(got)
+		println("want")
+		println(want)
+	}
+}
+
+func main() {
+	expect(fmt.Sprintf("%d", 12345), "12345")
+	expect(fmt.Sprintf("%v", 12345), "12345")
+	expect(fmt.Sprintf("%d", -12345), "-12345")
+	expect(fmt.Sprintf("%10d", 12345), "     12345")
+	expect(fmt.Sprintf("%10d", -12345), "    -12345")
+	expect(fmt.Sprintf("%+10d", 12345), "    +12345")
+	expect(fmt.Sprintf("%010d", 12345), "0000012345")
+	expect(fmt.Sprintf("%010d", -12345), "-000012345")
+	expect(fmt.Sprintf("%-10d", 12345), "12345     ")
+	expect(fmt.Sprintf("%010.3d", 1), "       001")
+	expect(fmt.Sprintf("%010.3d", -1), "      -001")
+	expect(fmt.Sprintf("%+d", 12345), "+12345")
+	expect(fmt.Sprintf("%+d", -12345), "-12345")
+	expect(fmt.Sprintf("%+d", 0), "+0")
+	expect(fmt.Sprintf("% d", 0), " 0")
+	expect(fmt.Sprintf("% d", 12345), " 12345")
+	expect(fmt.Sprintf("%.0d", 0), "")
+	expect(fmt.Sprintf("%.d", 0), "")
+	expect(fmt.Sprintf("%d", 1234), "1234")
+	expect(fmt.Sprintf("%d", -1234), "-1234")
+	expect(fmt.Sprintf("%o", 668), "1234")
+	expect(fmt.Sprintf("%#o", 668), "01234")
+	expect(fmt.Sprintf("%x", 305441741), "1234abcd")
+	expect(fmt.Sprintf("%#x", 305441741), "0x1234abcd")
+	expect(fmt.Sprintf("%X", 305441741), "1234ABCD")
+	expect(fmt.Sprintf("%#X", 0), "0X0")
+	expect(fmt.Sprintf("%b", 7), "111")
+	expect(fmt.Sprintf("%b", -6), "-110")
+	expect(fmt.Sprintf("%20.8d", 1234), "            00001234")
+	expect(fmt.Sprintf("%20.8d", -1234), "           -00001234")
+	expect(fmt.Sprintf("%20d", 1234), "                1234")
+	expect(fmt.Sprintf("%-20.8d", 1234), "00001234            ")
+	expect(fmt.Sprintf("%-20.8d", -1234), "-00001234           ")
+	expect(fmt.Sprintf("%-#20.8x", 19090108), "0x01234abc          ")
+	expect(fmt.Sprintf("%-#20.8X", 19090108), "0X01234ABC          ")
+	expect(fmt.Sprintf("%-#20.8o", 668), "00001234            ")
+	expect(fmt.Sprintf("%.20b", 7), "00000000000000000111")
+	expect(fmt.Sprintf("%#v", 1000000000), "1000000000")
+	expect(fmt.Sprintf("%b", int64(-1 << 63)), "-1000000000000000000000000000000000000000000000000000000000000000")
+	expect(fmt.Sprintf("%*d", 4, 42), "  42")
+	expect(fmt.Sprintf("%*.*d", 8, 4, 42), "    0042")
+	expect(fmt.Sprintf("%*% %d", 20, 5), "% 5")
+	expect(fmt.Sprintf("%*", 4), "%!(NOVERB)")
+	expect(fmt.Sprintf("", 2), "%!(EXTRA int=2)")
+	expect(fmt.Sprintf("%-1", 100), "%!(NOVERB)%!(EXTRA int=100)")
+	expect(fmt.Sprintf("%v %d", 1), "1 %d(MISSING)")
+	expect(fmt.Sprintf("%d", 1, 2, 3), "1%!(EXTRA int=2, int=3)")
+	expect(fmt.Sprintf("λ%λ:%d", 7, -42), "λ%!λ(int=7):-42")
+	expect(fmt.Sprintf("trailing %."), "trailing %!(NOVERB)")
+	expect(fmt.Sprintf("%*d"), "%!(BADWIDTH)%!(NOVERB)")
+	expect(fmt.Sprintf("%.*d"), "%!(BADPREC)%!(NOVERB)")
+	expect(fmt.Sprintf("%.*d", 1000001, 7), "%!(BADPREC)7")
+	expect(fmt.Sprintf("%9999999999999999999999999999d", 1), "%!(BADWIDTH)1")
+	expect(fmt.Sprintf("%*d", -4, 42), "42  ")
+	expect(fmt.Sprintf("%#x/%#o/%X/%%", -42, 0, 171), "-0x2a/0/AB/%")
+	expect(fmt.Sprintf("%+v", 42), "42")
+	expect(fmt.Sprintf("%d", -9223372036854775808), "-9223372036854775808")
+	expect(fmt.Sprintf("%x", -9223372036854775808), "-8000000000000000")
+	expect(fmt.Sprintf("%d", 9223372036854775807), "9223372036854775807")
+	expect(fmt.Sprintf("%#x", 0), "0x0")
+	expect(fmt.Sprintf("%.68b", -6), "-00000000000000000000000000000000000000000000000000000000000000000110")
+	expect(fmt.Sprint(), "")
+	expect(fmt.Sprint(1, 2, -3), "1 2 -3")
+	expect(fmt.Sprintln(), "\n")
+	expect(fmt.Sprintln(1, 2, -3), "1 2 -3\n")
+	format := "%02d:%02d"
+	fields := []int{9, 5}
+	expect(fmt.Sprintf(format, fields...), "09:05")
+	expect(format, "%02d:%02d")
+	println("ok")
+}

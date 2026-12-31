@@ -37,7 +37,7 @@ Each row gives a starting case and at least one unresolved part of the contract.
 | encoding/binary | [Word operations](../library/encoding/binary/binary.gown) | Match the ByteOrder interface and short buffers. Account for later append helpers separately. |
 | encoding/json | [Record adapter](../compiler/gownc/src/sema/json.rs) | Check keys, unsupported types, missing fields, duplicate names and atomic replacement. Streaming and general reflection remain open. |
 | errors | [Package signatures](../compiler/gownc/src/sema/packages.rs) | Check New with distinct identities for equal text. Compare later Is and As separately. |
-| fmt | [Error construction](../compiler/gownc/src/sema/packages.rs) | Verify ordinary formatting, scanning and the minimum signed integer. Separate later wrapping behavior. |
+| fmt | [Error construction](../compiler/gownc/src/sema/packages.rs) | Check the [signed integer formatters](../library/fmt/format.gown) and [minimum signed integer](../tests/pass/go-fmt.gown). Mixed types, rune formatting, writer output and scanning remain open. Separate later wrapping behavior. |
 | io | [Copy](../library/io/copy.gown) | Check short writes, read errors and two conflicting mutable arguments. Review other stream contracts and later helpers. |
 | net | [Desktop networking](../compiler/gownc/src/llvm/net.c) | [Loopback TCP](../tests/tcp.py) covers a subset. Check other transports, addresses, deadlines and concurrent closes. |
 | net/http | [HTTP](../library/net/http) | [Service tests](../tests/service.py) exercise bounded requests. Check handlers, transport, headers, files and shutdown by source version. |
@@ -83,7 +83,7 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | encoding/json | 2 | [Test tag punctuation, letters, digits and typed error paths](testing.md#go-101-field-names). |
 | encoding/pem | 2 | Trim trailing spaces and tabs from a line and ensure the input always shrinks. |
 | flag | 1 | Adapt the corrected pointer and printing examples when documenting flag declarations. |
-| fmt | 2 | Allow 65 bytes for the sign and 64 binary digits of the minimum int64. |
+| fmt | 2 | Verify [65 bytes for the sign and 64 binary digits](testing.md#go-101-integer-formatting) of the minimum int64. |
 | html | 1 | Write numeric references for quotes and apostrophes. Preserve all other escaping rules. |
 | mime | 2 | Return an empty type and no parameters on invalid input. Check the original error text. |
 | mime/multipart | 3 | Read both inner parts and the outer attachment. Accept a closing boundary without a final newline. |

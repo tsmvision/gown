@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 integer formatting
+
+Run the [integer cases](../tests/pass/go-fmt.gown) as native programs on all three hosts. The only output is `ok`. The first 39 cases use the distinct signed integer inputs and expected strings from the [tagged table](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/fmt/fmt_test.go). They include `int64(-1 << 63)` formatted with `%b`. Another 27 calls cover dynamic widths, exceptional inputs, UTF-8, both limits, precision above 65, plain printing and ownership. Check in the sanitizer suite too.
+
+[Compiler checks](../compiler/gownc/tests/formatting.rs) require the alloc profile to work through a package alias. Verify that [reusing an expanded argument](../tests/fail/fmt-moved.gown) produces `E204` on line 8. Wrong types and mixed expansion fail with `E102` before code emission.
+
 ## Go 1.0.1 variadic calls
 
 The [native program](../examples/variadic.gown) prints `0`, `6`, `42`, `123`, `3`, `456` and a deferred `65` on separate lines. Check both packing and forwarding. Three calls to `next` establish the order of fixed and variadic arguments. Reusing a [transferred slice](../tests/fail/variadic-moved.gown) fails on line 8 with `E204`. Neither the IR command nor the builder may publish output for a rejected call.

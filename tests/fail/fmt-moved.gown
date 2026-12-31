@@ -1,0 +1,10 @@
+package main
+
+import "fmt"
+
+func main() {
+	values := []int{42}
+	text := fmt.Sprintf("%b", values...)
+	println(len(values))
+	println(text)
+}

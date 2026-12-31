@@ -209,7 +209,10 @@ impl Table {
                             ret: vec![Ty::Error],
                         },
                     );
-                    continue;
+                    if self.options.profile == Profile::Core {
+                        continue;
+                    }
+                    include_str!("../../../../library/fmt/format.gown")
                 }
                 "errors" => {
                     self.functions.insert(
@@ -338,7 +341,7 @@ impl Table {
             const BYTES: Ty = Ty::Buffer(Element::Byte);
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
-                "base64" => &[("decodedText", BYTES)],
+                "base64" | "fmt" => &[("decodedText", BYTES)],
                 "html" | "url" => &[("decodedText", BYTES), ("cloneText", Ty::String)],
                 "path" | "filepath" => &[("pathText", BYTES), ("cloneText", Ty::String)],
                 "strings" => &[("cloneText", Ty::String)],

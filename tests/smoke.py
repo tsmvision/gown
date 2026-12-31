@@ -61,6 +61,7 @@ PASS = {
     "examples/closure.gown": "41\n2\n42\n",
     "tests/pass/nested-capture.gown": "42\n",
     "examples/variadic.gown": "0\n6\n42\n123\n3\n456\n65\n",
+    "tests/pass/go-fmt.gown": "ok\n",
     "tests/pass/go-filepath.gown": "92\n59\nok\n" if os.name == "nt" else "47\n58\nok\n",
     "tests/pass/go-base64.gown": (
         "illegal base64 data at input byte 0\ninput: illegal base64 data at input byte 3\nok\n"
@@ -249,6 +250,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "capture-owner": (8, "E204"), "capture-borrow": (6, "E207"),
         "nested-capture-owner": (10, "E204"), "nested-capture-borrow": (6, "E207"),
         "filepath-loan": (8, "E201"),
+        "fmt-moved": (8, "E204"),
         "variadic-moved": (8, "E204"),
         "base64-short": (8, "E104"),
         "ascii85-short": (8, "E104"),
@@ -410,6 +412,9 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-fmt.gown":
+                for op in ("Sprint", "Sprintf", "Sprintln", "integer"):
+                    assert f"@gown.fmt.{op}(" in ir
             elif path == "tests/pass/go-filepath.gown":
                 for op in ("Clean", "Rel", "SplitList", "Split", "Join", "Base", "Dir", "Ext",
                            "VolumeName", "IsAbs", "FromSlash", "ToSlash"):

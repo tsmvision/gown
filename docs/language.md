@@ -427,6 +427,19 @@ The example prints `$.Name` and `1`. `errors.As` checks the underlying cause eve
 
 See the [integer example](../examples/json.gown) and [tagged record example](../examples/load-user.gown).
 
+### Integer formatting
+
+In `alloc` or `std`, import `"fmt"` and pass signed integers. Each function returns an owned UTF-8 string. `fmt.Sprint(10, -2)` returns `"10 -2"`. `fmt.Sprintln` appends a newline. `fmt.Sprintf(format, args...)` borrows the format and takes ownership of the expanded `[]int`. Individual integer arguments also work.
+
+| Call | Result |
+|---|---|
+| `fmt.Sprintf("%b", int64(-1 << 63))` | A minus sign, a 1 and 63 zeros |
+| `fmt.Sprintf("%#x %04d", 42, 7)` | `"0x2a 0007"` |
+| `fmt.Sprintf("%*.*d", 8, 4, 42)` | `"    0042"` |
+| `fmt.Sprintf("%d%%", 45)` | `"45%"` |
+
+Use `%b`, `%o`, `%d`, `%v`, `%x` or `%X`. The flags are `#`, `0`, `+`, `-` and space. An asterisk takes the next integer as the width or precision. Missing or extra arguments and invalid verbs produce diagnostic text in the result. A width or precision with magnitude above 1,000,000 produces `%!(BADWIDTH)` or `%!(BADPREC)` to bound padding. A wrong argument type fails during compilation. Mixed types, rune formatting and scanning remain open. See the [integer cases](../tests/pass/go-fmt.gown).
+
 ## Strings and host files
 
 An owned `string` holds immutable UTF-8 bytes. `var s string` starts empty. Assigning a string to another name, returning it or passing it by value transfers ownership. Pass a named string or a literal to a parameter such as `path &string` for shared access. A literal used directly as a shared argument has static storage.

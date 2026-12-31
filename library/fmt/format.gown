@@ -1,0 +1,214 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/fmt/format.go and print.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package fmt
+
+const (
+	nByte = 65
+	sharp = 1
+	zero = 2
+	plus = 4
+	minus = 8
+	space = 16
+)
+
+func write(out []byte, s &string) []byte {
+	for i := 0; i < len(s); i++ { out = append(out, s[i]) }
+	return out
+}
+
+func pad(out []byte, count, c int) []byte {
+	for i := 0; i < count; i++ { out = append(out, c) }
+	return out
+}
+
+// Read width or precision, consuming at most one argument for '*'.
+// Bound the field before arithmetic on a possibly hostile format string.
+func field(s &string, start int, args &[]int, pos int) (int, int, int, bool) {
+	if start < len(s) && s[start] == 42 {
+		if pos >= len(args) { return 0, len(s), pos, false }
+		v := args[pos]
+		if v < -1000000 || v > 1000000 { return 0, start+1, pos+1, false }
+		return v, start+1, pos+1, true
+	}
+	n := 0
+	i := start
+	for i < len(s) && s[i] >= 48 && s[i] <= 57 {
+		if n <= 1000000 { n = n * 10 + s[i] - 48 }
+		i++
+	}
+	if n > 1000000 { return 0, i, pos, false }
+	return n, i, pos, true
+}
+
+// Keep the magnitude nonpositive. Negating the minimum int64 would overflow.
+func integer(out []byte, value, verb, flags, width, precision int) []byte {
+	if value == 0 && precision == 0 { return out }
+	base := 10
+	if verb == 98 { base = 2 }
+	if verb == 111 { base = 8 }
+	if verb == 120 || verb == 88 { base = 16 }
+	sign := 0
+	n := value
+	if n < 0 {
+		sign = 45
+	} else {
+		n = -n
+		if flags & plus != 0 && verb != 118 { sign = 43 } else if flags & space != 0 { sign = 32 }
+	}
+	var buf [nByte]byte
+	i := nByte
+	for {
+		d := -(n % base)
+		i--
+		if d < 10 {
+			buf[i] = byte(48 + d)
+		} else if verb == 88 {
+			buf[i] = byte(55 + d)
+		} else {
+			buf[i] = byte(87 + d)
+		}
+		n = n / base
+		if n == 0 { break }
+	}
+	digits := nByte - i
+	left := flags & minus == 0 && width >= 0
+	w := width
+	if w < 0 { w = -w }
+	prec := precision
+	if prec < 0 && flags & zero != 0 && left {
+		prec = w
+		if sign != 0 { prec-- }
+	}
+	zeros := prec - digits
+	if zeros < 0 { zeros = 0 }
+	prefix := 0
+	if flags & sharp != 0 {
+		if base == 16 { prefix = 2 }
+		if base == 8 && zeros == 0 && buf[i] != 48 { prefix = 1 }
+	}
+	// Large precision and field padding go directly to the output. Keep
+	// the full 65-byte signed binary case in the fixed scratch array.
+	if sign != 0 && prefix == 0 && zeros == 0 {
+		i--
+		buf[i] = byte(sign)
+		sign = 0
+		digits++
+	}
+	padding := w - digits - zeros - prefix
+	if sign != 0 { padding-- }
+	if left { out = pad(out, padding, 32) }
+	if sign != 0 { out = append(out, sign) }
+	if prefix > 0 { out = append(out, 48) }
+	if prefix == 2 { out = append(out, verb) }
+	out = pad(out, zeros, 48)
+	for i < nByte {
+		out = append(out, buf[i])
+		i++
+	}
+	if !left { out = pad(out, padding, 32) }
+	return out
+}
+
+func flag(c int) int {
+	if c == 35 { return sharp }
+	if c == 48 { return zero }
+	if c == 43 { return plus }
+	if c == 45 { return minus }
+	if c == 32 { return space }
+	return 0
+}
+
+func Sprintf(format &string, args ...int) string {
+	var out []byte
+	i := 0
+	pos := 0
+	for i < len(format) {
+		if format[i] != 37 {
+			out = append(out, format[i])
+			i++
+			continue
+		}
+		i++
+		flags := 0
+		for i < len(format) {
+			bit := flag(format[i])
+			if bit == 0 { break }
+			flags = flags | bit
+			i++
+		}
+		width, after, next, valid := field(format, i, args, pos)
+		i = after
+		pos = next
+		if !valid { out = write(out, "%!(BADWIDTH)") }
+		precision := -1
+		if i < len(format) && format[i] == 46 {
+			p, end, used, ok := field(format, i+1, args, pos)
+			i = end
+			pos = used
+			if ok { precision = p } else { out = write(out, "%!(BADPREC)") }
+		}
+		if i == len(format) {
+			out = write(out, "%!(NOVERB)")
+			break
+		}
+		// A verb is one complete UTF-8 code point, even on error.
+		start := i
+		verb := format[i]
+		i++
+		for i < len(format) && format[i] >= 128 && format[i] < 192 { i++ }
+		if verb == 37 {
+			out = append(out, 37)
+			continue
+		}
+		if pos >= len(args) {
+			out = append(out, 37)
+			for j := start; j < i; j++ { out = append(out, format[j]) }
+			out = write(out, "(MISSING)")
+			continue
+		}
+		value := args[pos]
+		pos++
+		if verb == 98 || verb == 100 || verb == 111 || verb == 118 || verb == 120 || verb == 88 {
+			out = integer(out, value, verb, flags, width, precision)
+		} else {
+			out = write(out, "%!")
+			for j := start; j < i; j++ { out = append(out, format[j]) }
+			out = write(out, "(int=")
+			out = integer(out, value, 100, 0, 0, -1)
+			out = append(out, 41)
+		}
+	}
+	if pos < len(args) {
+		out = write(out, "%!(EXTRA ")
+		for pos < len(args) {
+			out = write(out, "int=")
+			out = integer(out, args[pos], 100, 0, 0, -1)
+			pos++
+			if pos < len(args) { out = write(out, ", ") }
+		}
+		out = append(out, 41)
+	}
+	return decodedText(out)
+}
+
+func printInts(values &[]int, line bool) string {
+	var out []byte
+	for i := 0; i < len(values); i++ {
+		if i > 0 { out = append(out, 32) }
+		out = integer(out, values[i], 100, 0, 0, -1)
+	}
+	if line { out = append(out, 10) }
+	return decodedText(out)
+}
+
+func Sprint(values ...int) string {
+	return printInts(values, false)
+}
+
+func Sprintln(values ...int) string {
+	return printInts(values, true)
+}

@@ -12,6 +12,14 @@ The upstream [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e03
 
 [runVersion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/version.go) supplies the no-argument rule and output format in the [CLI](../cmd/gown/src/main.rs). Substitute the tool name and use the embedded value. Check both the normal command and an extra argument in the [desktop suite](../tests/desktop.py). Keep Gown's existing short options and validate the installation separately in [clean extraction tests](../tests/installed.py).
 
+## Signed integer formatting in go1.0.1
+
+The [formatter](../library/fmt/format.gown) uses [format.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/fmt/format.go) for scratch storage, integer digits, signs, padding and prefixes. The [printing loop](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/fmt/print.go#L995) supplies flag parsing, width and precision, operand order and diagnostic text. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).
+
+The patch increases the scratch array from 64 to 65 bytes. The [new test](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/fmt/fmt_test.go#L465) exercises every byte. Gown keeps a nonpositive magnitude until division ends. The minimum value always fits. Larger padding goes straight to the destination. Check field sizes before multiplication or negation, bound padding to one million per field and treat an unfinished precision as a missing verb. Preserve whole UTF-8 code points in malformed formats. The final byte-to-text conversion is private to the bundled implementation.
+
+The public calls use signed integer arguments, the declared [variadic ownership rules](language.md#function-arguments) and the original Go flag spellings. Retain the existing `fmt.Errorf` signature. Track the other Go argument classes, printing to writers and scanning in the [inventory](go1-baseline.md#inherited-package-review).
+
 ## Variadic calls in go1.0.1
 
 The [parameter parser](../compiler/gownc/src/frontend/mod.rs) adapts [tryVarType](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/go/parser/parser.go). The [call checker](../compiler/gownc/src/sema/mod.rs) follows [ascompatte](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/gc/walk.c#L1467-L1492) for the last argument. Go can pass a slice descriptor with other references still active. Gown moves the original owner on expansion. The ordinary buffer constructor evaluates all remaining expressions when packing a new slice. An empty tail provides an empty owner. The MIR and ABI use the same buffer parameter for either form.
