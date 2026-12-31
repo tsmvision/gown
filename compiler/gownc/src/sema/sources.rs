@@ -40,6 +40,7 @@ fn bundled(path: &str) -> bool {
             | "encoding/base64"
             | "encoding/binary"
             | "encoding/json"
+            | "encoding/pem"
             | "bytes"
             | "maps"
             | "slices"

@@ -61,6 +61,7 @@ PASS = {
     "examples/closure.gown": "41\n2\n42\n",
     "tests/pass/nested-capture.gown": "42\n",
     "examples/variadic.gown": "0\n6\n42\n123\n3\n456\n65\n",
+    "tests/pass/go-pem.gown": "output closed\nshort write\nok\n",
     "tests/pass/go-mime.gown": (
         "mime: invalid media parameter\nmime: expected token after slash\n"
         "mime: unexpected content after media subtype\nmime: duplicate parameter name\n"
@@ -257,6 +258,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "filepath-loan": (8, "E201"),
         "fmt-moved": (8, "E204"),
         "mime-loan": (8, "E201"),
+        "pem-moved": (8, "E204"),
         "variadic-moved": (8, "E204"),
         "base64-short": (8, "E104"),
         "ascii85-short": (8, "E104"),
@@ -418,6 +420,9 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-pem.gown":
+                for op in ("getLine", "Decode", "Encode", "EncodeToMemory"):
+                    assert f"@gown.pem.{op}(" in ir
             elif path == "tests/pass/go-mime.gown":
                 for op in ("ParseMediaType", "FormatMediaType", "combine", "decodePart"):
                     assert f"@gown.mime.{op}(" in ir

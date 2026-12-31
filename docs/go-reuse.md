@@ -12,6 +12,14 @@ The upstream [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e03
 
 [runVersion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/version.go) supplies the no-argument rule and output format in the [CLI](../cmd/gown/src/main.rs). Substitute the tool name and use the embedded value. Check both the normal command and an extra argument in the [desktop suite](../tests/desktop.py). Keep Gown's existing short options and validate the installation separately in [clean extraction tests](../tests/installed.py).
 
+## PEM blocks in go1.0.1
+
+The [Gown reader and writer](../library/encoding/pem/pem.gown) adapt the tagged [getLine, Decode, Encode and lineBreaker](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/pem/pem.go). Keep the next byte position independent of the trimmed end. Strip CR only before LF and discard trailing spaces and tabs. A rejected block resumes scanning without recursion. Every nonempty line step advances, including a final whitespace-only line.
+
+The reader borrows the input, validates UTF-8 and NUL constraints on labels and header text, then decodes binary content with the existing [Base64 implementation](../library/encoding/base64/base64.gown). Return the owned block fields separately with a consumed byte count. Pointer results, a record owning a map and a mixed owned and borrowed result list are outside this implementation. `Encode` builds the complete output before one writer call. It propagates a failed write or reports a short one. Header iteration order is unspecified. The closing prefix follows this tag, including its treatment of the label. Empty payloads emitted by the writer round-trip as empty buffers.
+
+The [native cases](../tests/pass/go-pem.gown) use inert bytes in place of the [upstream fixtures](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/pem/pem_test.go). See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).
+
 ## MIME headers in go1.0.1
 
 The [media type port](../library/mime/mediatype.gown) follows the tagged [grammar](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/mime/grammar.go) and [parser](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/mime/mediatype.go). Return the original error with empty results even when checking the first token or subtype. Go's nil map becomes an owned zero map in Gown. Map insertion takes the key and value. Losing a partial parse drops all of its storage.

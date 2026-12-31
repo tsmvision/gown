@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify signed integer formatting and MIME headers. Continue with PEM line handling, the remaining [patch cases](go1-baseline.md#first-patch-review), inherited API gaps and migrations for later features. |
+| First open checks | Verify map results, MIME headers and PEM handling. Continue with ASN.1 length validation, the remaining [patch cases](go1-baseline.md#first-patch-review), inherited API gaps and migrations for later features. |
 
 ## go1.0.1 work log
 
@@ -119,6 +119,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [Run 98](https://github.com/tsmvision/gown/actions/runs/53043408156) reached the MIME regression on [Ubuntu](https://github.com/tsmvision/gown/actions/runs/53043408156/job/164248091253). The parser reported `E002` at the first type of `(string, map[string]string, error)`. It had treated the map keyword as another result name followed by an array type.
 - Recognize `map` as a type in this lookahead, alongside `chan`. The [result suite](../compiler/gownc/tests/results.rs) checks first and later map results and a grouped named declaration. Verify the MIME implementation after this fix and continue with PEM.
+
+### 2026-12-31 · PEM blocks
+
+- [6c77755](https://github.com/tsmvision/gown/commit/6c777556b8492ac8b4d3b516c9cc0c1469d9d229) passed [run 97](https://github.com/tsmvision/gown/actions/runs/53042845053), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53042845053/job/164249428946). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53042845053/job/164246225808) and [installation](https://github.com/tsmvision/gown/actions/runs/53042845053/job/164249298816) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53042845053/job/164246226106) and [installation](https://github.com/tsmvision/gown/actions/runs/53042845053/job/164249298881) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53042845053/job/164246226101) and [installation](https://github.com/tsmvision/gown/actions/runs/53042845053/job/164249298750) passed. This verifies signed integer formatting.
+- [Run 99](https://github.com/tsmvision/gown/actions/runs/53043634277) passed the Windows and Ubuntu native steps after the map result correction. Check the other steps on the same revision.
+- Adapted [PEM line handling and block I/O](go-reuse.md#pem-blocks-in-go101). Keep the owned block fields and the input offset explicit. Verify the [native cases and rejections](testing.md#go-101-pem-blocks) before recording success. Compare the tagged ASN.1 length parser and its overflow and leading-zero tests next.
 
 ## Standing instructions
 

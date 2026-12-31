@@ -19,7 +19,7 @@ from service import run as check_service
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
-FIXTURES = ("go-mime", "go-fmt", "go-filepath", "results", "go-base64", "go-ascii85", "go-escape", "go-copy-buffer", "go-queue", "map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
+FIXTURES = ("go-pem", "go-mime", "go-fmt", "go-filepath", "results", "go-base64", "go-ascii85", "go-escape", "go-copy-buffer", "go-queue", "map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
             "go-decimals", "go-formats", "go-clone", "owner-growth", "owner-replace", "owner-queue")
 PROGRAMS = ("variadic", "interfaces", "streams", "queue", "generic-records", "names", "owners", "nested", "floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
             "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer", "wait-group", "closure")
@@ -30,7 +30,7 @@ ERRORS = ("interface-missing", "interface-mut", "interface-result", "interface-v
           "channel-closed", "channel-direction", "writer-escape", "channel-moved", "channel-loan",
           "select-default", "select-moved", "select-closed", "cancel-move", "cancel-close",
           "defer-owner", "defer-loan", "defer-nested", "group-writer", "group-copy", "capture-owner", "capture-borrow",
-          "nested-capture-owner", "nested-capture-borrow", "escape-input-moved", "ascii85-short", "base64-short", "filepath-loan", "variadic-moved", "fmt-moved", "mime-loan")
+          "nested-capture-owner", "nested-capture-borrow", "escape-input-moved", "ascii85-short", "base64-short", "filepath-loan", "variadic-moved", "fmt-moved", "mime-loan", "pem-moved")
 
 
 def invoke(*args, cwd=ROOT, reject=False, **settings):

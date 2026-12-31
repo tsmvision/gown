@@ -1,0 +1,147 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/encoding/pem/pem.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package pem
+
+import (
+	"encoding/base64"
+	"errors"
+	"io"
+)
+
+// Return the exclusive line end and the next input offset. Trimming
+// cannot move the second offset backwards, even on all-space lines.
+func getLine(data &[]byte, start int) (int, int) {
+	i := start
+	for i < len(data) && data[i] != 10 { i++ }
+	next := i
+	if i < len(data) {
+		next++
+		if i > start && data[i-1] == 13 { i-- }
+	}
+	for i > start && (data[i-1] == 32 || data[i-1] == 9) { i-- }
+	return i, next
+}
+
+func starts(data &[]byte, start, end int, marker &string) bool {
+	if end-start < len(marker) { return false }
+	for i := 0; i < len(marker); i++ {
+		if data[start+i] != marker[i] { return false }
+	}
+	return true
+}
+
+func trim(s &[]byte) string {
+	first := len(s)
+	end := 0
+	i := 0
+	for i < len(s) {
+		w := spaceWidth(s[i], at(s, i+1), at(s, i+2))
+		if w == 0 {
+			if first == len(s) { first = i }
+			i++
+			end = i
+		} else {
+			i = i + w
+		}
+	}
+	if first >= end { return "" }
+	return decodedText(s[first:end])
+}
+
+func decodeBody(body &[]byte) ([]byte, bool) {
+	var compact []byte
+	for _, b := range body {
+		if b != 32 && b != 9 && b != 13 && b != 10 {
+			compact = append(compact, b)
+		}
+	}
+	dst := make([]byte, base64.StdEncoding.DecodedLen(len(compact)))
+	n, err := base64.StdEncoding.Decode(&mut dst, compact)
+	if err != nil { return []byte{}, false }
+	if n == len(dst) { return dst, true }
+	payload := make([]byte, n)
+	copy(&mut payload, dst[:n])
+	return payload, true
+}
+
+// Return the three owned Block fields and the start of the remainder.
+// A zero offset leaves the entire original input with the caller.
+func Decode(data &[]byte) (string, map[string]string, []byte, int) {
+	i := 0
+	for i < len(data) {
+		start := i
+		end, next := getLine(data, start)
+		i = next
+		if end-start < 16 || !starts(data, start, end, "-----BEGIN ") { continue }
+		if !starts(data, end-5, end, "-----") { continue }
+		if !valid(data[start+11:end-5]) { continue }
+		label := decodedText(data[start+11:end-5])
+		var headers map[string]string
+		for i < len(data) {
+			stop, after := getLine(data, i)
+			colon := i
+			for colon < stop && data[colon] != 58 { colon++ }
+			if colon == stop || starts(data, i, stop, "-----BEGIN ") { break }
+			if !valid(data[i:stop]) { break }
+			key := trim(data[i:colon])
+			headers[key] = trim(data[colon+1:stop])
+			i = after
+		}
+		body := i
+		for i < len(data) {
+			stop, after := getLine(data, i)
+			// Resume at a new preamble instead of recursively scanning
+			// the rest of a malformed block.
+			if starts(data, i, stop, "-----BEGIN ") { break }
+			if starts(data, i, stop, "-----END ") {
+				payload, ok := decodeBody(data[body:i])
+				if ok { return label, headers, payload, after }
+				i = after
+				break
+			}
+			i = after
+		}
+	}
+	var empty map[string]string
+	return "", empty, []byte{}, 0
+}
+
+func write(out []byte, s &string) []byte {
+	for i := 0; i < len(s); i++ { out = append(out, s[i]) }
+	return out
+}
+
+func EncodeToMemory(label &string, headers &map[string]string, payload &[]byte) []byte {
+	var out []byte
+	out = write(out, "-----BEGIN ")
+	out = write(out, label)
+	out = write(out, "-----\n")
+	for key, value := range headers {
+		out = write(out, key)
+		out = append(out, 58, 32)
+		out = write(out, value)
+		out = append(out, 10)
+	}
+	if len(headers) != 0 { out = append(out, 10) }
+	encoded := base64.StdEncoding.EncodeToString(payload)
+	for i := 0; i < len(encoded); i++ {
+		out = append(out, encoded[i])
+		if i % 64 == 63 { out = append(out, 10) }
+	}
+	if len(encoded) % 64 != 0 { out = append(out, 10) }
+	out = write(out, "-----END ")
+	out = write(out, label)
+	return write(out, "-----\n")
+}
+
+func Encode(dst &mut io.Writer, label &string, headers &map[string]string, payload &[]byte) error {
+	data := EncodeToMemory(label, headers, payload)
+	n, err := dst.Write(data)
+	if err != nil { return err }
+	if n != len(data) { return errors.New("short write") }
+	return nil
+}

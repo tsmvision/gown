@@ -638,6 +638,23 @@ An invalid type, duplicate key or malformed parameter returns empty text, a zero
 
 `mime.FormatMediaType(kind, params)` reads both arguments and returns a new string. Supply a type and subtype separated by a slash. Invalid tokens or non-ASCII parameter values yield empty text. Parameter order is unspecified. A [live lookup](../tests/fail/mime-loan.gown) prevents updating the map until its last use.
 
+### PEM blocks
+
+Import `"encoding/pem"` in `alloc` or `std`. The [PEM example](../tests/pass/go-pem.gown) reads two blocks with different line endings and writes the first one again.
+
+```gown
+label, headers, payload, next := pem.Decode(data)
+if next > 0 {
+    encoded := pem.EncodeToMemory(label, headers, payload)
+    println(len(encoded))
+    println(len(data) - next)
+}
+```
+
+`Decode` borrows `[]byte`. It returns an owned `string`, `map[string]string` and `[]byte` corresponding to the three fields of Go's `pem.Block`. The final `int` is the number of bytes consumed, including skipped input. Pass `data[next:]` to read the next block. Stop at zero. On a miss the first three results are empty and all input remains available. Gown currently exposes these fields separately because a record cannot own a map field.
+
+`EncodeToMemory` borrows the three fields and returns the complete byte buffer. `pem.Encode(&mut dst, label, headers, payload)` writes to an `io.Writer` and returns an error for a failed or short write. Each Base64 line holds at most 64 characters. Like the tagged reader, `Decode` recognizes the closing marker by its prefix. This operation parses text and bytes only.
+
 ### HTML text and URL queries
 
 The [escaping cases](../tests/pass/go-escape.gown) use the `alloc` or `std` profile. All three operations borrow a string and return an independent owner. The result stays valid after its input is replaced.

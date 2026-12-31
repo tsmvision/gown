@@ -15,6 +15,7 @@
 - A final parameter such as `values ...int` takes individual integers or an owned slice expanded with `values...`. Deferred calls and workers take ownership at registration or launch.
 - `fmt.Sprint`, `fmt.Sprintln` and `fmt.Sprintf` return owned strings for integer arguments. Binary formatting preserves the sign and all 64 digits of the minimum signed value.
 - `mime.ParseMediaType` returns empty results and a diagnostic for malformed headers. `mime.FormatMediaType` writes ASCII parameters from a borrowed map.
+- `encoding/pem` reads and writes Base64 blocks. A trailing space or tab on a label, header or body line no longer interferes with decoding. The caller owns each field and retains the original input.
 
 ## Inherited behavior under review
 

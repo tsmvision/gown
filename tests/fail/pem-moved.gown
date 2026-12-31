@@ -1,0 +1,10 @@
+package main
+
+import "encoding/pem"
+
+func main() {
+	src := []byte{1}
+	moved := src
+	pem.Decode(src)
+	println(len(moved))
+}

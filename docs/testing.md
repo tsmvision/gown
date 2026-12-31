@@ -16,6 +16,12 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 PEM blocks
+
+The [native fixture](../tests/pass/go-pem.gown) expects `output closed`, `short write` and `ok` on separate lines. Read two adjacent blocks, skip malformed candidates, trim tabs and spaces before LF, CRLF and EOF, and preserve an empty or incomplete input at offset zero. A buffer held by the caller may be replaced after decoding. Check empty, 48-, 49- and 96-byte payloads at the 64-character line boundary. Confirm that decoded binary zero and 255 survive. Run the sanitizer for early exits and repeated bad blocks.
+
+[Compiler cases](../compiler/gownc/tests/pem.rs) cover aliases, profile limits and the exclusive writer argument. A [moved input](../tests/fail/pem-moved.gown) must give `E204` on line 8. The CLI must reject the program before producing IR or an executable.
+
 ## Go 1.0.1 MIME headers
 
 The [host program](../tests/pass/go-mime.gown) runs all 38 parser rows, three malformed headers from the patch and three formatter rows from the tagged MIME table. Check the six exact error lines in [the output oracle](../tests/smoke.py) followed by `ok`. Exercise replacement of the input while retaining the map, UTF-8 split over two segments, malformed escapes, unsupported bytes, case-insensitive duplicates and partial failures. Include the URL fixtures after changes to the shared hex decoder.

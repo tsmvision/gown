@@ -194,6 +194,13 @@ impl Table {
                     include_str!("../../../../library/os/file.gown")
                 }
                 "path/filepath" => include_str!("../../../../library/path/filepath/path.gown"),
+                "encoding/pem" => concat!(
+                    include_str!("../../../../library/encoding/pem/pem.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/utf8.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/space.gown")
+                ),
                 "path" => include_str!("../../../../library/path/path.gown"),
                 "html" => include_str!("../../../../library/html/escape.gown"),
                 "mime" => concat!(
@@ -354,7 +361,7 @@ impl Table {
             const BYTES: Ty = Ty::Buffer(Element::Byte);
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
-                "base64" | "fmt" => &[("decodedText", BYTES)],
+                "base64" | "fmt" | "pem" => &[("decodedText", BYTES)],
                 "html" | "url" | "mime" => &[("decodedText", BYTES), ("cloneText", Ty::String)],
                 "path" | "filepath" => &[("pathText", BYTES), ("cloneText", Ty::String)],
                 "strings" => &[("cloneText", Ty::String)],

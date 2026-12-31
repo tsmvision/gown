@@ -1,0 +1,94 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/encoding/pem/pem_test.go with short,
+// inert payloads. See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/pem"
+	"errors"
+)
+
+func data(s &string) []byte {
+	buf := make([]byte, len(s))
+	copy(&mut buf, s)
+	return buf
+}
+
+func expect(buf &[]byte, want &string) {
+	expected := data(want)
+	if !bytes.Equal(buf, expected) { println("wrong bytes"); println(want) }
+}
+
+func miss(src &[]byte) {
+	name, headers, payload, next := pem.Decode(src)
+	if len(name) != 0 || len(headers) != 0 || len(payload) != 0 || next != 0 {
+		println("invalid block")
+	}
+}
+
+func roundtrip(size int, want &string) {
+	var fields map[string]string
+	raw := make([]byte, size)
+	buf := pem.EncodeToMemory("TEST", fields, raw)
+	expect(buf, want)
+	name, headers, decoded, next := pem.Decode(buf)
+	if name != "TEST" || len(headers) != 0 || !bytes.Equal(decoded, raw) || next != len(buf) {
+		println("round trip")
+	}
+}
+
+type Writer struct { Mode int; Count int }
+
+func (w &mut Writer) Write(buf &[]byte) (int, error) {
+	if w.Mode == 1 { return 0, errors.New("output closed") }
+	if w.Mode == 2 { return len(buf)-1, nil }
+	w.Count = w.Count + len(buf)
+	return len(buf), nil
+}
+
+func main() {
+	src := data("noise\n-----BEGIN BAD-----\r\n!\r\n-----BEGIN TEST----- \t\r\nName:  Field \t\r\n \t\r\n Q Q\t==  \t\r\n-----END TEST-----   \r\n-----BEGIN NEXT-----\nAP8=\n-----END NEXT-----\t")
+	label, headers, payload, next := pem.Decode(src)
+	if label != "TEST" || len(headers) != 1 || next == 0 { println("first block") }
+	item := headers["Name"]
+	if item != "Field" { println("trim header") }
+	expect(payload, "A")
+	second, fields, raw, more := pem.Decode(src[next:])
+	if second != "NEXT" || len(fields) != 0 || more+next != len(src) { println("next block") }
+	if len(raw) != 2 || raw[0] != 0 || raw[1] != 255 { println("binary payload") }
+	src = []byte{}
+	block := pem.EncodeToMemory(label, headers, payload)
+	expect(block, "-----BEGIN TEST-----\nName: Field\n\nQQ==\n-----END TEST-----\n")
+	var w Writer
+	err := pem.Encode(&mut w, label, headers, payload)
+	if err != nil || w.Count != len(block) { println("writer") }
+	w.Mode = 1
+	println(pem.Encode(&mut w, label, headers, payload))
+	w.Mode = 2
+	println(pem.Encode(&mut w, label, headers, payload))
+	roundtrip(0, "-----BEGIN TEST-----\n-----END TEST-----\n")
+	roundtrip(48, "-----BEGIN TEST-----\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----END TEST-----\n")
+	roundtrip(49, "-----BEGIN TEST-----\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAA==\n-----END TEST-----\n")
+	roundtrip(96, "-----BEGIN TEST-----\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----END TEST-----\n")
+	empty := []byte{}
+	miss(empty)
+	bad := data("\r\n\t \n  \t")
+	miss(bad)
+	bad = data("-----BEGIN TEST-----\n\t \r\n")
+	miss(bad)
+	bad = data("-----BEGIN TEST-----\nQQ!=\n-----END TEST-----")
+	miss(bad)
+	bad = data("-----BEGIN TEST-----\nKey: v\r")
+	miss(bad)
+	bad = data("x-----BEGIN TEST-----\nQQ==\n-----END TEST-----")
+	miss(bad)
+	bad = data("-----BEGIN TEST-----\nQQ!=\n-----END TEST-----\n-----BEGIN UTF-----\nYQ==\n-----END UTF-----")
+	recovered, _, bytesOut, offset := pem.Decode(bad)
+	if recovered != "UTF" || offset != len(bad) { println("recovery") }
+	expect(bytesOut, "a")
+	println("ok")
+}
