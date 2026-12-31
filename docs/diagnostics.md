@@ -316,3 +316,7 @@ A [missing method](../tests/fail/interface-missing.gown) names the requirement. 
 ## Module resolution
 
 Malformed directives and conflicting requirements report `E101`. Fix the root version or remove the competing mapping. The CLI identifies the original file and one-based source position for a diagnostic in a directory package, including related locations from a different file. An invalid UTF-8 source reports `E001` before parsing. A normal import failure points to the import in the caller. The [negative suite](../tests/modules.py) checks that all four commands agree.
+
+## Test failures
+
+`E102` on a discovered test means the signature must be `func TestName(t &mut testing.T)`. A test case cannot transfer the borrowed test state into a detached task. Keep assertions in the parent and send results back through a channel. An assertion failure reports `FAIL`, the test name and the first failed assertion location. A timeout reports the test declaration and the configured limit in milliseconds. Any of these failures yields a nonzero exit status.

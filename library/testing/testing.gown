@@ -1,0 +1,34 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapt the failure latch from Go 1.27.5 src/testing/testing.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package testing
+
+// A test owns its status for one run. An exclusive borrow replaces
+// synchronization and cannot outlive the test. Keep the first failure.
+type T struct {
+    line int
+    column int
+}
+
+// The compiler supplies line and column at the call site.
+func (t &mut T) Check(ok bool, line int, column int) {
+    if !ok && t.line == 0 {
+        t.line = line
+        t.column = column
+    }
+}
+
+func (t &mut T) Error(message &string, line int, column int) {
+    println(message)
+    t.Check(false, line, column)
+}
+
+func (t &mut T) Fail(line int, column int) {
+    t.Check(false, line, column)
+}
+
+func (t &T) Failed() bool { return t.line != 0 }
+func (t &T) Result() (int, int) { return t.line, t.column }

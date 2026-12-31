@@ -20,6 +20,7 @@ pub(crate) enum Kind {
 pub(crate) struct Token {
     pub(crate) kind: Kind,
     pub(crate) at: Span,
+    pub(crate) end: usize, // byte offset after the spelling, zero for inserted tokens
 }
 
 fn terminates(tokens: &[Token]) -> bool {
@@ -152,17 +153,19 @@ pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
                     Kind::Sym(sym)
                 }
             };
-            tokens.push(Token { kind, at });
+            tokens.push(Token { kind, at, end: i });
         }
         if terminates(&tokens) {
             tokens.push(Token {
                 kind: Kind::Sym(";"),
                 at: pos(bytes.len()),
+                end: 0,
             });
         }
     }
     tokens.push(Token {
         kind: Kind::End,
+        end: 0,
         at: Span {
             line: s.lines().count() + 1,
             column: 1,

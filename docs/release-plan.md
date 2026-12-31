@@ -31,6 +31,7 @@ The [v0.1.0 tag](https://github.com/tsmvision/gown/tree/v0.1.0) points to the de
 | [v0.11.0](https://github.com/tsmvision/gown/tree/v0.11.0) | `9e3ba12` | [436 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52876987810) |
 | [v0.12.0](https://github.com/tsmvision/gown/tree/v0.12.0) | `a9f8afd` | [439 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52878672217) |
 | [v0.13.0](https://github.com/tsmvision/gown/tree/v0.13.0) | `ff2f115` | [443 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52879812888) |
+| [v0.14.0](https://github.com/tsmvision/gown/tree/v0.14.0) | `b9b3a57` | [447 compiler tests per host](https://github.com/tsmvision/gown/actions/runs/52882213656) |
 
 For 0.4.0 and 0.5.0 the first macOS jobs were canceled while queued. The retries passed at the original SHAs.
 
@@ -109,6 +110,12 @@ At `a9f8afd`, [Windows](https://github.com/tsmvision/gown/actions/runs/528786722
 At `ff2f115`, [Windows](https://github.com/tsmvision/gown/actions/runs/52879812888/job/163705491396), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52879812888/job/163705491177) and [macOS](https://github.com/tsmvision/gown/actions/runs/52879812888/job/163705491756) passed 443 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. At O0 and O2 the [memory tests](../tests/memory.py) counted one allocation for a [borrowed label](../examples/interfaces.gown) and three each for the [stream example](../examples/streams.gown) and the [copy loop](../tests/pass/go-copy-buffer.gown). Each allocation was released once.
 
 **Migration and cost.** The existing exclusive `io.Reader` parameter remains valid. New declarations mark methods that mutate the receiver with `mut`. A conversion uses a local table with a receiver and one pointer per method. A call through this table loads the target indirectly.
+
+### 0.14.0 local module tests
+
+At `b9b3a57`, [Windows](https://github.com/tsmvision/gown/actions/runs/52882213656/job/163713452613), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52882213656/job/163713452279) and [macOS](https://github.com/tsmvision/gown/actions/runs/52882213656/job/163713452663) passed 447 compiler tests, 41 native build and run pairs and 54 rejection cases across four commands. Ubuntu and macOS passed 115 address sanitizer cases and 512 mutations each. The [module suite](../tests/modules.py) also ran two native build and run pairs from clean paths on each host. Both inputs produced identical IR. Windows rejected 21 bad projects and Unix hosts rejected 22, including a source symlink.
+
+**Migration and cost.** An explicit file remains a single input. A directory selects all eligible package sources, with one parse per file and a shared declaration pass. A `gown.mod` next to the entry enables module lookup. Exact pins require the corresponding local sources.
 
 ## Release sequence
 

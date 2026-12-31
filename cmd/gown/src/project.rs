@@ -9,7 +9,7 @@
 // for the identical LICENSE and PATENTS.
 use super::*;
 
-pub(super) struct Sources(Vec<(String, String)>);
+pub(super) struct Sources(pub(super) Vec<(String, String)>);
 
 fn metadata(path: &Path) -> Result<Option<fs::FileType>, String> {
     match fs::symlink_metadata(path) {
@@ -30,6 +30,10 @@ fn file_name(file: &Path) -> Result<&str, String> {
 
 impl Sources {
     pub(super) fn read(path: &Path) -> Result<Self, String> {
+        Self::select(path, false)
+    }
+
+    pub(super) fn select(path: &Path, tests: bool) -> Result<Self, String> {
         let mut files = Vec::new();
         if path.is_dir() {
             if !matches!(metadata(path)?,Some(t) if t.is_dir()) {
@@ -42,7 +46,7 @@ impl Sources {
                 let Some(n)=name.to_str() else{continue};
                 if !n.ends_with(".gown")
                     || n.starts_with(['.', '_'])
-                    || n.ends_with("_test.gown")
+                    || (!tests && n.ends_with("_test.gown"))
                     || n.contains('@')
                 {
                     continue;

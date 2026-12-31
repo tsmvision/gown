@@ -252,3 +252,7 @@ The [instance parser](../compiler/gownc/src/frontend/instances.rs) collects fini
 ## Interface dispatch
 
 [Signature checking](../compiler/gownc/src/sema/interfaces.rs) registers type names before resolving methods, including references to a different interface in the same package. Global nominal IDs keep package types distinct. A checked conversion to a smaller method set projects existing function pointers. The MIR `Interface` instruction preserves the receiver place and mode. [LLVM emission](../compiler/gownc/src/llvm/interfaces.rs) reserves storage in the entry block, populates it at each conversion and uses the checked signature for indirect calls. A method invoked through an interface can block, so the task scheduler conservatively treats these calls like file operations.
+
+## Formatting and user tests
+
+The formatter validates each input and compares lexer output after changing whitespace. The CLI prepares all formatted files before replacing individual changed files. A write failure can leave earlier files formatted. The compiler discovers test functions from package line ranges, imports the bundled `testing` source for test builds and adds failure coordinates to calls. It compiles a separate entry point for each selected test through ordinary semantic checks and cleanup. The native child writes its result after program output. The [runner](../cmd/gown/src/testing.rs) enforces the timeout, reaps the child and maps coordinates back to the original file.

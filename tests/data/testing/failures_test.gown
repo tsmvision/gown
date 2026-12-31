@@ -1,0 +1,16 @@
+package checks
+
+import "testing"
+
+func TestFirst(t &mut testing.T) {
+    t.Check(false)
+    t.Error("also failed")
+}
+
+func TestBlocked(t &mut testing.T) {
+    ch := make(chan int)
+    println(<-ch)
+}
+
+func TestLater(t &mut testing.T) { t.Check(true) }
+func Testskip() {}

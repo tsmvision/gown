@@ -4,12 +4,15 @@ mod borrowck;
 mod float;
 mod frontend;
 use float::Float;
+pub use frontend::format_files;
 mod integer;
 use integer::Integer;
 mod llvm;
 mod maps;
 mod mir;
 mod sema;
+mod testing;
+pub use testing::{emit_test, test_cases, TestCase};
 
 use std::fmt;
 

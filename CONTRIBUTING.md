@@ -56,7 +56,7 @@ Use the [Go reuse guide](docs/go-reuse.md) before implementing a new feature or 
 
 ## Hosted verification
 
-Use the [Desktop checks runs](https://github.com/tsmvision/gown/actions/workflows/desktop.yml) for routine verification. Each push to `release/**` or `main` starts Windows, Ubuntu and macOS jobs for the same commit. The [workflow](.github/workflows/desktop.yml) also supports a manual run. Check the commit SHA and all three job results before recording a pass. Ubuntu and macOS run `make verify`, `make sanitize` and `make fuzz` after the common suite.
+Use the [Desktop checks runs](https://github.com/tsmvision/gown/actions/workflows/desktop.yml) for routine verification. Each release push starts Windows, Ubuntu and macOS jobs for that commit. A push to `main` [reuses a verified release](docs/testing.md#desktop-acceptance) when the commit and version match. Otherwise it runs all three jobs. The [workflow](.github/workflows/desktop.yml) also supports a manual run. Check the commit SHA and all three job results before recording a pass. Ubuntu and macOS run `make verify`, `make sanitize` and `make fuzz` after the common suite.
 
 The commands below describe how to reproduce a result when needed. Routine verification needs neither a local Mac build nor an Ubuntu container.
 
@@ -145,6 +145,10 @@ All four commands support `--package-root DIR` for offline lookup of `DIR/PATH.g
 ```sh
 ./target/debug/gown check examples/local/main.gown --package demo/counter=examples/local/counter.gown --package demo/math=examples/local/math.gown
 ```
+
+### Formatter and user tests
+
+`gown fmt DIR --check` is read-only and lists files that would change. `gown fmt DIR` rewrites those files. The [tool checks](tests/tooling.py) always format disposable copies. Run `gown test examples/checks --run TestCollection` to select an individual [Gown test](examples/checks/check_test.gown). Keep the package-level tests in `_test.gown` files.
 
 ### Libraries and optional cross-target experiments
 

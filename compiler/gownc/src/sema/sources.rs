@@ -272,6 +272,7 @@ pub(crate) fn lower(
         // indexed by an already resolved nominal identity survive a file.
         table.record_base = table.fields.len();
         table.packages.clear();
+        table.testing = None;
         table.local_imports.clear();
         table.function_sites.clear();
         table.workers.clear();
@@ -285,6 +286,11 @@ pub(crate) fn lower(
                     .insert(import.path.clone(), format!("local.{child}"));
                 let exported = &exports[&child];
                 table.types.extend(exported.types.iter().cloned());
+                if import.path == "testing"
+                    && matches!(packages.get(child), Some(p) if p.source==crate::testing::SOURCE)
+                {
+                    table.testing = table.types.get(&format!("local.{child}.T")).copied();
+                }
                 for (name, value) in &exported.constants {
                     table.constants.insert(
                         name.clone(),

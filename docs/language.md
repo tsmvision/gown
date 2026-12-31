@@ -1,4 +1,4 @@
-# Gown 0.14.0 language specification
+# Gown 0.15.0 language specification
 
 This document covers the current bootstrap compiler. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
@@ -1121,6 +1121,34 @@ Pass a file to compile only that source as the entry package, or a directory to 
 Export a constant, function, type, field or method by capitalizing its name. Record fields that contain another record still require the child type to be declared first. Compile-time constants may refer to later constants. There are no mutable package variables.
 
 Declare `func init() { ... }` to run setup before `main`. The compiler visits imports in first appearance order, completes dependencies first and initializes each reachable package once. Within one package, initialization functions run in filename order, then in declaration order. They cannot take parameters, return results, have a type parameter or be called by name. A directory and a file with the same stem are ambiguous as an import.
+
+## Formatting and testing
+
+Run `gown fmt FILE` or `gown fmt DIR` to format the selected files in place. A directory includes its `_test.gown` sources. The formatter validates the entire package first. A syntax error leaves every file untouched. Formatting uses tabs for indentation, LF line endings and at most one intervening blank line. It preserves literal spellings, comments, explicit semicolons and the positions of significant line breaks. Imports retain their order. `gown fmt DIR --check` lists files that would change, exits with status 1 when changes are needed and writes nothing.
+
+Run `gown test DIR` to discover tests in `_test.gown` files. Passing a single file selects that file alone. Use `--run TestWorker` for one exact name and `--timeout 5s` to set a per-test deadline. The short forms `-run` and `-timeout` also work. The default is 30 seconds. Accept integral milliseconds or seconds from `1ms` to `3600s`. The limit applies to the native test process after compilation. Local module lookup, explicit mappings and `--tasks` work as for `run`.
+
+```text
+package checks
+
+import "testing"
+
+func TestAnswer(t &mut testing.T) {
+    t.Check(6 * 7 == 42)
+}
+```
+
+A test is a free function named `Test` or starting with `Test` followed by a character other than a lowercase letter. It has one exclusive `testing.T` parameter, no type parameters and no results. The [testing package](../library/testing/testing.gown) is available to the test command. It records the first failing call. Passing `t` to a detached task fails the ordinary lifetime checks.
+
+| Call | Effect |
+|---|---|
+| `t.Check(ok)` | Record a failure when `ok` is false. |
+| `t.Error(message)` | Print a string and record a failure. |
+| `t.Fail()` | Record a failure without printing a message. |
+| `t.Failed()` | Report whether an earlier call failed. |
+| `line, column := t.Result()` | Read the first failure position in the package line table. Both values are zero on success. |
+
+Each case runs in a fresh process with package initializers. A package's original `main` is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. The command exits with status 0 only when at least one test ran and all selected cases passed. Try `./target/debug/gown test examples/checks` for [channel and collection tests](../examples/checks/check_test.gown).
 
 ## Local modules
 

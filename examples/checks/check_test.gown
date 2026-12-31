@@ -1,0 +1,35 @@
+package checks
+
+import (
+    "testing"
+    "slices"
+)
+
+func worker(out chan<- int, value int) {
+    out <- value
+    close(out)
+}
+
+func TestWorker(t &mut testing.T) {
+    for capacity := 0; capacity < 3; capacity++ {
+        ch := make(chan int, capacity)
+        go worker(ch, 42)
+        n := 0
+        for value := range ch {
+            t.Check(value == 42)
+            n++
+        }
+        t.Check(n == 1)
+    }
+}
+
+func TestCollection(t &mut testing.T) {
+    items := [][]byte{[]byte{1}, []byte{2}}
+    copies := slices.Clone(items)
+    moved := slices.Take(&mut items, 0)
+    moved[0] = 7
+    original := &copies[0]
+    t.Check(original[0] == 1)
+    t.Check(len(items) == 1)
+    if t.Failed() { t.Error("independent copy failed") }
+}

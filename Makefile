@@ -14,6 +14,8 @@ smoke: build
 	$(PYTHON) tests/smoke.py "$(GOWN)"
 	$(PYTHON) tests/local_packages.py "$(GOWN)"
 	$(PYTHON) tests/modules.py "$(GOWN)"
+	$(PYTHON) tests/tooling.py "$(GOWN)"
+	$(PYTHON) tests/ci_reuse.py
 	$(PYTHON) tests/byte_sequences.py "$(GOWN)"
 	$(PYTHON) tests/byte_order.py "$(GOWN)"
 	$(PYTHON) tests/decimal_powers.py "$(GOWN)"

@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
+mod format;
 mod project;
+mod testing;
 use project::{PackageRoot, Sources};
 use std::{
     collections::BTreeMap,
@@ -13,6 +15,8 @@ const USAGE: &str = concat!("Gown ", env!("CARGO_PKG_VERSION"), " (bootstrap)
   gown emit-llvm FILE [OPTIONS]
   gown build FILE [-o OUTPUT] [--tasks pool|native] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
   gown run FILE [--tasks pool|native] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
+  gown fmt FILE|DIR [--check]
+  gown test FILE|DIR [--run NAME] [--timeout 30s] [OPTIONS]
   gown --version
 OPTIONS: --lib  --profile core|alloc|std  --target host|thumbv7em-none-eabi
   --tasks pool|native  --allocator system|external  --package PATH=FILE (repeatable)  --package-root DIR
@@ -50,8 +54,7 @@ impl Drop for Scratch {
     }
 }
 
-fn compile(file: &Path, ir: &str, run: bool, output: Option<&str>) -> Result<u8, String> {
-    let temp = Scratch::new().map_err(|e| e.to_string())?;
+fn link(temp: &Scratch, ir: &str) -> Result<PathBuf, String> {
     let input = temp.0.join("program.ll");
     let exe = temp.0.join(format!("program{}", env::consts::EXE_SUFFIX));
     fs::write(&input, ir).map_err(|e| e.to_string())?;
@@ -82,6 +85,12 @@ fn compile(file: &Path, ir: &str, run: bool, output: Option<&str>) -> Result<u8,
     if !status.success() {
         return Err(format!("Clang failed ({status})"));
     }
+    Ok(exe)
+}
+
+fn compile(file: &Path, ir: &str, run: bool, output: Option<&str>) -> Result<u8, String> {
+    let temp = Scratch::new().map_err(|e| e.to_string())?;
+    let exe = link(&temp, ir)?;
     if run {
         let status = Command::new(exe).status().map_err(|e| e.to_string())?;
         return Ok(status.code().unwrap_or(1) as u8);
@@ -229,11 +238,41 @@ fn exact_version(version: &str) -> bool {
     parts.next().is_none()
 }
 
+fn diagnose(
+    error: gownc::PackageDiagnostic,
+    entry: &Sources,
+    sources: &[(&str, &str, String)],
+    root: &mut Option<PackageRoot>,
+    testing: bool,
+) -> String {
+    if let Some(message) = root.as_mut().and_then(|r| r.source_error.take()) {
+        return message;
+    }
+    match error.package {
+        None => render_files(entry, error.diagnostic),
+        Some(id) if id < sources.len() => render(sources[id].1, &sources[id].2, error.diagnostic),
+        Some(id) if testing && id == sources.len() => format!("testing:{}", error.diagnostic),
+        Some(id) => {
+            let files = &root.as_ref().unwrap().files[id - sources.len() - usize::from(testing)];
+            render_files(files, error.diagnostic)
+        }
+    }
+}
+
 fn execute() -> Result<u8, String> {
     let args: Vec<_> = env::args().skip(1).collect();
     let a: Vec<_> = args.iter().map(String::as_str).collect();
+    if a.first() == Some(&"fmt") {
+        return match a.as_slice() {
+            [_, path] => format::run(Path::new(path), false),
+            [_, path, "--check"] => format::run(Path::new(path), true),
+            _ => Err(USAGE.into()),
+        };
+    }
     let mut options = gownc::Options::default();
     let mut mappings = Vec::new();
+    let mut filter = None;
+    let mut timeout = None;
     let mut package_root = None;
     let mut versions = BTreeMap::new();
     let (cmd, filename, output) = match a.as_slice() {
@@ -245,7 +284,7 @@ fn execute() -> Result<u8, String> {
             println!("gown {}", env!("CARGO_PKG_VERSION"));
             return Ok(0);
         }
-        [cmd @ ("check" | "emit-llvm" | "build" | "run"), f, flags @ ..] => {
+        [cmd @ ("check" | "emit-llvm" | "build" | "run" | "test"), f, flags @ ..] => {
             let inspect = matches!(*cmd, "check" | "emit-llvm");
             let mut output = None;
             let mut iter = flags.iter();
@@ -253,6 +292,14 @@ fn execute() -> Result<u8, String> {
             let mut tasks = None;
             while let Some(&flag) = iter.next() {
                 match flag {
+                    "--run" | "-run" if *cmd == "test" && filter.is_none() => {
+                        filter = Some(*iter.next().ok_or("expected --run NAME")?);
+                    }
+                    "--timeout" | "-timeout" if *cmd == "test" && timeout.is_none() => {
+                        timeout = Some(testing::duration(
+                            iter.next().ok_or("expected --timeout 30s")?,
+                        )?);
+                    }
                     "--tasks" => {
                         if tasks.is_some() {
                             return Err("expected only one --tasks".into());
@@ -357,7 +404,7 @@ fn execute() -> Result<u8, String> {
             root.explicit(file)?;
         }
     }
-    let entry = Sources::read(path)?;
+    let entry = Sources::select(path, cmd == "test")?;
     let source = entry.texts();
     let mut sources = Vec::new();
     for (name, file) in mappings {
@@ -367,6 +414,45 @@ fn execute() -> Result<u8, String> {
         .iter()
         .map(|(path, _, source)| gownc::Package { path, source })
         .collect();
+    if cmd == "test" {
+        if packages.iter().any(|p| p.path == "testing") {
+            return Err("testing is reserved by gown test".into());
+        }
+        let selected = entry
+            .0
+            .iter()
+            .map(|(name, _)| !path.is_dir() || name.ends_with("_test.gown"))
+            .collect::<Vec<_>>();
+        let cases = gownc::test_cases(&source, &selected).map_err(|d| render_files(&entry, d))?;
+        let mut found = 0;
+        let mut status = 0;
+        for case in cases
+            .iter()
+            .filter(|test| filter.map_or(true, |n| test.name == n))
+        {
+            found += 1;
+            if let Some(root) = package_root.as_mut() {
+                root.files.clear();
+            }
+            let loader = package_root
+                .as_mut()
+                .map(|r| r as &mut dyn gownc::PackageLoader);
+            let ir = gownc::emit_test(&source, case, options, &packages, loader)
+                .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, true))?;
+            if !testing::run(
+                &entry,
+                case,
+                &ir,
+                timeout.unwrap_or(std::time::Duration::from_secs(30)),
+            )? {
+                status = 1;
+            }
+        }
+        if found == 0 {
+            return Err(format!("{filename}: no matching tests"));
+        }
+        return Ok(status);
+    }
     let loader = package_root
         .as_mut()
         .map(|root| root as &mut dyn gownc::PackageLoader);
@@ -375,24 +461,7 @@ fn execute() -> Result<u8, String> {
     } else {
         gownc::emit_llvm_files(&source, options, &packages, loader).map(Some)
     };
-    let ir = result.map_err(|error| {
-        if let Some(message) = package_root
-            .as_mut()
-            .and_then(|root| root.source_error.take())
-        {
-            return message;
-        }
-        match error.package {
-            None => render_files(&entry, error.diagnostic),
-            Some(id) if id < sources.len() => {
-                render(sources[id].1, &sources[id].2, error.diagnostic)
-            }
-            Some(id) => {
-                let files = &package_root.as_ref().unwrap().files[id - sources.len()];
-                render_files(files, error.diagnostic)
-            }
-        }
-    })?;
+    let ir = result.map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false))?;
     let Some(ir) = ir else { return Ok(0) };
 
     if cmd == "emit-llvm" {

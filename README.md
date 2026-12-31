@@ -75,6 +75,8 @@ The [local package example](examples/local/main.gown) prints `42`. All four CLI 
 
 The [shop example](examples/shop/gown.mod) combines two entry files, a local package and a pinned dependency. Run `./target/debug/gown run examples/shop` to print the initialization order followed by `42`. All four commands accept a directory. See [package and manifest rules](docs/language.md#local-modules).
 
+Use `./target/debug/gown fmt examples/shop --check` to preview formatting changes. Run `./target/debug/gown test examples/checks` to exercise a worker and a collection as [Gown tests](examples/checks/check_test.gown). See [formatting and testing](docs/language.md#formatting-and-testing) for test selection and time limits.
+
 ## Compiler status
 
 | Area | Available in the bootstrap compiler | Planned |

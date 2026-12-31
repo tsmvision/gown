@@ -9,7 +9,28 @@ permissions:
   contents: read
 
 jobs:
+  prior-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      verified: ${{ steps.prior.outputs.verified }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Find verified release push for this revision
+        id: prior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verified_release.py
+
   desktop:
+    needs: prior-release
+    if: ${{ !cancelled() && needs.prior-release.outputs.verified != 'true' }}
     strategy:
       fail-fast: false
       matrix:

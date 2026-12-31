@@ -4,6 +4,8 @@
 //
 // The binary precedence table adapts src/go/token/token.go from Go 1.27.5.
 // See ../llvm/scheduler/LICENSE and ../llvm/scheduler/PATENTS.
+mod format;
+pub use format::format_files;
 mod instances;
 mod lexer;
 use crate::{Callback, Direction, Element, Float, Integer, Linkage, Mode, Op, Result, Span};

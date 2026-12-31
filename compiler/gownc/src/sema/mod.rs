@@ -61,6 +61,7 @@ struct Table {
     record_base: usize,
     interfaces: Vec<interfaces::Spec>,
     interface_base: usize,
+    testing: Option<Ty>,
     fields: std::rc::Rc<Vec<HashMap<String, usize>>>,
     c_records: HashSet<usize>,
     record_fields: RecordFields,
@@ -2472,6 +2473,26 @@ impl Builder<'_> {
         } else if let Some(n) = recv {
             method = true;
             let slot = self.slot(&n, at)?;
+            if self.table.testing == Some(self.out.locals[slot].ty)
+                && matches!(name.as_str(), "Check" | "Fail" | "Error")
+            {
+                let count = usize::from(name != "Fail");
+                if args.len() != count {
+                    return Err(at.error(
+                        "E102",
+                        format!(
+                            "testing.T.{name} expects {count} argument(s), got {}",
+                            args.len()
+                        ),
+                    ));
+                }
+                for value in [at.line, at.column] {
+                    args.push(Expr {
+                        at,
+                        kind: Value::Int(value as i64),
+                    });
+                }
+            }
             name = self
                 .table
                 .callable_method(self.out.locals[slot].ty, &name, at)?;
