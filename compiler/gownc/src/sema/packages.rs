@@ -346,11 +346,17 @@ impl Table {
                 "strconv" if self.options.profile == Profile::Std => concat!(
                     include_str!("../../../../library/strconv/strconv.gown"),
                     "\n",
+                    include_str!("../../../../library/strconv/parse.gown"),
+                    "\n",
                     include_str!("../../../../library/strconv/float.gown"),
                     "\n",
                     include_str!("../../../../library/strconv/uscale.gown")
                 ),
-                "strconv" => include_str!("../../../../library/strconv/strconv.gown"),
+                "strconv" => concat!(
+                    include_str!("../../../../library/strconv/strconv.gown"),
+                    "\n",
+                    include_str!("../../../../library/strconv/parse.gown")
+                ),
                 "slices" => include_str!("../../../../library/slices/slices.gown"),
                 _ => return Err(at.error("E101", format!("unknown package '{path}'"))),
             };

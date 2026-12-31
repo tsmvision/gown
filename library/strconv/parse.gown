@@ -1,0 +1,98 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/strconv/atoi.go and atob.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+func ParseBool(s &string) (bool, error) {
+	if s == "1" || s == "t" || s == "T" || s == "true" || s == "TRUE" || s == "True" {
+		return true, nil
+	}
+	if s == "0" || s == "f" || s == "F" || s == "false" || s == "FALSE" || s == "False" {
+		return false, nil
+	}
+	return false, errors.New("invalid syntax")
+}
+
+func FormatBool(b bool) string {
+	if b { return "true" }
+	return "false"
+}
+
+func AppendBool(dst []byte, b bool) []byte {
+	if b { return append(dst, 116, 114, 117, 101) }
+	return append(dst, 102, 97, 108, 115, 101)
+}
+
+func integerDigit(b int) int {
+	if 48 <= b && b <= 57 { return b - 48 }
+	if 97 <= b && b <= 122 { return b - 87 }
+	if 65 <= b && b <= 90 { return b - 55 }
+	return 36
+}
+
+// Keep range separate from syntax so signed conversion can clamp at its
+// own endpoint. The tagged unsigned overflow result has all 64 bits set.
+func magnitude(s &string, start, base, bits int) (uint64, bool, error) {
+	if start == len(s) { return 0, false, errors.New("invalid syntax") }
+	if bits < 1 || bits > 64 { return 0, false, errors.New("invalid bit size") }
+	b := base
+	i := start
+	if b == 0 {
+		b = 10
+		if s[i] == 48 {
+			b = 8
+			if i+1 < len(s) && (s[i+1] == 120 || s[i+1] == 88) {
+				b = 16
+				i += 2
+				if i == len(s) { return 0, false, errors.New("invalid syntax") }
+			}
+		}
+	}
+	if b < 2 || b > 36 { return 0, false, errors.New("invalid base") }
+	radix := uint64(b)
+	maximum := 18446744073709551615
+	limit := maximum >> (64-bits)
+	cutoff := maximum / radix
+	n := uint64(0)
+	for i < len(s) {
+		d := integerDigit(s[i])
+		if d >= b { return 0, false, errors.New("invalid syntax") }
+		if n > cutoff { return maximum, true, errors.New("value out of range") }
+		product := n * radix
+		next := product + uint64(d)
+		if next < product || next > limit {
+			return maximum, true, errors.New("value out of range")
+		}
+		n = next
+		i++
+	}
+	return n, false, nil
+}
+
+func ParseUint(s &string, base, bitSize int) (uint64, error) {
+	bits := bitSize
+	if bits == 0 { bits = 64 }
+	value, _, err := magnitude(s, 0, base, bits)
+	return value, err
+}
+
+func ParseInt(s &string, base, bitSize int) (int64, error) {
+	bits := bitSize
+	if bits == 0 { bits = 64 }
+	negative := len(s) > 0 && s[0] == 45
+	i := 0
+	if negative || len(s) > 0 && s[0] == 43 { i++ }
+	un, overflow, err := magnitude(s, i, base, bits)
+	if err != nil && !overflow { return 0, err }
+	cutoff := uint64(1) << (bits-1)
+	high := int64(cutoff - 1)
+	if negative {
+		if un > cutoff { return -high-1, errors.New("value out of range") }
+		if un == cutoff { return -high-1, nil }
+		return -int64(un), nil
+	}
+	if un >= cutoff { return high, errors.New("value out of range") }
+	return int64(un), nil
+}

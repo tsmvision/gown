@@ -1,0 +1,176 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/strconv/atoi_test.go and atob_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "strconv"
+
+func signed(s &string, base, bits, want int, fail bool) {
+	n, err := strconv.ParseInt(s, base, bits)
+	if n != want || (err != nil) != fail { println("signed"); println(s) }
+}
+
+func unsigned(s &string, base, bits int, want uint64, fail bool) {
+	n, err := strconv.ParseUint(s, base, bits)
+	if bits == 32 {
+		if uint32(n) != uint32(want) { println("width"); println(s) }
+	} else if n != want { println("unsigned"); println(s) }
+	if (err != nil) != fail { println("status"); println(s) }
+}
+
+func boolean(s &string, want, fail bool) {
+	v, err := strconv.ParseBool(s)
+	if v != want || (err != nil) != fail { println("boolean"); println(s) }
+}
+
+func main() {
+	// atoui64tests
+	unsigned("", 10, 64, 0, true)
+	unsigned("0", 10, 64, 0, false)
+	unsigned("1", 10, 64, 1, false)
+	unsigned("12345", 10, 64, 12345, false)
+	unsigned("012345", 10, 64, 12345, false)
+	unsigned("12345x", 10, 64, 0, true)
+	unsigned("98765432100", 10, 64, 98765432100, false)
+	unsigned("18446744073709551615", 10, 64, 18446744073709551615, false)
+	unsigned("18446744073709551616", 10, 64, 18446744073709551615, true)
+	unsigned("18446744073709551620", 10, 64, 18446744073709551615, true)
+	// btoui64tests
+	unsigned("", 0, 64, 0, true)
+	unsigned("0", 0, 64, 0, false)
+	unsigned("1", 0, 64, 1, false)
+	unsigned("12345", 0, 64, 12345, false)
+	unsigned("012345", 0, 64, 5349, false)
+	unsigned("0x12345", 0, 64, 74565, false)
+	unsigned("0X12345", 0, 64, 74565, false)
+	unsigned("12345x", 0, 64, 0, true)
+	unsigned("98765432100", 0, 64, 98765432100, false)
+	unsigned("18446744073709551615", 0, 64, 18446744073709551615, false)
+	unsigned("18446744073709551616", 0, 64, 18446744073709551615, true)
+	unsigned("18446744073709551620", 0, 64, 18446744073709551615, true)
+	unsigned("0xFFFFFFFFFFFFFFFF", 0, 64, 18446744073709551615, false)
+	unsigned("0x10000000000000000", 0, 64, 18446744073709551615, true)
+	unsigned("01777777777777777777777", 0, 64, 18446744073709551615, false)
+	unsigned("01777777777777777777778", 0, 64, 0, true)
+	unsigned("02000000000000000000000", 0, 64, 18446744073709551615, true)
+	unsigned("0200000000000000000000", 0, 64, 2305843009213693952, false)
+	// atoi64tests
+	signed("", 10, 64, 0, true)
+	signed("0", 10, 64, 0, false)
+	signed("-0", 10, 64, 0, false)
+	signed("1", 10, 64, 1, false)
+	signed("-1", 10, 64, -1, false)
+	signed("12345", 10, 64, 12345, false)
+	signed("-12345", 10, 64, -12345, false)
+	signed("012345", 10, 64, 12345, false)
+	signed("-012345", 10, 64, -12345, false)
+	signed("98765432100", 10, 64, 98765432100, false)
+	signed("-98765432100", 10, 64, -98765432100, false)
+	signed("9223372036854775807", 10, 64, 9223372036854775807, false)
+	signed("-9223372036854775807", 10, 64, -9223372036854775807, false)
+	signed("9223372036854775808", 10, 64, 9223372036854775807, true)
+	signed("-9223372036854775808", 10, 64, -9223372036854775808, false)
+	signed("9223372036854775809", 10, 64, 9223372036854775807, true)
+	signed("-9223372036854775809", 10, 64, -9223372036854775808, true)
+	// btoi64tests
+	signed("", 0, 64, 0, true)
+	signed("0", 0, 64, 0, false)
+	signed("-0", 0, 64, 0, false)
+	signed("1", 0, 64, 1, false)
+	signed("-1", 0, 64, -1, false)
+	signed("12345", 0, 64, 12345, false)
+	signed("-12345", 0, 64, -12345, false)
+	signed("012345", 0, 64, 5349, false)
+	signed("-012345", 0, 64, -5349, false)
+	signed("0x12345", 0, 64, 74565, false)
+	signed("-0X12345", 0, 64, -74565, false)
+	signed("12345x", 0, 64, 0, true)
+	signed("-12345x", 0, 64, 0, true)
+	signed("98765432100", 0, 64, 98765432100, false)
+	signed("-98765432100", 0, 64, -98765432100, false)
+	signed("9223372036854775807", 0, 64, 9223372036854775807, false)
+	signed("-9223372036854775807", 0, 64, -9223372036854775807, false)
+	signed("9223372036854775808", 0, 64, 9223372036854775807, true)
+	signed("-9223372036854775808", 0, 64, -9223372036854775808, false)
+	signed("9223372036854775809", 0, 64, 9223372036854775807, true)
+	signed("-9223372036854775809", 0, 64, -9223372036854775808, true)
+	// atoui32tests
+	unsigned("", 10, 32, 0, true)
+	unsigned("0", 10, 32, 0, false)
+	unsigned("1", 10, 32, 1, false)
+	unsigned("12345", 10, 32, 12345, false)
+	unsigned("012345", 10, 32, 12345, false)
+	unsigned("12345x", 10, 32, 0, true)
+	unsigned("987654321", 10, 32, 987654321, false)
+	unsigned("4294967295", 10, 32, 4294967295, false)
+	unsigned("4294967296", 10, 32, 4294967295, true)
+	// atoi32tests
+	signed("", 10, 32, 0, true)
+	signed("0", 10, 32, 0, false)
+	signed("-0", 10, 32, 0, false)
+	signed("1", 10, 32, 1, false)
+	signed("-1", 10, 32, -1, false)
+	signed("12345", 10, 32, 12345, false)
+	signed("-12345", 10, 32, -12345, false)
+	signed("012345", 10, 32, 12345, false)
+	signed("-012345", 10, 32, -12345, false)
+	signed("12345x", 10, 32, 0, true)
+	signed("-12345x", 10, 32, 0, true)
+	signed("987654321", 10, 32, 987654321, false)
+	signed("-987654321", 10, 32, -987654321, false)
+	signed("2147483647", 10, 32, 2147483647, false)
+	signed("-2147483647", 10, 32, -2147483647, false)
+	signed("2147483648", 10, 32, 2147483647, true)
+	signed("-2147483648", 10, 32, -2147483648, false)
+	signed("2147483649", 10, 32, 2147483647, true)
+	signed("-2147483649", 10, 32, -2147483648, true)
+	boolean("", false, true)
+	boolean("asdf", false, true)
+	boolean("0", false, false)
+	boolean("f", false, false)
+	boolean("F", false, false)
+	boolean("FALSE", false, false)
+	boolean("false", false, false)
+	boolean("False", false, false)
+	boolean("1", true, false)
+	boolean("t", true, false)
+	boolean("T", true, false)
+	boolean("TRUE", true, false)
+	boolean("true", true, false)
+	boolean("True", true, false)
+	// Additional width, syntax and ownership boundaries.
+	signed("zZ", 36, 0, 1295, false)
+	signed("+0x7f", 0, 8, 127, false)
+	signed("-128", 10, 8, -128, false)
+	signed("-129", 10, 8, -128, true)
+	signed("+128", 10, 8, 127, true)
+	signed("-1", 10, 1, -1, false)
+	signed("1", 10, 1, 0, true)
+	signed("01", 1, 64, 0, true)
+	signed("f", 37, 64, 0, true)
+	signed("1", 10, -1, 0, true)
+	signed("-", 0, 0, 0, true)
+	signed("0x", 0, 64, 0, true)
+	signed("0x10", 16, 64, 0, true)
+	signed("0b101", 0, 64, 0, true)
+	signed("1_000", 0, 64, 0, true)
+	unsigned("-1", 10, 0, 0, true)
+	unsigned("+1", 10, 0, 0, true)
+	unsigned("1", 10, 65, 0, true)
+	unsigned("100000000", 2, 8, 18446744073709551615, true)
+	unsigned("100000000", 2, 16, 256, false)
+	boolean("trUE", false, true)
+	if strconv.FormatBool(false) != "false" || strconv.FormatBool(true) != "true" { println("format") }
+	raw := []byte{36}
+	raw = strconv.AppendBool(raw, true)
+	raw = strconv.AppendBool(raw, false)
+	word := "$truefalse"
+	if len(raw) != len(word) { println("length") }
+	for i := 0; i < len(word); i++ {
+		if raw[i] != word[i] { println("append") }
+	}
+	println("ok")
+}

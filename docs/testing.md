@@ -122,6 +122,10 @@ The [host program](../tests/pass/go-mime.gown) runs all 38 parser rows, three ma
 
 [Compiler cases](../compiler/gownc/tests/media_type.rs) cover aliases, profile limits and a [conflicting map update](../tests/fail/mime-loan.gown) on line 8. Expect `E201` from both checking and emission. Require the desktop builder to leave no executable. Run the successful program under the sanitizer as well.
 
+## Go 1.0.1 integer and boolean parsing
+
+The [native cases](../tests/pass/go-parse-values.gown) adapt all 94 rows of the six integer tables and all 14 boolean cases. Check the 32-bit tables with an explicit width and narrow the unsigned result just as the tagged test does. Include both sign endpoints, explicit and inferred bases, invalid widths, overflow, a consumed append destination and malformed spellings. A [moved string](../tests/fail/parse-bool-moved.gown) must give `E204` at line 8 without output from the compiler.
+
 ## Go 1.0.1 integer formatting
 
 Run the [integer cases](../tests/pass/go-fmt.gown) as native programs on all three hosts. The only output is `ok`. The first 39 cases use the distinct signed integer inputs and expected strings from the [tagged table](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/fmt/fmt_test.go). They include `int64(-1 << 63)` formatted with `%b`. Another 27 calls cover dynamic widths, exceptional inputs, UTF-8, both limits, precision above 65, plain printing and ownership. Check in the sanitizer suite too.

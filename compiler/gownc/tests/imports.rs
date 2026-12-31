@@ -228,6 +228,15 @@ fn decimal_conversion_uses_the_declared_shared_string_parameter() {
     rejects(&src.replace("Atoi(text)", "Atoi(&mut text)"), "E102");
     rejects(&src.replace("Atoi(text)", "Atoi(text, 10)"), "E102");
     rejects(&src.replace("Atoi(text)", "syntax()"), "E101");
+    rejects(
+        &src.replace("Atoi(text)", "ParseInt(text, true, 64)"),
+        "E102",
+    );
+    rejects(&src.replace("Atoi(text)", "ParseUint(text, 10)"), "E102");
+    rejects(
+        include_str!("../../../tests/fail/parse-bool-moved.gown"),
+        "E204",
+    );
     let library = r#"package parse
 import "strconv"
 func number(text &string) int {
@@ -241,6 +250,9 @@ func number(text &string) int {
     };
     let ir = emit_llvm_with(library, opts).unwrap();
     assert!(ir.contains("call { i64, %error } @gown.strconv.Atoi(ptr"));
+    let hex = library.replace("Atoi(text)", "ParseInt(text, 0, 64)");
+    check_with(&hex, opts).unwrap();
+    emit_llvm_with(&hex, opts).unwrap();
     let core = Options {
         profile: Profile::Core,
         ..opts

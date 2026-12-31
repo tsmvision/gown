@@ -1,0 +1,10 @@
+package main
+
+import "strconv"
+
+func main() {
+	text := "true"
+	owner := text
+	v, err := strconv.ParseBool(text)
+	println(owner)
+}

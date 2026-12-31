@@ -110,6 +110,10 @@ The [media type port](../library/mime/mediatype.gown) follows the tagged [gramma
 
 The [tagged tests](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/mime/mediatype_test.go) cover token errors, quoted text, RFC 2231, duplicate names and serialization. The formatter accepts ASCII parameter values. Keep extension lookup and multipart handling separate. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).
 
+## Integer and boolean parsing in go1.0.1
+
+[Value parsing](../library/strconv/parse.gown) adapts [atoi.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/strconv/atoi.go) and [atob.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/strconv/atob.go). The [fixture](../tests/pass/go-parse-values.gown) uses the [integer](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/strconv/atoi_test.go) and [boolean](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/strconv/atob_test.go) tables under the [license](../upstream/go1.0.1/LICENSE) and [patent grant](../upstream/go1.0.1/PATENTS). These are the scalar parsers behind the tagged flag values. Bound widths before shifting, keep the unsigned range signal separate from syntax failure and return Gown errors. The structured `NumError` fields remain open. Keep the existing `Atoi` decimal diagnostics.
+
 ## Signed integer formatting in go1.0.1
 
 The [formatter](../library/fmt/format.gown) uses [format.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/fmt/format.go) for scratch storage, integer digits, signs, padding and prefixes. The [printing loop](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/fmt/print.go#L995) supplies flag parsing, width and precision, operand order and diagnostic text. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).
