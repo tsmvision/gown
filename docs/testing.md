@@ -16,6 +16,10 @@ The [Rust tests](../compiler/gownc/tests/floats.rs) cover syntax, constant range
 
 The [decimal sweep](../tests/decimal_powers.py) compares 277 binary32 powers and 2,098 binary64 powers at O0 and O2. Compute adjacent IEEE encodings and the exact rational midpoints independently. Require the shortest decimal in that interval, prefer the closest candidate and resolve ties toward an even final digit. Parse every output back at its original width. Go case 88 needs the wider upper half of this interval.
 
+## Go 1.0.1 field names
+
+[Compiler cases](../compiler/gownc/tests/json_records.rs) exercise Unicode range endpoints, a hole in a strided range, letters added after Unicode 6.0, non-decimal numerals, reserved characters and duplicate tags. Check the tag's first byte on line 2 at column 23 and the same diagnostic from both compiler entry points. In [structured tests](../tests/structured.py), build the [tagged record](../tests/data/json/tagkeys.gown) at O0 and O2. Decode literal and escaped names, compare encoded bytes and require the complete typed path and original value for missing or invalid fields.
+
 ## Desktop acceptance
 
 The [scheduler checks](scheduler.md#acceptance) replay 15 programs with one and three workers. Use [a waiting foreign function](../tests/scheduler/blocking.gown) to test independent task progress at O0 and O2. Run the [Go relay](scheduler.md#upstream-channel-chain) with 10,000 links on two workers. Measure the [common workload](../tests/scheduler/load.gown) in both modes at 64 tasks. The 10,000-task pooled run requires 10,000 registered waits, three process threads including main, each ID exactly once and zero remaining task records after reclamation. Keep raw times, peak resident bytes and process thread counts in the hosted log.

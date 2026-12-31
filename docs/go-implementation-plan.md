@@ -37,7 +37,7 @@ When extending the index, check that each ID appears in exactly one annual headi
 
 ## Establish the go1 baseline
 
-The first port is the largest dependency. Gown 1.0.0 includes only part of Go 1 and already exposes some later constructs. A single escape-analysis fix cannot establish full `go1.0.1` behavior. Complete the following work inside `release/go1.0.1`. Keep the published Gown 1.0.0 compiler, assets, examples and tag available.
+Use the [Go 1 inventory and patch review](go1-baseline.md) to locate individual API records, package gaps and all 74 changed paths. The first port is the largest dependency. Gown 1.0.0 includes only part of Go 1 and already exposes some later constructs. A single escape-analysis fix cannot establish full `go1.0.1` behavior. Complete the following work inside `release/go1.0.1`. Keep the published Gown 1.0.0 compiler, assets, examples and tag available.
 
 | Order | Implementation | Evidence before advancing |
 |---|---|---|

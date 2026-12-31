@@ -14,14 +14,14 @@ impl Issues {
     pub(super) fn literal(&mut self, header: &mut String, text: &str, seq: &mut usize) -> String {
         // Compiler-private literals carry the field path separately so
         // retaining a typed error never retains the input or allocates.
-        let mut parts = text.splitn(3, '|');
-        let code = match parts.next() {
-            Some("missing") => 1,
-            Some("value") => 2,
+        // Paths may include any number of '|' characters in JSON field tags.
+        let (kind, rest) = text.split_once('|').unwrap();
+        let (path, message) = rest.rsplit_once('|').unwrap();
+        let code = match kind {
+            "missing" => 1,
+            "value" => 2,
             _ => 3,
         };
-        let path = parts.next().unwrap();
-        let message = parts.next().unwrap();
         let cause = text_constant(header, message, seq);
         let p = text_constant(header, path, seq);
         let descriptor = format!("@.decode.{}", self.0.len());

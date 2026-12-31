@@ -30,6 +30,13 @@ The [first patch](go-releases/2012.md#go101) is in progress on `release/go1.0.1`
 
 Use `git log -1 --format=%H -- docs/go-release-progress.md` for the latest recorded tip and `git rev-parse HEAD` for the working tip. Confirm the corresponding [run](https://github.com/tsmvision/gown/actions/workflows/desktop.yml?query=branch%3Arelease%2Fgo1.0.1) before crediting any new result. Next, compare the inherited Go 1 operations and review all 74 changed paths. Keep this release open until the [baseline and patch criteria](go-implementation-plan.md#establish-the-go1-baseline) pass.
 
+### 2026-12-31 · Initial inventory and JSON keys
+
+- [37b20ff](https://github.com/tsmvision/gown/commit/37b20ff26a4ee53375a49fd40dfe31716708bda5) is the first pushed implementation checkpoint. [Run 85](https://github.com/tsmvision/gown/actions/runs/53033832062) started from that exact SHA. Windows passed the desktop job. Recheck the remaining jobs before marking this revision verified.
+- [Baseline review](go1-baseline.md) records all 127 package paths, the four additional registered imports and 74 changed paths. Regenerate the per-declaration inventory with `python3 -B scripts/go1_inventory.py`. Package presence and the 24,534 API rows carry no completion credit.
+- [JSON field keys](go-reuse.md#json-field-names-in-go101) now use the upstream punctuation rule and Unicode 6.0.0 tables. The offline comparison checks all 452 ranges. Require [hosted round trips and diagnostics](testing.md#go-101-field-names) on this commit. Verify the original field value and exact path after a failed decode.
+- Next, adapt [escape analysis](go-releases/2012.md#go101) to nested worker captures. Keep the [inherited work](go1-baseline.md#inherited-package-review), migration tests and remaining patch cases open. Resume from the latest working revision on this branch.
+
 ## Standing instructions
 
 - Work from the Gown root. Keep source checkouts, caches and temporary results inside the project. Use Git commands for Git metadata. Leave project agent configuration and global settings unchanged. Preserve unrelated files and staging.

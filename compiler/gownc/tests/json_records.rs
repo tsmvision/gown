@@ -1,6 +1,28 @@
 use gownc::{check, emit_llvm};
 
 #[test]
+fn go1_field_tags_use_the_pinned_letter_digit_and_punctuation_sets() {
+    let source = |key: &str| {
+        format!("package main\ntype T struct {{ F int `json:\"{key}\"` }}\nfunc main() {{}}")
+    };
+    for key in ["$%-/", "text/html%", "a|b||", "色は匂へど", "𐐀٠𝟎", "ªµ"] {
+        check(&source(key)).unwrap();
+    }
+    for key in [
+        "", "a b", "a,b", "a'b", "a\"b", "a\\b", "©", "«", "²", "Ⅲ", "e\u{301}", "Ა", "🦀",
+    ] {
+        let src = source(key);
+        let d = check(&src).expect_err(key);
+        assert_eq!((d.code, d.span.line, d.span.column), ("E002", 2, 23), "{d}");
+        assert_eq!(d, emit_llvm(&src).unwrap_err());
+    }
+    let duplicate = source("a|b").replace("F int", "A int `json:\"a|b\"`; F int");
+    let d = check(&duplicate).unwrap_err();
+    assert_eq!(d.code, "E101");
+    assert_eq!(d, emit_llvm(&duplicate).unwrap_err());
+}
+
+#[test]
 fn decoders_use_nominal_types_and_an_isolated_scope() {
     let source = r#"package main
 import "encoding/json"

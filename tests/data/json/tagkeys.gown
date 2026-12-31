@@ -1,0 +1,39 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/encoding/json/tagkey_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+    "encoding/json"
+    "errors"
+    "os"
+)
+
+type Tagged struct {
+    Punctuation string `json:"!#$%&()*+-./:<=>?@[]^_{|}~"`
+    Japanese string `json:"色は匂へど"`
+    Media string `json:"text/html%"`
+    Digits int `json:"𐐀٠𝟎"`
+}
+
+func main() {
+    input, err := os.ReadFile("tags-in")
+    if err != nil { println(err); return }
+    row := Tagged{Punctuation: "keep"}
+    problem := json.UnmarshalRequired(input, &mut row)
+    if problem != nil {
+        var detail json.DecodeError
+        if errors.As(problem, &mut detail) {
+            println(detail.Kind())
+            println(detail.Path())
+        }
+        println(problem)
+    }
+    data, failure := json.Marshal(row)
+    if failure != nil { println(failure); return }
+    status := os.WriteFile("tags-out", data, 384)
+    if status != nil { println(status) }
+}

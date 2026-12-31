@@ -12,6 +12,14 @@ The upstream [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e03
 
 [runVersion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/version.go) supplies the no-argument rule and output format in the [CLI](../cmd/gown/src/main.rs). Substitute the tool name and use the embedded value. Check both the normal command and an extra argument in the [desktop suite](../tests/desktop.py). Keep Gown's existing short options and validate the installation separately in [clean extraction tests](../tests/installed.py).
 
+## JSON field names in go1.0.1
+
+The [encoder change](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/json/encode.go#L414) expands the punctuation accepted by `isValidTag`. [Parsing a field](../compiler/gownc/src/frontend/mod.rs) applies that test before generating any adapter. Gown reports malformed explicit tags at compile time. The Go encoder falls back to the field name. The [existing adapter](../compiler/gownc/src/sema/json.rs) already sends both tags and values through [quote](../library/encoding/json/encode.gown).
+
+The [range lookup](../compiler/gownc/src/frontend/unicode.rs) adapts [letter.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/unicode/letter.go) and carries the 414 letter and 38 decimal digit triples from [tables.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/unicode/tables.go) in their original order. Combine the 16-bit and 32-bit arrays within each category and preserve the stride. This pins character membership to Unicode 6.0.0 across Rust versions. The [Go notices](../upstream/go1.0.1/LICENSE) and [patent grant](../upstream/go1.0.1/PATENTS) accompany the port.
+
+The [record case](../tests/data/json/tagkeys.gown) adapts [TestStructTagObjectKey](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/json/tagkey_test.go). Gown also needs [typed error paths](../compiler/gownc/src/llvm/issues.rs). Split the private error descriptor at the first and last separators so a key containing a vertical bar survives a failed transaction.
+
 ## Choose the source
 
 For each [release after 1.0.0](go-language-plan.md#release-workflow), the [matching Go tag](go-release-index.md) determines the source and the complete feature set. For example, use `golang/go` at `go1.1` to produce `tsmvision/gown` at `go1.1`. Read the [Go 1.1 notes](https://go.dev/doc/go1.1) and compare the source and tests with `go1.0.3`. For each [change](go-language-plan.md#adapting-a-source-change), locate the corresponding Gown code before editing. Keep a working port, adapt additions and fixes with their tests, and follow verified removals or replacements.

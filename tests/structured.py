@@ -47,6 +47,28 @@ def convert(cli, work):
         assert output.read_bytes() == wire(payload)
 
 
+def tag_keys(cli, work):
+    # go1.0.1 TestStructTagObjectKey plus required-field diagnostics and rollback.
+    key = "!#$%&()*+-./:<=>?@[]^_{|}~"
+    row = {key: "Union Rags", "色は匂へど": "いろはにほへと", "text/html%": "brut", "𐐀٠𝟎": 42}
+    old = {key: "keep", "色は匂へど": "", "text/html%": "", "𐐀٠𝟎": 0}
+    exe = work / ("tagkeys" + EXT)
+    source = ROOT / "tests/data/json/tagkeys.gown"
+    for flag in ([], ["--debug"]):
+        program = exe if not flag else work / ("tagkeys-debug" + EXT)
+        call(work, cli, "build", source, *flag, "-o", program)
+        for payload, output, result in [
+            (wire(row), "", row),
+            (json.dumps(row).encode(), "", row),
+            (b"{}", f"1\n$.{key}\nmissing JSON field\n", old),
+            (wire({key: 3}), f"2\n$.{key}\ninvalid JSON object\n", old),
+            (wire({key: "new"}), "1\n$.色は匂へど\nmissing JSON field\n", old),
+        ]:
+            (work / "tags-in").write_bytes(payload)
+            assert call(work, program) == output
+            assert (work / "tags-out").read_bytes() == wire(result)
+
+
 def round_trip(work, exe, counted=False):
     (work / "source").write_bytes(wire(RECORD))
     (work / "table").write_bytes(wire(TABLE))
@@ -123,6 +145,7 @@ def run(cli, work):
     area = work / "json tests"
     area.mkdir()
     convert(cli, area)
+    tag_keys(cli, area)
     diagnostics(cli, area)
     program = area / ("json" + EXT)
     call(area, cli, "build", SHAPES, "-o", program)

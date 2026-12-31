@@ -10,6 +10,7 @@ mod format;
 pub use format::format_files;
 mod instances;
 mod lexer;
+mod unicode;
 use crate::{Callback, Direction, Element, Float, Integer, Linkage, Mode, Op, Result, Span};
 use lexer::{Kind, Token};
 
@@ -625,9 +626,12 @@ impl Parser {
                     .strip_prefix("json:\"")
                     .and_then(|t| t.strip_suffix('"'))
                     .filter(|k| {
+                        // go1.0.1 src/pkg/encoding/json/encode.go, isValidTag.
                         !k.is_empty()
-                            && k.bytes()
-                                .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+                            && k.chars().all(|c| {
+                                "!#$%&()*+-./:<=>?@[]^_{|}~".contains(c)
+                                    || unicode::letter_or_digit(c)
+                            })
                     })
                     .ok_or_else(|| {
                         self.peek()

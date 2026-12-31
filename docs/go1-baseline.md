@@ -1,0 +1,98 @@
+# Go 1 inventory for go1.0.1
+
+[Active release](go-release-progress.md) · [Implementation order](go-implementation-plan.md#establish-the-go1-baseline) · [First patch](go-releases/2012.md#go101)
+
+The comparison starts with [Gown v1.0.0](https://github.com/tsmvision/gown/tree/ca03753518510f85020ad01f94372dd147bbca83), [Go 1](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) and [Go 1.0.1](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). This page records the initial differences and the tests that can close them. See the [release log](go-release-progress.md#go101-work-log) for subsequent progress. No row counts as verified functionality solely because an import or example exists.
+
+## Reproduce the inventory
+
+Keep the Go tags in a separate repository under the Gown project root. For a new checkout, initialize the mirror once and fetch the two tags. If it already exists, reuse it. The Gown checkout needs its own original `v1.0.0` tag and commit.
+
+```sh
+git init --bare target/go
+git -C target/go fetch --depth=1 --no-tags https://github.com/golang/go.git refs/tags/go1:refs/tags/go1 refs/tags/go1.0.1:refs/tags/go1.0.1
+python3 -B scripts/go1_inventory.py
+git -C target/go diff --no-renames go1 go1.0.1
+```
+
+The [offline inventory](../scripts/go1_inventory.py) checks all three commits and both copies of [api/go1.txt](https://github.com/golang/go/blob/6174b5e21e73714c63061e66efdbe180e1c5491d/api/go1.txt). Their Git blob is `e6bdd173e92edaac621b2f54621634742d8e7139`. It also compares the two Unicode tables used for JSON names. It regenerates three tab-separated files under `target/go1-inventory/`.
+
+| File | Initial findings on 2026-12-31 |
+|---|---|
+| `operations.tsv` | 24,534 declarations with original line numbers, package, platform and initial disposition. There are 6,580 common rows and 17,954 platform rows. The latter include repeated declarations for different architectures and cgo configurations. |
+| `packages.tsv` | 127 packages. The [original import registry](https://github.com/tsmvision/gown/blob/ca03753518510f85020ad01f94372dd147bbca83/compiler/gownc/src/sema/sources.rs#L18) has 17 matching names covering 1,279 rows. The [test harness](../compiler/gownc/src/testing.rs) supplies a separate route for 48 rows. The other 109 package paths, covering 23,207 rows, are absent from both routes. |
+| `changes.tsv` | 74 paths across the full [source comparison](https://github.com/golang/go/compare/go1..go1.0.1), including one addition and 73 edits. The source and test subset contains 56 of them. |
+
+Read the declaration in its tagged source before defining an operation. For instance, the API summary shows one string result for `path.Split`. The [implementation](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/path/path.go#L106) returns both directory and file. [Gown](../library/path/path.gown) creates two independent strings. Preserve that behavior. Check reassembly, the empty filename after a slash and use after input cleanup. Keep platform-specific records separate. The old Darwin results cannot verify present-day macOS arm64.
+
+## Inherited package review
+
+Each row gives a starting case and at least one unresolved part of the contract. For each declaration, record the actual disposition, safety adaptation, positive case, first invalid or boundary case and evidence in the [work log](go-release-progress.md#record-for-each-release). Recheck all the other paths in the inventory as package support grows.
+
+| Go package | Gown starting point | Boundary or gap |
+|---|---|---|
+| bufio | [Scanner](../library/bufio/scan.gown) | Separate later scanner APIs. Check buffered readers and writers with partial reads and EOF. |
+| bytes | [Byte operations](../library/bytes/bytes.gown) | Compare empty separators and malformed input. A retained subslice must prevent overlapping writes. |
+| database/sql | [Service signatures](../compiler/gownc/src/sema/services.rs) | A test driver does not establish the original Open, Exec or row iteration contracts. Check errors before driver calls. |
+| encoding/binary | [Word operations](../library/encoding/binary/binary.gown) | Match the ByteOrder interface and short buffers. Account for later append helpers separately. |
+| encoding/json | [Record adapter](../compiler/gownc/src/sema/json.rs) | Check keys, unsupported types, missing fields, duplicate names and atomic replacement. Streaming and general reflection remain open. |
+| errors | [Package signatures](../compiler/gownc/src/sema/packages.rs) | Check New with distinct identities for equal text. Compare later Is and As separately. |
+| fmt | [Error construction](../compiler/gownc/src/sema/packages.rs) | Verify ordinary formatting, scanning and the minimum signed integer. Separate later wrapping behavior. |
+| io | [Copy](../library/io/copy.gown) | Check short writes, read errors and two conflicting mutable arguments. Review other stream contracts and later helpers. |
+| net | [Desktop networking](../compiler/gownc/src/llvm/net.c) | [Loopback TCP](../tests/tcp.py) covers a subset. Check other transports, addresses, deadlines and concurrent closes. |
+| net/http | [HTTP](../library/net/http) | [Service tests](../tests/service.py) exercise bounded requests. Check handlers, transport, headers, files and shutdown by source version. |
+| net/http/httptest | [Dispatch](../compiler/gownc/src/sema/services.rs) | Compare the server lifecycle and response recorder with the tagged implementation. |
+| os | [File handling](../library/os/file.gown) | Check file ownership, permission errors and platform operations. The later ReadFile and WriteFile names need migration. |
+| path | [Path cases](../tests/data/streams/path_test.gown) | Check root cleanup and split results. Join currently takes two inputs. Add the remaining arities, Match and ErrBadPattern. |
+| strconv | [Numeric conversion](../library/strconv) | Check base selection, overflow, rounding, quotes and invalid bytes. |
+| strings | [Text operations](../library/strings/strings.gown) | Check empty substrings, UTF-8 boundaries and the lifetime of trimmed views. Audit later Clone and Compare names. |
+| sync | [Worker lowering](../compiler/gownc/src/sema/tasks.rs) | Compare WaitGroup Add, Done and Wait. Keep later Go helpers separate. Check locks and conditions. |
+| testing | [Test discovery](../compiler/gownc/src/testing.rs) | Check an invalid test signature and failure reporting. Review benchmarks and examples separately. |
+| time | [Service signatures](../compiler/gownc/src/sema/services.rs) | Compare timestamps, durations, zones and errors. A timer alone cannot verify calendar behavior. |
+
+The four additional registered imports are `cmp`, `context`, `maps` and `slices`. Preserve their implementations and the original [consumer tests](../tests/contracts/consumers.json). Record a migration and check the precise introduction release before exposing them in the matched public surface.
+
+## Language, runtime and tools
+
+| Review | Starting case | Outstanding evidence |
+|---|---|---|
+| [Grammar and built-ins](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/doc/go_spec.html) | [Parser](../compiler/gownc/src/frontend/mod.rs) and [Gown grammar](language.md) | Compare declaration forms, parameters, composite literals, control flow, built-ins, interfaces, conversions and method sets. Check both the minimal valid input and the first rejected token. |
+| Functions and memory | [Closure cases](../compiler/gownc/tests/closures.rs) and [borrow checker](../compiler/gownc/src/borrowck) | Propagate capture ownership through nested scopes. Check one release of a moved owner, E204 after movement, E207 for an escaping worker loan and E205 for returning a local loan. |
+| Runtime and host boundary | [Scheduler](../compiler/gownc/src/llvm/scheduler) and [ABI cases](../tests/platform) | Review startup order, defer, panic, recovery, channels, reflection and system calls. Record intentional ownership and native ABI differences. Check cleanup at O0 and O2. |
+| Tools and dependencies | [CLI](../cmd/gown/src/main.rs) and [local packages](../tests/local_packages.py) | Check the version command, package selection, testing, documentation, build and linking. Reproduce upstream package selection with offline fixtures. |
+| Premature features | [Consumer contracts](compatibility.md) | Audit generic functions and types, range without bindings, three-index slicing and later library calls. Keep migration failures separate from missing Go 1 operations. No release can close with unresolved differences. |
+
+## First patch review
+
+Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f) for implementations and fixtures. Counts include tests. These groups partition all 74 paths. The single new file is the nested multipart fixture. Unless accompanied by a verified revision in the [work log](go-release-progress.md), the checks below are open.
+
+| Upstream area | Paths | Port or verification action |
+|---|---:|---|
+| AUTHORS, CONTRIBUTORS | 2 | Keep attribution in the original tree. Carry the applicable [notices](go-reuse.md#release-identity-in-go101) with every adaptation. |
+| VERSION | 1 | Embed the exact file and verify distribution identity. |
+| doc and lib/godoc | 15 | Review spec corrections, exported identifier link, embedded selector, Offsetof result, examples and installation text. Keep Go project site assets separate from language behavior. |
+| dist and sudo.bash | 2 | The Mac debugger message depends on the presence of the old coverage tool. Check Gown installation guidance against actual bundled tools. |
+| gc/esc.c and test/escape2.go | 2 | Follow closure references back to the original binding, including nested captures and loop-local values. |
+| cmd/go | 4 | Replay the active selectTag case, missing go1 tag and invalid host paths. Dependency selection is separate from Gown release naming. |
+| cmd/godoc | 3 | Check the app build constraint and installation changes against Gown documentation tooling. |
+| crypto/tls | 4 | Check the tagged server name selection case, selected certificate, associated response and handshake failure cleanup against the transport. |
+| database/sql | 1 | Return an Exec argument conversion error before calling the driver. |
+| encoding/ascii85 | 2 | Four zero bytes must produce one z and advance the input. Follow them with another block and a short tail. |
+| encoding/asn1 | 2 | Reject overflowing lengths and leading zeros. Test both the last valid and first invalid size. |
+| encoding/base64 | 2 | Distinguish missing final padding from an incorrect padding character and report the correct input offset. |
+| encoding/json | 2 | [Test tag punctuation, letters, digits and typed error paths](testing.md#go-101-field-names). |
+| encoding/pem | 2 | Trim trailing spaces and tabs from a line and ensure the input always shrinks. |
+| flag | 1 | Adapt the corrected pointer and printing examples when documenting flag declarations. |
+| fmt | 2 | Allow 65 bytes for the sign and 64 binary digits of the minimum int64. |
+| html | 1 | Write numeric references for quotes and apostrophes. Preserve all other escaping rules. |
+| mime | 2 | Return an empty type and no parameters on invalid input. Check the original error text. |
+| mime/multipart | 3 | Read both inner parts and the outer attachment. Accept a closing boundary without a final newline. |
+| net/http | 2 | Check HTML quote escaping and the file server example with a stripped prefix. |
+| net socket files | 4 | Preserve descriptor identity during concurrent close and release the resource exactly once. |
+| net/url | 2 | Encode the additional reserved punctuation in the upstream query fixture. Preserve the unreserved tilde. |
+| os | 1 | Recognize both the Windows denied-access error and the package permission sentinel. |
+| path and path/filepath | 2 | Document and verify that only a root keeps its final separator after Clean. |
+| reflect | 2 | Require TypeOf(nil) to return nil. Check equality where either or both inputs are nil. |
+| runtime | 1 | Record Caller skip 1 as the caller's caller and distinguish Callers. |
+| text/template | 3 | Use the element type for a final piped argument to a variadic function. Check apostrophe escaping. |
+| time | 4 | Verify RFC822 and RFC822Z with a colon, a single fractional digit, Windows zones without transitions and UnixNano range documentation. |
