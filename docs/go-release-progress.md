@@ -43,6 +43,12 @@ Use `git log -1 --format=%H -- docs/go-release-progress.md` for the latest recor
 - [Capture flow](go-reuse.md#nested-capture-flow-in-go101) now propagates free names to their original bindings. [Runtime and rejection tests](testing.md#go-101-nested-workers) check a moved byte buffer, a copied scalar and a retained channel. Require the same E204, E205 and E207 failures from the checker and emitter. A nested callback argument is still unsupported.
 - Verify this commit on all three hosts. Review the [remaining changes](go1-baseline.md#first-patch-review), starting with the HTML and query escaping cases. Keep earlier gaps visible until the complete release is accepted.
 
+### 2026-12-31 · Hourly report update
+
+The owner added completion estimates to the existing progress report. A reminder for this conversation is active for each New York hour. The [report format](roadmap.md#hourly-report) also applies when the main task is still running. Check the local delivery record before repeating a report. A preview leaves the schedule unchanged. Preserve the time and forecasts on pause and refresh the estimate on resume.
+
+The first post-1.0.0 version has no measured completion rate. Its initial planning scenario assumes one to three active development days per previously absent package path and another month for compiler, tool and integration work. Using the [109 paths](go1-baseline.md#reproduce-the-inventory) gives a provisional May to December 2027 range with low confidence under continuous work. Package sizes vary widely. Replace this scenario with measured throughput as groups of operations pass. It is an estimate for `go1.0.1` only.
+
 ## Standing instructions
 
 - Work from the Gown root. Keep source checkouts, caches and temporary results inside the project. Use Git commands for Git metadata. Leave project agent configuration and global settings unchanged. Preserve unrelated files and staging.
@@ -55,11 +61,11 @@ Use `git log -1 --format=%H -- docs/go-release-progress.md` for the latest recor
 
 ## Resume in order
 
-1. Check the last delivered hourly report and the next local deadline. Follow the [hourly reporting rules](roadmap.md#how-to-continue) even during editing, builds and CI. Show the exact release ID and ordinal, a ten-cell progress bar out of 100 and current work. Report overall completion and Windows, Ubuntu and macOS evidence separately. A progress preview leaves the next deadline unchanged.
+1. Check the last delivered hourly report and the next local deadline. Follow the [hourly reporting rules](roadmap.md#hourly-report) at minute zero in New York even during editing, builds and CI. Show the exact release ID, ordinal / total, a ten-cell percentage bar, current work and separate expected completion windows for the task and the full release. Give confidence and the basis for each forecast. Report overall completion and Windows, Ubuntu and macOS evidence separately. A progress preview leaves the next deadline unchanged.
 2. Check the branch, worktree, index, remote heads and relevant annotated tag targets. Retrieve the latest documentation checkpoint with `git log -1 -- docs/go-release-progress.md`. Distinguish the integrated documentation revision from the last shipped release.
 3. Review any unfinished edits and pending checks before selecting a new task. If a release was interrupted, resume its existing branch at the first unfinished action. If integration already succeeded, check the tag and cleanup before repeating a step. Preserve any branch that has advanced.
 4. During the implementation series, follow the [first unfinished official entry](go-release-index.md). Compare its base and target with the official history, inspect the full source difference and use the linked annual plan. Continue independent work on this version while waiting for a runner. Resolve failed checks before advancing.
-5. On `stop` or `pause`, stop new work and save the current branch, base, tip, latest verified revision, unfinished changes, pending job links and next action. Preserve local work if a commit is inappropriate. Record the last delivered hourly update, pending edits and the exact test to run next. On `resume`, reconcile the saved record with Git and CI and immediately continue the first open action.
+5. On `stop` or `pause`, stop new work and save the current branch, base, tip, latest verified revision, unfinished changes, pending job links and next action. Preserve local work if a commit is inappropriate. Record the last delivered hourly update, next deadline, both completion estimates, pending edits and the exact test to run next. On `resume`, reconcile the saved record with Git and CI and immediately continue the first open action.
 
 The optional project-local record `target/gown-progress.json` holds transient details such as a pending job, report time or branch tip. Git, published tags, CI and this tracked record are sufficient to reconstruct the release state when that local file is absent. Never store credentials or personal environment details in the tracked record.
 

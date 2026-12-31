@@ -25,6 +25,10 @@ Keep the existing releases through 1.0.0. For each [official Go release](docs/go
 
 The owner activated the [next series](docs/go-language-plan.md#release-workflow) on 2026-12-31. Verify every release on Windows, Linux (Ubuntu) and macOS with GitHub Actions. After verification, integration, tagging and branch cleanup, immediately continue to the next official release without waiting for another instruction.
 
+## Hourly reporting
+
+The owner requested an update at every New York hour, including during active edits, builds, pushes and hosted checks. Use the [hourly format](docs/roadmap.md#hourly-report) in Korean. Include the current release number and ordinal / total, a graphical percentage, the current task and the estimated completion times for the task and release. Record the last delivery and next deadline. On `stop` or `pause`, preserve the report state with the handoff. On `resume`, reconcile the clock, take the first unfinished step and continue reporting.
+
 ## Continuing development
 
 From 0.6.0 onward, develop on a separate [release branch](CONTRIBUTING.md#release-branches) for each version. Merge a completed, verified release into `main` and push its annotated Git tag. After confirming the remote tag, remove the completed branch from GitHub and the local repository. Keep the tag, commit and verification details. Preserve unfinished branches across pauses. For `stop` or `pause`, save completed and pending work in the [tracked record](docs/go-release-progress.md#resume-in-order). On `resume`, check Git and hosted jobs and continue from the first open item.

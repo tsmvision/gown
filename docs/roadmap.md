@@ -33,17 +33,36 @@ The owner activated this series on 2026-12-31. Use [GitHub Actions](testing.md#d
 
 Follow the [continuous roadmap workflow](../AGENTS.md#continuous-roadmap-work). Create or resume the [branch for the target version](../CONTRIBUTING.md#release-branches) and begin with the next implementation unit below. Commit and push each unit there. Keep each release accessible by its tag. Include evidence for the completed unit and the next actionable item in the same change. Continue within the active plan without a task count limit or a wait for the scheduler. [Reuse Go code and tests](go-reuse.md). A user instruction to pause or change scope takes precedence. Document unavailable prerequisites and keep working on independent items. When resuming an interrupted run, check the worktree and remote before editing.
 
-Send the hourly update in Korean at the start of every local hour, including during an edit, build, push or hosted check. Use the last available evidence immediately. Include unchanged hours. An on-demand preview does not replace the scheduled report. Check the last delivered hour in the conversation and the saved progress on startup and resume. Prevent duplicates, report a missed hour immediately and keep developing after the update.
+### Hourly report
+
+Send the update in Korean at minute zero of every hour in `America/New_York` while development is active, including during an edit, build, push or hosted check. Use the last available evidence immediately. Include unchanged hours. An on-demand preview does not replace the scheduled report. Check the last delivered hour in the conversation and the saved progress on startup and resume. Prevent duplicates, report a missed hour immediately and keep developing after the update.
 
 | Field | What to show |
 |---|---|
 | Active release | Local time, exact release ID and ordinal within the active plan. The original plan had 26 releases. After 1.0.0, count published Go entries in the [index](go-release-index.md), starting with `go1.0.1` as entry 1. |
-| Version progress | A ten-cell bar and the current estimate out of 100. Reserve 100 for full acceptance. |
+| Version progress | A ten-cell bar and the current percentage out of 100. Reserve 100 for full acceptance. |
 | Current work | Describe what is being implemented, tested or awaited. Name any earlier version still under verification. |
+| Task estimate | Show the expected finish of the named work in local time. Include the date if it crosses midnight. Name the expected result, such as a first CI result or a verified change. |
+| Release estimate | Give a separate expected completion date or range for the full version, with confidence, the main uncertainty and any change since the last update. |
+| Overall progress | Use a separate ten-cell bar, verified count / total and percentage. Show the earlier 26 milestones separately. |
+| Hosted status | Identify the current branch and pushed SHA. Show Windows, Ubuntu and macOS separately. Keep installation and archive checks visible. Give the last fully verified SHA if it differs. |
+
+Use this compact layout. Replace every placeholder with the latest available evidence. The figures below only illustrate the format.
+
+```text
+YYYY-MM-DD HH:00 New York · go1.0.1 · 1 / 296
+Release  ██░░░░░░░░  20%    Current work and the next result
+Task     HH:MM–HH:MM        Confidence and dependency
+Release  YYYY-MM–YYYY-MM    Confidence and basis
+Overall  ░░░░░░░░░░   0%    0 / 296 verified · prior plan 26 / 26
+Branch and SHA · Windows · Ubuntu · macOS · installation · archives
+```
+
+Base the near-term estimate on remaining edits, observed job durations and runner availability. Use the unresolved scope and measured completion of comparable units for the release forecast. When the history is too short, label the assumptions and use a broad provisional range. If a window expires, report the delay and revise it. Never derive a finish time by extrapolating the bar. A check-in remains due when the estimate is unchanged.
 
 Estimate release progress using five checkpoints worth 20 points each. Count the specified behavior with an example, implementation passing compiler checks, test coverage and documentation, publication with a passing hosted job, and final acceptance against all release criteria on one revision. Award each checkpoint once. Reopen it when a regression invalidates the evidence. Elapsed time and commit counts carry no weight.
 
-Separately show the overall bar, verified releases out of the active plan's total and percentage rounded to the nearest integer. Keep the original 26 completions separate from later releases. The seven phases of 0.1.0 form the baseline. Identify the active branch and give the last confirmed remote revision, the Windows, Ubuntu and macOS results for that revision and any new evidence or pending work. Keep the current development version separate from the verified count. Record the report hour, next deadline, version, progress and work in the project-local resume record.
+Separately show the overall bar, verified releases out of the active plan's total and percentage rounded to the nearest integer. Keep the original 26 completions separate from later releases. The seven phases of 0.1.0 form the baseline. Identify the active branch and give the last confirmed remote revision, the Windows, Ubuntu and macOS results for that revision and any new evidence or pending work. Keep the current development version separate from the verified count. Save the actual delivery time, UTC hour, next deadline, version, ordinal, total, percentage, work, estimates and their basis in `target/gown-progress.json`. Use the UTC hour to distinguish repeated wall-clock hours during a daylight-saving transition. An active run and the reminder in this chat share a single delivery record. Mark delivery only after sending the report. Preserve the last report and estimates in the [handoff](go-release-progress.md#resume-in-order) on pause. A paused period has no missed reports. Resume at the next hour after returning to active development.
 
 ## Seven phases
 
