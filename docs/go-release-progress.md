@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify word boundaries and byte mapping on all three hosts. Continue with count, allocation and replacement behavior for strings and bytes. |
+| First open checks | Check the corrected E204 reproducer on all hosts, then align empty-pattern byte counts with the tagged decoder before implementing Replace. |
 
 ## go1.0.1 work log
 
@@ -406,6 +406,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [6a61de9](https://github.com/tsmvision/gown/commit/6a61de9ad675537f4e3e9620c4f96903a006740c) passed [run 146](https://github.com/tsmvision/gown/actions/runs/53061200357), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53061200357/job/164312869513). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53061200357/job/164306374237) and [installation](https://github.com/tsmvision/gown/actions/runs/53061200357/job/164312703890) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53061200357/job/164306374602) and [installation](https://github.com/tsmvision/gown/actions/runs/53061200357/job/164312703982) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53061200357/job/164306374586) and [installation](https://github.com/tsmvision/gown/actions/runs/53061200357/job/164312703848) passed. This confirms the earlier package callback changes.
 - [74238ce](https://github.com/tsmvision/gown/commit/74238ce246ea5b5e5a591c583fc2f46b1ec9092c) passed [run 148](https://github.com/tsmvision/gown/actions/runs/53061975278), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53061975278/job/164312897678). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53061975278/job/164308909829) and [installation](https://github.com/tsmvision/gown/actions/runs/53061975278/job/164312771553) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53061975278/job/164308909665) and [installation](https://github.com/tsmvision/gown/actions/runs/53061975278/job/164312771442) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53061975278/job/164308909416) and [installation](https://github.com/tsmvision/gown/actions/runs/53061975278/job/164312771429) passed. The shared whitespace checks finished inside the 19:34–19:46 New York estimate.
 - [Word boundaries and byte mapping](go-reuse.md#word-boundaries-and-byte-mapping-in-go101) preserve the upstream treatment of ASCII punctuation, underscores and non-ASCII separators. Verify [title pairs and byte ownership](testing.md#go-101-title-and-byte-mapping) on all three desktops. Runs 149 and 150 remain open.
+
+### 2026-12-31 · Moved input diagnostic for EqualFold
+
+- The [Ubuntu](https://github.com/tsmvision/gown/actions/runs/53063019353/job/164312323335) and [macOS](https://github.com/tsmvision/gown/actions/runs/53063019353/job/164312323587) jobs for `f368c0f` found E102 at the fixture's boolean print. That type error preceded the ownership check. [Run 151](https://github.com/tsmvision/gown/actions/runs/53063303733) contains the same fixture.
+- Use the result in an `if` condition and [check both compiler paths](../compiler/gownc/tests/imports.rs) for E204 at line 8. Keep the deployment checks open for the corrected commit.
 
 ## Standing instructions
 

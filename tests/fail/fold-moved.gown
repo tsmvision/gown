@@ -5,6 +5,5 @@ import "bytes"
 func main() {
 	data := []byte{75}
 	moved := data
-	same := bytes.EqualFold(data, moved)
-	println(same)
+	if bytes.EqualFold(data, moved) { println("matched") }
 }

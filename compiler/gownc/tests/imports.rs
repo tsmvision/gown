@@ -141,6 +141,9 @@ fn byte_search_is_shared_and_does_not_extend_borrows_after_the_call() {
             (9, 8, 10)
         );
     }
+    let moved = include_str!("../../../tests/fail/fold-moved.gown");
+    rejects(moved, "E204");
+    assert_eq!(check(moved).unwrap_err().span.line, 8);
     for operation in [
         "Equal",
         "EqualFold",
