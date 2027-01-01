@@ -152,3 +152,39 @@ func FormatInt(value int64, base int) string {
 }
 
 func Itoa(value int) string { return FormatInt(value, 10) }
+
+// Adapt src/internal/strconv/itoa.go AppendInt, AppendUint and formatBits.
+// Build digits directly in dst, then reverse only the new suffix. A caller
+// with sufficient spare capacity needs no temporary string or byte owner.
+func AppendUint(dst []byte, value uint64, base int) []byte {
+	if base < 2 || base > 36 { return dst }
+	left := len(dst)
+	n := value
+	radix := uint64(base)
+	for {
+		q := n / radix
+		digit := int(n - q*radix)
+		if digit < 10 { dst = append(dst, 48+digit) } else { dst = append(dst, 87+digit) }
+		if q == 0 { break }
+		n = q
+	}
+	right := len(dst) - 1
+	for left < right {
+		d := dst[left]
+		dst[left] = dst[right]
+		dst[right] = d
+		left++
+		right--
+	}
+	return dst
+}
+
+func AppendInt(dst []byte, value int64, base int) []byte {
+	if base < 2 || base > 36 { return dst }
+	if value < 0 {
+		dst = append(dst, 45)
+		mag := uint64(-(value+1)) + 1
+		return AppendUint(dst, mag, base)
+	}
+	return AppendUint(dst, uint64(value), base)
+}

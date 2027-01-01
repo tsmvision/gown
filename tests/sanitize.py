@@ -154,6 +154,8 @@ CASES = {
     "tests/pass/go-iter-pull.gown": "ok\n",
     "tests/pass/go-iter-entries.gown": "ok\n",
     "tests/pass/go-error-inspection.gown": "ok\n",
+    "tests/pass/go-append-numbers.gown": "ok\n",
+    "tests/pass/go-quotes.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

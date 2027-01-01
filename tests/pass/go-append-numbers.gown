@@ -1,0 +1,54 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/internal/strconv/itoa_test.go and ftoa_test.go.
+// See src/strconv/LICENSE and PATENTS.
+package main
+
+import "strconv"
+
+func check(raw &[]byte, want &string) {
+	if len(raw) != len(want) { println("size"); return }
+	for i := 0; i < len(want); i++ {
+		if raw[i] != want[i] { println("digits"); return }
+	}
+}
+func compare(n int64, base int) {
+	b := []byte{97, 98, 99}
+	b = strconv.AppendInt(b, n, base)
+	want := "abc" + strconv.FormatInt(n, base)
+	check(b, want)
+}
+func decimal(n float64, format byte, p, bits int, text &string) {
+	b := []byte{58}
+	b = strconv.AppendFloat(b, n, format, p, bits)
+	check(b, text)
+}
+
+func main() {
+	for base := 2; base <= 36; base++ {
+		compare(-9223372036854775808, base)
+		compare(9223372036854775807, base)
+		compare(0, base)
+		compare(-42, base)
+		out := make([]byte, 0, 65)
+		out = strconv.AppendUint(out, 18446744073709551615, base)
+		check(out, strconv.FormatUint(18446744073709551615, base))
+	}
+	raw := make([]byte, 0, 16)
+	raw = strconv.AppendInt(raw, -42, 16)
+	raw = strconv.AppendUint(raw, 35, 36)
+	raw = strconv.AppendInt(raw, -7, 1)
+	raw = strconv.AppendUint(raw, 12, 37)
+	raw = strconv.AppendBool(raw, false)
+	raw = strconv.AppendFloat(raw, 1.5, 102, 1, 64)
+	check(raw, "-2azfalse1.5")
+	if cap(raw) != 16 { println("capacity") }
+	decimal(1.25, 103, -1, 64, ":1.25")
+	decimal(1.25, 102, 1, 64, ":1.2")
+	decimal(123456700.0, 101, 5, 64, ":1.23457e+08")
+	decimal(16777217.0, 102, 0, 32, ":16777216")
+	decimal(1.25, 99, 0, 64, ":")
+	decimal(1.25, 103, 341, 64, ":")
+	decimal(1.25, 103, -1, 16, ":")
+	println("ok")
+}

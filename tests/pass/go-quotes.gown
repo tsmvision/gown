@@ -1,0 +1,108 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strconv/quote_test.go and src/unicode/utf8/utf8_test.go.
+// See src/strconv/LICENSE and PATENTS.
+package main
+
+import (
+	q "strconv"
+	"unicode/utf8"
+	"errors"
+)
+
+func valid(input, want &string) {
+	result, err := q.Unquote(input)
+	if err != nil || result != want { println("valid"); println(input) }
+}
+
+func invalid(input &string) {
+	result, err := q.Unquote(input)
+	if !errors.Is(err, q.ErrSyntax) || result != "" { println("invalid"); println(input) }
+}
+
+func prefix(s &string) string {
+	part, err := q.QuotedPrefix(s)
+	if err != nil { println("prefix") }
+	return part
+}
+
+func tail(s &string) string {
+	r, multi, rest, err := q.UnquoteChar(s, 34)
+	if err != nil || r != 65 || !multi { println("char") }
+	return rest
+}
+
+func main() {
+	if q.Quote("☺\n\"\\") != "\"☺\\n\\\"\\\\\"" { println("quote") }
+	if q.QuoteToASCII("🚀") != "\"\\U0001f680\"" { println("ascii") }
+	if q.Quote(" ") != "\"\\u00a0\"" || q.QuoteToGraphic(" ") != "\" \"" { println("graphic") }
+	if q.QuoteRune(39) != "'\\''" || q.QuoteRune(0) != "'\\x00'" { println("rune") }
+	if q.QuoteRuneToASCII(-1) != "'\\ufffd'" || q.QuoteRune(55296) != "'�'" { println("invalid rune") }
+	if q.QuoteRuneToGraphic(160) != "' '" || !q.IsGraphic(160) || q.IsPrint(160) { println("spacing") }
+	if !q.CanBackquote("λ\t") || q.CanBackquote("\n") || q.CanBackquote("﻿") { println("backquote") }
+	buf := []byte{65}
+	buf = q.AppendQuote(buf, "π")
+	buf = q.AppendQuoteToASCII(buf, "λ")
+	buf = q.AppendQuoteToGraphic(buf, " ")
+	buf = q.AppendQuoteRune(buf, 97)
+	buf = q.AppendQuoteRuneToGraphic(buf, 160)
+	buf = q.AppendQuoteRuneToASCII(buf, 127)
+	expected := "A\"π\"\"\\u03bb\"\" \"'a'' ''\\x7f'"
+	if len(buf) != len(expected) { println("length"); return }
+	for i := 0; i < len(buf); i++ { if buf[i] != expected[i] { println("byte") } }
+	src := "\"\\x00\"" + "tail"
+	part := prefix(src)
+	src = "changed"
+	if part != "\"\\x00\"" { println("prefix owner") }
+	text := "\\u0041" + "λ"
+	end := tail(text)
+	text = "changed"
+	if end != "λ" { println("tail owner") }
+	r, multi, extra, charErr := q.UnquoteChar("\\xffabc", 0)
+	if charErr != nil || multi || r != 255 || extra != "abc" { println("one byte") }
+	_, _, _, wrong := q.UnquoteChar("\\\"", 39)
+	if wrong == nil { println("mismatch") }
+	_, bad := q.QuotedPrefix("'two'")
+	if bad == nil { println("bad prefix") }
+	raw := []byte{32}
+	raw = utf8.AppendRune(raw, 0)
+	raw = utf8.AppendRune(raw, 1114112)
+	if len(raw) != 5 || raw[1] != 0 || raw[2] != 239 || raw[3] != 191 || raw[4] != 189 { println("utf8") }
+	valid("\"abc\"", "abc")
+	valid("\"\"", "")
+	valid("''", "")
+	valid("'☺'", "☺")
+	valid("'\\''", "'")
+	valid("\"\\x41\\102\\u0043\\U00000044\"", "ABCD")
+	valid("\"\\xc3\\xa9\"", "é")
+	valid("\"\\u263a\\U0001f680\"", "☺🚀")
+	valid("\"\\t\\n\\r\"", "\t\n\r")
+	valid("`a\r\nb`", "a\nb")
+	valid("`λ\\n`", "λ\\n")
+	invalid("")
+	invalid("\"")
+	invalid("plain")
+	invalid("\"\n\"")
+	invalid("\"unfinished")
+	invalid("\"ok\"tail")
+	invalid("'ab'")
+	invalid("'\\\"'")
+	invalid("\"\\'\"")
+	invalid("\"\\xzz\"")
+	invalid("\"\\1234\"zzz")
+	invalid("\"\\uD800\"")
+	invalid("\"\\U00110000\"")
+	invalid("\"\\Uffffffff\"")
+	invalid("\"\\400\"")
+	invalid("\"\\09\"")
+	invalid("\"\\0\"")
+	invalid("\"\\z\"")
+	invalid("\"a\\")
+	invalid("\"\\x00\"")
+	invalid("\"\\u0000\"")
+	invalid("\"\\xff\"")
+	invalid("\"\\xc0\\x80\"")
+	invalid("\"\\xED\\xA0\\x80\"")
+	invalid("\"\\xf4\\x90\\x80\\x80\"")
+	println("ok")
+}

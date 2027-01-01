@@ -207,6 +207,8 @@ PASS = {
     "tests/pass/go-iter-pull.gown": "ok\n",
     "tests/pass/go-iter-entries.gown": "ok\n",
     "tests/pass/go-error-inspection.gown": "ok\n",
+    "tests/pass/go-append-numbers.gown": "ok\n",
+    "tests/pass/go-quotes.gown": "ok\n",
     "tests/pass/go-byte-split.gown": "ok\n",
     "tests/pass/go-byte-search.gown": "ok\n",
     "tests/pass/go-replace.gown": "ok\n",
@@ -522,6 +524,19 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "unwrap-arguments": (5, "E102"),
         "unwrap-value": (5, "E102"),
         "unwrap-defer": (5, "E205"),
+        "append-number-base": (6, "E102"),
+        "append-number-float": (6, "E102"),
+        "append-number-loan": (7, "E201"),
+        "append-number-moved": (7, "E204"),
+        "append-number-uint": (7, "E102"),
+        "append-number-view": (6, "E205"),
+        "quote-loan": (7, "E201"),
+        "quote-move": (7, "E204"),
+        "quote-rune": (5, "E102"),
+        "quote-target": (5, "E102"),
+        "quote-unquote": (5, "E102"),
+        "quote-utf": (7, "E204"),
+        "quote-view": (6, "E205"),
         "list-alias": (8, "E201"),
         "list-moved": (10, "E204"),
         "list-shared": (6, "E203"),
@@ -847,6 +862,13 @@ def main():
                 assert "@gown.errors.Unwrap(" in ir
                 assert "@gown.errors.As.base64(" in ir
                 assert ir.count("call %error @gown.issue(") == 1
+            elif path == "tests/pass/go-append-numbers.gown":
+                assert "@gown.strconv.AppendInt(" in ir
+                assert "@gown.strconv.AppendUint(" in ir
+                assert "@gown.strconv.AppendFloat(" in ir
+            elif path == "tests/pass/go-quotes.gown":
+                assert "@gown.strconv.Unquote(" in ir and "@gown.strconv.QuotedPrefix(" in ir
+                assert "@gown.utf8.AppendRune(" in ir
             elif path == "tests/pass/go-byte-split.gown":
                 assert "@gown.bytes.SplitAfterN(" in ir and "@gown.bytes.Join(" in ir
             elif path == "tests/pass/go-byte-search.gown":
@@ -988,7 +1010,7 @@ def main():
             ll.write_text(ir,encoding="utf8")
             invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
             assert invoke(exe).stdout == stdout,path
-            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("tests/pass/go-error-inspection.gown", "tests/pass/go-iter-entries.gown", "tests/pass/go-iter-pull.gown", "tests/pass/go-cmp-or.gown", "tests/pass/go-special-case.gown", "tests/pass/go-builder.gown", "tests/pass/go-cuts.gown", "tests/pass/generic-method.gown", "examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
+            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("tests/pass/go-quotes.gown", "tests/pass/go-append-numbers.gown", "tests/pass/go-error-inspection.gown", "tests/pass/go-iter-entries.gown", "tests/pass/go-iter-pull.gown", "tests/pass/go-cmp-or.gown", "tests/pass/go-special-case.gown", "tests/pass/go-builder.gown", "tests/pass/go-cuts.gown", "tests/pass/generic-method.gown", "examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
                         "examples/floats.gown", "examples/decimal.gown", "tests/pass/go-decimals.gown", "tests/pass/go-formats.gown", "tests/pass/float-owner.gown"):
                 invoke(clang,"-O2","-Wno-override-module",ll,"-o",exe)
                 assert invoke(exe).stdout == stdout,path

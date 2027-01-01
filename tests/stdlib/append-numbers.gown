@@ -1,0 +1,52 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/internal/strconv/itoa_test.go and ftoa_test.go.
+// See src/strconv/LICENSE and PATENTS.
+package main
+
+import "strconv"
+
+func show(raw &[]byte) {
+	println(len(raw))
+	for i := 0; i < len(raw); i++ { println(raw[i]) }
+}
+func signed(x int64, base int) {
+	raw := []byte{65, 0, 255}
+	raw = strconv.AppendInt(raw, x, base)
+	show(raw)
+}
+func unsigned(x uint64, base int) {
+	raw := []byte{255, 0, 65}
+	raw = strconv.AppendUint(raw, x, base)
+	show(raw)
+}
+func decimal(x float64, prec, width int) {
+	raw := make([]byte, 0, 12)
+	raw = strconv.AppendFloat(raw, x, 101, prec, width)
+	raw = append(raw, 47)
+	raw = strconv.AppendFloat(raw, x, 102, prec, width)
+	raw = append(raw, 47)
+	raw = strconv.AppendFloat(raw, x, 103, prec, width)
+	show(raw)
+}
+
+func main() {
+	for base := 2; base <= 36; base++ {
+		signed(-9223372036854775808, base)
+		signed(9223372036854775807, base)
+		unsigned(18446744073709551615, base)
+		for n := -129; n <= 129; n++ { signed(n, base) }
+		for n := 0; n < 64; n++ { unsigned(uint64(1) << n, base) }
+	}
+	for width := 32; width <= 64; width += 32 {
+		for p := -1; p <= 18; p++ {
+			decimal(0.0, p, width)
+			decimal(1.25, p, width)
+			decimal(-1.125, p, width)
+			decimal(16777217.0, p, width)
+			decimal(0.00004, p, width)
+			decimal(123456700.0, p, width)
+			decimal(3.141592653589793, p, width)
+		}
+	}
+}

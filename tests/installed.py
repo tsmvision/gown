@@ -99,6 +99,8 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-iter-pull.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-iter-entries.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-error-inspection.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-append-numbers.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-quotes.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")

@@ -1,0 +1,8 @@
+package main
+import "strconv"
+
+func main() {
+	dst := []byte{65}
+	out := strconv.AppendInt(dst, 42, 10)
+	println(len(dst))
+}

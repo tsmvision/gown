@@ -88,6 +88,10 @@ The [entry and part revision](https://github.com/tsmvision/gown/actions/runs/531
 
 Step 06 adds [errors.Unwrap and errors.AsType](language.md#inspecting-error-causes). The [comparison](standard-library.md#reproduce-the-error-inspection-comparison) matched 93,893 Go lines per optimization level. All 624 workspace tests, 37 native cases, 140 diagnostics, 21 sanitizer cases, the new manual program and the 53-import probe passed locally. Nine invalid calls were rejected by all four commands. Both allocator runs recorded 11 acquisitions and releases with no resizes. Gown retains one prefix and matches five concrete decoder types plus error. Keep general error trees and user-defined matching for the audit. Continue with numeric append operations in strconv.
 
+Run 244 passed Windows, with Ubuntu running and macOS queued. [Run 245](https://github.com/tsmvision/gown/actions/runs/53169988778) at `467363c` started all three desktop jobs. Qualification is pending on both.
+
+Step 06 adds [numeric appenders, UTF-8 rune appends and the 18 public quote.go functions](language.md#appending-numbers-and-quoting-text). Each optimization level matched 103,994 numeric lines and 272,674 quoting lines, including both Unicode decisions for all 1,114,112 code points. Local checks passed 627 workspace tests, 39 native cases, 153 diagnostics, 23 sanitizer cases, the manual sample, the 53-import probe and 13 negative cases across all four commands. The two allocator checks balanced 681 and 84 acquisitions. Keep remaining decimal modes, complex values and the distinction between arbitrary bytes and Gown text in the final audit. Continue with fmt output buffers, writers and the standard output stream.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

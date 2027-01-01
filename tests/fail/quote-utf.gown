@@ -1,0 +1,8 @@
+package main
+import "unicode/utf8"
+
+func main() {
+	dst := []byte{1}
+	out := utf8.AppendRune(dst, -1)
+	println(len(dst))
+}

@@ -461,6 +461,8 @@ impl Table {
                     "\n",
                     include_str!("../../../../src/strconv/parse.gown"),
                     "\n",
+                    include_str!("../../../../src/strconv/quote.gown"),
+                    "\n",
                     include_str!("../../../../src/strconv/float.gown"),
                     "\n",
                     include_str!("../../../../src/strconv/uscale.gown")
@@ -468,7 +470,9 @@ impl Table {
                 "strconv" => concat!(
                     include_str!("../../../../src/strconv/strconv.gown"),
                     "\n",
-                    include_str!("../../../../src/strconv/parse.gown")
+                    include_str!("../../../../src/strconv/parse.gown"),
+                    "\n",
+                    include_str!("../../../../src/strconv/quote.gown")
                 ),
                 "slices" => concat!(
                     include_str!("../../../../src/slices/slices.gown"),
@@ -557,10 +561,10 @@ impl Table {
             const BYTES: Ty = Ty::Buffer(Element::Byte);
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
-                "base32" | "base64" | "bytes" | "hex" | "fmt" | "pem" | "strconv" | "time" => {
+                "base32" | "base64" | "bytes" | "hex" | "fmt" | "pem" | "time" => {
                     &[("decodedText", BYTES)]
                 }
-                "html" | "url" | "mime" | "strings" => {
+                "html" | "url" | "mime" | "strconv" | "strings" => {
                     &[("decodedText", BYTES), ("cloneText", Ty::String)]
                 }
                 "path" | "filepath" => &[("pathText", BYTES), ("cloneText", Ty::String)],

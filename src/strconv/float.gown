@@ -85,3 +85,11 @@ func FormatFloat(f float64, format byte, prec int, bitSize int) string {
 	if prec >= 0 { return printDecimal(x, int(format), prec) }
 	return shortest(x, format, bitSize)
 }
+
+// The checked formatter owns its result until the final byte is appended.
+// On unsupported input the empty result leaves the original bytes intact.
+func AppendFloat(dst []byte, f float64, format byte, prec, bitSize int) []byte {
+	text := FormatFloat(f, format, prec, bitSize)
+	for i := 0; i < len(text); i++ { dst = append(dst, text[i]) }
+	return dst
+}

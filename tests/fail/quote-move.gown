@@ -1,0 +1,8 @@
+package main
+import "strconv"
+
+func main() {
+	dst := []byte{1}
+	out := strconv.AppendQuote(dst, "abc")
+	println(len(dst))
+}

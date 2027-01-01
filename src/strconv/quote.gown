@@ -1,0 +1,212 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strconv/quote.go. See LICENSE and PATENTS.
+
+// Use the same generated Unicode categories as the bundled unicode package.
+func IsPrint(r int) bool { return unicode.IsPrint(r) }
+func IsGraphic(r int) bool { return unicode.IsGraphic(r) }
+
+func CanBackquote(s &string) bool {
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == 65279 || r == 96 || r == 127 || r < 32 && r != 9 { return false }
+		i += size
+	}
+	return true
+}
+
+// All returned strings contain valid UTF-8. Byte zero is always escaped.
+func appendEscapedRune(dst []byte, r, quote int, ascii, graphic bool) []byte {
+	if r == quote || r == 92 { return append(dst, 92, r) }
+	if (!ascii || r < 128) && (IsPrint(r) || graphic && IsGraphic(r)) {
+		return utf8.AppendRune(dst, r)
+	}
+	if r == 7 { return append(dst, 92, 97) }
+	if r == 8 { return append(dst, 92, 98) }
+	if r == 9 { return append(dst, 92, 116) }
+	if r == 10 { return append(dst, 92, 110) }
+	if r == 11 { return append(dst, 92, 118) }
+	if r == 12 { return append(dst, 92, 102) }
+	if r == 13 { return append(dst, 92, 114) }
+	letter := 117
+	shift := 12
+	if r < 32 || r == 127 {
+		letter = 120
+		shift = 4
+	} else if r >= 65536 {
+		letter = 85
+		shift = 28
+	}
+	dst = append(dst, 92, letter)
+	for shift >= 0 {
+		digit := (r >> shift) & 15
+		if digit < 10 { dst = append(dst, 48+digit) } else { dst = append(dst, 87+digit) }
+		shift -= 4
+	}
+	return dst
+}
+
+func appendQuotedWith(dst []byte, s &string, ascii, graphic bool) []byte {
+	dst = append(dst, 34)
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		dst = appendEscapedRune(dst, r, 34, ascii, graphic)
+		i += size
+	}
+	return append(dst, 34)
+}
+
+func appendQuotedRuneWith(dst []byte, r int, ascii, graphic bool) []byte {
+	value := r
+	if !utf8.ValidRune(value) { value = utf8.RuneError }
+	dst = append(dst, 39)
+	dst = appendEscapedRune(dst, value, 39, ascii, graphic)
+	return append(dst, 39)
+}
+
+func AppendQuote(dst []byte, s &string) []byte {
+	return appendQuotedWith(dst, s, false, false)
+}
+
+func Quote(s &string) string {
+	var dst []byte
+	dst = AppendQuote(dst, s)
+	return decodedText(dst)
+}
+
+func AppendQuoteToASCII(dst []byte, s &string) []byte {
+	return appendQuotedWith(dst, s, true, false)
+}
+
+func QuoteToASCII(s &string) string {
+	var dst []byte
+	dst = AppendQuoteToASCII(dst, s)
+	return decodedText(dst)
+}
+
+func AppendQuoteToGraphic(dst []byte, s &string) []byte {
+	return appendQuotedWith(dst, s, false, true)
+}
+
+func QuoteToGraphic(s &string) string {
+	var dst []byte
+	dst = AppendQuoteToGraphic(dst, s)
+	return decodedText(dst)
+}
+
+func AppendQuoteRune(dst []byte, r int) []byte {
+	return appendQuotedRuneWith(dst, r, false, false)
+}
+
+func QuoteRune(r int) string {
+	var dst []byte
+	dst = AppendQuoteRune(dst, r)
+	return decodedText(dst)
+}
+
+func AppendQuoteRuneToASCII(dst []byte, r int) []byte {
+	return appendQuotedRuneWith(dst, r, true, false)
+}
+
+func QuoteRuneToASCII(r int) string {
+	var dst []byte
+	dst = AppendQuoteRuneToASCII(dst, r)
+	return decodedText(dst)
+}
+
+func AppendQuoteRuneToGraphic(dst []byte, r int) []byte {
+	return appendQuotedRuneWith(dst, r, false, true)
+}
+
+func QuoteRuneToGraphic(r int) string {
+	var dst []byte
+	dst = AppendQuoteRuneToGraphic(dst, r)
+	return decodedText(dst)
+}
+
+// Return the next byte position internally. Only the public UnquoteChar
+// result needs an independent allocation for a tail that outlives s.
+func quotedChar(s &string, i, quote int) (int, bool, int, error) {
+	if i >= len(s) { return 0, false, 0, strconv.ErrSyntax }
+	c := s[i]
+	if c == quote && (quote == 34 || quote == 39) { return 0, false, 0, strconv.ErrSyntax }
+	if c >= 128 {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		return r, true, i+size, nil
+	}
+	if c != 92 { return c, false, i+1, nil }
+	if len(s)-i < 2 { return 0, false, 0, strconv.ErrSyntax }
+	kind := s[i+1]
+	pos := i+2
+	if kind == 97 { return 7, false, pos, nil }
+	if kind == 98 { return 8, false, pos, nil }
+	if kind == 116 { return 9, false, pos, nil }
+	if kind == 110 { return 10, false, pos, nil }
+	if kind == 118 { return 11, false, pos, nil }
+	if kind == 102 { return 12, false, pos, nil }
+	if kind == 114 { return 13, false, pos, nil }
+	if kind == 92 || (kind == 34 || kind == 39) && kind == quote {
+		return kind, false, pos, nil
+	}
+	n := 2
+	base := 16
+	value := 0
+	if kind >= 48 && kind <= 55 {
+		base = 8
+		value = kind-48
+	} else if kind == 117 { n = 4 } else if kind == 85 { n = 8 } else if kind != 120 {
+		return 0, false, 0, strconv.ErrSyntax
+	}
+	if len(s)-pos < n { return 0, false, 0, strconv.ErrSyntax }
+	for j := 0; j < n; j++ {
+		d := integerDigit(s[pos+j])
+		if d >= base { return 0, false, 0, strconv.ErrSyntax }
+		value = value*base+d
+	}
+	if n == 2 {
+		if value > 255 { return 0, false, 0, strconv.ErrSyntax }
+		return value, false, pos+n, nil
+	}
+	if !utf8.ValidRune(value) { return 0, false, 0, strconv.ErrSyntax }
+	return value, true, pos+n, nil
+}
+
+func UnquoteChar(s &string, quote byte) (int, bool, string, error) {
+	r, multi, next, err := quotedChar(s, 0, int(quote))
+	if err != nil { return 0, false, "", err }
+	return r, multi, cloneText(s[next:]), nil
+}
+
+func unquote(s &string, prefix bool) (string, error) {
+	if len(s) < 2 { return "", strconv.ErrSyntax }
+	quote := s[0]
+	if quote != 34 && quote != 39 && quote != 96 { return "", strconv.ErrSyntax }
+	var data []byte
+	i := 1
+	for i < len(s) && s[i] != quote {
+		if quote == 96 {
+			if !prefix && s[i] != 13 { data = append(data, s[i]) }
+			i++
+			continue
+		}
+		if s[i] == 10 { return "", strconv.ErrSyntax }
+		r, multi, next, err := quotedChar(s, i, quote)
+		if err != nil { return "", err }
+		if !prefix {
+			if r == 0 { return "", strconv.ErrSyntax }
+			if multi { data = utf8.AppendRune(data, r) } else { data = append(data, r) }
+		}
+		i = next
+		if quote == 39 { break }
+	}
+	if i == len(s) || s[i] != quote { return "", strconv.ErrSyntax }
+	if prefix { return cloneText(s[:i+1]), nil }
+	// Escaped bytes may form UTF-8 only as a group. Check the whole result
+	// before constructing an owned, NUL-free Gown string.
+	if i+1 != len(s) || !utf8.Valid(data) { return "", strconv.ErrSyntax }
+	if len(data) == 0 { return "", nil }
+	return decodedText(data), nil
+}
+
+func QuotedPrefix(s &string) (string, error) { return unquote(s, true) }
+func Unquote(s &string) (string, error) { return unquote(s, false) }

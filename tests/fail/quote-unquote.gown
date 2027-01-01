@@ -1,0 +1,6 @@
+package main
+import "strconv"
+
+func main() {
+	_, err := strconv.Unquote(1)
+}

@@ -1,0 +1,7 @@
+package main
+import "strconv"
+
+func main() {
+	dst := []byte{65}
+	out := strconv.AppendFloat(dst, true, 103, -1, 64)
+}

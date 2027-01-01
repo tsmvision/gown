@@ -24,6 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [strconv](../src/strconv/quote.gown), [unicode/utf8](../src/unicode/utf8/utf8.gown) | [AppendInt, AppendUint, AppendFloat, AppendRune and all 18 exported quote.go functions](language.md#appending-numbers-and-quoting-text) | Buffer destinations move. All text results own valid UTF-8 without NUL. The decimal formatter supports e, f and g within documented precision limits. |
 | [errors](language.md#inspecting-error-causes) | [Go wrap.go](https://github.com/golang/go/blob/go1.27.5/src/errors/wrap.go). New, Is, As, Unwrap and AsType. [Typed inspection cases](../tests/pass/go-error-inspection.gown) | Copyable status with a single static prefix. Five concrete decoder types and the error target. A failed AsType produces a fresh zero value. Joined errors and user-defined matching remain open. |
 | [iter](../src/iter/iter.gown) | [Pull and Pull2](language.md#pulling-values-from-slices) for Values, All, Backward, [Chunk, maps, strings and bytes](language.md#pulling-entries-and-owned-pieces) | A local cursor borrows the source. Each successful step owns its output. Stored or custom yield functions and cross-task calls remain outside this subset. |
 | [unicode special casing](../src/unicode/casetables.gown) | TurkishCase and AzeriCase methods, plus ToUpperSpecial, ToLowerSpecial and ToTitleSpecial in strings and bytes | Direct predefined tables only. Scalar methods are allocation-free. Both sequence versions return owners. User-defined case tables remain open. |
@@ -258,6 +259,46 @@ do
     "$base/consumers-$level" > "$base/consumers-$level.txt"
     cmp "$base/consumers.expected" "$base/consumers-$level.txt"
     wc -l "$base/consumers-$level.txt"
+done
+```
+
+## Reproduce the numeric append comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). The [numeric driver](../tests/stdlib/append-numbers.gown) preserves binary prefixes and covers all supported bases, both signed endpoints, powers of two and decimal widths. Each build matched 103,994 lines. Gown handles unsupported formats in a [separate test](../tests/pass/go-append-numbers.gown).
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/import "strconv"/import ("strconv"; "fmt")/' -e 's/println(/fmt.Println(/g' -e 's/\&\[\]byte/[]byte/g' -e 's/signed(n, base)/signed(int64(n), base)/' tests/stdlib/append-numbers.gown > "$base/append-numbers.go"
+go run "$base/append-numbers.go" > "$base/append-numbers.expected"
+test "$(wc -l < "$base/append-numbers.expected")" -eq 103994
+"$GOWN" emit-llvm tests/stdlib/append-numbers.gown > "$base/append-numbers.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/append-numbers.ll" -o "$base/append-numbers-$level"
+    "$base/append-numbers-$level" > "$base/append-numbers-$level.txt"
+    cmp "$base/append-numbers.expected" "$base/append-numbers-$level.txt"
+    wc -l "$base/append-numbers-$level.txt"
+done
+```
+
+## Reproduce the quoting comparison
+
+With the same setup, the [quote driver](../tests/stdlib/quotes.gown) packs pairs of IsPrint and IsGraphic decisions for every code point from U+0000 through U+10FFFF. It also exercises rune encoding, quoting, prefix extraction, decoding and rejection. The native builds each matched 272,674 Go lines. Test Gown's text restrictions [separately](../tests/pass/go-quotes.gown).
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/"strconv"/"strconv"; "fmt"/' -e 's/println(/fmt.Println(/g' -e 's/\&string/string/g' -e '/strconv\./s/(r)/(rune(r))/g' -e 's/AppendRune(buf, r)/AppendRune(buf, rune(r))/' tests/stdlib/quotes.gown > "$base/quotes.go"
+go run "$base/quotes.go" > "$base/quotes.expected"
+test "$(wc -l < "$base/quotes.expected")" -eq 272674
+"$GOWN" emit-llvm tests/stdlib/quotes.gown > "$base/quotes.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/quotes.ll" -o "$base/quotes-$level"
+    "$base/quotes-$level" > "$base/quotes-$level.txt"
+    cmp "$base/quotes.expected" "$base/quotes-$level.txt"
+    wc -l "$base/quotes-$level.txt"
 done
 ```
 

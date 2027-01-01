@@ -41,6 +41,8 @@ CASES = [
     ("tests/pass/go-iter-pull.gown", "acquired=3 released=3 resized=0", False),
     ("tests/pass/go-iter-entries.gown", "acquired=29 released=29 resized=1", False),
     ("tests/pass/go-error-inspection.gown", "acquired=11 released=11 resized=0", False),
+    ("tests/pass/go-append-numbers.gown", "acquired=681 released=681 resized=301", False),
+    ("tests/pass/go-quotes.gown", "acquired=84 released=84 resized=48", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),

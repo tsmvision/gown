@@ -797,6 +797,39 @@ func main() {
 }
 ```
 
+## Appending numbers and quoting text
+
+```gown
+package main
+
+import "strconv"
+
+func main() {
+    buf := []byte{35}
+    buf = strconv.AppendInt(buf, -42, 16)
+    println(len(buf))
+    text := strconv.QuoteToASCII("λ")
+    plain, err := strconv.Unquote(text)
+    if err == nil { println(plain) }
+}
+```
+
+This prints `4` and `λ`. All the append operations consume a byte buffer and return its replacement. They preserve the existing prefix, including binary data. A live loan or a borrowed view prevents transfer. Rebind the returned buffer before using it again.
+
+| Operation | Behavior |
+|---|---|
+| `strconv.AppendInt(dst, i, base)`, `AppendUint(dst, u, base)` | Append signed or unsigned digits in bases 2 through 36 using the destination as workspace. An invalid base leaves the bytes unchanged. |
+| `strconv.AppendFloat(dst, f, format, prec, bitSize)` | Use the same modes and rounding as FormatFloat in the std profile. Unsupported parameters append nothing. |
+| `utf8.AppendRune(dst, r)` | Append UTF-8 bytes. Invalid scalar values produce U+FFFD. A zero rune appends a zero byte. |
+| `strconv.Quote(s)`, `QuoteToASCII(s)`, `QuoteToGraphic(s)` | Borrow a string and return a double-quoted owner. Select printable, ASCII-only or Unicode graphic output. |
+| `QuoteRune(r)`, `QuoteRuneToASCII(r)`, `QuoteRuneToGraphic(r)` | Accept an integer code point and return a single-quoted owner. Invalid scalars become U+FFFD. |
+| `AppendQuote`, `AppendQuoteToASCII`, `AppendQuoteToGraphic`, `AppendQuoteRune`, `AppendQuoteRuneToASCII`, `AppendQuoteRuneToGraphic` | Pass the destination first and the string or integer second. |
+| `IsPrint(r)`, `IsGraphic(r)`, `CanBackquote(s)` | Test printability, include Unicode spacing characters, or check if backquoting keeps a single line unchanged. |
+| `UnquoteChar(s, quote)` | Return an integer value, a multibyte flag, an owned tail and an error. Use byte 34 or 39 to allow the corresponding quote escape, or zero for neither. |
+| `QuotedPrefix(s)`, `Unquote(s)` | The prefix includes its original delimiters and escapes. Unquote requires one complete literal and returns the decoded string. Both return an independent owner and an error. |
+
+These are library operations on text. The source lexer keeps its existing escape rules. Unquote accepts double quotes, a single character in single quotes, or backquotes. It removes carriage returns in backquoted data. Octal and hexadecimal byte escapes can form a UTF-8 sequence together. Invalid syntax, decoded NUL or malformed UTF-8 returns an empty string and `strconv.ErrSyntax`. QuotedPrefix can preserve such escapes verbatim. UnquoteChar can return an individual byte as an integer.
+
 ## Inspecting error causes
 
 Use `errors.Unwrap(err)` to obtain the cause of a single `fmt.Errorf` wrapper. An ordinary error, a nil input or an already unwrapped cause returns nil. An empty prefix such as `"%w"` still creates a wrapper around a non-nil cause. Gown keeps only the latest prefix, so nested formatting exposes the original cause in one step.

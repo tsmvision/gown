@@ -1,0 +1,106 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strconv/quote_test.go and src/unicode/utf8/utf8_test.go.
+// See src/strconv/LICENSE and PATENTS.
+package main
+
+import (
+	"strconv"
+	"unicode/utf8"
+)
+
+func show(s &string) {
+	println(len(s))
+	for i := 0; i < len(s); i++ { println(s[i]) }
+}
+
+func char(r int) {
+	show(strconv.QuoteRune(r))
+	show(strconv.QuoteRuneToASCII(r))
+	show(strconv.QuoteRuneToGraphic(r))
+	buf := []byte{65}
+	buf = utf8.AppendRune(buf, r)
+	println(len(buf))
+	for i := 1; i < len(buf); i++ { println(buf[i]) }
+}
+
+func read(s &string) {
+	raw, err := strconv.Unquote(s)
+	if err != nil { println(-1) } else { show(raw) }
+	prefix, status := strconv.QuotedPrefix(s)
+	if status != nil { println(-1) } else { show(prefix) }
+	ch, multi, rest, problem := strconv.UnquoteChar(s, 34)
+	if problem != nil { println(-1) } else {
+		println(int(ch))
+		if multi { println(1) } else { println(0) }
+		show(rest)
+	}
+	if strconv.CanBackquote(s) { println(1) } else { println(0) }
+	show(strconv.Quote(s))
+	show(strconv.QuoteToASCII(s))
+	show(strconv.QuoteToGraphic(s))
+}
+
+func main() {
+	// Encode both decisions for each code point in two bits.
+	code := 0
+	for r := 0; r <= 1114111; r++ {
+		code = code*4
+		if strconv.IsPrint(r) { code += 1 }
+		if strconv.IsGraphic(r) { code += 2 }
+		if r%15 == 14 { println(code); code = 0 }
+		if r < 512 || r%251 == 0 { char(r) }
+	}
+	println(code)
+	char(-1)
+	char(55295)
+	char(55296)
+	char(57343)
+	char(57344)
+	char(1114111)
+	char(1114112)
+	read("\"abc\"")
+	read("\"\"")
+	read("''")
+	read("'☺'")
+	read("'\\''")
+	read("\"\\x41\\102\\u0043\\U00000044\"")
+	read("\"\\xc3\\xa9\"")
+	read("\"\\u263a\\U0001f680\"")
+	read("\"\\t\\n\\r\"")
+	read("`a\r\nb`")
+	read("`λ\\n`")
+	read("")
+	read("\"")
+	read("plain")
+	read("\"\n\"")
+	read("\"unfinished")
+	read("\"ok\"tail")
+	read("'ab'")
+	read("'\\\"'")
+	read("\"\\'\"")
+	read("\"\\xzz\"")
+	read("\"\\1234\"zzz")
+	read("\"\\uD800\"")
+	read("\"\\U00110000\"")
+	read("\"\\Uffffffff\"")
+	read("\"\\400\"")
+	read("\"\\09\"")
+	read("\"\\0\"")
+	read("\"\\z\"")
+	read("\"a\\")
+	read("\\n")
+	read("\\\"")
+	read("\\'")
+	read("\\xffabc")
+	read("\\123!")
+	read("\\u0041π")
+	read("\\U0001F680abc")
+	read("\\uDFFF")
+	read("\\477")
+	read("\\xA")
+	read("λ🙂")
+	read(" →")
+	read("`")
+	read("`tail`abc")
+}
