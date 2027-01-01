@@ -79,7 +79,7 @@ func next(r &mut bytes.Reader) int {
 	return v
 }
 
-func size(r &strings.Reader) int { return r.Len() }
+func remaining(r &strings.Reader) int { return r.Len() }
 
 func main() {
 	text := "0123456789"
@@ -89,7 +89,7 @@ func main() {
 	s := strings.NewReader(text)
 	suite(&mut r)
 	suite(&mut s)
-	if r.Len() != 0 || size(s) != 0 || text != "0123456789" { println("position") }
+	if r.Len() != 0 || remaining(s) != 0 || text != "0123456789" { println("position") }
 	first := bytes.NewReader(data)
 	second := bytes.NewReader(data[1:])
 	if next(&mut first) != data[0] || next(&mut second) != data[1] { println("cursor") }
