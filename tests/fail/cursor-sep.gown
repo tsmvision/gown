@@ -1,0 +1,10 @@
+package main
+import ("iter"; "bytes")
+
+func main() {
+	var buf []byte
+	sep := []byte{44}
+	next, _ := iter.Pull(bytes.SplitSeq(buf, sep))
+	sep[0] = 10
+	next()
+}

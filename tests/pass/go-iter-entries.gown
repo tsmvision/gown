@@ -1,0 +1,121 @@
+// Copyright 2023, 2024 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/iter/pull_test.go and the maps, slices,
+// strings and bytes iterator tests. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"iter"
+	"maps"
+	"slices"
+	"strings"
+	"bytes"
+)
+
+func entries() {
+	var m map[string]int
+	m["α"] = 1
+	m["β"] = 2
+	m["γ"] = 4
+	keys, stopKeys := iter.Pull(maps.Keys(m))
+	vals, stopValues := iter.Pull(maps.Values(m))
+	both, stop := iter.Pull2(maps.All(m))
+	defer stopKeys()
+	defer stopValues()
+	defer stop()
+	total := 0
+	count := 0
+	mask := 0
+	for {
+		k, v, ok := both()
+		if !ok { break }
+		if m[k] != v || mask & v != 0 { println("pair") }
+		mask = mask | v
+		key, valid := keys()
+		value, present := vals()
+		if !valid || !present { println("missing") }
+		total += m[key]
+		count += value
+	}
+	k0, v0, after := both()
+	if mask != 7 || total != 7 || count != 7 || after || v0 != 0 || k0 != "" { println("maps") }
+	m["α"] = 7
+	var labels map[int]string
+	labels[42] = "saved"
+	read, done := iter.Pull2(maps.All(labels))
+	index, saved, found := read()
+	done()
+	delete(labels, 42)
+	if !found || index != 42 || saved != "saved" { println("independent map") }
+	var empty map[int]int
+	get, _ := iter.Pull(maps.Keys(empty))
+	v, live := get()
+	if v != 0 || live { println("empty map") }
+}
+
+func guard(r int) bool {
+	if r == 122 { println("eager scan") }
+	return r == 44
+}
+
+func firstLine() string {
+	next, done := iter.Pull(strings.Lines(strings.Clone("first\nlast")))
+	defer done()
+	line, _ := next()
+	return line
+}
+
+func pieces() {
+	if firstLine() != "first\n" { println("temporary") }
+	next, stop := iter.Pull(strings.FieldsFuncSeq("a,z", guard))
+	a, ok := next()
+	stop()
+	tail, live := next()
+	if a != "a" || !ok || live || tail != "" { println("fields") }
+	split, _ := iter.Pull(strings.SplitAfterSeq(strings.Clone("猫:)"), strings.Clone(":)")))
+	s, valid := split()
+	t, last := split()
+	end, more := split()
+	if !valid || !last || more || s != "猫:)" || t != "" || end != "" { println("split") }
+	data := []byte{97,44,122}
+	sep := []byte{44}
+	read, done := iter.Pull(bytes.SplitSeq(data, sep))
+	field, hit := read()
+	done()
+	data[0] = 98
+	sep[0] = 32
+	if !hit || len(field) != 1 || field[0] != 97 { println("shared") }
+	field[0] = 0
+	if data[0] != 98 { println("alias") }
+	var words []string
+	words = append(words, "red")
+	words = append(words, "green")
+	back, _ := iter.Pull2(slices.Backward(words))
+	idx, word, has := back()
+	words[1] = "blue"
+	if !has || idx != 1 || word != "green" { println("independent slice") }
+}
+
+func chunks() {
+	numbers := []int{1,2,3}
+	step := 2
+	next, stop := iter.Pull(slices.Chunk(numbers, step))
+	step = 1
+	a, hit := next()
+	b, more := next()
+	c, last := next()
+	stop()
+	a[0] = 99
+	if !hit || !more || last || len(a) != 2 || cap(a) != 2 || len(b) != 1 || b[0] != 3 || len(c) != 0 || numbers[0] != 1 { println("chunk") }
+	data := []byte{1,2,3}
+	huge, _ := iter.Pull(slices.Chunk(data, 9223372036854775807))
+	all, ok := huge()
+	if !ok || len(all) != 3 || all[2] != 3 { println("overflow") }
+}
+
+func main() {
+	entries()
+	pieces()
+	chunks()
+	println("ok")
+}

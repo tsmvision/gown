@@ -6,7 +6,7 @@
 use super::*;
 
 #[derive(Clone, Copy)]
-enum Projection {
+pub(in crate::sema) enum Projection {
     Pairs,
     Keys,
     Values,

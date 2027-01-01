@@ -337,6 +337,10 @@ The [native tests](../tests/pass/go-block-stream.gown) check six encodings acros
 
 The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips, 2,048 spaces before a zero block, a corrupt final digit, a reader that never progresses, a short write, repeated close and a write after close. Both the [reader loan](../tests/fail/ascii85-reader-loan.gown) and [writer loan](../tests/fail/ascii85-writer-loan.gown) fail at line 12 with E201. Verify the fresh standalone installations, negative actions, interface calls, AddressSanitizer and the [Go block comparison](standard-library.md#reproduce-the-ascii85-stream-comparison).
 
+## Entry and part cursor checks
+
+The [entry program](../tests/pass/go-iter-entries.gown) covers map pairs, independent keys and values, views into temporary inputs, a successful empty part, early stop, string replacement and deletion, and chunk sizes up to the maximum integer. Check 29 balanced allocations and one resize. The [compiler tests](../compiler/gownc/tests/iter_entries.rs) verify final-use borrows, a single scanner step and invalid producer types. Run eight desktop rejections and the [order-independent comparison](standard-library.md#reproduce-the-entry-and-part-comparisons).
+
 ## Pull cursor checks
 
 The [pull fixture](../tests/pass/go-iter-pull.gown) interleaves cursors, forms a subview once, calls stop repeatedly, reads past the end, defers stop in a loop and reuses each source after its last read. Expect three acquisitions and releases, all for input slices. The [compiler checks](../compiler/gownc/tests/iter_pull.rs) verify scope, direct calls and the absence of an eager clone or suspended worker. Run all 12 desktop rejections across the four CLI actions and [compare the sequence transcripts](standard-library.md#reproduce-the-slice-pull-comparison).

@@ -1,0 +1,133 @@
+// Copyright 2023, 2024 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/iter/pull_test.go and the maps, slices,
+// bytes and strings iterator tests. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"iter"
+	"maps"
+	"slices"
+	"strings"
+	"bytes"
+)
+
+func predicate(r int) bool { return r == 44 || r == 65533 }
+func raw(s &string) []byte {
+	data := make([]byte, len(s))
+	copy(&mut data, s)
+	return data
+}
+func show(s &string, ok bool) {
+	if !ok { println(-1); return }
+	println(len(s))
+	for i := 0; i < len(s); i++ { println(s[i]) }
+}
+func buf(s &[]byte, ok bool) {
+	if !ok { println(-1); return }
+	println(len(s))
+	for i := 0; i < len(s); i++ { println(s[i]) }
+}
+func parts(s, sep &string, data, key &[]byte, n int) {
+	next00, stop00 := iter.Pull(strings.Lines(s))
+	defer stop00()
+	next01, stop01 := iter.Pull(strings.SplitSeq(s, sep))
+	defer stop01()
+	next02, stop02 := iter.Pull(strings.SplitAfterSeq(s, sep))
+	defer stop02()
+	next03, stop03 := iter.Pull(strings.FieldsSeq(s))
+	defer stop03()
+	next04, stop04 := iter.Pull(strings.FieldsFuncSeq(s, predicate))
+	defer stop04()
+	next10, stop10 := iter.Pull(bytes.Lines(data))
+	defer stop10()
+	next11, stop11 := iter.Pull(bytes.SplitSeq(data, key))
+	defer stop11()
+	next12, stop12 := iter.Pull(bytes.SplitAfterSeq(data, key))
+	defer stop12()
+	next13, stop13 := iter.Pull(bytes.FieldsSeq(data))
+	defer stop13()
+	next14, stop14 := iter.Pull(bytes.FieldsFuncSeq(data, predicate))
+	defer stop14()
+	for i := 0; i < n+2; i++ {
+		if i == n {
+			stop00()
+			stop01()
+			stop02()
+			stop03()
+			stop04()
+			stop10()
+			stop11()
+			stop12()
+			stop13()
+			stop14()
+		}
+		v00, ok00 := next00()
+		show(v00, ok00)
+		v01, ok01 := next01()
+		show(v01, ok01)
+		v02, ok02 := next02()
+		show(v02, ok02)
+		v03, ok03 := next03()
+		show(v03, ok03)
+		v04, ok04 := next04()
+		show(v04, ok04)
+		v10, ok10 := next10()
+		buf(v10, ok10)
+		v11, ok11 := next11()
+		buf(v11, ok11)
+		v12, ok12 := next12()
+		buf(v12, ok12)
+		v13, ok13 := next13()
+		buf(v13, ok13)
+		v14, ok14 := next14()
+		buf(v14, ok14)
+	}
+}
+func entries(n int) {
+	m := make(map[int]int)
+	var words []string
+	for i := 0; i < n; i++ {
+		m[3*i] = 7*i+1
+		words = append(words, strings.Repeat("β", i))
+	}
+	next, stop := iter.Pull2(maps.All(m))
+	defer stop()
+	count := 0
+	total := 0
+	for {
+		key, value, ok := next()
+		if !ok { break }
+		if value != m[key] { println("failed") }
+		count++
+		total += value+key
+	}
+	println(count)
+	println(total)
+	read, finish := iter.Pull2(slices.Backward(words))
+	defer finish()
+	for {
+		i, item, hit := read()
+		if !hit { break }
+		println(i)
+		println(len(item))
+	}
+	data := raw("0123456789日本語")
+	chunk, end := iter.Pull(slices.Chunk(data, n+1))
+	defer end()
+	for {
+		part, found := chunk()
+		if !found { break }
+		buf(part, found)
+	}
+}
+func main() {
+	data := []byte{44,255,10,194,128,97,192,0,226,130,172,10,128,128,44}
+	for n := 0; n < 24; n++ {
+		entries(n)
+		s := strings.Repeat("a,,β,猫\n  ", n)
+		key := raw(",")
+		parts(s, ",", data, key, n)
+		parts(s, "", data, data[:0], n)
+	}
+}

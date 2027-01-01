@@ -830,6 +830,37 @@ func main() {
 }
 ```
 
+## Pulling entries and owned pieces
+
+`iter.Pull` and `iter.Pull2` also support the direct producers below. They keep their inputs and separators borrowed through the last possible call to `next`. Each successful call returns independent text or slice storage for the requested item. Mutating the source after the final call leaves these results intact. Calling `stop` prevents any later scan, including calls to the field predicate.
+
+| Producer | Use | Result before the final boolean |
+|---|---|---|
+| `maps.Keys(m)`, `maps.Values(m)` | Pull | One integer or string key or value |
+| `maps.All(m)` | Pull2 | Key and associated value, each an integer or string |
+| `slices.Values(words)` | Pull | A string from a string slice |
+| `slices.All(words)`, `slices.Backward(words)` | Pull2 | Original index and string |
+| `slices.Chunk(data, size)` | Pull | An independent integer or byte slice with capacity equal to length |
+| `Lines`, `SplitSeq`, `SplitAfterSeq`, `FieldsSeq`, `FieldsFuncSeq` from `strings` or `bytes` | Pull | A string or byte slice, possibly empty |
+
+Map order is unspecified. Use `maps.All` to keep keys paired with values. Chunk size must be positive, even for empty input. Source and size expressions run once. A false boolean distinguishes exhaustion from a valid empty string, slice or zero value.
+
+```gown
+package main
+
+import (
+    "iter"
+    "strings"
+)
+
+func main() {
+    next, stop := iter.Pull(strings.SplitSeq("red,green,blue", ","))
+    defer stop()
+    first, ok := next()
+    if ok { println(first) }
+}
+```
+
 ## Special case conversion and zero values
 
 `unicode.TurkishCase` and `unicode.AzeriCase` provide `ToUpper(r)`, `ToLower(r)` and `ToTitle(r)` on integer code points. They preserve dotted and dotless I and use the regular Unicode mapping elsewhere. Pass either table directly to `ToLowerSpecial(table, s)`, `ToUpperSpecial(table, s)` or `ToTitleSpecial(table, s)` in `strings` or `bytes`. Each call borrows its input and returns an independent result. Invalid UTF-8 bytes decode as U+FFFD. Custom tables and stored table values are outside this subset.

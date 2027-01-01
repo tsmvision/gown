@@ -24,7 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [iter](../src/iter/iter.gown) | [Pull and Pull2](language.md#pulling-values-from-slices) for slices.Values, All and Backward | Non-escaping local next and stop functions share a cursor and borrow a numeric slice. Custom sequences, other sources and concurrent callers remain outside this subset. |
+| [iter](../src/iter/iter.gown) | [Pull and Pull2](language.md#pulling-values-from-slices) for Values, All, Backward, [Chunk, maps, strings and bytes](language.md#pulling-entries-and-owned-pieces) | A local cursor borrows the source. Each successful step owns its output. Stored or custom yield functions and cross-task calls remain outside this subset. |
 | [unicode special casing](../src/unicode/casetables.gown) | TurkishCase and AzeriCase methods, plus ToUpperSpecial, ToLowerSpecial and ToTitleSpecial in strings and bytes | Direct predefined tables only. Scalar methods are allocation-free. Both sequence versions return owners. User-defined case tables remain open. |
 | [cmp](../src/cmp/cmp.gown) | Compare and Less for int and uint32. [Or](../src/cmp/or.gown) also accepts bool and string, plus an expanded integer or text slice. | Or evaluates all arguments once and moves owning inputs. Other comparable types and first-class generic values remain open. |
 | [strings.Builder](../src/strings/builder.gown) and [Replacer](../src/strings/replacer.gown) | [Builder writes, Len, Cap, Grow, Reset, String and NewReplacer with Replace and WriteString](language.md#string-builders-and-replacers) | Builders move and return independent text. Replacers consume pairs, prioritize argument order and scan empty keys at UTF-8 boundaries. The Go trie and byte fast paths remain open. |
@@ -257,6 +257,26 @@ do
     "$base/consumers-$level" > "$base/consumers-$level.txt"
     cmp "$base/consumers.expected" "$base/consumers-$level.txt"
     wc -l "$base/consumers-$level.txt"
+done
+```
+
+## Reproduce the entry and part comparisons
+
+The [probe](../tests/stdlib/iter-entries.gown) compares a map's count, key and value associations and total without relying on order. It exercises reversed text, byte chunks, ten part producers, terminal empty items, incomplete UTF-8 and early stops. Both optimization levels matched all 26,623 lines from Go. Use the project-local Go environment above.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/"slices"/"slices"; "fmt"/' -e 's/println(/fmt.Println(/g' -e 's/\&string/string/g' -e 's/\&\[\]byte/[]byte/g' -e 's/\&mut //g' -e 's/r int)/r rune)/' tests/stdlib/iter-entries.gown > "$base/iter-entries.go"
+go run "$base/iter-entries.go" > "$base/iter-entries.expected"
+test "$(wc -l < "$base/iter-entries.expected")" -eq 26623
+"$GOWN" emit-llvm tests/stdlib/iter-entries.gown > "$base/iter-entries.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/iter-entries.ll" -o "$base/iter-entries-$level"
+    "$base/iter-entries-$level" > "$base/iter-entries-$level.txt"
+    cmp "$base/iter-entries.expected" "$base/iter-entries-$level.txt"
+    wc -l "$base/iter-entries-$level.txt"
 done
 ```
 

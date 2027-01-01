@@ -1,0 +1,6 @@
+package main
+import ("iter"; "strings")
+
+func main() {
+	next, _ := iter.Pull(strings.FieldsFuncSeq("a b", func(x int) int { return x }))
+}

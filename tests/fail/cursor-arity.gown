@@ -1,0 +1,7 @@
+package main
+import ("iter"; "maps")
+
+func main() {
+	var m map[string]int
+	next, _ := iter.Pull(maps.All(m))
+}

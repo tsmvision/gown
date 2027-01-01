@@ -1,0 +1,9 @@
+package main
+import ("iter"; "slices")
+
+func main() {
+	words := []string{"red", "blue"}
+	next, _ := iter.Pull(slices.Values(words))
+	copy := words
+	next()
+}

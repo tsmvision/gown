@@ -80,6 +80,10 @@ Run 241 on `6eb1f59` passed Windows. Its queued macOS job was cancelled before e
 
 Step 05 adds the 53rd import, [iter](language.md#pulling-values-from-slices). The [Go comparison](standard-library.md#reproduce-the-slice-pull-comparison) matched 193,765 lines at each optimization level. The 618 workspace tests, 35 native cases, 123 diagnostic cases, 19 sanitizer programs, three balanced allocations, 12 rejections on four actions, 53 import checks and manual program passed locally. Hosted qualification is still required. The last verified catalog contains 52 paths and the local Homebrew installation has 45. Next support pulling map entries and strings from a slice.
 
+Run 241 at `6eb1f59` passed Windows and Ubuntu. GitHub accepted a retry of its cancelled macOS job at 11:51 EST. Windows passed on runs 242 and [243](https://github.com/tsmvision/gown/actions/runs/53168128800) at `487da19` and `34f1a27`. Ubuntu and macOS were running on both at 11:54.
+
+Step 05 now includes [owned entries, text and byte sequences and chunk pulls](language.md#pulling-entries-and-owned-pieces). [The comparison with Go](standard-library.md#reproduce-the-entry-and-part-comparisons) matched 26,623 lines at each optimization level. All 621 workspace tests, 36 native cases, 131 diagnostics, 20 sanitizer cases and the installed import probe passed locally. The new example passed and eight invalid programs failed before output on all four commands. The allocator recorded 29 acquisitions, 29 releases and one resize. The first pass covers the direct producers listed in the manual. Track arbitrary stored generators, custom case tables and broader element types in the step 14 audit. Continue with single-cause unwrapping and typed error inspection in step 06.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

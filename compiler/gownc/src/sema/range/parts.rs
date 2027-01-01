@@ -20,6 +20,13 @@ struct Parts {
     temps: Vec<Place>,
 }
 
+#[derive(Clone)]
+pub(in crate::sema) struct Scanner {
+    producer: Producer,
+    view: Slot,
+    inputs: Vec<Argument>,
+}
+
 impl Builder<'_> {
     pub(super) fn part_producer(&self, source: &Expr) -> Option<Producer> {
         let Value::Call(Some(Receiver::Name(alias)), name, _) = &source.kind else { return None };
@@ -86,12 +93,11 @@ impl Builder<'_> {
         Ok(self.inline_view(p, ty, None, Mode::Shared, at))
     }
 
-    fn start_parts(
+    pub(super) fn prepare_scanner(
         &mut self,
         input: Expr,
         producer: Producer,
-        binding: Option<(Span, String)>,
-    ) -> Result<Parts> {
+    ) -> Result<(Scanner, Vec<Place>)> {
         let at = input.at;
         let Producer { package, step, ty } = producer;
         let Value::Call(_, name, args) = input.kind else { unreachable!() };
@@ -133,11 +139,55 @@ impl Builder<'_> {
             self.out.locals[temp.slot].name.clone_from(&key);
             self.vars.insert(key, temp.slot);
         }
+        Ok((
+            Scanner {
+                producer,
+                view,
+                inputs,
+            },
+            temps,
+        ))
+    }
+
+    fn start_parts(
+        &mut self,
+        input: Expr,
+        producer: Producer,
+        binding: Option<(Span, String)>,
+    ) -> Result<Parts> {
+        let at = input.at;
+        let (scanner, temps) = self.prepare_scanner(input, producer)?;
         let pos = Place::local(self.begin_literal(Ty::INT, at));
-        let (test, run, end) = (self.label(), self.label(), self.label());
+        let (test, end) = (self.label(), self.label());
         self.emit(at, Action::Jump(test));
         self.emit(at, Action::Label(test));
-        inputs.push(Argument::Value(self.load(pos, at), Ty::INT, at));
+        let index = self.load(pos, at);
+        let item = self.scan_part(scanner, pos, index, end, binding, at)?;
+        Ok(Parts {
+            item,
+            test,
+            end,
+            temps,
+        })
+    }
+
+    fn scan_part(
+        &mut self,
+        scanner: Scanner,
+        pos: Place,
+        index: Operand,
+        end: Label,
+        binding: Option<(Span, String)>,
+        at: Span,
+    ) -> Result<Slot> {
+        let Scanner {
+            producer: Producer { package, step, ty },
+            view,
+            mut inputs,
+        } = scanner;
+        let source = Place::local(view);
+        let run = self.label();
+        inputs.push(Argument::Value(index, Ty::INT, at));
         let (low, high, next) = (self.temp(), self.temp(), self.temp());
         self.emit(
             at,
@@ -179,12 +229,52 @@ impl Builder<'_> {
         } else {
             self.inline_view(source, ty, Some(part), Mode::Shared, at)
         };
-        Ok(Parts {
-            item,
-            test,
-            end,
-            temps,
-        })
+        Ok(item)
+    }
+
+    pub(super) fn pull_part(
+        &mut self,
+        scanner: Scanner,
+        cursor: Slot,
+        at: Span,
+    ) -> Result<CallResult> {
+        let ty = scanner.producer.ty;
+        let output = self.begin_literal(ty, at);
+        let live = self.begin_literal(Ty::Bool, at);
+        let pos = Place::local(cursor);
+        let index = self.load(pos, at);
+        let active = self.compute(at, Op::Ge, index, Operand::Literal(0), Ty::INT);
+        let (read, done) = (self.label(), self.label());
+        self.emit(at, Action::Branch(active, read, done));
+        self.emit(at, Action::Label(read));
+        // Leave an exhausted scanner stopped. A successful step replaces
+        // this sentinel before returning the part, including empty pieces.
+        self.emit(at, Action::Store(pos, Operand::Literal(-1)));
+        let item = self.scan_part(scanner, pos, index, done, None, at)?;
+        let copy = if ty == Ty::String {
+            "strings.Clone"
+        } else {
+            "bytes.Clone"
+        };
+        let value = self.temp();
+        self.emit(
+            at,
+            Action::Call(
+                vec![(value, ty)],
+                copy.into(),
+                vec![Argument::Borrow(Place::local(item), false, at)],
+            ),
+        );
+        self.emit(
+            at,
+            Action::Store(Place::local(output), Operand::Temp(value)),
+        );
+        self.emit(at, Action::Store(Place::local(live), Operand::Literal(1)));
+        self.emit(at, Action::Jump(done));
+        self.emit(at, Action::Label(done));
+        let Operand::Temp(value) = self.finish_literal(output, at) else { unreachable!() };
+        let Operand::Temp(ok) = self.finish_literal(live, at) else { unreachable!() };
+        Ok(CallResult::Many(vec![(value, ty), (ok, Ty::Bool)]))
     }
 
     fn end_parts(&mut self, at: Span, parts: Parts) {

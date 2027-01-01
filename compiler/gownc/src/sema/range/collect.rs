@@ -130,7 +130,7 @@ impl Builder<'_> {
         Ok(CallResult::Value(self.finish_literal(out, at), ty))
     }
 
-    fn sequence_element(
+    pub(super) fn sequence_element(
         &mut self,
         view: Slot,
         index: Operand,
@@ -144,7 +144,7 @@ impl Builder<'_> {
             self.emit(at, Action::MapIter(item, view, index, key));
         }
         let element = Place::element(view, index);
-        if matches!(result, Ty::Buffer(_)) {
+        if matches!(result, Ty::Buffer(_) | Ty::INT) {
             if !map {
                 self.emit(at, Action::RangeLoad(item, element));
             }

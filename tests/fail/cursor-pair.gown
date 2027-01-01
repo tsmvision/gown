@@ -1,0 +1,6 @@
+package main
+import ("iter"; "strings")
+
+func main() {
+	next, _ := iter.Pull2(strings.Lines("x"))
+}

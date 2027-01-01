@@ -42,3 +42,37 @@ func pairByte(s &[]byte, cursor &mut int, backwards bool) (int, int, bool) {
 	if !ok { return 0, 0, false }
 	return i, s[i], true
 }
+
+// The compiler checks the step once on construction, even for empty
+// inputs. Compute the final endpoint without adding an oversized step.
+func bounds(cursor &mut int, n, step int) (int, int, bool) {
+	start := *cursor
+	if start < 0 || start >= n {
+		stop(cursor)
+		return 0, 0, false
+	}
+	end := n
+	if step < n-start { end = start+step }
+	*cursor = end
+	return start, end, true
+}
+
+func chunkInt(s &[]int, cursor &mut int, step int) ([]int, bool) {
+	i, j, ok := bounds(cursor, len(s), step)
+	var data []int
+	if ok {
+		data = make([]int, j-i)
+		copy(&mut data, s[i:j])
+	}
+	return data, ok
+}
+
+func chunkByte(s &[]byte, cursor &mut int, step int) ([]byte, bool) {
+	i, j, ok := bounds(cursor, len(s), step)
+	var data []byte
+	if ok {
+		data = make([]byte, j-i)
+		copy(&mut data, s[i:j])
+	}
+	return data, ok
+}

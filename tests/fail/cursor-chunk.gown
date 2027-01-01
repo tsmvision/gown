@@ -1,0 +1,7 @@
+package main
+import ("iter"; "slices")
+
+func main() {
+	var nums []int
+	next, _ := iter.Pull(slices.Chunk(nums, 0))
+}

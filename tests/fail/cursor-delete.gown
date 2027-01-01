@@ -1,0 +1,9 @@
+package main
+import ("iter"; "maps")
+
+func main() {
+	var m map[string]int
+	next, _ := iter.Pull2(maps.All(m))
+	delete(m, "key")
+	next()
+}
