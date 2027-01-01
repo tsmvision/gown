@@ -1,0 +1,122 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/container/list/list_test.go and ring/ring_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"container/list"
+	"container/ring"
+)
+
+func expect(l &list.List, data []int) {
+	if l.Len() != len(data) { println("length"); return }
+	e := l.Front()
+	for i := 0; i < len(data); i++ {
+		value, ok := e.Value(l)
+		if !ok || value != data[i] { println("forward"); return }
+		e = e.Next(l)
+	}
+	if e.Valid(l) { println("end") }
+	back := l.Back()
+	for i := len(data); i > 0; i-- {
+		v, found := back.Value(l)
+		if !found || v != data[i-1] { println("backward"); return }
+		back = back.Prev(l)
+	}
+	if back.Valid(l) { println("start") }
+}
+
+func listCases() {
+	var l list.List
+	expect(l, []int{})
+	one := l.PushBack(1)
+	four := l.PushBack(4)
+	two := l.InsertAfter(2, one)
+	three := l.InsertBefore(3, four)
+	expect(l, []int{1,2,3,4})
+	l.MoveToBack(one)
+	l.MoveToFront(four)
+	expect(l, []int{4,2,3,1})
+	l.MoveAfter(four, three)
+	l.MoveBefore(one, two)
+	l.MoveBefore(two, two)
+	l.MoveAfter(one, one)
+	expect(l, []int{1,2,3,4})
+
+	other := list.New()
+	foreign := other.PushFront(5)
+	if foreign.Valid(l) { println("foreign") }
+	invalid := l.InsertAfter(9, foreign)
+	if invalid.Valid(l) { println("foreign insert") }
+	l.MoveBefore(one, foreign)
+	l.MoveToBack(foreign)
+	_, removed := l.Remove(foreign)
+	if removed { println("foreign remove") }
+	expect(l, []int{1,2,3,4})
+	value, ok := l.Remove(three)
+	if !ok || value != 3 { println("remove") }
+	l.InsertAfter(3, two)
+	if three.Valid(l) || three.SetValue(&mut l, 17) { println("stale") }
+	_, twice := l.Remove(three)
+	if twice { println("remove twice") }
+	expect(l, []int{1,2,3,4})
+
+	other.PushBack(6)
+	l.PushFrontList(other)
+	l.PushBackList(other)
+	expect(l, []int{5,6,1,2,3,4,5,6})
+	expect(other, []int{5,6})
+	for i := 0; i < 256; i++ { l.PushBack(i) }
+	moved := l
+	if !four.SetValue(&mut moved, 42) { println("grown") }
+	v, present := four.Value(moved)
+	if !present || v != 42 { println("moved") }
+	moved.Init()
+	moved.PushFront(15)
+	if one.Valid(moved) { println("reinitialized") }
+	expect(moved, []int{15})
+}
+
+func ringCases(n int) {
+	r := ring.New(n)
+	for i := 0; i < n; i++ { r.Value = i; r.Next() }
+	if r.Len() != n { println("size") }
+	r.Prev()
+	if r.Value != n-1 { println("previous") }
+	r.Move(3*n+1)
+	if r.Value != 0 { println("move") }
+	for i := 0; i <= n; i++ {
+		part := r.Unlink(i)
+		if part.Len() != i%n || r.Len() != n-i%n { println("unlink") }
+		if i > 0 && i < n && part.Value != 1 { println("part") }
+		at := r.Link(part)
+		if r.Len() != n { println("link") }
+		r.Move(at)
+		if r.Value != (i+1)%n { println("successor") }
+		r.Move(-at)
+		for j := 0; j < n; j++ {
+			if r.Value != j { println("order") }
+			r.Next()
+		}
+	}
+}
+
+func show(v int) { println(v) }
+
+func main() {
+	listCases()
+	var single ring.Ring
+	if single.Len() != 1 { println("zero") }
+	empty := ring.New(0)
+	empty.Do(show)
+	if empty.Len() != 0 { println("empty") }
+	for i := 1; i <= 32; i++ { ringCases(i) }
+	a := ring.New(3)
+	a.Value = 11
+	a.Next()
+	a.Value = 22
+	a.Prev()
+	a.Do(show)
+	println("ok")
+}

@@ -81,8 +81,11 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
     let rename = |name: &mut String| {
         if names.contains(name) {
             *name = format!("{prefix}.{name}");
-        } else if prefix == "maphash" && matches!(name.as_str(), "seedWord" | "checkSeed") {
-            *name = format!("internal.maphash.{name}");
+        } else if matches!(
+            (prefix, name.as_str()),
+            ("maphash", "seedWord" | "checkSeed") | ("list", "newIdentity")
+        ) {
+            *name = format!("internal.{prefix}.{name}");
         }
     };
     let mut exports = Exports {
@@ -388,12 +391,15 @@ pub(crate) fn lower(
                 !module.records.is_empty(),
             )
             .map_err(report)?;
-        // Only the verified bundled package can call the host seed provider.
+        // Only the relevant bundled package can access these primitives.
         // Local packages with a matching last path component stay isolated.
         if id == Some(PackageId::Bundled("maphash")) {
             let word = Integer::Uint64.ty();
             table.register("seedWord", &[], &[word]);
             table.register("checkSeed", &[(Mode::Value, word)], &[]);
+        }
+        if id == Some(PackageId::Bundled("list")) {
+            table.register("newIdentity", &[], &[Integer::Uint64.ty()]);
         }
         let mut functions = lower_declarations(module, &mut table, &bundled).map_err(report)?;
         for mut f in bundled {

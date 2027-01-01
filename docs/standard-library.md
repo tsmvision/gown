@@ -20,12 +20,14 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 50 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 52 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
 | [sort](../src/sort/sort.gown) | Go sort.go, search.go and [zsortinterface.go adaptations](../src/sort/interface.gown). Ints and Strings, sorted tests and searches, Search, Find, Interface, Sort, Stable and IsSorted | Comparisons share storage. Swap takes an exclusive receiver. String swaps move each descriptor. Float slices, reflection and Reverse remain open. |
 | [container/heap](../src/container/heap/heap.gown) | Go heap.go. Interface, Init, Push, Pop, Remove and Fix | Use an exclusive interface with integer items or indices. Accessing the owner during a loan fails. Arbitrary item types remain open. |
+| [container/list](../src/container/list/list.gown) | Go list.go. New, Init, Len, Front, Back, Next, Prev, insertions, removals, moves and copying another list | The owner holds integer elements. Handle methods take the list to check identity and generation. Value and Remove return an integer and a success flag. Self-copy fails with E201. |
+| [container/ring](../src/container/ring/ring.gown) | Go ring.go. New, Len, Next, Prev, Move, Link, Unlink and Do | One owner has an integer Value and a movable cursor. Linking consumes a separate ring. Unlink returns an independent owner. Copying a cycle during linking or unlinking is linear. |
 | [unicode/utf16](../src/unicode/utf16/utf16.gown) | Go utf16.go. All seven functions, including malformed input replacement | Code units and runes use int. Encode and Decode borrow their inputs. AppendRune consumes its destination. Surrogate pairs and U+FFFD follow Go. |
 | [math/bits](../src/math/bits/bits.gown) | All 49 exported function names in Go bits.go. Counts, reversals, rotations, addition, subtraction, multiplication, division and remainders. [Adapted division cases](../tests/pass/go-bits-div.gown) | Desktop words use uint64. Known zero divisors and quotient overflow fail with E107 and E106 respectively. Dynamic errors trap. Remainder operations allow an overflowing quotient. No recoverable panics. |
 | [math](../src/math/math.gown) | Go scalar constants, IEEE conversions, classification, signs, extrema, rounding, Frexp, Ldexp, Modf and Nextafter | The typed internal ABI carries the same bits in both directions without pointer conversions. Transcendental functions remain open. |
@@ -167,6 +169,26 @@ do
     "$base/heap-$level" > "$base/heap-$level.txt"
     cmp "$base/heap.expected" "$base/heap-$level.txt"
     wc -l "$base/heap-$level.txt"
+done
+```
+
+## Reproduce the list and ring comparison
+
+The [container probe](../tests/stdlib/containers.gown) compares both list traversal directions after insertions, moves and removal for 40 sizes. It also tests 780 combinations of ring size and split point. Assign the result of each Go cursor movement. Gown moves its owned cursor in place. At both native optimization levels all 46,560 lines matched Go 1.27.5. Use the project-local Go environment as above.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's|"container/ring"|"container/ring"; "fmt"|' -e 's/println(/fmt.Println(/g' -e 's/show(value int)/show(value any)/' -e 's/l \&list.List/l *list.List/' -e 's/e.Valid(l)/e != nil/g' -e 's/value, _ := e.Value(l)/value := e.Value/g' -e 's/e.Next(l)/e.Next()/g' -e 's/e.Prev(l)/e.Prev()/g' -e 's/r\.Next()/r = r.Next()/' -e 's/r\.Prev()/r = r.Prev()/' -e 's/r\.Move(/r = r.Move(/' -e 's/part.Next()/part = part.Next()/' tests/stdlib/containers.gown > "$base/containers.go"
+go run "$base/containers.go" > "$base/containers.expected"
+test "$(wc -l < "$base/containers.expected")" -eq 46560
+"$GOWN" emit-llvm tests/stdlib/containers.gown > "$base/containers.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/containers.ll" -o "$base/containers-$level"
+    "$base/containers-$level" > "$base/containers-$level.txt"
+    cmp "$base/containers.expected" "$base/containers-$level.txt"
+    wc -l "$base/containers-$level.txt"
 done
 ```
 

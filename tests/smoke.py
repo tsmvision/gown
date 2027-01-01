@@ -26,6 +26,7 @@ INTERFACE_PROGRAMS = {
 
 RECORD_PROGRAMS = {
     "tests/pass/go-maphash.gown": "ok\n",
+    "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "examples/queue.gown": "9\n16\n63\n0\n7\n",
     "examples/generic-records.gown": "42\n7\n1\n10\n",
     "tests/pass/go-queue.gown": "32\n32\n21\n",
@@ -408,6 +409,11 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "heap-overlap": (15, "E201"),
         "heap-index": (6, "E104"),
         "sort-text-loan": (7, "E201"),
+        "list-alias": (8, "E201"),
+        "list-moved": (10, "E204"),
+        "list-shared": (6, "E203"),
+        "ring-moved": (9, "E204"),
+        "ring-shared": (6, "E203"),
         "hex-writer-loan": (12, "E201"),
         "ascii85-writer-loan": (12, "E201"),
         "hex-short": (8, "E104"),
@@ -603,7 +609,11 @@ def main():
                         if path == "tests/pass/go-encoding.gown":
                             assert re.search(r"call %error @gown\.method\.\d+\.UnmarshalBinary\(", main)
             elif path in RECORD_PROGRAMS:
-                if path == "tests/pass/go-maphash.gown":
+                if path == "tests/pass/go-list-ring.gown":
+                    assert "call i64 @gown.internal.list.newIdentity()" in ir
+                    assert ".Unlink(" in ir and ".PushBackList(" in ir
+                    assert "call void @buf.drop(" in ir
+                elif path == "tests/pass/go-maphash.gown":
                     assert "call i64 @gown.maphash.block(" in ir
                     assert "call i64 @gown.internal.maphash.seedWord()" in ir
                     assert "call %buf @gown.binary.LittleEndian.AppendUint64(" in ir

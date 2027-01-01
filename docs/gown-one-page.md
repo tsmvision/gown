@@ -752,6 +752,58 @@ This prints `891568578` and `0`. All ten constructors yield concrete values that
 
 Use the six interfaces in `encoding` for binary and text representations. `MarshalBinary()` and `MarshalText()` return a new `([]byte, error)`. `AppendBinary(dst []byte)` and `AppendText(dst []byte)` consume the prefix and return the updated buffer and an error. `UnmarshalBinary(data &[]byte)` and `UnmarshalText(data &[]byte)` take an exclusive receiver and return an error. A checksum supports all three binary operations. A failed restore preserves the state. For the exact signatures and saved bytes see [encoding](../src/encoding/encoding.gown) and [state tests](../tests/pass/go-encoding.gown).
 
+### Lists and rings
+
+A `list.List` owns its elements. Start with its zero value or `list.New()`. Use `PushFront`, `PushBack`, `InsertBefore` and `InsertAfter` for integer values. A `list.Element` is a handle. Supply the list when reading or navigating so the operation can check the list identity and the element generation.
+
+```gown
+package main
+
+import "container/list"
+
+func main() {
+	var l list.List
+	first := l.PushBack(1)
+	last := l.PushBack(3)
+	middle := l.InsertBefore(2, last)
+	next := first.Next(l)
+	value, ok := next.Value(l)
+	if ok { println(value) }
+	l.Remove(middle)
+	l.PushBack(4)
+	if !middle.Valid(l) { println("removed") }
+}
+```
+
+This prints `2` and `removed`. `Front`, `Back`, `Next` and `Prev` return an invalid handle beyond the ends. Check `e.Valid(l)` or the Boolean from `e.Value(l)`. To update an element use `e.SetValue(&mut l, value)`. `l.Remove(e)` returns the removed value and success. An invalid or foreign handle cannot change a list. Handles remain valid when their list moves or grows. Removing the element or calling `l.Init()` invalidates them. `Len` reports the number of live elements.
+
+Use `MoveToFront`, `MoveToBack`, `MoveBefore` and `MoveAfter` for reordering. `PushBackList` and `PushFrontList` copy values from a separate shared list. Using the same list for both arguments fails with `E201`.
+
+A `ring.Ring` owns a cycle of integers. The zero value holds one element. `ring.New(n)` creates an empty ring when `n <= 0`. Read or assign the current `Value`. `Next()`, `Prev()` and `Move(n)` change the current position. `Do` visits each value once, starting at that position.
+
+```gown
+package main
+
+import "container/ring"
+
+func show(value int) { println(value) }
+
+func main() {
+	r := ring.New(3)
+	for i := 1; i <= 3; i++ {
+		r.Value = i
+		r.Next()
+	}
+	part := r.Unlink(1)
+	part.Do(show)
+	r.Link(part)
+	r.Move(-1)
+	r.Do(show)
+}
+```
+
+This prints `2`, `3`, `1` and `2` on separate lines. For positive `n`, `Unlink(n)` detaches the next `n % r.Len()` items into an independent ring. An empty receiver, a nonpositive count or a whole number of turns yields an empty ring. `Link(part)` consumes a separate ring and inserts its values just after the current element. It returns the distance to the original successor. An empty receiver takes the entire cycle and returns zero. A use of the transferred ring fails with `E204`.
+
 ### Sorting and priority queues
 
 Use `sort.Sort(&mut data)` or `sort.Stable(&mut data)` for a record with shared `Len() int` and `Less(i, j int) bool` methods and an exclusive `Swap(i, j int)` method. The stable form preserves the relative order of equal items. `sort.IsSorted(data)` borrows the record for reading. For integer and string slices use `Ints` or `Strings` with an exclusive destination, `IntsAreSorted` or `StringsAreSorted` for inspection, and `SearchInts` or `SearchStrings` to find the first insertion point in sorted data.

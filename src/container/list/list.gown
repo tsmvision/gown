@@ -1,0 +1,203 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/container/list/list.go.
+// See src/slices/LICENSE and PATENTS.
+package list
+
+// The list owns the nodes. Each group contains previous, next, value and
+// generation. The group at offset zero is Go's circular sentinel.
+type List struct {
+	nodes []int
+	owner uint64
+	count int
+	next int
+	free int
+	serial int
+}
+
+// A handle has no pointer to storage. Validate it before following links.
+type Element struct {
+	owner uint64
+	pos int
+	stamp int
+}
+
+func (l &mut List) Init() {
+	l.owner = newIdentity()
+	l.nodes = make([]int, 20)
+	l.next = 4
+	l.count = 0
+	l.free = 0
+	l.serial = 0
+}
+
+func New() List {
+	var l List
+	l.Init()
+	return l
+}
+
+func (l &List) Len() int { return l.count }
+
+func field(data &[]int, pos int) int { return data[pos] }
+
+func (l &List) element(pos int) Element {
+	if pos == 0 { return Element{} }
+	return Element{owner: l.owner, pos: pos, stamp: field(l.nodes, pos+3)}
+}
+
+func (l &List) Front() Element {
+	if l.count == 0 { return Element{} }
+	return l.element(field(l.nodes, 1))
+}
+
+func (l &List) Back() Element {
+	if l.count == 0 { return Element{} }
+	return l.element(field(l.nodes, 0))
+}
+
+func (e &Element) Valid(l &List) bool {
+	return e.owner == l.owner && e.pos > 0 && e.pos < l.next &&
+		e.stamp > 0 && field(l.nodes, e.pos+3) == e.stamp
+}
+
+func (e &Element) Next(l &List) Element {
+	if !e.Valid(l) { return Element{} }
+	return l.element(field(l.nodes, e.pos+1))
+}
+
+func (e &Element) Prev(l &List) Element {
+	if !e.Valid(l) { return Element{} }
+	return l.element(field(l.nodes, e.pos))
+}
+
+func (e &Element) Value(l &List) (int, bool) {
+	if !e.Valid(l) { return 0, false }
+	return field(l.nodes, e.pos+2), true
+}
+
+func set(data &mut []int, i, value int) { data[i] = value }
+
+func (e &Element) SetValue(l &mut List, value int) bool {
+	if !e.Valid(l) { return false }
+	set(&mut l.nodes, e.pos+2, value)
+	return true
+}
+
+func grow(data &[]int) []int {
+	expanded := make([]int, len(data)*2)
+	copy(&mut expanded, data)
+	return expanded
+}
+
+func link(data &mut []int, i, at int) {
+	right := data[at+1]
+	data[i] = at
+	data[i+1] = right
+	data[at+1] = i
+	data[right] = i
+}
+
+func detach(data &mut []int, i int) {
+	left := data[i]
+	right := data[i+1]
+	data[left+1] = right
+	data[right] = left
+}
+
+func (l &mut List) insert(value, at int) Element {
+	i := l.free
+	if i != 0 {
+		l.free = field(l.nodes, i)
+	} else {
+		if l.next == len(l.nodes) { l.nodes = grow(l.nodes) }
+		i = l.next
+		l.next += 4
+	}
+	l.serial++
+	set(&mut l.nodes, i+2, value)
+	set(&mut l.nodes, i+3, l.serial)
+	link(&mut l.nodes, i, at)
+	l.count++
+	return l.element(i)
+}
+
+func (l &mut List) PushFront(value int) Element {
+	if l.owner == 0 { l.Init() }
+	return l.insert(value, 0)
+}
+
+func (l &mut List) PushBack(value int) Element {
+	if l.owner == 0 { l.Init() }
+	tail := field(l.nodes, 0)
+	return l.insert(value, tail)
+}
+
+func (l &mut List) InsertBefore(value int, mark &Element) Element {
+	if !mark.Valid(l) { return Element{} }
+	at := field(l.nodes, mark.pos)
+	return l.insert(value, at)
+}
+
+func (l &mut List) InsertAfter(value int, mark &Element) Element {
+	if !mark.Valid(l) { return Element{} }
+	return l.insert(value, mark.pos)
+}
+
+func (l &mut List) Remove(e &Element) (int, bool) {
+	if !e.Valid(l) { return 0, false }
+	i := e.pos
+	value := field(l.nodes, i+2)
+	detach(&mut l.nodes, i)
+	set(&mut l.nodes, i+3, 0)
+	set(&mut l.nodes, i, l.free)
+	l.free = i
+	l.count--
+	return value, true
+}
+
+func move(data &mut []int, i, at int) {
+	if i == at || data[i] == at { return }
+	detach(data, i)
+	link(data, i, at)
+}
+
+func (l &mut List) MoveToFront(e &Element) {
+	if e.Valid(l) { move(&mut l.nodes, e.pos, 0) }
+}
+
+func (l &mut List) MoveToBack(e &Element) {
+	if e.Valid(l) {
+		tail := field(l.nodes, 0)
+		move(&mut l.nodes, e.pos, tail)
+	}
+}
+
+func (l &mut List) MoveBefore(e, mark &Element) {
+	if e.Valid(l) && mark.Valid(l) && e.pos != mark.pos {
+		at := field(l.nodes, mark.pos)
+		move(&mut l.nodes, e.pos, at)
+	}
+}
+
+func (l &mut List) MoveAfter(e, mark &Element) {
+	if e.Valid(l) && mark.Valid(l) && e.pos != mark.pos {
+		move(&mut l.nodes, e.pos, mark.pos)
+	}
+}
+
+func (l &mut List) PushBackList(other &List) {
+	e := other.Front()
+	for e.Valid(other) {
+		l.PushBack(field(other.nodes, e.pos+2))
+		e = e.Next(other)
+	}
+}
+
+func (l &mut List) PushFrontList(other &List) {
+	e := other.Back()
+	for e.Valid(other) {
+		l.PushFront(field(other.nodes, e.pos+2))
+		e = e.Prev(other)
+	}
+}

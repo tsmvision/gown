@@ -1,0 +1,78 @@
+// Compare logical element order with go1.27.5 container/list and container/ring.
+package main
+
+import (
+	"container/list"
+	"container/ring"
+)
+
+func show(value int) { println(value) }
+
+func forward(l &list.List) {
+	e := l.Front()
+	for e.Valid(l) {
+		value, _ := e.Value(l)
+		println(value)
+		e = e.Next(l)
+	}
+}
+
+func backward(l &list.List) {
+	e := l.Back()
+	for e.Valid(l) {
+		value, _ := e.Value(l)
+		println(value)
+		e = e.Prev(l)
+	}
+}
+
+func links(n int) {
+	l := list.New()
+	one := l.PushBack(1)
+	two := l.InsertAfter(2, one)
+	three := l.InsertAfter(3, two)
+	zero := l.InsertBefore(0, one)
+	for i := 0; i < n; i++ {
+		l.PushFront(10+i)
+		l.PushBack(100+i)
+		l.MoveAfter(one, three)
+		l.MoveBefore(three, zero)
+		l.MoveToFront(two)
+		l.MoveToBack(zero)
+		if i%3 == 1 { l.MoveToBack(two) }
+		if i%5 == 1 { l.MoveToFront(one) }
+	}
+	l.Remove(three)
+	l.InsertBefore(9, one)
+	l.MoveAfter(zero, two)
+	extra := list.New()
+	extra.PushFront(404)
+	extra.PushBack(405)
+	l.PushBackList(extra)
+	l.PushFrontList(extra)
+	forward(l)
+	backward(l)
+}
+
+func cycles(n, width int) {
+	r := ring.New(n)
+	for i := 0; i < n; i++ {
+		r.Value = i
+		r.Next()
+	}
+	r.Move(width*3-n*2)
+	part := r.Unlink(width)
+	r.Do(show)
+	part.Do(show)
+	r.Prev()
+	part.Next()
+	r.Link(part)
+	r.Do(show)
+}
+
+func main() {
+	for n := 1; n <= 40; n++ {
+		links(n)
+		for width := 1; width < n; width++ { cycles(n, width) }
+	}
+}

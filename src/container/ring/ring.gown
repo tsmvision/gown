@@ -1,0 +1,95 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/container/ring/ring.go.
+// See src/slices/LICENSE and PATENTS.
+package ring
+
+// The cursor owns the whole cycle. Value is always the current element.
+// The zero value is one element. New(0) represents an empty ring.
+type Ring struct {
+	Value int
+	data []int
+	pos int
+	empty int
+}
+
+func New(n int) Ring {
+	if n <= 0 { return Ring{empty: 1} }
+	if n == 1 { return Ring{} }
+	return Ring{data: make([]int, n)}
+}
+
+func (r &Ring) Len() int {
+	if r.empty != 0 { return 0 }
+	if len(r.data) == 0 { return 1 }
+	return len(r.data)
+}
+
+func read(data &[]int, pos int) int { return data[pos] }
+func write(data &mut []int, pos, value int) { data[pos] = value }
+
+func (r &Ring) at(offset int) int {
+	if offset == 0 { return r.Value }
+	return read(r.data, (r.pos+offset)%len(r.data))
+}
+
+func (r &mut Ring) Move(n int) {
+	size := len(r.data)
+	if size == 0 { return }
+	step := n%size
+	if step == 0 { return }
+	write(&mut r.data, r.pos, r.Value)
+	r.pos = (r.pos+step+size)%size
+	r.Value = read(r.data, r.pos)
+}
+
+func (r &mut Ring) Next() { r.Move(1) }
+func (r &mut Ring) Prev() { r.Move(-1) }
+
+// Consume a separate ring, keeping the receiver at its current element.
+// The returned distance identifies its original successor.
+func (r &mut Ring) Link(other Ring) int {
+	n := r.Len()
+	k := other.Len()
+	if k == 0 {
+		if n <= 1 { return 0 }
+		return 1
+	}
+	if n == 0 {
+		r.Value = other.Value
+		r.pos = 0
+		r.empty = 0
+		data := make([]int, k)
+		for i := 0; i < k; i++ { data[i] = other.at(i) }
+		r.data = data
+		return 0
+	}
+	data := make([]int, n+k)
+	data[0] = r.Value
+	for i := 0; i < k; i++ { data[i+1] = other.at(i) }
+	for i := 1; i < n; i++ { data[i+k] = r.at(i) }
+	r.data = data
+	r.pos = 0
+	return (k+1)%(n+k)
+}
+
+func (r &mut Ring) Unlink(n int) Ring {
+	size := r.Len()
+	if n <= 0 || size == 0 { return New(0) }
+	count := n%size
+	if count == 0 { return New(0) }
+	removed := make([]int, count)
+	for i := 0; i < count; i++ { removed[i] = r.at(i+1) }
+	data := make([]int, size-count)
+	data[0] = r.Value
+	for i := 1; i < len(data); i++ { data[i] = r.at(i+count) }
+	r.pos = 0
+	r.data = data
+	first := removed[0]
+	return Ring{Value: first, data: removed}
+}
+
+func (r &Ring) Do(f func(int)) {
+	n := r.Len()
+	for i := 0; i < n; i++ { f(r.at(i)) }
+}

@@ -1,0 +1,10 @@
+package main
+
+import "container/ring"
+
+func main() {
+	a := ring.New(2)
+	b := ring.New(4)
+	a.Link(b)
+	println(b.Len())
+}

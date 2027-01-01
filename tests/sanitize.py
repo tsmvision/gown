@@ -143,6 +143,7 @@ CASES = {
     "tests/pass/go-block-stream.gown": "ok\n",
     "tests/pass/go-heap.gown": "ok\n",
     "tests/pass/go-maphash.gown": "ok\n",
+    "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",
     "tests/pass/go-encoding.gown": "ok\n",

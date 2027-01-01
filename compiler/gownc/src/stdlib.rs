@@ -15,6 +15,8 @@ const PACKAGES: &[(&str, Option<&str>)] = &[
     ("bytes", None),
     ("cmp", None),
     ("container/heap", source!("container/heap/heap.gown")),
+    ("container/list", source!("container/list/list.gown")),
+    ("container/ring", source!("container/ring/ring.gown")),
     ("context", None),
     ("database/sql", None),
     ("encoding", source!("encoding/encoding.gown")),

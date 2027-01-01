@@ -811,6 +811,9 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
             writeln!(header, "define internal i{width} @gown.internal.bits{width}(i{width} %x) {{ ret i{width} %x }}").unwrap();
         }
     }
+    if calls("internal.list.newIdentity") {
+        header.push_str(include_str!("list-identity.ll"));
+    }
     if calls("internal.maphash.seedWord") {
         header.push_str(if cfg!(windows) {
             include_str!("maphash-seed-windows.ll")
