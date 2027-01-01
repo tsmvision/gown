@@ -14,6 +14,7 @@ ENCODING_PROGRAMS = {
 }
 INTERFACE_PROGRAMS = {
     **ENCODING_PROGRAMS,
+    "tests/pass/go-hex-stream.gown": "ok\n",
     "tests/pass/method-value.gown": "40\n42\n42\n43\n",
     "examples/interfaces.gown": "8\nGown\n9\n",
     "examples/streams.gown": "cursor\n2\ntail\n1\nlast byte\n198\n",
@@ -391,6 +392,8 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "buffer-next-loan": (8, "E201"),
         "buffer-truncate": (9, "E104"),
         "dumper-loan": (11, "E201"),
+        "hex-reader-loan": (12, "E201"),
+        "hex-writer-loan": (12, "E201"),
         "hex-short": (8, "E104"),
         "byte-split-moved": (10, "E204"),
         "byte-trim-loan": (11, "E201"),
@@ -552,6 +555,11 @@ def main():
                 assert "%iface.method" in ir
                 assert "alloca [" in ir
                 assert "@gown.method.interface." not in ir
+                if path == "tests/pass/go-hex-stream.gown":
+                    body = ir.split("define internal void @gown.roundTrip(", 1)[1].split("\n}", 1)[0]
+                    for symbol in ["NewEncoder", "NewDecoder"]:
+                        assert f"call %codec.stream @gown.hex.{symbol}(" in body
+                    assert "call void @buf.drop(" in body
                 if path in ENCODING_PROGRAMS:
                     main = ir.split("define i32 @main()", 1)[1].split("\n}", 1)[0]
                     assert "call void @buf.drop(" in main, path

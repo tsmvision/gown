@@ -1,0 +1,53 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/hex/hex.go. See src/slices/LICENSE and PATENTS.
+// The adapter owns a fixed scratch area and retains an exclusive endpoint loan.
+
+func streamWrite(writer &mut io.Writer, scratch &mut []byte, previous error, data &[]byte) (int, error) {
+	if previous != nil { return 0, previous }
+	n := 0
+	for n < len(data) {
+		chunk := len(data)-n
+		if chunk > len(scratch)/2 { chunk = len(scratch)/2 }
+		size := Encode(scratch, data[n:n+chunk])
+		written, err := writer.Write(scratch[:size])
+		if written < 0 || written > size { return n, io.ErrShortWrite }
+		n += written/2
+		if err != nil { return n, err }
+		if written != size { return n, io.ErrShortWrite }
+	}
+	return n, nil
+}
+
+// Keep unread input in scratch[start:end]. Return a pending error to the
+// adapter, which exposes it only after the last complete pair is consumed.
+func streamRead(reader &mut io.Reader, scratch &mut []byte, start, end &mut int, previous error, data &mut []byte) (int, error) {
+	available := *end - *start
+	saved := previous
+	if available < 2 && saved == nil {
+		if available == 1 { scratch[0] = scratch[*start] }
+		*start = 0
+		n, err := reader.Read(&mut scratch[available:])
+		if n < 0 || n > len(scratch)-available {
+			*end = 0
+			return 0, errors.New("invalid read result")
+		}
+		available += n
+		*end = available
+		saved = err
+		if errors.Is(err, io.EOF) && available%2 != 0 {
+			last := scratch[available-1]
+			if unhex(last) < 0 { saved = corrupt(last) } else { saved = io.ErrUnexpectedEOF }
+		}
+	}
+	count := available/2
+	if count > len(data) { count = len(data) }
+	first := *start
+	decoded, issue := Decode(data, scratch[first:first+count*2])
+	if issue != nil {
+		*start = *end
+		return decoded, issue
+	}
+	*start += 2*decoded
+	return decoded, saved
+}

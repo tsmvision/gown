@@ -34,10 +34,14 @@ impl CallResult {
                 Ty::BytesReader
                 | Ty::StringReader
                 | Ty::StreamReader
+                | Ty::CodecReader(_)
                 | Ty::SectionReader
                 | Ty::MultiReader,
                 ..,
             ) => Err(at.error("E205", "bind a reader to a local with :=")),
+            Self::StreamBorrow(Ty::CodecWriter(_), ..) => {
+                Err(at.error("E205", "bind an encoder to a local with :="))
+            }
             Self::StreamBorrow(Ty::MultiWriter, ..) => {
                 Err(at.error("E205", "bind a multi-writer to a local with :="))
             }

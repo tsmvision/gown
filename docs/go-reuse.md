@@ -360,6 +360,10 @@ The [Go 1.0.1 encoder and decoder](https://github.com/golang/go/blob/2fffba7fe19
 
 The [Go test pairs and corrupt inputs](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/ascii85/ascii85_test.go) supply the [native cases](../tests/pass/go-ascii85.gown). Include [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS). The [bounds checker](../compiler/gownc/src/borrowck/limits.rs) counts only proven nonzero groups when excluding compression. The [shared error representation](architecture.md#structured-json-adapters) preserves the offset of `CorruptInputError` with no heap allocation. `NewEncoder` and `NewDecoder` remain open.
 
+## Hexadecimal streams in go1.27.5
+
+[Go's hex.go](https://github.com/golang/go/blob/go1.27.5/src/encoding/hex/hex.go) supplies the 1,024-byte staging area, complete-pair count and buffered error rules. [Gown stream methods](../src/encoding/hex/stream.gown) keep unread offsets and validate counts returned by external implementations. A short write without an error becomes io.ErrShortWrite. [LLVM storage](../compiler/gownc/src/llvm/hex-stream.ll) keeps scratch data inline. No Gown owner can acquire or free it. The adapter retains an exclusive loan of its interface until the last use.
+
 ## Variable-length integers in go1.27.5
 
 The [binary implementation](../src/encoding/binary/varint.gown) and [boundary cases](../tests/pass/go-varint.gown) adapt [varint.go](https://github.com/golang/go/blob/go1.27.5/src/encoding/binary/varint.go) and [varint_test.go](https://github.com/golang/go/blob/go1.27.5/src/encoding/binary/varint_test.go). Complement a negative word before converting to unsigned so the signed minimum is representable. A shared slice decoder may inspect the eleventh byte to report overflow. The exclusive stream reader stops at ten bytes. It rejects an out-of-range integer from a Gown ByteReader. The [compiler](../compiler/gownc/src/borrowck/limits/varint.rs) tracks initialized lengths and known bytes through writes, reads and appends.

@@ -85,6 +85,8 @@ pub(crate) enum Ty {
     Interface(usize),
     Scanner,
     HexDumper,
+    CodecWriter(Codec),
+    CodecReader(Codec),
     StreamReader,
     MultiReader,
     MultiWriter,

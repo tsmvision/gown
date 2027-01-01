@@ -138,6 +138,10 @@ CASES = {
     "tests/pass/go-buffer-read.gown": "ok\n",
     "tests/pass/go-buffer-write.gown": "ok\n",
     "tests/pass/go-dumper.gown": "ok\n",
+    "tests/pass/go-hex-stream.gown": "ok\n",
+    "tests/pass/go-varint.gown": "ok\n",
+    "tests/pass/go-checksums.gown": "ok\n",
+    "tests/pass/go-encoding.gown": "ok\n",
     "tests/pass/go-hex.gown": (
         "encoding/hex: odd length hex string\n"
         "encoding/hex: invalid byte: U+0067 'g'\n"

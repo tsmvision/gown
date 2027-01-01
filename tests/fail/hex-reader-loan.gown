@@ -1,0 +1,14 @@
+package main
+
+import (
+	"encoding/hex"
+	"strings"
+)
+
+func main() {
+	src := strings.NewReader("6162")
+	decoder := hex.NewDecoder(&mut src)
+	dst := make([]byte, 1)
+	src.Read(&mut dst)
+	decoder.Read(&mut dst)
+}

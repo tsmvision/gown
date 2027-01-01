@@ -89,3 +89,45 @@ fn dumper_keeps_the_writer_exclusive_through_its_last_use() {
     reject(&safe.replace("d.Close()", "hex.dumpClose()"), "E101");
     reject(&safe.replace("d.Close()", "d.Write(0)"), "E102");
 }
+
+#[test]
+fn stream_adapters_keep_the_endpoint_exclusive_until_their_last_use() {
+    let sample = include_str!("../../../tests/pass/go-hex-stream.gown");
+    let ir = emit_llvm(sample).unwrap();
+    for symbol in ["NewEncoder", "NewDecoder", "streamRead", "streamWrite"] {
+        assert!(ir.contains(&format!("@gown.hex.{symbol}(")));
+    }
+    for (bad, owner, adapter, action) in [
+        (
+            include_str!("../../../tests/fail/hex-reader-loan.gown"),
+            "src",
+            "decoder",
+            "Read(&mut dst)",
+        ),
+        (
+            include_str!("../../../tests/fail/hex-writer-loan.gown"),
+            "dst",
+            "encoder",
+            "Write(data)",
+        ),
+    ] {
+        reject(bad, "E201");
+        assert_eq!(check(bad).unwrap_err().span.line, 12);
+        let first = format!("{owner}.{action}");
+        let last = format!("{adapter}.{action}");
+        let good = bad.replace(&format!("{first}\n\t{last}"), &format!("{last}\n\t{first}"));
+        emit_llvm(&good).unwrap();
+        reject(
+            &good.replace(&format!("&mut {owner})"), &format!("{owner})")),
+            "E203",
+        );
+        reject(
+            &good.replace(&last, &format!("m := {adapter}; m.{action}")),
+            "E205",
+        );
+        reject(&good.replace(&last, &format!("defer {last}")), "E206");
+    }
+    for helper in ["streamRead", "streamWrite"] {
+        reject(&source(&format!("h.{helper}()")), "E101");
+    }
+}

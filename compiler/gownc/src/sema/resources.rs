@@ -170,6 +170,18 @@ impl Table {
     }
 
     pub(super) fn hex_signatures(&mut self) {
+        let encoder = Ty::CodecWriter(crate::Codec::Hex);
+        let decoder = Ty::CodecReader(crate::Codec::Hex);
+        self.register(
+            "hex.NewEncoder",
+            &[(Mode::Unique, Ty::IO_WRITER)],
+            &[encoder],
+        );
+        self.register("hex.NewDecoder", &[(Mode::Unique, Ty::READER)], &[decoder]);
+        self.functions
+            .insert("hex.encoder.Write".into(), write_signature(encoder));
+        self.functions
+            .insert("hex.decoder.Read".into(), read_signature(decoder));
         self.register(
             "hex.Dumper",
             &[(Mode::Unique, Ty::IO_WRITER)],

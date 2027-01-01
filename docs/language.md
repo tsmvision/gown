@@ -642,6 +642,32 @@ The example prints `476f776e`. `hex.Dump(data)` returns an owned string with an 
 
 `hex.AppendEncode(dst, src)` and `hex.AppendDecode(dst, src)` take ownership of the destination and borrow the source. The first returns a new owner. The second returns the new owner and an error, preserving the original contents and any successfully decoded prefix.
 
+For hexadecimal streams, `hex.NewEncoder(&mut writer)` returns a local writer and `hex.NewDecoder(&mut reader)` returns a local reader. Use them directly or pass an exclusive borrow to `io.CopyBuffer` or `io.ReadAll`. The original stream becomes available again after the adapter's last use. Neither adapter closes it.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "encoding/hex"
+    "io"
+    "strings"
+)
+
+func main() {
+    src := strings.NewReader("414243")
+    reader := hex.NewDecoder(&mut src)
+    data, err := io.ReadAll(&mut reader)
+    if err != nil { return }
+    var out bytes.Buffer
+    writer := hex.NewEncoder(&mut out)
+    n, issue := writer.Write(data)
+    if issue == nil { println(n); println(out.String()) }
+}
+```
+
+This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. An invalid final digit preserves `hex.InvalidByteError`. The reader returns complete pairs before exposing a pending input error. The writer reports complete input bytes and retains its first output error. [Tests](../tests/pass/go-hex-stream.gown) include split digits and partial writes.
+
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
 ## ASCII85 buffers

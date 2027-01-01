@@ -1,0 +1,105 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/hex/hex_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"errors"
+	"io"
+	"strings"
+)
+
+func roundTrip(size, stride int) {
+	raw := make([]byte, size)
+	for i := 0; i < len(raw); i++ { raw[i] = i%256 }
+	src := bytes.NewReader(raw)
+	var out bytes.Buffer
+	enc := hex.NewEncoder(&mut out)
+	block := make([]byte, stride)
+	n, err := io.CopyBuffer(&mut enc, &mut src, &mut block)
+	if n != size || err != nil { println("copy") }
+	if out.String() != hex.EncodeToString(raw) { println("encode") }
+	dec := hex.NewDecoder(&mut out)
+	result, issue := io.ReadAll(&mut dec)
+	if issue != nil || !bytes.Equal(result, raw) || out.Len() != 0 { println("decode") }
+}
+
+func malformed(input &string, prefix []byte, invalid int) {
+	src := strings.NewReader(input)
+	reader := hex.NewDecoder(&mut src)
+	raw, err := io.ReadAll(&mut reader)
+	if !bytes.Equal(raw, prefix) { println("prefix") }
+	if invalid < 0 {
+		if !errors.Is(err, io.ErrUnexpectedEOF) { println("incomplete") }
+	} else {
+		var bad hex.InvalidByteError
+		if !errors.As(err, &mut bad) || int(bad) != invalid { println("bad digit") }
+	}
+}
+
+type Steps struct { pos int }
+
+func (r &mut Steps) Read(dst &mut []byte) (int, error) {
+	r.pos++
+	if r.pos == 1 { dst[0] = 52; return 1, nil }
+	dst[0] = 49
+	dst[1] = 52
+	dst[2] = 50
+	return 3, io.EOF
+}
+
+func savedError() {
+	var src Steps
+	dec := hex.NewDecoder(&mut src)
+	one := make([]byte, 1)
+	n, first := dec.Read(&mut one)
+	if n != 0 || first != nil { println("first") }
+	m, second := dec.Read(&mut one)
+	if m != 1 || second != nil || one[0] != 65 { println("second") }
+	k, last := dec.Read(&mut one)
+	if k != 1 || !errors.Is(last, io.EOF) || one[0] != 66 { println("last") }
+	z, end := dec.Read(&mut one)
+	if z != 0 || !errors.Is(end, io.EOF) || src.pos != 2 { println("end") }
+}
+
+type Fault struct { calls int; mode int }
+
+func (w &mut Fault) Write(src &[]byte) (int, error) {
+	w.calls++
+	if w.mode == 1 { return 3, io.ErrClosedPipe }
+	return len(src)-1, nil
+}
+
+func sticky(mode int) {
+	w := Fault{mode: mode}
+	enc := hex.NewEncoder(&mut w)
+	data := []byte{255, 0}
+	n, err := enc.Write(data)
+	if n != 1 || err == nil { println("short") }
+	if mode == 1 && !errors.Is(err, io.ErrClosedPipe) { println("cause") }
+	if mode == 2 && !errors.Is(err, io.ErrShortWrite) { println("contract") }
+	m, again := enc.Write(data)
+	if m != 0 || !errors.Is(again, err) || w.calls != 1 { println("sticky") }
+}
+
+func main() {
+	roundTrip(0, 7)
+	roundTrip(1, 7)
+	roundTrip(513, 7)
+	roundTrip(1536, 1025)
+	roundTrip(4097, 4097)
+	malformed("0", []byte{}, -1)
+	malformed("zd4aa", []byte{}, 122)
+	malformed("d4aaz", []byte{212, 170}, 122)
+	malformed("30313", []byte{48, 49}, -1)
+	malformed("0g", []byte{}, 103)
+	malformed("00gg", []byte{0}, 103)
+	malformed("ffeed", []byte{255, 238}, -1)
+	savedError()
+	sticky(1)
+	sticky(2)
+	println("ok")
+}

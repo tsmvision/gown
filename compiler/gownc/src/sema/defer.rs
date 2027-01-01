@@ -118,12 +118,16 @@ impl Builder<'_> {
             ty,
             Ty::BytesReader
                 | Ty::StringReader
+                | Ty::CodecReader(_)
                 | Ty::StreamReader
                 | Ty::SectionReader
                 | Ty::MultiReader
                 | Ty::MultiWriter
         ) {
             return Err(at.error("E206", "finish reader operations before deferred cleanup"));
+        }
+        if matches!(ty, Ty::CodecWriter(_)) {
+            return Err(at.error("E206", "finish encoding before deferred writer cleanup"));
         }
         if ty == Ty::HexDumper {
             return Err(at.error(

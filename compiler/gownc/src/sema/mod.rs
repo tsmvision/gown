@@ -196,6 +196,12 @@ impl Table {
             .ok_or_else(|| at.error("E101", format!("unknown field '{name}'")))
     }
     fn method(&self, ty: Ty, name: &str, at: Span) -> Result<String> {
+        if let Ty::CodecWriter(codec) = ty {
+            return Ok(format!("{}.encoder.{name}", codec.package()));
+        }
+        if let Ty::CodecReader(codec) = ty {
+            return Ok(format!("{}.decoder.{name}", codec.package()));
+        }
         if let Some(receiver) = match ty {
             Ty::Conn => Some("net.Conn"),
             Ty::Listener => Some("net.Listener"),
@@ -875,6 +881,8 @@ impl Builder<'_> {
             Ty::BytesReader => "bytes.Reader".into(),
             Ty::StringReader => "strings.Reader".into(),
             Ty::HexDumper => "hex dumper".into(),
+            Ty::CodecWriter(c) => format!("{} encoder", c.package()),
+            Ty::CodecReader(c) => format!("{} decoder", c.package()),
             Ty::StreamReader => "io reader adapter".into(),
             Ty::MultiReader => "io multi-reader".into(),
             Ty::MultiWriter => "io multi-writer".into(),
@@ -2201,6 +2209,7 @@ impl Builder<'_> {
                     ty,
                     Ty::BytesReader
                         | Ty::StringReader
+                        | Ty::CodecReader(_)
                         | Ty::StreamReader
                         | Ty::SectionReader
                         | Ty::MultiReader
@@ -2215,6 +2224,16 @@ impl Builder<'_> {
                     return Err(
                         at.error("E205", "a multi-writer must stay with its borrowed writers")
                     );
+                }
+                if matches!(ty, Ty::CodecWriter(_)) {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "an encoder cannot move away from its borrowed writer",
+                        )
+                        .help(
+                            "use the encoder in its declaring scope or pass an exclusive reference",
+                        ));
                 }
                 if ty == Ty::HexDumper {
                     return Err(at
@@ -3305,6 +3324,8 @@ impl Builder<'_> {
                 | Ty::StreamReader
                 | Ty::Scanner
                 | Ty::HexDumper
+                | Ty::CodecReader(_)
+                | Ty::CodecWriter(_)
                 | Ty::MultiReader
                 | Ty::MultiWriter),
             )] => {

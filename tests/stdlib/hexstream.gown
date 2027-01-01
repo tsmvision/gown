@@ -1,0 +1,55 @@
+// Compare counts, decoded bytes and error timing for short reads.
+package main
+
+import (
+	"encoding/hex"
+	"errors"
+	"io"
+)
+
+type Source struct {
+	Pos int
+	Step int
+	Input []byte
+}
+
+func at(input &[]byte, i int) byte { return byte(input[i]) }
+
+func (src &mut Source) Read(dst &mut []byte) (int, error) {
+	n := 0
+	for n < len(dst) && n < src.Step && src.Pos < len(src.Input) {
+		dst[n] = at(src.Input, src.Pos)
+		src.Pos++
+		n++
+	}
+	if src.Pos == len(src.Input) { return n, io.EOF }
+	return n, nil
+}
+
+func compare(input []byte, step, width int) {
+	src := Source{Step: step, Input: input}
+	dec := hex.NewDecoder(&mut src)
+	buf := make([]byte, width)
+	for i := 0; i < 48; i++ {
+		n, err := dec.Read(&mut buf)
+		println(n)
+		println(hex.EncodeToString(buf[:n]))
+		if err != nil {
+			if errors.Is(err, io.EOF) { println("eof") } else if errors.Is(err, io.ErrUnexpectedEOF) { println("short") } else { println("invalid") }
+			return
+		}
+	}
+	println("timeout")
+}
+
+func main() {
+	for step := 1; step <= 16; step++ {
+		for width := 1; width <= 8; width++ {
+			compare([]byte{}, step, width)
+			compare([]byte{52,49,52,50,102,102,48,48,65,98,65,98,57,57}, step, width)
+			compare([]byte{52,49,52,50,102}, step, width)
+			compare([]byte{52,49,52,50,122}, step, width)
+			compare([]byte{52,49,48,103,52,50,57,57}, step, width)
+		}
+	}
+}

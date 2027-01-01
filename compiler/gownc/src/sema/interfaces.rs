@@ -161,6 +161,8 @@ impl Builder<'_> {
                     | Ty::Listener
                     | Ty::ByteBuffer
                     | Ty::HexDumper
+                    | Ty::CodecWriter(_)
+                    | Ty::CodecReader(_)
                     | Ty::StreamReader
                     | Ty::MultiReader
                     | Ty::MultiWriter

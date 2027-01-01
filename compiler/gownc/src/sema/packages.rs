@@ -332,6 +332,8 @@ impl Table {
                         "\n",
                         include_str!("../../../../src/encoding/hex/dump.gown"),
                         "\n",
+                        include_str!("../../../../src/encoding/hex/stream.gown"),
+                        "\n",
                         include_str!("../../../../src/internal/unhex.gown")
                     )
                 }

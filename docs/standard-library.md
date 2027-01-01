@@ -33,7 +33,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. Custom alphabets, configurable padding and streaming adapters remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. Custom alphabets, strict mode and stream adapters remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
-| [encoding/hex](../src/encoding/hex/hex.gown) | Go hex.go. AppendEncode, AppendDecode and partial results for Decode and DecodeString. | An invalid last digit takes precedence over odd length. A complete preceding pair must fit the destination. Streaming encoder and decoder constructors remain open. |
+| [encoding/hex](../src/encoding/hex/hex.gown) | Go hex.go. NewEncoder, NewDecoder, AppendEncode, AppendDecode and partial results for Decode and DecodeString. | An invalid last digit takes precedence over odd length. A complete preceding pair must fit the destination. Stream adapters exclusively borrow their endpoints. Short writes without an error report io.ErrShortWrite. |
 
 The ten Adler, CRC and FNV constructors implement binary marshaling, appending and unmarshaling. The [reference](../tests/stdlib/hashstate/main.go) prints each Go state after writing abc. The same bytes must pass the [Gown state checks](../tests/pass/go-encoding.gown). A digest validates the identifier, size and applicable CRC table checksum before changing state. No pointers or platform-dependent layout cross the boundary.
 
@@ -74,6 +74,26 @@ do
     "$base/varints-$level" > "$base/varints-$level.txt"
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
+done
+```
+
+## Reproduce the hexadecimal stream comparison
+
+Vary the upstream read size from 1 through 16 bytes and the destination length from 1 through 8. The [probe](../tests/stdlib/hexstream.gown) covers five inputs, including an empty stream, a short final pair and invalid digits. All 640 combinations matched Go 1.27.5 at both optimization levels. Compare 3,166 lines of counts, hexadecimal output and terminal errors with the same project-local environment used above.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's|"encoding/hex"|"encoding/hex"; "fmt"|' -e 's/println(/fmt.Println(/g' -e 's/src &mut Source/src *Source/' -e 's/\&mut src/\&src/' -e 's/\&mut //g' -e 's/input \&\[\]byte/input []byte/' tests/stdlib/hexstream.gown > "$base/hexstream.go"
+go run "$base/hexstream.go" > "$base/hexstream.expected"
+! grep -q 'timeout' "$base/hexstream.expected"
+"$GOWN" emit-llvm tests/stdlib/hexstream.gown > "$base/hexstream.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/hexstream.ll" -o "$base/hexstream-$level"
+    "$base/hexstream-$level" > "$base/hexstream-$level.txt"
+    cmp "$base/hexstream.expected" "$base/hexstream-$level.txt"
+    wc -l "$base/hexstream-$level.txt"
 done
 ```
 
