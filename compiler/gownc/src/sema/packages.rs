@@ -422,9 +422,10 @@ impl Table {
                 ),
                 "slices" => include_str!("../../../../src/slices/slices.gown"),
                 "math" => include_str!("../../../../src/math/math.gown"),
+                "math/bits" => include_str!("../../../../src/math/bits/bits.gown"),
                 _ => return Err(at.error("E101", format!("unknown package '{path}'"))),
             };
-            if !matches!(package, "cmp" | "unicode" | "math") {
+            if !matches!(package, "cmp" | "unicode" | "math" | "bits") {
                 self.require_alloc(at)?;
             }
             // Package bodies have their own scope. Only their public signatures
@@ -558,10 +559,17 @@ impl Table {
                     );
                 }
             }
+            if path == "math/bits" {
+                package_scope.register(
+                    "checkDivisor",
+                    &[(Mode::Value, Integer::Uint64.ty()); 2],
+                    &[],
+                );
+            }
             let mut functions = lower_module(module, &mut package_scope)?;
             if matches!(
                 path.as_str(),
-                "net/http" | "bytes" | "unicode" | "unicode/utf8" | "math"
+                "net/http" | "bytes" | "unicode" | "unicode/utf8" | "math" | "math/bits"
             ) {
                 for (name, constant) in &package_scope.constants {
                     if sources::public(name) {
@@ -644,6 +652,9 @@ impl Table {
                         symbols.insert(format!("{prefix}{width}"), format!("internal.bits{width}"));
                     }
                 }
+            }
+            if path == "math/bits" {
+                symbols.insert("checkDivisor".into(), "internal.checkDivisor".into());
             }
             let qualify = |name: &mut String| {
                 if let Some(symbol) = symbols.get(name) {

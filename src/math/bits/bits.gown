@@ -141,17 +141,50 @@ func Mul64(x, y uint64) (uint64, uint64) {
 	return hi, x * y
 }
 
+func Div32(hi, lo, y uint32) (uint32, uint32) {
+	checkDivisor(uint64(hi), uint64(y))
+	z := (uint64(hi) << 32) | uint64(lo)
+	return uint32(z / uint64(y)), uint32(z % uint64(y))
+}
+
+// Normalize the divisor, estimate each base-2^32 digit, then correct it.
+// A shift by a full word is avoided when the divisor's top bit is set.
+func Div64(hi, lo, y uint64) (uint64, uint64) {
+	checkDivisor(hi, y)
+	if hi == 0 { return lo / y, lo % y }
+	s := LeadingZeros64(y)
+	den := y << s
+	yn1 := den >> 32
+	yn0 := den & 4294967295
+	un32 := hi << s
+	if s != 0 { un32 = un32 | (lo >> (64 - s)) }
+	un10 := lo << s
+	un1 := un10 >> 32
+	un0 := un10 & 4294967295
+	q1 := un32 / yn1
+	rhat := un32 - q1 * yn1
+	for q1 >= 4294967296 || q1 * yn0 > (rhat << 32) + un1 {
+		q1--
+		rhat = rhat + yn1
+		if rhat >= 4294967296 { break }
+	}
+	un21 := (un32 << 32) + un1 - q1 * den
+	q0 := un21 / yn1
+	rhat = un21 - q0 * yn1
+	for q0 >= 4294967296 || q0 * yn0 > (rhat << 32) + un0 {
+		q0--
+		rhat = rhat + yn1
+		if rhat >= 4294967296 { break }
+	}
+	return (q1 << 32) + q0, ((un21 << 32) + un0 - q0 * den) >> s
+}
+
 func Rem32(hi, lo, y uint32) uint32 {
 	return uint32((uint64(hi) << 32 | uint64(lo)) % uint64(y))
 }
 
 func Rem64(hi, lo, y uint64) uint64 {
-	r := hi % y
-	for i := 64; i > 0; i-- {
-		top := r >> 63
-		r = (r << 1) | ((lo >> (i - 1)) &1)
-		if top != 0 || r >= y { r = r - y }
-	}
+	_, r := Div64(hi % y, lo, y)
 	return r
 }
 
@@ -165,4 +198,5 @@ func RotateLeft(x uint64, k int) uint64 { return RotateLeft64(x, k) }
 func Add(x, y, carry uint64) (uint64, uint64) { return Add64(x, y, carry) }
 func Sub(x, y, borrow uint64) (uint64, uint64) { return Sub64(x, y, borrow) }
 func Mul(x, y uint64) (uint64, uint64) { return Mul64(x, y) }
+func Div(hi, lo, y uint64) (uint64, uint64) { return Div64(hi, lo, y) }
 func Rem(hi, lo, y uint64) uint64 { return Rem64(hi, lo, y) }

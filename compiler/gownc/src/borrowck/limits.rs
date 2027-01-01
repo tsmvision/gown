@@ -2919,6 +2919,38 @@ impl State {
             Action::Call(_, ref name, ref args)
                 if matches!(
                     name.as_str(),
+                    "bits.Div"
+                        | "bits.Div32"
+                        | "bits.Div64"
+                        | "bits.Rem"
+                        | "bits.Rem32"
+                        | "bits.Rem64"
+                ) =>
+            {
+                if let [Argument::Value(hi, ..), _, Argument::Value(y, _, pos)] = args.as_slice() {
+                    if let Some(divisor) = self.number(*y) {
+                        if divisor == 0 {
+                            return Err(
+                                pos.error("E107", format!("{name} requires a nonzero divisor"))
+                            );
+                        }
+                        if name.starts_with("bits.Div") {
+                            if let Some(high) = self.number(*hi) {
+                                if high as u64 >= divisor as u64 {
+                                    let high = high as u64;
+                                    let divisor = divisor as u64;
+                                    return Err(pos.error("E106", format!(
+                                        "{name} quotient overflows because divisor {divisor} is no larger than high word {high}"
+                                    )).help("use a divisor greater than the high word or call Rem for the remainder"));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Action::Call(_, ref name, ref args)
+                if matches!(
+                    name.as_str(),
                     "slices.Min" | "slices.Max" | "slices.MinFunc" | "slices.MaxFunc"
                 ) =>
             {

@@ -1,0 +1,22 @@
+// Compare with Go's math/bits using the procedure in docs/standard-library.md.
+package main
+import "math/bits"
+func main() {
+	x := uint64(1729)
+	for i := 0; i < 32768; i++ {
+		x = x * 6364136223846793005 + 1442695040888963407
+		y := (x >> (i % 64)) | 1
+		x = x * 6364136223846793005 + 1442695040888963407
+		hi := x % y
+		x = x * 6364136223846793005 + 1442695040888963407
+		lo := x
+		q, r := bits.Div64(hi, lo, y)
+		println(q)
+		println(r)
+		println(bits.Rem64(x, lo, y))
+		v := uint32(y &4294967295)
+		a, b := bits.Div32(uint32(hi % uint64(v)), uint32(lo &4294967295), v)
+		println(a)
+		println(b)
+	}
+}

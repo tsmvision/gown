@@ -67,6 +67,7 @@ def check_standard_library(gown, root, work):
                 "1\n9223372036854775808\n2147483648\n-2\n-3\n-2\n1\n1\nok\n")
     assert run("run", source) == expected
     assert run("run", root / "tests/pass/go-base32.gown") == "illegal base32 data at input byte 8\nok\n"
+    assert run("run", root / "tests/pass/go-bits-div.gown") == "ok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
     with tempfile.TemporaryDirectory(prefix="standard imports ", dir=work) as tmp:

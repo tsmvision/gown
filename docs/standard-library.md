@@ -22,7 +22,7 @@ The development compiler lists 45 ordinary import paths out of 180 in the invent
 |---|---|---|
 | [sort](../src/sort/sort.gown) | Go sort.go and search.go. Ints, IntsAreSorted, SearchInts, Search and Find | Ints exclusively borrows its slice. Searches share storage or call a named scalar function. Other slice types and the generic sorting interface remain open. |
 | [unicode/utf16](../src/unicode/utf16/utf16.gown) | Go utf16.go. All seven functions, including malformed input replacement | Code units and runes use int. Encode and Decode borrow their inputs. AppendRune consumes its destination. Surrogate pairs and U+FFFD follow Go. |
-| [math/bits](../src/math/bits/bits.gown) | Go bits.go. Width-specific counts, reversals, rotations, addition, subtraction, multiplication and remainders | Desktop words use uint64. Inputs are values. Quotient-producing Div functions remain open. |
+| [math/bits](../src/math/bits/bits.gown) | All 49 exported function names in Go bits.go. Counts, reversals, rotations, addition, subtraction, multiplication, division and remainders. [Adapted division cases](../tests/pass/go-bits-div.gown) | Desktop words use uint64. Known zero divisors and quotient overflow fail with E107 and E106 respectively. Dynamic errors trap. Remainder operations allow an overflowing quotient. No recoverable panics. |
 | [math](../src/math/math.gown) | Go scalar constants, IEEE conversions, classification, signs, extrema, rounding, Frexp, Ldexp, Modf and Nextafter | The typed internal ABI carries the same bits in both directions without pointer conversions. Transcendental functions remain open. |
 | [hash/adler32](../src/hash/adler32/adler32.gown) | Go adler32.go. Size and Checksum, including the 5,552-byte reduction interval | Shares bytes. No streaming digest object yet. |
 | [hash/crc32](../src/hash/crc32/crc32.gown), [hash/crc64](../src/hash/crc64/crc64.gown) | Go reflected polynomial steps, Size, polynomial constants, MakeTable, Checksum, Update and CRC-32 ChecksumIEEE | A table stores its polynomial. Each lookup computes the required entry. Calls share both table and input. Hardware dispatch and streaming digest objects remain open. |
@@ -30,6 +30,25 @@ The development compiler lists 45 ordinary import paths out of 180 in the invent
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. Custom alphabets, configurable padding and streaming adapters remain open. |
 
 The [native acceptance checks](../tests/installed.py) verify the package list, compile every import, run the example from extracted archives, and reject local shadowing and [mutation during a shared borrow](../tests/fail/stdlib-borrow.gown). The same diagnostics must precede IR and executable generation. For Base32 the [desktop checks](../tests/desktop.py) also cover known short destinations for both encoding and decoding (E104), overlapping arguments (E201) and use after appending a moved destination (E204). A malformed block can stop before writing any bytes. Unknown input and sizes retain runtime bounds checks.
+
+## Reproduce the division comparison
+
+The [deterministic probe](../tests/stdlib/division.gown) uses the common scalar syntax for 32,768 input sets. Only the output calls need adapting to run this probe with Go. On Apple silicon, 163,840 values matched Go 1.27.5 at each optimization level. Set `GOWN` to the native compiler under test. Use the project-local Go environment below for the comparison only.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+mkdir -p target/stdlib-research
+base=target/stdlib-research
+sed -e 's|import "math/bits"|import ("math/bits"; "fmt")|' -e 's/println(/fmt.Println(/g' tests/stdlib/division.gown > "$base/division.go"
+go run "$base/division.go" > "$base/expected.txt"
+"$GOWN" emit-llvm tests/stdlib/division.gown > "$base/division.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/division.ll" -o "$base/division-$level"
+    "$base/division-$level" > "$base/result-$level.txt"
+    cmp "$base/expected.txt" "$base/result-$level.txt"
+done
+```
 
 ## Implementation order
 

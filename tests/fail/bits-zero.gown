@@ -1,0 +1,8 @@
+package main
+
+import "math/bits"
+
+func main() {
+	q, _ := bits.Div32(0, 42, 0)
+	println(q)
+}

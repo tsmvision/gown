@@ -807,6 +807,19 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
             writeln!(header, "define internal i{width} @gown.internal.bits{width}(i{width} %x) {{ ret i{width} %x }}").unwrap();
         }
     }
+    if calls("internal.checkDivisor") {
+        header.push_str(
+            "define internal void @gown.internal.checkDivisor(i64 %hi, i64 %divisor) {
+  %fits = icmp ult i64 %hi, %divisor
+  br i1 %fits, label %done, label %invalid
+invalid:
+  call void @llvm.trap()
+  unreachable
+done:
+  ret void
+}\n",
+        );
+    }
     if calls("internal.readDecimal")
         || calls("internal.decimalPower")
         || calls("internal.printDecimal")

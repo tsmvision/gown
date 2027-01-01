@@ -1,0 +1,8 @@
+package main
+
+import "math/bits"
+
+func main() {
+	q := bits.Rem(1, 2, 0)
+	println(q)
+}

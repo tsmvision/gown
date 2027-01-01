@@ -14,9 +14,9 @@ COUNTER = "demo/counter=examples/local/counter.gown"
 MATH = "demo/math=examples/local/math.gown"
 
 
-def run(*args, fail=False, env=None):
+def run(*args, status=0, env=None):
     p = subprocess.run(args, cwd=ROOT, env=env, text=True, capture_output=True, timeout=30)
-    assert p.returncode == int(fail), (args, p)
+    assert p.returncode == status, (args, p)
     return p
 
 
@@ -35,7 +35,7 @@ def reject_all(work, entry, flags):
     out = work / "invalid"
     for action in ("check", "emit-llvm", "build", "run"):
         dest = ["-o", out] if action == "build" else []
-        p = run(CLI, action, entry, *flags, *dest, fail=True, env=env)
+        p = run(CLI, action, entry, *flags, *dest, status=1, env=env)
         assert not p.stdout and not out.exists(), p
         assert p.stderr, p
         messages.append(p.stderr)
@@ -124,13 +124,13 @@ def versions(work):
         [*flags, "--package", MATH, *pin], [*flags, *pin, "--package", MATH],
         [*flags, "--package-version", "fmt=v1.0.0"],
         [*flags, "--package-version", "../math=v1.0.0"],
-        [*flags, "--package-version"], [*flags, "--package-version", "demo/math"],
+        [*flags, "--package-version", "demo/math"],
     ]:
-        p = run(CLI, "emit-llvm", ENTRY, *invalid, fail=True)
+        p = run(CLI, "emit-llvm", ENTRY, *invalid, status=1)
         assert not p.stdout and p.stderr and "E204" not in p.stderr, p
     for version in ("", "1.2.3", "v1", "v1.2", "v1.0.0.1", "v01.2.3", "v1.0.00",
                     "v1.2.3-rc1", "v0.1.*", "latest", "v1.+2.3", "v1.2.3/../x"):
-        p = run(CLI, "emit-llvm", ENTRY, *flags, "--package-version", f"demo/math={version}", fail=True)
+        p = run(CLI, "emit-llvm", ENTRY, *flags, "--package-version", f"demo/math={version}", status=1)
         assert not p.stdout and "invalid version" in p.stderr, p
 
 
@@ -223,9 +223,15 @@ def discovery(work):
     exe = work / "discovered"
     run(CLI, "build", ENTRY, *flags, "-o", exe)
     assert run(exe).stdout == "42\n"
-    run(CLI, "check", ENTRY, *flags, *flags, fail=True)
-    run(CLI, "check", ENTRY, "--package-root", math, fail=True)
-    run(CLI, "check", ENTRY, "--package-root", fail=True)
+    run(CLI, "check", ENTRY, *flags, *flags, status=1)
+    run(CLI, "check", ENTRY, "--package-root", math, status=1)
+    for command in ("check", "emit-llvm", "build", "run"):
+        for flag in ("package", "package-version", "package-root"):
+            for prefix in ("-", "--"):
+                p = run(CLI, command, ENTRY, *flags, prefix + flag, status=2)
+                assert not p.stdout and p.stderr.startswith(
+                    f"flag needs an argument: -{flag}\nusage: gown {command} "
+                ), p
 
     math.write_bytes(b"package math\n\xff")
     assert run(CLI, "run", ENTRY, *flags, "--package", MATH).stdout == "42\n"
@@ -297,7 +303,7 @@ func unused() {
         assert "cycle" in check_failure(work, source, 2, "E101")
         source.write_bytes(b"package math\n\xff")
         check_failure(work, source, 2, "E001")
-        run(CLI, "check", ENTRY, "--package", "missing-mapping", fail=True)
+        run(CLI, "check", ENTRY, "--package", "missing-mapping", status=1)
         # Shared JSON scanner helpers must stay available to generated decoders.
         source.write_text("""package math
 import "encoding/json"

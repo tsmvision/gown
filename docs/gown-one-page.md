@@ -114,6 +114,8 @@ This prints `61440`. The current generic type sets and callback signatures retai
 
 For integers, `/` computes the quotient rounded toward zero and `%` computes the remainder. In the [division example](../examples/division.gown), `-17 / 5` gives `-3` and `-17 % 5` gives `-2`. A nonzero signed remainder has the sign of the dividend. A divisor known to be zero fails with `E107` before code generation. A zero discovered at runtime traps.
 
+The [math/bits division functions](../tests/pass/go-bits-div.gown) accept the high and low words of an unsigned dividend and a divisor. `Div32`, `Div64` and `Div` return the quotient and remainder. If the divisor is no greater than the high word, the quotient cannot fit (`E106`). `Rem32`, `Rem64` and `Rem` allow an overflowing quotient. A known zero divisor fails with `E107` for all six functions. Dynamic errors trap before returning. Desktop word operations use `uint64`.
+
 Dividing the minimum signed integer of any width by `-1` overflows in a constant expression (`E106`). With variable operands the quotient wraps to the same minimum. The remainder is zero in both cases.
 
 Use `int(word)` or `int64(word)` to widen a `uint32` without changing its value. Use `uint32(n)` when `n` is in `0..=4294967295`. The [conversion example](../examples/conversions.gown) prints `2147483648`, `4294967295` and `0`. Each conversion evaluates its integer argument once. Converting to the same type preserves the value.

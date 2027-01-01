@@ -1,0 +1,45 @@
+// Copyright 2017 The Go Authors. All rights reserved.
+// Adapted from go1.27.5 src/math/bits/bits_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "math/bits"
+
+func word32(x, y, hi, lo, extra uint32) {
+	h, l := bits.Mul32(x, y)
+	if h != hi || l != lo { println("Mul32") }
+	q, r := bits.Div32(hi, lo + extra, y)
+	if q != x || r != extra { println("Div32") }
+	a, b := bits.Div32(hi, lo + extra, x)
+	if a != y || b != extra { println("Div32 reversed") }
+}
+
+func word64(x, y, hi, lo, extra uint64) {
+	h, l := bits.Mul64(x, y)
+	if h != hi || l != lo { println("Mul64") }
+	q, r := bits.Div64(hi, lo + extra, y)
+	if q != x || r != extra { println("Div64") }
+	a, b := bits.Div(hi, lo + extra, x)
+	if a != y || b != extra { println("Div reversed") }
+}
+
+func main() {
+	if bits.UintSize != 64 { println("width") }
+	word32(2147483648, 2, 1, 0, 1)
+	word32(3296590476, 50911, 39076, 2575665140, 13)
+	word32(4294967295, 4294967295, 4294967294, 1, 42)
+	word64(9223372036854775808, 2, 1, 0, 1)
+	word64(15241578750190521, 975461057789971041, 805972396572648, 11373457362572903193, 13)
+	word64(18446744073709551615, 18446744073709551615, 18446744073709551614, 1, 42)
+	for i := 0; i < 1000; i++ {
+		den := uint32(510511 + i * 13)
+		_, rem := bits.Div32(510510, 9699690, den)
+		if rem != bits.Rem32(510510, 9699690, den) { println("Rem32") }
+		_, wide := bits.Div64(510510, 9699690, uint64(den))
+		if wide != bits.Rem64(510510, 9699690, uint64(den)) { println("Rem64") }
+	}
+	if bits.Rem(18446744073709551615, 18446744073709551615, 10) != 5 { println("Rem overflow") }
+	if bits.Rem32(4294967295, 4294967295, 10) != 5 { println("Rem32 overflow") }
+	q, r := bits.Div64(0, 33, 7)
+	if q == 4 && r == 5 { println("ok") }
+}
