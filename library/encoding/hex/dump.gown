@@ -13,7 +13,7 @@ func closedDumper() error {
 func emit(writer &mut io.Writer, data &[]byte) error {
 	n, err := writer.Write(data)
 	if err != nil { return err }
-	if n != len(data) { return errors.New("short write") }
+	if n != len(data) { return io.ErrShortWrite }
 	return nil
 }
 

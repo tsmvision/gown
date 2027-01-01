@@ -310,3 +310,99 @@ define internal %buf @gown.bytes.Buffer.String(ptr %owner) {
   %text = extractvalue { %buf, %error } %result, 0
   ret %buf %text
 }
+
+; ReadFrom offers all spare capacity, with at least MinRead bytes per call.
+; Reclaim the consumed prefix before growing when that suffices.
+define internal void @bytes.tail(ptr %owner, ptr %window) {
+entry:
+  %min = call i64 @gown.bytes.minRead()
+  %raw = load %bytes.buffer, ptr %owner, align 8
+  %base = extractvalue %bytes.buffer %raw, 0, 0
+  %end = extractvalue %bytes.buffer %raw, 0, 1
+  %cap = extractvalue %bytes.buffer %raw, 0, 2
+  %off = extractvalue %bytes.buffer %raw, 1
+  %free = sub i64 %cap, %end
+  %need = icmp ult i64 %free, %min
+  %total = add i64 %free, %off
+  %fits = icmp uge i64 %total, %min
+  %shift = and i1 %need, %fits
+  br i1 %shift, label %compact, label %reserve
+compact:
+  %len = sub i64 %end, %off
+  %from = getelementptr i8, ptr %base, i64 %off
+  call void @llvm.memmove.p0.p0.i64(ptr %base, ptr %from, i64 %len, i1 false)
+  %packed = insertvalue %bytes.buffer %raw, i64 %len, 0, 1
+  %moved = insertvalue %bytes.buffer %packed, i64 0, 1
+  store %bytes.buffer %moved, ptr %owner, align 8
+  br label %reserve
+reserve:
+  %start = call ptr @bytes.grow(ptr %owner, i64 %min)
+  %larger = load %buf, ptr %owner, align 8
+  %newcap = extractvalue %buf %larger, 2
+  %reserved = extractvalue %buf %larger, 1
+  %used = sub i64 %reserved, %min
+  %size = getelementptr %buf, ptr %owner, i32 0, i32 1
+  store i64 %used, ptr %size, align 8
+  %room = sub i64 %newcap, %used
+  %a = insertvalue %buf zeroinitializer, ptr %start, 0
+  %b = insertvalue %buf %a, i64 %room, 1
+  %slice = insertvalue %buf %b, i64 %room, 2
+  store %buf %slice, ptr %window, align 8
+  ret void
+}
+
+define internal { i64, %error } @gown.bytes.Buffer.ReadFrom(ptr %owner, ptr %reader) {
+entry:
+  %window = alloca %buf, align 8
+  %size = getelementptr %buf, ptr %owner, i32 0, i32 1
+  br label %read
+read:
+  %total = phi i64 [ 0, %entry ], [ %count, %check ]
+  %stalls = phi i64 [ 0, %entry ], [ %next, %check ]
+  call void @bytes.tail(ptr %owner, ptr %window)
+  %result = call { i64, %error, i64 } @gown.bytes.readChunk(ptr %reader, ptr %window)
+  %n = extractvalue { i64, %error, i64 } %result, 0
+  %err = extractvalue { i64, %error, i64 } %result, 1
+  %stop = extractvalue { i64, %error, i64 } %result, 2
+  %old = load i64, ptr %size, align 8
+  %new = add i64 %old, %n
+  store i64 %new, ptr %size, align 8
+  %count = add i64 %total, %n
+  %done = icmp ne i64 %stop, 0
+  br i1 %done, label %finish, label %check
+check:
+  %empty = icmp eq i64 %n, 0
+  %inc = add i64 %stalls, 1
+  %next = select i1 %empty, i64 %inc, i64 0
+  %limit = icmp eq i64 %next, 100
+  br i1 %limit, label %idle, label %read
+idle:
+  %problem = call %error @gown.bytes.stalledReader()
+  br label %finish
+finish:
+  %status = phi %error [ %err, %read ], [ %problem, %idle ]
+  %pair = insertvalue { i64, %error } zeroinitializer, i64 %count, 0
+  %out = insertvalue { i64, %error } %pair, %error %status, 1
+  ret { i64, %error } %out
+}
+
+define internal { i64, %error } @gown.bytes.Buffer.WriteTo(ptr %owner, ptr %writer) {
+entry:
+  %view = call %buf @gown.bytes.Buffer.Bytes(ptr %owner)
+  %data = alloca %buf, align 8
+  store %buf %view, ptr %data, align 8
+  %result = call { i64, %error } @gown.bytes.writeOnce(ptr %writer, ptr %data)
+  %cause = extractvalue { i64, %error } %result, 1, 0
+  %ok = icmp eq ptr %cause, null
+  br i1 %ok, label %drained, label %failed
+drained:
+  call void @gown.bytes.Buffer.Reset(ptr %owner)
+  ret { i64, %error } %result
+failed:
+  %n = extractvalue { i64, %error } %result, 0
+  %off = getelementptr %bytes.buffer, ptr %owner, i32 0, i32 1
+  %old = load i64, ptr %off, align 8
+  %pos = add i64 %old, %n
+  call void @bytes.seek(ptr %owner, i64 %pos, i64 0)
+  ret { i64, %error } %result
+}

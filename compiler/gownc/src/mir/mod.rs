@@ -3,6 +3,16 @@ use crate::{Element, Integer, Linkage, Mode, Op, Span, Ty};
 
 pub(crate) type Slot = usize;
 pub(crate) type Temp = usize;
+
+// Each sentinel has one identity, even across nested imports. Messages from
+// go1.0.1 src/pkg/io/{io,pipe}.go and src/pkg/bytes/buffer.go.
+pub(crate) const STREAM_ERRORS: &[(&str, &str, &str)] = &[
+    ("io", "ErrShortWrite", "short write"),
+    ("io", "ErrShortBuffer", "short buffer"),
+    ("io", "ErrUnexpectedEOF", "unexpected EOF"),
+    ("io", "ErrClosedPipe", "io: read/write on closed pipe"),
+    ("bytes", "ErrTooLarge", "bytes.Buffer: too large"),
+];
 pub(crate) type Label = usize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

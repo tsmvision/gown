@@ -203,3 +203,37 @@ fn buffer_delimiters_and_string_boundaries_are_checked_before_lowering() {
         emit_llvm(&program(body)).unwrap();
     }
 }
+
+#[test]
+fn buffer_transfers_guard_both_receivers_and_share_error_identity() {
+    let example = include_str!("../../../tests/pass/go-buffer-transfer.gown");
+    let ir = emit_llvm(example).unwrap();
+    assert_eq!(
+        ir.matches("define internal %error @gown.internal.io.ErrShortWrite(")
+            .count(),
+        1
+    );
+    let renamed = example
+        .replace("\"io\"", "streams \"io\"")
+        .replace("io.", "streams.");
+    assert_eq!(emit_llvm(&renamed).unwrap(), ir);
+    let bad = include_str!("../../../tests/fail/buffer-self-copy.gown");
+    reject(bad, "E201");
+    assert_eq!(check(bad).unwrap_err().span.line, 7);
+    reject(&bad.replace("WriteTo", "ReadFrom"), "E201");
+    for (body, code) in [
+        ("var dst bytes.Buffer; b.WriteTo(dst)", "E203"),
+        ("var r bytes.Buffer; b.ReadFrom(r)", "E203"),
+        (
+            "var dst bytes.Buffer; v:=b.Bytes(); b.WriteTo(&mut dst); println(len(v))",
+            "E201",
+        ),
+        (
+            "var r bytes.Buffer; v:=r.Bytes(); b.ReadFrom(&mut r); println(len(v))",
+            "E201",
+        ),
+        ("var r bytes.Buffer; alt:=r; b.ReadFrom(&mut r)", "E204"),
+    ] {
+        reject(&program(body), code);
+    }
+}

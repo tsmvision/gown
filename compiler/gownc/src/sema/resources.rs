@@ -74,6 +74,16 @@ impl Table {
         );
         self.register("bytes.Buffer.Len", &[shared], &[Ty::INT]);
         self.register(
+            "bytes.Buffer.ReadFrom",
+            &[write, (Mode::Unique, Ty::READER)],
+            &[Ty::INT, Ty::Error],
+        );
+        self.register(
+            "bytes.Buffer.WriteTo",
+            &[write, (Mode::Unique, Ty::IO_WRITER)],
+            &[Ty::INT, Ty::Error],
+        );
+        self.register(
             "bytes.Buffer.Next",
             &[write, integer],
             &[Ty::View(ViewKind::Buffer(Element::Byte))],

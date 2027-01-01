@@ -6,7 +6,6 @@
 ; Port of nextslicecap in src/runtime/slice.go and the tail shift and
 ; clear in src/slices/slices.go (Go 1.27.5). See scheduler/LICENSE and
 ; scheduler/PATENTS. Only the initialized prefix owns its descriptors.
-declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1 immarg)
 declare void @llvm.memset.p0.i64(ptr, i8, i64, i1 immarg)
 
 define internal i64 @owners.next(i64 %needed, i64 %old) {

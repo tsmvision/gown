@@ -228,6 +228,8 @@ The [native fixture](../tests/pass/go-base64.gown) covers the 36 tagged cases, t
 
 [Buffer text tests](../tests/pass/go-buffer-text.gown) adapt 1,000 `TestRuneIO` values and the seven `TestReadBytes` inputs. Check repeated rune reads, malformed encodings, a four-byte scalar, delimiter inclusion, partial EOF, independent output and failed text conversion. [Truncating a two-byte character](../tests/fail/buffer-text.gown) and calling `String` must fail with `E105` at line 8. Check dynamic UTF-8 failures and delimiter overflow on each host.
 
+[Buffer transfer checks](../tests/pass/go-buffer-transfer.gown) adapt the nine source sizes and five repetitions of `TestReadFrom` and `TestWriteTo`. Verify overlapping compaction, minimum input space, partial progress, zero progress, invalid counts, one-call output, post-error remainders and common I/O error identity through different imports. Reject [self-copy](../tests/fail/buffer-self-copy.gown) with `E201` on line 7. Check both endpoint permissions before generating IR.
+
 ## Go 1.0.1 ASCII85
 
 The [native fixture](../tests/pass/go-ascii85.gown) compares both upstream pairs, a wrapped 269-byte input, the two corruption examples, short groups, repeated zero blocks, high bytes, output limits and flush counts. Each host requires a single `ok` line. Ubuntu and macOS also check the IR calls, both optimization levels and sanitizer output. The [compiler cases](../compiler/gownc/tests/ascii85.rs) verify the scratch bound on literal and sparse slices, dynamic writes, aliasing and moves. The [short destination](../tests/fail/ascii85-short.gown) has nine writable bytes and capacity ten. Its first four bytes of input cannot compress. Require `E104` on line 8 before LLVM or executable output.

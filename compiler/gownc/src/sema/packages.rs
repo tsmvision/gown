@@ -525,7 +525,10 @@ impl Table {
                 package_scope.decimal_primitives();
             }
             let mut functions = lower_module(module, &mut package_scope)?;
-            if matches!(path.as_str(), "net/http" | "unicode" | "unicode/utf8") {
+            if matches!(
+                path.as_str(),
+                "net/http" | "bytes" | "unicode" | "unicode/utf8"
+            ) {
                 for (name, constant) in &package_scope.constants {
                     if sources::public(name) {
                         self.constants.insert(

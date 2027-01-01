@@ -1922,6 +1922,23 @@ impl Builder<'_> {
     fn value(&mut self, e: Expr) -> Result<(Operand, Ty)> {
         let e = self.table.resolve_text(e);
         let at = e.at;
+        if let Value::Read(Path {
+            name,
+            part: Part::Field(field),
+        }) = &e.kind
+        {
+            if let Some(package) = self.table.package(name) {
+                if crate::mir::STREAM_ERRORS
+                    .iter()
+                    .any(|&(pkg, ident, _)| package == pkg && field == ident)
+                {
+                    let symbol = format!("internal.{package}.{field}");
+                    let t = self.temp();
+                    self.emit(at, Action::Call(vec![(t, Ty::Error)], symbol, vec![]));
+                    return Ok((Operand::Temp(t), Ty::Error));
+                }
+            }
+        }
         Ok(match e.kind {
             Value::Spread(_) => {
                 return Err(at.error("E102", "a spread argument requires a variadic function"))

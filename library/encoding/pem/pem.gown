@@ -142,6 +142,6 @@ func Encode(dst &mut io.Writer, label &string, headers &map[string]string, paylo
 	data := EncodeToMemory(label, headers, payload)
 	n, err := dst.Write(data)
 	if err != nil { return err }
-	if n != len(data) { return errors.New("short write") }
+	if n != len(data) { return io.ErrShortWrite }
 	return nil
 }

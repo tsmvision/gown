@@ -32,7 +32,7 @@ func CopyBuffer(dst &mut io.Writer, src &mut io.Reader, buf &mut []byte) (int, e
             }
             written = written + nw
             if ew != nil { return written, ew }
-            if nr != nw { return written, errors.New("short write") }
+            if nr != nw { return written, io.ErrShortWrite }
         } else {
             idle++
         }

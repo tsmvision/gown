@@ -45,3 +45,28 @@ func decodeLastBuffered(data &[]byte) (int, int) {
 	r, width := utf8.DecodeLastRune(data)
 	return r, width
 }
+
+const MinRead = 512
+
+func minRead() int { return MinRead }
+
+func readChunk(r &mut io.Reader, data &mut []byte) (int, error, bool) {
+	n, err := r.Read(data)
+	if n < 0 || n > len(data) { return 0, errors.New("invalid read result"), true }
+	if err != nil {
+		if errors.Is(err, io.EOF) { return n, nil, true }
+		return n, err, true
+	}
+	return n, nil, false
+}
+
+func stalledReader() error { return errors.New("reader made no progress") }
+
+func writeOnce(w &mut io.Writer, data &[]byte) (int, error) {
+	if len(data) == 0 { return 0, nil }
+	n, err := w.Write(data)
+	if n < 0 || n > len(data) { return 0, errors.New("invalid write result") }
+	if err != nil { return n, err }
+	if n != len(data) { return n, io.ErrShortWrite }
+	return n, nil
+}
