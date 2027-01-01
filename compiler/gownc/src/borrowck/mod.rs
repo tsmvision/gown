@@ -162,10 +162,11 @@ fn root(mut p: Place, loans: &[Option<Loan>]) -> Place {
         }
         p = Place {
             slot: loan.owner.slot,
-            // An index in a subrange is relative to its new base. Treat
-            // it as an access to the source unless disjointness is known.
+            // Drop an index relative to a subrange, but keep the field
+            // or fixed element that holds its source. A slice of a bare
+            // buffer still overlaps that whole buffer.
             index: if loan.bounds.is_some() {
-                None
+                loan.owner.index
             } else {
                 loan.owner.index.or(p.index)
             },

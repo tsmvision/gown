@@ -1,0 +1,19 @@
+package main
+
+type Frame struct {
+    Count int
+    Left []byte
+    Right []byte
+}
+
+func suffix(data &[]byte) &[]byte { return data[1:] }
+func first(data &[]byte) int { return data[0] }
+func change(data &mut []byte) { data[0]++ }
+
+func main() {
+    frame := Frame{Count:0, Left:[]byte{1, 2, 3}, Right:[]byte{41}}
+    part := suffix(frame.Left)
+    tail := part[1:]
+    change(&mut frame.Left)
+    println(tail[0])
+}

@@ -284,6 +284,12 @@ A specialized record owns every noncopyable field. Reborrowing a buffer or owner
 
 For [multiple streams](../tests/pass/go-multi.gown), a runtime EOF advances the read cursor. It does not shorten a static loan. Every endpoint stays borrowed until the adapter's last use, including endpoints reached through a nested reader or writer. Reject [mutation of the second input](../tests/fail/multi-source.gown) at line 9 with E201. The [compiler cases](../compiler/gownc/tests/io_streams.rs) permit a reset after the adapter's final use.
 
+## Nested views of a field
+
+A returned subrange can be relative to an owned field. When resolving a child view to its owner, discard the relative element index and preserve the field or fixed element that holds the buffer. For example, reading `tail[0]` in the [field test](../tests/pass/field-view.gown) accesses the third byte of `frame.Left`. It does not read field zero of `frame`. A write to `frame.Right` is independent. Assigning the entire frame or the lending field, moving the record or changing the same buffer conflicts until the child's last use.
+
+The [overlap check](../compiler/gownc/src/borrowck/mod.rs) treats unknown element indices conservatively. A subrange of a standalone buffer still borrows that buffer. [Tests](../compiler/gownc/tests/subranges.rs) cover append and element mutation during a nested borrow and append after the final use.
+
 ## Interface loans
 
 A borrowed interface never owns the record. Conversion creates a loan of the original place. Passing a wider interface where a narrower one is required keeps this origin. The [view test](../tests/fail/interface-view.gown) rejects a mutation at line 10 and points to the borrow at line 9 and use at line 11. [Returning a local label](../tests/fail/interface-escape.gown) would release the owner while its bytes remain borrowed. Passing the same receiver as both an exclusive interface and a separate argument also [fails](../tests/fail/interface-overlap.gown).

@@ -1748,6 +1748,7 @@ func main() {
 <p>The second argument captures 21 by value. Then <code>add</code> changes <code>n</code> to 42. If <code>delta</code> had type <code>&amp;int</code> and the body read <code>*delta</code>, the same call would borrow <code>n</code> twice with conflicting permissions.</p>
 </div>
 <div class="topic" id="borrow-lifetimes"><h3><span class="num">52</span>Borrow lifetimes</h3>
+<p>In the <a href="../tests/pass/field-view.gown">nested field example</a>, <code>part := suffix(frame.Left)</code> and <code>tail := part[1:]</code> both borrow <code>frame.Left</code>. You can change <code>frame.Right</code> and <code>frame.Count</code> before reading <code>tail</code>. <a href="../tests/fail/field-view-conflict.gown">Changing the lending field</a> or replacing the whole frame requires waiting until the last use of <code>tail</code>. Two ranges of the same buffer still share one owner.</p>
 <p>Several shared borrows may coexist. While any of them is live, the original can be read but cannot be written or borrowed for mutation. A mutable borrow gives exclusive access through that reference. Until its last use, other paths cannot read or write the same location.</p>
 <p>A local borrow lasts through the last reachable use on each path. A use on the next loop iteration keeps it live. A return ends that path. Compare these fragments after <code>n := 40</code>.</p>
 <div class="comparison"><figure><figcaption>E201 · Conflict</figcaption><pre><code>v := &amp;n

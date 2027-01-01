@@ -345,6 +345,8 @@ The result is `42`. Argument values are evaluated before call-only borrows start
 
 Passing a reference reborrows it within its permissions for the call. A borrowed buffer result extends the borrow through its last use. Copying or reassigning a reference remains unsupported. See [last uses and conflicts](memory-model.md).
 
+In the [nested field example](../tests/pass/field-view.gown), `part := suffix(frame.Left)` and `tail := part[1:]` both borrow `frame.Left`. You can change `frame.Right` and `frame.Count` before reading `tail`. [Changing the lending field](../tests/fail/field-view-conflict.gown) or replacing the whole frame requires waiting until the last use of `tail`. Two ranges of the same buffer still share one owner.
+
 A named free function may take a final variadic parameter. In `func sum(values ...int) int`, `values` is an owned `[]int`. Call `sum()` for an empty slice or `sum(1, 2, 3)` to pack three integers. Fixed arguments come first. Each expression runs once from left to right. See the [running example](../examples/variadic.gown).
 
 Use `sum(xs...)` to transfer one existing slice without copying. The caller cannot [read it after the call](../tests/fail/variadic-moved.gown). A deferred call takes ownership at registration. A borrowed view cannot supply the owner. Mixing individual trailing values with an expanded slice fails with `E102`.

@@ -1957,6 +1957,8 @@ The second argument captures 21 by value. Then `add` changes `n` to 42. If `delt
 
 ### Borrow lifetimes
 
+In the [nested field example](../tests/pass/field-view.gown), `part := suffix(frame.Left)` and `tail := part[1:]` both borrow `frame.Left`. You can change `frame.Right` and `frame.Count` before reading `tail`. [Changing the lending field](../tests/fail/field-view-conflict.gown) or replacing the whole frame requires waiting until the last use of `tail`. Two ranges of the same buffer still share one owner.
+
 Several shared borrows may coexist. While any of them is live, the original can be read but cannot be written or borrowed for mutation. A mutable borrow gives exclusive access through that reference. Until its last use, other paths cannot read or write the same location.
 
 A local borrow lasts through the last reachable use on each path. A use on the next loop iteration keeps it live. A return ends that path. Compare these fragments after `n := 40`.

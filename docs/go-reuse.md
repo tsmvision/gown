@@ -8,6 +8,10 @@ Start from the Go implementation. Keep working algorithms and change their data 
 
 Read the pinned [address and assignment analysis](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/escape/assign.go#L14-L125) to distinguish whole variables, indexed destinations and source expressions. Go tracks escape and reassignment. Gown requires definite initialization on all continuing paths. Preserve the existing [move analysis](../compiler/gownc/src/borrowck/moves.rs) and [fixed-slot analysis](../compiler/gownc/src/borrowck/initialized.rs). The new diagnostic trace is Gown-specific. Compare the first invalid use in MIR order and retain a reachable move as the cause. See [the path examples](memory-model.md#tracing-a-vacant-element).
 
+## Selector and slice origins
+
+Go's [expression analysis](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/escape/expr.go#L68-L100) follows selectors, indexes and slices back to their source. Gown uses that distinction for a [nested view](memory-model.md#nested-views-of-a-field). The returned offset belongs to a buffer. Keep its enclosing record field when checking overlap. Preserve the separate [view extent](../compiler/gownc/src/borrowck/view_bounds.rs) used for bounds and lifetime checks.
+
 ## Current source identity
 
 The [pinned VERSION file](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/VERSION) includes build metadata on a second line. Gown stores the first line alone without a terminator in [VERSION](../VERSION). The [compiler driver](../cmd/gown/src/distribution.rs) embeds this value. The [release tools](../scripts/release_id.py) check the spelling and [source verification](../scripts/go_source.py) compares the exact ID with the tag, manifest and official tree. Keep the [license](../library/slices/LICENSE) and [patent grant](../library/slices/PATENTS) with every distribution.

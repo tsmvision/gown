@@ -10,9 +10,9 @@
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 2 of 8. Memory safety. Independent implementation can continue during earlier verification. |
-| Current item | 05 of 32. Trace fixed-element moves and order competing ownership errors. The stage 1 review is pending hosted evidence. |
+| Current item | 06 of 32. Preserve the lending field through nested borrows. Items 01–05 await complete hosted evidence. |
 | Accepted items | 0 of 32. Prior branch results have separate evidence. |
-| First open checks | Check [run 183](https://github.com/tsmvision/gown/actions/runs/53075863399) for the first comparison, then verify the new diagnostic on three native hosts. Review overlapping views and field loans in item 06. |
+| First open checks | Check the first error and move site in run 184 and the field cases in the new push. Continue with returned views through functions and interfaces in item 07. |
 | Last report at transition | 21:00 New York on 2026-12-31. The old denominator was retired after this report. The next report is due at 22:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -59,6 +59,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - The support matrix reached the remote at [8132a31](https://github.com/tsmvision/gown/commit/8132a31ebf8500d21e123dd5626baab7433552ff). Its [Ubuntu source and matrix step](https://github.com/tsmvision/gown/actions/runs/53075863399/job/164353977109) passed. The complete job matrix is still open.
 - Compared [assignment processing](go-reuse.md#assignment-and-initialization) with Gown's control-flow checks. The earlier compiler always ran E204 before E209 and only reported the declaration of a vacant element. A separate trace on a failed read can now identify a move that reaches the read. Return and definite replacement terminate that path.
 - The [positive fixture](../tests/pass/owner-paths.gown) exercises both arms, early return and zero, one and two iterations. [The failing fixture](../tests/fail/owner-path.gown) needs E209 on line 12, a move on line 9 and the declaration on line 6. Check the [two error orders](../compiler/gownc/tests/owners.rs), no IR or executable and optimized cleanup before accepting.
+
+### 2026-12-31 · Item 06 · Lending field through nested views
+
+- [35519f9](https://github.com/tsmvision/gown/commit/35519f9ee32b0fa803bf936e5d259f7ec6e5513e) started [run 184](https://github.com/tsmvision/gown/actions/runs/53076254153) for item 05.
+- Compared the [pinned selector and slice rules](go-reuse.md#selector-and-slice-origins). Resolving a child view previously discarded the record field along with the relative index. Retain the field for overlap checks, continue treating two slices of a single standalone buffer conservatively and keep runtime bounds separate.
+- Expected desktop output is 3, 2, 42 and 1 for the [valid case](../tests/pass/field-view.gown). Require [E201 on line 17](../tests/fail/field-view-conflict.gown) with the loan start and final read on lines 16 and 18. The [compiler tests](../compiler/gownc/tests/subranges.rs) also cover append and whole-record replacement. Both manuals now describe the rule.
 
 ## Resume in order
 

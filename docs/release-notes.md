@@ -45,6 +45,8 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - `E209` now identifies a reachable move that left a fixed array element vacant. When both a whole owner and an element are unavailable, the first invalid access in the compiler's instruction order is reported first.
 
+- A nested slice of a borrowed buffer field permits changes to independent fields while protecting the lending field and the whole record until last use.
+
 ## Inherited behavior under review
 
 Gown adapts Go implementations and syntax to explicit ownership, checked borrowing and native code generation. The compiler rejects conflicting loans, invalid moves and other proven errors before writing an executable. Native applications use deterministic cleanup without a garbage collector.

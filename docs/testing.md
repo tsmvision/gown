@@ -25,6 +25,10 @@ The [source checker](../scripts/go_source.py) reads the exact API file from the 
 
 The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `43` on separate lines. Run it through the desktop build, the O0 and O2 owner checks and the sanitizer. The [rejection](../tests/fail/owner-path.gown) expects E209 on line 12 with no IR or executable. The [compiler tests](../compiler/gownc/tests/owners.rs) compare validation with IR emission for the move on line 9, a previous loop iteration, a branch that returned, a replenished slot and two programs with opposite E204 and E209 ordering.
 
+## Projected field loans
+
+The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
+
 ## Integer and packet checks
 
 Run the [width checks](../compiler/gownc/tests/widths.rs) and [word tests](../compiler/gownc/tests/byte_order.rs) with the rest of the compiler suite. The [desktop driver](../tests/desktop.py) checks five traps for dynamic shifts and conversions, plus invalid constant, short-view and known-variable diagnostics across all four CLI commands. The [smoke checks](../tests/smoke.py) compare the bit, width and packet examples at O0 and O2. The packet uses [upstream byte vectors](go-reuse.md#integer-operations) for both byte orders. The arithmetic example creates one byte buffer. Check that allocation separately from examples requiring no heap.

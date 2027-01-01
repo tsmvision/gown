@@ -23,6 +23,39 @@ fn reject(body: &str, code: &str) {
 }
 
 #[test]
+fn a_nested_view_preserves_the_lending_field() {
+    let good = include_str!("../../../tests/pass/field-view.gown");
+    emit_llvm(good).unwrap();
+    let bad = include_str!("../../../tests/fail/field-view-conflict.gown");
+    let issue = check(bad).unwrap_err();
+    assert_eq!((issue.code, issue.span.line), ("E201", 17));
+    assert_eq!(issue.related[0].0.line, 16);
+    assert_eq!(issue.related[1].0.line, 18);
+    assert_eq!(emit_llvm(bad).unwrap_err(), issue);
+
+    for action in [
+        "frame = Frame{}",
+        "frame.Left = []byte{0}",
+        "owner := frame; println(owner.Count)",
+    ] {
+        let src = bad.replace("change(&mut frame.Left)", action);
+        let error = check(&src).expect_err(action);
+        assert_eq!((error.code, error.span.line), ("E201", 17), "{error}");
+        assert_eq!(emit_llvm(&src).unwrap_err(), error);
+    }
+    for body in [
+        "p := trim(a); q := p[1:]; a = append(a, 2); println(q[0])",
+        "p := trim(a); q := p[1:]; a[0]++; println(q[1])",
+    ] {
+        reject(body, "E201");
+    }
+    emit_llvm(&program(
+        "p := trim(a); q := p[1:]; println(q[0]); a = append(a, 2)",
+    ))
+    .unwrap();
+}
+
+#[test]
 fn subranges_have_their_own_bounds_and_one_owner() {
     check(include_str!("../../../examples/subranges.gown")).unwrap();
     for body in [
