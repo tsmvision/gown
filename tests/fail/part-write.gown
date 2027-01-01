@@ -1,0 +1,9 @@
+package main
+import "bytes"
+
+func main() {
+	data := []byte{65,10}
+	for field := range bytes.FieldsSeq(data) {
+		field[0] = 9
+	}
+}

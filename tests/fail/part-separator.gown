@@ -1,0 +1,11 @@
+package main
+import "bytes"
+
+func main() {
+	x := []byte{65,10}
+	sep := []byte{10}
+	for line := range bytes.SplitSeq(x, sep) {
+		sep[0] = 0
+		println(len(line))
+	}
+}

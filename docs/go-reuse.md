@@ -376,6 +376,12 @@ Go's [Base32](https://github.com/golang/go/blob/go1.27.5/src/encoding/base32/bas
 
 The [binary implementation](../src/encoding/binary/varint.gown) and [boundary cases](../tests/pass/go-varint.gown) adapt [varint.go](https://github.com/golang/go/blob/go1.27.5/src/encoding/binary/varint.go) and [varint_test.go](https://github.com/golang/go/blob/go1.27.5/src/encoding/binary/varint_test.go). Complement a negative word before converting to unsigned so the signed minimum is representable. A shared slice decoder may inspect the eleventh byte to report overflow. The exclusive stream reader stops at ten bytes. It rejects an out-of-range integer from a Gown ByteReader. The [compiler](../compiler/gownc/src/borrowck/limits/varint.rs) tracks initialized lengths and known bytes through writes, reads and appends.
 
+## String and byte sequences in go1.27.5
+
+The [Go strings implementation](https://github.com/golang/go/blob/go1.27.5/src/strings/iter.go) and [Go bytes implementation](https://github.com/golang/go/blob/go1.27.5/src/bytes/iter.go) define the five producers. The [Gown string](../src/strings/iter.gown) and [byte](../src/bytes/iter.gown) scanners return a pair of bounds and the next position. Stop when the start is negative. A successful split at the end must be followed by one final empty piece. A line ending at the same position has no such piece.
+
+The [compiler](../compiler/gownc/src/sema/range/parts.rs) binds each part as a shared view of its source. It keeps temporary inputs in the loop scope so early returns release them. A consumer that retains parts copies each piece into an independent owner. The [native cases](../tests/pass/go-part-sequences.gown) follow Go's [strings tests](https://github.com/golang/go/blob/go1.27.5/src/strings/strings_test.go) and [bytes tests](https://github.com/golang/go/blob/go1.27.5/src/bytes/bytes_test.go).
+
 ## Sequence consumers in go1.27.5
 
 The [Go implementation](https://github.com/golang/go/blob/go1.27.5/src/slices/iter.go) supplies AppendSeq, Collect, Sorted, SortedFunc and SortedStableFunc. The [compiler](../compiler/gownc/src/sema/range/collect.rs) consumes the same projections as a range loop. Collect can allocate once because the supported source lengths are known at run time. AppendSeq takes the destination before borrowing its source and appends in order. A collected string receives its own allocation while its original map entry or slice element stays borrowed.

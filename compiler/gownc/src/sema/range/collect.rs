@@ -31,6 +31,9 @@ impl Builder<'_> {
             None
         };
         let input = args.next().unwrap();
+        if let Some(producer) = self.part_producer(&input) {
+            return self.collect_parts(name, input, producer, prefix, at);
+        }
         let pos = input.at;
         let (view, projection) = self.range_sequence(input, 1)?;
         let key = matches!(projection, Projection::Keys);

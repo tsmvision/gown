@@ -1,0 +1,79 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strings/strings_test.go and src/bytes/bytes_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	b "bytes"
+	s "strings"
+	"slices"
+)
+
+func raw(s0 &string) []byte {
+	data := make([]byte, len(s0))
+	copy(&mut data, s0)
+	return data
+}
+
+func texts(parts []string, n int, joined &string) {
+	if len(parts) != n || s.Join(parts, "|") != joined { println("text"); println(joined) }
+}
+
+func buffers(parts [][]byte, n int, joined &string) {
+	sep := []byte{124}
+	out := b.Join(parts, sep)
+	expected := raw(joined)
+	if len(parts) != n || !b.Equal(out, expected) { println("buffer"); println(joined) }
+}
+
+func comma(r int) bool { return r == 44 }
+func trace(r int) bool { println(r); return comma(r) }
+
+func early() int {
+	for part := range b.SplitSeq(raw("A:B:C"), raw(":")) { return part[0] }
+	return 0
+}
+
+func main() {
+	for range s.Lines("") { println("empty") }
+	for range b.Lines([]byte{}) { println("empty bytes") }
+	texts(slices.Collect(s.Lines("A\r\n\nβ")), 3, "A\r\n|\n|β")
+	texts(slices.Collect(s.SplitSeq("a,,b,", ",")), 4, "a||b|")
+	texts(slices.Collect(s.SplitAfterSeq("a,,b,", ",")), 4, "a,|,|b,|")
+	texts(slices.Collect(s.SplitSeq("é猫", "")), 2, "é|猫")
+	texts(slices.Collect(s.SplitSeq("", "")), 0, "")
+	texts(slices.Collect(s.SplitSeq("", ":")), 1, "")
+	texts(slices.Sorted(s.FieldsSeq("  z　a\tb ")), 3, "a|b|z")
+	texts(slices.AppendSeq([]string{"p"}, s.FieldsFuncSeq(",,a,b,,", comma)), 3, "p|a|b")
+	for word := range s.FieldsFuncSeq("a,b,c", trace) {
+		if word != "a" { println("first") }
+		break
+	}
+	for line := range s.Lines(s.Clone("a\nb\n")) {
+		if line == "a\n" { continue }
+		if line != "b\n" { println("line") }
+	}
+	data := raw("a,,b,")
+	sep := []byte{44}
+	owned := slices.Collect(b.SplitSeq(data, sep))
+	after := slices.Collect(b.SplitAfterSeq(data, sep))
+	fields := slices.Collect(b.FieldsFuncSeq(data, comma))
+	data[0] = 99
+	buffers(owned, 4, "a||b|")
+	buffers(after, 4, "a,|,|b,|")
+	buffers(fields, 2, "a|b")
+	buffers(slices.Collect(b.Lines(raw("a\nb\n"))), 2, "a\n|b\n")
+	buffers(slices.AppendSeq([][]byte{[]byte{112}}, b.FieldsSeq(raw("a　b "))), 3, "p|a|b")
+	for part := range b.SplitSeq(data, sep) {
+		if cap(part) != len(part) { println("cap") }
+	}
+	invalid := []byte{255,195,169,192,128}
+	count := 0
+	for r := range b.SplitSeq(invalid, []byte{}) {
+		if cap(r) != len(r) { println("rune cap") }
+		count++
+	}
+	if count != 4 || early() != 65 { println("invalid") }
+	println("ok")
+}

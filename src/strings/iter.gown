@@ -1,0 +1,45 @@
+// Copyright 2024 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strings/iter.go. See src/slices/LICENSE and PATENTS.
+
+// Each step returns the half-open interval to lend and the next byte
+// position. A negative start ends the sequence before the loop body.
+func nextLine(s &string, pos int) (int, int, int) {
+	if pos >= len(s) { return -1, 0, pos }
+	i := IndexByte(s[pos:], 10)
+	if i < 0 { return pos, len(s), len(s) }
+	end := pos+i+1
+	return pos, end, end
+}
+
+func nextSplit(s, sep &string, after bool, pos int) (int, int, int) {
+	if pos > len(s) { return -1, 0, pos }
+	if len(sep) == 0 {
+		if pos == len(s) { return -1, 0, pos }
+		_, width := utf8.DecodeRuneInString(s[pos:])
+		return pos, pos+width, pos+width
+	}
+	i := Index(s[pos:], sep)
+	// A terminal separator produces one more empty item.
+	if i < 0 { return pos, len(s), len(s)+1 }
+	end := pos+i
+	next := end+len(sep)
+	if after { end = next }
+	return pos, end, next
+}
+
+func nextSpaceField(s &string, pos int) (int, int, int) {
+	return nextField(s, unicode.IsSpace, pos)
+}
+
+func nextField(s &string, test func(int) bool, pos int) (int, int, int) {
+	start := -1
+	for i := pos; i < len(s); {
+		r, width := utf8.DecodeRuneInString(s[i:])
+		if test(r) {
+			if start >= 0 { return start, i, i+width }
+		} else if start < 0 { start = i }
+		i += width
+	}
+	return start, len(s), len(s)
+}

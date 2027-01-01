@@ -25,6 +25,7 @@ struct RangeState {
 }
 
 mod collect;
+mod parts;
 
 impl Builder<'_> {
     // Fuse the iterator with its immediate consumer. The only loan is the
@@ -140,6 +141,11 @@ impl Builder<'_> {
                 .help("use 'for range' without a declaration to ignore both results"));
         }
         let start = self.out.locals.len();
+        if let Some(producer) = self.part_producer(&source) {
+            self.range_parts(at, names, source, producer, body)?;
+            self.vars.retain(|_, s| *s < start);
+            return Ok(());
+        }
         if let Value::Read(Path {
             ref name,
             part: Part::Whole,

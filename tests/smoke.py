@@ -56,6 +56,7 @@ OWNER_PROGRAMS = {
     "examples/owners.gown": "42\n77\n8\n3\n111\n42\n",
     "examples/nested.gown": "one\n1\n2\ntwo\n3\n0\ntwo\n3\n0\n",
     "tests/pass/go-slice-edits.gown": "ok\n",
+    "tests/pass/go-part-sequences.gown": "97\n44\nok\n",
     "tests/pass/go-clone.gown": "1\n2\n3\n1\n2\n3\n3\n2\n2\n0\n0\n",
     "tests/pass/owner-relocate.gown": "16\n43\n0\n76\n",
     "tests/pass/owner-growth.gown": "256\n512\n832\n1232\nx\n832\n",
@@ -441,6 +442,15 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "seq-self": (6, "E204"),
         "seq-text-loan": (7, "E201"),
         "seq-type": (7, "E102"),
+        "part-arity": (6, "E102"),
+        "part-collect": (6, "E102"),
+        "part-escape": (6, "E205"),
+        "part-moved": (7, "E204"),
+        "part-predicate": (6, "E102"),
+        "part-separator": (8, "E201"),
+        "part-source": (7, "E201"),
+        "part-type": (6, "E102"),
+        "part-write": (7, "E202"),
         "list-alias": (8, "E201"),
         "list-moved": (10, "E204"),
         "list-shared": (6, "E203"),
@@ -668,6 +678,11 @@ def main():
                     assert "call %buf @gown.internal.chunkView(" in ir
             elif path in OWNER_PROGRAMS:
                 assert "call void @owners.drop." in ir
+                if path == "tests/pass/go-part-sequences.gown":
+                    for package in ("bytes", "strings"):
+                        for name in ("nextLine", "nextSplit", "nextField", "nextSpaceField"):
+                            assert f"@gown.{package}.{name}(" in ir
+                    assert "call %buf @gown.internal.chunkView(" in ir
                 if path == "tests/pass/go-slice-edits.gown":
                     for name in ("Replace", "Insert", "Delete", "DeleteFunc", "Compact", "CompactFunc",
                                  "Grow", "Clip", "Repeat", "Concat"):

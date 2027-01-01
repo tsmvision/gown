@@ -911,7 +911,7 @@ done:
             header.push_str(include_str!("no-clock.ll"));
         }
     }
-    let chunks = calls("internal.checkChunk");
+    let chunks = calls("internal.checkChunk") || calls("internal.chunkView");
     if chunks
         || fs
             .iter()

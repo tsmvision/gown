@@ -24,6 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [strings](../src/strings/iter.gown) and [bytes](../src/bytes/iter.gown) sequences | Lines, SplitSeq, SplitAfterSeq, FieldsSeq and FieldsFuncSeq | Immediate range loops borrow each piece. Collect and AppendSeq retain independent pieces. Sorted also accepts string pieces. Stored function iterators remain open. |
 | [maps](../compiler/gownc/src/sema/maps.rs) | Maps by integer or string key with integer values. Clone, Copy, Equal, EqualFunc, DeleteFunc, Insert and Collect. All, Keys and Values use the [range implementation](../compiler/gownc/src/sema/range.rs) for all supported map types | Insert and Collect take an immediate All sequence. Filtering lends text keys. Copy and Clone own dynamic keys independently. Arbitrary stored sequences remain open. |
 | [slices](../src/slices/edit.gown) | Go slices.go. Insert, Replace, Delete, DeleteFunc, Compact, CompactFunc, Grow, Clip, Concat and Repeat for integer slices | Editing returns the moved owner. Concat accepts any number of owned integer slices. Repeat borrows. Growth beyond capacity reserves the requested space exactly. All, Backward and Values work as direct range sources. Chunk lends clipped integer and byte slices. [Collection and sorting](language.md#collecting-and-sorting-a-sequence) accept single-value projections. Natural sorting supports integers, strings and bytes. Comparators accept integers. Generic edits and stored iterators remain open. |
 | [sort](../src/sort/sort.gown) | Go sort.go, search.go and [zsortinterface.go adaptations](../src/sort/interface.gown). Ints and Strings, sorted tests and searches, Search, Find, Interface, Sort, Stable and IsSorted | Comparisons share storage. Swap takes an exclusive receiver. String swaps move each descriptor. Float slices, reflection and Reverse remain open. |
@@ -251,6 +252,26 @@ do
     "$base/consumers-$level" > "$base/consumers-$level.txt"
     cmp "$base/consumers.expected" "$base/consumers-$level.txt"
     wc -l "$base/consumers-$level.txt"
+done
+```
+
+## Reproduce the string and byte iteration comparison
+
+The [program](../tests/stdlib/parts.gown) varies input lengths, empty and multibyte separators, whitespace, terminating newlines and predicates. It also tests every contiguous subrange of 19 bytes that include malformed encodings, a NUL byte, U+20AC and U+AC00. Compare yielded lengths, contents and clipped byte capacities. All 153,434 lines matched at each optimization level. Use the project-local Go environment above.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/"slices"/"slices"; "fmt"/' -e 's/println(/fmt.Println(/g' -e 's/\&string/string/g' -e 's/\&\[\]byte/[]byte/g' -e 's/\&mut //g' -e 's/r int)/r rune)/' tests/stdlib/parts.gown > "$base/parts.go"
+go run "$base/parts.go" > "$base/parts.expected"
+test "$(wc -l < "$base/parts.expected")" -eq 153434
+"$GOWN" emit-llvm tests/stdlib/parts.gown > "$base/parts.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/parts.ll" -o "$base/parts-$level"
+    "$base/parts-$level" > "$base/parts-$level.txt"
+    cmp "$base/parts.expected" "$base/parts-$level.txt"
+    wc -l "$base/parts-$level.txt"
 done
 ```
 

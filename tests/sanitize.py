@@ -146,6 +146,7 @@ CASES = {
     "tests/pass/go-slice-edits.gown": "ok\n",
     "tests/pass/go-map-iterations.gown": "ok\n",
     "tests/pass/go-slice-consumers.gown": "ok\n",
+    "tests/pass/go-part-sequences.gown": "97\n44\nok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

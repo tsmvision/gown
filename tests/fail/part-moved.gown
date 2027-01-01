@@ -1,0 +1,8 @@
+package main
+import "strings"
+
+func main() {
+	s := "a b"
+	t := s
+	for field := range strings.FieldsSeq(s) { println(field) }
+}

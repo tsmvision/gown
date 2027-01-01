@@ -797,6 +797,39 @@ func main() {
 }
 ```
 
+## Lines, splits and fields
+
+Both `strings` and `bytes` support the following single-value sequences. Each loop borrows its input and separator once. Each step lends a read-only string or byte slice. Byte views have capacity equal to their length. A `break` stops the scan without calling the predicate on later fields.
+
+| Producer | What it yields |
+|---|---|
+| `Lines(s)` | Lines including any terminating newline. Empty input yields nothing. A final newline adds no extra line. |
+| `SplitSeq(s, sep)` | Pieces between nonoverlapping matches, including empty pieces at either end |
+| `SplitAfterSeq(s, sep)` | The same pieces with the separator retained at the end of each matched piece |
+| `FieldsSeq(s)` | Nonempty fields separated by runs of Unicode whitespace |
+| `FieldsFuncSeq(s, test)` | Nonempty fields separated by runes for which `test(r int) bool` returns true |
+
+An empty separator splits at UTF-8 rune boundaries. In a byte sequence each invalid encoding consumes one byte. The predicate receives U+FFFD for that byte. The original bytes remain unchanged.
+
+```gown
+package main
+import (
+    "bytes"
+    "strings"
+    "slices"
+)
+
+func main() {
+    for line := range strings.Lines("one\ntwo") { println(len(line)) }
+    parts := slices.Collect(strings.SplitSeq("a::b::", "::"))
+    println(len(parts))
+    raw := []byte{97,32,98}
+    for field := range bytes.FieldsSeq(raw) { println(field[0]) }
+}
+```
+
+Use `slices.Collect` or `slices.AppendSeq` to keep independent pieces as `[]string` or `[][]byte`. The string sequences also work with `slices.Sorted`. In a plain range loop, explicitly clone any part that must outlive its input. Storing a producer as a function value remains unsupported.
+
 ## Collecting and sorting a sequence
 
 Pass `slices.Values(a)`, `maps.Keys(m)` or `maps.Values(m)` directly to a consumer. A slice can supply integers, bytes or strings. A map can supply integer or string entries. Collecting materializes an independent result. Strings in the new slice own their text, so later writes to the source cannot invalidate them.

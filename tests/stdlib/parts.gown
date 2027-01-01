@@ -1,0 +1,78 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strings/strings_test.go and src/bytes/bytes_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"strings"
+	"slices"
+)
+
+func split(r int) bool { return r == 44 || r == 58 || r == 65533 }
+func raw(s &string) []byte {
+	data := make([]byte, len(s))
+	copy(&mut data, s)
+	return data
+}
+
+func text(s &string) {
+	println(len(s))
+	for i := 0; i < len(s); i++ { println(s[i]) }
+}
+
+func buf(s &[]byte) {
+	println(len(s))
+	println(cap(s))
+	for i := 0; i < len(s); i++ { println(s[i]) }
+}
+
+func binary(data, sep &[]byte) {
+	for x := range bytes.Lines(data) { buf(x) }
+	println(-1)
+	for x := range bytes.SplitSeq(data, sep) { buf(x) }
+	println(-2)
+	for x := range bytes.SplitAfterSeq(data, sep) { buf(x) }
+	println(-3)
+	for x := range bytes.FieldsSeq(data) { buf(x) }
+	println(-4)
+	for x := range bytes.FieldsFuncSeq(data, split) { buf(x) }
+	println(-5)
+}
+
+func check(s, sep &string) {
+	for x := range strings.Lines(s) { text(x) }
+	println(-1)
+	for x := range strings.SplitSeq(s, sep) { text(x) }
+	println(-2)
+	for x := range strings.SplitAfterSeq(s, sep) { text(x) }
+	println(-3)
+	for x := range strings.FieldsSeq(s) { text(x) }
+	println(-4)
+	for x := range strings.FieldsFuncSeq(s, split) { text(x) }
+	println(-5)
+	all := slices.Collect(strings.SplitSeq(s, sep))
+	for _, piece := range all { text(piece) }
+	key := raw(sep)
+	data := raw(s)
+	binary(data, key)
+}
+
+func main() {
+	for n := 0; n < 16; n++ {
+		s := strings.Repeat(",é::猫　\r\n,α\tβ\n::", n)
+		check(s, "")
+		check(s, "::")
+		check(s, "猫")
+		check(s, ",")
+	}
+	// Include every prefix and suffix of both U+20AC and Hangul U+AC00.
+	data := []byte{128,255,10,226,130,172,226,130,10,192,128,32,0,244,144,128,234,176,128}
+	for i := 0; i <= len(data); i++ {
+		for j := i; j <= len(data); j++ {
+			binary(data[i:j], data[:0])
+			binary(data[i:j], data[2:3])
+		}
+	}
+}

@@ -1,0 +1,7 @@
+package main
+import "strings"
+
+func main() {
+	s := "a,b"
+	for i, field := range strings.SplitAfterSeq(s, ",") { println(field) }
+}

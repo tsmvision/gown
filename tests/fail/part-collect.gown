@@ -1,0 +1,7 @@
+package main
+import ("slices"; "bytes")
+
+func main() {
+	var data []byte
+	slices.Sorted(bytes.FieldsSeq(data))
+}
