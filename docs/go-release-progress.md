@@ -18,6 +18,10 @@ The Ubuntu and macOS regressions in run 224 also found two old expectations for 
 
 [Run 226](https://github.com/tsmvision/gown/actions/runs/53104463219) tests the package flags and math/bits changes at `25eb268`. [Its Homebrew installation](https://github.com/tsmvision/homebrew-gown/actions/runs/53104489666) passed. The next revision also tracks the [test output modes](cli.md#test-output) for local directories, explicit packages, individual files, empty selections and verbose output. The local tooling, modules and streams suites passed. Keep the testing changes with the source revision used for the next Homebrew check.
 
+[Run 227](https://github.com/tsmvision/gown/actions/runs/53105303414) checks the CLI and 45 imports at `44d0b33`. The [revision 3 tap installation](https://github.com/tsmvision/homebrew-gown/actions/runs/53105340031) passed at `ddf5812` with that source. Confirm all desktop and install jobs before upgrading the default Mac installation.
+
+The following step 04 changes add `encoding`, `hash` and `hash/fnv` for 48 import paths. They cover split input and binary state for ten digests, raw and padded Base64, and partial hexadecimal decoding. The pinned Go output matched the [state values](../tests/pass/go-encoding.gown). Both optimization levels passed locally. The next work includes binary variable-length integers, additional stream adapters and more collection operations. Keep hosted results separate for each revision.
+
 ## Documentation completed
 
 The change of direction is documented and checked. The plan was pushed at [11a9435](https://github.com/tsmvision/gown/commit/11a9435fb2296d468ee04a6dbc5280ece7fcf1fe) and the [support comparison](compatibility.md#supported-behavior-in-go1275) at [8132a31](https://github.com/tsmvision/gown/commit/8132a31ebf8500d21e123dd5626baab7433552ff). [Ubuntu verified the source and work list](https://github.com/tsmvision/gown/actions/runs/53075863399/job/164353977109). The first completion update was part of routine progress. A separate notification was sent at 21:35 New York on 2026-12-31.

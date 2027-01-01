@@ -32,7 +32,8 @@ fn hex_uses_the_first_invalid_pair_and_the_exclusive_destination() {
     reject(short, "E104");
     assert_eq!(check(short).unwrap_err().span.line, 8);
     for body in [
-        "d:=make([]byte,0); s:=[]byte{48,48,97}; h.Decode(&mut d,s)",
+        "d:=make([]byte,1); s:=[]byte{48,48,97}; h.Decode(&mut d,s)",
+        "d:=make([]byte,0); s:=[]byte{97}; h.Decode(&mut d,s)",
         "d:=make([]byte,0); s:=[]byte{103,48}; h.Decode(&mut d,s)",
         "d:=make([]byte,1); s:=[]byte{48,70,49,103}; h.Decode(&mut d,s)",
         "d:=make([]byte,0); s:=[]byte{48,70}; s[1]=n; h.Decode(&mut d,s)",
@@ -42,6 +43,8 @@ fn hex_uses_the_first_invalid_pair_and_the_exclusive_destination() {
     }
     for body in [
         "d:=make([]byte,0); s:=[]byte{65,102}; h.Decode(&mut d,s)",
+        "d:=make([]byte,0); s:=[]byte{48,48,97}; h.Decode(&mut d,s)",
+        "d:=make([]byte,0); s:=[]byte{48,48,103}; h.Decode(&mut d,s)",
         "d:=make([]byte,1); s:=[]byte{65,66,97,98,103,48}; h.Decode(&mut d,s)",
         "d:=make([]byte,h.EncodedLen(3)); d[6]=1",
         "d:=make([]byte,h.DecodedLen(5)); d[2]=1",
@@ -52,6 +55,8 @@ fn hex_uses_the_first_invalid_pair_and_the_exclusive_destination() {
         ("h.Encode(d,s)", "E203"),
         ("h.Decode(&mut d,d)", "E201"),
         ("moved:=s; h.Encode(&mut d,s)", "E204"),
+        ("result:=h.AppendEncode(d,s); println(len(d))", "E204"),
+        ("result,err:=h.AppendDecode(d,s); println(len(d))", "E204"),
         ("h.corrupt(0)", "E101"),
         ("h.invalidByteMessage(0)", "E101"),
         ("var bad h.InvalidByteError; bad.Error(1)", "E102"),

@@ -1,0 +1,11 @@
+package main
+
+import "hash/fnv"
+
+func main() {
+	d := fnv.New64a()
+	prefix := []byte{0}
+	sum := d.Sum(prefix)
+	println(prefix[0])
+	println(sum[0])
+}

@@ -638,7 +638,9 @@ func main() {
 
 The example prints `476f776e`. `hex.Dump(data)` returns an owned string with an eight-digit hexadecimal offset, two groups of eight bytes and an ASCII column on each line.
 
-`hex.Decode` returns zero on failure. Odd lengths produce `hex.ErrLength` before any writes. A bad character leaves complete earlier pairs in the buffer. Use `var bad hex.InvalidByteError` and `errors.As(err, &mut bad)` to obtain the offending byte with `int(bad)`. `bad.Error()` returns an owned message with the original hexadecimal value and a quoted character when printable. `hex.DecodeString` returns an empty buffer on either error.
+`hex.Decode` returns the number of complete pairs written before an error. `hex.DecodeString` returns the same prefix as an owned buffer. A final valid digit without a partner produces `hex.ErrLength`. An invalid digit takes priority, even in the last position. Use `var bad hex.InvalidByteError` and `errors.As(err, &mut bad)` to obtain the offending byte with `int(bad)`. `bad.Error()` returns an owned message with the hexadecimal value and a quoted character when printable.
+
+`hex.AppendEncode(dst, src)` and `hex.AppendDecode(dst, src)` take ownership of the destination and borrow the source. The first returns a new owner. The second returns the new owner and an error, preserving the original contents and any successfully decoded prefix.
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
@@ -675,20 +677,72 @@ Import `"encoding/asn1"` in `alloc` or `std`. `encoded, err := asn1.Marshal(-129
 
 The header parser rejects indefinite lengths, excess leading zeros and lengths above 2,147,483,647. It checks the declared size against the input before reading a value. A [missing exclusive borrow](../tests/fail/asn1-target.gown) fails at compile time. The current public calls handle `int` and `int64`. Other ASN.1 values and field parameters remain open.
 
+## Streaming checksums
+
+Use `adler32.New()`, `crc32.NewIEEE()`, `crc32.New(table)` or `crc64.New(table)` to own the running state. A CRC constructor copies the polynomial and releases the shared table loan. The six FNV constructors are `fnv.New32()`, `fnv.New32a()`, `fnv.New64()`, `fnv.New64a()`, `fnv.New128()` and `fnv.New128a()`.
+
+```gown
+package main
+
+import (
+    "hash"
+    "hash/crc32"
+)
+
+func checksum(h &mut hash.Hash32) uint32 {
+    part := []byte{97, 98, 99}
+    written, err := h.Write(part)
+    if err != nil || written != len(part) { return 0 }
+    return h.Sum32()
+}
+
+func main() {
+    h := crc32.NewIEEE()
+    println(checksum(&mut h))
+    h.Reset()
+    println(h.Sum32())
+}
+```
+
+This prints `891568578` and `0`. All ten constructors yield concrete values that implement `hash.Hash`. Pass a shared borrow to read `Size`, `BlockSize` or `Sum`. Writing and resetting require an exclusive borrow. `result := h.Sum(prefix)` appends the current big-endian checksum, moving the prefix and preserving the running state. Use `hash.Hash32` and `hash.Hash64` for the corresponding integer results. See the [split-write cases](../tests/pass/go-checksums.gown).
+
+Use the six interfaces in `encoding` for binary and text representations. `MarshalBinary()` and `MarshalText()` return a new `([]byte, error)`. `AppendBinary(dst []byte)` and `AppendText(dst []byte)` consume the prefix and return the updated buffer and an error. `UnmarshalBinary(data &[]byte)` and `UnmarshalText(data &[]byte)` take an exclusive receiver and return an error. A checksum supports all three binary operations. A failed restore preserves the state. For the exact signatures and saved bytes see [encoding](../src/encoding/encoding.gown) and [state tests](../tests/pass/go-encoding.gown).
+
+## Base32 buffers and strings
+
+Import `"encoding/base32"`. The standard and extended hexadecimal alphabets are `base32.StdEncoding` and `base32.HexEncoding`. Encoding maps each group of up to five bytes to eight characters using `=` padding. Both provide the eight methods listed for Base64 below, with Base32 lengths. `DecodedLen` allows five bytes per complete group of eight.
+
+```gown
+package main
+import "encoding/base32"
+
+func main() {
+    data := []byte{102, 111, 111}
+    text := base32.StdEncoding.EncodeToString(data)
+    println(text)
+    restored, err := base32.StdEncoding.DecodeString(text)
+    if err == nil { println(len(restored)) }
+}
+```
+
+This prints `MZXW6===` and `3`. Decoding skips CR and LF before calculating the byte offset in a `base32.CorruptInputError`. On malformed input, complete groups are preserved. The [native cases](../tests/pass/go-base32.gown) cover both alphabets, all padding lengths, appends and typed errors.
+
 ## Base64 buffers and strings
 
-Import `"encoding/base64"`. Choose `base64.StdEncoding` for the standard alphabet or `base64.URLEncoding` for the alphabet with `-` and `_`. Both use `=` padding and support the following calls. See the [native examples](../tests/pass/go-base64.gown).
+Import `"encoding/base64"`. Choose `base64.StdEncoding` for the standard alphabet or `base64.URLEncoding` for the alphabet with `-` and `_`. Both use `=` padding. Use `base64.RawStdEncoding` or `base64.RawURLEncoding` for unpadded data. All four support the following calls. See the [native examples](../tests/pass/go-base64.gown).
 
 | Method | Result |
 |---|---|
-| `EncodedLen(n int) int` | Four output bytes for each group of up to three input bytes. |
-| `DecodedLen(n int) int` | Maximum decoded size, three bytes per full group of four. |
+| `EncodedLen(n int) int` | Four bytes per three input bytes. A raw tail of one or two bytes takes two or three characters. |
+| `DecodedLen(n int) int` | Three bytes per full group of four. Raw groups of two or three digits yield one or two extra bytes. |
 | `Encode(dst &mut []byte, src &[]byte)` | Fill the output from the beginning. |
 | `EncodeToString(src &[]byte) string` | Return a new ASCII string. |
 | `Decode(dst &mut []byte, src &[]byte) (int, error)` | Return the number of bytes written before success or failure. |
 | `DecodeString(s &string) ([]byte, error)` | Return an owned copy of the decoded prefix and the status. |
+| `AppendEncode(dst []byte, src &[]byte) []byte` | Consume the destination and append the encoded bytes. |
+| `AppendDecode(dst []byte, src &[]byte) ([]byte, error)` | Consume the destination and append the successfully decoded prefix. |
 
-Both buffer operations require independent loans. `E104` reports a destination that is provably too short. A padded group may need only one or two bytes. The decoder skips CR and LF when reading digits. It counts byte offsets in the original input, starting at zero. The missing second padding byte in `"AA="` is at offset 3. Incorrect padding in `"AA=A"` points to the first equals sign at offset 2.
+Both buffer operations require independent loans. `E104` reports a destination that is provably too short. A padded group may need only one or two bytes. The decoder skips CR and LF when reading digits. It counts byte offsets in the original input, starting at zero. The missing second padding byte in `"AA="` is at offset 3. Incorrect padding in `"AA=A"` points to the first equals sign at offset 2. Trailing data in `"AAA=AAAA"` fails at offset 4 after writing two bytes. Raw decoders reject `=`.
 
 ```gown
 package main
@@ -1788,7 +1842,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. Run `gown list std` for the complete list of ordinary imports. The [standard library](standard-library.md) includes `encoding/base32`, `sort`, `math`, `math/bits`, `unicode/utf16`, `hash/adler32`, `hash/crc32`, `hash/crc64` and `io/ioutil`. Existing packages include `unicode`, `unicode/utf8`, `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85`, `encoding/base64` and `encoding/hex` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. Run `gown list std` for the complete list of ordinary imports. The [standard library](standard-library.md) includes `encoding/base32`, `sort`, `math`, `math/bits`, `unicode/utf16`, `hash`, `hash/adler32`, `hash/crc32`, `hash/crc64`, `hash/fnv` and `io/ioutil`. Existing packages include `unicode`, `unicode/utf8`, `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85`, `encoding/base64` and `encoding/hex` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 

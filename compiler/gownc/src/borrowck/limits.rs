@@ -434,35 +434,38 @@ impl Contents {
     }
 
     // Invalid or unknown bytes may stop Decode before any further writes.
-    // Count only complete quanta or a final, provably valid padded group.
-    fn base64_minimum(&self, len: i64, url: bool) -> i64 {
+    // A completed padded group is written even if trailing data is corrupt.
+    fn base64_minimum(&self, len: i64, url: bool, raw: bool) -> i64 {
         let mut digits = 0;
         let mut written = 0;
+        let mut need_pad = false;
         for i in 0..len {
-            let Some(b) = self.byte(i) else { break };
+            let Some(b) = self.byte(i) else { return written };
             if matches!(b, b'\r' | b'\n') {
                 continue;
             }
-            if b == b'=' && digits >= 2 && len - i <= 4 {
-                let valid = if i + 1 == len {
-                    digits == 3
-                } else {
-                    self.byte(i + 1) == Some(b'=')
-                };
-                if valid {
-                    written += digits - 1;
+            if need_pad {
+                return written + i64::from(b == b'=');
+            }
+            if !raw && b == b'=' && digits >= 2 {
+                if digits == 3 {
+                    return written + 2;
                 }
-                break;
+                need_pad = true;
+                continue;
             }
             let symbols = if url { b"-_" } else { b"+/" };
             if !b.is_ascii_alphanumeric() && !symbols.contains(&b) {
-                break;
+                return written;
             }
             digits += 1;
             if digits == 4 {
                 written += 3;
                 digits = 0;
             }
+        }
+        if raw && digits >= 2 {
+            written += digits - 1;
         }
         written
     }
@@ -1998,24 +2001,29 @@ impl State {
                 (out.as_slice(), args.as_slice())
             {
                 if let Some(n) = self.number(*x).filter(|n| (0..=MAX_CAP).contains(n)) {
-                    let bound = match name.as_str() {
-                        "ascii85.MaxEncodedLen" => Some((n + 3) / 4 * 5),
-                        "hex.EncodedLen" => Some(n * 2),
-                        "hex.DecodedLen" => Some(n / 2),
-                        "base32.StdEncoding.EncodedLen" | "base32.HexEncoding.EncodedLen" => {
-                            Some((n + 4) / 5 * 8)
-                        }
-                        "base32.StdEncoding.DecodedLen" | "base32.HexEncoding.DecodedLen" => {
-                            Some(n / 8 * 5)
-                        }
-                        "base64.StdEncoding.EncodedLen" | "base64.URLEncoding.EncodedLen" => {
-                            Some((n + 2) / 3 * 4)
-                        }
-                        "base64.StdEncoding.DecodedLen" | "base64.URLEncoding.DecodedLen" => {
-                            Some(n / 4 * 3)
-                        }
-                        _ => None,
-                    };
+                    let bound =
+                        match name.as_str() {
+                            "ascii85.MaxEncodedLen" => Some((n + 3) / 4 * 5),
+                            "hex.EncodedLen" => Some(n * 2),
+                            "hex.DecodedLen" => Some(n / 2),
+                            "base32.StdEncoding.EncodedLen" | "base32.HexEncoding.EncodedLen" => {
+                                Some((n + 4) / 5 * 8)
+                            }
+                            "base32.StdEncoding.DecodedLen" | "base32.HexEncoding.DecodedLen" => {
+                                Some(n / 8 * 5)
+                            }
+                            "base64.StdEncoding.EncodedLen" | "base64.URLEncoding.EncodedLen" => {
+                                Some((n + 2) / 3 * 4)
+                            }
+                            "base64.StdEncoding.DecodedLen" | "base64.URLEncoding.DecodedLen" => {
+                                Some(n / 4 * 3)
+                            }
+                            "base64.RawStdEncoding.EncodedLen"
+                            | "base64.RawURLEncoding.EncodedLen" => Some((n * 4 + 2) / 3),
+                            "base64.RawStdEncoding.DecodedLen"
+                            | "base64.RawURLEncoding.DecodedLen" => Some(n * 3 / 4),
+                            _ => None,
+                        };
                     if let Some(bytes) = bound {
                         self.save_result(*t, Integer(bytes), i);
                         return;
@@ -3056,6 +3064,10 @@ impl State {
                         | "base64.URLEncoding.Encode"
                         | "base64.StdEncoding.Decode"
                         | "base64.URLEncoding.Decode"
+                        | "base64.RawStdEncoding.Encode"
+                        | "base64.RawURLEncoding.Encode"
+                        | "base64.RawStdEncoding.Decode"
+                        | "base64.RawURLEncoding.Decode"
                 ) =>
             {
                 if let [Argument::Borrow(dst, true, pos), Argument::Borrow(src, false, _)] =
@@ -3071,10 +3083,10 @@ impl State {
                         let (minimum, size) = match name.as_str() {
                             "hex.Encode" => (n * 2, "hex.EncodedLen"),
                             "hex.Decode" => {
-                                // Odd input fails before the first store. For even
-                                // input only proven complete digit pairs write.
+                                // Each valid pair writes, even before an odd
+                                // or corrupt suffix. Stop at the first unknown.
                                 let mut valid = 0;
-                                if let (0, Some(bytes)) = (n % 2, self.contents(src)) {
+                                if let Some(bytes) = self.contents(src) {
                                     while valid < n
                                         && matches!(bytes.byte(valid), Some(b) if b.is_ascii_hexdigit())
                                     {
@@ -3099,10 +3111,15 @@ impl State {
                             "base64.StdEncoding.Encode" | "base64.URLEncoding.Encode" => {
                                 ((n + 2) / 3 * 4, "EncodedLen")
                             }
+                            "base64.RawStdEncoding.Encode" | "base64.RawURLEncoding.Encode" => {
+                                ((n * 4 + 2) / 3, "EncodedLen")
+                            }
                             _ => {
-                                let url = name == "base64.URLEncoding.Decode";
-                                let written =
-                                    self.contents(src).map_or(0, |c| c.base64_minimum(n, url));
+                                let url = name.ends_with("URLEncoding.Decode");
+                                let raw = name.starts_with("base64.Raw");
+                                let written = self
+                                    .contents(src)
+                                    .map_or(0, |c| c.base64_minimum(n, url, raw));
                                 (written, "DecodedLen")
                             }
                         };

@@ -1,8 +1,13 @@
 // Copyright 2009, 2011 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style license.
-// Adapted from go1.27.5 src/hash/crc32/crc32_generic.go. See src/slices/LICENSE and PATENTS.
+// Adapted from go1.27.5 src/hash/crc32/crc32_generic.go and crc32.go. See src/slices/LICENSE and PATENTS.
 // Use an owned table and a shared borrow. Keep the reflected polynomial and byte order.
 package crc32
+
+import (
+	"encoding/binary"
+	"errors"
+)
 
 const (
 	Size = 4
@@ -21,10 +26,7 @@ func MakeTable(poly uint32) Table { return Table{poly: poly} }
 func Update(crc uint32, table &Table, data &[]byte) uint32 {
 	v := ^crc
 	for _, b := range data {
-		entry := (v &255) ^ uint32(b)
-		for j := 0; j < 8; j++ {
-			if entry & 1 == 1 { entry = (entry >> 1) ^ table.poly } else { entry = entry >> 1 }
-		}
+		entry := tableEntry((v & 255) ^ uint32(b), table.poly)
 		v = entry ^ (v >> 8)
 	}
 	return ^v
@@ -35,4 +37,66 @@ func Checksum(data &[]byte, table &Table) uint32 { return Update(0, table, data)
 func ChecksumIEEE(data &[]byte) uint32 {
 	t := MakeTable(IEEE)
 	return Checksum(data, t)
+}
+
+// Each owner keeps the polynomial so it never retains the constructor's loan.
+type Digest struct {
+	value uint32
+	poly uint32
+}
+
+func New(table &Table) Digest { return Digest{value: 0, poly: table.poly} }
+func NewIEEE() Digest { return Digest{value: 0, poly: IEEE} }
+
+func (d &mut Digest) Reset() { d.value = 0 }
+func (d &Digest) Size() int { return Size }
+func (d &Digest) BlockSize() int { return 1 }
+func (d &Digest) Sum32() uint32 { return d.value }
+
+func (d &Digest) Sum(dst []byte) []byte {
+	return binary.BigEndian.AppendUint32(dst, d.value)
+}
+
+func (d &mut Digest) Write(data &[]byte) (int, error) {
+	table := MakeTable(d.poly)
+	d.value = Update(d.value, table, data)
+	return len(data), nil
+}
+
+func tableEntry(entry, poly uint32) uint32 {
+	for j := 0; j < 8; j++ {
+		if entry & 1 == 1 { entry = (entry >> 1) ^ poly } else { entry = entry >> 1 }
+	}
+	return entry
+}
+
+// The serialized state identifies a table by its checksum in big-endian order.
+func tableSum(poly uint32) uint32 {
+	entries := make([]byte, 0, 1024)
+	for i := 0; i < 256; i++ {
+		entries = binary.BigEndian.AppendUint32(entries, tableEntry(uint32(i), poly))
+	}
+	return ChecksumIEEE(entries)
+}
+
+func (d &Digest) AppendBinary(dst []byte) ([]byte, error) {
+	dst = append(dst, 99, 114, 99, 1)
+	dst = binary.BigEndian.AppendUint32(dst, tableSum(d.poly))
+	return d.Sum(dst), nil
+}
+
+func (d &Digest) MarshalBinary() ([]byte, error) {
+	return d.AppendBinary(make([]byte, 0, 12))
+}
+
+func (d &mut Digest) UnmarshalBinary(data &[]byte) error {
+	if len(data) < 4 || data[0] != 99 || data[1] != 114 || data[2] != 99 || data[3] != 1 {
+		return errors.New("hash/crc32: invalid hash state identifier")
+	}
+	if len(data) != 12 { return errors.New("hash/crc32: invalid hash state size") }
+	if binary.BigEndian.Uint32(data[4:]) != tableSum(d.poly) {
+		return errors.New("hash/crc32: tables do not match")
+	}
+	d.value = binary.BigEndian.Uint32(data[8:])
+	return nil
 }

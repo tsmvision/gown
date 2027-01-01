@@ -1,0 +1,38 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/hash/hash.go. See src/slices/LICENSE and PATENTS.
+// Expand the method sets and borrow their implementations at the call site.
+package hash
+
+type Hash interface {
+	mut Write(data &[]byte) (int, error)
+	Sum(dst []byte) []byte
+	mut Reset()
+	Size() int
+	BlockSize() int
+}
+
+type Hash32 interface {
+	mut Write(data &[]byte) (int, error)
+	Sum(dst []byte) []byte
+	mut Reset()
+	Size() int
+	BlockSize() int
+	Sum32() uint32
+}
+
+type Hash64 interface {
+	mut Write(data &[]byte) (int, error)
+	Sum(dst []byte) []byte
+	mut Reset()
+	Size() int
+	BlockSize() int
+	Sum64() uint64
+}
+
+type XOF interface {
+	mut Write(data &[]byte) (int, error)
+	mut Read(dst &mut []byte) (int, error)
+	mut Reset()
+	BlockSize() int
+}

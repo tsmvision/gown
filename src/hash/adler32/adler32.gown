@@ -4,15 +4,22 @@
 // Share the byte slice and reduce each sum before a 32-bit accumulation could overflow.
 package adler32
 
+import (
+	"encoding/binary"
+	"errors"
+)
+
 const (
 	Size = 4
 	mod = 65521
 	nmax = 5552
 )
 
-func Checksum(data &[]byte) uint32 {
-	s1 := 1
-	s2 := 0
+func Checksum(data &[]byte) uint32 { return update(1, data) }
+
+func update(seed uint32, data &[]byte) uint32 {
+	s1 := int(seed & 65535)
+	s2 := int(seed >> 16)
 	i := 0
 	for i < len(data) {
 		n := len(data) - i
@@ -27,4 +34,42 @@ func Checksum(data &[]byte) uint32 {
 		s2 = s2 % mod
 	}
 	return uint32(s2 << 16 | s1)
+}
+
+type Digest struct {
+	value uint32
+}
+
+func New() Digest { return Digest{value: 1} }
+
+func (d &mut Digest) Reset() { d.value = 1 }
+func (d &Digest) Size() int { return Size }
+func (d &Digest) BlockSize() int { return 4 }
+func (d &Digest) Sum32() uint32 { return d.value }
+
+func (d &Digest) Sum(dst []byte) []byte {
+	return binary.BigEndian.AppendUint32(dst, d.value)
+}
+
+func (d &mut Digest) Write(data &[]byte) (int, error) {
+	d.value = update(d.value, data)
+	return len(data), nil
+}
+
+func (d &Digest) AppendBinary(dst []byte) ([]byte, error) {
+	dst = append(dst, 97, 100, 108, 1)
+	return d.Sum(dst), nil
+}
+
+func (d &Digest) MarshalBinary() ([]byte, error) {
+	return d.AppendBinary(make([]byte, 0, 8))
+}
+
+func (d &mut Digest) UnmarshalBinary(data &[]byte) error {
+	if len(data) < 4 || data[0] != 97 || data[1] != 100 || data[2] != 108 || data[3] != 1 {
+		return errors.New("hash/adler32: invalid hash state identifier")
+	}
+	if len(data) != 8 { return errors.New("hash/adler32: invalid hash state size") }
+	d.value = binary.BigEndian.Uint32(data[4:])
+	return nil
 }

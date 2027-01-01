@@ -4,6 +4,11 @@
 // Use an owned table and a shared borrow. Keep the reflected polynomial and byte order.
 package crc64
 
+import (
+	"encoding/binary"
+	"errors"
+)
+
 const (
 	Size = 8
 	ISO = uint64(15564440312192434176)
@@ -20,13 +25,72 @@ func MakeTable(poly uint64) Table { return Table{poly: poly} }
 func Update(crc uint64, table &Table, data &[]byte) uint64 {
 	v := ^crc
 	for _, b := range data {
-		entry := (v &255) ^ uint64(b)
-		for j := 0; j < 8; j++ {
-			if entry & 1 == 1 { entry = (entry >> 1) ^ table.poly } else { entry = entry >> 1 }
-		}
+		entry := tableEntry((v & 255) ^ uint64(b), table.poly)
 		v = entry ^ (v >> 8)
 	}
 	return ^v
 }
 
 func Checksum(data &[]byte, table &Table) uint64 { return Update(0, table, data) }
+
+// Each owner keeps the polynomial so it never retains the constructor's loan.
+type Digest struct {
+	value uint64
+	poly uint64
+}
+
+func New(table &Table) Digest { return Digest{value: 0, poly: table.poly} }
+
+func (d &mut Digest) Reset() { d.value = 0 }
+func (d &Digest) Size() int { return Size }
+func (d &Digest) BlockSize() int { return 1 }
+func (d &Digest) Sum64() uint64 { return d.value }
+
+func (d &Digest) Sum(dst []byte) []byte {
+	return binary.BigEndian.AppendUint64(dst, d.value)
+}
+
+func (d &mut Digest) Write(data &[]byte) (int, error) {
+	table := MakeTable(d.poly)
+	d.value = Update(d.value, table, data)
+	return len(data), nil
+}
+
+func tableEntry(entry, poly uint64) uint64 {
+	for j := 0; j < 8; j++ {
+		if entry & 1 == 1 { entry = (entry >> 1) ^ poly } else { entry = entry >> 1 }
+	}
+	return entry
+}
+
+// The serialized state identifies a table by its checksum in big-endian order.
+func tableSum(poly uint64) uint64 {
+	entries := make([]byte, 0, 2048)
+	for i := 0; i < 256; i++ {
+		entries = binary.BigEndian.AppendUint64(entries, tableEntry(uint64(i), poly))
+	}
+	t := MakeTable(ISO)
+	return Checksum(entries, t)
+}
+
+func (d &Digest) AppendBinary(dst []byte) ([]byte, error) {
+	dst = append(dst, 99, 114, 99, 2)
+	dst = binary.BigEndian.AppendUint64(dst, tableSum(d.poly))
+	return d.Sum(dst), nil
+}
+
+func (d &Digest) MarshalBinary() ([]byte, error) {
+	return d.AppendBinary(make([]byte, 0, 20))
+}
+
+func (d &mut Digest) UnmarshalBinary(data &[]byte) error {
+	if len(data) < 4 || data[0] != 99 || data[1] != 114 || data[2] != 99 || data[3] != 2 {
+		return errors.New("hash/crc64: invalid hash state identifier")
+	}
+	if len(data) != 20 { return errors.New("hash/crc64: invalid hash state size") }
+	if binary.BigEndian.Uint64(data[4:]) != tableSum(d.poly) {
+		return errors.New("hash/crc64: tables do not match")
+	}
+	d.value = binary.BigEndian.Uint64(data[12:])
+	return nil
+}

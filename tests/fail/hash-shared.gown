@@ -1,0 +1,10 @@
+package main
+
+import "hash/crc32"
+
+func main() {
+	d := crc32.NewIEEE()
+	shared := &d
+	d.Reset()
+	println(shared.Sum32())
+}

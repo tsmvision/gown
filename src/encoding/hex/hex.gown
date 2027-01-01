@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 src/pkg/encoding/hex/hex.go.
-// See upstream/go1.0.1/LICENSE and PATENTS.
+// Conversion and append follow go1.27.5 src/encoding/hex/hex.go.
+// Dump retains the go1.0.1 adaptation. See src/slices/LICENSE and PATENTS.
 package hex
 
 import (
@@ -28,21 +28,44 @@ func Encode(dst &mut []byte, src &[]byte) int {
 	return EncodedLen(len(src))
 }
 
+func AppendEncode(dst []byte, src &[]byte) []byte {
+	for _, b := range src {
+		dst = append(dst, digit(b >> 4), digit(b & 15))
+	}
+	return dst
+}
+
 func oddLength() error {
 	return errors.New("encoding/hex: odd length hex string")
 }
 
-// This version returns zero on error even after writing a valid prefix.
+// Check the first digit before the length. A malformed trailing digit
+// takes precedence over the length error, even in a one-byte suffix.
+func decodePair(src &[]byte, i int) (int, error) {
+	a := unhex(src[i])
+	if a < 0 { return 0, corrupt(src[i]) }
+	if i + 1 == len(src) { return 0, oddLength() }
+	b := unhex(src[i+1])
+	if b < 0 { return 0, corrupt(src[i+1]) }
+	return (a << 4) | b, nil
+}
+
 func Decode(dst &mut []byte, src &[]byte) (int, error) {
-	if len(src)%2 == 1 { return 0, oddLength() }
-	for i := 0; i < len(src)/2; i++ {
-		a := unhex(src[i*2])
-		if a < 0 { return 0, corrupt(src[i*2]) }
-		b := unhex(src[i*2+1])
-		if b < 0 { return 0, corrupt(src[i*2+1]) }
-		dst[i] = (a << 4) | b
+	for i := 0; i < len(src); i += 2 {
+		value, err := decodePair(src, i)
+		if err != nil { return i / 2, err }
+		dst[i/2] = value
 	}
 	return DecodedLen(len(src)), nil
+}
+
+func AppendDecode(dst []byte, src &[]byte) ([]byte, error) {
+	for i := 0; i < len(src); i += 2 {
+		value, err := decodePair(src, i)
+		if err != nil { return dst, err }
+		dst = append(dst, value)
+	}
+	return dst, nil
 }
 
 func EncodeToString(src &[]byte) string {
@@ -52,13 +75,10 @@ func EncodeToString(src &[]byte) string {
 }
 
 func DecodeString(s &string) ([]byte, error) {
-	if len(s)%2 == 1 { return []byte{}, oddLength() }
 	src := make([]byte, len(s))
 	copy(&mut src, s)
-	dst := make([]byte, DecodedLen(len(s)))
-	_, err := Decode(&mut dst, src)
-	if err != nil { return []byte{}, err }
-	return dst, nil
+	dst := make([]byte, 0, DecodedLen(len(s)))
+	return AppendDecode(dst, src)
 }
 
 // Each row has 63 bytes of framing plus up to 16 printable characters.

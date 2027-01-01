@@ -1,0 +1,29 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/encoding.go. See src/slices/LICENSE and PATENTS.
+// Return owned encodings, consume append destinations and borrow input during decoding.
+package encoding
+
+type BinaryMarshaler interface {
+	MarshalBinary() ([]byte, error)
+}
+
+type BinaryUnmarshaler interface {
+	mut UnmarshalBinary(data &[]byte) error
+}
+
+type BinaryAppender interface {
+	AppendBinary(dst []byte) ([]byte, error)
+}
+
+type TextMarshaler interface {
+	MarshalText() ([]byte, error)
+}
+
+type TextUnmarshaler interface {
+	mut UnmarshalText(text &[]byte) error
+}
+
+type TextAppender interface {
+	AppendText(dst []byte) ([]byte, error)
+}

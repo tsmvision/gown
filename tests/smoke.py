@@ -89,6 +89,8 @@ PASS = {
     "tests/pass/go-filepath.gown": "92\n59\nok\n" if os.name == "nt" else "47\n58\nok\n",
     "tests/pass/go-base32.gown": "illegal base32 data at input byte 8\nok\n",
     "tests/pass/go-bits-div.gown": "ok\n",
+    "tests/pass/go-checksums.gown": "ok\n",
+    "tests/pass/go-encoding.gown": "ok\n",
     "tests/pass/go-base64.gown": (
         "illegal base64 data at input byte 0\ninput: illegal base64 data at input byte 3\nok\n"
     ),
@@ -416,6 +418,9 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "base32-encode": (8, "E104"),
         "base32-alias": (7, "E201"),
         "base32-moved": (8, "E204"),
+        "hash-moved": (9, "E204"),
+        "hash-shared": (8, "E201"),
+        "encoding-shared": (6, "E203"),
         "bits-zero": (6, "E107"),
         "bits-rem-zero": (6, "E107"),
         "bits-overflow": (6, "E106"),

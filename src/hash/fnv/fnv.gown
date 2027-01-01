@@ -1,0 +1,167 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/hash/fnv/fnv.go. See src/slices/LICENSE and PATENTS.
+// Return concrete owners. Share input and append the big-endian sum to a moved destination.
+package fnv
+
+import (
+	"encoding/binary"
+	"errors"
+	"math/bits"
+)
+
+const (
+	offset32 = uint32(2166136261)
+	offset64 = uint64(14695981039346656037)
+	offset128High = uint64(7809847782465536322)
+	offset128Low = uint64(7113472399480571277)
+)
+
+type Digest32 struct {
+	value uint32
+	variant byte
+}
+
+func New32() Digest32 { return Digest32{value: offset32, variant: 0} }
+func New32a() Digest32 { return Digest32{value: offset32, variant: 1} }
+func (d &mut Digest32) Reset() { d.value = offset32 }
+func (d &Digest32) Size() int { return 4 }
+func (d &Digest32) BlockSize() int { return 1 }
+func (d &Digest32) Sum32() uint32 { return d.value }
+func (d &Digest32) Sum(dst []byte) []byte {
+	return binary.BigEndian.AppendUint32(dst, d.value)
+}
+
+func (d &mut Digest32) Write(data &[]byte) (int, error) {
+	v := d.value
+	for _, b := range data {
+		if d.variant == 1 { v = v ^ uint32(b) }
+		v = v * 16777619
+		if d.variant == 0 { v = v ^ uint32(b) }
+	}
+	d.value = v
+	return len(data), nil
+}
+
+type Digest64 struct {
+	value uint64
+	variant byte
+}
+
+func New64() Digest64 { return Digest64{value: offset64, variant: 0} }
+func New64a() Digest64 { return Digest64{value: offset64, variant: 1} }
+func (d &mut Digest64) Reset() { d.value = offset64 }
+func (d &Digest64) Size() int { return 8 }
+func (d &Digest64) BlockSize() int { return 1 }
+func (d &Digest64) Sum64() uint64 { return d.value }
+func (d &Digest64) Sum(dst []byte) []byte {
+	return binary.BigEndian.AppendUint64(dst, d.value)
+}
+
+func (d &mut Digest64) Write(data &[]byte) (int, error) {
+	v := d.value
+	for _, b := range data {
+		if d.variant == 1 { v = v ^ uint64(b) }
+		v = v * 1099511628211
+		if d.variant == 0 { v = v ^ uint64(b) }
+	}
+	d.value = v
+	return len(data), nil
+}
+
+type Digest128 struct {
+	high uint64
+	low uint64
+	variant byte
+}
+
+func New128() Digest128 {
+	return Digest128{high: offset128High, low: offset128Low, variant: 0}
+}
+
+func New128a() Digest128 {
+	return Digest128{high: offset128High, low: offset128Low, variant: 1}
+}
+
+func (d &mut Digest128) Reset() {
+	d.high = offset128High
+	d.low = offset128Low
+}
+
+func (d &Digest128) Size() int { return 16 }
+func (d &Digest128) BlockSize() int { return 1 }
+
+func (d &Digest128) Sum(dst []byte) []byte {
+	dst = binary.BigEndian.AppendUint64(dst, d.high)
+	return binary.BigEndian.AppendUint64(dst, d.low)
+}
+
+func (d &mut Digest128) Write(data &[]byte) (int, error) {
+	high := d.high
+	low := d.low
+	for _, b := range data {
+		if d.variant == 1 { low = low ^ uint64(b) }
+		upper, lower := bits.Mul64(315, low)
+		high = upper + (low << 24) + high * 315
+		low = lower
+		if d.variant == 0 { low = low ^ uint64(b) }
+	}
+	d.high = high
+	d.low = low
+	return len(data), nil
+}
+
+func (d &Digest32) AppendBinary(dst []byte) ([]byte, error) {
+	dst = append(dst, 102, 110, 118, 1 + int(d.variant))
+	return d.Sum(dst), nil
+}
+
+func (d &Digest32) MarshalBinary() ([]byte, error) {
+	return d.AppendBinary(make([]byte, 0, 8))
+}
+
+func (d &mut Digest32) UnmarshalBinary(data &[]byte) error {
+	if len(data) < 4 || data[0] != 102 || data[1] != 110 || data[2] != 118 || data[3] != 1 + int(d.variant) {
+		return errors.New("hash/fnv: invalid hash state identifier")
+	}
+	if len(data) != 8 { return errors.New("hash/fnv: invalid hash state size") }
+	d.value = binary.BigEndian.Uint32(data[4:])
+	return nil
+}
+
+func (d &Digest64) AppendBinary(dst []byte) ([]byte, error) {
+	dst = append(dst, 102, 110, 118, 3 + int(d.variant))
+	return d.Sum(dst), nil
+}
+
+func (d &Digest64) MarshalBinary() ([]byte, error) {
+	return d.AppendBinary(make([]byte, 0, 12))
+}
+
+func (d &mut Digest64) UnmarshalBinary(data &[]byte) error {
+	if len(data) < 4 || data[0] != 102 || data[1] != 110 || data[2] != 118 || data[3] != 3 + int(d.variant) {
+		return errors.New("hash/fnv: invalid hash state identifier")
+	}
+	if len(data) != 12 { return errors.New("hash/fnv: invalid hash state size") }
+	d.value = binary.BigEndian.Uint64(data[4:])
+	return nil
+}
+
+func (d &Digest128) AppendBinary(dst []byte) ([]byte, error) {
+	dst = append(dst, 102, 110, 118, 5 + int(d.variant))
+	return d.Sum(dst), nil
+}
+
+func (d &Digest128) MarshalBinary() ([]byte, error) {
+	return d.AppendBinary(make([]byte, 0, 20))
+}
+
+func (d &mut Digest128) UnmarshalBinary(data &[]byte) error {
+	if len(data) < 4 || data[0] != 102 || data[1] != 110 || data[2] != 118 || data[3] != 5 + int(d.variant) {
+		return errors.New("hash/fnv: invalid hash state identifier")
+	}
+	if len(data) != 20 { return errors.New("hash/fnv: invalid hash state size") }
+	d.high = binary.BigEndian.Uint64(data[4:])
+	d.low = binary.BigEndian.Uint64(data[12:])
+	return nil
+}

@@ -1,40 +1,47 @@
 // Copyright 2009 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-//
-// Adapted from go1.0.1 src/pkg/encoding/base64/base64.go.
-// See upstream/go1.0.1/LICENSE and PATENTS.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/base64/base64.go.
+// See src/slices/LICENSE and PATENTS.
 package base64
 
-func encodedLen(n int) int { return (n+2)/3*4 }
-func decodedLen(n int) int { return n/4*3 }
+func encodedLen(n int, raw bool) int {
+	if raw { return n / 3 * 4 + (n % 3 * 8 + 5) / 6 }
+	return (n + 2) / 3 * 4
+}
 
-func encode(dst &mut []byte, src &[]byte, alphabet &string) {
-	i := 0
+func decodedLen(n int, raw bool) int {
+	if raw { return n / 4 * 3 + n % 4 * 6 / 8 }
+	return n / 4 * 3
+}
+
+func encode(dst &mut []byte, src &[]byte, alphabet &string, raw bool) {
 	n := 0
-	for i < len(src) {
-		// Unpack three bytes into four six-bit indices. Write the last
-		// position first so a short buffer stops before this group.
+	for i := 0; i < len(src); i += 3 {
 		left := len(src) - i
 		bits := src[i] << 16
 		if left > 1 { bits = bits | src[i+1] << 8 }
 		if left > 2 { bits = bits | src[i+2] }
-		if left > 2 { dst[n+3] = alphabet[bits & 63] } else { dst[n+3] = 61 }
-		if left > 1 { dst[n+2] = alphabet[(bits >> 6) & 63] } else { dst[n+2] = 61 }
+		if left > 2 { dst[n+3] = alphabet[bits & 63] } else if !raw { dst[n+3] = 61 }
+		if left > 1 { dst[n+2] = alphabet[(bits >> 6) & 63] } else if !raw { dst[n+2] = 61 }
 		dst[n+1] = alphabet[(bits >> 12) & 63]
 		dst[n] = alphabet[bits >> 18]
-		i = i + 3
-		n = n + 4
+		n += 4
 	}
 }
 
-func encodeText(src &[]byte, alphabet &string) string {
-	dst := make([]byte, encodedLen(len(src)))
-	encode(&mut dst, src, alphabet)
+func encodeText(src &[]byte, alphabet &string, raw bool) string {
+	dst := make([]byte, encodedLen(len(src), raw))
+	encode(&mut dst, src, alphabet, raw)
 	return decodedText(dst)
 }
 
-// The two built-in decoding maps differ only at indices 62 and 63.
+func appendEncoded(dst []byte, src &[]byte, alphabet &string, raw bool) []byte {
+	buf := make([]byte, encodedLen(len(src), raw))
+	encode(&mut buf, src, alphabet, raw)
+	for _, b := range buf { dst = append(dst, b) }
+	return dst
+}
+
 func digit(b, plus, slash int) int {
 	if b >= 65 && b <= 90 { return b - 65 }
 	if b >= 97 && b <= 122 { return b - 97 + 26 }
@@ -44,24 +51,31 @@ func digit(b, plus, slash int) int {
 	return -1
 }
 
-func decode(dst &mut []byte, src &[]byte, plus, slash int) (int, error) {
+// As in decodeQuantum, count CR and LF in the position but omit them
+// from a group. Keep bytes from a padded group before trailing garbage.
+func decode(dst &mut []byte, src &[]byte, plus, slash int, raw bool) (int, error) {
 	i := 0
 	n := 0
-	end := false
-	for i < len(src) && !end {
+	for i < len(src) {
 		bits := 0
 		j := 0
 		for j < 4 {
-			if i == len(src) { return n, corrupt(i-j) }
+			if i == len(src) {
+				if j == 0 { return n, nil }
+				if j == 1 || !raw { return n, corrupt(i-j) }
+				break
+			}
 			b := src[i]
 			i++
 			if b == 13 || b == 10 { continue }
-			if b == 61 && j >= 2 && len(src)-i < 4 {
-				// go1.0.1 distinguishes a missing second padding byte
-				// from an incorrect one. Report the original input offset.
-				if i == len(src) && j == 2 { return n, corrupt(i) }
-				if i < len(src) && src[i] != 61 { return n, corrupt(i-1) }
-				end = true
+			if b == 61 && !raw && j >= 2 {
+				if j == 2 {
+					for i < len(src) && (src[i] == 13 || src[i] == 10) { i++ }
+					if i == len(src) { return n, corrupt(i) }
+					if src[i] != 61 { return n, corrupt(i-1) }
+					i++
+				}
+				for i < len(src) && (src[i] == 13 || src[i] == 10) { i++ }
 				break
 			}
 			d := digit(b, plus, slash)
@@ -74,57 +88,109 @@ func decode(dst &mut []byte, src &[]byte, plus, slash int) (int, error) {
 		if j >= 3 { dst[n+1] = (bits >> 8) & 255 }
 		dst[n] = bits >> 16
 		n = n + j - 1
+		if j != 4 && i < len(src) { return n, corrupt(i) }
 	}
 	return n, nil
 }
 
-func decodeText(s &string, plus, slash int) ([]byte, error) {
+func appendDecoded(dst []byte, src &[]byte, plus, slash int, raw bool) ([]byte, error) {
+	buf := make([]byte, decodedLen(len(src), raw))
+	n, err := decode(&mut buf, src, plus, slash, raw)
+	for i := 0; i < n; i++ { dst = append(dst, buf[i]) }
+	return dst, err
+}
+
+func decodeText(s &string, plus, slash int, raw bool) ([]byte, error) {
 	src := make([]byte, len(s))
 	copy(&mut src, s)
-	dst := make([]byte, decodedLen(len(src)))
-	n, err := decode(&mut dst, src, plus, slash)
+	dst := make([]byte, decodedLen(len(src), raw))
+	n, err := decode(&mut dst, src, plus, slash, raw)
 	if n == len(dst) { return dst, err }
-	// A borrowed prefix cannot outlive its owner. Return just the
-	// initialized bytes on both padded input and a corrupt suffix.
 	result := make([]byte, n)
 	copy(&mut result, dst[:n])
 	return result, err
 }
 
-func StdEncodingEncodedLen(n int) int { return encodedLen(n) }
-func StdEncodingDecodedLen(n int) int { return decodedLen(n) }
-
+func StdEncodingEncodedLen(n int) int { return encodedLen(n, false) }
+func StdEncodingDecodedLen(n int) int { return decodedLen(n, false) }
 func StdEncodingEncode(dst &mut []byte, src &[]byte) {
-	encode(dst, src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+	encode(dst, src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", false)
 }
-
 func StdEncodingEncodeToString(src &[]byte) string {
-	return encodeText(src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+	return encodeText(src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", false)
 }
-
+func StdEncodingAppendEncode(dst []byte, src &[]byte) []byte {
+	return appendEncoded(dst, src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", false)
+}
 func StdEncodingDecode(dst &mut []byte, src &[]byte) (int, error) {
-	return decode(dst, src, 43, 47)
+	return decode(dst, src, 43, 47, false)
 }
-
 func StdEncodingDecodeString(s &string) ([]byte, error) {
-	return decodeText(s, 43, 47)
+	return decodeText(s, 43, 47, false)
+}
+func StdEncodingAppendDecode(dst []byte, src &[]byte) ([]byte, error) {
+	return appendDecoded(dst, src, 43, 47, false)
 }
 
-func URLEncodingEncodedLen(n int) int { return encodedLen(n) }
-func URLEncodingDecodedLen(n int) int { return decodedLen(n) }
-
+func URLEncodingEncodedLen(n int) int { return encodedLen(n, false) }
+func URLEncodingDecodedLen(n int) int { return decodedLen(n, false) }
 func URLEncodingEncode(dst &mut []byte, src &[]byte) {
-	encode(dst, src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+	encode(dst, src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", false)
 }
-
 func URLEncodingEncodeToString(src &[]byte) string {
-	return encodeText(src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+	return encodeText(src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", false)
 }
-
+func URLEncodingAppendEncode(dst []byte, src &[]byte) []byte {
+	return appendEncoded(dst, src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", false)
+}
 func URLEncodingDecode(dst &mut []byte, src &[]byte) (int, error) {
-	return decode(dst, src, 45, 95)
+	return decode(dst, src, 45, 95, false)
+}
+func URLEncodingDecodeString(s &string) ([]byte, error) {
+	return decodeText(s, 45, 95, false)
+}
+func URLEncodingAppendDecode(dst []byte, src &[]byte) ([]byte, error) {
+	return appendDecoded(dst, src, 45, 95, false)
 }
 
-func URLEncodingDecodeString(s &string) ([]byte, error) {
-	return decodeText(s, 45, 95)
+func RawStdEncodingEncodedLen(n int) int { return encodedLen(n, true) }
+func RawStdEncodingDecodedLen(n int) int { return decodedLen(n, true) }
+func RawStdEncodingEncode(dst &mut []byte, src &[]byte) {
+	encode(dst, src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", true)
+}
+func RawStdEncodingEncodeToString(src &[]byte) string {
+	return encodeText(src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", true)
+}
+func RawStdEncodingAppendEncode(dst []byte, src &[]byte) []byte {
+	return appendEncoded(dst, src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", true)
+}
+func RawStdEncodingDecode(dst &mut []byte, src &[]byte) (int, error) {
+	return decode(dst, src, 43, 47, true)
+}
+func RawStdEncodingDecodeString(s &string) ([]byte, error) {
+	return decodeText(s, 43, 47, true)
+}
+func RawStdEncodingAppendDecode(dst []byte, src &[]byte) ([]byte, error) {
+	return appendDecoded(dst, src, 43, 47, true)
+}
+
+func RawURLEncodingEncodedLen(n int) int { return encodedLen(n, true) }
+func RawURLEncodingDecodedLen(n int) int { return decodedLen(n, true) }
+func RawURLEncodingEncode(dst &mut []byte, src &[]byte) {
+	encode(dst, src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", true)
+}
+func RawURLEncodingEncodeToString(src &[]byte) string {
+	return encodeText(src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", true)
+}
+func RawURLEncodingAppendEncode(dst []byte, src &[]byte) []byte {
+	return appendEncoded(dst, src, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", true)
+}
+func RawURLEncodingDecode(dst &mut []byte, src &[]byte) (int, error) {
+	return decode(dst, src, 45, 95, true)
+}
+func RawURLEncodingDecodeString(s &string) ([]byte, error) {
+	return decodeText(s, 45, 95, true)
+}
+func RawURLEncodingAppendDecode(dst []byte, src &[]byte) ([]byte, error) {
+	return appendDecoded(dst, src, 45, 95, true)
 }

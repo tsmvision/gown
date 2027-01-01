@@ -600,7 +600,10 @@ impl Table {
                         None => format!("time.{name}"),
                     },
                     ("base32" | "base64", name) => match name.split_once("Encoding") {
-                        Some((alphabet @ ("Std" | "URL" | "Hex"), method)) => {
+                        Some((
+                            alphabet @ ("Std" | "URL" | "Hex" | "RawStd" | "RawURL"),
+                            method,
+                        )) => {
                             format!("{package}.{alphabet}Encoding.{method}")
                         }
                         _ => format!("{package}.{name}"),

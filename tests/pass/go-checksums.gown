@@ -1,0 +1,70 @@
+package main
+
+import (
+	"hash"
+	"hash/fnv"
+	"hash/crc32"
+	"hash/crc64"
+	"hash/adler32"
+	"encoding/hex"
+)
+
+func stream(d &mut hash.Hash, block int, prefix string, full string, initial string) {
+	if d.BlockSize() != block || d.Size() * 2 != len(full) { println("size") }
+	var none []byte
+	n0, err0 := d.Write(none)
+	if err0 != nil || n0 != 0 { println("empty write") }
+	data := []byte{97, 98, 99}
+	n, err := d.Write(data[:1])
+	if err != nil || n != 1 { println("write error") }
+	v := []byte{255}
+	p := d.Sum(v)
+	if hex.EncodeToString(p) != prefix { println("intermediate") }
+	n2, err2 := d.Write(data[1:])
+	if err2 != nil || n2 != 2 { println("write error") }
+	empty := []byte{}
+	out := d.Sum(empty)
+	if hex.EncodeToString(out) != full { println("split") }
+	d.Reset()
+	seed := []byte{}
+	reset := d.Sum(seed)
+	if hex.EncodeToString(reset) != initial { println("reset") }
+}
+
+func small(d &hash.Hash32) { if d.Sum32() != 2166136261 { println("sum32") } }
+func wide(d &hash.Hash64) { if d.Sum64() != 14695981039346656037 { println("sum64") } }
+
+func main() {
+	a := adler32.New()
+	b := crc32.NewIEEE()
+	table := crc32.MakeTable(crc32.Castagnoli)
+	c := crc32.New(table)
+	table64 := crc64.MakeTable(crc64.ECMA)
+	d := crc64.New(table64)
+	e := fnv.New32()
+	f := fnv.New32a()
+	g := fnv.New64()
+	h := fnv.New64a()
+	i := fnv.New128()
+	j := fnv.New128a()
+	stream(&mut a, 4, "ff00620062", "024d0127", "00000001")
+	stream(&mut b, 1, "ffe8b7be43", "352441c2", "00000000")
+	stream(&mut c, 1, "ffc1d04330", "364b3fb7", "00000000")
+	stream(&mut d, 1, "ff330284772e652b05", "2cd8094a1a277627", "0000000000000000")
+	stream(&mut e, 1, "ff050c5d7e", "439c2f4b", "811c9dc5")
+	stream(&mut f, 1, "ffe40c292c", "1a47e90b", "811c9dc5")
+	stream(&mut g, 1, "ffaf63bd4c8601b7be", "d8dcca186bafadcb", "cbf29ce484222325")
+	stream(&mut h, 1, "ffaf63dc4c8601ec8c", "e71fa2190541574b", "cbf29ce484222325")
+	stream(&mut i, 1, "ffd228cb69101a8caf78912b704e4a141e", "a68bb2a4348b5822836dbc78c6aee73b", "6c62272e07bb014262b821756295c58d")
+	stream(&mut j, 1, "ffd228cb696f1a8caf78912b704e4a8964", "a68d622cec8b5822836dbc7977af7f3b", "6c62272e07bb014262b821756295c58d")
+	small(e)
+	wide(g)
+	// Cross the reduction boundary with a nonzero starting sum.
+	buf := make([]byte, 5554)
+	for k := 0; k < len(buf); k++ { buf[k] = 255 }
+	n, issue := a.Write(buf[:1])
+	m, last := a.Write(buf[1:])
+	if n != 1 || m != 5553 || issue != nil || last != nil { println("count") }
+	if a.Sum32() != adler32.Checksum(buf) { println("boundary") }
+	println("ok")
+}

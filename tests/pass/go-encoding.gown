@@ -1,0 +1,148 @@
+package main
+
+import (
+	"bytes"
+	"encoding"
+	"encoding/hex"
+	"hash"
+	"hash/adler32"
+	"hash/crc32"
+	"hash/crc64"
+	"hash/fnv"
+)
+
+func write(d &mut hash.Hash) {
+	raw := []byte{97, 98, 99}
+	n, err := d.Write(raw)
+	if n != 3 || err != nil { println("write") }
+}
+
+// The expected state bytes come from Go 1.27.5's encoding.BinaryMarshaler.
+func save(d &encoding.BinaryMarshaler, want &string) []byte {
+	data, err := d.MarshalBinary()
+	if err != nil || hex.EncodeToString(data) != want { println("marshal") }
+	return data
+}
+
+func checkAppend(d &encoding.BinaryAppender, want &[]byte) {
+	more, err := d.AppendBinary([]byte{42})
+	if err != nil || more[0] != 42 || !bytes.Equal(more[1:], want) { println("append") }
+}
+
+func restore(d &mut encoding.BinaryUnmarshaler, state &[]byte) {
+	if d.UnmarshalBinary(state) != nil { println("restore") }
+	if d.UnmarshalBinary(state[:3]) == nil { println("short id") }
+	if d.UnmarshalBinary(state[:5]) == nil { println("short state") }
+}
+
+type Message struct {
+	value int
+}
+
+func (m &Message) MarshalText() ([]byte, error) {
+	return m.AppendText([]byte{})
+}
+
+func (m &Message) AppendText(dst []byte) ([]byte, error) {
+	return append(dst, m.value + 48), nil
+}
+
+func (m &mut Message) UnmarshalText(data &[]byte) error {
+	m.value = data[0] - 48
+	return nil
+}
+
+func text(m &encoding.TextMarshaler, a &encoding.TextAppender, u &mut encoding.TextUnmarshaler) {
+	raw, err := m.MarshalText()
+	more, issue := a.AppendText([]byte{35})
+	if err != nil || issue != nil || more[0] != 35 || more[1] != 55 { println("append text") }
+	if u.UnmarshalText(raw) != nil { println("read text") }
+}
+
+func main() {
+	a := adler32.New()
+	b := crc32.NewIEEE()
+	table := crc32.MakeTable(crc32.Castagnoli)
+	c := crc32.New(table)
+	table64 := crc64.MakeTable(crc64.ECMA)
+	d := crc64.New(table64)
+	e := fnv.New32()
+	f := fnv.New32a()
+	g := fnv.New64()
+	h := fnv.New64a()
+	i := fnv.New128()
+	j := fnv.New128a()
+	write(&mut a)
+	write(&mut b)
+	write(&mut c)
+	write(&mut d)
+	write(&mut e)
+	write(&mut f)
+	write(&mut g)
+	write(&mut h)
+	write(&mut i)
+	write(&mut j)
+	encoded0 := save(a, "61646c01024d0127")
+	checkAppend(a, encoded0)
+	a.Reset()
+	restore(&mut a, encoded0)
+	save(a, "61646c01024d0127")
+	encoded1 := save(b, "63726301ca87914d352441c2")
+	checkAppend(b, encoded1)
+	b.Reset()
+	restore(&mut b, encoded1)
+	save(b, "63726301ca87914d352441c2")
+	encoded2 := save(c, "6372630177428481364b3fb7")
+	checkAppend(c, encoded2)
+	c.Reset()
+	restore(&mut c, encoded2)
+	save(c, "6372630177428481364b3fb7")
+	encoded3 := save(d, "6372630260269a52e1b7fe652cd8094a1a277627")
+	checkAppend(d, encoded3)
+	d.Reset()
+	restore(&mut d, encoded3)
+	save(d, "6372630260269a52e1b7fe652cd8094a1a277627")
+	encoded4 := save(e, "666e7601439c2f4b")
+	checkAppend(e, encoded4)
+	e.Reset()
+	restore(&mut e, encoded4)
+	save(e, "666e7601439c2f4b")
+	encoded5 := save(f, "666e76021a47e90b")
+	checkAppend(f, encoded5)
+	f.Reset()
+	restore(&mut f, encoded5)
+	save(f, "666e76021a47e90b")
+	encoded6 := save(g, "666e7603d8dcca186bafadcb")
+	checkAppend(g, encoded6)
+	g.Reset()
+	restore(&mut g, encoded6)
+	save(g, "666e7603d8dcca186bafadcb")
+	encoded7 := save(h, "666e7604e71fa2190541574b")
+	checkAppend(h, encoded7)
+	h.Reset()
+	restore(&mut h, encoded7)
+	save(h, "666e7604e71fa2190541574b")
+	encoded8 := save(i, "666e7605a68bb2a4348b5822836dbc78c6aee73b")
+	checkAppend(i, encoded8)
+	i.Reset()
+	restore(&mut i, encoded8)
+	save(i, "666e7605a68bb2a4348b5822836dbc78c6aee73b")
+	encoded9 := save(j, "666e7606a68d622cec8b5822836dbc7977af7f3b")
+	checkAppend(j, encoded9)
+	j.Reset()
+	restore(&mut j, encoded9)
+	save(j, "666e7606a68d622cec8b5822836dbc7977af7f3b")
+	if c.UnmarshalBinary(encoded1) == nil { println("wrong polynomial") }
+	if e.UnmarshalBinary(encoded5) == nil { println("wrong FNV variant") }
+	save(c, "6372630177428481364b3fb7")
+	save(e, "666e7601439c2f4b")
+	last := []byte{100}
+	count, err := b.Write(last)
+	all := []byte{97, 98, 99, 100}
+	if count != 1 || err != nil || b.Sum32() != crc32.ChecksumIEEE(all) { println("resume") }
+	msg := Message{value: 7}
+	var restored Message
+	text(msg, msg, &mut restored)
+	if restored.value != 7 { println("text") }
+	println("ok")
+}

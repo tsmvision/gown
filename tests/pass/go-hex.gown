@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 src/pkg/encoding/hex/hex_test.go.
-// See upstream/go1.0.1/LICENSE and PATENTS.
+// Adapted from go1.27.5 src/encoding/hex/hex_test.go and the
+// go1.0.1 dump cases. See src/slices/LICENSE and PATENTS.
 package main
 
 import (
@@ -26,6 +26,29 @@ func pair(text &string, src []byte) {
 	if err != nil || size != len(src) || !bytes.Equal(out, src) { println("decode") }
 	result, problem := hex.DecodeString(text)
 	if problem != nil || !bytes.Equal(result, src) { println("string decode") }
+	more := hex.AppendEncode([]byte{42}, src)
+	if more[0] != 42 || !bytes.Equal(more[1:], want) { println("append encode") }
+	extended, issue := hex.AppendDecode([]byte{43}, buf)
+	if issue != nil || extended[0] != 43 || !bytes.Equal(extended[1:], src) { println("append decode") }
+}
+
+func invalid(text &string, prefix []byte, offending int) {
+	src := make([]byte, len(text))
+	copy(&mut src, text)
+	dst := make([]byte, len(text)+1)
+	dst[len(prefix)] = 127
+	n, err := hex.Decode(&mut dst, src)
+	if n != len(prefix) || !bytes.Equal(dst[:n], prefix) || dst[n] != 127 { println("partial write") }
+	decoded, problem := hex.DecodeString(text)
+	if !bytes.Equal(decoded, prefix) || !errors.Is(problem, err) { println("partial string") }
+	extended, issue := hex.AppendDecode([]byte{1}, src)
+	if extended[0] != 1 || !bytes.Equal(extended[1:], prefix) || !errors.Is(issue, err) { println("partial append") }
+	var bad hex.InvalidByteError
+	if offending < 0 {
+		if !errors.Is(err, hex.ErrLength) { println("missing length error") }
+	} else {
+		if !errors.As(err, &mut bad) || int(bad) != offending { println("wrong invalid byte") }
+	}
 }
 
 func badByte(value int, want &string) {
@@ -33,7 +56,7 @@ func badByte(value int, want &string) {
 	data[3] = value
 	dst := []byte{0, 99}
 	n, err := hex.Decode(&mut dst, data)
-	if n != 0 || dst[0] != 65 || dst[1] != 99 { println("prefix") }
+	if n != 1 || dst[0] != 65 || dst[1] != 99 { println("prefix") }
 	println(err)
 	wrapped := fmt.Errorf("read: %w", err)
 	var bad hex.InvalidByteError
@@ -60,17 +83,21 @@ func main() {
 	odd, lengthErr := hex.DecodeString("0")
 	if len(odd) != 0 || !errors.Is(lengthErr, hex.ErrLength) { println("length") }
 	println(lengthErr)
-	invalid := []byte{90, 48, 49}
+	invalid("zd4aa", []byte{}, 122)
+	invalid("d4aaz", []byte{212, 170}, 122)
+	invalid("30313", []byte{48, 49}, -1)
+	invalid("0g", []byte{}, 103)
+	invalid("00gg", []byte{0}, 103)
+	invalid("ffeed", []byte{255, 238}, -1)
+	invalid("Z01", []byte{}, 90)
 	var empty []byte
-	count, early := hex.Decode(&mut empty, invalid)
-	if count != 0 || !errors.Is(early, hex.ErrLength) { println("odd priority") }
 	badByte(103, "encoding/hex: invalid byte: U+0067 'g'")
 	badByte(1, "encoding/hex: invalid byte: U+0001")
 	badByte(0, "encoding/hex: invalid byte: U+0000")
 	badByte(255, "encoding/hex: invalid byte: U+00FF 'ÿ'")
 	partial, bad := hex.DecodeString("410g")
 	var rejected hex.InvalidByteError
-	if len(partial) != 0 || !errors.As(bad, &mut rejected) || int(rejected) != 103 { println("discard") }
+	if len(partial) != 1 || partial[0] != 65 || !errors.As(bad, &mut rejected) || int(rejected) != 103 { println("partial") }
 	all := make([]byte, 256)
 	for i := 0; i < 256; i++ { all[i] = i }
 	text := hex.EncodeToString(all)
