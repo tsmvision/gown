@@ -1,0 +1,71 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/unicode/letter.go (Unicode 6.0.0).
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package unicode
+
+const (
+	MaxRune = 1114111
+	ReplacementChar = 65533
+	MaxASCII = 127
+	MaxLatin1 = 255
+	UpperLower = MaxRune + 1
+)
+
+const (
+	UpperCase = iota
+	LowerCase
+	TitleCase
+	MaxCase
+)
+
+// The private reader accesses a checked, read-only table. Each row
+// holds inclusive endpoints and three signed deltas in case order.
+const caseRangeCount = 258
+
+func To(kind, r int) int {
+	if kind < 0 || kind >= MaxCase { return ReplacementChar }
+	lo := 0
+	hi := caseRangeCount
+	for lo < hi {
+		mid := lo + (hi-lo)/2
+		start := caseRange(mid, 0)
+		if r < start {
+			hi = mid
+		} else if r > caseRange(mid, 1) {
+			lo = mid+1
+		} else {
+			delta := caseRange(mid, kind+2)
+			if delta == UpperLower {
+				// Alternating pairs can start at an odd code point.
+				offset := r-start
+				return start + offset - (offset & 1) + (kind & 1)
+			}
+			return r+delta
+		}
+	}
+	return r
+}
+
+func ToUpper(r int) int {
+	if r <= MaxASCII {
+		if r >= 97 && r <= 122 { return r-32 }
+		return r
+	}
+	return To(UpperCase, r)
+}
+
+func ToLower(r int) int {
+	if r <= MaxASCII {
+		if r >= 65 && r <= 90 { return r+32 }
+		return r
+	}
+	return To(LowerCase, r)
+}
+
+func ToTitle(r int) int {
+	if r <= MaxASCII { return ToUpper(r) }
+	return To(TitleCase, r)
+}

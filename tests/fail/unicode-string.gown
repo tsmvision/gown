@@ -1,0 +1,8 @@
+package main
+
+import "unicode"
+
+func main() {
+	code := unicode.ToUpper("A")
+	println(code)
+}

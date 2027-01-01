@@ -97,6 +97,7 @@ fn bundled(path: &str) -> bool {
                 | "slices"
                 | "strconv"
                 | "strings"
+                | "unicode"
         )
 }
 

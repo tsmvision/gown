@@ -1,0 +1,101 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/unicode/letter_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "unicode"
+
+func example(kind, r, want int) {
+	if unicode.To(kind, r) != want { println("To"); println(r) }
+	if kind == unicode.UpperCase && unicode.ToUpper(r) != want { println("upper"); println(r) }
+	if kind == unicode.LowerCase && unicode.ToLower(r) != want { println("lower"); println(r) }
+	if kind == unicode.TitleCase && unicode.ToTitle(r) != want { println("title"); println(r) }
+}
+
+func main() {
+	example(-1, 10, 65533)
+	example(unicode.UpperCase, -1, -1)
+	example(unicode.UpperCase, 1073741824, 1073741824)
+	example(unicode.UpperCase, 10, 10)
+	example(unicode.UpperCase, 97, 65)
+	example(unicode.UpperCase, 65, 65)
+	example(unicode.UpperCase, 55, 55)
+	example(unicode.LowerCase, 10, 10)
+	example(unicode.LowerCase, 97, 97)
+	example(unicode.LowerCase, 65, 97)
+	example(unicode.LowerCase, 55, 55)
+	example(unicode.TitleCase, 10, 10)
+	example(unicode.TitleCase, 97, 65)
+	example(unicode.TitleCase, 65, 65)
+	example(unicode.TitleCase, 55, 55)
+	example(unicode.UpperCase, 128, 128)
+	example(unicode.UpperCase, 197, 197)
+	example(unicode.UpperCase, 229, 197)
+	example(unicode.LowerCase, 128, 128)
+	example(unicode.LowerCase, 197, 229)
+	example(unicode.LowerCase, 229, 229)
+	example(unicode.TitleCase, 128, 128)
+	example(unicode.TitleCase, 197, 197)
+	example(unicode.TitleCase, 229, 197)
+	example(unicode.UpperCase, 305, 73)
+	example(unicode.LowerCase, 305, 305)
+	example(unicode.TitleCase, 305, 73)
+	example(unicode.UpperCase, 307, 306)
+	example(unicode.LowerCase, 307, 307)
+	example(unicode.TitleCase, 307, 306)
+	example(unicode.UpperCase, 8490, 8490)
+	example(unicode.LowerCase, 8490, 107)
+	example(unicode.TitleCase, 8490, 8490)
+	example(unicode.UpperCase, 42560, 42560)
+	example(unicode.LowerCase, 42560, 42561)
+	example(unicode.TitleCase, 42560, 42560)
+	example(unicode.UpperCase, 42561, 42560)
+	example(unicode.LowerCase, 42561, 42561)
+	example(unicode.TitleCase, 42561, 42560)
+	example(unicode.UpperCase, 42574, 42574)
+	example(unicode.LowerCase, 42574, 42575)
+	example(unicode.TitleCase, 42574, 42574)
+	example(unicode.UpperCase, 42591, 42590)
+	example(unicode.LowerCase, 42591, 42591)
+	example(unicode.TitleCase, 42591, 42590)
+	example(unicode.UpperCase, 313, 313)
+	example(unicode.LowerCase, 313, 314)
+	example(unicode.TitleCase, 313, 313)
+	example(unicode.UpperCase, 319, 319)
+	example(unicode.LowerCase, 319, 320)
+	example(unicode.TitleCase, 319, 319)
+	example(unicode.UpperCase, 328, 327)
+	example(unicode.LowerCase, 328, 328)
+	example(unicode.TitleCase, 328, 327)
+	example(unicode.UpperCase, 66560, 66560)
+	example(unicode.LowerCase, 66560, 66600)
+	example(unicode.TitleCase, 66560, 66560)
+	example(unicode.UpperCase, 66599, 66599)
+	example(unicode.LowerCase, 66599, 66639)
+	example(unicode.TitleCase, 66599, 66599)
+	example(unicode.UpperCase, 66600, 66560)
+	example(unicode.LowerCase, 66600, 66600)
+	example(unicode.TitleCase, 66600, 66560)
+	example(unicode.UpperCase, 66639, 66599)
+	example(unicode.LowerCase, 66639, 66639)
+	example(unicode.TitleCase, 66639, 66599)
+	example(unicode.UpperCase, 66640, 66640)
+	example(unicode.LowerCase, 66640, 66640)
+	example(unicode.TitleCase, 66640, 66640)
+	example(unicode.LowerCase, 8545, 8561)
+	example(unicode.UpperCase, 837, 921)
+	example(unicode.MaxCase, 65, unicode.ReplacementChar)
+	example(unicode.UpperCase, unicode.MaxRune, 1114111)
+	example(unicode.TitleCase, 454, 453)
+	example(unicode.LowerCase, 313, 314)
+	example(unicode.UpperCase, 314, 313)
+	example(unicode.LowerCase, 7838, 223)
+	example(unicode.LowerCase, 7312, 7312)
+	if unicode.MaxLatin1 != 255 || unicode.MaxASCII != 127 || unicode.UpperLower != 1114112 {
+		println("constant")
+	}
+	println("ok")
+}

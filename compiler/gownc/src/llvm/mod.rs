@@ -778,6 +778,9 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
             owners::helpers(&mut header, k, info);
         }
     }
+    if calls("internal.caseRange") {
+        header.push_str(include_str!("unicode.ll"));
+    }
     if calls("internal.readDecimal")
         || calls("internal.decimalPower")
         || calls("internal.printDecimal")

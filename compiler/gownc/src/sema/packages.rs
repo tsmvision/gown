@@ -122,6 +122,7 @@ impl Table {
             }
             let source = match path.as_str() {
                 "cmp" => include_str!("../../../../library/cmp/cmp.gown"),
+                "unicode" => include_str!("../../../../library/unicode/letter.gown"),
                 "reflect" => {
                     self.require_alloc(at)?;
                     self.types.insert("reflect.Type".into(), Ty::ReflectType);
@@ -374,7 +375,7 @@ impl Table {
                 "slices" => include_str!("../../../../library/slices/slices.gown"),
                 _ => return Err(at.error("E101", format!("unknown package '{path}'"))),
             };
-            if package != "cmp" {
+            if !matches!(package, "cmp" | "unicode") {
                 self.require_alloc(at)?;
             }
             // Package bodies have their own scope. Only their public signatures
@@ -387,6 +388,9 @@ impl Table {
                 },
                 ..Table::default()
             };
+            if package == "unicode" {
+                package_scope.register("caseRange", &[(Mode::Value, Ty::INT); 2], &[Ty::INT]);
+            }
             if package == "time" {
                 let word = (Mode::Value, Ty::INT);
                 package_scope.types.insert("Time".into(), Ty::Instant);
@@ -464,7 +468,7 @@ impl Table {
                 package_scope.decimal_primitives();
             }
             let mut functions = lower_module(module, &mut package_scope)?;
-            if path == "net/http" {
+            if matches!(path.as_str(), "net/http" | "unicode") {
                 for (name, constant) in &package_scope.constants {
                     if sources::public(name) {
                         self.constants.insert(
@@ -507,6 +511,9 @@ impl Table {
                     _ => format!("{package}.{}", f.name),
                 };
                 symbols.insert(f.name.clone(), target);
+            }
+            if package == "unicode" {
+                symbols.insert("caseRange".into(), "internal.caseRange".into());
             }
             if package == "time" {
                 symbols.insert("compose".into(), "time.compose".into());

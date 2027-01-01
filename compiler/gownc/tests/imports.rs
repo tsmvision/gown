@@ -22,6 +22,10 @@ fn all_bundled_packages_keep_their_symbols_under_aliases() {
         ),
         (include_str!("../../../examples/atoi.gown"), &["strconv"]),
         (
+            include_str!("../../../tests/pass/go-unicode.gown"),
+            &["unicode"],
+        ),
+        (
             include_str!("../../../examples/packages.gown"),
             &["cmp", "slices"],
         ),
@@ -743,4 +747,28 @@ fn extrema_borrow_inputs_and_reject_provably_empty_buffers_before_emission() {
     let code = "package main\nimport l \"slices\"\nfunc run(n int) int { a := make([]int, n, 0); return l.Max(a) }\nfunc main() {}";
     rejects(code, "E104");
     emit_llvm(&code.replace("n, 0", "n, 1")).unwrap();
+}
+
+#[test]
+fn unicode_case_tables_are_private_and_work_without_an_allocator() {
+    let core = Options {
+        profile: Profile::Core,
+        ..Options::default()
+    };
+    let program = r#"package main
+import u "unicode"
+func main() { n := u.To(u.LowerCase, 8490); a := u.ToUpper(n) }"#;
+    let ir = emit_llvm_with(program, core).unwrap();
+    assert_eq!(ir.matches("@.unicode.cases = private constant").count(), 1);
+    assert!(!ir.contains("@malloc("));
+    let plain = emit_llvm("package main\nfunc main() {}").unwrap();
+    assert!(!plain.contains("@.unicode.cases"));
+    let bad = include_str!("../../../tests/fail/unicode-string.gown");
+    rejects(bad, "E102");
+    assert_eq!(check(bad).unwrap_err().span.line, 6);
+    let private = program.replace("u.To(u.LowerCase, 8490)", "u.caseRange(0, 1)");
+    assert_eq!(
+        check(&private).unwrap_err(),
+        emit_llvm(&private).unwrap_err()
+    );
 }

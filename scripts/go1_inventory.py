@@ -30,6 +30,21 @@ def verify_tables():
         assert sum((int(b, 16) - int(a, 16)) // int(s) + 1 for a, b, s in rows) == size
         print(f"Unicode {symbol}: {len(rows)} ranges, {size} characters")
 
+    cases = upstream.split("var _CaseRanges = []CaseRange{")[1].split("\n}")[0]
+    source = re.findall(r"\{(0x\w+), (0x\w+), d\{([^}]+)\}\},", cases)
+    table = (ROOT / "compiler/gownc/src/llvm/unicode.ll").read_text(encoding="utf-8")
+    letter = (ROOT / "library/unicode/letter.gown").read_text(encoding="utf-8")
+    rows = [tuple(map(int, re.findall(r"i32 (-?\d+)", line)))
+            for line in table.splitlines() if line.startswith("  [5 x i32] [")]
+    assert len(rows) == len(source) == len(cases.strip().splitlines()) == 258
+    assert f"const caseRangeCount = {len(rows)}" in letter
+    assert f"icmp ult i64 %row, {len(rows)}" in table
+    for (lo, hi, delta), row in zip(source, rows):
+        changes = [1114112 if d == "UpperLower" else int(d) for d in delta.split(", ")]
+        assert row == (int(lo, 16), int(hi, 16), *changes)
+    total = sum(row[1] - row[0] + 1 for row in rows)
+    print(f"Unicode CaseRanges: {len(rows)} ranges, {total} characters")
+
 
 def inventory():
     for repo, tag, commit in [(GO, "go1", BASE), (GO, "go1.0.1", PATCH), (ROOT, "v1.0.0", GOWN)]:
