@@ -7,12 +7,19 @@ Use [the pinned source](go-language-plan.md#source-verification) and the [32 wor
 ```sh
 python3 -B scripts/go_source.py --mirror target/go
 python3 -B tests/source_plan.py
+python3 -B tests/support_matrix.py
 python3 -B scripts/check-project.py
 python3 -B scripts/render-manual.py --check
 python3 -B tests/ci_reuse.py
 ```
 
 The mirror comparison checks the official commit, tree, first version line, notices and blob IDs. The [negative tests](../tests/source_plan.py) exercise missing, duplicated and incomplete work, incorrect source pinning, missing reviews and stale IDs in the work list, release notes, manuals, progress record and Ubuntu workflow. The normal project check verifies the tracked manifest and work list offline. The Ubuntu job reads the official tag with a sparse checkout at `target/official-go` and repeats the source comparison. A passing static check alone cannot establish compiler behavior or a working installation.
+
+## First-stage support comparison
+
+Use the [development matrix](compatibility.md#current-development-comparison) to compare observable behavior with the source list. [The support check](../tests/support_matrix.py) validates each positive case against the native run and build lists and every negative against the four-command diagnostic suite. It compares the expected error code and line. Test imports without an executable, unregistered programs, mismatched errors, missing packages, duplicate packages and incorrect line totals with deliberately altered input.
+
+The [source checker](../scripts/go_source.py) reads the exact API file from the Go tree and reproduces the package line counts saved in the [manifest](../upstream/go1.27.5/source.json). The support check requires every package to appear exactly once. This only accounts for API records. Require the actual native and install jobs before accepting the demonstration.
 
 ## Integer and packet checks
 

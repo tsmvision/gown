@@ -1,6 +1,7 @@
 """Validate the active Gown work list against a pinned Go source tree."""
 
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -122,8 +123,14 @@ def generate(mirror, tasks):
             require(kind == "blob" and mode in ("100644", "100755"), f"not a source file {path}")
             blobs[path] = oid
     require(sorted(blobs) == files, f"missing sources {set(files) - set(blobs)}")
+    records = git("show", COMMIT + ":" + tasks["04"]).decode().splitlines()
+    counts = Counter()
+    for record in records:
+        match = re.match(r"pkg ([^, ]+), ", record)
+        require(match, f"unexpected Go API record {record!r}")
+        counts[match[1]] += 1
     return dict(repository="https://github.com/golang/go", tag=TAG, commit=COMMIT,
-                tree=TREE, items=tasks, blobs=blobs)
+                tree=TREE, items=tasks, blobs=blobs, apiLines=dict(sorted(counts.items())))
 
 
 def validate(data, tasks):
@@ -131,6 +138,9 @@ def validate(data, tasks):
             and data["tree"] == TREE and data["repository"] == "https://github.com/golang/go",
             "release ID or Go source pin differs")
     require(tasks == data["items"], "work item and pinned source mapping differ")
+    counts = data["apiLines"]
+    require(len(counts) == 24 and all(type(n) is int and n > 0 for n in counts.values())
+            and sum(counts.values()) == 317, "unexpected API inventory for go1.27.5")
     require(set(data["blobs"]) == set(tasks.values()).union(COMPANIONS),
             "source inventory differs from work list")
     require(all(re.fullmatch("[0-9a-f]{40}", oid) for oid in data["blobs"].values()),

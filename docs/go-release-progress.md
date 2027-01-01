@@ -10,9 +10,9 @@
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 1 of 8. Baseline and first port. |
-| Current item | 03 of 32. Verify current multi-reader behavior. Items 01 and 02 are undergoing hosted checks. |
+| Current item | 04 of 32. Verify the behavior matrix and prepare the stage 1 demonstration. The first three items are under hosted verification. |
 | Accepted items | 0 of 32. Prior branch results have separate evidence. |
-| First open checks | Check the native stream fixture, installation and archive jobs. Classify the supported, adapted and deferred examples for item 04. |
+| First open checks | Track the native, installation and qualification jobs for the four work items. Record the first stage demonstration against the final passing SHA. Continue the control-flow checks in item 05 while independent jobs run. |
 | Last report at transition | 21:00 New York on 2026-12-31. The old denominator was retired after this report. The next report is due at 22:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -47,6 +47,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - [08ba846](https://github.com/tsmvision/gown/commit/08ba846107391e7b1234b9e0a30361445c017a28) started [run 181](https://github.com/tsmvision/gown/actions/runs/53075238073). The source digests for all six consumer tags matched their original Git trees locally. Fresh installations await hosted evidence.
 - The earlier multi-reader could call a reader again after it returned a final byte and EOF. Compare [the pinned Go source and tests](go-reuse.md#multireader-in-go1275). Return the last byte and EOF together, suppress intermediate EOF with data, and advance exactly once. A wrapped EOF stays an error. [The native fixture](../tests/pass/go-multi.gown) detects repeated reads using counters, covers empty and nested inputs, invalid counts, failed reads and short writes.
 - Retain every borrowed endpoint until the final use. [The compiler tests](../compiler/gownc/tests/io_streams.rs) reject mutation of either input between reads and accept it after the final use. The [shared negative case](../tests/fail/multi-source.gown) expects E201 on line 9 with no emitted IR or executable. Manuals, source verification, negative tests and the archive metadata test passed locally. Native results are pending.
+
+### 2026-12-31 · Item 04 · Support comparison and first review
+
+- [c873dd6](https://github.com/tsmvision/gown/commit/c873dd6c40be0345039b70e1aa8fd4ca7608e25d) started [run 182](https://github.com/tsmvision/gown/actions/runs/53075518188). Check that the bounded reader fixture prints `ok` and the conflicting loan fails at line 9. The Windows desktop job on [run 180](https://github.com/tsmvision/gown/actions/runs/53074894148/job/164350794619) passed. It covers only the first item.
+- The [comparison](compatibility.md#current-development-comparison) covers 12 behavior pairs. Each positive program is in the desktop run and build suite. Each negative case has a tested source line and diagnostic. The [upstream API inventory](https://github.com/golang/go/blob/go1.27.5/api/go1.27.txt) has 317 rows covering 24 distinct packages. Verify every package's disposition separately from Gown runtime coverage.
+- The [matrix checker](../tests/support_matrix.py) accepted the supported and adapted cases, then rejected seven altered inputs. An import or a file absent from the desktop suite cannot establish support. Pending demonstrations include installed channel output, the E204 location and final-byte behavior on each host. No percentage is inferred from the API count.
 
 ## Resume in order
 

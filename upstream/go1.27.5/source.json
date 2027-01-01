@@ -104,5 +104,31 @@
     "test/chan/select.go": "38fa7e1e3f8708c0871402def9778e43f93928b5",
     "test/defer.go": "6731ab7ee8b0123a2a2fc64027cfebb115d49d45",
     "test/escape.go": "e6103f72c89815a57443277e377c145d2de9c86c"
+  },
+  "apiLines": {
+    "bytes": 1,
+    "crypto": 2,
+    "crypto/mldsa": 39,
+    "crypto/tls": 11,
+    "crypto/x509": 11,
+    "database/sql": 1,
+    "database/sql/driver": 7,
+    "encoding/json": 21,
+    "encoding/json/jsontext": 113,
+    "encoding/json/v2": 45,
+    "go/constant": 1,
+    "go/scanner": 1,
+    "go/token": 1,
+    "go/types": 9,
+    "hash/maphash": 6,
+    "math/big": 9,
+    "math/rand/v2": 1,
+    "net/http": 4,
+    "net/http/httptest": 1,
+    "net/url": 2,
+    "strings": 1,
+    "testing/synctest": 1,
+    "unicode": 16,
+    "uuid": 13
   }
 }

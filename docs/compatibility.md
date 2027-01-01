@@ -1,6 +1,55 @@
-# Gown 1.0 feature freeze
+# Gown support and compatibility
 
 The [language specification](language.md), [ownership rules](memory-model.md), [English manual](gown-one-page.md) and [installation guide](install.md) define the supported subset. A production admits a syntactic shape. The checker still enforces types, package access, ownership, profile and target rules. The compatibility claim applies to Gown programs. Go is an implementation source and a guide for familiar spellings.
+
+## Current development comparison
+
+Items in the [work list](go-implementation-plan.md) refer to the pinned [Go source](go-language-plan.md#source-verification). The links in the first column identify a starting point for comparison. The following examples cover a specific behavior within an item. They do not establish completion of the whole item. See the [live record](go-release-progress.md) for the latest verified revision and pending jobs.
+
+**Supported** denotes existing Gown behavior covered by the published contract. **Adapted** identifies Gown-specific behavior or a new implementation under test. **Deferred** means there is no support claim in this release. The [desktop suite](../tests/desktop.py) must run and build each positive case and reject its counterpart through four commands. The [matrix test](../tests/support_matrix.py) compares paths, diagnostic codes and first error lines to the executable suite.
+
+| Item | Status | Observable behavior | Desktop program | Rejection | First error |
+|---|---|---|---|---|---|
+| [03](https://github.com/golang/go/blob/go1.27.5/src/io/multi.go) | Adapted | Return the final byte with EOF and retain each input loan | [go-multi](../tests/pass/go-multi.gown) | [multi-source](../tests/fail/multi-source.gown) | E201 at 9 |
+| [06](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/escape/expr.go) | Supported | Read through a shared loan, mutate after last use and preserve element views | [borrowing](../examples/borrowing.gown) | [view](../tests/fail/view.gown) | E201 at 5 |
+| [08](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/walk/stmt.go) | Adapted | Run deferred work in reverse order and prevent an invalid owner reuse | [defer](../examples/defer.gown) | [defer-owner](../tests/fail/defer-owner.gown) | E204 at 8 |
+| [10](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/walk/convert.go) | Supported | Preserve integer widths and reject static narrowing overflow | [widths](../examples/widths.gown) | [signed-width](../tests/fail/signed-width.gown) | E105 at 5 |
+| [16](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/types2/call.go) | Adapted | Call a borrowed interface receiver and reject an overlapping mutable use | [interfaces](../examples/interfaces.gown) | [interface-overlap](../tests/fail/interface-overlap.gown) | E201 at 9 |
+| [17](https://github.com/golang/go/blob/go1.27.5/src/runtime/chan.go) | Adapted | Move an owned buffer through a channel and reject a read by its old owner | [channel-transfer](../examples/channel-transfer.gown) | [channel-moved](../tests/fail/channel-moved.gown) | E204 at 7 |
+| [18](https://github.com/golang/go/blob/go1.27.5/src/runtime/select.go) | Adapted | Track a possible send across a select join | [select](../examples/select.gown) | [select-moved](../tests/fail/select-moved.gown) | E204 at 11 |
+| [21](https://github.com/golang/go/blob/go1.27.5/src/unicode/tables.go) | Adapted | Use existing Unicode predicates on valid inputs with the current Gown types | [go-unicode](../tests/pass/go-unicode.gown) | [unicode-string](../tests/fail/unicode-string.gown) | E102 at 6 |
+| [22](https://github.com/golang/go/blob/go1.27.5/src/runtime/slice.go) | Adapted | Move owners into initialized collection slots and reject a vacant read | [owners](../examples/owners.gown) | [owner-hole](../tests/fail/owner-hole.gown) | E209 at 8 |
+| [24](https://github.com/golang/go/blob/go1.27.5/src/os/file.go) | Supported | Distinguish permission and missing-file errors including wrapped causes | [go-os-errors](../tests/pass/go-os-errors.gown) | [os-permission](../tests/fail/os-permission.gown) | E102 at 6 |
+| [25](https://github.com/golang/go/blob/go1.27.5/src/internal/strconv/atoi.go) | Adapted | Check [integer formatting](https://github.com/golang/go/blob/go1.27.5/src/internal/strconv/itoa.go) and reject reuse of the moved variadic slice | [go-fmt](../tests/pass/go-fmt.gown) | [fmt-moved](../tests/fail/fmt-moved.gown) | E204 at 8 |
+| [26](https://github.com/golang/go/blob/go1.27.5/src/encoding/json/decode.go) | Adapted | Read [nested multipart data](https://github.com/golang/go/blob/go1.27.5/src/mime/multipart/multipart.go) and reject reuse of a moved reader | [go-multipart](../tests/pass/go-multipart.gown) | [multipart-moved](../tests/fail/multipart-moved.gown) | E204 at 8 |
+
+### Deferred language features
+
+Generic methods and field selectors in composite literals have [pinned method](https://github.com/golang/go/blob/go1.27.5/src/internal/types/testdata/spec/methods.go) and [literal cases](https://github.com/golang/go/blob/go1.27.5/src/internal/types/testdata/spec/structLits.go). They await items 14 and 15. Scoped raw pointers and layout queries await items 09–12. An existing generic function, a nested value or a C import alone demonstrates none of these new cases.
+
+### Go 1.27 package changes
+
+The [Go 1.27 API file](https://github.com/golang/go/blob/go1.27.5/api/go1.27.txt) contains 317 lines in 24 package paths. Rows can describe several aspects of one declaration. These totals measure the review input. Acceptance is based on executed Gown behavior. Check [patch changes](https://go.dev/doc/devel/release#go1.27.0) separately because a behavior fix may leave the API unchanged.
+
+| Go packages | API lines | Review or deferral |
+|---|---|---|
+| `bytes` `strings` | 2 | Review `CutLast` in item 21. Define the ownership of both results before exposing this operation. |
+| `unicode` | 16 | Review Unicode 17.0.0 and its new tables in item 21. The existing character cases use earlier data. |
+| `encoding/json` `encoding/json/jsontext` `encoding/json/v2` | 179 | Test Gown decoding in item 26. The new JSON option sets, streaming tokens and v2 API remain deferred. |
+| `net/http` `net/http/httptest` `net/url` | 7 | Review header limits and cancellation in item 27. Broader server settings, test servers and URL clone operations remain deferred. |
+| `database/sql` `database/sql/driver` | 8 | The test driver remains experimental. Column scanner and conversion APIs are deferred. |
+| `go/constant` `go/scanner` `go/token` `go/types` | 12 | Use compiler behavior as a reference for items 13–16. The exported Go analysis packages are deferred. |
+| `hash/maphash` `math/big` `math/rand/v2` | 16 | Review collection behavior in item 22. Public hasher interfaces, extended rounding and the generic random method are deferred. |
+| `testing/synctest` `uuid` | 14 | Use the Gown scheduler tests in item 20. Virtual sleep and a public UUID package are deferred. |
+| `crypto` `crypto/mldsa` `crypto/tls` `crypto/x509` | 63 | No support claim for these API changes. These packages are outside the current native application and loopback workload. |
+
+### Reproduce the first stage
+
+Run the [source checks](testing.md#stable-go-source-verification) and `python3 -B tests/support_matrix.py`. Inspect [the installed consumer](testing.md#installed-consumers) on all three hosts. It prints `65` and `0`. Its invalid counterpart reports E204 at 7:10 and the send on line 6. [The multi-reader](testing.md#current-multireader-eof-behavior) must print `ok` with single-call counts and exact EOF behavior. Compare the final results with the published baseline and record the hosted SHA before accepting the stage.
+
+## Published Gown 1.0 baseline
+
+The rest of this document describes the 1.0 feature freeze.
 
 ## Support decisions
 
