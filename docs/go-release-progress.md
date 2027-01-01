@@ -24,9 +24,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Stage | 8 of 8. Native integration and release. Six demonstrations are complete. |
 | Current item | 32 of 32. Verify release evidence and qualify the final distribution before publication. |
 | Accepted items | 24 of 32 (75%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24. The latest accepted revision is `96487f6`. |
-| First open checks | Confirm the phase counts and unchanged HTTP replies. Track runs 209–215 and exercise final archive verification. |
+| First open checks | Verify the corrected distribution on the current branch. Check source, all installations, archives and final publication before cleanup. |
 | Last report | 2026-12-31 23:00 New York. Next report at 00:00 on 2027-01-01 New York. |
-| Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
+| Release estimate | 00:25–01:25 on 2027-01-01 New York, low confidence. Includes the remaining verification rounds, macOS queues and publication. |
 
 The [work list](go-implementation-plan.md) has four items per stage. A review after items 04, 08, 12, 16, 20, 24, 28 and 32 records a demonstration, failures and remaining limits. Preserve each checkpoint and continue. Never use a historical release as the next item.
 
@@ -281,6 +281,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 
 - The [candidate at 3fdf624](https://github.com/tsmvision/gown/actions/runs/53088943269) includes the publication guard and frozen interface. The remote main is still c087878 and the new Gown tag is unused.
 - The [Windows measurements](https://github.com/tsmvision/gown/actions/runs/53088264972/job/164393614164) isolated 64 extra allocations to 64 HTTP successes. The handler now uses a static shared string for the fixed reason phrase. The existing loopback tests compare exact replies and resource counts. Check the new measurement independently of the earlier candidate.
+
+### 2026-12-31 · Item 32 · Verify the full distribution before tagging
+
+- Review identified a missing evidence.json write in the notes refactor at 3fdf624 and in its successor 52ae88a. Neither candidate can qualify. The corrected preparation step saves the evidence before comparing it with the three archives. The independent fixture calls both the real preparation and verification paths.
+- The [release fixture](../tests/release_archive.py) accepted three synthetic targets and seven assets, then rejected a stale run, notes, checksums, missing compiler and changed shared files. The fixture never executes the placeholder binaries. The qualifying native checks still run in GitHub Actions.
+- The upstream distribution tool reads the version from [cmd/dist/build.go](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/dist/build.go#L370-L398). The Gown report identifies its own commit and the exact upstream source tree independently. Remote main and the release tag remain unchanged.
 
 ## Resume in order
 

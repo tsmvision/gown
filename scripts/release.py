@@ -19,6 +19,11 @@ DEST = Path("target/distribution")
 VERSION = release_id()
 PUBLISH_TAG = "go1.27.5"
 PUBLISH_REPO = "tsmvision/gown"
+INSTALLED = Path("target/installed")
+SHARED_TEXT = (
+    "docs/gown-one-page.md", "docs/gown-one-page.html", "tests/contracts/consumers.json",
+    "examples/native/caller.cpp", "examples/shop/quote_test.gown",
+)
 
 
 def require(ok, problem):
@@ -41,7 +46,20 @@ def inspect(folder, target, sha):
     value = digest(archive)
     require(check.read_bytes() == f"{value}  {archive.name}\n".encode(), f"checksum mismatch for {target}")
     with tarfile.open(archive, "r:gz") as reader:
+        paths = reader.getnames()
+        require(len(set(paths)) == len(paths), f"duplicate archive entries in {target}")
+        binary = name + ("/bin/gown.exe" if target == "windows-amd64" else "/bin/gown")
+        require(binary in paths and reader.getmember(binary).isfile() and reader.getmember(binary).size > 0,
+                f"missing compiler in {target}")
         manifest = json.load(reader.extractfile(name + "/manifest.json"))
+        require(all(isinstance(manifest.get(k), str) and manifest[k].strip() for k in ("os", "rust", "clang")),
+                f"incomplete toolchain information in {target}")
+        for path in SHARED_TEXT:
+            key = name + "/" + path
+            require(key in paths and reader.getmember(key).isfile()
+                    and reader.extractfile(key).read().replace(b"\r\n", b"\n")
+                    == Path(path).read_bytes().replace(b"\r\n", b"\n"),
+                    f"stale {path} in {target}")
         source = f"upstream/{VERSION}/source.json"
         require(json.load(reader.extractfile(name + "/" + source)) ==
                 json.loads(Path(source).read_text(encoding="utf-8")),
@@ -84,17 +102,26 @@ def render_notes(sha, repo, run, reports):
     return "\n\n".join(sections) + "\n"
 
 
+def evidence_for(sha, repo, run, reports):
+    upstream = json.loads(Path(f"upstream/{VERSION}/source.json").read_text(encoding="utf-8"))
+    return dict(source=sha, version=VERSION, run=run, archives=reports,
+                checks=f"https://github.com/{repo}/actions/runs/{run}",
+                upstream={k: upstream[k] for k in ("repository", "tag", "commit", "tree")})
+
+
 def prepare(sha, repo, run):
     check_release_branch(os.environ.get("GITHUB_REF", ""), VERSION)
     DEST.mkdir(parents=True)
     reports = []
     for host, target in HOSTS.items():
-        folder = Path("target/installed") / ("gown-" + host)
+        folder = INSTALLED / ("gown-" + host)
         archive, check, report = inspect(folder, target, sha)
         for path in (archive, check):
             shutil.copyfile(path, DEST / path.name)
         reports.append(report)
         print("Qualified", report["archive"], report["sha256"], sha)
+    evidence = evidence_for(sha, repo, run, reports)
+    (DEST / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     (DEST / "notes.md").write_text(render_notes(sha, repo, run, reports), encoding="utf-8")
     verify(sha, repo, run)
 
@@ -107,7 +134,7 @@ def verify(sha, repo, run):
         reports.append(report)
         files.extend([archive, check])
     evidence = json.loads(files[0].read_text())
-    require(evidence == dict(source=sha, version=VERSION, run=run, archives=reports),
+    require(evidence == evidence_for(sha, repo, run, reports),
             "release files differ from the verified build")
     notes = (DEST / "notes.md").read_text(encoding="utf-8")
     require(notes == render_notes(sha, repo, run, reports), "release notes differ from this checkout")
