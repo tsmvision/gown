@@ -5,23 +5,67 @@
 ; Adapted from go1.0.1 src/pkg/bytes/buffer.go.
 ; See upstream/go1.0.1/LICENSE and PATENTS.
 ; The receiver owns the storage. Only its read-only view can escape a call.
+; Raw storage, first unread byte and the last read (-1 byte, 0 none,
+; positive rune width). Only the raw descriptor reaches buf.drop.
+%bytes.buffer = type { %buf, i64, i64 }
+
+define internal %bytes.buffer @gown.bytes.NewBuffer(%buf %owned) {
+  %b = insertvalue %bytes.buffer zeroinitializer, %buf %owned, 0
+  ret %bytes.buffer %b
+}
+
+define internal %bytes.buffer @gown.bytes.NewBufferString(ptr %text) {
+  %source = load %buf, ptr %text, align 8
+  %p = extractvalue %buf %source, 0
+  %n = extractvalue %buf %source, 1
+  %bufval = call %buf @buf.make(i64 %n, i64 %n, i64 1)
+  %dest = extractvalue %buf %bufval, 0
+  call void @llvm.memcpy.p0.p0.i64(ptr %dest, ptr %p, i64 %n, i1 false)
+  %result = call %bytes.buffer @gown.bytes.NewBuffer(%buf %bufval)
+  ret %bytes.buffer %result
+}
+
 define internal %buf @gown.bytes.Buffer.Bytes(ptr %owner) {
-  %view = load %buf, ptr %owner, align 8
+  %raw = load %bytes.buffer, ptr %owner, align 8
+  %offset = extractvalue %bytes.buffer %raw, 1
+  %data = extractvalue %bytes.buffer %raw, 0, 0
+  %end = extractvalue %bytes.buffer %raw, 0, 1
+  %limit = extractvalue %bytes.buffer %raw, 0, 2
+  %start = getelementptr i8, ptr %data, i64 %offset
+  %len = sub i64 %end, %offset
+  %cap = sub i64 %limit, %offset
+  %a = insertvalue %buf zeroinitializer, ptr %start, 0
+  %b = insertvalue %buf %a, i64 %len, 1
+  %view = insertvalue %buf %b, i64 %cap, 2
   ret %buf %view
 }
 
 define internal i64 @gown.bytes.Buffer.Len(ptr %owner) {
-  %p = getelementptr %buf, ptr %owner, i32 0, i32 1
-  %len = load i64, ptr %p, align 8
+  %view = call %buf @gown.bytes.Buffer.Bytes(ptr %owner)
+  %len = extractvalue %buf %view, 1
   ret i64 %len
+}
+
+define internal void @bytes.seek(ptr %owner, i64 %pos, i64 %read) {
+  %off = getelementptr %bytes.buffer, ptr %owner, i32 0, i32 1
+  %last = getelementptr %bytes.buffer, ptr %owner, i32 0, i32 2
+  store i64 %pos, ptr %off, align 8
+  store i64 %read, ptr %last, align 8
+  ret void
 }
 
 define internal void @gown.bytes.Buffer.Truncate(ptr %owner, i64 %n) {
   %size = call i64 @gown.bytes.Buffer.Len(ptr %owner)
   %ok = icmp ule i64 %n, %size
   call void @buf.check(i1 %ok)
+  %off = getelementptr %bytes.buffer, ptr %owner, i32 0, i32 1
+  %old = load i64, ptr %off, align 8
+  %empty = icmp eq i64 %n, 0
+  %pos = select i1 %empty, i64 0, i64 %old
+  call void @bytes.seek(ptr %owner, i64 %pos, i64 0)
   %len = getelementptr %buf, ptr %owner, i32 0, i32 1
-  store i64 %n, ptr %len, align 8
+  %end = add i64 %pos, %n
+  store i64 %end, ptr %len, align 8
   ret void
 }
 
@@ -30,36 +74,45 @@ define internal void @gown.bytes.Buffer.Reset(ptr %owner) {
   ret void
 }
 
-; Reserve the appended range once. Each descriptor is already bounded by
-; MAX_CAP, so 2*cap+n fits in i64 even before the allocation limit check.
+; Recover space after a complete read. A growing buffer copies only unread
+; bytes. The previous allocation is released through its original base.
 define internal ptr @bytes.grow(ptr %owner, i64 %n) {
 entry:
   %old = load %buf, ptr %owner, align 8
   %data = extractvalue %buf %old, 0
-  %len = extractvalue %buf %old, 1
   %cap = extractvalue %buf %old, 2
+  %view = call %buf @gown.bytes.Buffer.Bytes(ptr %owner)
+  %from = extractvalue %buf %view, 0
+  %len = extractvalue %buf %view, 1
+  %empty = icmp eq i64 %len, 0
+  %off = getelementptr %bytes.buffer, ptr %owner, i32 0, i32 1
+  %pos = load i64, ptr %off, align 8
+  %offset = select i1 %empty, i64 0, i64 %pos
   %size = add i64 %len, %n
-  %fits = icmp ule i64 %size, %cap
-  br i1 %fits, label %finish, label %allocate
+  %end = add i64 %offset, %size
+  %fits = icmp ule i64 %end, %cap
+  br i1 %fits, label %reuse, label %allocate
 allocate:
   %twice = mul i64 %cap, 2
   %target = add i64 %twice, %n
-  %small = icmp ult i64 %target, 64
+  %zero = icmp eq i64 %cap, 0
+  %short = icmp ule i64 %n, 64
+  %small = and i1 %zero, %short
   %newcap = select i1 %small, i64 64, i64 %target
-  %valid = icmp ule i64 %newcap, 1152921504606846975
-  call void @buf.check(i1 %valid)
-  %new = call ptr @realloc(ptr %data, i64 %newcap)
-  %alive = icmp ne ptr %new, null
-  call void @buf.check(i1 %alive)
-  br label %finish
-finish:
-  %base = phi ptr [ %data, %entry ], [ %new, %allocate ]
-  %capacity = phi i64 [ %cap, %entry ], [ %newcap, %allocate ]
-  %a = insertvalue %buf zeroinitializer, ptr %base, 0
-  %b = insertvalue %buf %a, i64 %size, 1
-  %c = insertvalue %buf %b, i64 %capacity, 2
-  store %buf %c, ptr %owner, align 8
-  %start = getelementptr i8, ptr %base, i64 %len
+  %new = call %buf @buf.make(i64 %size, i64 %newcap, i64 1)
+  %dest = extractvalue %buf %new, 0
+  call void @llvm.memcpy.p0.p0.i64(ptr %dest, ptr %from, i64 %len, i1 false)
+  call void @buf.drop(%buf %old)
+  store %buf %new, ptr %owner, align 8
+  call void @bytes.seek(ptr %owner, i64 0, i64 0)
+  %tail = getelementptr i8, ptr %dest, i64 %len
+  ret ptr %tail
+reuse:
+  call void @bytes.seek(ptr %owner, i64 %offset, i64 0)
+  %changed = insertvalue %buf %old, i64 %end, 1
+  store %buf %changed, ptr %owner, align 8
+  %index = add i64 %offset, %len
+  %start = getelementptr i8, ptr %data, i64 %index
   ret ptr %start
 }
 
@@ -82,4 +135,77 @@ define internal %error @gown.bytes.Buffer.WriteByte(ptr %owner, i64 %value) {
   %p = call ptr @bytes.grow(ptr %owner, i64 1)
   call void @buf.byte(ptr %p, i64 %value)
   ret %error zeroinitializer
+}
+
+define internal %buf @gown.bytes.Buffer.Next(ptr %owner, i64 %n) {
+  %valid = icmp sge i64 %n, 0
+  call void @buf.check(i1 %valid)
+  %view = call %buf @gown.bytes.Buffer.Bytes(ptr %owner)
+  %available = extractvalue %buf %view, 1
+  %short = icmp ult i64 %available, %n
+  %take = select i1 %short, i64 %available, i64 %n
+  %off = getelementptr %bytes.buffer, ptr %owner, i32 0, i32 1
+  %old = load i64, ptr %off, align 8
+  %pos = add i64 %old, %take
+  %ok = icmp ne i64 %take, 0
+  %last = select i1 %ok, i64 -1, i64 0
+  call void @bytes.seek(ptr %owner, i64 %pos, i64 %last)
+  %prefix = insertvalue %buf %view, i64 %take, 1
+  ret %buf %prefix
+}
+
+define internal { i64, %error } @gown.bytes.Buffer.Read(ptr %owner, ptr %dst) {
+entry:
+  %bufval = load %buf, ptr %dst, align 8
+  %limit = extractvalue %buf %bufval, 1
+  %len = call i64 @gown.bytes.Buffer.Len(ptr %owner)
+  %empty = icmp eq i64 %len, 0
+  br i1 %empty, label %end, label %read
+end:
+  call void @gown.bytes.Buffer.Reset(ptr %owner)
+  %nonzero = icmp ne i64 %limit, 0
+  %cause = select i1 %nonzero, ptr @.eof, ptr null
+  %result = insertvalue { i64, %error } zeroinitializer, ptr %cause, 1, 0
+  ret { i64, %error } %result
+read:
+  %prefix = call %buf @gown.bytes.Buffer.Next(ptr %owner, i64 %limit)
+  %data = extractvalue %buf %prefix, 0
+  %n = extractvalue %buf %prefix, 1
+  %to = extractvalue %buf %bufval, 0
+  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %data, i64 %n, i1 false)
+  %success = insertvalue { i64, %error } zeroinitializer, i64 %n, 0
+  ret { i64, %error } %success
+}
+
+define internal { i64, %error } @gown.bytes.Buffer.ReadByte(ptr %owner) {
+entry:
+  %prefix = call %buf @gown.bytes.Buffer.Next(ptr %owner, i64 1)
+  %n = extractvalue %buf %prefix, 1
+  %empty = icmp eq i64 %n, 0
+  br i1 %empty, label %end, label %read
+end:
+  call void @gown.bytes.Buffer.Reset(ptr %owner)
+  ret { i64, %error } { i64 0, %error { ptr @.eof, ptr null, i64 0 } }
+read:
+  %p = extractvalue %buf %prefix, 0
+  %b = load i8, ptr %p, align 1
+  %v = zext i8 %b to i64
+  %result = insertvalue { i64, %error } zeroinitializer, i64 %v, 0
+  ret { i64, %error } %result
+}
+
+define internal %error @gown.bytes.Buffer.UnreadByte(ptr %owner) {
+entry:
+  %raw = load %bytes.buffer, ptr %owner, align 8
+  %last = extractvalue %bytes.buffer %raw, 2
+  %ok = icmp ne i64 %last, 0
+  br i1 %ok, label %undo, label %fail
+undo:
+  %off = extractvalue %bytes.buffer %raw, 1
+  %pos = sub i64 %off, 1
+  call void @bytes.seek(ptr %owner, i64 %pos, i64 0)
+  ret %error zeroinitializer
+fail:
+  %err = call %error @gown.bytes.invalidUnreadByte()
+  ret %error %err
 }

@@ -1,0 +1,11 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+
+// Adapted from go1.0.1 src/pkg/bytes/buffer.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+func invalidUnreadByte() error {
+	return errors.New("bytes.Buffer: UnreadByte: previous operation was not a read")
+}

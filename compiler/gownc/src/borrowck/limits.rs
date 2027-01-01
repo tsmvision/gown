@@ -1,5 +1,6 @@
 //! Reject accesses proven invalid before emitting IR. The runtime still checks
 //! every dynamic access, including cases where the compiler lacks a fact.
+mod byte_buffer;
 mod sequences;
 use super::interval::Upper;
 use super::*;
@@ -1954,41 +1955,8 @@ impl State {
         use Fact::{Buffer, Channel, ClosedChannel, Integer, NilChannel};
         let inst = &f.code[i];
         if let Action::Call(out, name, args) = &inst.op {
-            // The direct buffer methods have known effects. An arbitrary
-            // io.Writer call still invalidates all facts about its receiver.
-            if name.starts_with("bytes.Buffer.") {
-                if let Some(Argument::Borrow(recv, write, _)) = args.first() {
-                    let slot = extent_owner(f, recv.slot, loans);
-                    let (len, cap) = self.buffer(slot);
-                    if !*write && name == "bytes.Buffer.Len" {
-                        if let (Some(n), [(t, Ty::INT)]) = (len, out.as_slice()) {
-                            self.save_result(*t, Integer(n), i);
-                        }
-                        return;
-                    }
-                    if *write {
-                        let (size, capacity) = match (name.as_str(), args.get(1)) {
-                            ("bytes.Buffer.Reset", _) => (Some(0), cap),
-                            ("bytes.Buffer.Truncate", Some(Argument::Value(x, _, _))) => {
-                                (self.number(*x), cap)
-                            }
-                            ("bytes.Buffer.WriteByte", _) => {
-                                (len.and_then(|n| n.checked_add(1)), None)
-                            }
-                            ("bytes.Buffer.Write" | "bytes.Buffer.WriteString", Some(arg)) => {
-                                let add = self.dimensions(arg, f, loans).and_then(|d| d.1);
-                                if let (Some(n), Some((t, Ty::INT))) = (add, out.first()) {
-                                    self.save_result(*t, Integer(n), i);
-                                }
-                                (len.zip(add).and_then(|(n, m)| n.checked_add(m)), None)
-                            }
-                            _ => (None, None),
-                        };
-                        self.forget_extent(slot);
-                        self.locals.insert(slot, Fact::buffer(size, capacity));
-                        return;
-                    }
-                }
+            if self.byte_buffer(f, loans, i, name, args, out) {
+                return;
             }
             if let ([(t, Ty::INT)], [Argument::Value(x, Ty::INT, _)]) =
                 (out.as_slice(), args.as_slice())
@@ -2926,6 +2894,15 @@ impl State {
             Action::Call(_, ref name, ref args) if name == "bytes.Buffer.WriteByte" => {
                 if let Some(Argument::Value(x, Ty::INT, _)) = args.get(1) {
                     check_byte(*x)?;
+                }
+            }
+            Action::Call(_, ref name, ref args) if name == "bytes.Buffer.Next" => {
+                if let Some(Argument::Value(x, Ty::INT, pos)) = args.get(1) {
+                    if matches!(self.number(*x), Some(n) if n < 0) {
+                        return Err(pos
+                            .error("E104", "cannot read a negative byte count")
+                            .help("pass zero or a positive count to Next"));
+                    }
                 }
             }
             Action::Call(_, ref name, ref args) if name == "bytes.Buffer.Truncate" => {

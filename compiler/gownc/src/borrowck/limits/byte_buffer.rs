@@ -1,0 +1,84 @@
+//! Track unread byte counts and the result of each direct buffer operation.
+//! Calls through an arbitrary interface still invalidate the receiver.
+use super::*;
+
+impl State {
+    pub(super) fn byte_buffer(
+        &mut self,
+        f: &Function,
+        loans: &[Option<Loan>],
+        i: usize,
+        name: &str,
+        args: &[Argument],
+        out: &[(Temp, Ty)],
+    ) -> bool {
+        if matches!(name, "bytes.NewBuffer" | "bytes.NewBufferString") {
+            let (len, cap) = match &args[0] {
+                Argument::Value(x, _, _) => match self.operand_fact(*x) {
+                    Some(Fact::Buffer { len, cap, .. }) => (len, cap),
+                    _ => (None, None),
+                },
+                text => {
+                    let len = self.dimensions(text, f, loans).and_then(|d| d.1);
+                    (len, len)
+                }
+            };
+            self.save_result(out[0].0, Fact::buffer(len, cap), i);
+            return true;
+        }
+        let Some(method) = name.strip_prefix("bytes.Buffer.") else { return false };
+        let Some(Argument::Borrow(recv, write, _)) = args.first() else { return false };
+        let slot = extent_owner(f, recv.slot, loans);
+        let (len, cap) = self.buffer(slot);
+        if !*write {
+            if method != "Len" {
+                return false;
+            }
+            if let Some(n) = len {
+                self.save_result(out[0].0, Fact::Integer(n), i);
+            }
+            return true;
+        }
+
+        let (size, capacity) = match (method, args.get(1)) {
+            ("Reset", _) => (Some(0), cap),
+            ("Truncate", Some(Argument::Value(x, _, _))) => (self.number(*x), cap),
+            ("WriteByte", _) => (len.and_then(|n| n.checked_add(1)), None),
+            ("Write" | "WriteString", Some(arg)) => {
+                let add = self.dimensions(arg, f, loans).and_then(|d| d.1);
+                if let Some(n) = add {
+                    self.save_result(out[0].0, Fact::Integer(n), i);
+                }
+                (len.zip(add).and_then(|(n, m)| n.checked_add(m)), None)
+            }
+            ("ReadByte", _) => (len.map(|n| (n - 1).max(0)), None),
+            ("Next" | "Read", Some(arg)) => {
+                let requested = match arg {
+                    Argument::Value(n, _, _) => self.number(*n),
+                    Argument::Borrow(dst, true, _) => {
+                        let dest = extent_owner(f, dst.slot, loans);
+                        self.forget_contents(dst.slot, loans);
+                        self.buffer(dest).0
+                    }
+                    _ => None,
+                };
+                let count = match (requested, len) {
+                    (Some(0), _) | (_, Some(0)) => Some(0),
+                    (Some(n), Some(m)) if n >= 0 => Some(n.min(m)),
+                    _ => None,
+                };
+                if method == "Next" {
+                    // The prefix and the advanced receiver have distinct lengths.
+                    self.save_result(out[0].0, Fact::buffer(count, cap), i);
+                } else if let Some(n) = count {
+                    self.save_result(out[0].0, Fact::Integer(n), i);
+                }
+                (len.zip(count).map(|(n, used)| n - used), None)
+            }
+            _ => return false,
+        };
+        self.forget_extent(slot);
+        self.locals.insert(slot, Fact::buffer(size, capacity));
+        true
+    }
+}

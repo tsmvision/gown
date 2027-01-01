@@ -1500,6 +1500,10 @@ A function may return `&[]byte` or `&[]int` from exactly one borrowed input. For
 
 Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `b.Len()` counts bytes. `n, err := b.Write(data)` borrows a byte slice and `b.WriteString(s)` borrows a string or literal. Both append the input and return the byte count and a nil error on success. `b.WriteByte(v)` appends an integer from 0 through 255 and returns an error value. `b.Bytes()` borrows the contents. `b.Truncate(n)` retains the first `n` bytes and `b.Reset()` empties the buffer. Both keep the allocated space. Mutation requires exclusive access. Known invalid truncations and byte values fail compilation with `E104` and `E105` respectively. Unknown values are checked at runtime. Use `bytes.Clone` for an independent `[]byte`.
 
+`b := bytes.NewBuffer(data)` takes ownership of a byte slice. `bytes.NewBufferString(text)` copies the borrowed text. `b.Read(&mut dst)` returns the count copied into the caller's buffer and an error. A nonempty read from a drained buffer returns `io.EOF`. A zero-length read returns zero and nil. Use `b.ReadByte()` for one integer byte and an error. Use `&mut b` where an `io.Reader` or `io.Writer` is expected.
+
+`prefix := b.Next(n)` advances by up to `n` bytes and lends a read-only view of that prefix. Finish using it before the next mutation. A negative count fails with `E104` when known at compile time. `b.UnreadByte()` restores the last byte of a successful read once. A write, reset, truncation or empty read cancels this option.
+
 The [byte operations](../examples/bytes.gown) accept owners and views as shared inputs. The inputs can refer to the same storage. Comparisons and searches read them without allocating. Operations that produce an independent buffer allocate storage for the result.
 
 - `bytes.Split(data, sep)` returns `[][]byte`. Each part owns its bytes. `SplitAfter` keeps the separator on the previous part. `SplitN(data, sep, n)` and `SplitAfterN` return at most `n` parts, keeping the unsplit tail in the last part. Zero returns no parts and a negative limit allows all matches. An empty separator splits at the tagged decoder's boundaries.

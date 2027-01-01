@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify the corrected writer examples. Finish porting buffer reads and replay rules on the release branch. |
+| First open checks | Verify byte buffer reads, prefix loans and corrected write tests. Port rune and delimiter operations and check the remaining hosted jobs. |
 
 ## go1.0.1 work log
 
@@ -472,6 +472,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 ### 2026-12-31 · Borrow named storage in the buffer write fixtures
 
 - [Ubuntu in run 162](https://github.com/tsmvision/gown/actions/runs/53067306714/job/164326337538) rejected the temporary slice passed to `bytes.Equal` with `E102` on line 69. Bind both the expected bytes and the bounds test input before borrowing. Keep the required range and ownership errors unchanged.
+
+### 2026-12-31 · Owned buffer constructors, byte reading and replay
+
+- [5e20318](https://github.com/tsmvision/gown/commit/5e20318e2048df563b73a46102d60ca865b93a32) passed [run 156](https://github.com/tsmvision/gown/actions/runs/53064538297), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53064538297/job/164327498664). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53064538297/job/164317265124) and [installation](https://github.com/tsmvision/gown/actions/runs/53064538297/job/164323637219) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53064538297/job/164317265446) and [installation](https://github.com/tsmvision/gown/actions/runs/53064538297/job/164323637207) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53064538297/job/164317265367) and [installation](https://github.com/tsmvision/gown/actions/runs/53064538297/job/164323637204) passed. This verifies byte search and trim operations.
+- Move the original slice into `bytes.NewBuffer` or copy the input to `bytes.NewBufferString`. Track the unread index separately, reuse drained storage, and always free the allocation base. Port the [147 `TestNext` combinations](../tests/pass/go-buffer-read.gown), EOF and reader-to-writer copying. Block writes across a live prefix.
+- [Run 162](https://github.com/tsmvision/gown/actions/runs/53067306714) found the same unnamed argument on Windows, Ubuntu and macOS. [Run 163](https://github.com/tsmvision/gown/actions/runs/53067536938) passed the corrected native test step on Ubuntu. Its full results and runs 157–161 remain pending.
 
 ## Standing instructions
 

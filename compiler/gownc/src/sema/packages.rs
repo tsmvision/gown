@@ -359,7 +359,28 @@ impl Table {
                         &[shared],
                         &[Ty::View(ViewKind::Buffer(Element::Byte))],
                     );
+                    self.register(
+                        "bytes.NewBuffer",
+                        &[(Mode::Value, Ty::Buffer(Element::Byte))],
+                        &[Ty::ByteBuffer],
+                    );
+                    self.register(
+                        "bytes.NewBufferString",
+                        &[(Mode::Shared, Ty::String)],
+                        &[Ty::ByteBuffer],
+                    );
                     self.register("bytes.Buffer.Len", &[shared], &[Ty::INT]);
+                    self.register(
+                        "bytes.Buffer.Next",
+                        &[write, integer],
+                        &[Ty::View(ViewKind::Buffer(Element::Byte))],
+                    );
+                    self.functions.insert(
+                        "bytes.Buffer.Read".into(),
+                        resources::read_signature(Ty::ByteBuffer),
+                    );
+                    self.register("bytes.Buffer.ReadByte", &[write], &[Ty::INT, Ty::Error]);
+                    self.register("bytes.Buffer.UnreadByte", &[write], &[Ty::Error]);
                     self.register("bytes.Buffer.Reset", &[write], &[]);
                     self.register("bytes.Buffer.Truncate", &[write, integer], &[]);
                     self.register("bytes.Buffer.WriteByte", &[write, integer], &[Ty::Error]);
@@ -374,6 +395,8 @@ impl Table {
                     );
                     concat!(
                         include_str!("../../../../library/bytes/bytes.gown"),
+                        "\n",
+                        include_str!("../../../../library/bytes/buffer.gown"),
                         "\n",
                         include_str!("../../../../library/bytes/case.gown"),
                         "\n",

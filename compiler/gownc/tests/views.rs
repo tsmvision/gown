@@ -130,3 +130,43 @@ fn buffer_writes_track_lengths_and_require_an_exclusive_receiver() {
         emit_llvm(&program(body)).unwrap();
     }
 }
+
+#[test]
+fn buffer_reads_keep_the_view_and_remaining_data_separate() {
+    let example = include_str!("../../../tests/pass/go-buffer-read.gown");
+    let ir = emit_llvm(example).unwrap();
+    assert!(ir.contains("@gown.bytes.Buffer.Read("));
+    let bad = include_str!("../../../tests/fail/buffer-next-loan.gown");
+    reject(bad, "E201");
+    assert_eq!(check(bad).unwrap_err().span.line, 8);
+    for (body, code) in [
+        ("b.Next(-1)", "E104"),
+        ("p:=b.Next(1); println(p[1])", "E104"),
+        ("p:=b.Next(9); println(p[2])", "E104"),
+        ("b.Next(1); b.Truncate(2)", "E104"),
+        ("b.ReadByte(); b.Truncate(2)", "E104"),
+        ("d:=make([]byte,1); b.Read(&mut d); b.Truncate(2)", "E104"),
+        ("d:=make([]byte,1); b.Read(d)", "E203"),
+        ("p:=b.Next(1); b.ReadByte(); println(len(p))", "E201"),
+        ("p:=b.Next(1); p[0]=0", "E202"),
+        (
+            "s:=[]byte{42}; r:=bytes.NewBuffer(s); println(s[0])",
+            "E204",
+        ),
+        (
+            "s:=[]byte{42}; r:=bytes.NewBuffer(s); r.Truncate(2)",
+            "E104",
+        ),
+        ("r:=bytes.NewBufferString(\"λ\"); r.Truncate(3)", "E104"),
+    ] {
+        reject(&program(body), code);
+    }
+    for body in [
+        "v:=b.Next(2); println(v[1]); b.Reset()",
+        "v:=b.Next(9); println(v[1]); b.WriteByte(1)",
+        "b.Next(2); b.UnreadByte(); b.Truncate(1)",
+        "b.ReadByte(); other:=b; other.UnreadByte()",
+    ] {
+        emit_llvm(&program(body)).unwrap();
+    }
+}

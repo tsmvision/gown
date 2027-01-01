@@ -1,0 +1,10 @@
+package main
+
+import "bytes"
+
+func main() {
+	b := bytes.NewBufferString("hello")
+	prefix := b.Next(2)
+	b.WriteByte(33)
+	println(prefix[1])
+}

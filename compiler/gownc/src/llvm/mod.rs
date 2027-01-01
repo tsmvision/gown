@@ -61,13 +61,9 @@ fn ty(t: Ty) -> String {
         Ty::Instant => "%instant".into(),
         Ty::Number(k) => format!("i{}", k.bits()),
         Ty::Float(k) => format!("i{}", k.bits()),
-        Ty::Owners(..)
-        | Ty::Mux
-        | Ty::Buffer(_)
-        | Ty::View(_)
-        | Ty::ByteBuffer
-        | Ty::Map(_)
-        | Ty::String => "%buf".into(),
+        Ty::Owners(..) | Ty::Mux | Ty::Buffer(_) | Ty::View(_) | Ty::Map(_) | Ty::String => {
+            "%buf".into()
+        }
         Ty::Channel(_)
         | Ty::Context
         | Ty::Server
@@ -89,6 +85,7 @@ fn ty(t: Ty) -> String {
         Ty::Database => "{ ptr, ptr }".into(),
         Ty::SqlResult => "{ i64, i64, %error }".into(),
         Ty::Row => "{ %buf, %error }".into(),
+        Ty::ByteBuffer => "%bytes.buffer".into(),
         Ty::Scanner => "%scanner".into(),
         Ty::HexDumper => "%hex.dumper".into(),
         Ty::Conn | Ty::Listener => "%socket".into(),
@@ -280,6 +277,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if kind == Ty::Row {
         return format!("%row{id} = extractvalue {{ %buf, %error }} {value}, 0\n  call void @buf.drop(%buf %row{id})");
+    }
+    if kind == Ty::ByteBuffer {
+        return format!("%storage{id} = extractvalue %bytes.buffer {value}, 0\n  call void @buf.drop(%buf %storage{id})");
     }
     if kind == Ty::Scanner {
         return format!(
@@ -704,6 +704,8 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
                 .any(|ty| matches!(ty, Ty::OwnedRecord(_, layout) if layout.files > 0))
         });
     let readers = uses(Ty::READER);
+    let byte_buffers =
+        uses(Ty::ByteBuffer) || calls("bytes.NewBuffer") || calls("bytes.NewBufferString");
     let scanners = uses(Ty::Scanner) || calls("bufio.NewScanner");
     let sql = uses(Ty::Database)
         || uses(Ty::SqlResult)
@@ -860,10 +862,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
     if calls("internal.copyInt") || calls("internal.copyByte") {
         header.push_str(include_str!("copy.ll"));
     }
-    if fs
-        .iter()
-        .any(|f| f.locals.iter().any(|l| l.ty == Ty::ByteBuffer))
-    {
+    if byte_buffers {
         header.push_str(include_str!("bytes.ll"));
     }
     if !maps.is_empty() {
@@ -911,6 +910,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
     if network
         || files
         || readers
+        || byte_buffers
         || fs
             .iter()
             .flat_map(|f| &f.code)

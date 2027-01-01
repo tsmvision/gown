@@ -1,0 +1,86 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+
+// Adapted from go1.0.1 src/pkg/bytes/buffer_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"errors"
+	"io"
+)
+
+func checkEnd(b &mut bytes.Buffer) {
+	var empty []byte
+	n, err := b.Read(&mut empty)
+	if n != 0 || err != nil { println("empty read") }
+	one := make([]byte, 1)
+	m, issue := b.Read(&mut one)
+	if m != 0 || !errors.Is(issue, io.EOF) { println("EOF") }
+	v, cause := b.ReadByte()
+	if v != 0 || !errors.Is(cause, io.EOF) { println("EOF byte") }
+	if b.UnreadByte() == nil { println("unread at EOF") }
+}
+
+func testNext() {
+	for start := 0; start <= 5; start++ {
+		for size := start; size <= 5; size++ {
+			for n := 0; n <= 6; n++ {
+				data := make([]byte, size)
+				for i := 0; i < size; i++ { data[i] = i }
+				b := bytes.NewBuffer(data)
+				tmp := make([]byte, start)
+				got, err := b.Read(&mut tmp)
+				if got != start || err != nil { println("offset") }
+				prefix := b.Next(n)
+				count := n
+				if count > size-start { count = size-start }
+				if len(prefix) != count || b.Len() != size-start-count { println("next length") }
+				for j := 0; j < len(prefix); j++ {
+					if prefix[j] != j+start { println("next value") }
+				}
+				if count > 0 {
+					if b.UnreadByte() != nil { println("unread") }
+					value, issue := b.ReadByte()
+					if value != start+count-1 || issue != nil { println("next byte") }
+				}
+				suffix := b.Next(20)
+				if len(suffix) != size-start-count { println("suffix") }
+				checkEnd(&mut b)
+			}
+		}
+	}
+}
+
+func main() {
+	testNext()
+	text := "hello"
+	b := bytes.NewBufferString(text)
+	if text != "hello" || b.Len() != 5 { println("constructor") }
+	if b.UnreadByte() == nil { println("fresh") }
+	target := []byte{0, 0}
+	n, err := b.Read(&mut target)
+	if n != 2 || err != nil || target[0] != 104 || target[1] != 101 { println("read") }
+	if b.UnreadByte() != nil || b.UnreadByte() == nil { println("double unread") }
+	if b.WriteByte(33) != nil || b.UnreadByte() == nil { println("write reset") }
+	want := []byte{101, 108, 108, 111, 33}
+	if !bytes.Equal(b.Bytes(), want) { println("regrow") }
+	out := []byte{0, 0, 0, 0, 0, 99}
+	m, issue := b.Read(&mut out)
+	if m != 5 || issue != nil || out[5] != 99 || !bytes.Equal(out[:5], want) { println("short") }
+	checkEnd(&mut b)
+	b.WriteString("hello")
+	b.Next(2)
+	b.Truncate(2)
+	b.WriteString("!")
+	part := []byte{108, 108, 33}
+	if !bytes.Equal(b.Bytes(), part) { println("nonzero offset") }
+	var dst bytes.Buffer
+	copied, problem := io.Copy(&mut dst, &mut b)
+	if copied != 3 || problem != nil || !bytes.Equal(dst.Bytes(), part) { println("copy") }
+	checkEnd(&mut b)
+	println("ok")
+}
