@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 //
 // Name accessors adapt go1.27.5 src/mime/multipart/multipart_test.go.
-// See library/slices/LICENSE and PATENTS.
+// See src/slices/LICENSE and PATENTS.
 // Adapted from TestNested and testdata/nested-mime in go1.0.1.
 // The attachment uses a short opaque payload. All boundary lines,
 // header continuations and inner text bytes preserve the upstream framing.

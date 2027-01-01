@@ -1,0 +1,2272 @@
+{
+  "tag": "go1.27.5",
+  "commit": "f5502b774a978526436e7e00b1ddcdd37467d183",
+  "tree": "7a033dbb44ce2db730b1f2c75706bd1faa8ccdeb",
+  "targets": [
+    "darwin-arm64",
+    "linux-amd64",
+    "windows-amd64"
+  ],
+  "sourceIDs": {
+    "src/archive/tar": "bb81bdb1cea774ae370edfb09fce3a338f87583b",
+    "src/archive/zip": "c247462fec1bfcf74df77ea5b24fb59526082011",
+    "src/bufio": "274b70d1b7a4d7586f9dc77dd5696f2fd2911943",
+    "src/bytes": "036450fc5e40d5e0afa4f45ffcfe56f2f1fddace",
+    "src/cmp": "40d781838efdce065d4307dd7b36abbd238f7663",
+    "src/compress/bzip2": "762f586220f91f60202c91db0dcbf34b682da881",
+    "src/compress/flate": "e12125e897357f02b417b18ca1efb37f0235ca16",
+    "src/compress/gzip": "a70ecd396d17812fc53dbca5fd6651c26077f43c",
+    "src/compress/lzw": "f135db9fb13771119980101584ecbd03e5a80bd6",
+    "src/compress/zlib": "e0c276d2d54f3725e7fc472f0ba6b8d3768a023a",
+    "src/container/heap": "8ab64ccce0ec0bca3d901c207eb4fbaa2925b66f",
+    "src/container/list": "6e27367f4201a8a53af67a0055de0b1d180b269c",
+    "src/container/ring": "6d7c55d18f824a21206904a603e978d8a8698678",
+    "src/context": "f82bb445e34695a99ec34a4f2af1ba46e21fc108",
+    "src/crypto": "a795c07888c3c28048f7e37b1763d1b985d9a249",
+    "src/crypto/aes": "d87ac6953d73fe92334fca74e93632076eafad85",
+    "src/crypto/cipher": "ec0a4041789abb56da09e6aadfd8ac47f40589b8",
+    "src/crypto/des": "7ee8f6f63b7b0f8533bb055f5acc0d44aee675b6",
+    "src/crypto/dsa": "3d15f3e882431f1e4e5b95f9b6026e16cca23104",
+    "src/crypto/ecdh": "19d9ca79d684e9ecd0d715ecaf31b1c79738341b",
+    "src/crypto/ecdsa": "7e37c76b1170464186eb7f3aaaf09129b840140c",
+    "src/crypto/ed25519": "fe91aafa400337c895646965f720690ce1dab275",
+    "src/crypto/elliptic": "f18a27c86341e9bce02893ea4f5029a842479a32",
+    "src/crypto/fips140": "75198cb038daebd7b521d595eeb21c7bce9f1b9e",
+    "src/crypto/hkdf": "56b0f2e936d3ea6e95a178131f0571bbef83ed50",
+    "src/crypto/hmac": "08c9149d85e0dc4431d4811a9443f2be9471162a",
+    "src/crypto/hpke": "a39ec245d45b4eebbbe4de058602e263117f0fb1",
+    "src/crypto/md5": "e996926e52c85daa912e25d56602c65676013f7f",
+    "src/crypto/mldsa": "fb60cf88226d870223af5e4bdd73bb0f1fd1a270",
+    "src/crypto/mlkem": "b8fb8dbfd531de5db424d92f43bb14c617f326a1",
+    "src/crypto/mlkem/mlkemtest": "a33223e3699ac69679199377792c10242b56203c",
+    "src/crypto/pbkdf2": "49a3a172bb6aa95e45244ad513fb21521d43e94f",
+    "src/crypto/rand": "ca9b25f1f33ab99e5e375e874086d104e771a173",
+    "src/crypto/rc4": "5c42036a019957948d35956629bca9143e8b2695",
+    "src/crypto/rsa": "26997bc7deb68f37c88ca8bc70da4e40c67d1f24",
+    "src/crypto/sha1": "89dfeb816af60ffd6c18c34ef8f3b93b55cd99ae",
+    "src/crypto/sha256": "17b9ed6a163c8ff98151f9ee022abda030f36725",
+    "src/crypto/sha3": "cbeabede928fe73f4c2cf97c93f2a774afe338bd",
+    "src/crypto/sha512": "0a436781aae87f8b4718425d0cb7cdb35ae794b0",
+    "src/crypto/subtle": "e65e6dd246fe566e9b3773d1166b37eec7634f0f",
+    "src/crypto/tls": "ff94d008e7b2ec00fac8fecc2cbcb129d9bfb7d9",
+    "src/crypto/x509": "28961c7ffb8bc5b4181361b133594105fe49b6f6",
+    "src/crypto/x509/pkix": "c2cdfe78fba1547226fa6268eba98074d6a5a58d",
+    "src/database/sql": "01f2724b359a4d031489be61a79ee8ba5a10a4d7",
+    "src/database/sql/driver": "2797ad761bb23b710a322a0378fe44184afa47a7",
+    "src/debug/buildinfo": "9333fddf9adfc69072add391355e8f42621427df",
+    "src/debug/dwarf": "8e1fc69f91393e37978874a9be52ccaebd59815a",
+    "src/debug/elf": "4be414e864e17481067469910b86ed42053dc3a8",
+    "src/debug/gosym": "3a48af08aff8d96d57d392e773012d63131aa0bc",
+    "src/debug/macho": "3bebf786f975c844584a2be34963c8fa2a5df3da",
+    "src/debug/pe": "06f907b2ad2a5b3a0a33a2f29afbecc045bfc819",
+    "src/debug/plan9obj": "366208b589589e76e60ca9c563bc3e3aecd0d00c",
+    "src/embed": "876c746b8183e9a998be6f51bf4a6f280533d1ad",
+    "src/encoding": "9600667dbd01ea54550f81516edc49a0f16e7741",
+    "src/encoding/ascii85": "874e37411ea09345e4cb2c64ec8dd84d71f87ab1",
+    "src/encoding/asn1": "3388b5c04c0963e3c85b2131b0b3672d6ae437be",
+    "src/encoding/base32": "4a3e0e25638e55098c4bf54cfcb00541cafe8b37",
+    "src/encoding/base64": "dcdcbf5d694db70d114ae695ada15c7cfceecaf0",
+    "src/encoding/binary": "bf8e1a1c5181b205694ba22ca3c430be93e79af0",
+    "src/encoding/csv": "78799c9399f6898f9f55c532df32774c7ccc3b25",
+    "src/encoding/gob": "71c6b98e24abb5d129356c0b1d000177d0a340a3",
+    "src/encoding/hex": "f5725f077e17bec40ba6ab6e84ed9d002883aca3",
+    "src/encoding/json": "3b283239f8f795fe67d42a1352f73058e065ce97",
+    "src/encoding/json/jsontext": "fb3a467b0d24108c873e523679c63f793babd96e",
+    "src/encoding/json/v2": "cc1d7579598c1a36e47316be4c67600cd4982128",
+    "src/encoding/pem": "94a14e50806c123e3b792789c84deb1aea5195a4",
+    "src/encoding/xml": "7a4cc05af82ae3d2b087dd9d6a4f13976ffc31b2",
+    "src/errors": "ac5be29fd4a804b404117ef07aecde2e78be018f",
+    "src/expvar": "667af8d7c9f0c5e81968a64051d46d4c11f1c588",
+    "src/flag": "1f754821dd28f23ba67532c88c592d4a77b0ca07",
+    "src/fmt": "550fd7f573d9d96afb8feeba044b2ddcd31c4048",
+    "src/go.mod": "0bb04c02d21c526c9e6767edb4f73886c61a02f3",
+    "src/go.sum": "1ecb06add7df8de1f773578dec404140a60a3467",
+    "src/go/ast": "7533f30750aa02f0255bca09f20c4c4660aafc01",
+    "src/go/build": "2d90df533ed7f9dba6e1ee6f9e446252b73efed9",
+    "src/go/build/constraint": "a670a98ec2eb7b064f9c2ff03326317ade988a90",
+    "src/go/constant": "12d7d0f6a790c03215f2e3f681f692cc80b3081c",
+    "src/go/doc": "b58dd74a1e449f27620ca7ed0c7f403770f9af1f",
+    "src/go/doc/comment": "6b6974981226b8a49e3ff0da8abdd40e1dab5b40",
+    "src/go/format": "c3916cd0b4ae8afb3fb0f135b0d623efd27e6ce3",
+    "src/go/importer": "79fda196a6e60ab8fcf22fadef5b13c8e81a8f9b",
+    "src/go/parser": "dcf26c26bf6a60accf27ee7b40088e59d1309dc4",
+    "src/go/printer": "a7a858d0a19d26017b073b904866b49e0212439f",
+    "src/go/scanner": "d90c214713686240914fa2ec142206e4b9d8c696",
+    "src/go/token": "a5d23b48d3a5933c1718fb723718451f12fb4d1a",
+    "src/go/types": "77c2d5ba5d77402185bc26e87b731e402b08f97c",
+    "src/go/version": "0d18bd0fe53a4604759b803420db96bfd3920490",
+    "src/hash": "521df1de008d32d4c1cdd705b0197028b3962be8",
+    "src/hash/adler32": "2c74af42a9a7de8c7bd681757d3436b1304af68f",
+    "src/hash/crc32": "ace826fee43bb7b4f2fef0689b7239570caf0594",
+    "src/hash/crc64": "b4efd6a2120eaf569f60adf3121ca6fc7d184c61",
+    "src/hash/fnv": "f8bbc41d0e2f1043c0e667aa40abf04a9cacac2f",
+    "src/hash/maphash": "64cb6d1088a625d47c90e0cfe75522feb1700fb3",
+    "src/html": "6f89154956cc8ef4b744f47becc79029b86da5b6",
+    "src/html/template": "631913dd82f0a90774283755f4eee7779532e41a",
+    "src/image": "0d6a64e8ee3963bae31aaf33b8e899335c190b6b",
+    "src/image/color": "dda3186afacf1ec8e2d19b8f1addee0eea466a07",
+    "src/image/color/palette": "0167eb8c93f4c80f6e7166ef5a21c16a7a7cc9ba",
+    "src/image/draw": "00276faf71442c248275ddb10f85697b6e4f7a86",
+    "src/image/gif": "278d3eebf7c6c78cd659144b77dbfde9b7f3ac1a",
+    "src/image/jpeg": "581d9b2bc7ef9d01f598f48ef44bcbeb0dbf7ffd",
+    "src/image/png": "d90299c436af4a99f7ace5d42a7f3f198e86b26d",
+    "src/index/suffixarray": "7fbb468627e96b1c7d68a691f07d2ef4217119ee",
+    "src/io": "cf980a396615ac78850eefd2c85d098b616f55ee",
+    "src/io/fs": "dcc26c74f3f3031721b33a0ac64ec0acfd4f3bd7",
+    "src/io/ioutil": "fdade6701664fac51b5e2a41388c56c20fdeb5bc",
+    "src/iter": "e77f483fcdea698e1f389a21cceba3714e0704fb",
+    "src/log": "b894a588dfb2bb636c450e5a69dd84a1e9b13ed1",
+    "src/log/slog": "78a7e96bcf7858369927a07982b293364f9ac629",
+    "src/log/syslog": "b0e97419de0acdd634cd3f397f0f315ae8769f81",
+    "src/maps": "e94679009f12a84814146ca256419bc6d84af7da",
+    "src/math": "9932d62bfd07e7e2537d24b3364ea86105cf89fd",
+    "src/math/big": "ff3a1555756bcb4dce97c6bd757179528bbd1992",
+    "src/math/bits": "00e61d80bcbb9a59e480a96f698f8a32847678d2",
+    "src/math/cmplx": "c0d8319d2089084a9f4c088e24a4ca9f860f346d",
+    "src/math/rand": "4a10ebe169bceab895f35bda170c9685b796a94e",
+    "src/math/rand/v2": "9031b7cf91cf1837edddc13e5a13a7a374411de6",
+    "src/mime": "8ddb0ec32ba5c001d96c95b9d697442fb611163a",
+    "src/mime/multipart": "f1d95749f0548d1338a76f55857741dcf4a1a321",
+    "src/mime/quotedprintable": "ad905397899e46c263df2b93b2a16a8a5ba68404",
+    "src/net": "c3099bd27dda4da6d5ea7a2df51dd4aa630ddf04",
+    "src/net/http": "2259bc166fb8857c89e2c1c9f5001e47420f6deb",
+    "src/net/http/cgi": "90642e6c674493b4c1abf4de941fae04a026614b",
+    "src/net/http/cookiejar": "8ae0618cc9b2464cecfec2c867209e4b6d1e8e30",
+    "src/net/http/fcgi": "b7d7681a2cf7cfa100945419f8018303466a8619",
+    "src/net/http/httptest": "4d12708cb5f0793497ade82e27be54f3366cf9c0",
+    "src/net/http/httptrace": "f46bccc63faeedbb9117afeeb2711e3817831026",
+    "src/net/http/httputil": "a7cbf25e9adb362d7c16bf8c6bab103d04f11f13",
+    "src/net/http/pprof": "b52bede3fb92591bc97944e1c45b8d5319e33ba1",
+    "src/net/mail": "d2c9be7c589f82ce5ff390560a73cc94afd5675c",
+    "src/net/netip": "2f23bf1a32b7fa00688d240c3ffc88c2092686a7",
+    "src/net/rpc": "059487947a08591422d93925211b12e6c6addf5e",
+    "src/net/rpc/jsonrpc": "ac8e04f7c3b178d208dcb93ecf11f9c3f32e8826",
+    "src/net/smtp": "385fccaf7f11bc0faa47aaec13061840e069bfe8",
+    "src/net/textproto": "5427de99dc68085ed207139fd50c1cda977b7ac5",
+    "src/net/url": "9c260d249f6907de3530de1eb86ee6ddfe6c95a9",
+    "src/os": "f5e864e2f9648eddfd2c645fefa2bdb3aae745fa",
+    "src/os/exec": "56cb924f096dd97b46ca91c3476f3cae5c9fa0b9",
+    "src/os/signal": "8b91a3292f62fa6b00fe84c084ba46675a695173",
+    "src/os/user": "e79949c3332b2966738dc23fac48232bb1d22199",
+    "src/path": "4371bacdc33bfe7c3be13d41d4dabc0d5c875721",
+    "src/path/filepath": "4a0432165b26b9f05d2b9eb220b47196a1d1a971",
+    "src/plugin": "3af369d22c1f1d01f8fe74a78a45ab64bf6f2cd8",
+    "src/reflect": "d1fec6a57e78e5f93019d3ea746d3f4c83c953d6",
+    "src/regexp": "fab2c391a7de7fcfa533d69536f1be787ad2da07",
+    "src/regexp/syntax": "667c6193b31d3a889faf60824160e1b5c636a2f7",
+    "src/runtime": "e0f6557afc3dfa0500204b94d4bd95711d42f2c8",
+    "src/runtime/cgo": "d37c55d016f3cffaec9db652767e155adc6ec0e0",
+    "src/runtime/coverage": "9d7d74b858425e352a3706ebc65bed4400a8b634",
+    "src/runtime/debug": "54199d0ed9ad89cb65b8badff26b45b908655ec3",
+    "src/runtime/metrics": "bb8bd0e7906683317f38b03464ed20d39ae8c8bb",
+    "src/runtime/pprof": "e636bc30bf76fc3f4085954f197a1bdd31bdf7a6",
+    "src/runtime/race": "84d2b562586567e1ab9b9bebbab1013803cd0b66",
+    "src/runtime/trace": "06913f26a7b22f75c55f81aa273f5f1e2e0103f6",
+    "src/slices": "88505879004d022b2c6f614b5ff51622c207fafd",
+    "src/sort": "2e7ede16e8d23364885a70fd95ad476a82c60b96",
+    "src/strconv": "a44f7667acca676e31052b4b28b0b5085d54ce15",
+    "src/strings": "cf5b340239fb020ff59d8b16731818a62dde5f09",
+    "src/structs": "59bf700a1344e0f5258aea8afbe29b1219fc1bc8",
+    "src/sync": "7a250be2267dc977f00d2257b5c1151f45b2a920",
+    "src/sync/atomic": "3488b77037a26d0a78b45b1a5bf14476ed2843db",
+    "src/syscall": "9a6a66a2560addc90ac2951eaa2c0474e812af2c",
+    "src/testing": "9686b3d09bc77dd7551d3f52866ca4d6596ebb8d",
+    "src/testing/cryptotest": "40fe5b0e126d20bb4a479577cf5c19c96c00d6f1",
+    "src/testing/fstest": "dab4794101d4dab7d7b3d478ff68ae34986798cc",
+    "src/testing/iotest": "634e3047aedad0244294d77950a0bd5fbd60eef1",
+    "src/testing/quick": "321e6db90140a5fe049c7ec5ca3d9e661015f426",
+    "src/testing/slogtest": "5c35d27b91515e026e38d96e03128c9ef295c308",
+    "src/testing/synctest": "a57ddeed2878c39c311b0678219ce45b0d7f0aba",
+    "src/text/scanner": "8e1d2725a07a386486d81fd02734cc8f8102d3c4",
+    "src/text/tabwriter": "d1851e616aefc34d38487631e14cf5cc258085e8",
+    "src/text/template": "0d7010f69126ff199df29da7943c34233e783efd",
+    "src/text/template/parse": "2a7d151b21365a101b3540ca7c5f94e0d3d968c5",
+    "src/time": "752bab8a58dc08a78dc7ce5c939815b350cbb725",
+    "src/time/tzdata": "e981edfed0134e0beadfdaed34ab2155fce43d6f",
+    "src/unicode": "7f7c6832c3e94919ad608b9ecf933385843f3be0",
+    "src/unicode/utf16": "1e313d65e61c00d91f9d6aeb3c5ee4b9edccc468",
+    "src/unicode/utf8": "b90d5933c916019cc8c581692e44e10883ee4ad1",
+    "src/unique": "02f08c0347f6b96868bb1ea607666792a9379b8b",
+    "src/unsafe": "5c8a30ddd354d3029c431343cebd81992af2ea09",
+    "src/uuid": "a241bd700190586676d043b026935e4f4d795cf6",
+    "src/weak": "03a49b4de9c3adcb4f18961c45763f385987cda4"
+  },
+  "packages": {
+    "archive/tar": {
+      "imports": [
+        "bytes",
+        "errors",
+        "fmt",
+        "io",
+        "io/fs",
+        "maps",
+        "math",
+        "os/user",
+        "path",
+        "path/filepath",
+        "reflect",
+        "runtime",
+        "slices",
+        "strconv",
+        "strings",
+        "sync",
+        "syscall",
+        "time"
+      ]
+    },
+    "archive/zip": {
+      "imports": [
+        "bufio",
+        "compress/flate",
+        "encoding/binary",
+        "errors",
+        "fmt",
+        "hash",
+        "hash/crc32",
+        "io",
+        "io/fs",
+        "os",
+        "path",
+        "path/filepath",
+        "slices",
+        "strings",
+        "sync",
+        "time",
+        "unicode/utf8"
+      ]
+    },
+    "bufio": {
+      "imports": [
+        "bytes",
+        "errors",
+        "io",
+        "strings",
+        "unicode/utf8"
+      ]
+    },
+    "bytes": {
+      "imports": [
+        "errors",
+        "io",
+        "iter",
+        "math/bits",
+        "unicode",
+        "unicode/utf8",
+        "unsafe"
+      ]
+    },
+    "cmp": {
+      "imports": []
+    },
+    "compress/bzip2": {
+      "imports": [
+        "bufio",
+        "cmp",
+        "io",
+        "slices"
+      ]
+    },
+    "compress/flate": {
+      "imports": [
+        "bufio",
+        "errors",
+        "fmt",
+        "io",
+        "math",
+        "math/bits",
+        "slices",
+        "strconv",
+        "sync"
+      ]
+    },
+    "compress/gzip": {
+      "imports": [
+        "bufio",
+        "compress/flate",
+        "encoding/binary",
+        "errors",
+        "fmt",
+        "hash/crc32",
+        "io",
+        "time"
+      ]
+    },
+    "compress/lzw": {
+      "imports": [
+        "bufio",
+        "errors",
+        "fmt",
+        "io"
+      ]
+    },
+    "compress/zlib": {
+      "imports": [
+        "bufio",
+        "compress/flate",
+        "encoding/binary",
+        "errors",
+        "fmt",
+        "hash",
+        "hash/adler32",
+        "io"
+      ]
+    },
+    "container/heap": {
+      "imports": [
+        "sort"
+      ]
+    },
+    "container/list": {
+      "imports": []
+    },
+    "container/ring": {
+      "imports": []
+    },
+    "context": {
+      "imports": [
+        "errors",
+        "sync",
+        "sync/atomic",
+        "time"
+      ]
+    },
+    "crypto": {
+      "imports": [
+        "hash",
+        "io",
+        "strconv"
+      ]
+    },
+    "crypto/aes": {
+      "imports": [
+        "crypto/cipher",
+        "strconv"
+      ]
+    },
+    "crypto/cipher": {
+      "imports": [
+        "bytes",
+        "crypto/subtle",
+        "errors",
+        "io"
+      ]
+    },
+    "crypto/des": {
+      "imports": [
+        "crypto/cipher",
+        "errors",
+        "strconv",
+        "sync"
+      ]
+    },
+    "crypto/dsa": {
+      "imports": [
+        "errors",
+        "io",
+        "math/big"
+      ]
+    },
+    "crypto/ecdh": {
+      "imports": [
+        "bytes",
+        "crypto",
+        "crypto/subtle",
+        "errors",
+        "io"
+      ]
+    },
+    "crypto/ecdsa": {
+      "imports": [
+        "crypto",
+        "crypto/ecdh",
+        "crypto/elliptic",
+        "crypto/sha512",
+        "crypto/subtle",
+        "errors",
+        "io",
+        "math/big",
+        "math/rand/v2"
+      ]
+    },
+    "crypto/ed25519": {
+      "imports": [
+        "crypto",
+        "crypto/rand",
+        "crypto/subtle",
+        "errors",
+        "io",
+        "strconv"
+      ]
+    },
+    "crypto/elliptic": {
+      "imports": [
+        "errors",
+        "io",
+        "math/big",
+        "sync"
+      ]
+    },
+    "crypto/fips140": {
+      "imports": [
+        "unsafe"
+      ]
+    },
+    "crypto/hkdf": {
+      "imports": [
+        "errors",
+        "hash"
+      ]
+    },
+    "crypto/hmac": {
+      "imports": [
+        "crypto/subtle",
+        "hash"
+      ]
+    },
+    "crypto/hpke": {
+      "imports": [
+        "bytes",
+        "crypto",
+        "crypto/cipher",
+        "crypto/ecdh",
+        "crypto/fips140",
+        "crypto/hkdf",
+        "crypto/mlkem",
+        "crypto/sha256",
+        "crypto/sha3",
+        "crypto/sha512",
+        "errors",
+        "fmt",
+        "hash",
+        "slices"
+      ]
+    },
+    "crypto/md5": {
+      "imports": [
+        "crypto",
+        "errors",
+        "hash",
+        "math/bits"
+      ]
+    },
+    "crypto/mldsa": {
+      "imports": [
+        "crypto",
+        "errors",
+        "io"
+      ]
+    },
+    "crypto/mlkem": {
+      "imports": [
+        "crypto"
+      ]
+    },
+    "crypto/mlkem/mlkemtest": {
+      "imports": [
+        "crypto/mlkem",
+        "errors"
+      ]
+    },
+    "crypto/pbkdf2": {
+      "imports": [
+        "errors",
+        "hash"
+      ]
+    },
+    "crypto/rand": {
+      "imports": [
+        "errors",
+        "io",
+        "math/big",
+        "unsafe"
+      ]
+    },
+    "crypto/rc4": {
+      "imports": [
+        "errors",
+        "strconv"
+      ]
+    },
+    "crypto/rsa": {
+      "imports": [
+        "crypto",
+        "crypto/rand",
+        "crypto/subtle",
+        "errors",
+        "fmt",
+        "hash",
+        "io",
+        "math",
+        "math/big"
+      ]
+    },
+    "crypto/sha1": {
+      "imports": [
+        "crypto",
+        "errors",
+        "hash",
+        "math/bits"
+      ]
+    },
+    "crypto/sha256": {
+      "imports": [
+        "crypto",
+        "hash"
+      ]
+    },
+    "crypto/sha3": {
+      "imports": [
+        "crypto",
+        "hash",
+        "unsafe"
+      ]
+    },
+    "crypto/sha512": {
+      "imports": [
+        "crypto",
+        "hash"
+      ]
+    },
+    "crypto/subtle": {
+      "imports": [
+        "unsafe"
+      ]
+    },
+    "crypto/tls": {
+      "imports": [
+        "bytes",
+        "container/list",
+        "context",
+        "crypto",
+        "crypto/aes",
+        "crypto/cipher",
+        "crypto/des",
+        "crypto/ecdh",
+        "crypto/ecdsa",
+        "crypto/ed25519",
+        "crypto/elliptic",
+        "crypto/fips140",
+        "crypto/hkdf",
+        "crypto/hmac",
+        "crypto/hpke",
+        "crypto/md5",
+        "crypto/mldsa",
+        "crypto/mlkem",
+        "crypto/rand",
+        "crypto/rc4",
+        "crypto/rsa",
+        "crypto/sha1",
+        "crypto/sha256",
+        "crypto/sha512",
+        "crypto/subtle",
+        "crypto/x509",
+        "encoding/pem",
+        "errors",
+        "fmt",
+        "hash",
+        "io",
+        "net",
+        "os",
+        "runtime",
+        "slices",
+        "sort",
+        "strconv",
+        "strings",
+        "sync",
+        "sync/atomic",
+        "time",
+        "unsafe",
+        "weak"
+      ]
+    },
+    "crypto/x509": {
+      "imports": [
+        "bytes",
+        "crypto",
+        "crypto/aes",
+        "crypto/cipher",
+        "crypto/des",
+        "crypto/dsa",
+        "crypto/ecdh",
+        "crypto/ecdsa",
+        "crypto/ed25519",
+        "crypto/elliptic",
+        "crypto/fips140",
+        "crypto/md5",
+        "crypto/mldsa",
+        "crypto/rsa",
+        "crypto/sha1",
+        "crypto/sha256",
+        "crypto/sha512",
+        "crypto/x509/pkix",
+        "encoding/asn1",
+        "encoding/hex",
+        "encoding/pem",
+        "errors",
+        "fmt",
+        "io",
+        "io/fs",
+        "iter",
+        "maps",
+        "math",
+        "math/big",
+        "math/bits",
+        "net",
+        "net/netip",
+        "net/url",
+        "os",
+        "path/filepath",
+        "runtime",
+        "slices",
+        "strconv",
+        "strings",
+        "sync",
+        "syscall",
+        "time",
+        "unicode",
+        "unicode/utf16",
+        "unicode/utf8",
+        "unsafe"
+      ]
+    },
+    "crypto/x509/pkix": {
+      "imports": [
+        "encoding/asn1",
+        "encoding/hex",
+        "fmt",
+        "math/big",
+        "strings",
+        "time"
+      ]
+    },
+    "database/sql": {
+      "imports": [
+        "bytes",
+        "context",
+        "database/sql/driver",
+        "errors",
+        "fmt",
+        "io",
+        "maps",
+        "math/rand/v2",
+        "reflect",
+        "runtime",
+        "slices",
+        "strconv",
+        "sync",
+        "sync/atomic",
+        "time",
+        "unicode",
+        "unicode/utf8",
+        "unsafe",
+        "uuid"
+      ]
+    },
+    "database/sql/driver": {
+      "imports": [
+        "context",
+        "errors",
+        "fmt",
+        "reflect",
+        "strconv",
+        "time",
+        "uuid"
+      ]
+    },
+    "debug/buildinfo": {
+      "imports": [
+        "bytes",
+        "debug/elf",
+        "debug/macho",
+        "debug/pe",
+        "debug/plan9obj",
+        "encoding/binary",
+        "errors",
+        "fmt",
+        "io",
+        "io/fs",
+        "os",
+        "runtime/debug",
+        "unsafe"
+      ]
+    },
+    "debug/dwarf": {
+      "imports": [
+        "bytes",
+        "encoding/binary",
+        "errors",
+        "fmt",
+        "io",
+        "path",
+        "sort",
+        "strconv",
+        "strings"
+      ]
+    },
+    "debug/elf": {
+      "imports": [
+        "bytes",
+        "compress/zlib",
+        "debug/dwarf",
+        "encoding/binary",
+        "errors",
+        "fmt",
+        "io",
+        "math",
+        "os",
+        "strconv",
+        "strings",
+        "unsafe"
+      ]
+    },
+    "debug/gosym": {
+      "imports": [
+        "bytes",
+        "encoding/binary",
+        "fmt",
+        "sort",
+        "strconv",
+        "strings",
+        "sync"
+      ]
+    },
+    "debug/macho": {
+      "imports": [
+        "bytes",
+        "compress/zlib",
+        "debug/dwarf",
+        "encoding/binary",
+        "fmt",
+        "io",
+        "os",
+        "strconv",
+        "strings"
+      ]
+    },
+    "debug/pe": {
+      "imports": [
+        "bytes",
+        "compress/zlib",
+        "debug/dwarf",
+        "encoding/binary",
+        "errors",
+        "fmt",
+        "io",
+        "os",
+        "strconv",
+        "strings",
+        "unsafe"
+      ]
+    },
+    "debug/plan9obj": {
+      "imports": [
+        "encoding/binary",
+        "errors",
+        "fmt",
+        "io",
+        "os"
+      ]
+    },
+    "embed": {
+      "imports": [
+        "errors",
+        "io",
+        "io/fs",
+        "time"
+      ]
+    },
+    "encoding": {
+      "imports": []
+    },
+    "encoding/ascii85": {
+      "imports": [
+        "io",
+        "strconv"
+      ]
+    },
+    "encoding/asn1": {
+      "imports": [
+        "bytes",
+        "errors",
+        "fmt",
+        "math",
+        "math/big",
+        "reflect",
+        "runtime",
+        "slices",
+        "strconv",
+        "strings",
+        "time",
+        "unicode/utf16",
+        "unicode/utf8"
+      ]
+    },
+    "encoding/base32": {
+      "imports": [
+        "io",
+        "slices",
+        "strconv"
+      ]
+    },
+    "encoding/base64": {
+      "imports": [
+        "io",
+        "slices",
+        "strconv"
+      ]
+    },
+    "encoding/binary": {
+      "imports": [
+        "errors",
+        "io",
+        "math",
+        "reflect",
+        "slices",
+        "sync"
+      ]
+    },
+    "encoding/csv": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "errors",
+        "fmt",
+        "io",
+        "strings",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "encoding/gob": {
+      "imports": [
+        "bufio",
+        "encoding",
+        "encoding/binary",
+        "errors",
+        "fmt",
+        "io",
+        "maps",
+        "math",
+        "math/bits",
+        "os",
+        "reflect",
+        "sync",
+        "sync/atomic",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "encoding/hex": {
+      "imports": [
+        "errors",
+        "fmt",
+        "io",
+        "slices",
+        "strings"
+      ]
+    },
+    "encoding/json": {
+      "imports": [
+        "bytes",
+        "cmp",
+        "encoding",
+        "encoding/json/jsontext",
+        "encoding/json/v2",
+        "errors",
+        "fmt",
+        "io",
+        "reflect",
+        "strconv",
+        "strings"
+      ]
+    },
+    "encoding/json/jsontext": {
+      "imports": [
+        "bytes",
+        "errors",
+        "io",
+        "iter",
+        "math",
+        "math/bits",
+        "slices",
+        "strconv",
+        "strings",
+        "sync",
+        "unicode/utf8"
+      ]
+    },
+    "encoding/json/v2": {
+      "imports": [
+        "bytes",
+        "cmp",
+        "encoding",
+        "encoding/base32",
+        "encoding/base64",
+        "encoding/binary",
+        "encoding/hex",
+        "encoding/json/jsontext",
+        "errors",
+        "fmt",
+        "io",
+        "math",
+        "math/bits",
+        "reflect",
+        "slices",
+        "strconv",
+        "strings",
+        "sync",
+        "time",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "encoding/pem": {
+      "imports": [
+        "bytes",
+        "encoding/base64",
+        "errors",
+        "io",
+        "slices",
+        "strings"
+      ]
+    },
+    "encoding/xml": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "encoding",
+        "errors",
+        "fmt",
+        "io",
+        "reflect",
+        "runtime",
+        "strconv",
+        "strings",
+        "sync",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "errors": {
+      "imports": [
+        "unsafe"
+      ]
+    },
+    "expvar": {
+      "imports": [
+        "encoding/json",
+        "log",
+        "math",
+        "net/http",
+        "os",
+        "runtime",
+        "slices",
+        "strconv",
+        "sync",
+        "sync/atomic",
+        "unicode/utf8"
+      ]
+    },
+    "flag": {
+      "imports": [
+        "encoding",
+        "errors",
+        "fmt",
+        "io",
+        "os",
+        "reflect",
+        "runtime",
+        "slices",
+        "strconv",
+        "strings",
+        "time"
+      ]
+    },
+    "fmt": {
+      "imports": [
+        "errors",
+        "io",
+        "math",
+        "os",
+        "reflect",
+        "slices",
+        "strconv",
+        "sync",
+        "unicode/utf8"
+      ]
+    },
+    "go/ast": {
+      "imports": [
+        "bytes",
+        "cmp",
+        "fmt",
+        "go/scanner",
+        "go/token",
+        "io",
+        "iter",
+        "os",
+        "reflect",
+        "slices",
+        "strconv",
+        "strings",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "go/build": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "errors",
+        "fmt",
+        "go/ast",
+        "go/build/constraint",
+        "go/doc",
+        "go/parser",
+        "go/scanner",
+        "go/token",
+        "io",
+        "io/fs",
+        "os",
+        "os/exec",
+        "path",
+        "path/filepath",
+        "runtime",
+        "slices",
+        "strconv",
+        "strings",
+        "unicode",
+        "unicode/utf8",
+        "unsafe"
+      ]
+    },
+    "go/build/constraint": {
+      "imports": [
+        "errors",
+        "strconv",
+        "strings",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "go/constant": {
+      "imports": [
+        "fmt",
+        "go/token",
+        "math",
+        "math/big",
+        "math/bits",
+        "strconv",
+        "strings",
+        "sync",
+        "unicode/utf8"
+      ]
+    },
+    "go/doc": {
+      "imports": [
+        "cmp",
+        "fmt",
+        "go/ast",
+        "go/doc/comment",
+        "go/token",
+        "io",
+        "path",
+        "slices",
+        "strconv",
+        "strings",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "go/doc/comment": {
+      "imports": [
+        "bytes",
+        "fmt",
+        "slices",
+        "sort",
+        "strconv",
+        "strings",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "go/format": {
+      "imports": [
+        "bytes",
+        "fmt",
+        "go/ast",
+        "go/parser",
+        "go/printer",
+        "go/token",
+        "io",
+        "strings"
+      ]
+    },
+    "go/importer": {
+      "imports": [
+        "go/build",
+        "go/token",
+        "go/types",
+        "io",
+        "runtime"
+      ]
+    },
+    "go/parser": {
+      "imports": [
+        "bytes",
+        "errors",
+        "fmt",
+        "go/ast",
+        "go/build/constraint",
+        "go/scanner",
+        "go/token",
+        "io",
+        "io/fs",
+        "os",
+        "path/filepath",
+        "strings"
+      ]
+    },
+    "go/printer": {
+      "imports": [
+        "fmt",
+        "go/ast",
+        "go/build/constraint",
+        "go/doc/comment",
+        "go/token",
+        "io",
+        "math",
+        "os",
+        "slices",
+        "strconv",
+        "strings",
+        "sync",
+        "text/tabwriter",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "go/scanner": {
+      "imports": [
+        "bytes",
+        "fmt",
+        "go/token",
+        "io",
+        "path/filepath",
+        "sort",
+        "strconv",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "go/token": {
+      "imports": [
+        "cmp",
+        "fmt",
+        "iter",
+        "slices",
+        "strconv",
+        "sync",
+        "sync/atomic",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "go/types": {
+      "imports": [
+        "bytes",
+        "cmp",
+        "container/heap",
+        "errors",
+        "fmt",
+        "go/ast",
+        "go/constant",
+        "go/parser",
+        "go/token",
+        "go/version",
+        "hash/maphash",
+        "io",
+        "iter",
+        "math",
+        "os",
+        "path/filepath",
+        "runtime",
+        "slices",
+        "sort",
+        "strconv",
+        "strings",
+        "sync",
+        "sync/atomic",
+        "unicode",
+        "unicode/utf8",
+        "unsafe"
+      ]
+    },
+    "go/version": {
+      "imports": [
+        "strings"
+      ]
+    },
+    "hash": {
+      "imports": [
+        "io"
+      ]
+    },
+    "hash/adler32": {
+      "imports": [
+        "errors",
+        "hash"
+      ]
+    },
+    "hash/crc32": {
+      "imports": [
+        "errors",
+        "hash",
+        "sync",
+        "sync/atomic",
+        "unsafe"
+      ]
+    },
+    "hash/crc64": {
+      "imports": [
+        "errors",
+        "hash",
+        "sync"
+      ]
+    },
+    "hash/fnv": {
+      "imports": [
+        "errors",
+        "hash",
+        "math/bits"
+      ]
+    },
+    "hash/maphash": {
+      "imports": [
+        "hash",
+        "unsafe"
+      ]
+    },
+    "html": {
+      "imports": [
+        "strings",
+        "sync",
+        "unicode/utf8"
+      ]
+    },
+    "html/template": {
+      "imports": [
+        "bytes",
+        "encoding/json",
+        "fmt",
+        "html",
+        "io",
+        "io/fs",
+        "maps",
+        "os",
+        "path",
+        "path/filepath",
+        "reflect",
+        "regexp",
+        "slices",
+        "strconv",
+        "strings",
+        "sync",
+        "text/template",
+        "text/template/parse",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "image": {
+      "imports": [
+        "bufio",
+        "errors",
+        "image/color",
+        "io",
+        "math/bits",
+        "strconv",
+        "sync",
+        "sync/atomic"
+      ]
+    },
+    "image/color": {
+      "imports": []
+    },
+    "image/color/palette": {
+      "imports": [
+        "image/color"
+      ]
+    },
+    "image/draw": {
+      "imports": [
+        "image",
+        "image/color"
+      ]
+    },
+    "image/gif": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "compress/lzw",
+        "errors",
+        "fmt",
+        "image",
+        "image/color",
+        "image/color/palette",
+        "image/draw",
+        "io",
+        "math/bits"
+      ]
+    },
+    "image/jpeg": {
+      "imports": [
+        "bufio",
+        "errors",
+        "image",
+        "image/color",
+        "io"
+      ]
+    },
+    "image/png": {
+      "imports": [
+        "bufio",
+        "compress/zlib",
+        "encoding/binary",
+        "fmt",
+        "hash",
+        "hash/crc32",
+        "image",
+        "image/color",
+        "io",
+        "strconv"
+      ]
+    },
+    "index/suffixarray": {
+      "imports": [
+        "bytes",
+        "encoding/binary",
+        "errors",
+        "io",
+        "math",
+        "regexp",
+        "slices",
+        "sort"
+      ]
+    },
+    "io": {
+      "imports": [
+        "errors",
+        "sync"
+      ]
+    },
+    "io/fs": {
+      "imports": [
+        "errors",
+        "io",
+        "path",
+        "slices",
+        "time",
+        "unicode/utf8"
+      ]
+    },
+    "io/ioutil": {
+      "imports": [
+        "io",
+        "io/fs",
+        "os",
+        "slices",
+        "strings"
+      ]
+    },
+    "iter": {
+      "imports": [
+        "runtime",
+        "unsafe"
+      ]
+    },
+    "log": {
+      "imports": [
+        "fmt",
+        "io",
+        "os",
+        "runtime",
+        "sync",
+        "sync/atomic",
+        "time"
+      ]
+    },
+    "log/slog": {
+      "imports": [
+        "bytes",
+        "context",
+        "encoding",
+        "encoding/json",
+        "errors",
+        "fmt",
+        "io",
+        "log",
+        "math",
+        "reflect",
+        "runtime",
+        "slices",
+        "strconv",
+        "strings",
+        "sync",
+        "sync/atomic",
+        "time",
+        "unicode",
+        "unicode/utf8",
+        "unsafe"
+      ]
+    },
+    "log/syslog": {
+      "imports": [
+        "errors",
+        "fmt",
+        "log",
+        "net",
+        "os",
+        "strings",
+        "sync",
+        "time"
+      ]
+    },
+    "maps": {
+      "imports": [
+        "iter",
+        "unsafe"
+      ]
+    },
+    "math": {
+      "imports": [
+        "math/bits",
+        "unsafe"
+      ]
+    },
+    "math/big": {
+      "imports": [
+        "bytes",
+        "errors",
+        "fmt",
+        "io",
+        "math",
+        "math/bits",
+        "math/rand",
+        "slices",
+        "strconv",
+        "strings",
+        "sync",
+        "unsafe"
+      ]
+    },
+    "math/bits": {
+      "imports": [
+        "unsafe"
+      ]
+    },
+    "math/cmplx": {
+      "imports": [
+        "math",
+        "math/bits"
+      ]
+    },
+    "math/rand": {
+      "imports": [
+        "math",
+        "sync",
+        "sync/atomic",
+        "unsafe"
+      ]
+    },
+    "math/rand/v2": {
+      "imports": [
+        "errors",
+        "math",
+        "math/bits",
+        "unsafe"
+      ]
+    },
+    "mime": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "encoding/base64",
+        "errors",
+        "fmt",
+        "io",
+        "maps",
+        "os",
+        "slices",
+        "strings",
+        "sync",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "mime/multipart": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "crypto/rand",
+        "errors",
+        "fmt",
+        "io",
+        "maps",
+        "math",
+        "mime/quotedprintable",
+        "net/textproto",
+        "os",
+        "path/filepath",
+        "slices",
+        "strconv",
+        "strings",
+        "unsafe"
+      ]
+    },
+    "mime/quotedprintable": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "fmt",
+        "io"
+      ]
+    },
+    "net": {
+      "imports": [
+        "cmp",
+        "context",
+        "errors",
+        "io",
+        "io/fs",
+        "net/netip",
+        "os",
+        "runtime",
+        "slices",
+        "sync",
+        "sync/atomic",
+        "syscall",
+        "time",
+        "unsafe"
+      ]
+    },
+    "net/http": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "compress/flate",
+        "compress/gzip",
+        "container/list",
+        "context",
+        "crypto/tls",
+        "encoding/base64",
+        "errors",
+        "fmt",
+        "io",
+        "io/fs",
+        "log",
+        "maps",
+        "math",
+        "math/rand/v2",
+        "mime",
+        "mime/multipart",
+        "net",
+        "net/http/httptrace",
+        "net/textproto",
+        "net/url",
+        "os",
+        "path",
+        "path/filepath",
+        "reflect",
+        "runtime",
+        "slices",
+        "sort",
+        "strconv",
+        "strings",
+        "sync",
+        "sync/atomic",
+        "time",
+        "unicode",
+        "unicode/utf8",
+        "unsafe"
+      ]
+    },
+    "net/http/cgi": {
+      "imports": [
+        "bufio",
+        "crypto/tls",
+        "errors",
+        "fmt",
+        "io",
+        "log",
+        "maps",
+        "net",
+        "net/http",
+        "net/textproto",
+        "net/url",
+        "os",
+        "os/exec",
+        "path",
+        "path/filepath",
+        "regexp",
+        "runtime",
+        "slices",
+        "strconv",
+        "strings",
+        "time"
+      ]
+    },
+    "net/http/cookiejar": {
+      "imports": [
+        "cmp",
+        "errors",
+        "fmt",
+        "net",
+        "net/http",
+        "net/netip",
+        "net/url",
+        "slices",
+        "strings",
+        "sync",
+        "time",
+        "unicode/utf8"
+      ]
+    },
+    "net/http/fcgi": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "context",
+        "encoding/binary",
+        "errors",
+        "fmt",
+        "io",
+        "net",
+        "net/http",
+        "net/http/cgi",
+        "os",
+        "strings",
+        "sync",
+        "time"
+      ]
+    },
+    "net/http/httptest": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "context",
+        "crypto/tls",
+        "crypto/x509",
+        "flag",
+        "fmt",
+        "io",
+        "log",
+        "net",
+        "net/http",
+        "net/textproto",
+        "os",
+        "runtime",
+        "strconv",
+        "strings",
+        "sync",
+        "testing",
+        "time",
+        "unsafe"
+      ]
+    },
+    "net/http/httptrace": {
+      "imports": [
+        "context",
+        "crypto/tls",
+        "net",
+        "net/textproto",
+        "time"
+      ]
+    },
+    "net/http/httputil": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "context",
+        "errors",
+        "fmt",
+        "io",
+        "log",
+        "net",
+        "net/http",
+        "net/http/httptrace",
+        "net/textproto",
+        "net/url",
+        "strings",
+        "sync",
+        "time"
+      ]
+    },
+    "net/http/pprof": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "context",
+        "fmt",
+        "html",
+        "io",
+        "log",
+        "net/http",
+        "net/url",
+        "os",
+        "runtime",
+        "runtime/pprof",
+        "runtime/trace",
+        "slices",
+        "strconv",
+        "strings",
+        "time"
+      ]
+    },
+    "net/mail": {
+      "imports": [
+        "bufio",
+        "errors",
+        "fmt",
+        "io",
+        "log",
+        "mime",
+        "net",
+        "net/textproto",
+        "strings",
+        "sync",
+        "time",
+        "unicode/utf8"
+      ]
+    },
+    "net/netip": {
+      "imports": [
+        "cmp",
+        "errors",
+        "math",
+        "math/bits",
+        "strconv",
+        "unique"
+      ]
+    },
+    "net/rpc": {
+      "imports": [
+        "bufio",
+        "encoding/gob",
+        "errors",
+        "fmt",
+        "go/token",
+        "html/template",
+        "io",
+        "log",
+        "net",
+        "net/http",
+        "reflect",
+        "slices",
+        "strings",
+        "sync"
+      ]
+    },
+    "net/rpc/jsonrpc": {
+      "imports": [
+        "encoding/json",
+        "errors",
+        "fmt",
+        "io",
+        "net",
+        "net/rpc",
+        "sync"
+      ]
+    },
+    "net/smtp": {
+      "imports": [
+        "crypto/hmac",
+        "crypto/md5",
+        "crypto/tls",
+        "encoding/base64",
+        "errors",
+        "fmt",
+        "io",
+        "net",
+        "net/textproto",
+        "strings"
+      ]
+    },
+    "net/textproto": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "errors",
+        "fmt",
+        "io",
+        "math",
+        "net",
+        "strconv",
+        "strings",
+        "sync",
+        "unsafe"
+      ]
+    },
+    "net/url": {
+      "imports": [
+        "bytes",
+        "errors",
+        "fmt",
+        "net/netip",
+        "path",
+        "slices",
+        "strconv",
+        "strings",
+        "unsafe"
+      ]
+    },
+    "os": {
+      "imports": [
+        "errors",
+        "io",
+        "io/fs",
+        "runtime",
+        "slices",
+        "sync",
+        "sync/atomic",
+        "syscall",
+        "time",
+        "unsafe"
+      ]
+    },
+    "os/exec": {
+      "imports": [
+        "bytes",
+        "context",
+        "errors",
+        "io",
+        "io/fs",
+        "os",
+        "path/filepath",
+        "runtime",
+        "strconv",
+        "strings",
+        "sync/atomic",
+        "syscall",
+        "time"
+      ]
+    },
+    "os/signal": {
+      "imports": [
+        "context",
+        "os",
+        "slices",
+        "sync",
+        "syscall"
+      ]
+    },
+    "os/user": {
+      "imports": [
+        "errors",
+        "fmt",
+        "runtime",
+        "strconv",
+        "strings",
+        "sync",
+        "syscall",
+        "unsafe"
+      ]
+    },
+    "path": {
+      "imports": [
+        "errors",
+        "unicode/utf8"
+      ]
+    },
+    "path/filepath": {
+      "imports": [
+        "errors",
+        "io/fs",
+        "os",
+        "runtime",
+        "slices",
+        "strings",
+        "syscall",
+        "unicode/utf8"
+      ]
+    },
+    "plugin": {
+      "imports": [
+        "errors",
+        "sync",
+        "unsafe"
+      ]
+    },
+    "reflect": {
+      "imports": [
+        "errors",
+        "iter",
+        "math",
+        "runtime",
+        "strconv",
+        "sync",
+        "unicode",
+        "unicode/utf8",
+        "unsafe"
+      ]
+    },
+    "regexp": {
+      "imports": [
+        "bytes",
+        "io",
+        "iter",
+        "regexp/syntax",
+        "slices",
+        "strconv",
+        "strings",
+        "sync",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "regexp/syntax": {
+      "imports": [
+        "slices",
+        "sort",
+        "strconv",
+        "strings",
+        "sync",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "runtime": {
+      "imports": [
+        "math/bits",
+        "unsafe"
+      ]
+    },
+    "runtime/cgo": {
+      "imports": [
+        "sync",
+        "sync/atomic",
+        "unsafe"
+      ]
+    },
+    "runtime/coverage": {
+      "imports": [
+        "io"
+      ]
+    },
+    "runtime/debug": {
+      "imports": [
+        "fmt",
+        "os",
+        "runtime",
+        "slices",
+        "strconv",
+        "strings",
+        "time",
+        "unsafe"
+      ]
+    },
+    "runtime/metrics": {
+      "imports": [
+        "math",
+        "runtime",
+        "unsafe"
+      ]
+    },
+    "runtime/pprof": {
+      "imports": [
+        "bufio",
+        "bytes",
+        "cmp",
+        "compress/gzip",
+        "context",
+        "encoding/binary",
+        "errors",
+        "fmt",
+        "io",
+        "math",
+        "os",
+        "runtime",
+        "slices",
+        "sort",
+        "strconv",
+        "strings",
+        "sync",
+        "syscall",
+        "text/tabwriter",
+        "time",
+        "unsafe"
+      ]
+    },
+    "runtime/race": {
+      "imports": []
+    },
+    "runtime/trace": {
+      "imports": [
+        "context",
+        "errors",
+        "fmt",
+        "io",
+        "runtime",
+        "slices",
+        "sync",
+        "sync/atomic",
+        "time",
+        "unsafe"
+      ]
+    },
+    "slices": {
+      "imports": [
+        "cmp",
+        "iter",
+        "math/bits",
+        "unsafe"
+      ]
+    },
+    "sort": {
+      "imports": [
+        "math/bits",
+        "slices"
+      ]
+    },
+    "strconv": {
+      "imports": [
+        "errors",
+        "unicode/utf8"
+      ]
+    },
+    "strings": {
+      "imports": [
+        "errors",
+        "io",
+        "iter",
+        "math/bits",
+        "sync",
+        "unicode",
+        "unicode/utf8",
+        "unsafe"
+      ]
+    },
+    "structs": {
+      "imports": []
+    },
+    "sync": {
+      "imports": [
+        "runtime",
+        "sync/atomic",
+        "unsafe"
+      ]
+    },
+    "sync/atomic": {
+      "imports": [
+        "unsafe"
+      ]
+    },
+    "syscall": {
+      "imports": [
+        "errors",
+        "runtime",
+        "slices",
+        "sync",
+        "sync/atomic",
+        "unicode/utf16",
+        "unicode/utf8",
+        "unsafe"
+      ]
+    },
+    "testing": {
+      "imports": [
+        "bytes",
+        "context",
+        "errors",
+        "flag",
+        "fmt",
+        "io",
+        "math",
+        "math/bits",
+        "math/rand",
+        "os",
+        "path/filepath",
+        "reflect",
+        "runtime",
+        "runtime/debug",
+        "runtime/trace",
+        "slices",
+        "strconv",
+        "strings",
+        "sync",
+        "sync/atomic",
+        "syscall",
+        "time",
+        "unicode",
+        "unsafe"
+      ]
+    },
+    "testing/cryptotest": {
+      "imports": [
+        "crypto/rand",
+        "io",
+        "math/rand/v2",
+        "sync",
+        "testing",
+        "unsafe"
+      ]
+    },
+    "testing/fstest": {
+      "imports": [
+        "errors",
+        "fmt",
+        "io",
+        "io/fs",
+        "maps",
+        "path",
+        "slices",
+        "strings",
+        "testing/iotest",
+        "time"
+      ]
+    },
+    "testing/iotest": {
+      "imports": [
+        "bytes",
+        "errors",
+        "fmt",
+        "io",
+        "log"
+      ]
+    },
+    "testing/quick": {
+      "imports": [
+        "flag",
+        "fmt",
+        "math",
+        "math/rand",
+        "reflect",
+        "strings",
+        "time"
+      ]
+    },
+    "testing/slogtest": {
+      "imports": [
+        "context",
+        "errors",
+        "fmt",
+        "log/slog",
+        "reflect",
+        "runtime",
+        "testing",
+        "time"
+      ]
+    },
+    "testing/synctest": {
+      "imports": [
+        "testing",
+        "time",
+        "unsafe"
+      ]
+    },
+    "text/scanner": {
+      "imports": [
+        "bytes",
+        "fmt",
+        "io",
+        "os",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "text/tabwriter": {
+      "imports": [
+        "fmt",
+        "io",
+        "unicode/utf8"
+      ]
+    },
+    "text/template": {
+      "imports": [
+        "errors",
+        "fmt",
+        "io",
+        "io/fs",
+        "maps",
+        "net/url",
+        "os",
+        "path",
+        "path/filepath",
+        "reflect",
+        "runtime",
+        "strings",
+        "sync",
+        "text/template/parse",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "text/template/parse": {
+      "imports": [
+        "bytes",
+        "fmt",
+        "runtime",
+        "strconv",
+        "strings",
+        "unicode",
+        "unicode/utf8"
+      ]
+    },
+    "time": {
+      "imports": [
+        "errors",
+        "math/bits",
+        "runtime",
+        "sync",
+        "syscall",
+        "unsafe"
+      ]
+    },
+    "time/tzdata": {
+      "imports": [
+        "errors",
+        "syscall",
+        "unsafe"
+      ]
+    },
+    "unicode": {
+      "imports": []
+    },
+    "unicode/utf16": {
+      "imports": []
+    },
+    "unicode/utf8": {
+      "imports": []
+    },
+    "unique": {
+      "imports": [
+        "runtime",
+        "sync",
+        "sync/atomic",
+        "unsafe",
+        "weak"
+      ]
+    },
+    "unsafe": {
+      "imports": []
+    },
+    "uuid": {
+      "imports": [
+        "bytes",
+        "cmp",
+        "crypto/rand",
+        "encoding/binary",
+        "encoding/hex",
+        "errors",
+        "sync",
+        "time"
+      ]
+    },
+    "weak": {
+      "imports": [
+        "runtime",
+        "unsafe"
+      ]
+    }
+  }
+}

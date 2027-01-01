@@ -18,7 +18,7 @@ A [send](../examples/channel-transfer.gown) consumes a buffer, string or owning 
 
 ## Decimal text
 
-[Parsing](../library/strconv/float.gown) borrows a string for one call. The converter reads the selected interval, adds a private terminator, and releases its temporary buffer before returning a number. The caller receives a new owned string from formatting. The [shortest decimal path](../library/strconv/uscale.gown) writes ASCII bytes and transfers their buffer directly through a private helper. User code cannot call the helper to relabel arbitrary bytes as UTF-8. In the [ownership example](../tests/pass/float-owner.gown) the original string, two parse copies and the formatted output account for four allocations and four releases. Verify both counts with the [memory checks](../tests/memory.py).
+[Parsing](../src/strconv/float.gown) borrows a string for one call. The converter reads the selected interval, adds a private terminator, and releases its temporary buffer before returning a number. The caller receives a new owned string from formatting. The [shortest decimal path](../src/strconv/uscale.gown) writes ASCII bytes and transfers their buffer directly through a private helper. User code cannot call the helper to relabel arbitrary bytes as UTF-8. In the [ownership example](../tests/pass/float-owner.gown) the original string, two parse copies and the formatted output account for four allocations and four releases. Verify both counts with the [memory checks](../tests/memory.py).
 
 ## Current guarantees
 

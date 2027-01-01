@@ -1,0 +1,72 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/unicode/utf16/utf16.go. See src/slices/LICENSE and PATENTS.
+// A Gown int holds one rune or code unit. Replace out-of-range units with U+FFFD.
+package utf16
+
+const (
+	replacementChar = 65533
+	maxRune = 1114111
+	surr1 = 55296
+	surr2 = 56320
+	surr3 = 57344
+	surrSelf = 65536
+)
+
+func IsSurrogate(r int) bool { return surr1 <= r && r < surr3 }
+
+func DecodeRune(r1, r2 int) int {
+	if surr1 <= r1 && r1 < surr2 && surr2 <= r2 && r2 < surr3 {
+		return ((r1 - surr1) << 10 | (r2 - surr2)) + surrSelf
+	}
+	return replacementChar
+}
+
+func EncodeRune(r int) (int, int) {
+	if r < surrSelf || r > maxRune { return replacementChar, replacementChar }
+	v := r - surrSelf
+	return surr1 + (v >> 10), surr2 + (v &1023)
+}
+
+func RuneLen(r int) int {
+	if r < 0 || r > maxRune || IsSurrogate(r) { return -1 }
+	if r < surrSelf { return 1 }
+	return 2
+}
+
+func AppendRune(a []int, r int) []int{
+	n := RuneLen(r)
+	if n == 1 { return append(a, r) }
+	if n == 2 {
+		high, low := EncodeRune(r)
+		return append(a, high, low)
+	}
+	return append(a, replacementChar)
+}
+
+func Encode(s &[]int) []int{
+	out := make([]int, 0, len(s))
+	for _, r := range s {
+		out = AppendRune(out, r)
+	}
+	return out
+}
+
+func Decode(s &[]int) []int{
+	out := make([]int, 0, len(s))
+	for i := 0; i < len(s); i++ {
+		r := s[i]
+		if r < 0 || r >= surrSelf {
+			r = replacementChar
+		} else if IsSurrogate(r) {
+			if r < surr2 && i + 1 < len(s) && surr2 <= s[i + 1] && s[i + 1] < surr3 {
+				r = DecodeRune(r, s[i + 1])
+				i++
+			} else {
+				r = replacementChar
+			}
+		}
+		out = append(out, r)
+	}
+	return out
+}

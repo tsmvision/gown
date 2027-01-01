@@ -120,16 +120,16 @@ impl Table {
                 }
             }
             let source = match path.as_str() {
-                "cmp" => include_str!("../../../../library/cmp/cmp.gown"),
+                "cmp" => include_str!("../../../../src/cmp/cmp.gown"),
                 "unicode" => concat!(
-                    include_str!("../../../../library/unicode/letter.gown"),
+                    include_str!("../../../../src/unicode/letter.gown"),
                     "\n",
-                    include_str!("../../../../library/unicode/graphic.gown")
+                    include_str!("../../../../src/unicode/graphic.gown")
                 ),
                 "unicode/utf8" => concat!(
-                    include_str!("../../../../library/unicode/utf8/utf8.gown"),
+                    include_str!("../../../../src/unicode/utf8/utf8.gown"),
                     "\n",
-                    include_str!("../../../../library/internal/text-rune.gown")
+                    include_str!("../../../../src/internal/text-rune.gown")
                 ),
                 "reflect" => {
                     self.require_alloc(at)?;
@@ -147,17 +147,17 @@ impl Table {
                     }
                     self.time_signatures(at);
                     concat!(
-                        include_str!("../../../../library/time/time.gown"),
+                        include_str!("../../../../src/time/time.gown"),
                         "\n",
-                        include_str!("../../../../library/time/calendar.gown"),
+                        include_str!("../../../../src/time/calendar.gown"),
                         "\n",
-                        include_str!("../../../../library/time/zone.gown"),
+                        include_str!("../../../../src/time/zone.gown"),
                         "\n",
-                        include_str!("../../../../library/time/layout.gown"),
+                        include_str!("../../../../src/time/layout.gown"),
                         "\n",
-                        include_str!("../../../../library/time/parse.gown"),
+                        include_str!("../../../../src/time/parse.gown"),
                         "\n",
-                        include_str!("../../../../library/time/format.gown")
+                        include_str!("../../../../src/time/format.gown")
                     )
                 }
                 "database/sql" | "context" | "sync" => {
@@ -187,29 +187,29 @@ impl Table {
                     }
                     self.http_signatures();
                     concat!(
-                        include_str!("../../../../library/net/http/http.gown"),
+                        include_str!("../../../../src/net/http/http.gown"),
                         "\n",
-                        include_str!("../../../../library/net/http/status.gown"),
+                        include_str!("../../../../src/net/http/status.gown"),
                         "\n",
-                        include_str!("../../../../library/net/http/redirect.gown"),
+                        include_str!("../../../../src/net/http/redirect.gown"),
                         "\n",
-                        include_str!("../../../../library/net/http/sniff.gown"),
+                        include_str!("../../../../src/net/http/sniff.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/unhex.gown")
+                        include_str!("../../../../src/internal/unhex.gown")
                     )
                 }
                 "bufio" => {
                     self.scanner_signatures();
                     concat!(
-                        include_str!("../../../../library/bufio/scan.gown"),
+                        include_str!("../../../../src/bufio/scan.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/utf8.gown")
+                        include_str!("../../../../src/internal/utf8.gown")
                     )
                 }
                 "io" => {
                     self.require_alloc(at)?;
                     self.io_signatures();
-                    include_str!("../../../../library/io/copy.gown")
+                    include_str!("../../../../src/io/copy.gown")
                 }
                 "os" => {
                     if self.options.profile != Profile::Std {
@@ -233,56 +233,56 @@ impl Table {
                             ret: vec![Ty::Buffer(Element::Byte), Ty::Error],
                         },
                     );
-                    include_str!("../../../../library/os/file.gown")
+                    include_str!("../../../../src/os/file.gown")
                 }
                 "path/filepath" => concat!(
-                    include_str!("../../../../library/path/filepath/path.gown"),
+                    include_str!("../../../../src/path/filepath/path.gown"),
                     "\n",
-                    include_str!("../../../../library/path/join.gown"),
+                    include_str!("../../../../src/path/join.gown"),
                     "\n",
-                    include_str!("../../../../library/path/match.gown"),
+                    include_str!("../../../../src/path/match.gown"),
                     "\n",
-                    include_str!("../../../../library/internal/text-rune.gown")
+                    include_str!("../../../../src/internal/text-rune.gown")
                 ),
-                "encoding/asn1" => include_str!("../../../../library/encoding/asn1/asn1.gown"),
+                "encoding/asn1" => include_str!("../../../../src/encoding/asn1/asn1.gown"),
                 "encoding/pem" => concat!(
-                    include_str!("../../../../library/encoding/pem/pem.gown"),
+                    include_str!("../../../../src/encoding/pem/pem.gown"),
                     "\n",
-                    include_str!("../../../../library/internal/utf8.gown"),
+                    include_str!("../../../../src/internal/utf8.gown"),
                     "\n",
-                    include_str!("../../../../library/internal/space.gown")
+                    include_str!("../../../../src/internal/space.gown")
                 ),
                 "path" => concat!(
-                    include_str!("../../../../library/path/path.gown"),
+                    include_str!("../../../../src/path/path.gown"),
                     "\n",
-                    include_str!("../../../../library/path/join.gown"),
+                    include_str!("../../../../src/path/join.gown"),
                     "\n",
-                    include_str!("../../../../library/path/match.gown"),
+                    include_str!("../../../../src/path/match.gown"),
                     "\n",
-                    include_str!("../../../../library/internal/text-rune.gown")
+                    include_str!("../../../../src/internal/text-rune.gown")
                 ),
-                "html" => include_str!("../../../../library/html/escape.gown"),
+                "html" => include_str!("../../../../src/html/escape.gown"),
                 "mime" => concat!(
-                    include_str!("../../../../library/mime/mediatype.gown"),
+                    include_str!("../../../../src/mime/mediatype.gown"),
                     "\n",
-                    include_str!("../../../../library/internal/mime-token.gown"),
+                    include_str!("../../../../src/internal/mime-token.gown"),
                     "\n",
-                    include_str!("../../../../library/mime/type.gown"),
+                    include_str!("../../../../src/mime/type.gown"),
                     "\n",
-                    include_str!("../../../../library/mime/continuation.gown"),
+                    include_str!("../../../../src/mime/continuation.gown"),
                     "\n",
-                    include_str!("../../../../library/internal/unhex.gown"),
+                    include_str!("../../../../src/internal/unhex.gown"),
                     "\n",
-                    include_str!("../../../../library/internal/space.gown"),
+                    include_str!("../../../../src/internal/space.gown"),
                     "\n",
-                    include_str!("../../../../library/internal/utf8.gown")
+                    include_str!("../../../../src/internal/utf8.gown")
                 ),
                 "net/url" => concat!(
-                    include_str!("../../../../library/net/url/url.gown"),
+                    include_str!("../../../../src/net/url/url.gown"),
                     "\n",
-                    include_str!("../../../../library/internal/unhex.gown"),
+                    include_str!("../../../../src/internal/unhex.gown"),
                     "\n",
-                    include_str!("../../../../library/internal/utf8.gown")
+                    include_str!("../../../../src/internal/utf8.gown")
                 ),
                 "fmt" => {
                     self.functions.insert(
@@ -295,7 +295,7 @@ impl Table {
                     if self.options.profile == Profile::Core {
                         continue;
                     }
-                    include_str!("../../../../library/fmt/format.gown")
+                    include_str!("../../../../src/fmt/format.gown")
                 }
                 "errors" => {
                     self.functions.insert(
@@ -322,104 +322,105 @@ impl Table {
                     continue;
                 }
                 "encoding/ascii85" => {
-                    include_str!("../../../../library/encoding/ascii85/ascii85.gown")
+                    include_str!("../../../../src/encoding/ascii85/ascii85.gown")
                 }
                 "encoding/hex" => {
                     self.hex_signatures();
                     concat!(
-                        include_str!("../../../../library/encoding/hex/hex.gown"),
+                        include_str!("../../../../src/encoding/hex/hex.gown"),
                         "\n",
-                        include_str!("../../../../library/encoding/hex/dump.gown"),
+                        include_str!("../../../../src/encoding/hex/dump.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/unhex.gown")
+                        include_str!("../../../../src/internal/unhex.gown")
                     )
                 }
                 "encoding/base64" => {
-                    include_str!("../../../../library/encoding/base64/base64.gown")
+                    include_str!("../../../../src/encoding/base64/base64.gown")
                 }
                 "encoding/binary" => {
-                    include_str!("../../../../library/encoding/binary/binary.gown")
+                    include_str!("../../../../src/encoding/binary/binary.gown")
                 }
                 "encoding/json" => concat!(
-                    include_str!("../../../../library/encoding/json/json.gown"),
+                    include_str!("../../../../src/encoding/json/json.gown"),
                     "\n",
-                    include_str!("../../../../library/encoding/json/object.gown"),
+                    include_str!("../../../../src/encoding/json/object.gown"),
                     "\n",
-                    include_str!("../../../../library/encoding/json/encode.gown"),
+                    include_str!("../../../../src/encoding/json/encode.gown"),
                     "\n",
-                    include_str!("../../../../library/internal/utf8.gown")
+                    include_str!("../../../../src/internal/utf8.gown")
                 ),
                 "bytes" => {
                     self.cursor_signatures("bytes", Ty::BytesReader, Ty::Buffer(Element::Byte));
                     self.byte_buffer_signatures();
                     concat!(
-                        include_str!("../../../../library/bytes/bytes.gown"),
+                        include_str!("../../../../src/bytes/bytes.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/reader.gown"),
+                        include_str!("../../../../src/internal/reader.gown"),
                         "\n",
-                        include_str!("../../../../library/bytes/buffer.gown"),
+                        include_str!("../../../../src/bytes/buffer.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/utf8.gown"),
+                        include_str!("../../../../src/internal/utf8.gown"),
                         "\n",
-                        include_str!("../../../../library/bytes/case.gown"),
+                        include_str!("../../../../src/bytes/case.gown"),
                         "\n",
-                        include_str!("../../../../library/bytes/replace.gown"),
+                        include_str!("../../../../src/bytes/replace.gown"),
                         "\n",
-                        include_str!("../../../../library/bytes/search.gown"),
+                        include_str!("../../../../src/bytes/search.gown"),
                         "\n",
-                        include_str!("../../../../library/bytes/split.gown"),
+                        include_str!("../../../../src/bytes/split.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/size.gown"),
+                        include_str!("../../../../src/internal/size.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/word.gown"),
+                        include_str!("../../../../src/internal/word.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/fold.gown"),
+                        include_str!("../../../../src/internal/fold.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/space.gown")
+                        include_str!("../../../../src/internal/space.gown")
                     )
                 }
                 "strings" => {
                     self.cursor_signatures("strings", Ty::StringReader, Ty::String);
                     concat!(
-                        include_str!("../../../../library/strings/strings.gown"),
+                        include_str!("../../../../src/strings/strings.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/reader.gown"),
+                        include_str!("../../../../src/internal/reader.gown"),
                         "\n",
-                        include_str!("../../../../library/strings/split.gown"),
+                        include_str!("../../../../src/strings/split.gown"),
                         "\n",
-                        include_str!("../../../../library/strings/case.gown"),
+                        include_str!("../../../../src/strings/case.gown"),
                         "\n",
-                        include_str!("../../../../library/strings/replace.gown"),
+                        include_str!("../../../../src/strings/replace.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/size.gown"),
+                        include_str!("../../../../src/internal/size.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/word.gown"),
+                        include_str!("../../../../src/internal/word.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/fold.gown"),
+                        include_str!("../../../../src/internal/fold.gown"),
                         "\n",
-                        include_str!("../../../../library/strings/search.gown"),
+                        include_str!("../../../../src/strings/search.gown"),
                         "\n",
-                        include_str!("../../../../library/internal/space.gown")
+                        include_str!("../../../../src/internal/space.gown")
                     )
                 }
                 "strconv" if self.options.profile == Profile::Std => concat!(
-                    include_str!("../../../../library/strconv/strconv.gown"),
+                    include_str!("../../../../src/strconv/strconv.gown"),
                     "\n",
-                    include_str!("../../../../library/strconv/parse.gown"),
+                    include_str!("../../../../src/strconv/parse.gown"),
                     "\n",
-                    include_str!("../../../../library/strconv/float.gown"),
+                    include_str!("../../../../src/strconv/float.gown"),
                     "\n",
-                    include_str!("../../../../library/strconv/uscale.gown")
+                    include_str!("../../../../src/strconv/uscale.gown")
                 ),
                 "strconv" => concat!(
-                    include_str!("../../../../library/strconv/strconv.gown"),
+                    include_str!("../../../../src/strconv/strconv.gown"),
                     "\n",
-                    include_str!("../../../../library/strconv/parse.gown")
+                    include_str!("../../../../src/strconv/parse.gown")
                 ),
-                "slices" => include_str!("../../../../library/slices/slices.gown"),
+                "slices" => include_str!("../../../../src/slices/slices.gown"),
+                "math" => include_str!("../../../../src/math/math.gown"),
                 _ => return Err(at.error("E101", format!("unknown package '{path}'"))),
             };
-            if !matches!(package, "cmp" | "unicode") {
+            if !matches!(package, "cmp" | "unicode" | "math") {
                 self.require_alloc(at)?;
             }
             // Package bodies have their own scope. Only their public signatures
@@ -536,10 +537,27 @@ impl Table {
             if package == "strconv" && self.options.profile == Profile::Std {
                 package_scope.decimal_primitives();
             }
+            if package == "math" {
+                for (width, fp, word) in [
+                    (32, Ty::Float(Float::F32), Integer::Uint32.ty()),
+                    (64, Ty::Float(Float::F64), Integer::Uint64.ty()),
+                ] {
+                    package_scope.register(
+                        &format!("toBits{width}"),
+                        &[(Mode::Value, fp)],
+                        &[word],
+                    );
+                    package_scope.register(
+                        &format!("fromBits{width}"),
+                        &[(Mode::Value, word)],
+                        &[fp],
+                    );
+                }
+            }
             let mut functions = lower_module(module, &mut package_scope)?;
             if matches!(
                 path.as_str(),
-                "net/http" | "bytes" | "unicode" | "unicode/utf8"
+                "net/http" | "bytes" | "unicode" | "unicode/utf8" | "math"
             ) {
                 for (name, constant) in &package_scope.constants {
                     if sources::public(name) {
@@ -614,6 +632,13 @@ impl Table {
                     "finishDecimal",
                 ] {
                     symbols.insert(name.into(), format!("internal.{name}"));
+                }
+            }
+            if package == "math" {
+                for width in [32, 64] {
+                    for prefix in ["toBits", "fromBits"] {
+                        symbols.insert(format!("{prefix}{width}"), format!("internal.bits{width}"));
+                    }
                 }
             }
             let qualify = |name: &mut String| {

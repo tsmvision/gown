@@ -29,7 +29,7 @@ The [Go 1.27 notes](https://go.dev/doc/go1.27) identify generic methods and fiel
 |---|---|---|---|---|---|
 | 01 | Pin the stable Go source, publish the work list and archive the old queue | `VERSION` | `scripts/go_source.py` | Regenerate the source manifest and verify the branch, CLI version and manuals | Reject a mismatched source ID, missing task or stale release marker |
 | 02 | Record a baseline for the existing compiler, tests and desktop installs | `src/cmd/go/internal/version/version.go` | `tests/desktop.py` | Rebuild a 1.0.0 consumer and compare output and a diagnostic on three hosts | Reject an incompatible library stamp and stale CI results |
-| 03 | Port the current multi-stream EOF rule and validate all borrowed endpoints | `src/io/multi.go` | `library/io/copy.gown` | Read final bytes plus EOF once, then skip exhausted readers and preserve writer order | Reject a write through a secondary live loan and stop at the first short write |
+| 03 | Port the current multi-stream EOF rule and validate all borrowed endpoints | `src/io/multi.go` | `src/io/copy.gown` | Read final bytes plus EOF once, then skip exhausted readers and preserve writer order | Reject a write through a secondary live loan and stop at the first short write |
 | 04 | Classify the current compiler and package differences by observable behavior | `api/go1.27.txt` | `docs/compatibility.md` | List supported, adapted and deferred cases with source and test links | Flag a claimed capability with only an import or an unexecuted example |
 
 **Review after item 04**
@@ -102,10 +102,10 @@ Demonstrate owned channel messages, cancellation, select and worker shutdown. Sh
 
 | Item | Deliverable | Go source | Gown entry point | Acceptance | Failure or boundary |
 |---|---|---|---|---|---|
-| 21 | Align byte strings, rune iteration and Unicode tables with current Go | `src/unicode/tables.go` | `library/unicode/letter.gown` | Compare the pinned Unicode version and boundary corpus across text and byte views | Reject invalid text construction while preserving arbitrary input bytes |
+| 21 | Align byte strings, rune iteration and Unicode tables with current Go | `src/unicode/tables.go` | `src/unicode/letter.gown` | Compare the pinned Unicode version and boundary corpus across text and byte views | Reject invalid text construction while preserving arbitrary input bytes |
 | 22 | Check slice growth, map updates and generic collection ownership | `src/runtime/slice.go` | `compiler/gownc/src/sema/owners.rs` | Grow and move a container of owners and compare allocation counts | Reject a stale element view after relocation and a second move from the same slot |
-| 23 | Port current whole-stream reads and the bounded copy contract | `src/io/io.go` | `library/io/copy.gown` | Exercise ReadAll, CopyN and ReadFull with final data plus EOF and a reader error | Reject aliasing and invalid counts, preserve partial output and the correct cause |
-| 24 | Review file, path and time behavior across native hosts | `src/os/file.go` | `library/os/file.gown` | Round-trip a binary file and compare path and deadline fixtures on each host | Report permission, truncated input and expired deadline failures without leaks |
+| 23 | Port current whole-stream reads and the bounded copy contract | `src/io/io.go` | `src/io/copy.gown` | Exercise ReadAll, CopyN and ReadFull with final data plus EOF and a reader error | Reject aliasing and invalid counts, preserve partial output and the correct cause |
+| 24 | Review file, path and time behavior across native hosts | `src/os/file.go` | `src/os/file.gown` | Round-trip a binary file and compare path and deadline fixtures on each host | Report permission, truncated input and expired deadline failures without leaks |
 
 **Review after item 24**
 
@@ -117,8 +117,8 @@ Process a binary input through a borrowed view, collection and file. Compare byt
 
 | Item | Deliverable | Go source | Gown entry point | Acceptance | Failure or boundary |
 |---|---|---|---|---|---|
-| 25 | Compare formatting, integer conversion and typed error handling | `src/internal/strconv/atoi.go` | `library/strconv/parse.gown` | Round-trip extreme integers and verify typed error causes through wrapping | Report overflow and invalid input without silently narrowing a value |
-| 26 | Port pinned JSON and MIME boundary fixes in the supported interfaces | `src/encoding/json/decode.go` | `library/encoding/json/json.gown` | Decode nested values and multipart fields with the pinned regression corpus | Reject malformed data, preserve owned inputs and roll back partial results |
+| 25 | Compare formatting, integer conversion and typed error handling | `src/internal/strconv/atoi.go` | `src/strconv/parse.gown` | Round-trip extreme integers and verify typed error causes through wrapping | Report overflow and invalid input without silently narrowing a value |
+| 26 | Port pinned JSON and MIME boundary fixes in the supported interfaces | `src/encoding/json/decode.go` | `src/encoding/json/json.gown` | Decode nested values and multipart fields with the pinned regression corpus | Reject malformed data, preserve owned inputs and roll back partial results |
 | 27 | Check network ownership, HTTP requests and cleanup under cancellation | `src/net/http/server.go` | `compiler/gownc/src/sema/http.rs` | Run a loopback request, stream a response and close every host resource | Reject a request borrow captured after return and exercise an aborted connection |
 | 28 | Make package resolution, build diagnostics and tests reproducible | `src/cmd/go/internal/load/pkg.go` | `cmd/gown/src/project/repository.rs` | Build and test the same pinned multi-package program from a clean installation | Reject a cycle or missing pin with the first source location and no partial output |
 

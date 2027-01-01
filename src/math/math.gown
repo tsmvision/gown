@@ -1,0 +1,136 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/math (bits, unsafe, abs, signbit, copysign, dim, floor, modf, frexp, ldexp, nextafter). See src/slices/LICENSE and PATENTS.
+// The compiler passes IEEE bits through private typed functions without pointer casts.
+package math
+
+const (
+	E = 2.71828182845904523536
+	Pi = 3.14159265358979323846
+	Phi = 1.61803398874989484820
+	Sqrt2 = 1.41421356237309504880
+	Ln2 = 0.69314718055994530942
+	Ln10 = 2.30258509299404568402
+	MaxFloat64 = 1.7976931348623157e308
+	MaxFloat32 = 3.4028234663852886e38
+	signMask = uint64(1) << 63
+	fractionMask = uint64(4503599627370495)
+	exponentMask = uint64(9218868437227405312)
+	bias = 1023
+	shift = 52
+)
+
+func Float32bits(x float32) uint32 { return toBits32(x) }
+func Float32frombits(x uint32) float32 { return fromBits32(x) }
+func Float64bits(x float64) uint64 { return toBits64(x) }
+func Float64frombits(x uint64) float64 { return fromBits64(x) }
+
+func Abs(x float64) float64 { return Float64frombits(Float64bits(x) &^ signMask) }
+func Signbit(x float64) bool { return Float64bits(x) &signMask != 0 }
+func Copysign(f, sign float64) float64 {
+	return Float64frombits((Float64bits(f) &^ signMask) | (Float64bits(sign) &signMask))
+}
+
+func Inf(sign int) float64 {
+	if sign < 0 { return Float64frombits(exponentMask | signMask) }
+	return Float64frombits(exponentMask)
+}
+func NaN() float64 { return Float64frombits(uint64(9221120237041090561)) }
+func IsNaN(f float64) bool { return f != f }
+func IsInf(f float64, sign int) bool {
+	return (sign >= 0 && f > MaxFloat64) || (sign <= 0 && f < -MaxFloat64)
+}
+
+func Dim(x, y float64) float64 {
+	v := x - y
+	if v <= 0.0 { return 0.0 }
+	return v
+}
+func Max(x, y float64) float64 {
+	if IsInf(x, 1) || IsInf(y, 1) { return Inf(1) }
+	if IsNaN(x) || IsNaN(y) { return NaN() }
+	if x == 0.0 && y == 0.0 && !Signbit(x) { return x }
+	if x > y { return x }
+	return y
+}
+func Min(x, y float64) float64 {
+	if IsInf(x, -1) || IsInf(y, -1) { return Inf(-1) }
+	if IsNaN(x) || IsNaN(y) { return NaN() }
+	if x == 0.0 && y == 0.0 && Signbit(x) { return x }
+	if x < y { return x }
+	return y
+}
+
+func Trunc(x float64) float64 {
+	b := Float64bits(x)
+	e := int((b &exponentMask) >> shift) - bias
+	if e < 0 { return Float64frombits(b &signMask) }
+	if e >= shift { return x }
+	return Float64frombits(b &^ (fractionMask >> e))
+}
+func Floor(x float64) float64 {
+	t := Trunc(x)
+	if x < t { return t - 1.0 }
+	return t
+}
+func Ceil(x float64) float64 { return -Floor(-x) }
+
+func Modf(x float64) (float64, float64) {
+	t := Trunc(x)
+	return t, Copysign(x - t, x)
+}
+func Round(x float64) float64 {
+	t := Trunc(x)
+	if Abs(x - t) >= 0.5 { return t + Copysign(1.0, x) }
+	return t
+}
+func RoundToEven(x float64) float64 {
+	t := Trunc(x)
+	f := Abs(x - t)
+	if f > 0.5 || (f == 0.5 && int(t) &1 == 1) { return t + Copysign(1.0, x) }
+	return t
+}
+
+func Frexp(f float64) (float64, int) {
+	if f == 0.0 || IsInf(f, 0) || IsNaN(f) { return f, 0 }
+	x := f
+	exp := 0
+	if Float64bits(x) &exponentMask == 0 {
+		x = x * 18014398509481984.0
+		exp = -54
+	}
+	b := Float64bits(x)
+	exp = exp + int((b &exponentMask) >> shift) - bias + 1
+	return Float64frombits((b &^ exponentMask) | (uint64(1022) << shift)), exp
+}
+
+func Ldexp(frac float64, exp int) float64 {
+	if frac == 0.0 || IsInf(frac, 0) || IsNaN(frac) { return frac }
+	f, initial := Frexp(frac)
+	if exp < -1074 - initial { return Copysign(0.0, frac) }
+	if exp > 1024 - initial { return Copysign(Inf(1), frac) }
+	e := exp + initial - 1
+	scale := 1.0
+	if e < -1022 {
+		e = e + 53
+		scale = 1.0 / 9007199254740992.0
+	}
+	b := (Float64bits(f) &^ exponentMask) | (uint64(e + bias) << shift)
+	return scale * Float64frombits(b)
+}
+
+func Nextafter(x, y float64) float64 {
+	if IsNaN(x) || IsNaN(y) { return NaN() }
+	if x == y { return x }
+	if x == 0.0 { return Copysign(Float64frombits(1), y) }
+	if (y > x) == (x > 0.0) { return Float64frombits(Float64bits(x) + 1) }
+	return Float64frombits(Float64bits(x) - 1)
+}
+
+func Nextafter32(x, y float32) float32 {
+	if IsNaN(float64(x)) || IsNaN(float64(y)) { return float32(NaN()) }
+	if x == y { return x }
+	if x == 0.0 { return float32(Copysign(float64(Float32frombits(1)), float64(y))) }
+	if (y > x) == (x > 0.0) { return Float32frombits(Float32bits(x) + 1) }
+	return Float32frombits(Float32bits(x) - 1)
+}

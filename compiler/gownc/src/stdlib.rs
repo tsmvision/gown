@@ -1,0 +1,98 @@
+//! Standard imports are pinned to this build. Only the paths listed here
+//! are reserved. Files in src/internal and test packages stay private.
+//! Compiler-assisted packages also use the tables in sema/packages.rs.
+
+macro_rules! source {
+    ($($file:literal),+ $(,)?) => {
+        Some(concat!($(include_str!(concat!("../../../src/", $file)), "\n",)+))
+    };
+}
+
+// An entry with Gown source goes through the ordinary dependency walker.
+// Other entries need compiler-defined types, operations or host bindings.
+const PACKAGES: &[(&str, Option<&str>)] = &[
+    ("bufio", None),
+    ("bytes", None),
+    ("cmp", None),
+    ("context", None),
+    ("database/sql", None),
+    ("encoding/ascii85", None),
+    ("encoding/asn1", None),
+    ("encoding/base64", None),
+    ("encoding/binary", None),
+    ("encoding/hex", None),
+    ("encoding/json", None),
+    ("encoding/pem", None),
+    ("errors", None),
+    ("flag", source!("flag/flag.gown")),
+    ("fmt", None),
+    ("hash/adler32", source!("hash/adler32/adler32.gown")),
+    ("hash/crc32", source!("hash/crc32/crc32.gown")),
+    ("hash/crc64", source!("hash/crc64/crc64.gown")),
+    ("html", None),
+    ("io", None),
+    ("io/ioutil", source!("io/ioutil/ioutil.gown")),
+    ("maps", None),
+    ("math", None),
+    ("math/bits", source!("math/bits/bits.gown")),
+    ("mime", None),
+    (
+        "mime/multipart",
+        source!(
+            "mime/multipart/multipart.gown",
+            "internal/mime-token.gown",
+            "mime/multipart/disposition.gown"
+        ),
+    ),
+    ("net", None),
+    ("net/http", None),
+    ("net/http/httptest", None),
+    ("net/url", None),
+    ("os", None),
+    ("path", None),
+    ("path/filepath", None),
+    ("reflect", None),
+    ("slices", None),
+    ("sort", source!("sort/sort.gown")),
+    ("strconv", None),
+    ("strings", None),
+    ("sync", None),
+    (
+        "text/template",
+        source!(
+            "text/template/funcs.gown",
+            "text/template/parse.gown",
+            "text/template/exec.gown"
+        ),
+    ),
+    ("time", None),
+    ("unicode", None),
+    ("unicode/utf16", source!("unicode/utf16/utf16.gown")),
+    ("unicode/utf8", None),
+];
+
+/// Return ordinary standard import paths in lexical order.
+pub fn standard_packages() -> impl Iterator<Item = &'static str> {
+    PACKAGES.iter().map(|entry| entry.0)
+}
+
+pub(crate) fn lookup(path: &str) -> Option<(&'static str, Option<&'static str>)> {
+    let i = PACKAGES.binary_search_by_key(&path, |entry| entry.0).ok()?;
+    Some(PACKAGES[i])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_is_sorted_unique_and_reserved() {
+        assert_eq!(include_str!("../../../src/gown.mod").trim(), "module std");
+        assert!(PACKAGES.windows(2).all(|pair| pair[0].0 < pair[1].0));
+        for path in standard_packages() {
+            assert!(!crate::is_local_package_path(path));
+            assert!(!path.split('/').any(|part| part == "internal"));
+        }
+        assert!(lookup("testing").is_none());
+    }
+}

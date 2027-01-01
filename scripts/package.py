@@ -22,7 +22,7 @@ TARGETS = {("Windows", "amd64"): "windows-amd64", ("Linux", "x86_64"): "linux-am
 
 
 ARCHIVE_SOURCES = (
-    "upstream/*/source.json", "library", "examples", "tests/pass", "tests/fail", "tests/platform/*.gown",
+    "upstream/*/source.json", "upstream/*/stdlib.json", "src", "examples", "tests/pass", "tests/fail", "tests/platform/*.gown",
     "tests/data", "tests/contracts/consumers.json", "compiler/gownc/src/llvm/scheduler",
     "compiler/gownc/src/llvm/net.c", "docs/*.md", "docs/gown-one-page.html",
 )
@@ -74,8 +74,7 @@ def package():
     subprocess.run(["cargo", "build", "--workspace", "--release", "--locked", "--offline"],
                    cwd=ROOT, timeout=300, check=True)
     binary = ROOT / "target/release" / ("gown" + EXT)
-    assert output(binary, "--version") == "gown " + version
-    assert output(binary, "version") == "gown version " + version
+    assert output(binary, "version") == f"gown version {version} {target.replace('-', '/')}"
     DIST.mkdir(parents=True)
     stage = ROOT / "target/package" / name
     (stage / "bin").mkdir(parents=True)
@@ -96,9 +95,10 @@ def package():
             dest = (manual.parent / href).resolve()
             if not dest.is_relative_to(stage.resolve()) or not dest.exists():
                 raise SystemExit(f"missing offline manual reference: {href}")
+    (stage / "library").mkdir()
     (stage / "library/gown.version").write_bytes((version + "\n").encode())
     for notice in ("LICENSE", "PATENTS"):
-        shutil.copyfile(stage / "library/slices" / notice, stage / ("GO-" + notice))
+        shutil.copyfile(stage / "src/slices" / notice, stage / ("GO-" + notice))
         shutil.copyfile(ROOT / "upstream/go1.0.1" / notice, stage / ("GO1-" + notice))
     install = (ROOT / "docs/install.md").read_text(encoding="utf-8")
     (stage / "INSTALL.md").write_text(

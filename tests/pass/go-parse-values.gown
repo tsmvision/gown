@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 //
 // Also adapts go1.27.5 src/internal/strconv/atoi_test.go and itoa_test.go.
-// See library/slices/LICENSE and PATENTS.
+// See src/slices/LICENSE and PATENTS.
 // Adapted from go1.0.1 src/pkg/strconv/atoi_test.go and atob_test.go.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package main

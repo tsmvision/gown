@@ -4,7 +4,7 @@
 //
 // TestClone and deleteTests in Go 1.27.5 src/slices/slices_test.go.
 // Wrap each value in an owning buffer to check deep independence.
-// See library/slices/LICENSE and PATENTS.
+// See src/slices/LICENSE and PATENTS.
 package main
 import "slices"
 

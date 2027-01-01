@@ -800,6 +800,13 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
     if calls("internal.caseRange") {
         header.push_str(include_str!("unicode.ll"));
     }
+    // The internal ABI already transports floats as their IEEE integer bits.
+    // math.FloatNbits and math.FloatNfrombits change the type, never the value.
+    for width in [32, 64] {
+        if calls(&format!("internal.bits{width}")) {
+            writeln!(header, "define internal i{width} @gown.internal.bits{width}(i{width} %x) {{ ret i{width} %x }}").unwrap();
+        }
+    }
     if calls("internal.readDecimal")
         || calls("internal.decimalPower")
         || calls("internal.printDecimal")

@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 //
 // Adapted from go1.0.1 and go1.27.5 src/unicode/utf8/utf8_test.go.
-// See library/slices/LICENSE and PATENTS for go1.27.5.
+// See src/slices/LICENSE and PATENTS for go1.27.5.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package main
 

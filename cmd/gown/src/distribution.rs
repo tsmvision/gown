@@ -1,7 +1,7 @@
 // Copyright 2009, 2017 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style license.
 // Adapted from findGOROOT and the compiler version check in Go 1.27.5.
-// See docs/go-reuse.md and library/slices/LICENSE.
+// See docs/go-reuse.md and src/slices/LICENSE.
 
 use std::{env, fs, path::Path};
 

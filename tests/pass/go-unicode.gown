@@ -4,7 +4,7 @@
 //
 // Adapted from go1.0.1 src/pkg/unicode/letter_test.go, digit_test.go
 // and go1.27.5 src/unicode/tables.go and graphic.go (Latin-1 properties).
-// See library/slices/LICENSE and PATENTS for the current Go data.
+// See src/slices/LICENSE and PATENTS for the current Go data.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package main
 

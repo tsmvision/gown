@@ -6,7 +6,7 @@ Gown `go1.27.5` adapts [Go 1.27.5](https://go.dev/doc/devel/release#go1.27.0) fo
 
 These changes include earlier Gown ports retained across the change of source baseline. See the [reuse guide](go-reuse.md) for their original sources.
 
-- The new `gown version` command prints `gown version go1.27.5`. The existing flags `--version` and `-V` print `gown go1.27.5`.
+- In this archived release `gown version` prints `gown version go1.27.5`. See [current CLI conventions](cli.md) for the host suffix and the removal of global version aliases.
 - The CLI, archive metadata, library stamp and manuals use the exact Go release ID. An installation rejects a library stamp from any other release. Local dependency versions still use `vX.Y.Z`.
 - JSON field tags accept the punctuation, Unicode letters and decimal digits from the tagged Go encoder. Typed decode errors retain the entire path, including vertical bars.
 - A worker literal can directly launch a child worker. Ownership follows the original binding through both launches. An escaping borrow reports the launch, binding and captured use.

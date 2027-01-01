@@ -39,6 +39,7 @@ smoke: build
 demo: build
 	"$(GOWN)" run examples/counter.gown
 contracts:
+	$(PYTHON) scripts/stdlib_inventory.py
 	$(PYTHON) scripts/check-project.py
 	$(PYTHON) scripts/render-manual.py --check
 	$(PYTHON) tests/support_matrix.py

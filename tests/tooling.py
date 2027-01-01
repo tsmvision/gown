@@ -63,13 +63,13 @@ def bad_signatures(cli, work):
         err = call(cli, "test", sample, reject=True)
         assert not err.stdout and code in err.stderr and f"{sample}:3:" in err.stderr, err
     for flags in [("--timeout", "0ms"), ("--timeout", "2"), ("--run",), ("--run", "x", "--run", "y")]:
-        call(cli, "test", sample, *flags, reject=True)
+        call(cli, "test", sample, *flags, reject=2 if len(flags) == 1 else 1)
 
 
 def run(cli, work):
     formatting(cli, work)
     bad_signatures(cli, work)
-    asn1 = ROOT / "library/encoding/asn1"
+    asn1 = ROOT / "src/encoding/asn1"
     assert call(cli, "test", asn1).stdout == "PASS TestTagAndLength\n"
     sample = ROOT / "examples/checks"
     assert call(cli, "test", sample).stdout == "PASS TestWorker\nPASS TestCollection\n"

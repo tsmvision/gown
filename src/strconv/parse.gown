@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 //
 // Integer parsing and formatting adapt go1.27.5 src/internal/strconv/atoi.go
-// and itoa.go. See library/slices/LICENSE and PATENTS.
+// and itoa.go. See src/slices/LICENSE and PATENTS.
 // Boolean parsing adapts go1.0.1 src/pkg/strconv/atob.go.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 

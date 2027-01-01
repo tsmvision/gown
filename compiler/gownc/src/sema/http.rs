@@ -81,11 +81,11 @@ fn file_handlers(result: &[Function], options: Options) -> Result<Vec<Function>>
     scope.register("detect", &[bytes], &[Ty::String]);
     let module = frontend::parse(
         concat!(
-            include_str!("../../../../library/net/http/files.gown"),
+            include_str!("../../../../src/net/http/files.gown"),
             "\n",
-            include_str!("../../../../library/mime/type.gown"),
+            include_str!("../../../../src/mime/type.gown"),
             "\n",
-            include_str!("../../../../library/internal/utf8.gown"),
+            include_str!("../../../../src/internal/utf8.gown"),
         ),
         true,
     )?;
@@ -136,9 +136,9 @@ pub(super) fn transport(result: &[Function], options: Options) -> Result<Vec<Fun
     );
     let module = frontend::parse(
         concat!(
-            include_str!("../../../../library/net/http/transport.gown"),
+            include_str!("../../../../src/net/http/transport.gown"),
             "\n",
-            include_str!("../../../../library/internal/utf8.gown")
+            include_str!("../../../../src/internal/utf8.gown")
         ),
         true,
     )?;

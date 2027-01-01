@@ -28,7 +28,7 @@ Starting with revision 2, Homebrew installs [LLVM](https://formulae.brew.sh/form
 
 The [tap name](https://docs.brew.sh/Taps) is `tsmvision/gown`. Use it with `brew tap`. The install command also needs the formula name, so use `brew install tsmvision/gown/gown` for a new setup. After trusting that formula, use `brew test gown` or `brew reinstall gown` when the short name is unique.
 
-Homebrew revision 1 adds `gown -v` to the original `go1.27.5` binary through the installed launcher. It prints exactly `gown go1.27.5` and a newline. The compiler in the original download accepts `-V` and `--version`. The current source also accepts `-v`. Version queries do not need Clang or a project directory.
+Use `gown version` to identify the installation. The development CLI adds the host OS and architecture and follows [Go usage and error conventions](cli.md). Homebrew revisions 1 and 2 mapped `-v` to `-V` for the older binary. New builds reject those flags and `--version` with usage on standard error and exit status 2.
 
 Run `brew update` and `brew upgrade tsmvision/gown/gown` to pick up a later formula. To remove it, run `brew uninstall tsmvision/gown/gown` and then `brew untap tsmvision/gown`. Use the archive procedure below to keep multiple versions side by side.
 
@@ -41,7 +41,7 @@ Run `tar -xzf FILE.tar.gz` in a new directory. Enter the extracted `gown-VERSION
 For `go1.27.5`, the archive directory, `VERSION`, `manifest.json` and `library/gown.version` share one release ID. Run `gown version` to see `gown version go1.27.5`. The existing `--version` and `-V` options produce `gown go1.27.5`. Use `--version` for the published 1.0.0 installation.
 
 ```sh
-gown --version
+gown version
 gown fmt examples/hello.gown --check
 gown test examples/checks
 gown build examples/hello.gown
@@ -51,7 +51,7 @@ Run `./build/hello` or `.\build\hello.exe` directly to print `Hello, Gown!`. Ope
 
 ## Packages and rollback
 
-Gown checks the adjacent `library/gown.version` in the versioned distribution. It compiles against embedded package sources and runtime helpers. The shipped files provide the corresponding sources and notices. Editing a library file does not replace a built-in package.
+Gown checks the adjacent `library/gown.version` in the versioned distribution. It compiles against embedded package sources and runtime helpers. The [standard library](standard-library.md) now ships its inspectable source under `src/`. The original archive uses `library/`. Editing a library file does not replace a built-in package.
 
 A package directory contains its direct Gown files. Local modules use a `gown.mod` file and exact requirements. Use explicit `--package` mappings or a `--package-root` and exact versions for other local packages. The compiler does not search a global cache or fetch dependencies. Reserved bundled paths cannot be shadowed.
 

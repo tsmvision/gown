@@ -1,0 +1,54 @@
+package main
+import (
+	"math"
+	"math/bits"
+	"sort"
+	"unicode/utf16"
+	"hash/adler32"
+	"hash/crc32"
+	wide "hash/crc64"
+	"io/ioutil"
+	"os"
+)
+
+func above(i int) bool { return i >= 7 }
+func cmp(i int) int { return 5 - i }
+
+func main() {
+	nums := []int{34, 8, -1, 8}
+	sort.Ints(&mut nums)
+	if sort.IntsAreSorted(nums) { println(sort.SearchInts(nums, 8)) }
+	println(sort.Search(14, above))
+	at, found := sort.Find(12, cmp)
+	if found { println(at) }
+	raw := []int{65536, 128578, 1114111, 55296, -1}
+	units := utf16.Encode(raw)
+	back := utf16.Decode(units)
+	for _, r := range back { println(r) }
+	abc := []byte{97, 98, 99}
+	println(adler32.Checksum(abc))
+	println(crc32.ChecksumIEEE(abc))
+	cast := crc32.MakeTable(crc32.Castagnoli)
+	first := crc32.Update(0, cast, abc[: 1])
+	println(crc32.Update(first, cast, abc[1:]))
+	ecma := wide.MakeTable(wide.ECMA)
+	println(wide.Checksum(abc, ecma))
+	_, err := ioutil.ReadFile("missing-for-gown-stdlib-probe/nonexistent")
+	if os.IsNotExist(err) { println("missing") }
+	println(bits.OnesCount64(uint64(18446744073709551615)))
+	println(bits.TrailingZeros32(128))
+	println(bits.RotateLeft8(1, -1))
+	println(bits.Reverse64(1))
+	h, l := bits.Mul64(18446744073709551615, 18446744073709551615)
+	println(h)
+	println(l)
+	println(math.Float64bits(math.Copysign(0.0, -1.0)))
+	println(math.Float32bits(math.Float32frombits(2147483648)))
+	println(math.RoundToEven(-2.5))
+	println(math.Floor(-2.5))
+	println(math.Ceil(-2.5))
+	frac, ex := math.Frexp(math.Float64frombits(1))
+	println(math.Float64bits(math.Ldexp(frac, ex)))
+	println(math.Float64bits(math.Nextafter(0.0, 1.0)))
+	if math.IsNaN(math.NaN()) && math.IsInf(math.Inf(-1), -1) { println("ok") }
+}

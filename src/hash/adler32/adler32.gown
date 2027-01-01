@@ -1,0 +1,30 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/hash/adler32/adler32.go. See src/slices/LICENSE and PATENTS.
+// Share the byte slice and reduce each sum before a 32-bit accumulation could overflow.
+package adler32
+
+const (
+	Size = 4
+	mod = 65521
+	nmax = 5552
+)
+
+func Checksum(data &[]byte) uint32 {
+	s1 := 1
+	s2 := 0
+	i := 0
+	for i < len(data) {
+		n := len(data) - i
+		if n > nmax { n = nmax }
+		end := i + n
+		for i < end {
+			s1 = s1 + data[i]
+			s2 = s2 + s1
+			i++
+		}
+		s1 = s1 % mod
+		s2 = s2 % mod
+	}
+	return uint32(s2 << 16 | s1)
+}

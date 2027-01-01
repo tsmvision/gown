@@ -32,7 +32,7 @@ python3 -B scripts/check-project.py
 python3 -B scripts/render-manual.py --check
 ```
 
-The [checker](../scripts/go_source.py) verifies the tag, commit, tree, version, notices, file identities, API line counts by package and work-item mapping. The [support check](../tests/support_matrix.py) verifies that each active row cites an executed program and a tested rejection. GitHub Actions also checks the official source on Ubuntu. A fresh checkout can check plan structure and the manifest offline without a mirror. Regenerate the manifest with `--mirror target/go --write` only when intentionally revising the reviewed source list or pin. Review the diff and the negative tests before committing. Retain upstream notices with reused code. The [license](../library/slices/LICENSE) and [patent grant](../library/slices/PATENTS) match the selected tree. Keep prior notices for older code.
+The [checker](../scripts/go_source.py) verifies the tag, commit, tree, version, notices, file identities, API line counts by package and work-item mapping. The [support check](../tests/support_matrix.py) verifies that each active row cites an executed program and a tested rejection. GitHub Actions also checks the official source on Ubuntu. A fresh checkout can check plan structure and the manifest offline without a mirror. Regenerate the manifest with `--mirror target/go --write` only when intentionally revising the reviewed source list or pin. Review the diff and the negative tests before committing. Retain upstream notices with reused code. The [license](../src/slices/LICENSE) and [patent grant](../src/slices/PATENTS) match the selected tree. Keep prior notices for older code.
 
 ## Adapting a source change
 

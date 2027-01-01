@@ -51,7 +51,7 @@ def sync(root, source, write=False):
     refs = root / "compiler/gownc/src"
     rust = refs / "unicode.rs"
     llvm = refs / "llvm/unicode.ll"
-    gown = root / "library/unicode/letter.gown"
+    gown = root / "src/unicode/letter.gown"
     space = {r for a, b, s in ranges(source, "White_Space")
              for r in range(int(a, 16), int(b, 16) + 1, int(s))}
     if space != {*range(9, 14), 32, 133, 160, 5760, *range(8192, 8203), 8232, 8233, 8239, 8287, 12288}:

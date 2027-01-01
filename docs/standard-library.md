@@ -1,0 +1,75 @@
+# Standard library port
+
+Gown follows the [Go source layout](https://github.com/golang/go/tree/go1.27.5/src). The compiler and library share one repository, one source revision and one distribution. [Go calls this module std](https://github.com/golang/go/blob/go1.27.5/src/go.mod). Gown uses [src/gown.mod](../src/gown.mod) and the same short import paths. Use `import "sort"` or `import "unicode/utf16"` without a module prefix. The library ships with the toolchain. Users need neither a second repository nor Go.
+
+## What ships
+
+Run `gown list std` with the compiler built from this branch. Each line names an import available in ordinary programs. The [registry](../compiler/gownc/src/stdlib.rs) is also the authority for reserved names. The test harness injects `testing` separately. Private fragments and test files stay outside the public list. The original go1.27.5 download and Homebrew revisions 1 and 2 predate the list command.
+
+The compiler embeds reviewed source from `src/<import-path>` at build time. Pure Gown packages use the same dependency traversal, type checker and borrow checker as local modules. Diamond imports share a checked body. Compiler-assisted packages use the [package tables](../compiler/gownc/src/sema/packages.rs) for built-ins, host interfaces and specialized lowering. A local mapping cannot override a registered standard package. A program only loads packages it imports, including transitive dependencies. No network lookup runs during a build. The distribution includes the same sources for inspection and retains `library/gown.version` as the release stamp for existing installers.
+
+## Source and scope
+
+The [official stable feed](https://go.dev/dl/?mode=json) and the upstream tag identified [go1.27.5 at f5502b7](https://github.com/golang/go/tree/f5502b774a978526436e7e00b1ddcdd37467d183) on 2027-01-01. The [inventory](../upstream/go1.27.5/stdlib.json) records 180 public paths, tree IDs, direct public imports across all three targets, and Go's module and checksum file identities. Internal, vendor and builtin paths are excluded. The source revision also pins private dependencies. Upstream Go modules do not become user dependencies merely because Go uses them.
+
+Before this port, Gown could import 36 of those paths. Homebrew revision 2 passed 31 native examples using those 36 imports. A separate probe recognized 247 of 1,833 portable package-level function names. Name recognition checks lookup and argument checking only. It excludes methods, constants, types and platform-specific declarations. The 32 completed compiler work items do not certify full library coverage.
+
+## Current ports
+
+The development compiler lists 44 ordinary import paths. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the following additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+
+| Package | Source and supported scope | Gown ownership and remaining differences |
+|---|---|---|
+| [sort](../src/sort/sort.gown) | Go sort.go and search.go. Ints, IntsAreSorted, SearchInts, Search and Find | Ints exclusively borrows its slice. Searches share storage or call a named scalar function. Other slice types and the generic sorting interface remain open. |
+| [unicode/utf16](../src/unicode/utf16/utf16.gown) | Go utf16.go. All seven functions, including malformed input replacement | Code units and runes use int. Encode and Decode borrow their inputs. AppendRune consumes its destination. Surrogate pairs and U+FFFD follow Go. |
+| [math/bits](../src/math/bits/bits.gown) | Go bits.go. Width-specific counts, reversals, rotations, addition, subtraction, multiplication and remainders | Desktop words use uint64. Inputs are values. Quotient-producing Div functions remain open. |
+| [math](../src/math/math.gown) | Go scalar constants, IEEE conversions, classification, signs, extrema, rounding, Frexp, Ldexp, Modf and Nextafter | The typed internal ABI carries the same bits in both directions without pointer conversions. Transcendental functions remain open. |
+| [hash/adler32](../src/hash/adler32/adler32.gown) | Go adler32.go. Size and Checksum, including the 5,552-byte reduction interval | Shares bytes. No streaming digest object yet. |
+| [hash/crc32](../src/hash/crc32/crc32.gown), [hash/crc64](../src/hash/crc64/crc64.gown) | Go reflected polynomial steps, Size, polynomial constants, MakeTable, Checksum, Update and CRC-32 ChecksumIEEE | A table stores its polynomial. Each lookup computes the required entry. Calls share both table and input. Hardware dispatch and streaming digest objects remain open. |
+| [io/ioutil](../src/io/ioutil/ioutil.gown) | Go ioutil.go. ReadAll, ReadFile and WriteFile | Reuse io and os. The reader is exclusive and file inputs are shared. ReadDir, NopCloser and temporary-file helpers remain open. |
+
+The [native acceptance checks](../tests/installed.py) verify the package list, compile every import, run the example from extracted archives, and reject local shadowing and [mutation during a shared borrow](../tests/fail/stdlib-borrow.gown). The same diagnostics must precede IR and executable generation.
+
+## Implementation order
+
+Keep one work list for the pinned version. Resolve a required dependency before the package that needs it. Reuse already verified behavior. Track the importable subset separately from the individual APIs and their behavior.
+
+| Step | Work | Acceptance and boundary |
+|---|---|---|
+| 01 | Verify the official tag, the three public inventories and source identities | Reject tag or directory drift and a different module name |
+| 02 | Move the library to `src` and share one catalog across imports and [CLI](cli.md) | List every ordinary import, reject shadowing, verify standalone archives |
+| 03 | Port `unicode/utf16`, `sort`, `math/bits` and scalar math | Check Unicode boundaries, ordered searches, widths, overflow and exclusive writes |
+| 04 | Port non-cryptographic checksums and byte encodings | Check published vectors, empty input, splits, malformed data and borrowed buffers |
+| 05 | Expand strings, bytes, containers, iterators, maps and slices | Compare edge cases, stable iteration where promised, moves and invalidated views |
+| 06 | Expand errors, formatting, flags, logging and conversions | Check text, wrapped causes, invalid input, rounding and declared limits |
+| 07 | Expand streams, files, paths, embedding and OS operations | Verify cancellation, cleanup, permissions, partial I/O and each desktop host |
+| 08 | Expand structured encodings, Unicode, regular expressions and templates | Round-trip valid data, reject malformed input and prevent dangling views |
+| 09 | Port compression, archives, images, drawing and color | Verify standard fixtures, size bounds, truncation and resource cleanup |
+| 10 | Expand clocks, synchronization, contexts, atomics and testing | Verify deadlines, handoff and thread safety across hosts |
+| 11 | Expand networking, MIME, HTTP, RPC and databases | Test loopback and offline drivers, cancellation and protocol errors |
+| 12 | Integrate standard cryptographic interfaces with established implementations | Check published interoperability vectors, errors and resource lifetimes |
+| 13 | Adapt reflection, runtime, tools, parser, debug data and host-specific APIs | Document differences imposed by ownership, native execution and supported systems |
+| 14 | Audit every remaining inventory path and API, then qualify the distribution | Compare the pinned tests, check all three installed bundles and the public tap |
+
+A step can contain several independently tested commits. Check off a package only after documenting supported symbols, dependencies, adapted Go source and tests, and outstanding differences. Mark runtime-specific behavior explicitly. Never satisfy the inventory with empty packages or a Go runtime fallback. Keep source notices and the [Go license](../src/slices/LICENSE) and [patent grant](../src/slices/PATENTS). Standard packages use the same ownership and borrowing rules as applications.
+
+## Updating the inventory
+
+Check the [official feed](https://go.dev/dl/?mode=json), fetch the exact stable tag in the project mirror and compare the tag, commit, tree and VERSION with [the compiler pin](../scripts/go_source.py). Review source and test changes for each affected package before updating the pin. Preserve the published Gown tag and archives.
+
+For the current pin, use Go 1.27.5 for inventory generation only. From the repository root, keep the tool cache and intermediate files under `target`. The script reads the original Go package directories through Git and accepts a bare or checked-out mirror. CI rechecks the committed identities without requiring a Go installation for Gown.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+mkdir -p target/stdlib-research
+export GOPATH="$PWD/target/stdlib-research/gopath" GOCACHE="$PWD/target/stdlib-research/cache"
+export GOENV=off GOTOOLCHAIN=local GOPROXY=off
+for host in darwin-arm64 linux-amd64 windows-amd64
+do
+    GOOS="${host%-*}" GOARCH="${host#*-}" CGO_ENABLED=1 go list -json=ImportPath,Imports,Standard std > "target/stdlib-research/$host.json"
+done
+python3 -B scripts/stdlib_inventory.py --mirror target/go --write-from target/stdlib-research
+python3 -B scripts/stdlib_inventory.py --mirror target/go
+```
+
+Use [the progress log](go-release-progress.md) to resume. Keep the library baseline, active work and published release evidence separate.

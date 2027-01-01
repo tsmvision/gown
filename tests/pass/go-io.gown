@@ -4,7 +4,7 @@
 //
 
 // Cases with final data and errors also adapt go1.27.5 src/io/io_test.go.
-// See library/slices/LICENSE and PATENTS.
+// See src/slices/LICENSE and PATENTS.
 // Adapted from go1.0.1 src/pkg/io/io_test.go, testReadAtLeast and TestCopy*.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package main

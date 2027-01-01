@@ -1,0 +1,35 @@
+// Copyright 2009, 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sort/sort.go and search.go. See src/slices/LICENSE and PATENTS.
+// Use an exclusive slice for sorting and shared input for ordered lookup.
+package sort
+
+import "slices"
+
+func Ints(x &mut []int) { slices.Sort(x) }
+func IntsAreSorted(x &[]int) bool { return slices.IsSorted(x) }
+
+func Search(n int, f func (int) bool) int {
+	i := 0
+	j := n
+	for i < j {
+		h := i + (j - i) / 2
+		if !f(h) { i = h + 1 } else { j = h }
+	}
+	return i
+}
+
+func Find(n int, compare func (int) int) (int, bool) {
+	i := 0
+	j := n
+	for i < j {
+		h := i + (j - i) / 2
+		if compare(h) > 0 { i = h + 1 } else { j = h }
+	}
+	return i, i < n && compare(i) == 0
+}
+
+func SearchInts(a &[]int, x int) int {
+	pos, _ := slices.BinarySearch(a, x)
+	return pos
+}

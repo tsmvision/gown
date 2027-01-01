@@ -25,7 +25,7 @@ The [offline inventory](../scripts/go1_inventory.py) checks all three commits an
 | `packages.tsv` | 127 packages. The [original import registry](https://github.com/tsmvision/gown/blob/ca03753518510f85020ad01f94372dd147bbca83/compiler/gownc/src/sema/sources.rs#L18) has 17 matching names covering 1,279 rows. The [test harness](../compiler/gownc/src/testing.rs) supplies a separate route for 48 rows. The other 109 package paths, covering 23,207 rows, are absent from both routes. |
 | `changes.tsv` | 74 paths across the full [source comparison](https://github.com/golang/go/compare/go1..go1.0.1), including one addition and 73 edits. The source and test subset contains 56 of them. |
 
-Read the declaration in its tagged source before defining an operation. For instance, the API summary shows one string result for `path.Split`. The [implementation](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/path/path.go#L106) returns both directory and file. [Gown](../library/path/path.gown) creates two independent strings. Preserve that behavior. Check reassembly, the empty filename after a slash and use after input cleanup. Keep platform-specific records separate. The old Darwin results cannot verify present-day macOS arm64.
+Read the declaration in its tagged source before defining an operation. For instance, the API summary shows one string result for `path.Split`. The [implementation](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/path/path.go#L106) returns both directory and file. [Gown](../src/path/path.gown) creates two independent strings. Preserve that behavior. Check reassembly, the empty filename after a slash and use after input cleanup. Keep platform-specific records separate. The old Darwin results cannot verify present-day macOS arm64.
 
 ## Inherited package review
 
@@ -33,21 +33,21 @@ Each row gives a starting case and at least one unresolved part of the contract.
 
 | Go package | Gown starting point | Boundary or gap |
 |---|---|---|
-| bufio | [Scanner](../library/bufio/scan.gown) | Separate later scanner APIs. Check buffered readers and writers with partial reads and EOF. |
-| bytes | [Byte operations](../library/bytes/bytes.gown) | Compare empty separators and malformed input. A retained subslice must prevent overlapping writes. |
+| bufio | [Scanner](../src/bufio/scan.gown) | Separate later scanner APIs. Check buffered readers and writers with partial reads and EOF. |
+| bytes | [Byte operations](../src/bytes/bytes.gown) | Compare empty separators and malformed input. A retained subslice must prevent overlapping writes. |
 | database/sql | [Service signatures](../compiler/gownc/src/sema/services.rs) | A test driver does not establish the original Open, Exec or row iteration contracts. Check errors before driver calls. |
-| encoding/binary | [Word operations](../library/encoding/binary/binary.gown) | Match the ByteOrder interface and short buffers. Account for later append helpers separately. |
+| encoding/binary | [Word operations](../src/encoding/binary/binary.gown) | Match the ByteOrder interface and short buffers. Account for later append helpers separately. |
 | encoding/json | [Record adapter](../compiler/gownc/src/sema/json.rs) | Check keys, unsupported types, missing fields, duplicate names and atomic replacement. Streaming and general reflection remain open. |
 | errors | [Package signatures](../compiler/gownc/src/sema/packages.rs) | Check New with distinct identities for equal text. Compare later Is and As separately. |
-| fmt | [Error construction](../compiler/gownc/src/sema/packages.rs) | Check the [signed integer formatters](../library/fmt/format.gown) and [minimum signed integer](../tests/pass/go-fmt.gown). Mixed types, rune formatting, writer output and scanning remain open. Separate later wrapping behavior. |
-| io | [Copy](../library/io/copy.gown) | Check short writes, read errors and two conflicting mutable arguments. Review other stream contracts and later helpers. |
+| fmt | [Error construction](../compiler/gownc/src/sema/packages.rs) | Check the [signed integer formatters](../src/fmt/format.gown) and [minimum signed integer](../tests/pass/go-fmt.gown). Mixed types, rune formatting, writer output and scanning remain open. Separate later wrapping behavior. |
+| io | [Copy](../src/io/copy.gown) | Check short writes, read errors and two conflicting mutable arguments. Review other stream contracts and later helpers. |
 | net | [Desktop networking](../compiler/gownc/src/llvm/net.c) | [Loopback TCP](../tests/tcp.py) covers a subset. Check other transports, addresses, deadlines and concurrent closes. |
-| net/http | [HTTP](../library/net/http) | [Status text](../tests/pass/go-http-status.gown) covers the tagged table. [Service tests](../tests/service.py) exercise bounded requests. Check handlers, transport, headers, files and shutdown by source version. |
+| net/http | [HTTP](../src/net/http) | [Status text](../tests/pass/go-http-status.gown) covers the tagged table. [Service tests](../tests/service.py) exercise bounded requests. Check handlers, transport, headers, files and shutdown by source version. |
 | net/http/httptest | [Dispatch](../compiler/gownc/src/sema/services.rs) | Compare the server lifecycle and response recorder with the tagged implementation. |
-| os | [File handling](../library/os/file.gown) | Check file ownership, permission errors and platform operations. The later ReadFile and WriteFile names need migration. |
+| os | [File handling](../src/os/file.gown) | Check file ownership, permission errors and platform operations. The later ReadFile and WriteFile names need migration. |
 | path | [Path cases](../tests/data/streams/path_test.gown) | Check root cleanup and split results. Check [Match and ErrBadPattern](testing.md#go-101-path-matching). Run [all Join arities and forwarding](testing.md#go-101-slash-path-joining). |
-| strconv | [Numeric conversion](../library/strconv) | Check base selection, overflow, rounding, quotes and invalid bytes. |
-| strings | [Text operations](../library/strings/strings.gown) | Check empty substrings, UTF-8 boundaries and the lifetime of trimmed views. Audit later Clone and Compare names. |
+| strconv | [Numeric conversion](../src/strconv) | Check base selection, overflow, rounding, quotes and invalid bytes. |
+| strings | [Text operations](../src/strings/strings.gown) | Check empty substrings, UTF-8 boundaries and the lifetime of trimmed views. Audit later Clone and Compare names. |
 | sync | [Worker lowering](../compiler/gownc/src/sema/tasks.rs) | Compare WaitGroup Add, Done and Wait. Keep later Go helpers separate. Check locks and conditions. |
 | testing | [Test discovery](../compiler/gownc/src/testing.rs) | Check an invalid test signature and failure reporting. Review benchmarks and examples separately. |
 | time | [Service signatures](../compiler/gownc/src/sema/services.rs) | Compare timestamps, durations, zones and errors. A timer alone cannot verify calendar behavior. |
@@ -87,7 +87,7 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | flag | 1 | Adapt [the corrected pointer example](language.md#command-line-flags) with typed name lookups. Verify [declarations and parsing](testing.md#go-101-flag-declarations). |
 | fmt | 2 | Verify [65 bytes for the sign and 64 binary digits](testing.md#go-101-integer-formatting) of the minimum int64. |
 | html | 1 | Write numeric references for quotes and apostrophes. Preserve all other escaping rules. |
-| mime | 2 | Check [empty results and exact error text](testing.md#go-101-mime-headers) for invalid type, subtype and parameter inputs. Check [built-in extension lookup](../library/mime/type.gown) separately from host files and user registration. |
+| mime | 2 | Check [empty results and exact error text](testing.md#go-101-mime-headers) for invalid type, subtype and parameter inputs. Check [built-in extension lookup](../src/mime/type.gown) separately from host files and user registration. |
 | mime/multipart | 3 | Read [both nested parts and the outer attachment](testing.md#go-101-multipart-boundaries). Accept a closing boundary without a final newline. |
 | net/http | 2 | Verify [redirect quoting](../tests/pass/go-http-redirect.gown) and the [wire response](../tests/data/net/service.gown). Exercise [the stripped prefix example](../tests/pass/go-file-server.gown) with a trusted project fixture. General handler values, directories and binary files remain open. |
 | net socket files | 4 | Verify [TCP descriptor identity and ownership](testing.md#tcp-checks) on worker transfer. Other socket types and listener duplication remain open. |

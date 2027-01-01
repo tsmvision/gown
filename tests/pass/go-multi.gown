@@ -4,7 +4,7 @@
 //
 
 // Adapted from go1.27.5 src/io/multi_test.go and go1.0.1 src/pkg/io/multi_test.go.
-// See library/slices and upstream/go1.0.1 for LICENSE and PATENTS.
+// See src/slices and upstream/go1.0.1 for LICENSE and PATENTS.
 package main
 
 import (

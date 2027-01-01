@@ -14,6 +14,8 @@ The [plan](docs/go-implementation-plan.md) has **32 work items in eight stages**
 
 ## A first program
 
+See [CLI conventions](docs/cli.md) for command syntax and [the standard library](docs/standard-library.md) for the available imports, source layout and porting plan.
+
 Pass a small integer by value when a function only needs the number. Use `&mut` when the function needs to change the caller's variable. This program prints `42`.
 
 ```gown
@@ -50,7 +52,7 @@ On Apple silicon with macOS 26 or later, use the [Homebrew formula](docs/install
 
 ```sh
 brew install tsmvision/gown/gown
-gown -v
+gown version
 ```
 
 Use the [host installation guide](docs/install.md) to verify the checksum and extract the archive for your host. Keep the previous version alongside the new one until the project builds and tests pass. The distributed compiler and the programs it builds run without Python.

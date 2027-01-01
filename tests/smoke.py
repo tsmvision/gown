@@ -23,7 +23,7 @@ RECORD_PROGRAMS = {
 
 def package_flags(source):
     if source in ("tests/pass/go-sni.gown", "tests/fail/sni-moved.gown"):
-        return ["--package", "gown/internal/tls=library/crypto/tls/selection.gown"]
+        return ["--package", "gown/internal/tls=src/crypto/tls/selection.gown"]
     if source in ("examples/streams.gown", "examples/queue.gown", "tests/pass/go-queue.gown") or source.startswith("tests/fail/queue-"):
         return ["--package-root", "examples/local"]
     return []

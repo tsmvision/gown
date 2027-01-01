@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 //
 // Adapted from go1.27.5 src/mime/multipart/multipart.go and
-// src/internal/mediatype/mediatype.go. See library/slices/LICENSE and PATENTS.
+// src/internal/mediatype/mediatype.go. See src/slices/LICENSE and PATENTS.
 
 // Keep the raw header available to callers. Unfold only the requested field.
 func disposition(data &[]byte) string {

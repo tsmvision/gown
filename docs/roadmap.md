@@ -4,9 +4,11 @@ Use the [work list](go-implementation-plan.md) and [current checkpoint](go-relea
 
 ## Current release
 
+The active follow-up is the [standard library port](standard-library.md) and the [Go-style CLI contract](cli.md). Continue in dependency order from the [progress log](go-release-progress.md). Keep the published release evidence below intact.
+
 The [published go1.27.5 release](https://github.com/tsmvision/gown/releases/tag/go1.27.5) completed all 32 items. The subsequent [Homebrew installation](install.md#homebrew-on-apple-silicon) uses the same Apple silicon archive. For each formula change, check the published digest and run the [Homebrew installation test](https://github.com/tsmvision/homebrew-gown/actions/workflows/homebrew.yml) before merging.
 
-Homebrew revision 1 forwards a standalone `-v` to the original compiler's `-V` flag. Revision 2 also installs LLVM and selects its Clang and the macOS SDK for native commands. When a new archive handles `-v` directly, remove only the alias. Retain automatic tool selection and explicit overrides. Verify a build with a broken `clang` first on `PATH` and check that version queries still work without a toolchain.
+Use the [current CLI rules](cli.md) for compiler and Homebrew builds. The top-level version flags now follow Go's usage error convention. The earlier revision 1 alias must be removed from the launcher when delivering this compiler. Retain revision 2's LLVM dependency, automatic Clang and SDK selection, and explicit overrides. Test each stream and exit code and run a native build with a broken `clang` first on `PATH`.
 
 Develop Gown from the pinned [go1.27.5 source](go-language-plan.md#source-verification). Retain working Rust and LLVM code. Adapt Go implementations and tests to Rust-style ownership and borrowing and C/C++-style control over memory, layout and native interfaces. Run [GitHub Actions](testing.md#desktop-acceptance) on Windows, Ubuntu and macOS. Count a host only after the shared suite passes on that revision. Hardware, board and interrupt work stays outside this release.
 
@@ -85,7 +87,7 @@ The [role definitions](../AGENTS.md) assign numbers 1 through 8 to architecture,
 
 [MapValue](../examples/maps.gown) completes P0 for the original cases. [Runtime keys](../examples/names.gown) extend that work to string and scalar keys, stored owners, iteration and removal with ownership transfer.
 
-P1 includes [integer decoding](../library/encoding/json/json.gown), multiple return values and error propagation. `ImmutableOutput` rejects a shared output and `ReadOnlyStillOwned` preserves the input. [Owned string paths and `os.ReadFile`](../examples/read-file.gown) support host file input, including missing-file matching. The [file probe](../tests/files.py) verifies read and close failures.
+P1 includes [integer decoding](../src/encoding/json/json.gown), multiple return values and error propagation. `ImmutableOutput` rejects a shared output and `ReadOnlyStillOwned` preserves the input. [Owned string paths and `os.ReadFile`](../examples/read-file.gown) support host file input, including missing-file matching. The [file probe](../tests/files.py) verifies read and close failures.
 
 [LoadUser](../examples/load-user.gown) now reads tagged integer and owned string fields. Its unmodified function handles valid, malformed and missing files. The [object tests](../tests/json_objects.py) check Unicode, rollback and cleanup on every input.
 
@@ -117,7 +119,7 @@ The [local package example](../examples/local/main.gown) uses explicit sources a
 
 [Local struct types](../examples/local/records.gown) preserve identity, field visibility, methods and automatic cleanup across package boundaries. [The C harness](../tests/platform/layout.c) tests both a direct and an imported `@repr(C)` type. Allocation probes check both transferred labels and the CLI checks invalid reuse before code generation.
 
-The [bytes package](../library/bytes/bytes.gown) supports equality, unsigned comparison, prefix and suffix matching, search and containment. The [byte sequence tests](../tests/byte_sequences.py) compare 4,096 input pairs at both optimization levels. The [borrow regression](../tests/fail/bytes-reset.gown) rejects a reset before the final search.
+The [bytes package](../src/bytes/bytes.gown) supports equality, unsigned comparison, prefix and suffix matching, search and containment. The [byte sequence tests](../tests/byte_sequences.py) compare 4,096 input pairs at both optimization levels. The [borrow regression](../tests/fail/bytes-reset.gown) rejects a reset before the final search.
 
 Phase 6 [coverage testing](../tests/fuzz/run.py) now mutates entry files and dependencies independently. The [driver](../tests/fuzz/driver.rs) compares complete diagnostics, validates primary and related locations against the selected source and checks both imported and single-file programs. Saved cases preserve the original source bytes and ordered path mappings for replay.
 
@@ -175,7 +177,7 @@ Phase 5 [binary search](../examples/binary-search.gown) accepts shared sorted in
 
 Phase 6 [result cleanup generation](../tests/result_cleanup.py) runs in `make memory` and `make verify`. All eight subsets of three owned results follow early and normal exits. The test checks 48 ordered releases at each optimization level and 24 compile-time failures for moves and escaping views.
 
-Phase 5 [`strconv.Atoi`](../library/strconv/strconv.gown) reads a shared string and returns a signed integer and an error. [Independent expectations](../tests/atoi.py) cover 196 inputs at each optimization level. A [moved string](../tests/fail/atoi-moved.gown) fails before code generation.
+Phase 5 [`strconv.Atoi`](../src/strconv/strconv.gown) reads a shared string and returns a signed integer and an error. [Independent expectations](../tests/atoi.py) cover 196 inputs at each optimization level. A [moved string](../tests/fail/atoi-moved.gown) fails before code generation.
 
 Phase 5 [shared string search](../examples/string-search.gown) provides five operations with UTF-8 byte offsets and no retained reference. [The runner](../tests/string_search.py) verifies 2,500 input pairs at O0 and O2. A [live search loan](../tests/fail/string-search-loan.gown) blocks replacement.
 
@@ -233,9 +235,9 @@ Phase 7 [conditional array access](platform-abi.md#emulated-array-access) checks
 
 Phase 6 [guarded writes](testing.md#guarded-writes) exercise 193 possible starting indices and one million attempted updates. All four implementations agreed with the independent checksum. Median differences from C, C++ and Rust were within 2% on one macOS arm64 host.
 
-Phase 5 [string counting](../library/strings/strings.gown) handles non-overlapping matches and empty patterns at Unicode code point boundaries. The [runner](../tests/string_search.py) compares 2,500 input pairs at O0 and O2. The [example](../examples/string-search.gown) retains its two allocations and two releases.
+Phase 5 [string counting](../src/strings/strings.gown) handles non-overlapping matches and empty patterns at Unicode code point boundaries. The [runner](../tests/string_search.py) compares 2,500 input pairs at O0 and O2. The [example](../examples/string-search.gown) retains its two allocations and two releases.
 
-Phase 5 [byte counting](../library/bytes/bytes.gown) accepts owners and full views. The [binary runner](../tests/byte_sequences.py) checks 4,096 pairs and 65,536 UTF-8 prefixes at each optimization level. Malformed sequences advance one byte. Resetting a borrowed buffer before its last count fails with `E201`.
+Phase 5 [byte counting](../src/bytes/bytes.gown) accepts owners and full views. The [binary runner](../tests/byte_sequences.py) checks 4,096 pairs and 65,536 UTF-8 prefixes at each optimization level. Malformed sequences advance one byte. Resetting a borrowed buffer before its last count fails with `E201`.
 
 Phase 3 [caller-supplied lengths](../tests/fail/make-size.gown) now reject an index equal to the unchanged size argument. The [diagnostic tests](../compiler/gownc/tests/diagnostics.rs) cover copies, references, mutable calls, clones, moves and control flow. The error identifies both the access and the allocation.
 
@@ -271,7 +273,7 @@ Phase 3 [offset limits](../tests/fail/make-offset.gown) enforce a known capacity
 
 Phase 5 [stable comparator sorting](../examples/stable-sort.gown) preserves the order of tied values with constant working space. [Tests](../tests/binary_search.py) compare 128 stable sequences at O0 and O2, including the signed extremes.
 
-Phase 6 [integer sorting](../library/slices/slices.gown) bounds ordinary sorts to O(n log n) work. The [runner](../tests/sort_inputs.py) checks 288 cases against `qsort`. On 4,097 reversed elements, heap sort uses 52,738 element writes at O0 and O2. Stable binary insertion preserves ties with 8,394,752 writes on that input.
+Phase 6 [integer sorting](../src/slices/slices.gown) bounds ordinary sorts to O(n log n) work. The [runner](../tests/sort_inputs.py) checks 288 cases against `qsort`. On 4,097 reversed elements, heap sort uses 52,738 element writes at O0 and O2. Stable binary insertion preserves ties with 8,394,752 writes on that input.
 
 Phase 3 [reduced lengths](../tests/fail/reduced-size.gown) and [capacities](../tests/fail/reduced-capacity.gown) carry signed offsets. The [bounds generator](../tests/bounds.py) checks the first invalid index, the previous valid element and large offsets that wrap to a valid access.
 
@@ -285,7 +287,7 @@ Phase 7 [mixed callback layouts](platform-abi.md#stack-arguments-in-callbacks) a
 
 Phase 5 [explicit type forwarding](../examples/generic-forward.gown) supports local and [imported calls](../examples/local/generic.gown). The [tests](../compiler/gownc/tests/packages.rs) cover unsigned literal context, indexed borrows, literal scopes and unused invalid callers.
 
-Phase 5 [`cmp.Compare` and `cmp.Less`](../library/cmp/cmp.gown) support both integer widths and all three profiles. The [runner](../tests/generics.py) checks 89 pairs directly and through callbacks. Imported constraint failures use the caller’s alias.
+Phase 5 [`cmp.Compare` and `cmp.Less`](../src/cmp/cmp.gown) support both integer widths and all three profiles. The [runner](../tests/generics.py) checks 89 pairs directly and through callbacks. Imported constraint failures use the caller’s alias.
 
 Phase 5 [integer extrema](../examples/extrema.gown) use shared owners and views. [Tests](../tests/binary_search.py) cover 508 results, including first ties. Known empty inputs fail at compile time and four dynamic cases reach the checked trap at both optimization levels.
 
@@ -543,7 +545,7 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 ## Next implementation unit
 
-Read the [live checkpoint](go-release-progress.md#current-checkpoint) before starting. The [first stage](go-implementation-plan.md#stage-1-baseline-and-first-port) pins the Go source, checks the existing compiler and installed consumer, ports current multi-reader EOF handling and records the supported surface. After the demonstration continue with ownership, native operations, modern syntax, concurrency, libraries, applications and final verification. The [prior port log](go1-port-log.md) retains the cases that led to this baseline.
+Follow the [standard library work list](standard-library.md#implementation-order) and [CLI rules](cli.md). Verify the exact tested revision with each platform and the Homebrew tap. Keep the [prior port log](go1-port-log.md) as historical evidence.
 
 ## API case priorities
 

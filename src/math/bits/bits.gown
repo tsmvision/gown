@@ -1,0 +1,168 @@
+// Copyright 2017 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/math/bits/bits.go. See src/slices/LICENSE and PATENTS.
+// Use explicit uint64 for desktop words. Mask low halves before narrowing.
+package bits
+
+const (
+	UintSize = 64
+	m0 = 6148914691236517205
+	m1 = 3689348814741910323
+	m2 = 1085102592571150095
+)
+
+func Len64(x uint64) int {
+	v := x
+	n := 0
+	if v >= 4294967296 { v = v >> 32; n = 32 }
+	if v >= 65536 { v = v >> 16; n = n + 16 }
+	if v >= 256 { v = v >> 8; n = n + 8 }
+	for v != 0 { v = v >> 1; n++ }
+	return n
+}
+
+func OnesCount64(x uint64) int {
+	v := ((x >> 1) &m0) + (x &m0)
+	v = ((v >> 2) &m1) + (v &m1)
+	v = ((v >> 4) + v) &m2
+	v = v + (v >> 8)
+	v = v + (v >> 16)
+	v = v + (v >> 32)
+	return int(v &127)
+}
+
+func Reverse64(x uint64) uint64 {
+	v := ((x >> 1) &m0) | ((x &m0) << 1)
+	v = ((v >> 2) &m1) | ((v &m1) << 2)
+	v = ((v >> 4) &m2) | ((v &m2) << 4)
+	return ReverseBytes64(v)
+}
+
+func ReverseBytes16(x uint16) uint16 { return (x >> 8) | (x << 8) }
+
+func ReverseBytes32(x uint32) uint32 {
+	v := ((x >> 8) &16711935) | ((x &16711935) << 8)
+	return (v >> 16) | (v << 16)
+}
+
+func ReverseBytes64(x uint64) uint64 {
+	v := ((x >> 8) &71777214294589695) | ((x &71777214294589695) << 8)
+	v = ((v >> 16) &281470681808895) | ((v &281470681808895) << 16)
+	return (v >> 32) | (v << 32)
+}
+
+func Len8(x uint8) int { return Len64(uint64(x)) }
+func OnesCount8(x uint8) int { return OnesCount64(uint64(x)) }
+func Reverse8(x uint8) uint8 { return uint8(Reverse64(uint64(x)) >> 56) }
+func LeadingZeros8(x uint8) int { return 8 - Len8(x) }
+func TrailingZeros8(x uint8) int {
+	if x == 0 { return 8 }
+	return Len8(x & (0 - x)) - 1
+}
+func RotateLeft8(x uint8, k int) uint8 {
+	s := k & 7
+	if s == 0 { return x }
+	return (x << s) | (x >> (8 - s))
+}
+
+func Len16(x uint16) int { return Len64(uint64(x)) }
+func OnesCount16(x uint16) int { return OnesCount64(uint64(x)) }
+func Reverse16(x uint16) uint16 { return uint16(Reverse64(uint64(x)) >> 48) }
+func LeadingZeros16(x uint16) int { return 16 - Len16(x) }
+func TrailingZeros16(x uint16) int {
+	if x == 0 { return 16 }
+	return Len16(x & (0 - x)) - 1
+}
+func RotateLeft16(x uint16, k int) uint16 {
+	s := k & 15
+	if s == 0 { return x }
+	return (x << s) | (x >> (16 - s))
+}
+
+func Len32(x uint32) int { return Len64(uint64(x)) }
+func OnesCount32(x uint32) int { return OnesCount64(uint64(x)) }
+func Reverse32(x uint32) uint32 { return uint32(Reverse64(uint64(x)) >> 32) }
+func LeadingZeros32(x uint32) int { return 32 - Len32(x) }
+func TrailingZeros32(x uint32) int {
+	if x == 0 { return 32 }
+	return Len32(x & (0 - x)) - 1
+}
+func RotateLeft32(x uint32, k int) uint32 {
+	s := k & 31
+	if s == 0 { return x }
+	return (x << s) | (x >> (32 - s))
+}
+
+func LeadingZeros64(x uint64) int { return 64 - Len64(x) }
+func TrailingZeros64(x uint64) int {
+	if x == 0 { return 64 }
+	return Len64(x & (0 - x)) - 1
+}
+func RotateLeft64(x uint64, k int) uint64 {
+	s := k & 63
+	if s == 0 { return x }
+	return (x << s) | (x >> (64 - s))
+}
+
+func Add32(x, y, carry uint32) (uint32, uint32) {
+	sum := x + y + carry
+	return sum, ((x &y) | ((x | y) &^ sum)) >> 31
+}
+
+func Sub32(x, y, borrow uint32) (uint32, uint32) {
+	diff := x - y - borrow
+	return diff, ((^x & y) | (^ (x ^ y) &diff)) >> 31
+}
+
+func Add64(x, y, carry uint64) (uint64, uint64) {
+	sum := x + y + carry
+	return sum, ((x &y) | ((x | y) &^ sum)) >> 63
+}
+
+func Sub64(x, y, borrow uint64) (uint64, uint64) {
+	diff := x - y - borrow
+	return diff, ((^x & y) | (^ (x ^ y) &diff)) >> 63
+}
+
+func Mul32(x, y uint32) (uint32, uint32) {
+	product := uint64(x) * uint64(y)
+	return uint32(product >> 32), uint32(product &4294967295)
+}
+
+func Mul64(x, y uint64) (uint64, uint64) {
+	x0 := x & 4294967295
+	x1 := x >> 32
+	y0 := y & 4294967295
+	y1 := y >> 32
+	w0 := x0 * y0
+	t := x1 * y0 + (w0 >> 32)
+	w1 := (t &4294967295) + x0 * y1
+	hi := x1 * y1 + (t >> 32) + (w1 >> 32)
+	return hi, x * y
+}
+
+func Rem32(hi, lo, y uint32) uint32 {
+	return uint32((uint64(hi) << 32 | uint64(lo)) % uint64(y))
+}
+
+func Rem64(hi, lo, y uint64) uint64 {
+	r := hi % y
+	for i := 64; i > 0; i-- {
+		top := r >> 63
+		r = (r << 1) | ((lo >> (i - 1)) &1)
+		if top != 0 || r >= y { r = r - y }
+	}
+	return r
+}
+
+func Len(x uint64) int { return Len64(x) }
+func LeadingZeros(x uint64) int { return LeadingZeros64(x) }
+func TrailingZeros(x uint64) int { return TrailingZeros64(x) }
+func OnesCount(x uint64) int { return OnesCount64(x) }
+func Reverse(x uint64) uint64 { return Reverse64(x) }
+func ReverseBytes(x uint64) uint64 { return ReverseBytes64(x) }
+func RotateLeft(x uint64, k int) uint64 { return RotateLeft64(x, k) }
+func Add(x, y, carry uint64) (uint64, uint64) { return Add64(x, y, carry) }
+func Sub(x, y, borrow uint64) (uint64, uint64) { return Sub64(x, y, borrow) }
+func Mul(x, y uint64) (uint64, uint64) { return Mul64(x, y) }
+func Rem(hi, lo, y uint64) uint64 { return Rem64(hi, lo, y) }

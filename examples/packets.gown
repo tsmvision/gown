@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 //
 // Unsigned field values from Go 1.27.5 src/encoding/binary/binary_test.go.
-// See library/encoding/binary/LICENSE and library/encoding/binary/PATENTS.
+// See src/encoding/binary/LICENSE and src/encoding/binary/PATENTS.
 package main
 
 import "encoding/binary"

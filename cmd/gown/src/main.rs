@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod cli;
 mod diagnostics;
 mod distribution;
 mod format;
@@ -11,24 +12,6 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, ExitCode},
 };
-
-const USAGE: &str = concat!("Gown ", include_str!("../../../VERSION"), "
-  gown check FILE [OPTIONS]
-  gown emit-llvm FILE [OPTIONS]
-  gown emit-header FILE [OPTIONS]
-  gown doc FILE|DIR [OPTIONS]
-  gown build FILE [-o OUTPUT] [--tasks pool|native] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
-  gown run FILE [--tasks pool|native] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
-  gown fmt FILE|DIR [--check]
-  gown test FILE|DIR [--run NAME] [--timeout 30s] [OPTIONS]
-  gown version
-  gown --version | -V | -v
-OPTIONS: --diagnostics text|json  --debug (emit-llvm, build, run)  --lib  --profile core|alloc|std  --target host|thumbv7em-none-eabi
-  --tasks pool|native  --allocator system|external  --package PATH=FILE (repeatable)  --package-root DIR
-  --package-version PATH=vX.Y.Z (repeatable, needs --package-root)
-FILE may be a package directory. A local gown.mod declares module PATH
-and exact require PATH vX.Y.Z dependencies. No packages are downloaded.
-Set GOWN_CLANG to the path of an LLVM Clang executable.");
 
 struct Scratch(PathBuf);
 impl Scratch {
@@ -153,7 +136,6 @@ fn compile(file: &Path, ir: &str, run: bool, output: Option<&str>) -> Result<u8,
         let _ = fs::remove_file(&out);
         return Err(e.to_string());
     }
-    println!("{}", out.display());
     Ok(0)
 }
 fn render(filename: &str, source: &str, error: gownc::Diagnostic) -> String {
@@ -295,13 +277,23 @@ fn diagnose(
 
 fn execute() -> Result<u8, String> {
     distribution::check()?;
-    let args: Vec<_> = env::args().skip(1).collect();
+    let args = match cli::arguments(env::args().skip(1).collect()) {
+        Ok(Some(args)) => args,
+        Ok(None) => return Ok(0),
+        Err(message) => {
+            eprintln!("{message}");
+            return Ok(2);
+        }
+    };
     let a: Vec<_> = args.iter().map(String::as_str).collect();
     if a.first() == Some(&"fmt") {
         return match a.as_slice() {
             [_, path] => format::run(Path::new(path), false),
             [_, path, "--check"] => format::run(Path::new(path), true),
-            _ => Err(USAGE.into()),
+            _ => Err(format!(
+                "gown {}: invalid arguments. Run 'gown help {}'.",
+                a[0], a[0]
+            )),
         };
     }
     let mut options = gownc::Options::default();
@@ -313,19 +305,6 @@ fn execute() -> Result<u8, String> {
     let mut package_root = None;
     let mut versions = BTreeMap::new();
     let (cmd, filename, output) = match a.as_slice() {
-        [] | ["help" | "--help" | "-h"] => {
-            println!("{USAGE}");
-            return Ok(0);
-        }
-        // Adapted from go1.0.1 src/cmd/go/version.go (The Go Authors).
-        ["version"] => {
-            println!("gown version {}", distribution::VERSION);
-            return Ok(0);
-        }
-        ["--version" | "-V" | "-v"] => {
-            println!("gown {}", distribution::VERSION);
-            return Ok(0);
-        }
         [cmd @ ("check" | "emit-llvm" | "emit-header" | "doc" | "build" | "run" | "test"), f, flags @ ..] =>
         {
             let inspect = matches!(*cmd, "check" | "emit-llvm" | "emit-header" | "doc");
@@ -397,22 +376,37 @@ fn execute() -> Result<u8, String> {
                         mappings.push((path, file));
                     }
                     "-o" if *cmd == "build" && output.is_none() => {
-                        output = Some(iter.next().copied().ok_or(USAGE)?);
+                        output = Some(iter.next().copied().ok_or("expected -o output")?);
                     }
-                    _ if !inspect => return Err(USAGE.into()),
+                    _ if !inspect => {
+                        return Err(format!(
+                            "gown {}: invalid arguments. Run 'gown help {}'.",
+                            a[0], a[0]
+                        ))
+                    }
                     "--lib" => options.library = true,
                     "--target" => {
                         options.target = match iter.next().copied() {
                             Some("host") => gownc::Target::Host,
                             Some("thumbv7em-none-eabi") => gownc::Target::CortexM4,
-                            _ => return Err(USAGE.into()),
+                            _ => {
+                                return Err(format!(
+                                    "gown {}: invalid arguments. Run 'gown help {}'.",
+                                    a[0], a[0]
+                                ))
+                            }
                         }
                     }
                     "--allocator" => {
                         options.external_allocator = match iter.next().copied() {
                             Some("system") => false,
                             Some("external") => true,
-                            _ => return Err(USAGE.into()),
+                            _ => {
+                                return Err(format!(
+                                    "gown {}: invalid arguments. Run 'gown help {}'.",
+                                    a[0], a[0]
+                                ))
+                            }
                         }
                     }
                     "--profile" => {
@@ -420,10 +414,20 @@ fn execute() -> Result<u8, String> {
                             Some("core") => gownc::Profile::Core,
                             Some("alloc") => gownc::Profile::Alloc,
                             Some("std") => gownc::Profile::Std,
-                            _ => return Err(USAGE.into()),
+                            _ => {
+                                return Err(format!(
+                                    "gown {}: invalid arguments. Run 'gown help {}'.",
+                                    a[0], a[0]
+                                ))
+                            }
                         })
                     }
-                    _ => return Err(USAGE.into()),
+                    _ => {
+                        return Err(format!(
+                            "gown {}: invalid arguments. Run 'gown help {}'.",
+                            a[0], a[0]
+                        ))
+                    }
                 }
             }
             options.profile = profile.unwrap_or(match options.target {
@@ -433,7 +437,12 @@ fn execute() -> Result<u8, String> {
             options.pool_tasks = tasks.unwrap_or(!inspect);
             (*cmd, *f, output)
         }
-        _ => return Err(USAGE.into()),
+        _ => {
+            return Err(format!(
+                "gown {}: invalid arguments. Run 'gown help {}'.",
+                a[0], a[0]
+            ))
+        }
     };
     let json = diagnostics.unwrap_or(false);
     let path = Path::new(filename);

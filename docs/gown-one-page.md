@@ -2014,7 +2014,7 @@ func TestAnswer(t &mut testing.T) {
 }
 ```
 
-A test is a free function named `Test` or starting with `Test` followed by a character other than a lowercase letter. It has one exclusive `testing.T` parameter, no type parameters and no results. The [testing package](../library/testing/testing.gown) is available to the test command. It records the first failing call. Passing `t` to a detached task fails the ordinary lifetime checks.
+A test is a free function named `Test` or starting with `Test` followed by a character other than a lowercase letter. It has one exclusive `testing.T` parameter, no type parameters and no results. The [testing package](../src/testing/testing.gown) is available to the test command. It records the first failing call. Passing `t` to a detached task fails the ordinary lifetime checks.
 
 | Call | Effect |
 |---|---|
@@ -2127,7 +2127,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves 36 bundled packages for ordinary programs, including `unicode`, `unicode/utf8`, `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85`, `encoding/base64` and `encoding/hex` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. Run `gown list std` for all 44 ordinary imports. The [standard library](standard-library.md) includes `sort`, `math`, `math/bits`, `unicode/utf16`, `hash/adler32`, `hash/crc32`, `hash/crc64` and `io/ioutil`. Existing packages include `unicode`, `unicode/utf8`, `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85`, `encoding/base64` and `encoding/hex` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 
@@ -2702,25 +2702,23 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E304` — A raw access needs an `unsafe` block in this function and a supported storage origin.
 
 ```text
-gown check FILE [OPTIONS]
-gown emit-llvm FILE [OPTIONS]
-gown emit-header FILE [OPTIONS]
-gown doc FILE|DIR [OPTIONS]
-gown build FILE [-o OUTPUT] [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
-gown run FILE [--package-root DIR] [--package-version PATH=vX.Y.Z]... [--package PATH=FILE]...
-gown fmt FILE|DIR [--check]
-gown test FILE|DIR [--run NAME] [--timeout 30s] [OPTIONS]
-gown --help
+gown help [command]
+gown build [-o output] [build flags] [package]
+gown check [check flags] [package]
+gown doc [check flags] [package]
+gown emit-header [check flags] [package]
+gown emit-llvm [check flags] [-debug] [package]
+gown fmt [-check] [package]
+gown list std
+gown run [build flags] package
+gown test [-run name] [-timeout 30s] [package]
 gown version
-gown --version
-gown -V
-gown -v
-OPTIONS include --diagnostics text|json, --debug, --lib, --profile core|alloc|std,
---target host|thumbv7em-none-eabi, --tasks pool|native, --allocator system|external,
---package PATH=FILE, --package-root DIR and --package-version PATH=vX.Y.Z
+gown help buildflags
+gown help packages
+gown help testflag
 ```
 
-Build with `cargo build --workspace --locked --offline`. Use `.\target\debug\gown.exe` in Windows PowerShell or `./target/debug/gown` on Linux and macOS. `check` is silent on success. `emit-llvm` writes checked IR to standard output. `build` writes a new host executable at the default path or a fresh path supplied with `-o`. It will not overwrite an existing file. `run` compiles and executes a temporary binary. Both native commands use Clang at `-O2` by default. With `--debug` they use `-O0` and include source line information. Set `GOWN_CLANG` to select the executable. `help`, `-h` and no arguments also show help. `gown version` prints `gown version go1.27.5`. The flags `-v`, `-V` and `--version` each print `gown go1.27.5` on one line and leave standard error empty. Use `-V` or `--version` with the original go1.27.5 archive. The current source and Homebrew revisions 1 and later also support `-v`. From revision 2, Homebrew installs LLVM with Gown and the launcher selects Clang and the macOS SDK for native commands. The release ID keeps every component of the corresponding Go tag.
+Build with `cargo build --workspace --locked --offline`. Use `.\target\debug\gown.exe` in Windows PowerShell or `./target/debug/gown` on Linux and macOS. `check` is silent on success. `emit-llvm` writes checked IR to standard output. `build` writes a new host executable at the default path or a fresh path supplied with `-o`. It will not overwrite an existing file. `run` compiles and executes a temporary binary. Both native commands use Clang at `-O2` by default. With `--debug` they use `-O0` and include source line information. Set `GOWN_CLANG` to select the executable. Follow the [CLI conventions](cli.md). Use `gown help` or `gown help build` for detailed help. A bare command, `-h` or `--help` prints usage on standard error with exit status 2. Run `gown version` for one line such as `gown version go1.27.5 darwin/arm64`. As in Go, the global flags `-v`, `-V` and `--version` are invalid. They print the flag error and usage on standard error with status 2. From revision 2, Homebrew installs LLVM with Gown and the launcher selects Clang and the macOS SDK for native commands. The release ID keeps every component of the corresponding Go tag.
 
 ## Proposed syntax
 

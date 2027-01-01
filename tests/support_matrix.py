@@ -72,7 +72,7 @@ def main():
     pairs, paths = check(text, pin)
     for before, after in [
         ("[go-multi](../tests/pass/go-multi.gown)", "`import io`"),
-        ("../tests/pass/go-multi.gown", "../library/io/copy.gown"),
+        ("../tests/pass/go-multi.gown", "../src/io/copy.gown"),
         ("../tests/fail/multi-source.gown", "../tests/pass/go-multi.gown"),
         ("E201 at 9", "E201 at 8"),
         ("`bytes` `strings` | 2", "`bytes` `strings` | 1"),

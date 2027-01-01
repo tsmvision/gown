@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 //
 // Adapted from go1.27.5 src/unicode/utf8/utf8.go.
-// See library/slices/LICENSE and PATENTS.
+// See src/slices/LICENSE and PATENTS.
 package utf8
 
 const (

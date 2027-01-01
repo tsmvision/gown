@@ -47,77 +47,8 @@ fn located(package: Option<usize>, diagnostic: crate::Diagnostic) -> PackageDiag
     }
 }
 
-// Pure Gown packages can use the same dependency traversal as local code.
-// Keep the source and the reserved import path in one registry.
-fn bundled_source(path: &str) -> Option<(&'static str, &'static str)> {
-    match path {
-        "flag" => Some(("flag", include_str!("../../../../library/flag/flag.gown"))),
-        "mime/multipart" => Some((
-            "multipart",
-            concat!(
-                include_str!("../../../../library/mime/multipart/multipart.gown"),
-                "\n",
-                include_str!("../../../../library/internal/mime-token.gown"),
-                "\n",
-                include_str!("../../../../library/mime/multipart/disposition.gown")
-            ),
-        )),
-        "text/template" => Some((
-            "template",
-            concat!(
-                include_str!("../../../../library/text/template/funcs.gown"),
-                "\n",
-                include_str!("../../../../library/text/template/parse.gown"),
-                "\n",
-                include_str!("../../../../library/text/template/exec.gown")
-            ),
-        )),
-        _ => None,
-    }
-}
-
-fn bundled(path: &str) -> bool {
-    bundled_source(path).is_some()
-        || matches!(
-            path,
-            "cmp"
-                | "database/sql"
-                | "context"
-                | "time"
-                | "sync"
-                | "net"
-                | "net/url"
-                | "html"
-                | "mime"
-                | "net/http"
-                | "net/http/httptest"
-                | "bufio"
-                | "io"
-                | "os"
-                | "path"
-                | "path/filepath"
-                | "reflect"
-                | "fmt"
-                | "errors"
-                | "encoding/ascii85"
-                | "encoding/asn1"
-                | "encoding/base64"
-                | "encoding/hex"
-                | "encoding/binary"
-                | "encoding/json"
-                | "encoding/pem"
-                | "bytes"
-                | "maps"
-                | "slices"
-                | "strconv"
-                | "strings"
-                | "unicode"
-                | "unicode/utf8"
-        )
-}
-
 pub(crate) fn valid_path(path: &str) -> bool {
-    !bundled(path)
+    crate::stdlib::lookup(path).is_none()
         && path.split('/').all(|part| {
             !matches!(part, "" | "." | "..")
                 && part
@@ -287,7 +218,7 @@ fn order(
             let (id, files) = if let Some(PackageId::Local(index)) = known {
                 // Every dynamically loaded package is already active or visited.
                 (PackageId::Local(index), vec![packages[index].source])
-            } else if let Some((name, source)) = bundled_source(path) {
+            } else if let Some((import_path, Some(source))) = crate::stdlib::lookup(path) {
                 if profile == Profile::Core {
                     return Err(located(
                         parent,
@@ -296,12 +227,13 @@ fn order(
                             .error("E302", format!("{path} requires alloc or std")),
                     ));
                 }
+                let name = import_path.rsplit('/').next().unwrap();
                 let id = PackageId::Bundled(name);
                 paths.insert(path.to_owned(), id);
                 (id, vec![source])
             } else {
                 let Some(provider) = loader.as_deref_mut() else { continue };
-                if bundled(path) {
+                if crate::stdlib::lookup(path).is_some() {
                     continue;
                 }
                 if !valid_path(path) {

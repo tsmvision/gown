@@ -98,7 +98,7 @@ At `ce75496`, [Windows](https://github.com/tsmvision/gown/actions/runs/528651402
 
 At `47d94ed`, [Windows](https://github.com/tsmvision/gown/actions/runs/52871124572/job/163676568176), [Ubuntu](https://github.com/tsmvision/gown/actions/runs/52871124572/job/163676567686) and [macOS](https://github.com/tsmvision/gown/actions/runs/52871124572/job/163676568186) passed 428 compiler tests, 23 native build and run pairs, 29 rejections and nine dynamic conversion and shift traps. Keep the [20 parsing](../tests/pass/go-decimals.gown) and [90 formatting](../tests/pass/go-formats.gown) cases from Go. The [power sweep](../tests/decimal_powers.py) checked all 2,375 positive binary powers at O0 and O2 on both Unix hosts. Each also passed 97 address sanitizer cases and 512 mutations.
 
-**Migration and cost.** The two new numeric names are reserved. An invalid conversion can now fail at compile time or run a range guard before native conversion. A [borrowed substring](../tests/pass/float-owner.gown) takes one temporary allocation to parse. Shortest formatting uses the upstream [scaling table](../library/strconv/upstream/pow10tab.go) and one owned result buffer. Parsing and explicit precision still use the host's decimal functions.
+**Migration and cost.** The two new numeric names are reserved. An invalid conversion can now fail at compile time or run a range guard before native conversion. A [borrowed substring](../tests/pass/float-owner.gown) takes one temporary allocation to parse. Shortest formatting uses the upstream [scaling table](../src/strconv/upstream/pow10tab.go) and one owned result buffer. Parsing and explicit precision still use the host's decimal functions.
 
 ### 0.10.0 owner collection tests
 

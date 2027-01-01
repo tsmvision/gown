@@ -1,0 +1,38 @@
+// Copyright 2009, 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/hash/crc32/crc32_generic.go. See src/slices/LICENSE and PATENTS.
+// Use an owned table and a shared borrow. Keep the reflected polynomial and byte order.
+package crc32
+
+const (
+	Size = 4
+	IEEE = uint32(3988292384)
+	Castagnoli = uint32(2197175160)
+	Koopman = uint32(3945912366)
+)
+
+// Keep each unsigned word in a fixed-width field to avoid narrowing.
+type Table struct {
+	poly uint32
+}
+
+func MakeTable(poly uint32) Table { return Table{poly: poly} }
+
+func Update(crc uint32, table &Table, data &[]byte) uint32 {
+	v := ^crc
+	for _, b := range data {
+		entry := (v &255) ^ uint32(b)
+		for j := 0; j < 8; j++ {
+			if entry & 1 == 1 { entry = (entry >> 1) ^ table.poly } else { entry = entry >> 1 }
+		}
+		v = entry ^ (v >> 8)
+	}
+	return ^v
+}
+
+func Checksum(data &[]byte, table &Table) uint32 { return Update(0, table, data) }
+
+func ChecksumIEEE(data &[]byte) uint32 {
+	t := MakeTable(IEEE)
+	return Checksum(data, t)
+}

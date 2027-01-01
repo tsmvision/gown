@@ -8,7 +8,7 @@ import signal
 import subprocess
 import tempfile
 
-from installed import check_callers
+from installed import check_callers, check_cli, check_standard_library
 from smoke import FAIL, PASS, package_flags
 from modules import run as check_modules
 from tooling import run as check_tools
@@ -215,7 +215,7 @@ def compare_workloads(work):
                     "--target-dir", dest], cwd=base, check=True, timeout=600)
     old = dest / "debug" / f"gown{EXT}"
     expect("baseline", invoke(old, "--version").stdout.strip(), "gown " + baseline)
-    print("Stress versions", baseline, invoke(CLI, "--version").stdout.strip(),
+    print("Stress versions", baseline, invoke(CLI, "version").stdout.strip(),
           invoke(clang, "--version").stdout.splitlines()[0])
     payload = json.dumps(list(range(200000)), separators=(",", ":")).encode()
     (work / "input.json").write_bytes(payload)
@@ -552,16 +552,8 @@ def main():
         subprocess.run(["cargo", action, "--workspace", "--locked", "--offline"],
                        cwd=ROOT, check=True, timeout=900)
     version = (ROOT / "VERSION").read_bytes().decode("ascii")
-    for flag in ("--version", "-V", "-v"):
-        result = invoke(CLI, flag, GOWN_CLANG=str(tmp / "missing clang"))
-        expect(flag, result.stdout, f"gown {version}\n")
-        expect(flag + " stderr", result.stderr, "")
-        bad = invoke(CLI, flag, "extra", reject=True)
-        assert not bad.stdout and "gown check FILE" in bad.stderr
-    expect("version", invoke(CLI, "version").stdout, f"gown version {version}\n")
-    expect("help version", invoke(CLI, "--help").stdout.splitlines()[0], f"Gown {version}")
-    bad = invoke(CLI, "version", "extra", reject=True)
-    assert not bad.stdout and "gown version" in bad.stderr
+    check_cli(CLI, version, tmp)
+    check_standard_library(CLI, ROOT, tmp)
     with tempfile.TemporaryDirectory(prefix="gown desktop ", dir=tmp) as folder:
         work = Path(folder)
         check_programs(work)

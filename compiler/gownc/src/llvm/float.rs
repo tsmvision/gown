@@ -148,7 +148,7 @@ done.print{id}:",
 // Embed the upstream table unchanged in the compiler. Emit the pairs only
 // in a module using the decimal library. No Go installation is required.
 pub(super) fn powers(out: &mut String) {
-    let source = include_str!("../../../../library/strconv/upstream/pow10tab.go");
+    let source = include_str!("../../../../src/strconv/upstream/pow10tab.go");
     let mut count = 0;
     out.push_str("@.decimal.powers = private constant [696 x { i64, i64 }] [\n");
     for line in source.lines() {

@@ -6,7 +6,7 @@
 // See llvm/scheduler/LICENSE and PATENTS.
 use super::*;
 
-pub(crate) const SOURCE: &str = include_str!("../../../library/testing/testing.gown");
+pub(crate) const SOURCE: &str = include_str!("../../../src/testing/testing.gown");
 
 #[derive(Clone, Debug)]
 pub struct TestCase {

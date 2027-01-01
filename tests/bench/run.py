@@ -298,7 +298,7 @@ def run(stem, workload, iterations, expected, filename, *, profile="core", extra
                                            for k,v in medians.items() if k!="Gown"},
                       os=platform.system()+" "+platform.release(), machine=platform.machine(),
                       clang=output(CLANG, "--version").splitlines()[0],
-                      rust=output(RUSTC, "--version").strip(), gown=output(CLI, "--version").strip(),
+                      rust=output(RUSTC, "--version").strip(), gown=output(CLI, "version").strip(),
                       options="O2, C/C++ -fwrapv, Rust wrapping arithmetic, no LTO")
         if stem == "words":
             result["probe"] = dict(allocations_per_kernel=1, releases_per_kernel=1, bytes_per_buffer=512)
@@ -351,7 +351,7 @@ if __name__ == "__main__":
     if all(workloads.values()):
         report = dict(os=platform.system()+" "+platform.release(), machine=platform.machine(),
                       clang=output(CLANG, "--version").splitlines()[0],
-                      rust=output(RUSTC, "--version").strip(), gown=output(CLI, "--version").strip(),
+                      rust=output(RUSTC, "--version").strip(), gown=output(CLI, "version").strip(),
                       seed=SEED, scope="process", optimization="O2", workloads=workloads)
         (ROOT/"target/benchmark-rss.json").write_text(json.dumps(report, indent=2)+"\n")
         print("process peak RSS: target/benchmark-rss.json")

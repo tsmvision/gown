@@ -1,0 +1,32 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/hash/crc64/crc64.go. See src/slices/LICENSE and PATENTS.
+// Use an owned table and a shared borrow. Keep the reflected polynomial and byte order.
+package crc64
+
+const (
+	Size = 8
+	ISO = uint64(15564440312192434176)
+	ECMA = uint64(14514072000185962306)
+)
+
+// Keep each unsigned word in a fixed-width field to avoid narrowing.
+type Table struct {
+	poly uint64
+}
+
+func MakeTable(poly uint64) Table { return Table{poly: poly} }
+
+func Update(crc uint64, table &Table, data &[]byte) uint64 {
+	v := ^crc
+	for _, b := range data {
+		entry := (v &255) ^ uint64(b)
+		for j := 0; j < 8; j++ {
+			if entry & 1 == 1 { entry = (entry >> 1) ^ table.poly } else { entry = entry >> 1 }
+		}
+		v = entry ^ (v >> 8)
+	}
+	return ^v
+}
+
+func Checksum(data &[]byte, table &Table) uint64 { return Update(0, table, data) }

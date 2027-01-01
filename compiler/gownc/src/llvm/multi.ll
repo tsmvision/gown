@@ -4,7 +4,7 @@
 ;
 
 ; Adapted from go1.27.5 src/io/multi.go and go1.0.1 src/pkg/io/multi.go.
-; See library/slices and upstream/go1.0.1 for LICENSE and PATENTS.
+; See src/slices and upstream/go1.0.1 for LICENSE and PATENTS.
 ; Endpoint pointers, count, current reader. Writers start at index zero
 ; on every call. Advance on EOF, retry immediately only for zero bytes.
 %io.multi = type { ptr, i64, i64 }

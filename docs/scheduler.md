@@ -32,7 +32,7 @@ A timer uses monotonic time. Tasks with a context or timer case recheck it on a 
 
 ## Host boundaries
 
-Use a fixed 256 KiB guarded stack per started task. Recursion must fit this budget. There is no automatic stack growth. On Linux and macOS, create the context on its assigned worker and supply a zero-argument entry function. Pass no pointer through a variadic integer argument. The scheduler context must outlive the task. See the [Linux context interface](https://man7.org/linux/man-pages/man3/makecontext.3.html) and [Apple context interface](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/makecontext.3.html).
+Use a fixed 256 KiB guarded stack per started task. Recursion must fit this budget. There is no automatic stack growth. On Linux and macOS, create the context on its assigned worker and supply a zero-argument entry function. Pass no pointer through a variadic integer argument. The scheduler context must outlive the task. See the [Linux context interface](https://man7.org/linux/man-pages/man3/makecontext.3.html) and [Apple context interface](https://developer.apple.com/src/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/makecontext.3.html).
 
 On Windows, convert the worker into a scheduler fiber. Create a task fiber for each initial entry. Explicitly switch back to the scheduler before releasing the finished fiber. Reuse a fiber only from its assigned thread. See [Windows fibers](https://learn.microsoft.com/en-us/windows/win32/procthread/fibers).
 

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 PACKAGE_FLAGS = {
-    "tests/pass/go-sni.gown": ["--package", "gown/internal/tls=library/crypto/tls/selection.gown"],
+    "tests/pass/go-sni.gown": ["--package", "gown/internal/tls=src/crypto/tls/selection.gown"],
     "examples/streams.gown": ["--package-root", "examples/local"],
     "examples/queue.gown": ["--package-root", "examples/local"],
     "tests/pass/go-queue.gown": ["--package-root", "examples/local"],

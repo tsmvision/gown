@@ -1,0 +1,10 @@
+package main
+
+import "sort"
+
+func main() {
+	a := []int{3, 1, 2}
+	view := a[:]
+	sort.Ints(&mut a)
+	println(view[0])
+}

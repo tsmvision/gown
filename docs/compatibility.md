@@ -148,7 +148,7 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 - Files and data include `io`, `bufio`, `os`, `path`, `fmt`, `errors` and `encoding/json`. Keep readers borrowed across each call. The receiving owner releases each opened handle.
 - Workers and network programs use `context`, `sync`, `time`, `net`, `net/http` and `net/http/httptest`. The [concurrency checks](testing.md) include cancellation, shutdown and limits. The `database/sql` fixture remains experimental.
 - The [module tests](../tests/modules.py) cover multi-file initialization, package roots, version pinning and inaccessible paths. The [test harness](../tests/tooling.py) covers formatting, `testing` entry points and timeouts.
-- The [host tests](../tests/desktop.py) check the CLI and C boundary. The command surface comprises `check`, `emit-llvm`, `emit-header`, `doc`, `build`, `run`, `fmt`, `test`, `--help`, `version`, `--version` and `-V`. Success returns zero. Compiler errors return one, leave the output path untouched and identify the cause. A launched program can return its own status. JSON diagnostics use one-based UTF-8 byte locations.
+- The [host tests](../tests/desktop.py) check the CLI and C boundary. See the [CLI contract](cli.md) for commands and flags. Usage errors return two. Success returns zero. Compiler errors return one, leave the output path untouched and identify the cause. A launched program can return its own status. JSON diagnostics use one-based UTF-8 byte locations.
 
 ## Public interface freeze
 

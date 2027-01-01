@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 //
 // First 20 decimal cases of atoftests in Go 1.27.5
-// src/internal/strconv/atof_test.go. See library/strconv/LICENSE and PATENTS.
+// src/internal/strconv/atof_test.go. See src/strconv/LICENSE and PATENTS.
 package main
 
 import "strconv"

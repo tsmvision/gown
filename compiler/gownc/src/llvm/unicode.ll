@@ -3,7 +3,7 @@
 ; license that can be found in the LICENSE file.
 ;
 ; go1.27.5 src/unicode/tables.go, _CaseRanges (Unicode 17.0.0).
-; See library/slices/LICENSE and PATENTS.
+; See src/slices/LICENSE and PATENTS.
 ; Verify each row with scripts/go_source.py --mirror target/go.
 ; Fields are Lo, Hi, Delta[UpperCase], Delta[LowerCase], Delta[TitleCase].
 @.unicode.cases = private constant [336 x [5 x i32]] [

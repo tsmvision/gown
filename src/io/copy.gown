@@ -220,7 +220,7 @@ func sectionSeek(pos, length, delta, whence int) (int, error) {
 // license that can be found in the LICENSE file.
 //
 
-// Reader behavior follows go1.27.5 src/io/multi.go. See library/slices/LICENSE
+// Reader behavior follows go1.27.5 src/io/multi.go. See src/slices/LICENSE
 // and PATENTS. Writer checks also retain the original go1.0.1 adaptation.
 // The cursor advances once for every exact EOF, even when returning data.
 func multiRead(r &mut io.Reader, dst &mut []byte, last bool) (int, error, bool) {

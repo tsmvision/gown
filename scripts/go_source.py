@@ -128,7 +128,7 @@ def generate(mirror, tasks):
     require(git("show", COMMIT + ":VERSION").splitlines()[0].decode() == TAG,
             "upstream VERSION first line differs")
     for notice in ("LICENSE", "PATENTS"):
-        require(git("show", COMMIT + ":" + notice) == (ROOT / "library/slices" / notice).read_bytes(),
+        require(git("show", COMMIT + ":" + notice) == (ROOT / "src/slices" / notice).read_bytes(),
                 f"upstream {notice} differs from the bundled notice")
     files = sorted(set(tasks.values()).union(COMPANIONS))
     entries = git("ls-tree", "-r", "-z", COMMIT, "--", *files)

@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 //
 // go1.27.5 src/unicode/letter.go and tables.go (Unicode 17.0.0).
-// See library/slices/LICENSE and PATENTS. Keep this independent of the
+// See src/slices/LICENSE and PATENTS. Keep this independent of the
 // host compiler's Unicode version.
 
 use crate::unicode::{DIGIT, LETTER};

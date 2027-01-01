@@ -8,12 +8,85 @@ import re
 import shutil
 import subprocess
 import tarfile
+import tempfile
 
 DIST = Path(__file__).resolve().parent
 WORK = DIST.parent / "Gown installation tests"
 EXT = ".exe" if os.name == "nt" else ""
 TARGETS = {("Windows", "amd64"): "windows-amd64", ("Linux", "x86_64"): "linux-amd64",
            ("Darwin", "arm64"): "darwin-arm64"}
+
+
+def check_cli(gown, version, work):
+    """Check the same command contract before packaging and after extraction."""
+    def run(*args, status=0):
+        r = subprocess.run([gown, *args], cwd=work, capture_output=True, encoding="utf-8",
+                           timeout=30, env=dict(os.environ, GOWN_CLANG=str(work / "absent clang")))
+        assert r.returncode == status, (args, r)
+        assert not (r.stdout if status else r.stderr), (args, r)
+        return r.stderr if status else r.stdout
+
+    target = TARGETS[platform.system(), platform.machine().lower()].replace("-", "/")
+    assert run("version") == f"gown version {version} {target}\n"
+    help_text = run("help")
+    assert help_text.startswith("Gown is a tool for managing Gown source code.\n\nUsage:\n\n\tgown <command> [arguments]\n")
+    assert run(status=2) == run("-h", status=2) == run("--help", status=2) == help_text
+    for flag, spelling in (("-v", "-v"), ("-V", "-V"), ("--version", "-version")):
+        error = f"flag provided but not defined: {spelling}\n" + help_text
+        assert run(flag, status=2) == run(flag, "extra", status=2) == error
+    names = ["build", "check", "doc", "emit-header", "emit-llvm", "fmt", "list", "run", "test", "version"]
+    for name in names:
+        assert f"\t{name:<11} " in help_text
+        usage = run("help", name).splitlines()[0]
+        assert usage.startswith("usage: gown " + name)
+        extra = " and 'gown help testflag'" if name == "test" else ""
+        assert run(name, "-h", status=2) == f"{usage}\nRun 'gown help {name}'{extra} for details.\n"
+    assert "unknown command" in run("bogus", status=2)
+    assert "unknown help topic" in run("help", "bogus", status=2)
+    assert "usage: gown version" in run("version", "extra", status=2)
+    assert "flag needs an argument: -o" in run("build", "-o", status=2)
+    assert "flag provided but not defined: -bogus" in run("check", "-bogus", status=2)
+    paths = run("list", "std").splitlines()
+    assert paths == sorted(set(paths)) and "testing" not in paths
+    assert {"encoding/binary", "net/http", "slices", "unicode/utf8"} <= set(paths)
+    assert "usage: gown list" in run("list", "std", "extra", status=2)
+    print("Verified all command help, usage, streams, exit codes and", len(paths), "standard imports")
+
+
+def check_standard_library(gown, root, work):
+    """Run the same native probe from the checkout and each standalone archive."""
+    def run(*args, reject=False):
+        result = subprocess.run([gown, *args], cwd=work, capture_output=True, encoding="utf-8", timeout=60)
+        assert result.returncode == int(reject), (args, result)
+        assert not (result.stdout if reject else result.stderr), (args, result)
+        return result.stderr if reject else result.stdout
+
+    source = root / "examples/stdlib.gown"
+    expected = ("1\n7\n5\n65536\n128578\n1114111\n65533\n65533\n38600999\n891568578\n910901175\n"
+                "3231342946509354535\nmissing\n64\n7\n128\n9223372036854775808\n18446744073709551614\n"
+                "1\n9223372036854775808\n2147483648\n-2\n-3\n-2\n1\n1\nok\n")
+    assert run("run", source) == expected
+    assert not run("check", "-diagnostics=json", source)
+    assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
+    with tempfile.TemporaryDirectory(prefix="standard imports ", dir=work) as tmp:
+        folder = Path(tmp)
+        probe = folder / "probe.gown"
+        packages = run("list", "std").splitlines()
+        assert {"math", "math/bits", "io/ioutil", "sort", "hash/crc32", "hash/crc64",
+                "hash/adler32", "unicode/utf16"} <= set(packages)
+        for path in packages:
+            probe.write_text(f'package main\nimport "{path}"\nfunc main() {{}}\n')
+            assert not run("check", probe)
+        assert "E101" in run("check", "-package", f"sort={probe}", source, reject=True)
+        bad = root / "tests/fail/stdlib-borrow.gown"
+        exe = folder / ("program" + EXT)
+        for cmd in ("check", "emit-llvm", "build"):
+            flags = ["-o", exe] if cmd == "build" else []
+            assert "E201" in run(cmd, *flags, bad, reject=True)
+            assert not exe.exists()
+        assert not run("build", "-o", exe, source)
+        assert subprocess.check_output([exe], cwd=work, text=True, timeout=30) == expected
+    print("Native standard imports, alias, flag order, shadowing and E201 passed")
 
 
 def checked_extract(archive, expected, prefix):
@@ -221,7 +294,8 @@ def verify():
     assert stable.name == f"gown-{version}-{target}"
     assert all((stable / file).is_file() for file in (
         "GO-LICENSE", "GO-PATENTS", "GO1-LICENSE", "GO1-PATENTS",
-        "library/slices/slices.gown", "docs/install.md",
+        "src/gown.mod", "src/slices/slices.gown", "src/sort/sort.gown", "docs/install.md",
+        "src/unicode/utf16/utf16.gown", "src/math/math.gown", "upstream/" + version + "/stdlib.json",
         "compiler/gownc/src/llvm/scheduler/runtime.c", "compiler/gownc/src/llvm/net.c"))
     manual = stable / "docs/gown-one-page.html"
     page = manual.read_text(encoding="utf-8")
@@ -232,12 +306,8 @@ def verify():
     check_documents(stable)
     assert not list(stable.rglob("*.py"))
     gown = cli(stable)
-    assert call(gown, "version").stdout == f"gown version {version}\n"
-    for flag in ("--version", "-V", "-v"):
-        info = call(gown, flag, GOWN_CLANG=str(WORK / "absent clang"))
-        assert info.stdout == f"gown {version}\n" and not info.stderr
-    bad = call(gown, "-v", "extra", reject=True)
-    assert not bad.stdout and "gown check FILE" in bad.stderr
+    check_cli(gown, version, WORK)
+    check_standard_library(gown, stable, WORK)
     assert call(gown, "run", stable / "tests/pass/raw-offset.gown").stdout == "42\n2\n40\n"
     failure = call(gown, "check", stable / "tests/fail/raw-escape.gown", reject=True)
     assert not failure.stdout and "raw-escape.gown:6:" in failure.stderr and "E205" in failure.stderr

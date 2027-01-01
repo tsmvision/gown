@@ -12,6 +12,8 @@ mod llvm;
 mod maps;
 mod mir;
 mod sema;
+mod stdlib;
+pub use stdlib::standard_packages;
 mod testing;
 mod unicode;
 pub use testing::{emit_test, test_cases, TestCase};
