@@ -1,0 +1,82 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/encoding/hex/hex_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+)
+
+func pair(text &string, src []byte) {
+	if hex.EncodeToString(src) != text { println("string encode") }
+	buf := make([]byte, hex.EncodedLen(len(src)))
+	n := hex.Encode(&mut buf, src)
+	want := make([]byte, len(text))
+	copy(&mut want, text)
+	if n != len(text) || !bytes.Equal(buf, want) { println("encode") }
+	out := make([]byte, hex.DecodedLen(n))
+	size, err := hex.Decode(&mut out, buf)
+	if err != nil || size != len(src) || !bytes.Equal(out, src) { println("decode") }
+	result, problem := hex.DecodeString(text)
+	if problem != nil || !bytes.Equal(result, src) { println("string decode") }
+}
+
+func badByte(value int) {
+	data := []byte{52, 49, 48, 48}
+	data[3] = value
+	dst := []byte{0, 99}
+	n, err := hex.Decode(&mut dst, data)
+	if n != 0 || dst[0] != 65 || dst[1] != 99 { println("prefix") }
+	println(err)
+	wrapped := fmt.Errorf("read: %w", err)
+	var bad hex.InvalidByteError
+	if !errors.As(wrapped, &mut bad) || int(bad) != value { println("invalid byte") }
+	if errors.Is(wrapped, hex.ErrLength) { println("wrong cause") }
+	var other base64.CorruptInputError
+	if errors.As(wrapped, &mut other) { println("unrelated") }
+	fake := errors.New("encoding/hex: invalid byte: ")
+	if errors.As(fake, &mut bad) || int(bad) != value { println("plain error") }
+}
+
+func main() {
+	pair("", []byte{})
+	pair("0001020304050607", []byte{0, 1, 2, 3, 4, 5, 6, 7})
+	pair("08090a0b0c0d0e0f", []byte{8, 9, 10, 11, 12, 13, 14, 15})
+	pair("f0f1f2f3f4f5f6f7", []byte{240, 241, 242, 243, 244, 245, 246, 247})
+	pair("f8f9fafbfcfdfeff", []byte{248, 249, 250, 251, 252, 253, 254, 255})
+	pair("67", []byte{103})
+	pair("e3a1", []byte{227, 161})
+	mixed, err := hex.DecodeString("ABcD")
+	if err != nil || len(mixed) != 2 || mixed[0] != 171 || mixed[1] != 205 { println("case") }
+	odd, lengthErr := hex.DecodeString("0")
+	if len(odd) != 0 || !errors.Is(lengthErr, hex.ErrLength) { println("length") }
+	println(lengthErr)
+	invalid := []byte{90, 48, 49}
+	var empty []byte
+	count, early := hex.Decode(&mut empty, invalid)
+	if count != 0 || !errors.Is(early, hex.ErrLength) { println("odd priority") }
+	badByte(103)
+	badByte(1)
+	badByte(0)
+	badByte(255)
+	partial, bad := hex.DecodeString("410g")
+	var rejected hex.InvalidByteError
+	if len(partial) != 0 || !errors.As(bad, &mut rejected) || int(rejected) != 103 { println("discard") }
+	all := make([]byte, 256)
+	for i := 0; i < 256; i++ { all[i] = i }
+	text := hex.EncodeToString(all)
+	round, issue := hex.DecodeString(text)
+	if issue != nil || !bytes.Equal(round, all) { println("all bytes") }
+	if hex.Dump(empty) != "" { println("empty dump") }
+	sample := make([]byte, 40)
+	for i := 0; i < len(sample); i++ { sample[i] = i+30 }
+	if hex.Dump(sample) != "00000000  1e 1f 20 21 22 23 24 25  26 27 28 29 2a 2b 2c 2d  |.. !\"#$%&'()*+,-|\n00000010  2e 2f 30 31 32 33 34 35  36 37 38 39 3a 3b 3c 3d  |./0123456789:;<=|\n00000020  3e 3f 40 41 42 43 44 45                           |>?@ABCDE|\n" { println("dump"); println(hex.Dump(sample)) }
+	println("ok")
+}

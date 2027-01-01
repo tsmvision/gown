@@ -1,0 +1,9 @@
+package main
+
+import "encoding/hex"
+
+func main() {
+	src := []byte{255, 0}
+	dst := make([]byte, 3)
+	hex.Encode(&mut dst, src)
+}

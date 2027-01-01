@@ -1,0 +1,91 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/encoding/hex/hex.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package hex
+
+import "errors"
+
+func EncodedLen(n int) int { return n*2 }
+func DecodedLen(n int) int { return n/2 }
+
+func digit(n int) int {
+	if n < 10 { return 48+n }
+	return 87+n
+}
+
+func Encode(dst &mut []byte, src &[]byte) int {
+	for i := 0; i < len(src); i++ {
+		v := src[i]
+		dst[i*2] = digit(v >> 4)
+		dst[i*2+1] = digit(v & 15)
+	}
+	return EncodedLen(len(src))
+}
+
+func oddLength() error {
+	return errors.New("encoding/hex: odd length hex string")
+}
+
+// This version returns zero on error even after writing a valid prefix.
+func Decode(dst &mut []byte, src &[]byte) (int, error) {
+	if len(src)%2 == 1 { return 0, oddLength() }
+	for i := 0; i < len(src)/2; i++ {
+		a := unhex(src[i*2])
+		if a < 0 { return 0, corrupt(src[i*2]) }
+		b := unhex(src[i*2+1])
+		if b < 0 { return 0, corrupt(src[i*2+1]) }
+		dst[i] = (a << 4) | b
+	}
+	return DecodedLen(len(src)), nil
+}
+
+func EncodeToString(src &[]byte) string {
+	dst := make([]byte, EncodedLen(len(src)))
+	Encode(&mut dst, src)
+	return decodedText(dst)
+}
+
+func DecodeString(s &string) ([]byte, error) {
+	if len(s)%2 == 1 { return []byte{}, oddLength() }
+	src := make([]byte, len(s))
+	copy(&mut src, s)
+	dst := make([]byte, DecodedLen(len(s)))
+	_, err := Decode(&mut dst, src)
+	if err != nil { return []byte{}, err }
+	return dst, nil
+}
+
+// Each row has 63 bytes of framing plus up to 16 printable characters.
+func dumpSize(n int) int {
+	rows := (n+15)/16
+	if rows > (1152921504606846975-n)/63 { return -1 }
+	return rows*63+n
+}
+
+func Dump(data &[]byte) string {
+	out := make([]byte, dumpSize(len(data)))
+	for base := 0; base < len(data); base += 16 {
+		line := (base/16)*79
+		for i := 0; i < 8; i++ {
+			out[line+i] = digit((base >> (28-4*i)) & 15)
+		}
+		for i := 8; i < 60; i++ { out[line+i] = 32 }
+		out[line+60] = 124
+		count := len(data)-base
+		if count > 16 { count = 16 }
+		for i := 0; i < count; i++ {
+			b := data[base+i]
+			pos := line+10+i*3+i/8
+			out[pos] = digit(b >> 4)
+			out[pos+1] = digit(b & 15)
+			if b < 32 || b > 126 { b = 46 }
+			out[line+61+i] = b
+		}
+		out[line+61+count] = 124
+		out[line+62+count] = 10
+	}
+	return decodedText(out)
+}

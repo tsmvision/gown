@@ -599,6 +599,25 @@ Use `"tcp"` or `"tcp4"`, an IPv4 literal or `localhost` and a decimal port. An e
 
 `start.Add(d)` returns a new `time.Time`. A zero `time.Time` clears a deadline. Expiration returns `context.DeadlineExceeded` and cancellation returns `context.Canceled`. Process the completed prefix even on error. An orderly disconnect returns `io.EOF` on a nonempty read. The [framed echo example](../examples/tcp.gown) moves a connection to a worker and loops over short reads via `io.Reader`. Connections also implement `io.Writer`.
 
+### Hexadecimal buffers and strings
+
+Import `"encoding/hex"` in `alloc` or `std`. Use `hex.EncodedLen(n)` for twice the input length and `hex.DecodedLen(n)` for half rounded toward zero. `hex.Encode(&mut dst, src)` writes lowercase hexadecimal digits and returns the number of bytes written. `hex.Decode(&mut dst, src)` accepts upper and lower case and returns `(int, error)`. Each destination must be exclusive and separate from the source. A provably short destination gives `E104`.
+
+```go
+package main
+
+import "encoding/hex"
+
+func main() {
+	data, err := hex.DecodeString("476F776E")
+	if err == nil { println(hex.EncodeToString(data)) }
+}
+```
+
+The example prints `476f776e`. `hex.Dump(data)` returns an owned string with an eight-digit hexadecimal offset, two groups of eight bytes and an ASCII column on each line.
+
+`hex.Decode` returns zero on failure. Odd lengths produce `hex.ErrLength` before any writes. A bad character leaves complete earlier pairs in the buffer. Use `var bad hex.InvalidByteError` and `errors.As(err, &mut bad)` to obtain the offending byte with `int(bad)`. `hex.DecodeString` returns an empty buffer on either error. The streaming `Dumper` remains open.
+
 ### ASCII85 buffers
 
 Import `"encoding/ascii85"` in the `alloc` or `std` profile. Both operations take an exclusive destination and borrow the input. The [buffer examples](../tests/pass/go-ascii85.gown) include consecutive zero blocks, short tails and whitespace.
@@ -2034,7 +2053,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves 35 bundled packages for ordinary programs, including `unicode`, `unicode/utf8`, `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85` and `encoding/base64` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. The compiler resolves 36 bundled packages for ordinary programs, including `unicode`, `unicode/utf8`, `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85`, `encoding/base64` and `encoding/hex` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 

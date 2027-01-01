@@ -98,13 +98,12 @@ impl Table {
             let codec = match path.as_str() {
                 "encoding/ascii85" => Some(crate::Codec::Ascii85),
                 "encoding/base64" => Some(crate::Codec::Base64),
+                "encoding/hex" => Some(crate::Codec::Hex),
                 _ => None,
             };
             if let Some(codec) = codec {
-                self.types.insert(
-                    format!("{package}.CorruptInputError"),
-                    Ty::CorruptInput(codec),
-                );
+                self.types
+                    .insert(codec.error_name().into(), Ty::CorruptInput(codec));
             }
             let objects = path == "encoding/json";
             if objects {
@@ -323,6 +322,11 @@ impl Table {
                 "encoding/ascii85" => {
                     include_str!("../../../../library/encoding/ascii85/ascii85.gown")
                 }
+                "encoding/hex" => concat!(
+                    include_str!("../../../../library/encoding/hex/hex.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/unhex.gown")
+                ),
                 "encoding/base64" => {
                     include_str!("../../../../library/encoding/base64/base64.gown")
                 }
@@ -484,7 +488,7 @@ impl Table {
             const BYTES: Ty = Ty::Buffer(Element::Byte);
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
-                "base64" | "fmt" | "pem" | "time" => &[("decodedText", BYTES)],
+                "base64" | "hex" | "fmt" | "pem" | "time" => &[("decodedText", BYTES)],
                 "html" | "url" | "mime" | "strings" => {
                     &[("decodedText", BYTES), ("cloneText", Ty::String)]
                 }

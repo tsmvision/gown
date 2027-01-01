@@ -1960,6 +1960,8 @@ impl State {
                 if let Some(n) = self.number(*x).filter(|n| (0..=MAX_CAP).contains(n)) {
                     let bound = match name.as_str() {
                         "ascii85.MaxEncodedLen" => Some((n + 3) / 4 * 5),
+                        "hex.EncodedLen" => Some(n * 2),
+                        "hex.DecodedLen" => Some(n / 2),
                         "base64.StdEncoding.EncodedLen" | "base64.URLEncoding.EncodedLen" => {
                             Some((n + 2) / 3 * 4)
                         }
@@ -2923,6 +2925,8 @@ impl State {
                 if matches!(
                     name.as_str(),
                     "ascii85.Encode"
+                        | "hex.Encode"
+                        | "hex.Decode"
                         | "base64.StdEncoding.Encode"
                         | "base64.URLEncoding.Encode"
                         | "base64.StdEncoding.Decode"
@@ -2940,6 +2944,20 @@ impl State {
                         len.or(cap),
                     ) {
                         let (minimum, size) = match name.as_str() {
+                            "hex.Encode" => (n * 2, "hex.EncodedLen"),
+                            "hex.Decode" => {
+                                // Odd input fails before the first store. For even
+                                // input only proven complete digit pairs write.
+                                let mut valid = 0;
+                                if let (0, Some(bytes)) = (n % 2, self.contents(src)) {
+                                    while valid < n
+                                        && matches!(bytes.byte(valid), Some(b) if b.is_ascii_hexdigit())
+                                    {
+                                        valid += 1;
+                                    }
+                                }
+                                (valid / 2, "hex.DecodedLen")
+                            }
                             "ascii85.Encode" => (
                                 Contents::ascii85_minimum(n, self.contents(src)),
                                 "ascii85.MaxEncodedLen",

@@ -89,6 +89,7 @@ fn bundled(path: &str) -> bool {
                 | "encoding/ascii85"
                 | "encoding/asn1"
                 | "encoding/base64"
+                | "encoding/hex"
                 | "encoding/binary"
                 | "encoding/json"
                 | "encoding/pem"

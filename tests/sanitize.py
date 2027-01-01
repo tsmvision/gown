@@ -121,6 +121,14 @@ CASES = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-hex.gown": (
+        "encoding/hex: odd length hex string\n"
+        "encoding/hex: invalid byte: U+0067 'g'\n"
+        "encoding/hex: invalid byte: U+0001\n"
+        "encoding/hex: invalid byte: U+0000\n"
+        "encoding/hex: invalid byte: U+00FF 'ÿ'\n"
+        "ok\n"
+    ),
     "tests/pass/go-byte-split.gown": "ok\n",
     "tests/pass/go-byte-search.gown": "ok\n",
     "tests/pass/go-replace.gown": "ok\n",

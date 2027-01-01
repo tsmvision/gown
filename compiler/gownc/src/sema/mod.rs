@@ -857,7 +857,7 @@ impl Builder<'_> {
             Ty::TextLiteral => "text literal".into(),
             Ty::DecodeError => "json.DecodeError".into(),
             Ty::ReflectType => "reflect.Type".into(),
-            Ty::CorruptInput(codec) => format!("{}.CorruptInputError", codec.package()),
+            Ty::CorruptInput(codec) => codec.error_name().into(),
             Ty::Error => "error".into(),
             ty => self
                 .table
@@ -1959,6 +1959,17 @@ impl Builder<'_> {
                 };
                 let t = self.temp();
                 self.emit(at, Action::BadPattern(t, kind));
+                (Operand::Temp(t), Ty::Error)
+            }
+            Value::Read(Path {
+                name,
+                part: Part::Field(field),
+            }) if field == "ErrLength" && self.table.package(&name) == Some("hex") => {
+                let t = self.temp();
+                self.emit(
+                    at,
+                    Action::Call(vec![(t, Ty::Error)], "hex.oddLength".into(), vec![]),
+                );
                 (Operand::Temp(t), Ty::Error)
             }
             Value::Read(Path {

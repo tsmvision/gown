@@ -1015,11 +1015,25 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
         header.push_str(&include_str!("net.ll").replace("HOST_PAUSE", pause));
     }
     let mut text_seq = 0;
-    for codec in [crate::Codec::Ascii85, crate::Codec::Base64] {
+    let mut invalid_hex = None;
+    for codec in [
+        crate::Codec::Ascii85,
+        crate::Codec::Base64,
+        crate::Codec::Hex,
+    ] {
         let name = codec.package();
         if calls(&format!("{name}.corrupt")) || calls(&format!("errors.As.{name}")) {
-            let message = format!("illegal {name} data at input byte ");
-            let cause = text_constant(&mut header, &message, &mut text_seq);
+            let cause = if codec == crate::Codec::Hex {
+                let id = text_constant(&mut header, "encoding/hex: invalid byte: ", &mut text_seq);
+                invalid_hex = Some(id.clone());
+                id
+            } else {
+                text_constant(
+                    &mut header,
+                    &format!("illegal {name} data at input byte "),
+                    &mut text_seq,
+                )
+            };
             header.push_str(
                 &include_str!("codec-error.ll")
                     .replace("CODEC", name)
@@ -1038,7 +1052,23 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
         .flat_map(|f| &f.code)
         .any(|i| matches!(i.op, Action::PrintError(_)))
     {
-        header.push_str(include_str!("print-error.ll"));
+        let printer = include_str!("print-error.ll");
+        if let Some(cause) = invalid_hex {
+            header.push_str(include_str!("hex-print.ll"));
+            header.push_str(&printer.replace(
+                "; CODEC_FORMAT",
+                &format!(
+                    r#"%hex = icmp eq ptr %cause, {cause}
+  br i1 %hex, label %invalidByte, label %positioned
+invalidByte:
+  call void @hex.print(ptr %context, ptr %cause, i64 %offset)
+  ret void
+positioned:"#
+                ),
+            ));
+        } else {
+            header.push_str(printer);
+        }
     }
 
     // Literal-only maps cannot cross a C boundary. Intern equal UTF-8 keys

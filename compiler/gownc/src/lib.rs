@@ -116,13 +116,23 @@ pub(crate) enum Ty {
 pub(crate) enum Codec {
     Ascii85,
     Base64,
+    Hex,
 }
 
 impl Codec {
+    pub(crate) fn error_name(self) -> &'static str {
+        match self {
+            Self::Hex => "hex.InvalidByteError",
+            Self::Ascii85 => "ascii85.CorruptInputError",
+            Self::Base64 => "base64.CorruptInputError",
+        }
+    }
+
     pub(crate) fn package(self) -> &'static str {
         match self {
             Self::Ascii85 => "ascii85",
             Self::Base64 => "base64",
+            Self::Hex => "hex",
         }
     }
 }

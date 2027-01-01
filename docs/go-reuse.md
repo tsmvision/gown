@@ -216,6 +216,10 @@ Gown's [capture walk](../compiler/gownc/src/sema/tasks.rs) follows the same valu
 
 [Sixteen Go cases](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/net/url/url_test.go#L308) retain the original input, output and error expectations in the [Gown fixture](../tests/pass/go-escape.gown). Include [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS) with the adaptation.
 
+## Hexadecimal conversion in go1.0.1
+
+[The Gown package](../library/encoding/hex/hex.gown) adapts [hex.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/hex/hex.go) with the [license](../upstream/go1.0.1/LICENSE) and [patent grant](../upstream/go1.0.1/PATENTS). Reuse the [shared digit decoder](../library/internal/unhex.gown) and the [existing typed error payload](../compiler/gownc/src/llvm/codec-error.ll). For this codec the payload records the offending byte. [Printed errors](../compiler/gownc/src/llvm/hex-print.ll) follow the original [quoted code point format](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/fmt/format.go). Keep the odd-length cause separate. Render the rows of `Dump` directly into checked owned storage. Streaming `Dumper` and the standalone `InvalidByteError.Error` method remain open.
+
 ## ASCII85 in go1.0.1
 
 The [Go 1.0.1 encoder and decoder](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/ascii85/ascii85.go) provide `MaxEncodedLen`, `Encode` and `Decode` in the [Gown package](../library/encoding/ascii85/ascii85.gown). In the Go patch the zero branch advances the input by four before continuing. Gown advances a shared-source index by the block length before either output path. It keeps Go's five-byte scratch window, uint32 packing, zero abbreviation, ignored whitespace and final padding. Checked narrowing masks each output byte.

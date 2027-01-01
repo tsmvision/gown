@@ -15,6 +15,7 @@ define internal void @error.print(%error %err) {
   br i1 %ordinary, label %regular, label %located
 located:
   %offset = sub i64 %position, 1
+  ; CODEC_FORMAT
   call i32 (ptr, ...) @printf(ptr @.positioned, ptr %context, ptr %message, i64 %offset)
   ret void
 regular:

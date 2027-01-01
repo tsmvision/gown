@@ -1,0 +1,63 @@
+use gownc::{check, emit_llvm};
+
+fn source(body: &str) -> String {
+    format!(
+        r#"package main
+import (h "encoding/hex"; "errors")
+func run(n int) {{
+    {body}
+}}
+func main() {{}}"#
+    )
+}
+
+fn reject(src: &str, code: &str) {
+    let d = check(src).expect_err(src);
+    assert_eq!(d.code, code, "{src}: {d}");
+    assert_eq!(emit_llvm(src).unwrap_err(), d);
+}
+
+#[test]
+fn hex_uses_the_first_invalid_pair_and_the_exclusive_destination() {
+    let example = include_str!("../../../tests/pass/go-hex.gown");
+    let ir = emit_llvm(example).unwrap();
+    assert!(ir.contains("@gown.hex.Decode("));
+    assert!(ir.contains("@gown.errors.As.hex("));
+    let renamed = example
+        .replace("\"encoding/hex\"", "x \"encoding/hex\"")
+        .replace("hex.", "x.");
+    assert_eq!(ir, emit_llvm(&renamed).unwrap());
+    let short = include_str!("../../../tests/fail/hex-short.gown");
+    reject(short, "E104");
+    assert_eq!(check(short).unwrap_err().span.line, 8);
+    for body in [
+        "d:=make([]byte,0); s:=[]byte{48,48,97}; h.Decode(&mut d,s)",
+        "d:=make([]byte,0); s:=[]byte{103,48}; h.Decode(&mut d,s)",
+        "d:=make([]byte,1); s:=[]byte{48,70,49,103}; h.Decode(&mut d,s)",
+        "d:=make([]byte,0); s:=[]byte{48,70}; s[1]=n; h.Decode(&mut d,s)",
+        "var bad h.InvalidByteError; errors.As(h.ErrLength, &mut bad); println(int(bad))",
+    ] {
+        emit_llvm(&source(body)).unwrap();
+    }
+    for body in [
+        "d:=make([]byte,0); s:=[]byte{65,102}; h.Decode(&mut d,s)",
+        "d:=make([]byte,1); s:=[]byte{65,66,97,98,103,48}; h.Decode(&mut d,s)",
+        "d:=make([]byte,h.EncodedLen(3)); d[6]=1",
+        "d:=make([]byte,h.DecodedLen(5)); d[2]=1",
+    ] {
+        reject(&source(body), "E104");
+    }
+    for (body, code) in [
+        ("h.Encode(d,s)", "E203"),
+        ("h.Decode(&mut d,d)", "E201"),
+        ("moved:=s; h.Encode(&mut d,s)", "E204"),
+        ("h.corrupt(0)", "E101"),
+        ("h.oddLength()", "E101"),
+        ("var bad h.InvalidByteError; errors.As(nil,bad)", "E203"),
+    ] {
+        reject(
+            &source(&format!("d:=make([]byte,8); s:=make([]byte,4); {body}")),
+            code,
+        );
+    }
+}

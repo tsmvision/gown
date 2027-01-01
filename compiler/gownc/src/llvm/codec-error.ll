@@ -1,5 +1,5 @@
-; Retain only the typed cause and offset. Zero is reserved for errors
-; without a position, so byte zero is encoded as one.
+; Keep the typed cause and an offset (or the offending byte for hex).
+; Reserve zero for ordinary errors so a zero payload is stored as one.
 define internal %error @gown.CODEC.corrupt(i64 %offset) {
   %message = insertvalue %error zeroinitializer, ptr CAUSE, 0
   %position = add i64 %offset, 1

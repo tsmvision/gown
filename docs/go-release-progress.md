@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Check byte splitting, reconstruction and ownership. Continue the inherited package inventory with encoding/hex and its short output, invalid byte and odd input cases. |
+| First open checks | Check encoding/hex on Windows, Ubuntu and macOS. Complete the typed error method and review the ownership of a streaming Dumper. |
 
 ## go1.0.1 work log
 
@@ -435,6 +435,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [Split, Fields and Join](go-reuse.md#splitting-and-joining-bytes-in-go101) preserve byte boundaries while giving each piece independent storage. The shared size checks protect the string and byte joins. [Tests](testing.md#go-101-byte-splitting-and-joining) include 41 tagged rows and an E204 case for joining a moved collection.
 - Windows passed the desktop jobs for [the decoder correction](https://github.com/tsmvision/gown/actions/runs/53063892889/job/164315167751) and [repetition and replacement](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164316098997). Keep the other hosts and installation checks open for each revision.
+
+### 2026-12-31 · Hexadecimal conversion and dump layout
+
+- [e8088c4](https://github.com/tsmvision/gown/commit/e8088c45d3062dcfc4875136f0d93decdc748345) passed [run 149](https://github.com/tsmvision/gown/actions/runs/53062672578), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53062672578/job/164319606289). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53062672578/job/164311174503) and [installation](https://github.com/tsmvision/gown/actions/runs/53062672578/job/164318335171) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53062672578/job/164311174381) and [installation](https://github.com/tsmvision/gown/actions/runs/53062672578/job/164318335146) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53062672578/job/164311174097) and [installation](https://github.com/tsmvision/gown/actions/runs/53062672578/job/164318335194) passed. The macOS queue extended this run to about 23 minutes, inside the last estimate.
+- [bb35e8b](https://github.com/tsmvision/gown/commit/bb35e8ba627f7d5d49010196793ac97987e61776) passed [run 154](https://github.com/tsmvision/gown/actions/runs/53063892889), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53063892889/job/164320112828). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53063892889/job/164315167751) and [installation](https://github.com/tsmvision/gown/actions/runs/53063892889/job/164319913991) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53063892889/job/164315167349) and [installation](https://github.com/tsmvision/gown/actions/runs/53063892889/job/164319913919) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53063892889/job/164315167660) and [installation](https://github.com/tsmvision/gown/actions/runs/53063892889/job/164319913829) passed. This confirms the cumulative fold, title and byte count changes, including the 65,536 prefix probes on each Unix host.
+- [The hex package](go-reuse.md#hexadecimal-conversion-in-go101) is the 36th bundled import. It includes the lengths, buffer and string codecs, typed error matching and the complete [Dump example](testing.md#go-101-hexadecimal-conversion). Track the streaming writer, the error method and hosted results separately.
 
 ## Standing instructions
 

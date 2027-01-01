@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Shared by the go1.0.1 URL and MIME percent decoders.
+// Shared by the go1.0.1 URL, MIME, HTTP and hexadecimal decoders.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 func unhex(c int) int {
 	if 48 <= c && c <= 57 { return c - 48 }
