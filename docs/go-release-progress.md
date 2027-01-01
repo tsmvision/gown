@@ -16,19 +16,34 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 
 ## Current checkpoint
 
+The table captures the last source checkpoint before publication. Use the [release result](#release-result) to distinguish the verified candidate from the tagged build. The SHA of the final commit and the result of deleting its branch can only be recorded after this file is committed.
+
 | Field | Value |
 |---|---|
-| Target | `go1.27.5` from [golang/go](https://github.com/golang/go/tree/f5502b774a978526436e7e00b1ddcdd37467d183). Development is active. |
+| Target | `go1.27.5` from [golang/go](https://github.com/golang/go/tree/f5502b774a978526436e7e00b1ddcdd37467d183). |
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
-| Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
-| Stage | 8 of 8. Native integration and release. Six demonstrations are complete. |
-| Current item | 32 of 32. Verify release evidence and qualify the final distribution before publication. |
-| Accepted items | 24 of 32 (75%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24. The latest accepted revision is `96487f6`. |
-| First open checks | Verify the corrected distribution on the current branch. Check source, all installations, archives and final publication before cleanup. |
-| Last report | 2026-12-31 23:00 New York. Next report at 00:00 on 2027-01-01 New York. |
+| Earlier release | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
+| Stage | 8 of 8. Native integration and release. Seven demonstrations are complete. |
+| Current item | 32 of 32. Final qualification and publication |
+| Before publication | Items 01–31 verified (97%) through `1013866`. Item 32 includes the [release result](#release-result). |
+| First open checks | Qualify the final commit, fast-forward main to that exact revision and verify the annotated tag, seven published assets and branch cleanup. |
+| Last report | 2027-01-01 00:00 New York. Next report at 01:00 New York. |
 | Release estimate | 00:25–01:25 on 2027-01-01 New York, low confidence. Includes the remaining verification rounds, macOS queues and publication. |
 
 The [work list](go-implementation-plan.md) has four items per stage. A review after items 04, 08, 12, 16, 20, 24, 28 and 32 records a demonstration, failures and remaining limits. Preserve each checkpoint and continue. Never use a historical release as the next item.
+
+## Release result
+
+For a published copy, use the [go1.27.5 release](https://github.com/tsmvision/gown/releases/tag/go1.27.5), its [evidence.json](https://github.com/tsmvision/gown/releases/download/go1.27.5/evidence.json) and the [publication workflow](https://github.com/tsmvision/gown/actions/workflows/publish.yml). These links identify the result without changing the revision under test. A branch build alone cannot establish publication.
+
+Count **32/32 (100%)** when all of the following hold.
+
+1. The annotated Gown tag points to the `source` commit from the evidence report. Its annotation records the exact checks. The commit is on `main`. The upstream Go commit is a separate field under `upstream`.
+2. The `checks` link identifies a successful three-host build with three clean installations and one qualification job. Each installation and the corresponding qualified archive have the same digest.
+3. The publication run confirms all seven assets on GitHub. The release includes three archives, their three checksums and the report.
+4. [Branch cleanup](../CONTRIBUTING.md#release-branches) preserved the tag and removed the matching local and remote `release/go1.27.5` tips. Keep the earlier unmerged `release/go1.0.1` checkpoint.
+
+The local handoff is `target/gown-progress.json`. Its [completion record](#record-for-each-release) includes the final verification and notification. When resuming after publication, verify these results before looking for an open item. Never recreate a completed branch or republish an existing tag.
 
 ## Work log
 
@@ -287,6 +302,37 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - Review identified a missing evidence.json write in the notes refactor at 3fdf624 and in its successor 52ae88a. Neither candidate can qualify. The corrected preparation step saves the evidence before comparing it with the three archives. The independent fixture calls both the real preparation and verification paths.
 - The [release fixture](../tests/release_archive.py) accepted three synthetic targets and seven assets, then rejected a stale run, notes, checksums, missing compiler and changed shared files. The fixture never executes the placeholder binaries. The qualifying native checks still run in GitHub Actions.
 - The upstream distribution tool reads the version from [cmd/dist/build.go](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/dist/build.go#L370-L398). The Gown report identifies its own commit and the exact upstream source tree independently. Remote main and the release tag remain unchanged.
+
+### 2026-12-31 · Items 25–28 verified · Installed application
+
+- [dceced2](https://github.com/tsmvision/gown/commit/dceced2aecec7d2c69aabe845881ef298dd36cfd) passed [run 209](https://github.com/tsmvision/gown/actions/runs/53086503723), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53086503723/job/164397337048). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53086503723/job/164388015867) and [installation](https://github.com/tsmvision/gown/actions/runs/53086503723/job/164394810363) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53086503723/job/164388016136) and [installation](https://github.com/tsmvision/gown/actions/runs/53086503723/job/164394810549) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53086503723/job/164388016195) and [installation](https://github.com/tsmvision/gown/actions/runs/53086503723/job/164394810390) passed.
+- [c8dfb87](https://github.com/tsmvision/gown/commit/c8dfb87997559792813983729a8e025462b25007) passed [run 210](https://github.com/tsmvision/gown/actions/runs/53087048063), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53087048063/job/164401097912). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53087048063/job/164389751579) and [installation](https://github.com/tsmvision/gown/actions/runs/53087048063/job/164397254569) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53087048063/job/164389751505) and [installation](https://github.com/tsmvision/gown/actions/runs/53087048063/job/164397254582) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53087048063/job/164389751207) and [installation](https://github.com/tsmvision/gown/actions/runs/53087048063/job/164397254609) passed.
+- [cae9351](https://github.com/tsmvision/gown/commit/cae9351abf7702b8e848a1a38dabb41e6e1bdb82) passed [run 211](https://github.com/tsmvision/gown/actions/runs/53087455898), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53087455898/job/164401169614). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53087455898/job/164391039446) and [installation](https://github.com/tsmvision/gown/actions/runs/53087455898/job/164398586349) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53087455898/job/164391039749) and [installation](https://github.com/tsmvision/gown/actions/runs/53087455898/job/164398586327) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53087455898/job/164391039650) and [installation](https://github.com/tsmvision/gown/actions/runs/53087455898/job/164398586342) passed.
+- [7ad9c29](https://github.com/tsmvision/gown/commit/7ad9c29a2eb73e34b6e3f8bce539d97fb58045f8) passed [run 212](https://github.com/tsmvision/gown/actions/runs/53087723316), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53087723316/job/164401245208). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53087723316/job/164391881080) and [installation](https://github.com/tsmvision/gown/actions/runs/53087723316/job/164400317038) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53087723316/job/164391880846) and [installation](https://github.com/tsmvision/gown/actions/runs/53087723316/job/164400317138) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53087723316/job/164391881185) and [installation](https://github.com/tsmvision/gown/actions/runs/53087723316/job/164400317067) passed.
+- The seventh demonstration was reported separately at 23:50 New York with 28/32 (88%) accepted. The [shop](../examples/shop/quote_test.gown) expands the direct module check to a complete installed application. It parsed the path value, used the shared pinned supplier, returned 42 over loopback and shut down without an active request. The repeated build at a second path produced identical IR.
+- A missing requirement or cycle caused E101 at the importing file, without changing the prior executable. The [service probe](testing.md#http-services) observed 20 completed tasks, 42 closed handles and no live external allocations at both optimization levels. Support remains limited to bounded loopback exchanges.
+
+### 2026-12-31 · Items 29–30 verified · Desktop ABI and memory measurements
+
+- [b02b9aa](https://github.com/tsmvision/gown/commit/b02b9aad61200821ef86d7a4ff3c206d5c51920d) passed [run 213](https://github.com/tsmvision/gown/actions/runs/53087926559), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53087926559/job/164401356541). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53087926559/job/164392544239) and [installation](https://github.com/tsmvision/gown/actions/runs/53087926559/job/164400988521) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53087926559/job/164392544319) and [installation](https://github.com/tsmvision/gown/actions/runs/53087926559/job/164400988548) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53087926559/job/164392544036) and [installation](https://github.com/tsmvision/gown/actions/runs/53087926559/job/164400988535) passed.
+- [652f50a](https://github.com/tsmvision/gown/commit/652f50a0c73c06e34fcc998737fa1f796520af1a) passed [run 214](https://github.com/tsmvision/gown/actions/runs/53088264972), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53088264972/job/164401647346). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53088264972/job/164393614164) and [installation](https://github.com/tsmvision/gown/actions/runs/53088264972/job/164401488417) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53088264972/job/164393613958) and [installation](https://github.com/tsmvision/gown/actions/runs/53088264972/job/164401488394) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53088264972/job/164393614213) and [installation](https://github.com/tsmvision/gown/actions/runs/53088264972/job/164401488381) passed.
+- C11 and C++17 exercised the generated header and native binary interfaces on all three hosts from a checkout and from an installed archive. The observed packet size was 24 bytes with offsets 0, 8 and 16. Both callback directions completed with one acquisition and one release per executable at O0 and O2.
+- Run 214 recorded all eight trials per host, output digests, cleanup and memory measurements. Each Unix host passed 182 instrumented AddressSanitizer cases and 512 mutation trials. In the [subsequent Windows test](https://github.com/tsmvision/gown/actions/runs/53089199355/job/164396556261), all three measurements used 1,162 HTTP allocations instead of 1,226. Channel and JSON counts stayed at 5 and 3. No performance parity claim follows from these trials.
+
+### 2027-01-01 · 00:00 New York hourly report
+
+- Delivered the New York midnight report. Stage 8, item 32 at 80%, with 30/32 accepted (94%). Windows and Ubuntu passed on 1013866. macOS was running, installation and qualification pending. Last complete verification 652f50a. The New York estimate for final qualification and publication was 00:25–01:25, low confidence due to the macOS queue and the remaining complete run.
+- [3fdf624](https://github.com/tsmvision/gown/actions/runs/53088943269) · desktop windows-2025 success, desktop macos-26 in_progress, desktop ubuntu-24.04 success.
+- [52ae88a](https://github.com/tsmvision/gown/actions/runs/53089199355) · desktop macos-26 in_progress, desktop windows-2025 success, desktop ubuntu-24.04 success.
+- [1013866](https://github.com/tsmvision/gown/actions/runs/53089421084) · desktop ubuntu-24.04 success, desktop windows-2025 success, desktop macos-26 in_progress.
+
+### 2027-01-01 · Item 31 verified · Qualification and final demonstration
+
+- [1013866](https://github.com/tsmvision/gown/commit/1013866d958ba1c61c099945e29d5ac81ca46d97) passed [run 217](https://github.com/tsmvision/gown/actions/runs/53089421084), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53089421084/job/164408104839). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53089421084/job/164397250784) and [installation](https://github.com/tsmvision/gown/actions/runs/53089421084/job/164407973132) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53089421084/job/164397250665) and [installation](https://github.com/tsmvision/gown/actions/runs/53089421084/job/164407973206) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53089421084/job/164397250869) and [installation](https://github.com/tsmvision/gown/actions/runs/53089421084/job/164407973209) passed.
+- Runs [215](https://github.com/tsmvision/gown/actions/runs/53088943269/job/164404864750) and [216](https://github.com/tsmvision/gown/actions/runs/53089199355/job/164405742256) passed six desktop and installation jobs but failed qualification because the notes refactor omitted the evidence file. Both attempts remain failed. Run 217 regenerated the evidence and qualified the same three archive digests as its clean installations.
+- The stage eight demonstration extends header parsing to actual [C and C++ execution](testing.md#generated-header-checks). On all hosts, calls in both directions used a 24-byte record, callbacks and an external allocator. An escaping raw address produced E205 at line 6. Installation preserved earlier consumers, failed upgrades preserved working programs and the installed shop returned 42. No C++ class layout, retained foreign references or embedded target is covered.
+- Run 217 verified 222 native cases at O0/O2, 348 diagnostics, 182 AddressSanitizer cases and 512 mutations on each Unix host. Windows, Ubuntu and macOS had median allocation and matching release counts of 1,170, 1,170 and 1,172. Exact samples are specific to a build. The release evidence carries the final revision’s measurements.
+- The owner confirmed continuous execution of all documented tasks at 23:54 New York on December 31. The final source checkpoint records the evidence before tagging. The tag annotation, GitHub release and local completion record preserve the results produced after the commit.
 
 ## Resume in order
 

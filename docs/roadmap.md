@@ -31,7 +31,7 @@ Track each target with its own [release evidence](release-plan.md#release-eviden
 
 ## How to continue
 
-Resume [the active branch](../CONTRIBUTING.md#release-branches) at the [first open item](go-release-progress.md#current-checkpoint). Check local work, remote heads and pending jobs before editing. Use the [32-item plan](go-implementation-plan.md) in numerical order. For every change, record the source, smallest accepted and rejected cases, behavior, diagnostic, remaining limits and exact revision. Review explicit paths, check the staged diff, commit, push and confirm the remote revision. Recheck the corrected SHA after a failure.
+Check the [release result](go-release-progress.md#release-result) first. For unfinished work, resume [the active branch](../CONTRIBUTING.md#release-branches) at the [first open item](go-release-progress.md#current-checkpoint). Check local work, remote heads and pending jobs before editing. Use the [32-item plan](go-implementation-plan.md) in numerical order. For every change, record the source, smallest accepted and rejected cases, behavior, diagnostic, remaining limits and exact revision. Review explicit paths, check the staged diff, commit, push and confirm the remote revision. Recheck the corrected SHA after a failure.
 
 Record a demonstration after every four items. Continue directly through reviews, successful jobs and commits. Work on independent items while a prerequisite is pending. On `stop` or `pause`, save the [handoff](go-release-progress.md#resume-in-order) and suspend work. On `resume`, reconcile local and hosted results and continue. Only publish after all work passes the [release checks](go-language-plan.md#release-checks), then verify remote main, the tag and branch cleanup.
 
