@@ -6,6 +6,6 @@ func main() {
 	pattern := "*.gown"
 	owned := pattern
 	ok, err := path.Match(pattern, "test.gown")
-	println(ok)
+	if ok && err == nil { println("matched") }
 	println(owned)
 }

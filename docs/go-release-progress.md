@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify path.Match and the ErrBadPattern identity. Compare path.Join arities and argument ownership with the pinned implementation. |
+| First open checks | Rerun the moved-pattern failure and all 64 path matching checks. Finish the variadic string implementation currently in the worktree. |
 
 ## go1.0.1 work log
 
@@ -341,6 +341,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [dbdd4e8](https://github.com/tsmvision/gown/commit/dbdd4e840e4df14320e89e0c122ad41ccc1dcc46) passed [run 135](https://github.com/tsmvision/gown/actions/runs/53057598860), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53057598860/job/164298133934). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53057598860/job/164294518352) and [installation](https://github.com/tsmvision/gown/actions/runs/53057598860/job/164298014364) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53057598860/job/164294518030) and [installation](https://github.com/tsmvision/gown/actions/runs/53057598860/job/164298014376) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53057598860/job/164294518400) and [installation](https://github.com/tsmvision/gown/actions/runs/53057598860/job/164298014369) passed. This revision includes FlagSet, field lengths, borrowed argument handling, descriptor reuse and TCP close tests. The earlier standalone FlagSet run is still pending on macOS.
 - Adapt the [tagged path matcher](go-reuse.md#slash-path-matching-in-go101) and all 49 rows plus 15 cases. Preserve UTF-8 owners, keep two independent borrowed inputs, reject use after move and emit a single error identity. [Run 138](https://github.com/tsmvision/gown/actions/runs/53058494303) is testing the internal certificate selector.
+
+### 2026-12-31 · 19:00 New York report and diagnostic isolation
+
+- Reported go1.0.1 at 1 / 296 and 20%, with 0 / 296 current releases and all 26 earlier milestones verified. The local task estimate is 19:12–19:25 for the corrected path checks, with medium confidence from the recent 10–14 minute runs and a longer macOS queue. The May–December 2027 release scenario is unchanged and has low confidence. Next report at 20:00 New York.
+- At the deadline [run 139](https://github.com/tsmvision/gown/actions/runs/53058799540) for `3c4e884` failed on Ubuntu and macOS. Windows was running. Installation and archive checks had not started. Last fully verified revision `dbdd4e8`.
+- Printing a Boolean in the rejection fixture produced E102 on line 9 before the borrow checker could inspect line 8. Branch on the result instead. Keep the E204 expectation, the exact line and the no-artifact checks.
 
 ## Standing instructions
 
