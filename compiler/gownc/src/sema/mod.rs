@@ -201,6 +201,8 @@ impl Table {
             Ty::StringReader => Some("strings.Reader"),
             Ty::HexDumper => Some("hex.dumper"),
             Ty::StreamReader => Some("io.streamReader"),
+            Ty::MultiReader => Some("io.multiReader"),
+            Ty::MultiWriter => Some("io.multiWriter"),
             Ty::SectionReader => Some("io.SectionReader"),
             Ty::DecodeError => Some("json.DecodeError"),
             Ty::CorruptInput(crate::Codec::Hex) => Some("hex.InvalidByteError"),
@@ -836,6 +838,8 @@ impl Builder<'_> {
             Ty::StringReader => "strings.Reader".into(),
             Ty::HexDumper => "hex dumper".into(),
             Ty::StreamReader => "io reader adapter".into(),
+            Ty::MultiReader => "io multi-reader".into(),
+            Ty::MultiWriter => "io multi-writer".into(),
             Ty::SectionReader => "io.SectionReader".into(),
             Ty::Interface(id) => self.table.interfaces[id].name.clone(),
             Ty::Writer => "http.ResponseWriter".into(),
@@ -1044,9 +1048,9 @@ impl Builder<'_> {
                     CallResult::Header(source, pointer) => {
                         self.bind_header(name, source, pointer, at)?
                     }
-                    CallResult::StreamBorrow(kind, source, writer, temp) => {
+                    CallResult::StreamBorrow(kind, streams, temp) => {
                         let dst = self.declare(name, kind, Mode::Value, at)?;
-                        self.emit(at, Action::StreamBorrow(dst, source, writer, temp));
+                        self.emit(at, Action::StreamBorrow(dst, streams, temp));
                     }
                     CallResult::View {
                         source,
@@ -2132,13 +2136,22 @@ impl Builder<'_> {
                 let ty = self.out.ty(p);
                 if matches!(
                     ty,
-                    Ty::BytesReader | Ty::StringReader | Ty::StreamReader | Ty::SectionReader
+                    Ty::BytesReader
+                        | Ty::StringReader
+                        | Ty::StreamReader
+                        | Ty::SectionReader
+                        | Ty::MultiReader
                 ) {
                     return Err(at
                         .error("E205", "a reader cannot move away from its borrowed input")
                         .help(
                             "use the reader in its declaring scope or pass an exclusive reference",
                         ));
+                }
+                if ty == Ty::MultiWriter {
+                    return Err(
+                        at.error("E205", "a multi-writer must stay with its borrowed writers")
+                    );
                 }
                 if ty == Ty::HexDumper {
                     return Err(at
@@ -2822,7 +2835,17 @@ impl Builder<'_> {
         if name == "sql.OpenTest" && args.len() == 2 {
             name.push_str(".exec");
         }
-        let adapter = if name == "errors.As" && args.len() == 2 {
+        let adapter = if matches!(name.as_str(), "io.MultiReader" | "io.MultiWriter") {
+            let (interface, result) = if name == "io.MultiReader" {
+                (Ty::READER, Ty::MultiReader)
+            } else {
+                (Ty::IO_WRITER, Ty::MultiWriter)
+            };
+            Some(Signature {
+                args: vec![(Mode::Unique, interface); args.len()],
+                ret: vec![result],
+            })
+        } else if name == "errors.As" && args.len() == 2 {
             // Inspect the target without evaluating either argument. The normal
             // signature checks below still require a unique loan of the target.
             match self.argument_type(&args[1]) {
@@ -3164,36 +3187,30 @@ impl Builder<'_> {
                 };
                 CallResult::Header(*p, t)
             }
-            &[(t, kind @ (Ty::BytesReader | Ty::StringReader))]
-                if matches!(name.as_str(), "bytes.NewReader" | "strings.NewReader") =>
-            {
-                let [Argument::Borrow(p, false, _)] = operands.as_slice() else {
-                    return Err(at.error("E205", "a reader needs a shared input for its lifetime"));
-                };
-                CallResult::StreamBorrow(kind, *p, None, t)
-            }
-            &[(t, Ty::SectionReader)] => {
-                let [Argument::Borrow(src, false, _), _, _] = operands.as_slice() else {
-                    return Err(at.error("E205", "a section requires a shared positional reader"));
-                };
-                CallResult::StreamBorrow(Ty::SectionReader, *src, None, t)
-            }
-            &[(t, Ty::StreamReader)] => {
-                let [Argument::Borrow(src, true, _), other] = operands.as_slice() else {
-                    return Err(at.error("E205", "a stream adapter requires an exclusive reader"));
-                };
-                let writer = match other {
-                    Argument::Value(_, Ty::INT, _) => None,
-                    Argument::Borrow(dst, true, _) => Some(*dst),
-                    _ => return Err(at.error("E205", "a tee requires an exclusive writer")),
-                };
-                CallResult::StreamBorrow(Ty::StreamReader, *src, writer, t)
-            }
-            &[(t, kind @ (Ty::Scanner | Ty::HexDumper))] => {
-                let [Argument::Borrow(p, true, _)] = operands.as_slice() else {
-                    return Err(at.error("E205", "a stream adapter requires one exclusive input"));
-                };
-                CallResult::StreamBorrow(kind, *p, None, t)
+            &[(
+                t,
+                kind @ (Ty::BytesReader
+                | Ty::StringReader
+                | Ty::SectionReader
+                | Ty::StreamReader
+                | Ty::Scanner
+                | Ty::HexDumper
+                | Ty::MultiReader
+                | Ty::MultiWriter),
+            )] => {
+                // The checked signatures identify every borrowed endpoint.
+                // Offsets and limits are values and have no loan to retain.
+                let streams: Vec<_> = operands
+                    .iter()
+                    .filter_map(|arg| match arg {
+                        Argument::Borrow(place, ..) => Some(*place),
+                        _ => None,
+                    })
+                    .collect();
+                if streams.is_empty() && !matches!(kind, Ty::MultiReader | Ty::MultiWriter) {
+                    return Err(at.error("E205", "a reader or writer requires a borrowed source"));
+                }
+                CallResult::StreamBorrow(kind, streams, t)
             }
             &[(descriptor, Ty::View(kind))] => {
                 let mut inputs = operands.iter().filter_map(|a| match a {

@@ -2,7 +2,17 @@
 use super::*;
 
 pub(super) fn reserve(out: &mut String, f: &Function, addr: &mut [String]) {
-    for inst in &f.code {
+    for (id, inst) in f.code.iter().enumerate() {
+        if let Action::Call(_, name, args) = &inst.op {
+            if matches!(name.as_str(), "io.MultiReader" | "io.MultiWriter") {
+                writeln!(
+                    out,
+                    "  %streams{id} = alloca [{} x ptr], align 8",
+                    args.len().max(1)
+                )
+                .unwrap();
+            }
+        }
         if let Action::Interface(dst, _, methods) = &inst.op {
             writeln!(
                 out,
@@ -51,4 +61,21 @@ pub(super) fn index(name: &str) -> Option<usize> {
 
 pub(super) fn target(out: &mut String, id: usize, base: &str, index: usize) {
     writeln!(out,"  %iface.object{id} = load ptr, ptr {base}, align 8\n  %iface.slot{id} = getelementptr ptr, ptr {base}, i64 {}\n  %iface.method{id} = load ptr, ptr %iface.slot{id}, align 8",index+1).unwrap();
+}
+
+// The interface descriptors and pointer list live in the caller. Reuse
+// each call site's storage even when the constructor runs inside a loop.
+pub(super) fn bind_streams(
+    id: usize,
+    result: Temp,
+    args: &[Argument],
+    ptr: &mut impl FnMut(Place) -> String,
+) -> String {
+    let mut code = String::new();
+    for (index, arg) in args.iter().enumerate() {
+        let Argument::Borrow(p, true, _) = arg else { unreachable!() };
+        write!(code,"%stream{id}.{index} = getelementptr ptr, ptr %streams{id}, i64 {index}\n  store ptr {}, ptr %stream{id}.{index}, align 8\n  ", ptr(*p)).unwrap();
+    }
+    write!(code,"%head{id} = insertvalue %io.multi zeroinitializer, ptr %streams{id}, 0\n  %t{result} = insertvalue %io.multi %head{id}, i64 {}, 1", args.len()).unwrap();
+    code
 }

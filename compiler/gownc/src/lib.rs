@@ -84,6 +84,8 @@ pub(crate) enum Ty {
     Scanner,
     HexDumper,
     StreamReader,
+    MultiReader,
+    MultiWriter,
     SectionReader,
     BytesReader,
     StringReader,

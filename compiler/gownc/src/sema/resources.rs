@@ -235,6 +235,14 @@ impl Table {
             &[(Mode::Shared, Ty::SectionReader)],
             &[Ty::INT],
         );
+        self.functions.insert(
+            "io.multiReader.Read".into(),
+            read_signature(Ty::MultiReader),
+        );
+        self.functions.insert(
+            "io.multiWriter.Write".into(),
+            write_signature(Ty::MultiWriter),
+        );
         let reader = (Mode::Unique, Ty::READER);
         self.register(
             "io.LimitReader",

@@ -1,0 +1,12 @@
+package main
+
+import ("bytes"; "io"; "strings")
+func main() {
+    a := strings.NewReader("a")
+    data := []byte{98}
+    b := bytes.NewReader(data)
+    joined := io.MultiReader(&mut a, &mut b)
+    data[0] = 1
+    var out bytes.Buffer
+    io.Copy(&mut out, &mut joined)
+}

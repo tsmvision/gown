@@ -158,6 +158,8 @@ impl Builder<'_> {
                     | Ty::ByteBuffer
                     | Ty::HexDumper
                     | Ty::StreamReader
+                    | Ty::MultiReader
+                    | Ty::MultiWriter
                     | Ty::SectionReader
                     | Ty::BytesReader
                     | Ty::StringReader

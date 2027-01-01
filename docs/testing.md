@@ -242,6 +242,8 @@ Check [limited and mirrored reads](../tests/pass/go-io-readers.gown) against `Te
 
 [Section tests](../tests/pass/go-section.gown) exercise both string and byte input, nested reads, all three seek origins, overflow, short sources, zero-length sections and a clipped positional read with no extra EOF. Project `ReadSeeker` into `Seeker` and `Reader`. [Compiler cases](../compiler/gownc/tests/io_streams.rs) check the remaining combinations, incomplete method sets and wrong permissions. Reject [a write behind two sections](../tests/fail/section-source.gown) at line 9 with `E201`.
 
+[Multiple streams](../tests/pass/go-multi.gown) exercise three upstream read schedules, empty lists, data with EOF, invalid counts and early writer failure. Check output order, repeated writes and nested output lists. Reject [a write behind the second cursor](../tests/fail/multi-source.gown) at line 9 with `E201`. Include direct and nested aliases in [compiler tests](../compiler/gownc/tests/io_streams.rs).
+
 ## Go 1.0.1 ASCII85
 
 The [native fixture](../tests/pass/go-ascii85.gown) compares both upstream pairs, a wrapped 269-byte input, the two corruption examples, short groups, repeated zero blocks, high bytes, output limits and flush counts. Each host requires a single `ok` line. Ubuntu and macOS also check the IR calls, both optimization levels and sanitizer output. The [compiler cases](../compiler/gownc/tests/ascii85.rs) verify the scratch bound on literal and sparse slices, dynamic writes, aliasing and moves. The [short destination](../tests/fail/ascii85-short.gown) has nine writable bytes and capacity ten. Its first four bytes of input cannot compress. Require `E104` on line 8 before LLVM or executable output.

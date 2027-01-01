@@ -89,6 +89,7 @@ fn ty(t: Ty) -> String {
         Ty::Scanner => "%scanner".into(),
         Ty::HexDumper => "%hex.dumper".into(),
         Ty::StreamReader => "%io.reader".into(),
+        Ty::MultiReader | Ty::MultiWriter => "%io.multi".into(),
         Ty::SectionReader => "%io.section".into(),
         Ty::BytesReader | Ty::StringReader => "%cursor".into(),
         Ty::Conn | Ty::Listener => "%socket".into(),
@@ -966,6 +967,13 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
             );
         }
     }
+    if uses(Ty::MultiReader)
+        || uses(Ty::MultiWriter)
+        || calls("io.MultiReader")
+        || calls("io.MultiWriter")
+    {
+        header.push_str(include_str!("multi.ll"));
+    }
     if uses(Ty::SectionReader) || calls("io.NewSectionReader") {
         header.push_str(include_str!("section.ll"));
     }
@@ -1202,7 +1210,7 @@ positioned:"#
                 Action::Select(t, choices, default) => channels::select(*t, choices, *default),
                 Action::Selected(t, ok, i, kind) => channels::selected(*t, *ok, *i, *kind),
                 Action::Receive(t, ok, handle, kind) => channels::receive(*t, *ok, handle, *kind),
-                Action::StreamBorrow(dst, _, _, temp) => format!("store {} %t{temp}, ptr %s{dst}, align 8", ty(f.locals[*dst].ty)),
+                Action::StreamBorrow(dst, _, temp) => format!("store {} %t{temp}, ptr %s{dst}, align 8", ty(f.locals[*dst].ty)),
                 Action::Interface(dst,source,methods)=> interfaces::bind(*dst,&ptr(*source),methods),
                 Action::BadPattern(t, kind) => format!("%t{t} = insertvalue %error zeroinitializer, ptr {}, 0", pattern_error(*kind)),
                 Action::NoRows(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.no_rows, 0"),
@@ -1317,6 +1325,9 @@ positioned:"#
                         Some((t, kind)) => format!("%t{t} = call {} {}({params})", ty(*kind), addr[*slot]),
                         None => format!("call void {}({params})", addr[*slot]),
                     }
+                }
+                Action::Call(dst, name, args) if matches!(name.as_str(), "io.MultiReader" | "io.MultiWriter") => {
+                    interfaces::bind_streams(id, dst[0].0, args, &mut ptr)
                 }
                 Action::Call(dst, name, args) => {
                     let foreign = c_names.contains(name.as_str());

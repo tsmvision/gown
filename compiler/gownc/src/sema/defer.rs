@@ -116,7 +116,12 @@ impl Builder<'_> {
         let ty = self.out.ty(p);
         if matches!(
             ty,
-            Ty::BytesReader | Ty::StringReader | Ty::StreamReader | Ty::SectionReader
+            Ty::BytesReader
+                | Ty::StringReader
+                | Ty::StreamReader
+                | Ty::SectionReader
+                | Ty::MultiReader
+                | Ty::MultiWriter
         ) {
             return Err(at.error("E206", "finish reader operations before deferred cleanup"));
         }

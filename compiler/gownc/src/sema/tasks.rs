@@ -195,6 +195,8 @@ impl Builder<'_> {
                         | Ty::Scanner
                         | Ty::HexDumper
                         | Ty::StreamReader
+                        | Ty::MultiReader
+                        | Ty::MultiWriter
                         | Ty::SectionReader
                         | Ty::BytesReader
                         | Ty::StringReader

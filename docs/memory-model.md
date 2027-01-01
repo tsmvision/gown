@@ -272,7 +272,7 @@ A specialized record owns every noncopyable field. Reborrowing a buffer or owner
 
 ## Reader lifetimes
 
-`bytes.NewReader` and `strings.NewReader` share the input. Each cursor has its own offset. `io.LimitReader` exclusively borrows a reader. `io.TeeReader` takes an additional exclusive loan of its writer. The [stream operation in MIR](../compiler/gownc/src/mir/mod.rs) records both endpoints. [Loan analysis](../compiler/gownc/src/borrowck/mod.rs) keeps the writer and any shared cursor input live through indirect uses, including nested adapters and scanners. A read through the adapter has permission to use its endpoints. A separate write to the same output must wait until the last use. [The negative case](../tests/fail/tee-writer.gown) resets the buffer before a limited read finishes. The compiler rejects it with `E201`.
+`bytes.NewReader` and `strings.NewReader` share the input. Each cursor has its own offset. `io.LimitReader` exclusively borrows a reader. `io.TeeReader` takes an additional exclusive loan of its writer. The [stream operation in MIR](../compiler/gownc/src/mir/mod.rs) records every endpoint. `io.MultiReader` and `io.MultiWriter` keep an ordered list of borrowed interfaces. A reference to a nested adapter retains all of those loans, including the backing input of any cursor. [Loan analysis](../compiler/gownc/src/borrowck/mod.rs) keeps the writer and any shared cursor input live through indirect uses, including nested adapters and scanners. A read through the adapter has permission to use its endpoints. A separate write to the same output must wait until the last use. [The negative case](../tests/fail/tee-writer.gown) resets the buffer before a limited read finishes. The compiler rejects it with `E201`.
 
 ## Interface loans
 

@@ -163,3 +163,29 @@ func sectionSeek(pos, length, delta, whence int) (int, error) {
     }
     return origin+delta, nil
 }
+
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+
+// Adapted from go1.0.1 src/pkg/io/multi.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+// Skip an exhausted reader only after a zero-byte EOF. Data accompanied
+// by EOF is still returned as a successful read from this reader.
+func multiRead(r &mut io.Reader, dst &mut []byte) (int, error, bool) {
+    n, err := r.Read(dst)
+    if n < 0 || n > len(dst) { return 0, errors.New("invalid read result"), false }
+    if err != nil && errors.Is(err, io.EOF) { return n, nil, n == 0 }
+    return n, err, false
+}
+
+func multiEnd() (int, error) { return 0, io.EOF }
+
+func multiWrite(w &mut io.Writer, data &[]byte) (int, error) {
+    n, err := w.Write(data)
+    if n < 0 || n > len(data) { return 0, errors.New("invalid write result") }
+    if err == nil && n != len(data) { return n, io.ErrShortWrite }
+    return n, err
+}

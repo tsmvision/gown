@@ -195,3 +195,50 @@ func main() {}"#;
     let missing = src.replace("io.ReadWriteCloser", "io.ReadCloser");
     assert_eq!(check(&missing).unwrap_err().code, "E102");
 }
+
+#[test]
+fn every_endpoint_in_a_nested_stream_remains_borrowed() {
+    let src = include_str!("../../../tests/pass/go-multi.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert!(ir.contains("call { i64, %error, i64 } @gown.io.multiRead("));
+    assert!(ir.contains("call { i64, %error } @gown.io.multiWrite("));
+    let bad = include_str!("../../../tests/fail/multi-source.gown");
+    let err = check(bad).unwrap_err();
+    assert_eq!((err.code, err.span.line), ("E201", 9));
+    assert_eq!(emit_llvm(bad).unwrap_err(), err);
+    let program = |body: &str| {
+        format!(
+            r#"package main
+import ("io"; "bytes")
+func main() {{
+    var a bytes.Buffer
+    var b bytes.Buffer
+    var c bytes.Buffer
+    data:=[]byte{{1,2,3}}
+    {body}
+}}"#
+        )
+    };
+    for body in [
+        "w:=io.MultiWriter(&mut a,&mut b,&mut c); w.Write(data); b.Reset()",
+        "r:=io.MultiReader(&mut a,&mut b); r.Read(&mut data); b.Reset()",
+        "r:=io.MultiReader(&mut a); w:=io.MultiWriter(&mut b,&mut c); t:=io.TeeReader(&mut r,&mut w); t.Read(&mut data); c.Reset()",
+    ] {
+        emit_llvm(&program(body)).unwrap_or_else(|e| panic!("{body}: {e}"));
+    }
+    for (body, reason) in [
+        ("w:=io.MultiWriter(&mut a,&mut b,&mut c); b.Reset(); w.Write(data)", "E201"),
+        ("w:=io.MultiWriter(&mut a,&mut b); m:=io.MultiWriter(&mut c,&mut w); b.Reset(); m.Write(data)", "E201"),
+        ("r:=io.MultiReader(&mut a,&mut b); l:=io.LimitReader(&mut r,2); b.Reset(); l.Read(&mut data)", "E201"),
+        ("w:=io.MultiWriter(&mut b,&mut c); t:=io.TeeReader(&mut a,&mut w); c.Reset(); t.Read(&mut data)", "E201"),
+        ("r:=io.MultiReader(&mut a,&mut b,&mut a); r.Read(&mut data)", "E201"),
+        ("w:=io.MultiWriter(&mut a,b); w.Write(data)", "E203"),
+        ("w:=io.MultiWriter(&mut a); v:=w; v.Write(data)", "E205"),
+        ("r:=io.MultiReader(&mut a); v:=r; v.Read(&mut data)", "E205"),
+    ] {
+        let s = program(body);
+        let err = check(&s).expect_err(&s);
+        assert_eq!(err.code, reason, "{body}: {err}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), err);
+    }
+}

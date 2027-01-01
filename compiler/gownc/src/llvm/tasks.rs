@@ -38,6 +38,8 @@ fn blocking_targets(fs: &[Function]) -> HashSet<&str> {
                 | Ty::Scanner
                 | Ty::HexDumper
                 | Ty::StreamReader
+                | Ty::MultiReader
+                | Ty::MultiWriter
                 | Ty::SectionReader
                 | Ty::BytesReader
                 | Ty::StringReader => true,

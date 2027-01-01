@@ -12,11 +12,10 @@ pub(crate) use view_bounds::collect as collect_subranges;
 use view_bounds::ViewBounds;
 
 #[derive(Clone, Copy)]
-struct Loan {
+struct Loan<'a> {
     owner: Place,
-    // TeeReader also writes through a second interface. Its lifetime
-    // follows the reader through nested adapters and reborrows.
-    writer: Option<Place>,
+    // A tee or multi-stream adapter keeps all later endpoints live too.
+    additional: &'a [Place],
     unique: bool,
     // A reader mutates a separate cursor over shared input.
     cursor: bool,
@@ -24,22 +23,19 @@ struct Loan {
     start: Span,
 }
 
-impl Loan {
-    fn endpoints(self) -> impl Iterator<Item = Place> {
-        std::iter::once(self.owner).chain(self.writer)
+impl<'a> Loan<'a> {
+    fn endpoints(self) -> impl Iterator<Item = Place> + 'a {
+        std::iter::once(self.owner).chain(self.additional.iter().copied())
     }
 }
 
 fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
     match op {
         Action::ReturnView(s) => vec![(Place::local(*s), false)],
-        Action::StreamBorrow(dst, p, writer, _) => {
-            let mut streams = vec![(*p, !f.locals[*dst].ty.is_cursor())];
-            if let Some(w) = writer {
-                streams.push((*w, true));
-            }
-            streams
-        }
+        Action::StreamBorrow(dst, streams, _) => streams
+            .iter()
+            .map(|&p| (p, !f.locals[*dst].ty.is_cursor()))
+            .collect(),
         Action::ReserveClose(s) => vec![(Place::local(*s), false)],
         Action::Bind(dst, src, _)
         | Action::Interface(dst, src, _)
@@ -92,10 +88,32 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
     if loans.iter().all(Option::is_none) {
         return live;
     }
-    let has_adapters = loans
+    // A reborrow may retain cursors or several independent loans. Compute
+    // their origins once per local, before the control-flow fixed point.
+    let mut retained = vec![Vec::new(); loans.len()];
+    if loans
         .iter()
         .flatten()
-        .any(|loan| loan.cursor || loan.writer.is_some());
+        .any(|loan| loan.cursor || !loan.additional.is_empty())
+    {
+        let mut stack = Vec::new();
+        let mut visited = vec![usize::MAX; loans.len()];
+        for (slot, origins) in retained.iter_mut().enumerate() {
+            stack.push(slot);
+            while let Some(parent) = stack.pop() {
+                if visited[parent] == slot {
+                    continue;
+                }
+                visited[parent] = slot;
+                if let Some(loan) = loans[parent] {
+                    if loan.cursor || !loan.additional.is_empty() {
+                        origins.push(parent);
+                    }
+                    stack.extend(loan.endpoints().map(|p| p.slot));
+                }
+            }
+        }
+    }
     let next = f.successors();
     loop {
         let mut changed = false;
@@ -118,17 +136,9 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
                 if loans[p.slot].is_some() {
                     let last = uses.entry(p.slot).or_default();
                     *last = (*last).max(i);
-                    // Retain each enclosing section, the tee writer and the
-                    // original cursor input through the last indirect read.
-                    if has_adapters {
-                        let mut slot = p.slot;
-                        while let Some(loan) = loans[slot] {
-                            if loan.cursor || loan.writer.is_some() {
-                                let last = uses.entry(slot).or_default();
-                                *last = (*last).max(i);
-                            }
-                            slot = loan.owner.slot;
-                        }
+                    for &origin in &retained[p.slot] {
+                        let last = uses.entry(origin).or_default();
+                        *last = (*last).max(i);
                     }
                 }
             }
@@ -247,20 +257,26 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
         }
 
         access.push(accesses(f, &inst.op));
-        if let Action::Bind(dst, owner, _)
+        if let Action::StreamBorrow(dst, streams, _) = &inst.op {
+            if let Some((&owner, additional)) = streams.split_first() {
+                let cursor = f.locals[*dst].ty.is_cursor();
+                loans[*dst] = Some(Loan {
+                    owner,
+                    additional,
+                    cursor,
+                    bounds: None,
+                    unique: !cursor,
+                    start: inst.at,
+                });
+            }
+        } else if let Action::Bind(dst, owner, _)
         | Action::MapBind(dst, owner, _)
-        | Action::Interface(dst, owner, _)
-        | Action::StreamBorrow(dst, owner, ..) = inst.op
+        | Action::Interface(dst, owner, _) = inst.op
         {
-            let cursor =
-                matches!(inst.op, Action::StreamBorrow(..)) && f.locals[dst].ty.is_cursor();
             loans[dst] = Some(Loan {
                 owner,
-                writer: match inst.op {
-                    Action::StreamBorrow(_, _, writer, _) => writer,
-                    _ => None,
-                },
-                cursor,
+                additional: &[],
+                cursor: false,
                 bounds: match inst.op {
                     Action::Bind(_, _, Some(t)) => subranges.get(&t).copied(),
                     // A slot loan overlaps the map, but its length and
@@ -268,8 +284,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                     Action::MapBind(..) => Some(ViewBounds::default()),
                     _ => None,
                 },
-                unique: f.locals[dst].mode == Mode::Unique
-                    || (matches!(inst.op, Action::StreamBorrow(..)) && !cursor),
+                unique: f.locals[dst].mode == Mode::Unique,
                 start: inst.at,
             });
         }
@@ -315,8 +330,9 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                     let loan = loans[r].unwrap();
                     if through(r, p.slot, &loans)
                         || loan
-                            .writer
-                            .map_or(false, |w| through(w.slot, p.slot, &loans))
+                            .additional
+                            .iter()
+                            .any(|w| through(w.slot, p.slot, &loans))
                     {
                         let name = &f.locals[p.slot].name;
                         return Err(inst

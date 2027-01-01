@@ -180,8 +180,8 @@ pub(crate) enum Action {
     ReserveClose(Slot),
     Interface(Slot, Place, Vec<MethodRef>),
     // Cursors borrow immutable input. Other adapters borrow streams
-    // exclusively. A tee also keeps its second endpoint live.
-    StreamBorrow(Slot, Place, Option<Place>, Temp),
+    // exclusively. Keep all endpoints alive, including nested inputs.
+    StreamBorrow(Slot, Vec<Place>, Temp),
     EndOfFile(Temp),
     ContextError(Temp, bool),
     NoRows(Temp),

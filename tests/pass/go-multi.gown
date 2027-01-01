@@ -1,0 +1,109 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+
+// Adapted from go1.0.1 src/pkg/io/multi_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+    "bytes"
+    "errors"
+    "io"
+    "strings"
+)
+
+func expect(r &mut io.Reader, size int, want &string) {
+    buf := make([]byte, size)
+    n, err := r.Read(&mut buf)
+    if n != len(want) { println("count"); return }
+    if n == 0 {
+        if !errors.Is(err, io.EOF) { println("end") }
+    } else if err != nil {
+        println("premature EOF")
+    }
+    for i := 0; i < n; i++ {
+        if buf[i] != want[i] { println("bytes") }
+    }
+}
+
+func inputs(mode int) {
+    a := strings.NewReader("foo ")
+    b := strings.NewReader("")
+    c := strings.NewReader("bar")
+    r := io.MultiReader(&mut a, &mut b, &mut c)
+    if mode == 0 {
+        expect(&mut r, 2, "fo")
+        expect(&mut r, 5, "o ")
+        expect(&mut r, 5, "bar")
+        expect(&mut r, 5, "")
+    } else if mode == 1 {
+        expect(&mut r, 4, "foo ")
+        expect(&mut r, 1, "b")
+        expect(&mut r, 3, "ar")
+        expect(&mut r, 1, "")
+    } else {
+        expect(&mut r, 5, "foo ")
+        if c.Len() != 3 { println("overread") }
+    }
+}
+
+type Last struct { Calls int }
+func (r &mut Last) Read(p &mut []byte) (int, error) {
+    r.Calls++
+    if r.Calls > 1 { return 0, io.EOF }
+    p[0] = 65
+    return 1, io.EOF
+}
+
+type Stopper struct { Mode int; Calls int }
+func (w &mut Stopper) Write(p &[]byte) (int, error) {
+    w.Calls++
+    if w.Mode == 0 { return 1, nil }
+    if w.Mode == 1 { return 0, io.ErrClosedPipe }
+    return len(p)+1, nil
+}
+
+func failures() {
+    for i := 0; i < 3; i++ {
+        var first bytes.Buffer
+        var last bytes.Buffer
+        stop := Stopper{Mode:i}
+        w := io.MultiWriter(&mut first, &mut stop, &mut last)
+        n, err := io.WriteString(&mut w, "abc")
+        if first.String() != "abc" || last.Len() != 0 || stop.Calls != 1 { println("order") }
+        if i == 0 && (n != 1 || !errors.Is(err, io.ErrShortWrite)) { println("short") }
+        if i == 1 && (n != 0 || !errors.Is(err, io.ErrClosedPipe)) { println("writer error") }
+        if i == 2 && (n != 0 || err == nil) { println("invalid count") }
+    }
+}
+
+func main() {
+    inputs(0)
+    inputs(1)
+    inputs(2)
+    empty := io.MultiReader()
+    expect(&mut empty, 1, "")
+    discard := io.MultiWriter()
+    z, ok := io.WriteString(&mut discard, "hello")
+    if z != 5 || ok != nil { println("discard") }
+    var head Last
+    tail := bytes.NewBufferString("B")
+    joined := io.MultiReader(&mut head, &mut tail)
+    expect(&mut joined, 4, "A")
+    expect(&mut joined, 4, "B")
+    expect(&mut joined, 4, "")
+    var a bytes.Buffer
+    var b bytes.Buffer
+    var c bytes.Buffer
+    pair := io.MultiWriter(&mut b, &mut c)
+    all := io.MultiWriter(&mut a, &mut pair)
+    src := strings.NewReader("My input text.")
+    n, err := io.Copy(&mut all, &mut src)
+    if n != 14 || err != nil { println("copy") }
+    io.WriteString(&mut all, "!")
+    if a.String() != "My input text.!" || b.String() != a.String() || c.String() != a.String() { println("output") }
+    failures()
+    println("ok")
+}
