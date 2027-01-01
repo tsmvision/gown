@@ -24,6 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [errors](language.md#inspecting-error-causes) | [Go wrap.go](https://github.com/golang/go/blob/go1.27.5/src/errors/wrap.go). New, Is, As, Unwrap and AsType. [Typed inspection cases](../tests/pass/go-error-inspection.gown) | Copyable status with a single static prefix. Five concrete decoder types and the error target. A failed AsType produces a fresh zero value. Joined errors and user-defined matching remain open. |
 | [iter](../src/iter/iter.gown) | [Pull and Pull2](language.md#pulling-values-from-slices) for Values, All, Backward, [Chunk, maps, strings and bytes](language.md#pulling-entries-and-owned-pieces) | A local cursor borrows the source. Each successful step owns its output. Stored or custom yield functions and cross-task calls remain outside this subset. |
 | [unicode special casing](../src/unicode/casetables.gown) | TurkishCase and AzeriCase methods, plus ToUpperSpecial, ToLowerSpecial and ToTitleSpecial in strings and bytes | Direct predefined tables only. Scalar methods are allocation-free. Both sequence versions return owners. User-defined case tables remain open. |
 | [cmp](../src/cmp/cmp.gown) | Compare and Less for int and uint32. [Or](../src/cmp/or.gown) also accepts bool and string, plus an expanded integer or text slice. | Or evaluates all arguments once and moves owning inputs. Other comparable types and first-class generic values remain open. |
@@ -257,6 +258,26 @@ do
     "$base/consumers-$level" > "$base/consumers-$level.txt"
     cmp "$base/consumers.expected" "$base/consumers-$level.txt"
     wc -l "$base/consumers-$level.txt"
+done
+```
+
+## Reproduce the error inspection comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). The [driver](../tests/stdlib/error-inspection.gown) tests nil and plain errors, then changes every byte in eight positions for each of four codecs. It checks original and wrapped identities, single-cause removal, mismatches and zero offsets. Each native build matches 93,893 Go output lines. Gown's JSON path and single-prefix rules are covered separately.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/println(/fmt.Println(/g' -e 's/\&mut //g' -e 's/src\[pos\] = i/src[pos] = byte(i)/' tests/stdlib/error-inspection.gown > "$base/error-inspection.go"
+go run "$base/error-inspection.go" > "$base/error-inspection.expected"
+test "$(wc -l < "$base/error-inspection.expected")" -eq 93893
+"$GOWN" emit-llvm tests/stdlib/error-inspection.gown > "$base/error-inspection.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/error-inspection.ll" -o "$base/error-inspection-$level"
+    "$base/error-inspection-$level" > "$base/error-inspection-$level.txt"
+    cmp "$base/error-inspection.expected" "$base/error-inspection-$level.txt"
+    wc -l "$base/error-inspection-$level.txt"
 done
 ```
 

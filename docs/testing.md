@@ -341,6 +341,10 @@ The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips
 
 The [entry program](../tests/pass/go-iter-entries.gown) covers map pairs, independent keys and values, views into temporary inputs, a successful empty part, early stop, string replacement and deletion, and chunk sizes up to the maximum integer. Check 29 balanced allocations and one resize. The [compiler tests](../compiler/gownc/tests/iter_entries.rs) verify final-use borrows, a single scanner step and invalid producer types. Run eight desktop rejections and the [order-independent comparison](standard-library.md#reproduce-the-entry-and-part-comparisons).
 
+## Error inspection checks
+
+Run `cargo test -p gownc --test error_inspection`, the [native case](../tests/pass/go-error-inspection.gown) and the [four-codec comparison](standard-library.md#reproduce-the-error-inspection-comparison). Exercise a loop with hits on either side of a miss, nil input, an empty prefix, a copied status, a lookalike string and a JSON field path. Count one evaluation of the argument and 11 paired allocations at each level. The nine `unwrap-` cases must reject invalid calls before output. The standalone library test checks that Unwrap links without a constructor.
+
 ## Pull cursor checks
 
 The [pull fixture](../tests/pass/go-iter-pull.gown) interleaves cursors, forms a subview once, calls stop repeatedly, reads past the end, defers stop in a loop and reuses each source after its last read. Expect three acquisitions and releases, all for input slices. The [compiler checks](../compiler/gownc/tests/iter_pull.rs) verify scope, direct calls and the absence of an eager clone or suspended worker. Run all 12 desktop rejections across the four CLI actions and [compare the sequence transcripts](standard-library.md#reproduce-the-slice-pull-comparison).

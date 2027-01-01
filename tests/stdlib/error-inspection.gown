@@ -1,0 +1,64 @@
+// Copyright 2018 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/errors/wrap_test.go, TestUnwrap and TestAsType.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"errors"
+	"fmt"
+	"encoding/hex"
+	"encoding/ascii85"
+	"encoding/base32"
+	"encoding/base64"
+)
+
+func bit(ok bool) {
+	if ok { println(1) } else { println(0) }
+}
+
+func inspect(err error) {
+	original, exists := errors.AsType[error](err)
+	bit(exists)
+	bit(original == err)
+	bit(errors.Unwrap(err) == nil)
+	if err == nil { return }
+	w := fmt.Errorf("read: %w", err)
+	bit(errors.Is(w, err))
+	cause := errors.Unwrap(w)
+	bit(cause == err)
+	value, ok := errors.AsType[error](w)
+	bit(ok && value == w)
+	h, okH := errors.AsType[hex.InvalidByteError](w)
+	bit(okH)
+	println(int(h))
+	a, okA := errors.AsType[ascii85.CorruptInputError](cause)
+	bit(okA)
+	println(int(a))
+	b, okB := errors.AsType[base32.CorruptInputError](w)
+	bit(okB)
+	println(int(b))
+	c, okC := errors.AsType[base64.CorruptInputError](cause)
+	bit(okC)
+	println(int(c))
+}
+
+func main() {
+	inspect(nil)
+	inspect(errors.New("bad"))
+	dst := make([]byte, 32)
+	for pos := 0; pos < 8; pos++ {
+		for i := 0; i < 256; i++ {
+			src := []byte{65,65,65,65,65,65,65,65}
+			src[pos] = i
+			_, hexErr := hex.Decode(&mut dst, src)
+			inspect(hexErr)
+			_, _, asciiErr := ascii85.Decode(&mut dst, src, true)
+			inspect(asciiErr)
+			_, b32Err := base32.StdEncoding.Decode(&mut dst, src)
+			inspect(b32Err)
+			_, b64Err := base64.StdEncoding.Decode(&mut dst, src)
+			inspect(b64Err)
+		}
+	}
+}

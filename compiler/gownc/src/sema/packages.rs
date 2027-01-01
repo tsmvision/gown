@@ -308,6 +308,13 @@ impl Table {
                 }
                 "errors" => {
                     self.functions.insert(
+                        "errors.Unwrap".into(),
+                        Signature {
+                            args: vec![(Mode::Value, Ty::Error)],
+                            ret: vec![Ty::Error],
+                        },
+                    );
+                    self.functions.insert(
                         "errors.As".into(),
                         Signature {
                             args: vec![(Mode::Value, Ty::Error), (Mode::Unique, Ty::DecodeError)],

@@ -1198,7 +1198,12 @@ done:
     if uses(Ty::DecodeError) {
         header.push_str(include_str!("decode-error.ll"));
     }
-    if calls("json.issue") || calls("errors.Is") || calls("errors.New") || calls("fmt.Errorf") {
+    if calls("json.issue")
+        || calls("errors.Is")
+        || calls("errors.New")
+        || calls("errors.Unwrap")
+        || calls("fmt.Errorf")
+    {
         header.push_str(include_str!("error.ll"));
     }
     if fs

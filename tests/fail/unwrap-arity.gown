@@ -1,0 +1,6 @@
+package main
+import "errors"
+
+func main() {
+	bad := errors.Unwrap(nil, nil)
+}

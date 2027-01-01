@@ -1,0 +1,73 @@
+// Copyright 2018 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/errors/wrap_test.go, TestUnwrap and TestAsType.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"fmt"
+	e "errors"
+	h "encoding/hex"
+	"encoding/base64"
+	"encoding/base32"
+	"encoding/ascii85"
+	j "encoding/json"
+)
+
+type Entry struct { ID int }
+
+func issue(count &mut int, cause error) error {
+	*count = *count + 1
+	return fmt.Errorf("step: %w", cause)
+}
+
+func main() {
+	plain := e.New("bad")
+	if e.Unwrap(nil) != nil || e.Unwrap(plain) != nil { println("plain") }
+	if e.Unwrap(fmt.Errorf("%w", plain)) != plain { println("empty") }
+	if e.Unwrap(fmt.Errorf("empty: %w", nil)) != nil { println("nil") }
+	wrapped := fmt.Errorf("read: %w", plain)
+	if e.Unwrap(wrapped) != plain || e.Unwrap(e.Unwrap(wrapped)) != nil { println("cause") }
+	if !e.Is(e.Unwrap(fmt.Errorf("read: %w", wrapped)), plain) { println("nested") }
+	same, yes := e.AsType[error](wrapped)
+	if !yes || same != wrapped { println("status") }
+	zero, no := e.AsType[error](nil)
+	if no || zero != nil { println("zero") }
+
+	_, err := h.DecodeString("4g")
+	count := 0
+	code, digit := e.AsType[h.InvalidByteError](issue(&mut count, err))
+	if !digit || int(code) != 103 || count != 1 { println("invalid digit") }
+	var i int
+	for i = 0; i < 3; i++ {
+		bad := err
+		if i == 1 { bad = e.New("encoding/hex: invalid byte: ") }
+		val, found := e.AsType[h.InvalidByteError](bad)
+		if i == 1 {
+			if found || int(val) != 0 { println("stale") }
+		} else if !found || int(val) != 103 { println("miss") }
+	}
+	_, b64 := base64.StdEncoding.DecodeString("YQ=A")
+	w := fmt.Errorf("data: %w", b64)
+	offset, ok := e.AsType[base64.CorruptInputError](e.Unwrap(w))
+	if !ok || int(offset) != 2 || !e.Is(w, b64) { println("offset") }
+	other, hit := e.AsType[base32.CorruptInputError](w)
+	if hit || int(other) != 0 { println("cross codec") }
+	_, b32 := base32.StdEncoding.DecodeString("!AAAAAAA")
+	first, atStart := e.AsType[base32.CorruptInputError](b32)
+	if !atStart || int(first) != 0 { println("zero offset") }
+	dst := make([]byte, 8)
+	data := []byte{33, 118}
+	_, _, b85 := ascii85.Decode(&mut dst, data, true)
+	where, has := e.AsType[ascii85.CorruptInputError](b85)
+	if !has || int(where) != 1 { println("ascii85") }
+
+	empty := []byte{123, 125}
+	var row Entry
+	missing := j.UnmarshalRequired(empty, &mut row)
+	detail, matched := e.AsType[j.DecodeError](fmt.Errorf("json: %w", missing))
+	if !matched || detail.Kind() != 1 || detail.Path() != "$.ID" { println("path") }
+	blank, falseHit := e.AsType[j.DecodeError](plain)
+	if falseHit || blank.Kind() != 0 || blank.Path() != "" { println("empty path") }
+	println("ok")
+}

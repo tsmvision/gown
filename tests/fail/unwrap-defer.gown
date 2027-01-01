@@ -1,0 +1,6 @@
+package main
+import "errors"
+
+func main() {
+	defer errors.AsType[error](nil)
+}

@@ -1,6 +1,18 @@
+; Copyright 2018 The Go Authors. All rights reserved.
+; Use of this source code is governed by a BSD-style license.
+; Unwrap adapts go1.27.5 src/errors/wrap.go to a single static prefix.
+; See src/slices/LICENSE and PATENTS.
 ; Both pointers refer to immutable module literals. A nil status has no cause.
 define internal %error @gown.errors.New(ptr %message, i64 %length) {
   %result = insertvalue %error zeroinitializer, ptr %message, 0
+  ret %error %result
+}
+
+define internal %error @gown.errors.Unwrap(%error %err) {
+  %prefix = extractvalue %error %err, 1
+  %plain = icmp eq ptr %prefix, null
+  %cause = insertvalue %error %err, ptr null, 1
+  %result = select i1 %plain, %error zeroinitializer, %error %cause
   ret %error %result
 }
 

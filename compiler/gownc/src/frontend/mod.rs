@@ -1835,6 +1835,31 @@ impl Parser {
         depth: usize,
     ) -> Result<Value> {
         self.expect("[")?;
+        // Concrete error types are qualified by a source import. Keep the
+        // qualifier for semantic lookup and require an immediate call.
+        if matches!(recv, Some(Receiver::Name(_)))
+            && name == "AsType"
+            && (self.is("error")
+                || matches!(
+                    self.tokens.get(self.idx + 1).map(|t| &t.kind),
+                    Some(Kind::Sym("."))
+                ))
+        {
+            let target = if self.eat("error") {
+                "error".to_owned()
+            } else {
+                let package = self.name()?;
+                self.expect(".")?;
+                format!("{package}.{}", self.name()?)
+            };
+            self.expect("]")?;
+            self.expect("(")?;
+            return Ok(Value::Call(
+                recv,
+                format!("{name}.{target}"),
+                self.list(")", depth)?,
+            ));
+        }
         let token = self.take();
         // A direct call may need the string type to select an empty result
         // (cmp.Or[string]()). First-class callbacks still require scalars.

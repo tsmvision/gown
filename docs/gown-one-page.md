@@ -787,6 +787,33 @@ func main() {
 }
 ```
 
+### Inspecting error causes
+
+Use `errors.Unwrap(err)` to obtain the cause of a single `fmt.Errorf` wrapper. An ordinary error, a nil input or an already unwrapped cause returns nil. An empty prefix such as `"%w"` still creates a wrapper around a non-nil cause. Gown keeps only the latest prefix, so nested formatting exposes the original cause in one step.
+
+```gown
+package main
+
+import (
+    "encoding/hex"
+    "errors"
+    "fmt"
+)
+
+func main() {
+    _, err := hex.DecodeString("4g")
+    wrapped := fmt.Errorf("read: %w", err)
+    cause := errors.Unwrap(wrapped)
+    if bad, ok := errors.AsType[hex.InvalidByteError](cause); ok {
+        println(int(bad))
+    }
+}
+```
+
+The example prints `103`, the byte value of `g`. A direct call to `errors.AsType[T](err)` evaluates its argument once and returns a value and a boolean. A miss returns the zero value of `T` and false. Use the boolean even if a byte or offset is zero. A matching `error` target returns the whole non-nil input. Concrete targets are `json.DecodeError`, `hex.InvalidByteError` and `CorruptInputError` from `encoding/ascii85`, `encoding/base32` or `encoding/base64`. Import the target's package and use its local alias. Matching preserves field paths, input offsets and offending bytes across wrapping. A plain error with the same message cannot impersonate a decoder error.
+
+The compiler rejects a missing or unsupported type, a non-error input, an unknown package and an asynchronous or deferred call. To update a concrete target only on a match, use `errors.As(err, &mut target)`. Custom error methods, multiple causes and general type assertions remain outside this implementation.
+
 ### Pulling values from slices
 
 Import `iter` and `slices`. A short declaration creates two local functions backed by one cursor. Each call to `next()` advances only that cursor. `stop()` ends the sequence and is safe to call more than once. A call after the end or after a stop returns zero for each result and false. Use `defer stop()` for cleanup on early return.

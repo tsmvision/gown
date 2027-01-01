@@ -1,0 +1,6 @@
+package main
+import "errors"
+
+func main() {
+	_, ok := errors.AsType[int](nil)
+}
