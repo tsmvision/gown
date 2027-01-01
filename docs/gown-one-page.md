@@ -1931,6 +1931,39 @@ This prints `cost $+tax` and `true` on each desktop host. Import `os` in the std
 
 Windows uses USERPROFILE, LocalAppData and AppData. macOS uses HOME, with `/Library/Caches` and `/Library/Application Support` for the other two directories. Linux uses HOME, XDG_CACHE_HOME and XDG_CONFIG_HOME. An empty XDG value falls back to `.cache` or `.config` under HOME. A relative XDG value returns an error.
 
+### Embedding package files
+
+```gown
+package main
+
+import "embed"
+
+//go:embed message.txt
+var files embed.FS
+
+//go:embed message.txt
+var message string
+
+func main() {
+    data, err := files.ReadFile("message.txt")
+    if err != nil { println(err); return }
+    println(len(data))
+    println(message)
+}
+```
+
+Place a file named `message.txt` containing the five bytes `hello` beside the source. This prints `5` and `hello`. The executable includes those bytes at build time. Moving the executable or changing the input file after the build leaves its contents unchanged.
+
+| Declaration after `//go:embed` | Meaning |
+|---|---|
+| `var message string` | One text file. Reject invalid UTF-8 and NUL at compile time |
+| `var raw []byte` | One binary file. Read the bytes directly or use `bytes.Clone(raw)` for a mutable copy |
+| `var files embed.FS` | One or more files. `files.ReadFile(name)` returns an independent byte slice and an error. Invalid or missing names return `fs.ErrNotExist`. A zero FS is empty |
+
+Import `"embed"` in the declaring file. For text or bytes alone, `import _ "embed"` also works. The directive must precede a package-level declaration. Separate names with whitespace, quote a name containing spaces or repeat the directive. For example, `//go:embed "a note.txt" data/raw.bin` selects two files for an FS. Paths are relative to the declaring package and use forward slashes.
+
+Embedded bindings are read-only shared values in the declaring package. A function can accept `&embed.FS`. Use alloc or std. Name regular files explicitly. The loader rejects absolute paths, empty or dot components, parent traversal, symbolic links and entry into a nested module. Glob patterns and directory selection remain open.
+
 ### Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.

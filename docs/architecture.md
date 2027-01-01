@@ -80,6 +80,12 @@ Named result bindings become zero-initialized locals after the input slots. Thei
 
 All commands validate the same typed MIR. [Returned views](../compiler/gownc/src/sema/views.rs) require one surviving borrowed input. [Bounds analysis](../compiler/gownc/src/borrowck/limits.rs) runs after ownership checks. For any source error the compiler returns a diagnostic before generating IR. The CLI displays the primary span, relevant earlier or later uses and available repair advice.
 
+### Embedded package files
+
+[Directive parsing](../compiler/gownc/src/frontend/embed.rs) records file names without reading them. Only the [package loader](../cmd/gown/src/project.rs) resolves actual files. The library API requires a provider and never falls back to a process working directory. The [dependency walk](../compiler/gownc/src/sema/sources.rs) loads bindings for reachable modules before lowering. A missing file fails even when its variable is unused.
+
+Each binding has a shared slot and one `Embedded` instruction pointing to immutable data. The checker knows the fixed byte length for string and byte declarations. LLVM emits one private descriptor per binding across functions. [embed.FS](../src/embed/embed.gown) uses two sorted, parallel arrays of buffer descriptors. The first holds path text and the second holds bytes. The record's nested fields refer to these arrays. The caller receives owned bytes from ReadFile.
+
 ## MIR representation
 
 Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result type, parameter count, `locals` and `code`. The first `params` locals are parameters. Every instruction has a source location `at` and an action `op`. `Function::successors` identifies the next instructions across branches, loops and returns.

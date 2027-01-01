@@ -19,6 +19,7 @@ const PACKAGES: &[(&str, Option<&str>)] = &[
     ("container/ring", source!("container/ring/ring.gown")),
     ("context", None),
     ("database/sql", None),
+    ("embed", source!("embed/embed.gown")),
     ("encoding", source!("encoding/encoding.gown")),
     ("encoding/ascii85", None),
     ("encoding/asn1", None),

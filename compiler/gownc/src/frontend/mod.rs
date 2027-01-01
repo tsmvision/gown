@@ -5,6 +5,7 @@
 // The binary precedence table adapts src/go/token/token.go from Go 1.27.5.
 // See ../llvm/scheduler/LICENSE and ../llvm/scheduler/PATENTS.
 mod doc;
+pub(crate) mod embed;
 pub(crate) use doc::public_api;
 mod format;
 pub use format::format_files;
@@ -15,6 +16,7 @@ use crate::{Callback, Direction, Element, Float, Integer, Linkage, Mode, Op, Res
 use lexer::{Kind, Token};
 
 pub(crate) struct Module {
+    pub(crate) embeds: Vec<embed::Binding>,
     pub(crate) package: String,
     pub(crate) package_at: Span,
     pub(crate) imports: Vec<Import>,
@@ -269,7 +271,9 @@ pub(crate) fn parse_files(files: &[&str], library: bool) -> Result<Module> {
     let mut domains = std::collections::HashMap::new();
     let mut seen = std::collections::HashMap::new();
     let mut offset = 0;
+    let mut directives = std::collections::BTreeMap::new();
     for s in files {
+        embed::directives(s, offset, &mut directives)?;
         let mut tokens = lexer::lex(s).map_err(|mut d| {
             d.span.line += offset;
             for (at, _) in &mut d.related {
@@ -327,6 +331,7 @@ pub(crate) fn parse_files(files: &[&str], library: bool) -> Result<Module> {
             }
         } else {
             let module = Module {
+                embeds: vec![],
                 package,
                 package_at,
                 imports: Vec::new(),
@@ -340,6 +345,10 @@ pub(crate) fn parse_files(files: &[&str], library: bool) -> Result<Module> {
         }
         let module = result.as_mut().unwrap();
         let mut here = std::collections::HashSet::new();
+        let embed = imports
+            .iter()
+            .find(|i| i.path == "embed")
+            .map(|i| i.alias.clone().unwrap_or_else(|| "embed".into()));
         for imp in imports {
             let local = imp
                 .alias
@@ -358,15 +367,19 @@ pub(crate) fn parse_files(files: &[&str], library: bool) -> Result<Module> {
                 return Err(package_at.error("E101", format!("duplicate generic type '{name}'")));
             }
         }
-        parsers.push(p);
+        parsers.push((p, embed));
     }
     let mut module =
         result.ok_or_else(|| Span { line: 1, column: 1 }.error("E101", "empty package"))?;
     let mut literals = Vec::new();
-    for mut p in parsers {
+    for (mut p, embed) in parsers {
         p.literals = literals;
         while p.peek().kind != Kind::End {
-            if p.eat("const") {
+            if let Some(spec) = directives.remove(&p.peek().at.line) {
+                module
+                    .embeds
+                    .push(embed::declaration(&mut p, embed.as_deref(), spec)?);
+            } else if p.eat("const") {
                 p.constants(&mut module.constants)?;
             } else if p.is("type")
                 && matches!(p.tokens.get(p.idx+2).map(|t|&t.kind),Some(Kind::Id(n)) if n=="interface")
@@ -398,6 +411,9 @@ pub(crate) fn parse_files(files: &[&str], library: bool) -> Result<Module> {
         }
 
         literals = p.literals;
+    }
+    if let Some((_, (at, _))) = directives.into_iter().next() {
+        return Err(at.error("E002", "//go:embed requires a package-level variable"));
     }
     module.functions.extend(literals);
     for (i, fun) in module.functions.iter_mut().enumerate() {
@@ -944,7 +960,12 @@ impl Parser {
     }
     fn import(&mut self) -> Result<Import> {
         let at = self.peek().at;
-        let alias = if matches!(self.peek().kind, Kind::Id(_)) {
+        let alias = if self.is("_")
+            && matches!(self.tokens.get(self.idx+1).map(|t|&t.kind),Some(Kind::Str(path)) if path=="embed")
+        {
+            self.take();
+            Some("_".into())
+        } else if matches!(self.peek().kind, Kind::Id(_)) {
             Some(self.name()?)
         } else {
             None

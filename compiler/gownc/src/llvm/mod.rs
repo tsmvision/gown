@@ -551,6 +551,45 @@ fn data_constant(header: &mut String, text: &[u8], seq: &mut usize) -> String {
     name
 }
 
+// Intern one read-only descriptor per binding, shared by all functions.
+// The globals are never placed on a local cleanup list.
+fn embedded(
+    header: &mut String,
+    seq: &mut usize,
+    kind: Ty,
+    files: &crate::frontend::embed::Files,
+) -> String {
+    let global = format!("@.embed{}", *seq);
+    let mut descriptor = |data: &[u8], text: bool| {
+        let p = data_constant(header, data, seq);
+        let n = data.len();
+        let cap = n + usize::from(text);
+        format!("%buf {{ ptr {p}, i64 {n}, i64 {cap} }}")
+    };
+    if let Ty::OwnedRecord(id, _) = kind {
+        let mut names = Vec::new();
+        let mut data = Vec::new();
+        for (name, bytes) in &files.0 {
+            names.push(descriptor(name.as_bytes(), true));
+            data.push(descriptor(bytes, false));
+        }
+        let n = names.len();
+        for (key, table) in [("names", names), ("data", data)] {
+            writeln!(
+                header,
+                "{global}.{key} = private constant [{n} x %buf] [{}], align 8",
+                table.join(", ")
+            )
+            .unwrap();
+        }
+        writeln!(header, "{global} = private constant {} {{ %record.{id} zeroinitializer, [0 x %buf] zeroinitializer, [0 x ptr] zeroinitializer, %nested.{id} {{ %buf {{ ptr {global}.names, i64 {n}, i64 {n} }}, %buf {{ ptr {global}.data, i64 {n}, i64 {n} }} }} }}, align 8", ty(kind)).unwrap();
+    } else {
+        let value = descriptor(&files.0[0].1, kind == Ty::String);
+        writeln!(header, "{global} = private constant {value}, align 8").unwrap();
+    }
+    global
+}
+
 fn static_text(header: &mut String, text: &str, seq: &mut usize) -> String {
     let name = text_constant(header, text, seq);
     writeln!(
@@ -1315,6 +1354,7 @@ positioned:"#
 
     // Literal-only maps cannot cross a C boundary. Intern equal UTF-8 keys
     // once across the entire module, including all its internal functions.
+    let mut assets = std::collections::HashMap::new();
     let mut keys = std::collections::HashMap::new();
 
     let mut issues = issues::Issues::default();
@@ -1487,6 +1527,12 @@ positioned:"#
                 Action::Store(p,x) if byte(p)=>format!("call void @buf.byte(ptr {}, i64 {})",ptr(*p),value(x)),
                 Action::Bind(dst,_,Some(t)) if matches!(f.locals[*dst].ty,Ty::Buffer(_) | Ty::String) => {
                     format!("store %buf %t{t}, ptr %view{dst}, align 8")
+                }
+                Action::Embedded(dst,files) => {
+                    addr[*dst] = assets.entry(std::rc::Rc::as_ptr(files)).or_insert_with(||
+                        embedded(&mut header,&mut text_seq,f.locals[*dst].ty,files)
+                    ).clone();
+                    continue;
                 }
                 Action::Bind(dst,src,pointer)=>{
                     addr[*dst]=match pointer{Some(t)=>format!("%t{t}"),None=>ptr(*src)};

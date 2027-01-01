@@ -560,6 +560,17 @@ pub fn is_local_package_path(path: &str) -> bool {
 /// Each reachable, valid local path is requested at most once per compilation.
 /// Keep successful loads in request order to resolve diagnostic indices.
 pub trait PackageLoader {
+    /// Read a validated slash-separated file relative to the declaring
+    /// package. None denotes the entry package. In-memory builds have no
+    /// implicit access to files on the compiler's host.
+    fn load_asset(
+        &mut self,
+        _package: Option<&str>,
+        _path: &str,
+    ) -> std::result::Result<Vec<u8>, String> {
+        Err("no embedded file provider".into())
+    }
+
     fn load(&mut self, path: &str) -> std::result::Result<&str, String>;
     /// Return all files of a package in deterministic declaration order.
     fn load_files(&mut self, path: &str) -> std::result::Result<Vec<&str>, String> {

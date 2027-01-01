@@ -234,6 +234,7 @@ pub(crate) enum MethodRef {
 
 #[derive(Clone)]
 pub(crate) enum Action {
+    Embedded(Slot, std::rc::Rc<crate::frontend::embed::Files>),
     Load(Temp, Place),
     // Generated only for the body of a loop guarded by index < len.
     RangeLoad(Temp, Place),

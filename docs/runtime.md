@@ -138,6 +138,10 @@ Search functions in the [`strings` package](../src/strings/strings.gown) accept 
 
 [`os.ReadFile`](../compiler/gownc/src/llvm/read-file.ll) reads binary bytes from a borrowed path with `fopen` and `fgetc`. A failed open requires no close. Each successful open has one `fclose` after reading. A read or close error releases partial storage and returns an empty buffer. The caller owns a successful result. Missing files produce `os.ErrNotExist`. A wrapped missing-file error still matches this sentinel. Host file support targets Windows, Linux and macOS. The [platform notes](platform-abi.md#release-hosts) describe how each C runtime reports errors. Windows currently uses narrow C paths, so use names representable in the active system code page. Allocation failure still traps.
 
+## Embedded data
+
+Every embedded binding uses a private constant descriptor. Functions in the same package share its address. The [FS record](../src/embed/embed.gown) borrows immutable tables of name and byte descriptors. Dispatch a read by binary search and clone only the matched data. No runtime file operation is required. The compiler never schedules cleanup for static storage. The caller owns each successful ReadFile result.
+
 ## Environment lookup
 
 The [POSIX binding](../compiler/gownc/src/llvm/env-posix.ll) materializes a terminated copy of the exact key slice and copies the value before returning. The [Windows binding](../compiler/gownc/src/llvm/env-windows.ll) converts a key to UTF-16, queries the needed space, rejects an enlarged second result and returns UTF-8 bytes. The empty internal key requests GetTempPathW. Public lookup rejects an empty key. The [os package](../src/os/env.gown) validates text before returning an owner. Never retain a host pointer. No setter runs in these paths.

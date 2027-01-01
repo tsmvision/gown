@@ -1,0 +1,7 @@
+package main
+import "embed"
+//go:embed embed-source.txt
+var item embed.FS
+func main() {
+	println(len(item.data))
+}

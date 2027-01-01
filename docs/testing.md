@@ -389,6 +389,10 @@ Run `cargo test -p gownc --test reader_owned` and the [native fixture](../tests/
 
 Run `cargo test -p gownc --test environment`. Check the [portable example](../tests/pass/go-environment.gown) and the ten `env-*` rejection fixtures. The [desktop test](../tests/desktop.py) builds the [environment probe](../tests/stdlib/environment.gown) once and launches it with isolated child environments. Cover absent and empty values, Unicode names, expansion, an exact key slice, missing user directories, each host's selection rules, and both absolute and relative XDG paths on Linux. The child cases do not update the login environment.
 
+## Embedded file checks
+
+Run `cargo test -p gownc --test embedded` for loader isolation, static descriptors, text validation and diagnostics. The [example](../tests/pass/go-embedded.gown) compares independent reads against binary and Unicode inputs. The twelve `emb-*` cases check names, bounds, types and ownership through all four compiler actions. The [desktop suite](../tests/desktop.py) relocates an input after building, executes the standalone output, then checks missing input, binary text, nested modules, symbolic links on Unix, explicit mappings and package discovery. Failed builds must leave no executable.
+
 ## Stream interface checks
 
 [The writer fixture](../tests/pass/go-io-writers.gown) projects ReadSeekCloser to ReadSeeker, dispatches through ByteWriter and StringWriter and distinguishes direct text from byte writes. [The compiler tests](../compiler/gownc/tests/io_writers.rs) require the dynamic byte guard before indirect dispatch. They reject out-of-range constants, missing methods, incompatible receivers, shared writers and moved text. A concrete writer with a consuming WriteString still uses Write. The [comparison](standard-library.md#reproduce-the-stream-writer-comparison) cycles through all byte values.

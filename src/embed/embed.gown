@@ -1,0 +1,42 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/embed/embed.go and src/cmd/go/internal/load/pkg.go.
+// See src/slices/LICENSE and PATENTS.
+
+package embed
+
+import (
+	"bytes"
+	"io/fs"
+	"strings"
+)
+
+// Both tables use the same sorted paths. The compiler supplies immutable
+// descriptors for //go:embed declarations. A zero FS contains no files.
+type FS struct {
+	names []string
+	data [][]byte
+}
+
+func lookup(names &[]string, path &string) int {
+	lo := 0
+	hi := len(names)
+	for lo < hi {
+		mid := lo+(hi-lo)/2
+		if strings.Compare(names[mid], path) < 0 { lo = mid+1 } else { hi = mid }
+	}
+	if lo < len(names) && strings.Compare(names[lo], path) == 0 { return lo }
+	return -1
+}
+
+func contents(data &[][]byte, i int) []byte {
+	return bytes.Clone(data[i])
+}
+
+func (f &FS) ReadFile(name &string) ([]byte, error) {
+	if fs.ValidPath(name) {
+		i := lookup(f.names, name)
+		if i >= 0 { return contents(f.data, i), nil }
+	}
+	return make([]byte, 0), fs.ErrNotExist
+}

@@ -475,6 +475,8 @@ fn execute() -> Result<u8, String> {
     for (name, file) in mappings {
         sources.push((name, file, read_source(file)?));
     }
+    let assets = source.iter().any(|s| s.contains("//go:embed"))
+        || sources.iter().any(|(_, _, s)| s.contains("//go:embed"));
     let packages: Vec<_> = sources
         .iter()
         .map(|(path, _, source)| gownc::Package { path, source })
@@ -499,9 +501,13 @@ fn execute() -> Result<u8, String> {
             if let Some(root) = package_root.as_mut() {
                 root.files.clear();
             }
-            let loader = package_root
-                .as_mut()
-                .map(|r| r as &mut dyn gownc::PackageLoader);
+            let mut provider = project::Loader {
+                entry: path,
+                explicit: &sources,
+                root: package_root.as_mut(),
+            };
+            let loader = (assets || provider.root.is_some())
+                .then_some(&mut provider as &mut dyn gownc::PackageLoader);
             let ir = gownc::emit_test(&source, case, options, &packages, loader)
                 .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, true, json))?;
             report.run(
@@ -512,9 +518,13 @@ fn execute() -> Result<u8, String> {
             )?;
         }
         if report.is_empty() {
-            let loader = package_root
-                .as_mut()
-                .map(|r| r as &mut dyn gownc::PackageLoader);
+            let mut provider = project::Loader {
+                entry: path,
+                explicit: &sources,
+                root: package_root.as_mut(),
+            };
+            let loader = (assets || provider.root.is_some())
+                .then_some(&mut provider as &mut dyn gownc::PackageLoader);
             gownc::check_tests(&source, options, &packages, loader)
                 .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, true, json))?;
             if cases.is_empty() && !entry.0.iter().any(|(name, _)| name.ends_with("_test.gown")) {
@@ -524,9 +534,13 @@ fn execute() -> Result<u8, String> {
         }
         return Ok(report.finish(&package));
     }
-    let loader = package_root
-        .as_mut()
-        .map(|root| root as &mut dyn gownc::PackageLoader);
+    let mut provider = project::Loader {
+        entry: path,
+        explicit: &sources,
+        root: package_root.as_mut(),
+    };
+    let loader = (assets || provider.root.is_some())
+        .then_some(&mut provider as &mut dyn gownc::PackageLoader);
     if cmd == "doc" {
         let doc = gownc::doc_files(&source, options, &packages, loader)
             .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false, json))?;

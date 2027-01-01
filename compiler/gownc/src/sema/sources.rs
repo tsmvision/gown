@@ -184,8 +184,44 @@ fn local_module(path: &str, sources: &[&str]) -> Result<frontend::Module> {
     Ok(module)
 }
 
+fn assets(
+    module: &mut frontend::Module,
+    package: Option<&str>,
+    loader: &mut Option<&mut dyn PackageLoader>,
+) -> Result<()> {
+    use frontend::embed::{Files, Kind};
+    let mut seen = HashMap::new();
+    for binding in &mut module.embeds {
+        let at = binding.at;
+        if let Some(first) = seen.insert(&binding.name, at) {
+            return Err(at
+                .error("E101", "duplicate embedded variable")
+                .note(first, "first declaration"));
+        }
+        let provider = loader
+            .as_deref_mut()
+            .ok_or_else(|| at.error("E101", "no embedded file provider"))?;
+        let mut files = Vec::new();
+        for name in std::mem::take(&mut binding.paths) {
+            let bytes = provider
+                .load_asset(package, &name)
+                .map_err(|e| at.error("E101", format!("cannot embed '{name}': {e}")))?;
+            if binding.kind == Kind::Text
+                && (bytes.contains(&0) || std::str::from_utf8(&bytes).is_err())
+            {
+                return Err(at
+                    .error("E102", format!("'{name}' contains invalid UTF-8 or NUL"))
+                    .help("embed binary data as []byte"));
+            }
+            files.push((name, bytes));
+        }
+        binding.data = Some(std::rc::Rc::new(Files(files)));
+    }
+    Ok(())
+}
+
 fn order(
-    root: frontend::Module,
+    mut root: frontend::Module,
     paths: &mut HashMap<String, PackageId>,
     profile: Profile,
     packages: &[Package<'_>],
@@ -193,6 +229,7 @@ fn order(
 ) -> PackageResult<Vec<Unit>> {
     // An explicit stack keeps dependency depth independent of the Rust stack.
     // Only reachable sources are compiled. A diamond shares one checked body.
+    assets(&mut root, None, &mut loader).map_err(|e| located(None, e))?;
     let mut stack = vec![Unit {
         id: None,
         module: root,
@@ -279,7 +316,8 @@ fn order(
                 (id, files)
             };
             active.insert(id);
-            let module = local_module(path, &files).map_err(|e| located(id.source(), e))?;
+            let mut module = local_module(path, &files).map_err(|e| located(id.source(), e))?;
+            assets(&mut module, Some(path), &mut loader).map_err(|e| located(id.source(), e))?;
             stack.push(Unit {
                 id: Some(id),
                 module,
@@ -388,6 +426,7 @@ pub(crate) fn lower(
         table.record_base = table.fields.len();
         table.packages.clear();
         table.text_constants.clear();
+        table.embeds.clear();
         table.testing = None;
         table.local_imports.clear();
         table.function_sites.clear();

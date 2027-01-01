@@ -1,0 +1,5 @@
+package main
+import "embed"
+//go:embed
+var item string
+func main() {}

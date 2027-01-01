@@ -1,0 +1,44 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/embed/internal/embedtest/embed_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	bundle "embed"
+	"bytes"
+	"errors"
+	"io/fs"
+)
+
+//go:embed "embed-data/a note.txt" embed-data/raw.bin
+//go:embed embed-data/raw.bin
+var files bundle.FS
+
+//go:embed embed-data/raw.bin
+var raw []byte
+
+//go:embed "embed-data/a note.txt"
+var note string
+
+func read(root &bundle.FS, path &string) []byte {
+	data, err := root.ReadFile(path)
+	if err != nil { println("missing") }
+	return data
+}
+
+func main() {
+	data := read(files, "embed-data/raw.bin")
+	if !bytes.Equal(data, raw) || len(data) != 4 || data[0] != 0 || data[1] != 255 { println("bytes") }
+	data[1] = 1
+	next := read(files, "embed-data/raw.bin")
+	if next[1] != 255 || raw[1] != 255 { println("copy") }
+	text, status := files.ReadFile("embed-data/a note.txt")
+	if status != nil || len(text) != len(note) || note != "hello ☃" { println("note") }
+	invalid, fail := files.ReadFile("../raw.bin")
+	if len(invalid) != 0 || !errors.Is(fail, fs.ErrNotExist) { println("path") }
+	var empty bundle.FS
+	_, e := empty.ReadFile("missing")
+	if !errors.Is(e, fs.ErrNotExist) { println("empty") }
+	println("ok")
+}

@@ -1,0 +1,5 @@
+package main
+import "embed"
+//go:embed no-such-file.gown
+var item []byte
+func main() {}

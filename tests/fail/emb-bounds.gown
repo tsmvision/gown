@@ -1,0 +1,7 @@
+package main
+import "embed"
+//go:embed embed-source.txt
+var item []byte
+func main() {
+	println(item[3])
+}

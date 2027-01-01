@@ -2168,6 +2168,17 @@ impl State {
             }
         }
         let (t, fact) = match inst.op {
+            Action::Embedded(s, ref files) => {
+                let ty = f.locals[s].ty;
+                if matches!(ty, Ty::Buffer(_) | Ty::String) {
+                    let size = files.0[0].1.len() as i64;
+                    self.locals.insert(
+                        s,
+                        Fact::buffer(Some(size), (ty != Ty::String).then_some(size)),
+                    );
+                }
+                return;
+            }
             Action::Bind(s, source, descriptor) => {
                 // A loop can bind a fresh token, field or subrange to the same slot.
                 self.forget_extent(s);

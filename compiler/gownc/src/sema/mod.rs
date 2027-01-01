@@ -60,6 +60,7 @@ enum Inference {
 }
 #[derive(Default)]
 struct Table {
+    embeds: Vec<(frontend::embed::Binding, Ty)>,
     options: Options,
     generics: HashMap<String, Generic>,
     packages: HashMap<String, String>, // qualifier to canonical package symbol
@@ -352,6 +353,19 @@ fn lower_declarations(
     let options = table.options;
     let mut result = Vec::new();
 
+    for binding in module.embeds {
+        use frontend::embed::Kind;
+        table.require_alloc(binding.at)?;
+        let ty = match binding.kind {
+            Kind::Bytes => Ty::Buffer(Element::Byte),
+            Kind::Text => Ty::String,
+            Kind::Files => *table
+                .types
+                .get("embed.FS")
+                .ok_or_else(|| binding.at.error("E102", "expected embed.FS"))?,
+        };
+        table.embeds.push((binding, ty));
+    }
     let json = table.packages.values().any(|p| p == "json");
     let interface_names = module
         .interfaces
@@ -788,6 +802,15 @@ fn lower_body(
     if f.linkage == Linkage::Import {
         return Ok(b.out);
     }
+    for (binding, ty) in &table.embeds {
+        let slot = b.declare(binding.name.clone(), *ty, Mode::Shared, binding.at)?;
+        let files = binding
+            .data
+            .as_ref()
+            .expect("resolved embedded files")
+            .clone();
+        b.emit(binding.at, Action::Embedded(slot, files));
+    }
     for ((at, name), &ty) in f.result_names.into_iter().zip(&sig.ret) {
         if let Some(&previous) = b.vars.get(&name) {
             return Err(at
@@ -896,6 +919,11 @@ impl Builder<'_> {
     fn shared_write_message(&self, slot: Slot) -> String {
         let name = &self.out.locals[slot].name;
         for inst in &self.out.code {
+            if matches!(inst.op, Action::Embedded(dst, _) if dst == slot) {
+                return format!(
+                    "embedded value '{name}' is read-only. Make an owned copy before writing to it"
+                );
+            }
             if matches!(inst.op,Action::MapBind(dst,..) if dst==slot) {
                 return format!("'{name}' is borrowed from a map at line {}. Use maps.Take(&mut m, key) to remove and own the value before writing to it",inst.at.line);
             }

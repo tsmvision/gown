@@ -332,3 +332,66 @@ impl gownc::PackageLoader for PackageRoot {
         Ok(self.discover(name)?.texts())
     }
 }
+
+// Assets are resolved relative to the file's own package. No search along
+// the import path, symlink traversal or descent into another module.
+pub(super) struct Loader<'a> {
+    pub entry: &'a Path,
+    pub explicit: &'a [(&'a str, &'a str, String)],
+    pub root: Option<&'a mut PackageRoot>,
+}
+
+impl gownc::PackageLoader for Loader<'_> {
+    fn load(&mut self, name: &str) -> Result<&str, String> {
+        self.root
+            .as_deref_mut()
+            .ok_or("missing package root")?
+            .load(name)
+    }
+
+    fn load_files(&mut self, name: &str) -> Result<Vec<&str>, String> {
+        self.root
+            .as_deref_mut()
+            .ok_or("missing package root")?
+            .load_files(name)
+    }
+
+    fn load_asset(&mut self, package: Option<&str>, name: &str) -> Result<Vec<u8>, String> {
+        let mut base = match package {
+            None => self.entry.to_owned(),
+            Some(path) => match self.explicit.iter().find(|(p, _, _)| *p == path) {
+                Some((_, file, _)) => PathBuf::from(file),
+                None => self
+                    .root
+                    .as_deref()
+                    .ok_or("missing package root")?
+                    .file(path)?,
+            },
+        };
+        if !base.is_dir() {
+            base.pop();
+        }
+        let mut parts = name.split('/').peekable();
+        while let Some(part) = parts.next() {
+            if !matches!(
+                Path::new(part).components().next(),
+                Some(std::path::Component::Normal(_))
+            ) || Path::new(part).components().count() != 1
+            {
+                return Err("expected a package-relative path".into());
+            }
+            base.push(part);
+            let kind = metadata(&base)?.ok_or("file does not exist")?;
+            if parts.peek().is_none() {
+                if !kind.is_file() {
+                    return Err("expected a regular file".into());
+                }
+                return fs::read(base).map_err(|e| e.to_string());
+            }
+            if !kind.is_dir() || metadata(&base.join("gown.mod"))?.is_some() {
+                return Err("cannot cross a package module boundary".into());
+            }
+        }
+        Err("empty embedded path".into())
+    }
+}
