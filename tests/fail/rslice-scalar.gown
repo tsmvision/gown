@@ -1,0 +1,9 @@
+package main
+import (
+	"encoding/xml"
+	"os"
+)
+type Item struct { Count int }
+type Bundle struct { Items []Item }
+func main() {
+}

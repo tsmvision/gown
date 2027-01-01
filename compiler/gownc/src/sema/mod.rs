@@ -340,7 +340,10 @@ fn record_widths<'a>(
                         FieldKind::Integer(k) => integers.push(k),
                         FieldKind::String => descriptors.push(Ty::String),
                         FieldKind::Buffer(k) => descriptors.push(Ty::Buffer(k)),
-                        FieldKind::File(_) | FieldKind::Nested(_) | FieldKind::Collection(_) => {}
+                        FieldKind::File(_)
+                        | FieldKind::Nested(_)
+                        | FieldKind::Collection(_)
+                        | FieldKind::RecordSlice(_) => {}
                     }
                 }
                 RecordInfo {
@@ -428,8 +431,22 @@ fn lower_declarations(
         // Native children use the parent C layout and never need drops.
         let ownership_fields: &[_] = if r.repr_c { &[] } else { &r.fields };
         for field in ownership_fields {
-            if let FieldKind::Collection(k) = field.kind {
-                children.push(Ty::Owners(k, None));
+            let collection = match &field.kind {
+                FieldKind::Collection(k) => Some(Ty::Owners(*k, None)),
+                FieldKind::RecordSlice(name) => {
+                    let spec = Type::Owners(None, Box::new(Type::Named(name.clone())));
+                    Some(table.resolve(&spec, field.at)?)
+                }
+                _ => None,
+            };
+            if let Some(child) = collection {
+                if let Ty::Owners(crate::OwnedItem::Record(item, _), None) = child {
+                    depth = depth.max(table.record_fields[item].depth + 1);
+                    if depth > 32 {
+                        return Err(field.at.error("E102", "nested record exceeds 32 levels"));
+                    }
+                }
+                children.push(child);
                 words += 3;
                 if words > 8192 {
                     return Err(field.at.error("E102", "record exceeds 8192 storage words"));
@@ -483,7 +500,7 @@ fn lower_declarations(
                 FieldKind::Integer(_) => 0,
                 FieldKind::String | FieldKind::Buffer(_) => 1,
                 FieldKind::File(_) => 2,
-                FieldKind::Nested(_) | FieldKind::Collection(_) => 3,
+                FieldKind::Nested(_) | FieldKind::Collection(_) | FieldKind::RecordSlice(_) => 3,
             });
         }
         info.embedded = ordered

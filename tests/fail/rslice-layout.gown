@@ -1,0 +1,10 @@
+package main
+import (
+	"encoding/xml"
+	"os"
+)
+type Item struct { Name string }
+@repr(C)
+type Bundle struct { Items []Item }
+func main() {
+}

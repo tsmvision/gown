@@ -1,0 +1,8 @@
+package main
+import (
+	"encoding/xml"
+	"os"
+)
+type Item struct { Text string; Child []Item }
+func main() {
+}

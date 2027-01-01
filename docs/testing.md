@@ -333,6 +333,12 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## XML element checks
+
+Run the [element snapshot](../tests/pass/go-xml-tokens.gown) and [nested JSON](../tests/pass/go-record-slice.gown) programs at O0 and O2. Expect `ok` from both. The element test requires 35 acquisitions and releases without resizing. JSON requires 40 acquisitions and releases and 35 resizes. Reject missing required fields without disturbing the previous destination. Compare [29,643 lines](standard-library.md#reproduce-the-xml-element-comparison) with the pinned implementation.
+
+The [compiler tests](../compiler/gownc/tests/xml_tokens.rs) cover a nested type referenced only by a slice, qualified names, a 32-level limit and repeated JSON branches. All eight `xtok-*` and seven `rslice-*` failures must agree on all four actions. Include a live field loan, moved parent, wrong element type, forward reference, custom cleanup, native layout and file owner.
+
 ## XML text checks
 
 Check [both XML entry points](../tests/pass/go-xml-escape.gown) with empty input, all eight special characters, zero and other excluded code points, valid Unicode and malformed sequences. A writer fails on each of five consecutive calls, including empty writes. Require `ok`, 31 acquisitions, 31 releases and no resizes at O0 and O2. Compare [74,240 lines](standard-library.md#reproduce-the-xml-text-comparison) with the pinned implementation.

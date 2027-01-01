@@ -4,7 +4,11 @@
 package xml
 
 import (
+	"bytes"
 	"io"
+	"slices"
+	"strconv"
+	"strings"
 	"unicode/utf8"
 )
 

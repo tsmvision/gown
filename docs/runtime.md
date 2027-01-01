@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## XML element snapshots
+
+[StartElement.Copy](../src/encoding/xml/tokens.gown) copies the two name strings and clones the attribute slice. The clone includes every attribute name and its value. End retains only the matching name. ProcInst.Copy duplicates the target and its arbitrary instruction bytes. All three methods borrow their receiver and return independent owners. SyntaxError.Error returns an owned line-numbered message.
+
 ## XML text output
 
 [EscapeText](../src/encoding/xml/xml.gown) scans a borrowed byte slice with utf8.DecodeRune. Literal runs are borrowed directly for each Write, including the empty run before a leading escape and after a trailing escape. The first replacement allocates one five-byte scratch slice. Each subsequent call borrows only the populated prefix. A valid encoded U+FFFD remains part of its source run. Invalid bytes and excluded XML characters each emit a replacement character. A write error releases the scratch owner and reaches the caller immediately.

@@ -1,0 +1,47 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"slices"
+)
+
+type Entry struct {
+	Label string
+	N int
+}
+
+type Batch struct {
+	Title string
+	Rows []Entry
+	Count int
+}
+
+func check(rows &[]Entry, label &string) {
+	if len(rows) != 1 { println("count"); return }
+	item := &rows[0]
+	if item.Label != label || item.N != 42 { println("item") }
+}
+
+func main() {
+	var rows []Entry
+	rows = append(rows, Entry{Label: "first", N: 42})
+	batch := Batch{Title: "data", Rows: rows, Count: 1}
+	data, err := json.Marshal(batch)
+	if err != nil { println("encode"); return }
+	var decoded Batch
+	if json.UnmarshalRequired(data, &mut decoded) != nil { println("decode"); return }
+	check(decoded.Rows, "first")
+	if decoded.Title != "data" || decoded.Count != 1 { println("layout") }
+	old := slices.Exchange(&mut batch.Rows, 0, Entry{Label: "new", N: 42})
+	if old.Label != "first" { println("old") }
+	check(batch.Rows, "new")
+	bad := "{\"Title\":\"other\",\"Rows\":[{\"Label\":\"one\",\"N\":0},{\"Label\":\"missing\"}],\"Count\":2}"
+	raw := make([]byte, len(bad))
+	copy(&mut raw, bad)
+	if json.UnmarshalRequired(raw, &mut decoded) == nil { println("required") }
+	check(decoded.Rows, "first")
+	again, status := json.Marshal(decoded)
+	if status != nil || !bytes.Equal(again, data) { println("rollback") }
+	println("ok")
+}

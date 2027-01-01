@@ -1,0 +1,67 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/xml/xml_test.go, TestCopyTokenStartElement.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"encoding/xml"
+	"slices"
+)
+
+func attr(value string) xml.Attr {
+	return xml.Attr{Name: xml.Name{Local: "lang"}, Value: value}
+}
+
+func replace(attrs &mut []xml.Attr) {
+	slices.Exchange(attrs, 0, attr("de"))
+}
+
+func verify(attrs &[]xml.Attr, value &string) {
+	if len(attrs) != 1 { println("count"); return }
+	a := &attrs[0]
+	name := &a.Name
+	if a.Value != value || name.Local != "lang" { println("attribute") }
+}
+
+func wantName(name &xml.Name) {
+	if name.Space != "urn:gown" || name.Local != "hello" { println("name") }
+}
+
+func elements() {
+	var attrs []xml.Attr
+	attrs = append(attrs, attr("en"))
+	start := xml.StartElement{Name: xml.Name{Space: "urn:gown", Local: "hello"}, Attr: attrs}
+	duplicate := start.Copy()
+	end := start.End()
+	replace(&mut start.Attr)
+	verify(start.Attr, "de")
+	start = xml.StartElement{}
+	wantName(end.Name)
+	wantName(duplicate.Name)
+	verify(duplicate.Attr, "en")
+	var list []xml.StartElement
+	list = append(list, duplicate)
+	snapshot := slices.Clone(list)
+	first := slices.Take(&mut list, 0)
+	replace(&mut first.Attr)
+	for _, item := range snapshot {
+		wantName(item.Name)
+		verify(item.Attr, "en")
+	}
+}
+
+func set(data &mut []byte) { data[0] = 1 }
+func read(data &[]byte) int { return data[0] }
+
+func main() {
+	elements()
+	p := xml.ProcInst{Target: "xml", Inst: []byte{0, 255}}
+	other := p.Copy()
+	set(&mut p.Inst)
+	p.Target = "changed"
+	if other.Target != "xml" || read(other.Inst) != 0 { println("instruction") }
+	err := xml.SyntaxError{Msg: "unexpected EOF", Line: 17}
+	if err.Error() != "XML syntax error on line 17: unexpected EOF" { println("message") }
+	println("ok")
+}

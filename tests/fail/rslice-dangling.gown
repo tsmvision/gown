@@ -1,0 +1,13 @@
+package main
+import (
+	"encoding/xml"
+	"os"
+)
+type Item struct { Text string }
+type Bundle struct { Items []Item }
+func main() {
+	var value Bundle
+	borrowed := &value.Items
+	copy := value
+	println(len(borrowed))
+}

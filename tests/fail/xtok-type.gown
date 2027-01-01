@@ -1,0 +1,10 @@
+package main
+import (
+	"encoding/xml"
+	"os"
+)
+func main() {
+	var start xml.StartElement
+	var values []xml.Name
+	start.Attr = values
+}

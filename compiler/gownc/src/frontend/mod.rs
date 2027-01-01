@@ -51,6 +51,8 @@ pub(crate) enum FieldKind {
     String,
     Nested(String),
     Collection(crate::OwnedItem),
+    // Resolve the element after imports and earlier record declarations.
+    RecordSlice(String),
     File(String), // Source qualifier, resolved in the importing file.
 }
 pub(crate) struct Field {
@@ -679,11 +681,19 @@ impl Parser {
             } else if self.is("[") {
                 match self.array_type(0)? {
                     Type::Buffer(k) => FieldKind::Buffer(k),
-                    Type::Owners(None, item) => FieldKind::Collection(match *item {
-                        Type::Buffer(k) => crate::OwnedItem::Buffer(k),
-                        Type::Named(n) if n == "string" => crate::OwnedItem::Text,
-                        _ => return Err(at.error("E102", "expected a slice of buffers or strings")),
-                    }),
+                    Type::Owners(None, item) => match *item {
+                        Type::Buffer(k) => FieldKind::Collection(crate::OwnedItem::Buffer(k)),
+                        Type::Named(n) if n == "string" => {
+                            FieldKind::Collection(crate::OwnedItem::Text)
+                        }
+                        Type::Named(n) => FieldKind::RecordSlice(n),
+                        _ => {
+                            return Err(at.error(
+                                "E102",
+                                "expected a slice of buffers, strings or owning records",
+                            ))
+                        }
+                    },
                     _ => return Err(at.error("E102", "expected an owned buffer field")),
                 }
             } else if self.eat("string") {

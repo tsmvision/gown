@@ -65,7 +65,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
-| [encoding/xml](../src/encoding/xml/xml.gown) | [EscapeText and Escape](language.md#escaping-xml-text) | Borrow an io.Writer exclusively and a byte slice for reading in alloc or std. Preserve empty writes and errors. XML token parsing and marshaling remain open. |
+| [encoding/xml](../src/encoding/xml/xml.gown) | [EscapeText and Escape](language.md#escaping-xml-text) | Borrow an io.Writer exclusively and a byte slice for reading in alloc or std. Preserve empty writes and errors. [Name, Attr, StartElement, EndElement, ProcInst and SyntaxError](language.md#copying-xml-elements) support explicit copies, matching end names and error formatting. Token parsing, CopyToken and marshaling remain open. |
 | [encoding/hex](../src/encoding/hex/hex.gown) | Go hex.go. NewEncoder, NewDecoder, AppendEncode, AppendDecode and partial results for Decode and DecodeString. | An invalid last digit takes precedence over odd length. A complete preceding pair must fit the destination. Stream adapters exclusively borrow their endpoints. Short writes without an error report io.ErrShortWrite. |
 
 The ten Adler, CRC and FNV constructors implement binary marshaling, appending and unmarshaling. The [reference](../tests/stdlib/hashstate/main.go) prints each Go state after writing abc. The same bytes must pass the [Gown state checks](../tests/pass/go-encoding.gown). A digest validates the identifier, size and applicable CRC table checksum before changing state. No pointers or platform-dependent layout cross the boundary.
@@ -113,6 +113,27 @@ do
     "$base/varints-$level" > "$base/varints-$level.txt"
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
+done
+```
+
+## Reproduce the XML element comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). The [value driver](../tests/stdlib/xml-tokens.gown) combines five namespaces with five local names and zero through 32 attributes. Replace the source before inspecting the copy and the matching end element. Check all 256 first instruction bytes and signed line numbers from -128 through 127. The Go conversion removes Gown borrow markers. Both native builds matched 29,643 Go lines.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/xml-tokens
+mkdir -p "$base"
+sed 's/\&//g' tests/stdlib/xml-tokens.gown > "$base/xml-tokens.go"
+go run "$base/xml-tokens.go" > "$base/xml-tokens.expected"
+test "$(wc -l < "$base/xml-tokens.expected")" -eq 29643
+"$GOWN" emit-llvm tests/stdlib/xml-tokens.gown > "$base/xml-tokens.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/xml-tokens.ll" -o "$base/xml-tokens-$level"
+    "$base/xml-tokens-$level" > "$base/xml-tokens-$level.txt"
+    cmp "$base/xml-tokens.expected" "$base/xml-tokens-$level.txt"
+    wc -l "$base/xml-tokens-$level.txt"
 done
 ```
 

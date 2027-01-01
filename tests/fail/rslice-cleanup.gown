@@ -1,0 +1,11 @@
+package main
+import (
+	"encoding/xml"
+	"os"
+)
+@drop(Close)
+type Item struct { Text string }
+func (i &Item) Close() error { return nil }
+type Bundle struct { Items []Item }
+func main() {
+}

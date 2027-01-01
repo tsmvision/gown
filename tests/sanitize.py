@@ -183,6 +183,8 @@ CASES = {
     "tests/pass/go-fs-walk.gown": "ok\n",
     "tests/pass/go-expand.gown": "ok\n",
     "tests/pass/go-xml-escape.gown": "ok\n",
+    "tests/pass/go-xml-tokens.gown": "ok\n",
+    "tests/pass/go-record-slice.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

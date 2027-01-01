@@ -46,6 +46,27 @@ pub(super) fn supported(table: &Table, ty: Ty) -> bool {
     }
 }
 
+// A slice occupies only three words in its parent, but an adapter also
+// expands the element's fields. Bound repeated branches before generating
+// source. Inline children are already included in the parent's word count.
+fn fits_adapter(table: &Table, ty: Ty, inline: bool, remaining: &mut usize) -> bool {
+    match ty {
+        Ty::Owners(k, None) => fits_adapter(table, k.ty(), false, remaining),
+        Ty::Map(m) => fits_adapter(table, m.item.ty(), false, remaining),
+        Ty::Record(id, _) | Ty::OwnedRecord(id, _) => {
+            let info = &table.record_fields[id];
+            if !inline {
+                let Some(left) = remaining.checked_sub(info.words.max(1)) else { return false };
+                *remaining = left;
+            }
+            info.nested
+                .iter()
+                .all(|child| fits_adapter(table, *child, true, remaining))
+        }
+        _ => true,
+    }
+}
+
 fn suffix(ty: Ty) -> String {
     match ty {
         Ty::String => "string".into(),
@@ -108,6 +129,13 @@ impl Builder<'_> {
                 .help(
                     "use signed integers, uint32, strings, arrays, string-key maps or data records",
                 ));
+        }
+        let mut remaining = 8192;
+        if !fits_adapter(self.table, ty, false, &mut remaining) {
+            return Err(input
+                .at
+                .error("E102", "expanded JSON record exceeds 8192 storage words")
+                .help("encode or decode one layer of the record at a time"));
         }
         if !encode && ty.record_id().is_none() && ty.needs_release() {
             let owner = match &input.kind {
@@ -239,16 +267,12 @@ impl<'a> Generator<'a> {
     fn record(&self, ty: Ty) -> &'a frontend::Record {
         &self.records[ty.record_id().unwrap() - self.table.record_base]
     }
-    fn field(&self, kind: &frontend::FieldKind) -> Ty {
-        use frontend::FieldKind::*;
-        match kind {
-            Integer(i) => i.ty(),
-            String => Ty::String,
-            Buffer(e) => Ty::Buffer(*e),
-            Nested(n) => self.table.types[n],
-            Collection(item) => Ty::Owners(*item, None),
-            File(_) => unreachable!("file owner"),
-        }
+    // Read the resolved field type rather than repeating syntax resolution.
+    // Layout groups fields by storage kind, while JSON follows declaration order.
+    fn field(&self, ty: Ty, field: &frontend::Field) -> Ty {
+        let id = ty.record_id().unwrap();
+        let index = self.table.fields[id][&field.name];
+        self.table.record_fields[id].member(ty, index)
     }
     fn local(&mut self, ty: Ty) -> String {
         let n = self.next();
@@ -288,7 +312,7 @@ impl<'a> Generator<'a> {
                     )
                     .unwrap();
                     let value = format!("{src}.{}", field.name);
-                    let ft = self.field(&field.kind);
+                    let ft = self.field(ty, field);
                     if matches!(ft, Ty::String | Ty::Number(_)) {
                         self.write_value(ft, &value)
                     } else {
@@ -385,7 +409,7 @@ i=json.skip(data,i+1)"
                     for (i, f) in self.record(ty).fields.iter().enumerate() {
                         writeln!(self.code, "if key{n}==\"{}\"{{", f.key).unwrap();
                         let value =
-                            self.read_value(self.field(&f.kind), &format!("{path}.{}", f.key));
+                            self.read_value(self.field(ty, f), &format!("{path}.{}", f.key));
                         writeln!(self.code, "{v}.{}={value}\nmatched{n}=true", f.name).unwrap();
                         if self.required {
                             writeln!(self.code, "seen{n}x{i}=true").unwrap()

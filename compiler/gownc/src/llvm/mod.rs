@@ -683,6 +683,13 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
         for child in &table[id].nested {
             if let Ty::Owners(k, None) = child {
                 collections.entry(owners::symbol(*k)).or_insert((*k, table));
+                // A record can be present only through a slice field.
+                // Its own nested drop and clone helpers are still needed.
+                if let Some(inner) = k.ty().record_id() {
+                    if records.insert(inner, table).is_none() {
+                        pending.push(inner);
+                    }
+                }
                 continue;
             }
             let inner = child.record_id().unwrap();

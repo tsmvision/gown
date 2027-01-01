@@ -1,0 +1,57 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/xml/xml_test.go, TestCopyTokenStartElement.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"encoding/xml"
+	"fmt"
+	"strings"
+)
+
+func name(n &xml.Name) { fmt.Println(n.Space, n.Local) }
+
+func report(attrs &[]xml.Attr) {
+	fmt.Println(len(attrs))
+	for _, a := range attrs {
+		name(a.Name)
+		fmt.Println(a.Value)
+	}
+}
+
+func element(space, local &string, count int) {
+	var attrs []xml.Attr
+	for i := 0; i < count; i++ {
+		key := xml.Name{Space: strings.Clone(space), Local: "tag"}
+		attrs = append(attrs, xml.Attr{Name: key, Value: strings.Clone(local)})
+	}
+	original := xml.Name{Space: strings.Clone(space), Local: strings.Clone(local)}
+	start := xml.StartElement{Name: original, Attr: attrs}
+	cloned := start.Copy()
+	end := start.End()
+	start = xml.StartElement{}
+	name(end.Name)
+	name(cloned.Name)
+	report(cloned.Attr)
+}
+
+func instruction(data &[]byte) { fmt.Println(len(data), int(data[0])) }
+
+func main() {
+	values := []string{"", "one", "urn:example", "π", "한글"}
+	for _, ns := range values {
+		for _, local := range values {
+			for n := 0; n <= 32; n++ { element(ns, local, n) }
+		}
+	}
+	for i := 0; i < 256; i++ {
+		p := xml.ProcInst{Target: "xml", Inst: []byte{byte(i), 0}}
+		saved := p.Copy()
+		p = xml.ProcInst{}
+		fmt.Println(saved.Target)
+		instruction(saved.Inst)
+		e := xml.SyntaxError{Msg: "unexpected EOF", Line: i-128}
+		fmt.Println(e.Error())
+	}
+}

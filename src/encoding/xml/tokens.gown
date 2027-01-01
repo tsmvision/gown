@@ -1,0 +1,53 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/xml/xml.go. See src/slices/LICENSE and PATENTS.
+
+type SyntaxError struct {
+	Msg string
+	Line int
+}
+
+func (e &SyntaxError) Error() string {
+	return "XML syntax error on line " + strconv.Itoa(e.Line) + ": " + strings.Clone(e.Msg)
+}
+
+type Name struct {
+	Space string
+	Local string
+}
+
+type Attr struct {
+	Name Name
+	Value string
+}
+
+type StartElement struct {
+	Name Name
+	Attr []Attr
+}
+
+type EndElement struct {
+	Name Name
+}
+
+func copyName(n &Name) Name {
+	return Name{Space: strings.Clone(n.Space), Local: strings.Clone(n.Local)}
+}
+
+func (e &StartElement) Copy() StartElement {
+	attrs := &e.Attr
+	return StartElement{Name: copyName(e.Name), Attr: slices.Clone(attrs)}
+}
+
+func (e &StartElement) End() EndElement {
+	return EndElement{Name: copyName(e.Name)}
+}
+
+type ProcInst struct {
+	Target string
+	Inst []byte
+}
+
+func (p &ProcInst) Copy() ProcInst {
+	return ProcInst{Target: strings.Clone(p.Target), Inst: bytes.Clone(p.Inst)}
+}

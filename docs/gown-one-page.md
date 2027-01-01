@@ -287,7 +287,7 @@ For a [multiple-result initializer](../examples/if-results.gown), use `if v, ok 
 
 An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause, any input offset and the latest prefix. `errors.Is` compares the causes and their offsets. `println(err)` prints the prefix, cause and any input offset, or `<nil>` for success. Wrapping `nil` preserves `nil`.
 
-`int64` and `int` name the same signed type. A struct field can hold any integer, `string`, `[]byte`, `[]int`, a slice of strings or buffers, an earlier owning record or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and nonempty. Use letters and decimal digits from Unicode 17.0.0 or any of the characters in `!#$%&()*+-./:<=>?@[]^_{|}~`. For example, `json:"text/html%"` and `json:"色は匂へど"` are valid. Spaces, commas, quotes and backslashes produce `E002` at the tag. A duplicate key produces `E101`. A vertical bar belongs to the key and remains in the field path of a decoding error. Untagged fields use their exact names.
+`int64` and `int` name the same signed type. A struct field can hold any integer, `string`, `[]byte`, `[]int`, a slice of strings, buffers or earlier owning records, an earlier owning record or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and nonempty. Use letters and decimal digits from Unicode 17.0.0 or any of the characters in `!#$%&()*+-./:<=>?@[]^_{|}~`. For example, `json:"text/html%"` and `json:"色は匂へど"` are valid. Spaces, commas, quotes and backslashes produce `E002` at the tag. A duplicate key produces `E101`. A vertical bar belongs to the key and remains in the field path of a decoding error. Untagged fields use their exact names.
 
 Embed an earlier record by writing just its type name. In `type Envelope struct { Payload }`, the field has the name `Payload`. If `Payload` declares `Bytes []byte`, then `Envelope{Bytes: data}` constructs the same value as `Envelope{Payload: Payload{Bytes: data}}`. The first form uses a promoted key. A direct field wins. Otherwise the shallowest unique embedded field wins. Use explicit inner literals for ties. Named fields such as `Body Payload` keep their own scope.
 
@@ -728,6 +728,33 @@ func main() {
 This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. An invalid final digit preserves `hex.InvalidByteError`. The reader returns complete pairs before exposing a pending input error. The writer reports complete input bytes and retains its first output error. [Tests](../tests/pass/go-hex-stream.gown) include split digits and partial writes.
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
+
+### Copying XML elements
+
+An `xml.Name` holds namespace text in `Space` and the local name in `Local`. An `xml.Attr` owns a name and a string value. The `Attr` field of an `xml.StartElement` is an owned slice of these attributes. Use `Copy()` to keep the element after its source changes and `End()` to obtain a matching `xml.EndElement`.
+
+```gown
+package main
+
+import "encoding/xml"
+
+func main() {
+    var attrs []xml.Attr
+    attrs = append(attrs, xml.Attr{Name: xml.Name{Local: "lang"}, Value: "en"})
+    start := xml.StartElement{Name: xml.Name{Local: "hello"}, Attr: attrs}
+    saved := start.Copy()
+    end := start.End()
+    start = xml.StartElement{}
+    name := &end.Name
+    println(name.Local)
+    list := &saved.Attr
+    for _, a := range list { println(a.Value) }
+}
+```
+
+This prints `hello` and `en` on separate lines. An `xml.ProcInst` owns `Target` text and `Inst` bytes. Its `Copy()` method preserves even non-UTF-8 bytes. Use `xml.SyntaxError{Msg: "unexpected EOF", Line: 17}` and its `Error()` method for a line-numbered message. These operations construct and copy values in memory. Document parsing and a general XML token interface remain open.
+
+Declare an owning record before storing a slice of it in another record. A qualified imported type also works. The element must own data without file handles or custom cleanup. Borrow the field to read it. Use `slices.Exchange` on an exclusive borrow to replace one element and take ownership of the previous value. A live field borrow prevents moving its parent.
 
 ### Escaping XML text
 

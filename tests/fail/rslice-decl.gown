@@ -1,0 +1,9 @@
+package main
+import (
+	"encoding/xml"
+	"os"
+)
+type Bundle struct { Items []Item }
+type Item struct { Text string }
+func main() {
+}

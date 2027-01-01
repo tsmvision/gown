@@ -1,0 +1,11 @@
+package main
+import (
+	"encoding/xml"
+	"os"
+)
+func main() {
+	var p xml.ProcInst
+	data := &mut p.Inst
+	p.Copy()
+	println(len(data))
+}

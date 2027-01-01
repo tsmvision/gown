@@ -97,6 +97,10 @@ Returning several values evaluates each expression in order. Returning the same 
 
 [Growing a slice of owners](../tests/pass/owner-relocate.gown) relocates its live descriptors. A view into the old storage must end before the append. Moving a slice into a generic record preserves the entire initialized prefix. `slices.Exchange` transfers the prior payload, a map replacement releases the displaced owner, and `maps.Take` returns ownership to the caller. The [allocation check](testing.md#relocation-and-single-ownership) forces a new address on every growth. A second move from the same fixed slot requires reinitialization.
 
+## Record slices in fields
+
+A record can own a slice of an earlier or imported owning record without files or custom cleanup. Every element and its descendants have one owner. A shared borrow of a field prevents moving or overwriting the parent. A live exclusive borrow prevents copying the parent. To relinquish an element through an exclusive borrow, exchange it for another initialized value. A [deep copy](../tests/pass/go-xml-tokens.gown) keeps independent name, attribute and byte owners. The field cannot participate in a C layout.
+
 ## Owner elements
 
 A [record](language.md#collections-of-owners) holds string and buffer descriptors in declaration order within their storage class. Field types determine permitted access. A buffer with arbitrary bytes cannot be used as a string. Nested records are stored inline. Drain nested fields in reverse order before the enclosing descriptors. Move an owner as a unit. Use a borrow for individual fields.
