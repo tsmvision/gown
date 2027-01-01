@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+from go1_utf8 import boundary_count
+
 ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
@@ -30,8 +32,7 @@ def cases(item):
     rows = []
     for (a, b), (c, d) in product(intervals, repeat=2):
         s, p = data[a:b], data[c:d]
-        # Surrogateescape counts each malformed byte separately.
-        count = s.count(p) if p else 1 + len(s.decode("utf-8", errors="surrogateescape"))
+        count = s.count(p) if p else boundary_count(s)
         rows.append(((a, b, c, d), (s.find(p), s.rfind(p), count, (s > p) - (s < p))))
     return package, literal, rows
 
@@ -287,7 +288,7 @@ def edited_bytes(path, ir, exe):
             # Preserve malformed UTF-8 as individual non-space bytes.
             text = data.decode("utf-8", errors="surrogateescape")
             trimmed = text.strip().encode("utf-8", errors="surrogateescape")
-            wanted = (data.find(last), data.rfind(last), len(trimmed), len(text) + 1)
+            wanted = (data.find(last), data.rfind(last), len(trimmed), boundary_count(data))
             for expr, want in zip(expressions(name, last), wanted):
                 answers.append((call, expr, want))
                 lines.extend([f"diff = {expr} - ({want})", "total = total + diff*diff"])

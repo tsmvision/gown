@@ -177,7 +177,7 @@ fn byte_search_is_shared_and_does_not_extend_borrows_after_the_call() {
         rejects(&program("v := a[:]; a[0] = 0; b.OP(a, v)"), "E201");
     }
     rejects(
-        &src.replace("bytes.Count(data, key)", "bytes.runeWidth(data, 0)"),
+        &src.replace("bytes.Count(data, key)", "bytes.spaceAt(data, 0, 1)"),
         "E101",
     );
     rejects(

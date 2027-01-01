@@ -112,6 +112,14 @@ fn counted_matches_and_comparison_signs_feed_scalar_checks() {
     }
     for (body, code) in [
         (
+            "p := []byte{237,160,128,247,191,191,191,255}; println(1/(raw.Count(p,pat[:0])-4))",
+            "E107",
+        ),
+        (
+            "p := []byte{237,160,128,247,191,191,191,255}; println(1/(raw.Count(p[1:],pat[:0])-5))",
+            "E107",
+        ),
+        (
             "p := []byte{240,144,128,65,206,187}; println(p[raw.Count(p,pat[:0])])",
             "E104",
         ),

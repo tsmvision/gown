@@ -64,23 +64,21 @@ impl Operation {
     }
 }
 
-// The empty pattern matches before each code point and at the end.
-// On invalid UTF-8 consume only the failing byte and resume decoding.
+// Count the boundaries used by go1.0.1 utf8.DecodeRune. Its 21-bit
+// decoder accepts surrogates and values above U+10FFFF in byte slices.
+// An overlong, invalid or incomplete encoding consumes only its lead byte.
 fn boundaries(mut data: &[u8]) -> i64 {
     let mut count = 1;
     while !data.is_empty() {
-        match std::str::from_utf8(data) {
-            Ok(text) => return count + text.chars().count() as i64,
-            Err(err) => {
-                let (valid, rest) = data.split_at(err.valid_up_to());
-                count += std::str::from_utf8(valid)
-                    .expect("valid UTF-8 prefix")
-                    .chars()
-                    .count() as i64
-                    + 1;
-                data = &rest[1..];
-            }
-        }
+        let width = match data {
+            [0xc2..=0xdf, 0x80..=0xbf, ..] => 2,
+            [0xe0, 0xa0..=0xbf, 0x80..=0xbf, ..] | [0xe1..=0xef, 0x80..=0xbf, 0x80..=0xbf, ..] => 3,
+            [0xf0, 0x90..=0xbf, 0x80..=0xbf, 0x80..=0xbf, ..]
+            | [0xf1..=0xf7, 0x80..=0xbf, 0x80..=0xbf, 0x80..=0xbf, ..] => 4,
+            _ => 1,
+        };
+        count += 1;
+        data = &data[width..];
     }
     count
 }
@@ -240,8 +238,11 @@ mod tests {
             (&[0xe0, 0xa0, 0xc2, 0x80], 4),
             (&[0xf0, 0x90, 0x80], 4),
             (&[0xf4, 0x8f, 0xbf, 0xbf], 2),
-            (&[0xf4, 0x90, 0x80, 0x80], 5),
-            (&[0xed, 0xa0, 0x80], 4),
+            (&[0xf4, 0x90, 0x80, 0x80], 2),
+            (&[0xf7, 0xbf, 0xbf, 0xbf], 2),
+            (&[0xf8, 0x90, 0x80, 0x80], 5),
+            (&[0xf0, 0x8f, 0x80, 0x80], 5),
+            (&[0xed, 0xa0, 0x80], 2),
             (&[0xc1, 0xbf], 3),
         ] {
             assert_eq!(Count.evaluate(data, b""), expected, "{data:?}");

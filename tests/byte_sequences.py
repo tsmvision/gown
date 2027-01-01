@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 
+from go1_utf8 import boundary_count
+
 ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
@@ -80,8 +82,7 @@ func main() {
 
 
 def expected(a, b):
-    # surrogateescape gives every undecodable byte its own code point.
-    count = a.count(b) if b else len(a.decode("utf-8", errors="surrogateescape")) + 1
+    count = a.count(b) if b else boundary_count(a)
     return [(a > b) - (a < b), int(a == b), int(a.startswith(b)), int(a.endswith(b)),
             a.find(b), a.rfind(b), int(b in a), count]
 
@@ -164,7 +165,7 @@ def main():
             assert len(values) == start + 256**2
             for i, (first, second) in enumerate(product(range(256), repeat=2)):
                 prefix = bytes((first, second, 128, 128))
-                count = len(prefix.decode("utf-8", errors="surrogateescape")) + 1
+                count = boundary_count(prefix)
                 assert values[start + i] == count, (level, prefix, values[start + i], count)
             for i, (a, b) in enumerate(product(DATA, repeat=2)):
                 actual = values[width*i:width*(i+1)]

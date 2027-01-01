@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Check the corrected E204 reproducer on all hosts, then align empty-pattern byte counts with the tagged decoder before implementing Replace. |
+| First open checks | Check known and dynamic byte counts on each desktop. Implement Repeat and Replace with size checks and independent storage. |
 
 ## go1.0.1 work log
 
@@ -411,6 +411,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - The [Ubuntu](https://github.com/tsmvision/gown/actions/runs/53063019353/job/164312323335) and [macOS](https://github.com/tsmvision/gown/actions/runs/53063019353/job/164312323587) jobs for `f368c0f` found E102 at the fixture's boolean print. That type error preceded the ownership check. [Run 151](https://github.com/tsmvision/gown/actions/runs/53063303733) contains the same fixture.
 - Use the result in an `if` condition and [check both compiler paths](../compiler/gownc/tests/imports.rs) for E204 at line 8. Keep the deployment checks open for the corrected commit.
+
+### 2026-12-31 · Empty patterns and the tagged byte decoder
+
+- The earlier [counting rules](go-reuse.md#byte-count-boundaries-in-go101) disagreed with the tagged decoder for some byte buffers. An independent comparison found 272 changed inputs among the 65,536 four-byte prefix probes. They comprise 32 encoded surrogates and 240 higher values. Confirm these expectations against the native programs in Actions.
+- [Run 150](https://github.com/tsmvision/gown/actions/runs/53063019353) failed on each host at the boolean print. [The next Ubuntu job](https://github.com/tsmvision/gown/actions/runs/53063303733/job/164313250008) reproduced it. [Run 152](https://github.com/tsmvision/gown/actions/runs/53063476196) checks the repaired test. The desktop jobs for run 149 passed on Windows and Ubuntu while macOS is pending.
 
 ## Standing instructions
 

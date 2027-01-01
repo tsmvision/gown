@@ -52,6 +52,9 @@ func invalid(p []byte, n int, full bool) {
 }
 
 func main() {
+	empty := []byte{}
+	raw := []byte{237, 160, 128, 247, 191, 191, 191, 255}
+	if bytes.Count(raw, empty) != 4 || bytes.Count(raw[1:], empty) != 5 { println("count") }
 	if utf8.MaxRune != unicode.MaxRune || utf8.RuneError != unicode.ReplacementChar { println("constants") }
 	if utf8.UTFMax != 4 || utf8.RuneSelf != 128 { println("size") }
 	pair(0, []byte{0})
