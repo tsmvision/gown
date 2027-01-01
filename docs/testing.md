@@ -1145,6 +1145,22 @@ The [runner](../tests/desktop.py) starts a fresh process with one pooled worker 
 3. Serve 64 loopback requests and observe 64 canceled client operations. Shut down, wait for all tasks and require equal successful acquisition and release totals. Each attempt to resize an existing allocation counts toward attempts only.
 4. In separate processes inject the first allocation failure in each phase. Only the expected allocation trap after injection may exit with status 77. A timeout, signal, incorrect stage, stale output, unbalanced ownership or diagnostic disagreement fails the job.
 
+### Stored samples
+
+The archive's `manifest.json` includes a `workload` section. The [probe](../tests/stress/probe.c) checks that fresh allocation and release totals agree before leaving each of the channel, JSON and HTTP phases. Each sample records their allocation counts, attempts, releases, process CPU, peak resident memory, threads and executable size. Each output must match the reference bytes before its digest is recorded. The [validator](../scripts/workload.py) checks the baseline revision, target, candidate revision, alternating order, both warmups, six measured samples, output digests and all three failure stages. The packager and the independent archive check both require the report. The latter recomputes medians for `evidence.json`. [Archive tests](../tests/release_archive.py) corrupt ten individual properties and require rejection even with a fresh archive checksum.
+
+### Initial observations on the three hosts
+
+[Run 206](https://github.com/tsmvision/gown/actions/runs/53085396758) compared `70eb4d2` with [Gown v0.21.0](https://github.com/tsmvision/gown/commit/c213a35a38c0050dbd76e58ee3b7999b692fc3ec). These are medians of three trials after warmup, before adding phase counts. Each pair shows baseline followed by candidate. All measured allocations were released. The two Unix jobs each passed 182 AddressSanitizer cases.
+
+| Desktop log and compiler | CPU (µs) | Peak memory (bytes) | Fresh allocations | Executable (bytes) |
+|---|---|---|---|---|
+| [Windows x64](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164384485823), Clang 20.1.8 | 78,125 → 109,375 | 9,539,584 → 9,547,776 | 1,170 → 1,234 | 206,848 → 214,528 |
+| [Ubuntu x64](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164384486152), Clang 18.1.3 | 70,886 → 70,337 | 29,966,336 → 29,966,336 | 1,170 → 1,234 | 71,752 → 79,984 |
+| [macOS arm64](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164384486086), Apple Clang 21.0.0 | 145,678 → 116,757 | 6,455,296 → 6,422,528 | 1,173 → 1,235 | 89,640 → 90,536 |
+
+The Windows median increased by two ticks of 15,625 µs. The candidate allocated more on every host. Review phase counts on the release revision. Runner load, timer resolution and process peak accounting limit comparisons. A three-sample observation cannot establish general performance parity.
+
 The fuzz driver also compares header generation and debug emission with the normal checker on each input. Valid main programs exercise the documentation reader. Seeds include sockets, HTTP, file copying, structured data and the combined workload. Preserve a failing seed and reduce it before accepting a release.
 
 ## Clean installation

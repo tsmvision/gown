@@ -10,6 +10,7 @@ import tarfile
 
 from release_id import check_release_branch, release_id
 from verified_release import release_run
+from workload import summarize
 
 HOSTS = {"windows-2025": "windows-amd64", "ubuntu-24.04": "linux-amd64", "macos-26": "darwin-arm64"}
 DEST = Path("target/distribution")
@@ -46,7 +47,11 @@ def inspect(folder, target, sha):
                 f"incorrect release identifier in {target}")
         require(manifest["revision"] == sha and manifest["version"] == VERSION
                 and manifest["target"] == target, f"incorrect revision or platform for {target}")
-    return archive, check, dict(manifest, archive=archive.name, sha256=value)
+    try:
+        medians = summarize(manifest.get("workload"), sha, target)
+    except ValueError as problem:
+        raise SystemExit(str(problem)) from problem
+    return archive, check, dict(manifest, archive=archive.name, sha256=value, medians=medians)
 
 
 def prepare(sha, repo, run):

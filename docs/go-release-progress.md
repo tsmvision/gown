@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 8 of 8. Native integration and release. Hosted demonstrations for earlier stages remain open. |
-| Current item | 29 of 32. Check C11 and C++17 calls in both directions from source and installed archives. |
-| Accepted items | 20 of 32 (63%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20. The latest accepted revision is `cb1ce09`. |
-| First open checks | Verify hosted runs 206–212 and the new caller pair. Collect measurements and sanitizer evidence for item 30. |
+| Current item | 30 of 32. Verify phase counters, repeated samples and stored release measurements. |
+| Accepted items | 22 of 32 (69%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22. The latest accepted revision is `70eb4d2`. |
+| First open checks | Track runs 207–213 and measured reports. Prepare the exact publication and installation checks for item 31. |
 | Last report | 2026-12-31 23:00 New York. Next report at 00:00 on 2027-01-01 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -262,6 +262,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 
 - The C++17 caller checks exact packet fields, negative and positive 64-bit values, adjacent records, the unsigned array, both callback directions and one paired release. Both desktop and clean installation suites run C11 and C++17 at O0 and O2.
 - The desktop rejection set now includes raw address escape on five commands. Verified 83 source identities including the header generator in cmd/cgo/out.go and checked all document links. Hosted execution remains open.
+
+### 2026-12-31 · Item 30 · Phase counters and workload reports
+
+- [70eb4d2](https://github.com/tsmvision/gown/commit/70eb4d2642d05e63a86827257d67812b0e8efe7f) passed [run 206](https://github.com/tsmvision/gown/actions/runs/53085396758), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164393409107). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164384485823) and [installation](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164391327862) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164384486152) and [installation](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164391327828) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164384486086) and [installation](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164391327993) passed.
+- Observed the [three desktop measurements](testing.md#initial-observations-on-the-three-hosts) and Unix sanitizer results at 70eb4d2. All trials balanced allocation and release counts. Record the candidate’s higher allocation count and the coarse Windows CPU readings for follow-up.
+- The archive manifest retains eight samples and environment data. Archive qualification recomputes medians and rejects mismatched builds, counters and output digests. Ten modified workload reports failed as expected. Await the new phase measurements before accepting item 30.
 
 ## Resume in order
 

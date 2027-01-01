@@ -11,6 +11,7 @@ import subprocess
 import tarfile
 
 from release_id import check_release_branch, release_id
+from workload import summarize
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "target/dist"
@@ -73,7 +74,10 @@ def package():
         shutil.copyfile(stage / "library/slices" / notice, stage / ("GO-" + notice))
         shutil.copyfile(ROOT / "upstream/go1.0.1" / notice, stage / ("GO1-" + notice))
     shutil.copyfile(stage / "docs/install.md", stage / "INSTALL.md")
+    measurements = json.loads((ROOT / "target/workload.json").read_text(encoding="utf-8"))
+    summarize(measurements, revision, target)
     manifest = dict(version=version, target=target, revision=revision, os=platform.platform(),
+                    workload=measurements,
                     rust=output("rustc", "--version"), clang=output("clang", "--version").splitlines()[0])
     (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     archive = DIST / (name + ".tar.gz")

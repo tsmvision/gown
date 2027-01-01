@@ -6,9 +6,20 @@
 static atomic_int acquired, released, attempts;
 static int active_stage, failing_stage, injected, sequence;
 static FILE *trace;
+static int phase_totals[3], previous;
+
+// Adapt the counter baselines from go1.27.5 src/testing/benchmark.go.
+// Every phase has returned to its caller and joined its workers here.
+static void finish_stage(void) {
+    int total = acquired;
+    if (total != released || total < previous) abort();
+    phase_totals[active_stage - 1] = total - previous;
+    previous = total;
+}
 
 void probe_stage(int64_t stage) {
-    if (stage != active_stage + 1) abort();
+    if (stage != active_stage + 1 || stage > 3) abort();
+    if (active_stage) finish_stage();
     active_stage = (int)stage;
 }
 
@@ -79,8 +90,10 @@ int main(void) {
     check_reclaimed();
     int64_t cpu = processor() - before;
     if (fclose(trace) || sequence != 4096 || failing_stage || active_stage != 3) abort();
-    if (acquired != released || acquired <= 0) abort();
+    finish_stage();
+    if (acquired <= 0) abort();
     snapshot();
     printf("%lld %d %d %d\n", (long long)cpu, (int)acquired, (int)released, (int)attempts);
+    printf("%d %d %d\n", phase_totals[0], phase_totals[1], phase_totals[2]);
     return result;
 }

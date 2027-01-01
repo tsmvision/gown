@@ -14,7 +14,7 @@ These are the supported configurations. The workflow records the actual tools. F
 
 Download the matching `.tar.gz` archive and its `.sha256` file from the same release. Compare the digest with the one in the release notes before extracting. On Ubuntu use `sha256sum -c FILE.sha256`. On macOS use `shasum -a 256 -c FILE.sha256`. On Windows use `Get-FileHash -Algorithm SHA256 FILE.tar.gz` and compare the hash with the first field in the checksum file. Replace FILE with the downloaded name. Reject any mismatch.
 
-Run `tar -xzf FILE.tar.gz` in a new directory. Enter the extracted `gown-VERSION-HOST` directory and check the revision and build tools in `manifest.json`. Keep this directory together. Use the full path to `bin/gown` or put this version's bin directory first on PATH for the current session. On Windows the executable is `bin\gown.exe`.
+Run `tar -xzf FILE.tar.gz` in a new directory. Enter the extracted `gown-VERSION-HOST` directory and check the revision and build tools in `manifest.json`. The current archive also carries [measured workload samples](testing.md#stored-samples) for this target and revision. Keep this directory together. Use the full path to `bin/gown` or put this version's bin directory first on PATH for the current session. On Windows the executable is `bin\gown.exe`.
 
 In the `go1.27.5` development build the archive directory, `VERSION`, `manifest.json` and `library/gown.version` share one release ID. Run `gown version` to see `gown version go1.27.5`. The existing `--version` and `-V` options produce `gown go1.27.5`. Use `--version` for the published 1.0.0 installation.
 

@@ -198,7 +198,12 @@ def compare_workloads(work):
     baseline = os.environ.get("GOWN_BASELINE")
     if not baseline:
         return
-    from statistics import median
+    import hashlib
+    import sys
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from package import TARGETS
+    from workload import FIELDS, PHASES, summarize
 
     source = ROOT / "tests/stress/load.gown"
     clang = os.getenv("GOWN_CLANG", "clang")
@@ -222,7 +227,11 @@ def compare_workloads(work):
     trace = "".join(events).encode()
     probe = ROOT / "tests/stress/probe.c"
     binaries = {}
-    samples = {"baseline": [], "candidate": []}
+    target = TARGETS[platform.system(), platform.machine().lower()]
+    revision = invoke("git", "rev-parse", "HEAD").stdout.strip()
+    reference = invoke("git", "rev-parse", "HEAD", cwd=base).stdout.strip()
+    measurements = dict(target=target, candidate=revision, baseline=reference, trials=[],
+                        failure_stages=[], outputs={})
     for label, cli, root in (("baseline", old, base), ("candidate", CLI, ROOT)):
         runtime = root / "compiler/gownc/src/llvm"
         ir = invoke(cli, "emit-llvm", source, "--tasks", "pool", "--allocator", "external").stdout
@@ -234,30 +243,38 @@ def compare_workloads(work):
         binaries[label] = exe
 
     for trial in range(4):
-        order = list(samples)
+        order = ["baseline", "candidate"]
         if trial % 2:
             order.reverse()
         for label in order:
             exe = binaries[label]
             (work / "output.json").write_bytes(b"")
             lines = invoke(exe, cwd=work, GOWN_WORKERS="1", GOWN_FAIL_STAGE="0").stdout.splitlines()
-            assert lines[:3] == ["4096", "200000", "64"] and len(lines) == 5, lines
+            assert lines[:3] == ["4096", "200000", "64"] and len(lines) == 6, lines
             threads, peak = map(int, lines[3].split())
             cpu, acquired, released, attempts = map(int, lines[4].split())
             assert acquired == released and 0 < acquired <= attempts and threads > 0 and peak > 0
-            assert (work / "events.txt").read_bytes() == trace
-            assert (work / "output.json").read_bytes() == payload
-            row = (cpu, peak, acquired, exe.stat().st_size)
-            print(f"Stress {label} trial={trial} cpu_us={cpu} peak_bytes={peak} "
-                  f"allocations={acquired} releases={released} attempts={attempts} exe_bytes={row[3]}")
-            if trial:
-                samples[label].append(row)
-    for label, rows in samples.items():
-        print("Stress median", label, *(int(median(col)) for col in zip(*rows)))
+            for name, expected in (("events.txt", trace), ("output.json", payload)):
+                actual = (work / name).read_bytes()
+                expect(name, actual == expected, True)
+                measurements["outputs"][name] = hashlib.sha256(actual).hexdigest()
+            counts = list(map(int, lines[5].split()))
+            assert len(counts) == len(PHASES), lines
+            row = dict(build=label, trial=trial, phase_allocations=dict(zip(PHASES, counts)),
+                       cpu_us=cpu, peak_bytes=peak, allocations=acquired, releases=released,
+                       attempts=attempts, exe_bytes=exe.stat().st_size, threads=threads)
+            measurements["trials"].append(row)
+            print(f"Stress {label} trial={trial}", *(f"{k}={row[k]}" for k in FIELDS),
+                  row["phase_allocations"])
+
     for stage in (1, 2, 3):
         result = subprocess.run([binaries["candidate"]], cwd=work, timeout=90, capture_output=True,
                                 text=True, env=dict(os.environ, GOWN_WORKERS="1", GOWN_FAIL_STAGE=str(stage)))
         assert result.returncode == 77 and result.stderr == f"allocation failure stage {stage}\n", result
+        measurements["failure_stages"].append(stage)
+    for label, summary in summarize(measurements, revision, target).items():
+        print("Stress median", label, *(summary[k] for k in ("cpu_us", "peak_bytes", "allocations", "exe_bytes")))
+    (ROOT / "target/workload.json").write_text(json.dumps(measurements, indent=2) + "\n", encoding="utf-8")
     print("Stress: 4096 events, 200000 integers, 64 requests, 64 cancellations, 3 failure stages")
 
 

@@ -1,4 +1,5 @@
 """Check the provenance of an offline archive independently of its checksum."""
+from copy import deepcopy
 import hashlib
 import io
 import json
@@ -10,6 +11,19 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from release import VERSION, inspect
+from workload import BASELINE, OUTPUTS, summarize
+
+
+def workload(sha, target):
+    rows = []
+    for trial in range(4):
+        order = ["baseline", "candidate"] if trial % 2 == 0 else ["candidate", "baseline"]
+        for build in order:
+            rows.append(dict(build=build, trial=trial, cpu_us=100 if not trial else trial,
+                             peak_bytes=2048, exe_bytes=32, threads=1, attempts=6,
+                             allocations=5, releases=5, phase_allocations=dict(channels=0, json=2, http=3)))
+    return dict(candidate=sha, baseline=BASELINE, target=target, outputs=dict(OUTPUTS),
+                trials=rows, failure_stages=[1, 2, 3])
 
 
 def main():
@@ -25,8 +39,10 @@ def main():
         archive = folder / (name + ".tar.gz")
         checksum = folder / (archive.name + ".sha256")
 
-        def check(data, stamp=VERSION):
-            fields = {"manifest.json": json.dumps(dict(version=VERSION, target=target, revision=sha)),
+        samples = workload(sha, target)
+
+        def check(data, stamp=VERSION, measurements=samples):
+            fields = {"manifest.json": json.dumps(dict(version=VERSION, target=target, revision=sha, workload=measurements)),
                       source: json.dumps(data), "VERSION": VERSION, "library/gown.version": stamp + "\n"}
             with tarfile.open(archive, "w:gz") as out:
                 for key, text in fields.items():
@@ -38,7 +54,29 @@ def main():
             checksum.write_bytes(f"{digest}  {archive.name}\n".encode())
             return inspect(folder, target, sha)
 
-        assert check(pin)[2]["revision"] == sha
+        report = check(pin)[2]
+        assert report["revision"] == sha and report["medians"]["candidate"]["cpu_us"] == 2
+        for damage in (
+            lambda d: d.update(candidate="b" * 40),
+            lambda d: d.update(target="windows-amd64"),
+            lambda d: d.update(baseline="0" * 40),
+            lambda d: d["trials"].pop(),
+            lambda d: d["trials"].reverse(),
+            lambda d: d["trials"][0].update(releases=4),
+            lambda d: d["trials"][4].update(peak_bytes=0),
+            lambda d: d["trials"][6]["phase_allocations"].update(http=2),
+            lambda d: d["outputs"].clear(),
+            lambda d: d["failure_stages"].pop(),
+        ):
+            wrong = deepcopy(samples)
+            damage(wrong)
+            try:
+                check(pin, measurements=wrong)
+            except SystemExit as error:
+                assert "workload" in str(error), error
+            else:
+                raise AssertionError("invalid workload passed qualification")
+        assert summarize(samples, sha, target)["baseline"]["cpu_us"] == 2
         for data, stamp, message in (
             ({**pin, "commit": "0" * 40}, VERSION, "incorrect Go source manifest"),
             (pin, "go1.0.1", "incorrect release identifier"),
@@ -49,7 +87,7 @@ def main():
                 assert str(error) == f"{message} in {target}", error
             else:
                 raise AssertionError("a mismatched archive passed qualification")
-    print("Matching archive accepted. Changed source and stale library stamp rejected.")
+    print("Matching archive accepted. Rejected changed source, stale stamp and ten invalid workload reports.")
 
 
 if __name__ == "__main__":

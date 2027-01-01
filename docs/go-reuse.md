@@ -566,6 +566,10 @@ The [header writer](../compiler/gownc/src/header.rs) adapts [exportParamName, wr
 
 [Go’s C function pointer example](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/cgo/doc.go#L223-L252) passes a callback to a foreign function. The [C++ caller](../examples/native/caller.cpp) exercises that sequence with the checked Gown function signature, C linkage and a temporary mutable record. Gown borrows the callback for one synchronous call. The host must release every borrow before returning.
 
+## Measuring allocations in go1.27.5
+
+Go’s [testing.B.StartTimer, StopTimer and ResetTimer](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/testing/benchmark.go#L130-L186) sample counters at measurement boundaries. The [Gown probe](../tests/stress/probe.c) records differences between completed phases using the external allocator. Check successful allocations against releases after each join. Measure the complete process workload with the same instrumentation on both revisions. See the [results and limits](testing.md#stored-samples).
+
 ## Documentation and diagnostics
 
 Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183` supplies these adaptations under the [license](../compiler/gownc/src/llvm/scheduler/LICENSE) and [patent grant](../compiler/gownc/src/llvm/scheduler/PATENTS).
