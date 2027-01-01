@@ -81,6 +81,7 @@ fn select_uses_the_optional_runtime_and_a_scope_per_clause() {
         include_str!("../../../examples/select.gown"),
         include_str!("../../../tests/pass/select-workers.gown"),
         include_str!("../../../tests/pass/select-owners.gown"),
+        include_str!("../../../tests/pass/select-evaluation.gown"),
     ] {
         check(src).unwrap();
         let ir = emit_llvm(src).unwrap();
@@ -103,4 +104,26 @@ fn select_uses_the_optional_runtime_and_a_scope_per_clause() {
     check(&program("select {}")).unwrap();
     check(&program("select { default: break }; println(1)")).unwrap();
     reject(&program("select {}; println(1)"), "E103");
+}
+
+#[test]
+fn all_operands_are_checked_even_when_a_case_cannot_win() {
+    let source = include_str!("../../../tests/pass/select-evaluation.gown");
+    let ir = emit_llvm(source).unwrap();
+    assert_eq!(ir.matches("call %buf @gown.value(").count(), 2);
+    let borrowed = "package main
+func publish(data &[]byte) {
+    var disabled chan []byte
+    select {
+    case disabled <- *data:
+    default:
+    }
+}
+func main() {}";
+    let d = reject(borrowed, "E205");
+    assert_eq!((d.span.line, d.related[0].0.line), (5, 2));
+    let bad = include_str!("../../../tests/fail/select-moved.gown");
+    reject(bad, "E204");
+    let protected = bad.replace("case jobs <- data:", "case jobs <- data: return");
+    emit_llvm(&protected).unwrap();
 }

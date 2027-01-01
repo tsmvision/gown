@@ -29,6 +29,12 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Selection under load
+
+[The selection test](../tests/pass/select-evaluation.gown) sends twice, reads values whose bitwise OR is three, sends once with a disabled alternative and reports ten evaluations. The external provider requires `owners 12/12 1 1 2 2 4 4 1 1 2 2` in allocation order. This covers two channels, seven losing temporaries, two received buffers and one buffer left in a queue. Reading a [possibly moved owner](../tests/fail/select-moved.gown) fails at line 11 with the first transfer at line 7.
+
+[The cancellation probe](../tests/scheduler/select-cancel.gown) registers 32 parked tasks, cancels twice, closes a common gate, waits for every task and checks every identifier exactly once. Eight rounds must print `256` on one and three workers at `-O0` and `-O2`. The probe bounds registration and reclamation waits at 60 seconds. The desktop harness bounds each process at 90 seconds.
+
 ## Channel allocation checks
 
 For capacities zero and one, [the desktop harness](../tests/desktop.py) runs at `-O0` and `-O2` with one and three pool workers. [The test allocator](../tests/scheduler/ownership.c) records one-byte payloads and their values at release. The channel programs require `owners 4/4 65` after task reclamation. This accounts for two queues, one worker packet and the original byte buffer. Extra copies, growth, incorrect bytes or missed releases fail the test. [The compiler cases](../compiler/gownc/tests/channels.rs) compare sender reuse, a borrowed buffer and an invalid direction on the checking and emission paths.

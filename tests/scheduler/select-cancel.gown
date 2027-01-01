@@ -1,0 +1,60 @@
+package main
+
+import (
+    "context"
+    "sync"
+)
+
+extern "C" {
+    func check_parked(count int)
+    func check_reclaimed()
+}
+
+const Count = 32
+
+func round() int {
+    var group sync.WaitGroup
+    ctx, cancel := context.WithCancel(context.Background())
+    gate := make(chan int)
+    blocked := make(chan int)
+    results := make(chan int, Count)
+    for i := 0; i < Count; i++ {
+        group.Go(func() {
+            select {
+            case blocked <- i:
+                results <- -1
+            case <-gate:
+                select {
+                case blocked <- i:
+                    results <- -2
+                case <-ctx.Done():
+                    if ctx.Err() == context.Canceled { results <- i }
+                }
+            }
+        })
+    }
+    // Force every waiter through registration before the close.
+    check_parked(Count)
+    cancel()
+    cancel()
+    close(gate)
+    group.Wait()
+    check_reclaimed()
+    if len(results) != Count { return -1 }
+    seen := make([]int, Count)
+    for j := 0; j < Count; j++ {
+        id := <-results
+        if id < 0 { return -2 }
+        seen[id]++
+    }
+    for _, n := range seen {
+        if n != 1 { return -3 }
+    }
+    return Count
+}
+
+func main() {
+    var total int
+    for i := 0; i < 8; i++ { total += round() }
+    println(total)
+}

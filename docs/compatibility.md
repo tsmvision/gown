@@ -91,6 +91,7 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 | Array and slice owners | OwnerItem Buffer Array | [owners](../examples/owners.gown) | [owner-hole](../tests/fail/owner-hole.gown) | E209 |
 | Blocks and deferred statements | Block Stmt | [defer](../examples/defer.gown) | [defer-loan](../tests/fail/defer-loan.gown) | E201 |
 | Conditionals | If HeaderInit | [if-results](../examples/if-results.gown) | [if-result-scope](../tests/fail/if-result-scope.gown) | E101 |
+| Select send evaluation (go1.27.5) | Select CommClause | [select-evaluation](../tests/pass/select-evaluation.gown) | [select-moved](../tests/fail/select-moved.gown) | E204 |
 | Select and receive | Select CommClause Receive | [select](../examples/select.gown) | [select-default](../tests/fail/select-default.gown) | E002 |
 | Switch | Switch Clause | [switch](../examples/switch.gown) | [switch-case](../tests/fail/switch-case.gown) | E102 |
 | Iteration | For Range | [range](../examples/range.gown) | [range-loan](../tests/fail/range-loan.gown) | E201 |

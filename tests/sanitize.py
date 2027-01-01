@@ -71,6 +71,7 @@ CASES = {
     "tests/pass/deadlines.gown": "1\n2\n3\n4\n0\n0\n5\n",
     "examples/select.gown": "-1\n21\n42\n0\n",
     "tests/pass/select-workers.gown": "2080\n64\n1\n2\n3\n4\n6\n5\n2\n0\n",
+    "tests/pass/select-evaluation.gown": "2\n3\n1\n10\n",
     "tests/pass/select-owners.gown": "1\n65\n2\n66\n",
     "examples/channels.gown": "42\n0\n",
     "examples/channel-transfer.gown": "65\n0\n",

@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 5 of 8. Concurrency. Check the outstanding fourth demonstration in parallel. |
-| Current item | 17 of 32. Confirm a single buffer transfer and release at capacities zero and one. |
+| Current item | 18 of 32. Verify select operand order, release every losing temporary and wake parked tasks on cancellation. |
 | Accepted items | 13 of 32 (41%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13. The latest accepted revision is `cf9511f`. |
-| First open checks | Follow [run 195](https://github.com/tsmvision/gown/actions/runs/53081513670), [197](https://github.com/tsmvision/gown/actions/runs/53082220775), [198](https://github.com/tsmvision/gown/actions/runs/53082868236) and the channel ownership cases. Continue with selection and cancellation in item 18. |
+| First open checks | Check the outstanding runs for items 14–18. Review the tagged closure capture rules for item 19 and test a joined nested handoff. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -176,6 +176,11 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - [cf9511f](https://github.com/tsmvision/gown/commit/cf9511fc480b9503dd5b881eeb156e518d7bdf48) passed [run 194](https://github.com/tsmvision/gown/actions/runs/53080895649), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53080895649/job/164377281619). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53080895649/job/164370136814) and [installation](https://github.com/tsmvision/gown/actions/runs/53080895649/job/164377175292) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53080895649/job/164370136530) and [installation](https://github.com/tsmvision/gown/actions/runs/53080895649/job/164377175226) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53080895649/job/164370136820) and [installation](https://github.com/tsmvision/gown/actions/runs/53080895649/job/164377175279) passed.
 - The [pinned channel paths](go-reuse.md#channel-handoff-and-queued-ownership) require distinct observations. The new buffered program queues its message before launching the receiver. The existing zero-capacity program requires a rendezvous.
 - Preserve the source note on `E205` for an explicitly dereferenced loan. The [channel allocation checks](testing.md#channel-allocation-checks) require the original byte to be released exactly once after the receiver changes it. Verify counts independently at each optimization level and worker count.
+
+### 2026-12-31 · Item 18 · Select and cancellation
+
+- Replayed the [pinned test design](go-reuse.md#selection-cancellation-and-cleanup) with a byte owner per evaluation. Require three winning sends, the seven losing values and all twelve releases across both optimization levels and worker counts. Preserve `E204` after a conditional move and `E205` for an escaping loan even on a disabled case.
+- The [cancellation test](testing.md#selection-under-load) observes wait registration before closing the gate. It counts each task by identity and waits for reclamation before starting the next round. The [channel run](https://github.com/tsmvision/gown/actions/runs/53083224524) is checking the external allocator on all hosts.
 
 ## Resume in order
 

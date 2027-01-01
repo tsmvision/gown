@@ -95,6 +95,7 @@ PASS = {
     "tests/pass/deadlines.gown": "1\n2\n3\n4\n0\n0\n5\n",
     "examples/select.gown": "-1\n21\n42\n0\n",
     "tests/pass/select-workers.gown": "2080\n64\n1\n2\n3\n4\n6\n5\n2\n0\n",
+    "tests/pass/select-evaluation.gown": "2\n3\n1\n10\n",
     "tests/pass/select-owners.gown": "1\n65\n2\n66\n",
     "examples/channels.gown": "42\n0\n",
     "examples/channel-transfer.gown": "65\n0\n",
@@ -690,7 +691,7 @@ def main():
                 assert "call void @gown.sync.WaitGroup.Wait(" in ir
             elif path in ("examples/defer.gown", "examples/cancel.gown", "tests/pass/deadlines.gown"):
                 assert "@time.observe(" in ir and "call void @gown.context.cancel(" in ir
-            elif path in ("examples/select.gown", "tests/pass/select-workers.gown", "tests/pass/select-owners.gown"):
+            elif path in ("examples/select.gown", "tests/pass/select-workers.gown", "tests/pass/select-owners.gown", "tests/pass/select-evaluation.gown"):
                 assert "call i64 @choice.run(" in ir and "@choice.pending" in ir
             elif path in ("examples/channels.gown", "tests/pass/channel-queue.gown",
                         "examples/channel-transfer.gown", "tests/pass/channel-buffered.gown", "tests/pass/channel-payloads.gown",

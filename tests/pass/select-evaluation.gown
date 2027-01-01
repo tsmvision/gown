@@ -1,0 +1,42 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license in
+// compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+//
+// Adapted from Go 1.27.5 test/chan/select.go.
+package main
+
+func value(calls &mut int, shift int, arm int) []byte {
+    if *calls % 2 != arm { println(-1) }
+    *calls++
+    return []byte{1 << shift}
+}
+
+func send(a, b chan []byte, calls &mut int) int {
+    var sent int
+    var done bool
+    for !done {
+        select {
+        case a <- value(calls, sent, 0):
+            sent++
+            a = nil
+        case b <- value(calls, sent, 1):
+            sent++
+            b = nil
+        default:
+            done = true
+        }
+    }
+    return sent
+}
+
+func main() {
+    a := make(chan []byte, 1)
+    b := make(chan []byte, 1)
+    var calls int
+    println(send(a, b, &mut calls))
+    x := <-a
+    y := <-b
+    println(x[0] | y[0])
+    println(send(a, nil, &mut calls))
+    println(calls)
+}

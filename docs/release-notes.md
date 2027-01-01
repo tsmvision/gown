@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Select evaluation and cancellation
+
+The [selection regression](../tests/pass/select-evaluation.gown) checks expression order, disabled sends and release of every losing temporary. Pool checks cover repeated cancellation and simultaneous wakeup of registered waiters.
+
 ## Channel buffer handoff
 
 The compiler points to the original borrower when a sender tries to transfer `*data` from a borrowed buffer. [Capacity one](../tests/pass/channel-buffered.gown) permits an earlier send while preserving the same ownership rules as an unbuffered handoff.
