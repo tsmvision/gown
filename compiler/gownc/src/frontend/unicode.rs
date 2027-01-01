@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// go1.0.1 src/pkg/unicode/letter.go and tables.go (Unicode 6.0.0).
-// See upstream/go1.0.1/LICENSE and PATENTS. Keep this independent of the
+// go1.27.5 src/unicode/letter.go and tables.go (Unicode 17.0.0).
+// See library/slices/LICENSE and PATENTS. Keep this independent of the
 // host compiler's Unicode version.
 
 use crate::unicode::{DIGIT, LETTER};

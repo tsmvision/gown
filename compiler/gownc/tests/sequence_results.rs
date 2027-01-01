@@ -151,11 +151,11 @@ fn counted_matches_and_comparison_signs_feed_scalar_checks() {
     }
     for (body, code) in [
         (
-            "p := []byte{237,160,128,247,191,191,191,255}; println(1/(raw.Count(p,pat[:0])-4))",
+            "p := []byte{237,160,128,247,191,191,191,255}; println(1/(raw.Count(p,pat[:0])-9))",
             "E107",
         ),
         (
-            "p := []byte{237,160,128,247,191,191,191,255}; println(1/(raw.Count(p[1:],pat[:0])-5))",
+            "p := []byte{237,160,128,247,191,191,191,255}; println(1/(raw.Count(p[1:],pat[:0])-8))",
             "E107",
         ),
         (

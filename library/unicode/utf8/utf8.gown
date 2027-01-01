@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 src/pkg/unicode/utf8/utf8.go.
-// See upstream/go1.0.1/LICENSE and PATENTS.
+// Adapted from go1.27.5 src/unicode/utf8/utf8.go.
+// See library/slices/LICENSE and PATENTS.
 package utf8
 
 const (
@@ -15,32 +15,32 @@ const (
 
 func RuneStart(b int) bool { return b & 192 != 128 }
 
-// Preserve the original lead-byte and short-input order, including its
-// historical 21-bit range. This decoder never constructs a Gown string.
+// The first-byte classes and acceptRanges from Go are expressed as
+// integer bounds. A bad prefix is complete even before the last byte.
 func readRune(p &[]byte, pos int) (int, int, bool) {
 	if pos >= len(p) { return RuneError, 0, true }
 	b := p[pos]
 	if b < RuneSelf { return b, 1, false }
-	if b < 192 { return RuneError, 1, false }
+	if b < 194 || b > 244 { return RuneError, 1, false }
 	width := 2
-	minimum := RuneSelf
 	r := b & 31
 	if b >= 240 {
 		width = 4
-		minimum = 65536
 		r = b & 7
 	} else if b >= 224 {
 		width = 3
-		minimum = 2048
 		r = b & 15
 	}
 	for i := 1; i < width; i++ {
 		if pos+i >= len(p) { return RuneError, 1, true }
 		c := p[pos+i]
 		if RuneStart(c) { return RuneError, 1, false }
+		if i == 1 {
+			if b == 224 && c < 160 || b == 237 && c > 159 { return RuneError, 1, false }
+			if b == 240 && c < 144 || b == 244 && c > 143 { return RuneError, 1, false }
+		}
 		r = r*64 + (c & 63)
 	}
-	if b >= 248 || r < minimum { return RuneError, 1, false }
 	return r, width, false
 }
 
@@ -66,17 +66,21 @@ func DecodeLastRune(p &[]byte) (int, int) {
 	return r, width
 }
 
+func ValidRune(r int) bool {
+	return r >= 0 && r <= MaxRune && (r < 55296 || r > 57343)
+}
+
 func RuneLen(r int) int {
+	if !ValidRune(r) { return -1 }
 	if r <= 127 { return 1 }
 	if r <= 2047 { return 2 }
 	if r <= 65535 { return 3 }
-	if r <= 2097151 { return 4 }
-	return -1
+	return 4
 }
 
 // Check the last store first so a short buffer cannot receive a prefix.
 func EncodeRune(p &mut []byte, r int) int {
-	if r < 0 || r > MaxRune { r = RuneError }
+	if !ValidRune(r) { r = RuneError }
 	if r < RuneSelf {
 		p[0] = r
 		return 1

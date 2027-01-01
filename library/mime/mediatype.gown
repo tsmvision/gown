@@ -31,8 +31,6 @@ func skipSpace(s &string, start int) int {
 		if i+1 < len(s) { b = s[i+1] }
 		if i+2 < len(s) { c = s[i+2] }
 		n := spaceWidth(s[i], b, c)
-		// U+180E still belonged to White_Space in Unicode 6.
-		if s[i] == 225 && b == 160 && c == 142 { n = 3 }
 		if n == 0 { break }
 		i = i + n
 	}

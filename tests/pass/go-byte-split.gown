@@ -118,7 +118,7 @@ func main() {
 	split("a,,", ",", 9223372036854775807, 3, "a||")
 	after("a,b,c", ",", 0, 0, "")
 	after("a,b,c", ",", 1, 1, "a,b,c")
-	fields("a᠎b", 2, "a|b")
+	fields("a᠎b", 1, "a᠎b")
 	digits := raw("12a๐๒b1")
 	values := bytes.FieldsFunc(digits, unicode.IsDigit)
 	expect(values, 2, "a|b")
@@ -126,7 +126,7 @@ func main() {
 	var empty []byte
 	pieces := bytes.Split(data, empty)
 	joined := bytes.Join(pieces, empty)
-	if len(pieces) != 4 || !bytes.Equal(joined, data) { println("decoder") }
+	if len(pieces) != 9 || !bytes.Equal(joined, data) { println("decoder") }
 	data[0] = 90
 	reconstructed := bytes.Join(pieces, empty)
 	if reconstructed[0] != 0 { println("input alias") }

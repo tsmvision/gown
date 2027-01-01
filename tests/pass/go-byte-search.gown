@@ -129,7 +129,7 @@ func main() {
 
 	runeIndex([]byte{255}, -1, -1)
 	runeIndex([]byte{255, 97}, utf8.RuneError, 0)
-	runes([]byte{0, 237, 160, 128, 247, 191, 191, 191}, []int{0, 55296, 2097151})
+	runes([]byte{0, 237, 160, 128, 247, 191, 191, 191}, []int{0, 65533, 65533, 65533, 65533, 65533, 65533, 65533})
 	s := []byte{49, 65, 50}
 	left := bytes.TrimLeftFunc(s, unicode.IsDigit)
 	right := bytes.TrimRightFunc(s, unicode.IsDigit)

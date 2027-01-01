@@ -101,6 +101,8 @@
     "src/testing/benchmark_test.go": "a21daf7d128227c47b10079d4588064c22487038",
     "src/unicode/letter.go": "3959314c979361f03351df74bf047ee2c2f5ec14",
     "src/unicode/tables.go": "5e89043e66bf773bd230fe6b0bff3c08bbb8d14a",
+    "src/unicode/utf8/utf8.go": "68283341d92ace8a383e4aaaffa70676f59ecd4a",
+    "src/unicode/utf8/utf8_test.go": "bf4f074ffd0f5f685f7ea4923d89e23f66e68878",
     "src/unsafe/unsafe.go": "de9421bab563a70d3e85906e8288aeaba6d626c6",
     "test/chan/select.go": "38fa7e1e3f8708c0871402def9778e43f93928b5",
     "test/defer.go": "6731ab7ee8b0123a2a2fc64027cfebb115d49d45",

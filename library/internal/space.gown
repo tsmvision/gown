@@ -1,4 +1,4 @@
-// Return the UTF-8 width of a go1.0.1 Unicode 6.0.0 White_Space character, or zero.
+// Return the UTF-8 width of a go1.27.5 Unicode 17.0.0 White_Space character, or zero.
 // Negative bytes mark the end of the input. No space needs four bytes.
 func spaceWidth(a, b, c int) int {
 	switch a {
@@ -8,8 +8,8 @@ func spaceWidth(a, b, c int) int {
 		// U+0085, U+00A0
 		if b == 133 || b == 160 { return 2 }
 	case 225:
-		// U+1680 and U+180E.
-		if b == 154 && c == 128 || b == 160 && c == 142 { return 3 }
+		// U+1680.
+		if b == 154 && c == 128 { return 3 }
 	case 226:
 		// U+2000..U+200A, U+2028, U+2029, U+202F and U+205F
 		if b == 128 && (c >= 128 && c <= 138 || c == 168 || c == 169 || c == 175) {

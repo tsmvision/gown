@@ -19,8 +19,8 @@ func mapBytes(mapping func(int) int, s &[]byte, words bool) []byte {
 		if !words || isSeparator(prev) { r = mapping(source) }
 		prev = source
 		if r >= 0 {
-			// Size the actual encoded value even for a result above MaxRune.
-			if r > utf8.MaxRune { r = utf8.RuneError }
+			// Size the actual encoded value before allocating space for a replacement.
+			if !utf8.ValidRune(r) { r = utf8.RuneError }
 			if utf8.RuneLen(r) > len(data)-written {
 				next := make([]byte, len(data)*2+utf8.UTFMax)
 				copy(&mut next, data[:written])

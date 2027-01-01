@@ -3,7 +3,8 @@
 // license that can be found in the LICENSE file.
 //
 // Adapted from go1.0.1 src/pkg/unicode/letter.go and graphic.go
-// (Copyright 2011 The Go Authors), with Unicode 6.0.0 tables.
+// (Copyright 2011 The Go Authors), with Unicode 17.0.0 tables.
+// Data from go1.27.5 src/unicode/tables.go. See library/slices/LICENSE and PATENTS.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package unicode
 
@@ -24,7 +25,7 @@ const (
 
 // The private reader accesses a checked, read-only table. Each row
 // holds inclusive endpoints and three signed deltas in case order.
-const caseRangeCount = 258
+const caseRangeCount = 336
 
 func To(kind, r int) int {
 	if kind < 0 || kind >= MaxCase { return ReplacementChar }
@@ -71,11 +72,11 @@ func ToTitle(r int) int {
 	return To(TitleCase, r)
 }
 
-// The tagged White_Space table includes U+180E, the Mongolian vowel separator.
+// Unicode 17.0.0 excludes U+180E from White_Space.
 func IsSpace(r int) bool {
 	if r >= 9 && r <= 13 || r >= 8192 && r <= 8202 { return true }
 	switch r {
-	case 32, 133, 160, 5760, 6158, 8232, 8233, 8239, 8287, 12288:
+	case 32, 133, 160, 5760, 8232, 8233, 8239, 8287, 12288:
 		return true
 	}
 	return false
@@ -133,6 +134,8 @@ func SimpleFold(r int) int {
 		return 497
 	case 837:
 		return 921
+	case 912:
+		return 8147
 	case 914:
 		return 946
 	case 917:
@@ -155,6 +158,8 @@ func SimpleFold(r int) int {
 		return 966
 	case 937:
 		return 969
+	case 944:
+		return 8163
 	case 946:
 		return 976
 	case 949:
@@ -195,6 +200,52 @@ func SimpleFold(r int) int {
 		return 920
 	case 1013:
 		return 917
+	case 1042:
+		return 1074
+	case 1044:
+		return 1076
+	case 1054:
+		return 1086
+	case 1057:
+		return 1089
+	case 1058:
+		return 1090
+	case 1066:
+		return 1098
+	case 1074:
+		return 7296
+	case 1076:
+		return 7297
+	case 1086:
+		return 7298
+	case 1089:
+		return 7299
+	case 1090:
+		return 7300
+	case 1098:
+		return 7302
+	case 1122:
+		return 1123
+	case 1123:
+		return 7303
+	case 7296:
+		return 1042
+	case 7297:
+		return 1044
+	case 7298:
+		return 1054
+	case 7299:
+		return 1057
+	case 7300:
+		return 7301
+	case 7301:
+		return 1058
+	case 7302:
+		return 1066
+	case 7303:
+		return 1122
+	case 7304:
+		return 42570
 	case 7776:
 		return 7777
 	case 7777:
@@ -205,12 +256,24 @@ func SimpleFold(r int) int {
 		return 223
 	case 8126:
 		return 837
+	case 8147:
+		return 912
+	case 8163:
+		return 944
 	case 8486:
 		return 937
 	case 8490:
 		return 75
 	case 8491:
 		return 197
+	case 42570:
+		return 42571
+	case 42571:
+		return 7304
+	case 64261:
+		return 64262
+	case 64262:
+		return 64261
 	}
 	lower := ToLower(r)
 	if lower != r { return lower }

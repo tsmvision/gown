@@ -143,7 +143,8 @@ func categories() {
 	sample(4608, unicode.IsLetter, true)
 	sample(4882, unicode.IsLetter, true)
 	sample(5121, unicode.IsLetter, true)
-	sample(6277, unicode.IsLetter, true)
+	sample(6277, unicode.IsLetter, false)
+	sample(6277, unicode.IsMark, true)
 	sample(11264, unicode.IsLetter, true)
 	sample(43008, unicode.IsLetter, true)
 	sample(63744, unicode.IsLetter, true)
@@ -270,15 +271,18 @@ func categories() {
 	sample(8544, unicode.IsDigit, false)
 	sample(12290, unicode.IsPunct, true)
 	sample(127769, unicode.IsSymbol, true)
-	sample(6158, unicode.IsGraphic, true)
+	sample(6158, unicode.IsGraphic, false)
 	sample(6158, unicode.IsPrint, false)
-	sample(7312, unicode.IsLetter, false)
+	sample(7312, unicode.IsLetter, true)
+	sample(125184, unicode.IsUpper, true)
+	sample(125264, unicode.IsDigit, true)
+	example(unicode.LowerCase, 125184, 125218)
 }
 
 func main() {
 	categories()
 	for i := 0; i <= 12289; i++ {
-		space := i >= 9 && i <= 13 || i == 32 || i == 133 || i == 160 || i == 5760 || i == 6158 || i >= 8192 && i <= 8202 || i == 8232 || i == 8233 || i == 8239 || i == 8287 || i == 12288
+		space := i >= 9 && i <= 13 || i == 32 || i == 133 || i == 160 || i == 5760 || i >= 8192 && i <= 8202 || i == 8232 || i == 8233 || i == 8239 || i == 8287 || i == 12288
 		if unicode.IsSpace(i) != space { println("space"); println(i) }
 	}
 	example(-1, 10, 65533)

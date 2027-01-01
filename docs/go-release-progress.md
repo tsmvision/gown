@@ -21,10 +21,10 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Target | `go1.27.5` from [golang/go](https://github.com/golang/go/tree/f5502b774a978526436e7e00b1ddcdd37467d183). Development is active. |
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
-| Stage | 5 of 8. Concurrency. Check the outstanding fourth demonstration in parallel. |
-| Current item | 20 of 32. Verify worker progress during pending reads and stack retirement after success, EOF and cancellation. |
-| Accepted items | 14 of 32 (44%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14. The latest accepted revision is `5812bc9`. |
-| First open checks | Check [run 202](https://github.com/tsmvision/gown/actions/runs/53084159473) for items 16–19. Verify the worker probe on all desktops and start item 21. |
+| Stage | 6 of 8. Core library and I/O. Verify the fourth and fifth demonstrations on cumulative commits. |
+| Current item | 21 of 32. Match Unicode 17, decode a corpus through both views and reject invalid text. |
+| Accepted items | 15 of 32 (47%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15. The latest accepted revision is `32d245f`. |
+| First open checks | Verify the cumulative runs for items 16–21. Exercise relocation and owner counts in item 22. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -197,6 +197,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 
 - Compared the pinned scheduler with Gown and kept the existing per-worker queues. [The new probe](testing.md#socket-progress-and-task-shutdown) observes a real socket suspension before starting the relay. Each round requires two stack releases, including when the read fails.
 - [Run 197](https://github.com/tsmvision/gown/actions/runs/53082220775) passed all three desktop jobs for item 15. Check installation and archive qualification separately.
+
+### 2026-12-31 · Item 21 · Unicode 17, valid scalars and lossless byte views
+
+- [32d245f](https://github.com/tsmvision/gown/commit/32d245f21110554a615e0947dddbcc68b811773c) passed [run 197](https://github.com/tsmvision/gown/actions/runs/53082220775), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164381153537). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164374418059) and [installation](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164380859955) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164374417877) and [installation](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164380859971) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164374418055) and [installation](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164380859954) passed.
+- Compared 1,892 category triples, 336 case ranges and 94 special folds against the pinned Go 1.27.5 tables. The [generation check](go-reuse.md#unicode-17-and-utf-8-in-go1275) validates Unicode 17.0.0 and all 25 spaces. Text, bytes, MIME, PEM and compile-time bounds now agree about U+180E.
+- [Boundary tests](../tests/pass/go-utf8.gown) decode every string and byte suffix, reject surrogate and out-of-range prefixes and preserve arbitrary input with [ReadBytes](../tests/pass/go-buffer-text.gown). The archived inventory reads its frozen revision.
 
 ## Resume in order
 

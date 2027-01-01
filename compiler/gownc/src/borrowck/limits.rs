@@ -587,10 +587,10 @@ impl Contents {
     }
 }
 
-// Mirror the go1.0.1 White_Space table, including U+180E. The host's
+// Mirror the go1.27.5 White_Space table, excluding U+180E. The host's
 // Unicode classification can disagree with the compiled library.
 fn white_space(c: char) -> bool {
-    matches!(c as u32, 9..=13 | 32 | 133 | 160 | 5760 | 6158 | 8192..=8202 |
+    matches!(c as u32, 9..=13 | 32 | 133 | 160 | 5760 | 8192..=8202 |
         8232 | 8233 | 8239 | 8287 | 12288)
 }
 

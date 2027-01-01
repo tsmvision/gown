@@ -90,7 +90,7 @@ func byteMappings() {
 	mapped(bytes.Map(keepLetters, words), "Hello")
 	input := raw("abc")
 	mappedData := bytes.Map(normalize, input)
-	expected := []byte{0, 237, 160, 128, 239, 191, 189}
+	expected := []byte{0, 239, 191, 189, 239, 191, 189}
 	if !bytes.Equal(mappedData, expected) { println("raw mapping") }
 	invalid := []byte{255, 97}
 	mapped(bytes.Map(identity, invalid), "�a")
@@ -110,7 +110,7 @@ func main() {
 	word("ÿøû", "Ÿøû")
 	word("foo_bar—baz/ǆep", "Foo_bar—baz/ǅep")
 	word("猫a　b", "猫a　B")
-	word("a᠎b", "A᠎B")
+	word("a᠎b", "A᠎b")
 	word("sTay.aB", "STay.AB")
 	upper("", "")
 	upper("abc", "ABC")

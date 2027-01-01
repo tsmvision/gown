@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Unicode and text migration
+
+The compiler and library use Unicode 17.0.0 from Go 1.27.5. U+180E now stays in trimmed text. U+1C90 is a letter and U+1885 is a mark. [UTF-8 boundaries](language.md) reject surrogate encodings and scalars above U+10FFFF. Code that consumes arbitrary bytes can keep the original bytes with `ReadBytes`. `ReadString` reports malformed input and NUL. For an invalid scalar `utf8.ValidRune` returns false, `RuneLen` returns -1 and `EncodeRune` writes U+FFFD.
+
 ## Scheduler checks
 
 [Loopback coverage](testing.md#socket-progress-and-task-shutdown) now checks that channel work can finish while a pooled TCP read waits. It counts stack releases for a byte, EOF and cancellation on one and three workers.

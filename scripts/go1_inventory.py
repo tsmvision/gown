@@ -18,8 +18,12 @@ def git(repo, *args):
 
 
 def verify_tables():
+    # Compare the historical port at the last pre-transition commit.
+    def frozen(path):
+        return git(ROOT, "show", "2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31:" + path)
+
     upstream = git(GO, "show", PATCH + ":src/pkg/unicode/tables.go")
-    port = (ROOT / "compiler/gownc/src/unicode.rs").read_text(encoding="utf-8")
+    port = frozen("compiler/gownc/src/unicode.rs")
     assert 'const Version = "6.0.0"' in upstream
     for symbol, name, size in [
         ("L", "LETTER", 100520),
@@ -43,8 +47,8 @@ def verify_tables():
 
     cases = upstream.split("var _CaseRanges = []CaseRange{")[1].split("\n}")[0]
     source = re.findall(r"\{(0x\w+), (0x\w+), d\{([^}]+)\}\},", cases)
-    table = (ROOT / "compiler/gownc/src/llvm/unicode.ll").read_text(encoding="utf-8")
-    letter = (ROOT / "library/unicode/letter.gown").read_text(encoding="utf-8")
+    table = frozen("compiler/gownc/src/llvm/unicode.ll")
+    letter = frozen("library/unicode/letter.gown")
     rows = [tuple(map(int, re.findall(r"i32 (-?\d+)", line)))
             for line in table.splitlines() if line.startswith("  [5 x i32] [")]
     assert len(rows) == len(source) == len(cases.strip().splitlines()) == 258

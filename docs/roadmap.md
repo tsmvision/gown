@@ -365,7 +365,7 @@ Phase 3 [borrowed string results](../examples/text-views.gown) support a single 
 
 Phase 3 [UTF-8 subranges](../examples/text-slices.gown) check ordered endpoints and code point boundaries. [The compiler suite](../compiler/gownc/tests/text_slices.rs) compares direct and returned intervals. Six dynamic traps and [bounded C paths](../tests/pass/text-path.gown) cover runtime behavior.
 
-Phase 5 [`strings.TrimSpace`](../examples/trim-space.gown) uses a shared UTF-8 subrange. [The independent runner](../tests/trim.py) originally checked 1,330 inputs and 25 white space characters with no allocations. See [the go1.0.1 update](go-reuse.md#white-space-in-go101) for the 26-character set. Known input bytes supply static result bounds and code point positions.
+Phase 5 [`strings.TrimSpace`](../examples/trim-space.gown) uses a shared UTF-8 subrange. [The independent runner](../tests/trim.py) originally checked 1,330 inputs and 25 white space characters with no allocations. The [active Go tables](go-reuse.md#white-space-in-go1275) exclude U+180E and keep 25 space characters. Known input bytes supply static result bounds and code point positions.
 
 Phase 5 [`bytes.TrimSpace`](../examples/trim-bytes.gown) preserves malformed UTF-8 in a read-only view. [The trimming suite](../tests/trim.py) originally compared 66,880 byte lengths, capacities and contents at each optimization level with one allocation and one release.
 

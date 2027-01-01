@@ -1,15 +1,6 @@
-"""Independent byte-count reference for the go1.0.1 UTF-8 decoder."""
-import re
-
-# Match shortest-form sequences up to 21 bits. This includes encoded
-# surrogates. Any other byte begins a one-byte decoding step.
-_UNIT = re.compile(
-    rb"[\xc2-\xdf][\x80-\xbf]"
-    rb"|(?:\xe0[\xa0-\xbf]|[\xe1-\xef][\x80-\xbf])[\x80-\xbf]"
-    rb"|(?:\xf0[\x90-\xbf]|[\xf1-\xf7][\x80-\xbf])[\x80-\xbf]{2}"
-    rb"|[\x00-\xff]"
-)
+"""Independent byte-count reference for the go1.27.5 UTF-8 decoder."""
 
 
 def boundary_count(data):
-    return 1 + sum(1 for _ in _UNIT.finditer(data))
+    # Each malformed byte is preserved as a distinct single-code-point escape.
+    return 1 + len(data.decode("utf-8", errors="surrogateescape"))

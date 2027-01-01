@@ -30,15 +30,15 @@ func notDigit(r int) bool { return !unicode.IsDigit(r) }
 func all(r int) bool { return true }
 
 func main() {
-	// U+180E is a separator in the Unicode 6.0.0 table.
+	// Unicode 17.0.0 preserves U+180E inside a word.
 	spaced := "᠎hello᠎"
-	check(strings.TrimFunc(spaced, unicode.IsSpace), "hello")
-	check(strings.TrimSpace(spaced), "hello")
-	offsets(spaced, unicode.IsSpace, 0, 8)
+	check(strings.TrimFunc(spaced, unicode.IsSpace), spaced)
+	check(strings.TrimSpace(spaced), spaced)
+	offsets(spaced, unicode.IsSpace, -1, -1)
 	split := strings.Fields("a᠎b")
 	byPredicate := strings.FieldsFunc("a᠎b", unicode.IsSpace)
-	check(strings.Join(split, "|"), "a|b")
-	check(strings.Join(byPredicate, "|"), "a|b")
+	check(strings.Join(split, "|"), "a᠎b")
+	check(strings.Join(byPredicate, "|"), "a᠎b")
 	dots := "1....2....3....4"
 	if strings.IndexAny("", "") != -1 { println("IndexAny") }
 	if strings.IndexAny("", "a") != -1 { println("IndexAny") }

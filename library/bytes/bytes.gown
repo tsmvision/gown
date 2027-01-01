@@ -78,7 +78,7 @@ func Contains(data, part &[]byte) bool {
 }
 
 // An empty pattern also matches at the end. Use the same boundaries
-// as DecodeRune, including the full historical 21-bit range.
+// as DecodeRune, consuming malformed bytes one at a time.
 func Count(data, part &[]byte) int {
 	if len(part) == 0 { return utf8.RuneCount(data)+1 }
 	pos := 0

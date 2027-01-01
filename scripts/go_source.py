@@ -51,6 +51,8 @@ COMPANIONS = (
     "src/strconv/number.go",
     "src/testing/benchmark_test.go",
     "src/unicode/letter.go",
+    "src/unicode/utf8/utf8.go",
+    "src/unicode/utf8/utf8_test.go",
     "test/chan/select.go",
     "test/defer.go",
     "test/escape.go",
@@ -184,6 +186,10 @@ def main():
         tasks = read_plan(PLAN.read_text(encoding="utf-8"))
         data = generate(args.mirror, tasks)
         validate(data, tasks)
+        from unicode_tables import sync
+        source = subprocess.check_output(["git", "-C", args.mirror, "show", COMMIT + ":src/unicode/tables.go"],
+                                         encoding="utf-8", timeout=60)
+        sync(ROOT, source, args.write)
         if args.write:
             MANIFEST.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         require(data == json.loads(MANIFEST.read_text(encoding="utf-8")), "source manifest drift")

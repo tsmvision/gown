@@ -108,5 +108,12 @@ func main() {
 	b.WriteByte(255)
 	empty, invalid := b.ReadString(10)
 	if empty != "" || invalid == nil || errors.Is(invalid, io.EOF) { println("text invalid") }
+	source := []byte{237, 160, 128, 10}
+	b.Write(source)
+	rejected, decodeErr := b.ReadString(10)
+	if rejected != "" || decodeErr == nil || errors.Is(decodeErr, io.EOF) { println("surrogate text") }
+	b.Write(source)
+	raw, readErr := b.ReadBytes(10)
+	if readErr != nil || !bytes.Equal(source, raw) { println("surrogate bytes") }
 	println("ok")
 }

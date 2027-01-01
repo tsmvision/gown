@@ -71,7 +71,7 @@ func main() {
 	data := []byte{237, 160, 128, 0, 255}
 	zero := []byte{}
 	add := []byte{1}
-	expected := []byte{1, 237, 160, 128, 1, 0, 1, 255, 1}
+	expected := []byte{1, 237, 1, 160, 1, 128, 1, 0, 1, 255, 1}
 	inserted := bytes.Replace(data, zero, add, -1)
 	if !bytes.Equal(inserted, expected) { println("boundaries") }
 	original := bytes.Replace(data, add, zero, 0)

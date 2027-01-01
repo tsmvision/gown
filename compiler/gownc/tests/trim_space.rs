@@ -74,7 +74,7 @@ fn result_bounds_use_the_selected_interval_and_its_utf8_start() {
         "v := t.TrimSpace(text[:6]); println(v[1])",
         "v := t.TrimSpace(t.TrimSpace(text)); println(v[3:6])",
         "v := t.TrimSpace(\"\u{200b}x\u{200b}\"); println(v[6])",
-        "v := t.TrimSpace(\"\u{180e}x\u{180e}\"); println(v[0])",
+        "v := t.TrimSpace(\"\u{180e}x\u{180e}\"); println(v[6])",
         "println(t.TrimSpace(\"\"))",
     ] {
         emit_llvm(&program(body)).unwrap_or_else(|d| panic!("{body}: {d}"));
@@ -86,7 +86,7 @@ fn result_bounds_use_the_selected_interval_and_its_utf8_start() {
         "v := t.TrimSpace(t.TrimSpace(text)); println(v[4:])",
         "v := t.TrimSpace(\" \\t　\"); println(v[0])",
         "var s string; v := t.TrimSpace(s); println(v[0])",
-        "v := t.TrimSpace(\"\u{180e}x\u{180e}\"); println(v[1])",
+        "v := t.TrimSpace(\"\u{180e}x\u{180e}\"); println(v[7])",
         "v := t.TrimSpace(text); c := t.Clone(v); println(c[6])",
     ] {
         reject(&program(body), "E104");

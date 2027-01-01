@@ -1,15 +1,24 @@
 use gownc::{check, emit_llvm};
 
 #[test]
-fn go1_field_tags_use_the_pinned_letter_digit_and_punctuation_sets() {
+fn field_tags_use_the_pinned_letter_digit_and_punctuation_sets() {
     let source = |key: &str| {
         format!("package main\ntype T struct {{ F int `json:\"{key}\"` }}\nfunc main() {{}}")
     };
-    for key in ["$%-/", "text/html%", "a|b||", "色は匂へど", "𐐀٠𝟎", "ªµ"] {
+    for key in [
+        "$%-/",
+        "text/html%",
+        "a|b||",
+        "色は匂へど",
+        "𐐀٠𝟎",
+        "ªµ",
+        "Ა",
+        "𞤀",
+    ] {
         check(&source(key)).unwrap();
     }
     for key in [
-        "", "a b", "a,b", "a'b", "a\"b", "a\\b", "©", "«", "²", "Ⅲ", "e\u{301}", "Ა", "🦀",
+        "", "a b", "a,b", "a'b", "a\"b", "a\\b", "©", "«", "²", "Ⅲ", "e\u{301}", "🦀",
     ] {
         let src = source(key);
         let d = check(&src).expect_err(key);
