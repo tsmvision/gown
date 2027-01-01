@@ -35,6 +35,7 @@ CASES = {
     "tests/pass/owner-growth.gown": "256\n512\n832\n1232\nx\n832\n",
     "tests/pass/owner-replace.gown": "",
     "tests/pass/owner-paths.gown": "17\n17\n42\n43\n",
+    "tests/pass/cleanup-order.gown": "3\n42\n2\n11\n1\n<nil>\n42\n2\n11\n1\n3\nearly\n",
     "tests/pass/owner-queue.gown": "10\nbody\n1\n2\n",
     "tests/pass/group-generic.gown": "42\n70\n4294967295\n70\n",
     "tests/pass/defer-loop.gown": "3\n1\n5\n4\n3\n2\n1\n9\n7\n6\n5\n4\n3\n2\n1\n42\n",

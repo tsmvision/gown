@@ -25,6 +25,10 @@ help: finish using the borrow before accessing the owner, or use disjoint storag
 
 The [branch example](../tests/fail/owner-path.gown) fails with `E209` on [line 12](../tests/fail/owner-path.gown#L12). The compiler marks the move on line 9 and the declaration on line 6. When the same take can run twice in a loop, the message identifies the previous iteration. A path that returns or definitely replaces the element cannot be the cause of a later missing value. [Restore the slot](../tests/pass/owner-paths.gown) on every continuing path before reading it again.
 
+## Repeated or misordered cleanup
+
+[E204 on a second close](../tests/fail/cleanup-twice.gown) identifies the first cleanup, including when that call failed. Handle its error without reusing the owner. [E206 on a later deferred close](../tests/fail/cleanup-after.gown) identifies the earlier registration that needs the owner after cleanup. Register cleanup first so the borrower runs first.
+
 ## Borrowed result origins
 
 [E205 on the declaration](../tests/fail/view-ambiguous.gown) identifies the first two borrowed parameters when the signature has no unique origin. A caller earlier in the file gets the same diagnostic. For an interface method, the receiver already supplies the origin and a note identifies the extra input. [E205 on a return](../tests/fail/view-receiver.gown) points back to the local owner that would be released. Return an owned value or tie the view to one surviving parameter.

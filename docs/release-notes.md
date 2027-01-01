@@ -49,6 +49,8 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A borrowed record now lends a byte or integer buffer field directly through helpers and interface calls. E205 identifies conflicting inputs or the owner that would expire.
 
+- E204 now distinguishes a receiver consumed by explicit cleanup from a value moved elsewhere. A failed cleanup also consumes the receiver.
+
 ## Inherited behavior under review
 
 Gown adapts Go implementations and syntax to explicit ownership, checked borrowing and native code generation. The compiler rejects conflicting loans, invalid moves and other proven errors before writing an executable. Native applications use deterministic cleanup without a garbage collector.

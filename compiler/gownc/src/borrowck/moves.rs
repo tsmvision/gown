@@ -56,6 +56,20 @@ pub(super) fn first_error(
                 } else {
                     ""
                 };
+                // Explicit fallible cleanup moves the receiver into
+                // ReleaseFields, even if the call returned an error.
+                if let Action::Move(value, _) = f.code[site].op {
+                    if f.code
+                        .iter()
+                        .any(|i| matches!(i.op, Action::ReleaseFields(t, _) if t == value))
+                    {
+                        let issue = inst.at
+                            .error("E204", format!("use of '{name}' after cleanup"))
+                            .note(f.code[site].at, format!("cleanup consumes '{name}' here{when}, even on error"))
+                            .help("handle the cleanup result without using the consumed owner, or initialize a new value");
+                        return Some((i, issue));
+                    }
+                }
                 let kind = match f.locals[p.slot].ty {
                     crate::Ty::File => "file",
                     crate::Ty::Conn => "TCP connection",

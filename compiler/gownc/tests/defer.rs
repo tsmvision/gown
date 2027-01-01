@@ -79,3 +79,39 @@ func main() {
         "E206",
     );
 }
+
+#[test]
+fn cleanup_on_error_still_consumes_the_receiver() {
+    let src = include_str!("../../../tests/fail/cleanup-twice.gown");
+    let d = reject(src, "E204");
+    assert_eq!((d.span.line, d.related[0].0.line), (14, 13));
+    assert!(d.message.contains("'job' after cleanup"));
+    assert!(d.related[0].1.contains("even on error"));
+    let new = src.replace(
+        "if err != nil { job.Close()",
+        "if err != nil { job = Job{ID: 8}; job.Close()",
+    );
+    emit_llvm(&new).unwrap();
+    let moved = src
+        .replace("err := job.Close()", "other := job")
+        .replace("if err != nil { job.Close() }", "job.Close()");
+    assert!(reject(&moved, "E204").message.contains("moved struct"));
+}
+
+#[test]
+fn deferred_borrows_must_run_before_cleanup() {
+    let src = include_str!("../../../tests/fail/cleanup-after.gown");
+    let d = reject(src, "E206");
+    assert_eq!((d.span.line, d.related[0].0.line), (14, 13));
+    assert!(d.help.unwrap().contains("register cleanup first"));
+    let fixed = src.replace(
+        "defer inspect(job)\n    defer job.Close()",
+        "defer job.Close()\n    defer inspect(job)",
+    );
+    emit_llvm(&fixed).unwrap();
+    let double = fixed.replace("defer inspect(job)", "defer job.Close()");
+    let d = reject(&double, "E206");
+    assert_eq!((d.span.line, d.related[0].0.line), (14, 13));
+    let src = include_str!("../../../tests/pass/cleanup-order.gown");
+    emit_llvm(src).unwrap();
+}

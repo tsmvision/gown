@@ -12,6 +12,10 @@ Read the pinned [address and assignment analysis](https://github.com/golang/go/b
 
 Go's [expression analysis](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/escape/expr.go#L68-L100) follows selectors, indexes and slices back to their source. Gown uses that distinction for a [nested view](memory-model.md#nested-views-of-a-field). The returned offset belongs to a buffer. Keep its enclosing record field when checking overlap. Preserve the separate [view extent](../compiler/gownc/src/borrowck/view_bounds.rs) used for bounds and lifetime checks.
 
+## Deferred cleanup order
+
+[Go's statement walker](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/walk/stmt.go#L106-L125) distinguishes calls that can be registered repeatedly in a loop. [Gown](../compiler/gownc/src/sema/defer.rs) replays outer registrations in reverse order, drains the [nested queue](../compiler/gownc/src/sema/defer/queue.rs) between them and checks that deferred reads outlive no owner. The [move checker](../compiler/gownc/src/borrowck/moves.rs) uses the receiver consumed by field release to distinguish a previous cleanup from an ordinary move. This is an independent ownership check.
+
 ## Borrowed result flow
 
 [Go's escape analysis](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/escape/call.go#L59-L69) connects callee results to the calling expression. [Gown's view lowering](../compiler/gownc/src/sema/views.rs) follows result bindings in reverse to the one borrowed parameter. A view cannot extend the owner's lifetime by moving it to the heap. This is a Gown implementation of the origin check. No Go source text is copied here.

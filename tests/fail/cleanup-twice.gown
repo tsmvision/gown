@@ -1,0 +1,15 @@
+package main
+
+import "errors"
+
+@drop(Close)
+type Job struct { ID int }
+
+func (j &Job) Close() error { return errors.New("failed") }
+func inspect(j &Job) { println(j.ID) }
+
+func main() {
+    job := Job{ID: 7}
+    err := job.Close()
+    if err != nil { job.Close() }
+}

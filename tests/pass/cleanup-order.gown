@@ -1,0 +1,36 @@
+package main
+
+import "errors"
+
+@drop(Close)
+type Job struct { ID int }
+
+func (j &Job) Close() error {
+    println(j.ID)
+    return nil
+}
+
+func inspect(j &Job) { println(j.ID + 10) }
+func consume(data []byte) { println(data[0]) }
+
+func run(early bool) error {
+    var slots [2][]byte
+    slots[0] = []byte{42}
+    slots[1] = []byte{7}
+    selected := slots[0]
+
+    first := Job{ID: 1}
+    second := Job{ID: 2}
+    last := Job{ID: 3}
+    defer first.Close()
+    defer inspect(first)
+    defer second.Close()
+    defer consume(selected)
+    if early { return errors.New("early") }
+    return last.Close()
+}
+
+func main() {
+    println(run(false))
+    println(run(true))
+}

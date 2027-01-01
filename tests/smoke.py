@@ -43,6 +43,7 @@ OWNER_PROGRAMS = {
     "tests/pass/owner-growth.gown": "256\n512\n832\n1232\nx\n832\n",
     "tests/pass/owner-replace.gown": "",
     "tests/pass/owner-paths.gown": "17\n17\n42\n43\n",
+    "tests/pass/cleanup-order.gown": "3\n42\n2\n11\n1\n<nil>\n42\n2\n11\n1\n3\nearly\n",
     "tests/pass/owner-queue.gown": "10\nbody\n1\n2\n",
 }
 PASS = {
@@ -317,6 +318,8 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "field-view-conflict": (17, "E201"),
         "view-ambiguous": (10, "E205"),
         "view-receiver": (18, "E205"),
+        "cleanup-twice": (14, "E204"),
+        "cleanup-after": (14, "E206"),
         "owner-loan": (6, "E201"), "owner-hole": (8, "E209"), "owner-path": (12, "E209"),
         "owner-field": (7, "E205"), "owner-take": (9, "E104"),
         "fractional-int": (4, "E102"), "float-mask": (5, "E102"),
@@ -684,7 +687,7 @@ def main():
                             "examples/maps.gown", "tests/pass/map-join.gown", "tests/pass/map-min.gown", "tests/pass/map-end.gown", "tests/pass/map-partial.gown", "tests/pass/map-bounds.gown", "examples/map-predicate.gown", "examples/map-copy.gown", "examples/map-equal.gown", "examples/map-clone.gown", "tests/pass/map-keys.gown",
                             "tests/pass/clone-subranges.gown", "examples/mutable-slices.gown", "tests/pass/returned-bounds.gown", "examples/subranges.gown", "examples/range.gown", "tests/pass/range-cleanup.gown",
                             "examples/packages.gown", "examples/buffers.gown", "examples/copy.gown", "examples/copy-string.gown",
-                            "tests/pass/field-view.gown", "tests/pass/view-origin.gown", "tests/pass/view-results.gown", "examples/views.gown", "tests/pass/cleanup.gown"):
+                            "tests/pass/cleanup-order.gown", "tests/pass/field-view.gown", "tests/pass/view-origin.gown", "tests/pass/view-results.gown", "examples/views.gown", "tests/pass/cleanup.gown"):
                 assert "@calloc" not in ir and "@malloc" not in ir, path
             assert invoke(cli,"run",path,*args).stdout == stdout, path
             ll,exe = root/f"{i}.ll",root/f"{i}-native"
@@ -769,6 +772,10 @@ def main():
             if name == "callback-width":
                 assert f"note: {path}:7:" in reports[0] and "declared here as func(int, int) int" in reports[0]
                 assert "callback input 2 requires 'uint32', found 'int'" in reports[0]
+            if name == "cleanup-twice":
+                assert "cleanup consumes 'job' here, even on error" in reports[0]
+            if name == "cleanup-after":
+                assert "register cleanup first" in reports[0]
             if name == "generic-predicate":
                 assert f"note: {path}:4:" in reports[0] and "expected callback result 'bool', found 'int'" in reports[0]
             if name == "search-nested":

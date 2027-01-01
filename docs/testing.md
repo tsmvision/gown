@@ -29,6 +29,13 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Memory safety demonstration
+
+1. Run [owner-paths](../tests/pass/owner-paths.gown) and [field-view](../tests/pass/field-view.gown). Expect `17 17 42 43` and `3 2 42 1` on separate lines. Follow the [moved element](../tests/fail/owner-path.gown) from line 9 to the rejected read on line 12. In [field-view-conflict](../tests/fail/field-view-conflict.gown), the writer on line 17 falls between the loan and the final read on lines 16 and 18.
+2. Run the [borrowed result tests](#borrowed-result-tests). Check each diagnostic across all four desktop commands and verify that failed compilation leaves neither IR nor an executable.
+3. Run [cleanup-order](../tests/pass/cleanup-order.gown) with the [counting allocator](../tests/memory.py) under `-O0` and `-O2`. Each call allocates one fixed owner collection and two byte buffers. Require six acquisitions, six releases and zero resizes in total. Normal output is `3 42 2 11 1 <nil>`. The error path prints `42 2 11 1 3 early`. The order distinguishes explicit cleanup of job 3 from automatic cleanup and catches a repeated or missing call even when total allocations balance.
+4. Require [E204 and E206](diagnostics.md#repeated-or-misordered-cleanup) on line 14 with the prior operation on line 13. The [compiler tests](../compiler/gownc/tests/defer.rs) also exercise a new owner after cleanup, an ordinary move, double registration and safe reverse order.
+
 ## Borrowed result tests
 
 Run [view-origin](../tests/pass/view-origin.gown) through the native desktop suite. Expect 42, 7, 5 and 8 on separate lines, including both updates after the last read. Require E205 at line 10 of [view-ambiguous](../tests/fail/view-ambiguous.gown) with notes naming both parameters and at line 18 of [view-receiver](../tests/fail/view-receiver.gown) with the owner on line 17. The [compiler tests](../compiler/gownc/tests/views.rs) compare checking with LLVM emission and exercise writes while the loan is live. The desktop suite checks that failure leaves no executable.

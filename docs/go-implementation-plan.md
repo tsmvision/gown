@@ -49,7 +49,7 @@ Compare a clean installation with the published consumer. Replay the final-byte 
 
 **Review after item 08**
 
-Demonstrate that a valid view compiles after its final competing use. Show the move, conflict and last use for an invalid program. Compare acquisition and release counts at both optimization levels.
+Demonstrate that a valid view compiles after its final competing use. Show the move, conflict and last use for an invalid program. Compare acquisition and release counts at both optimization levels. Follow the [memory safety demonstration](testing.md#memory-safety-demonstration).
 
 ## Stage 3. Low-level programming
 

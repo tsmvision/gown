@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 2 of 8. Memory safety. Independent implementation can continue during earlier verification. |
-| Current item | 07 of 32. Preserve borrowed result origins through functions and interface calls. |
-| Accepted items | 0 of 32. Prior branch results have separate evidence. |
-| First open checks | Check run 180 for the macOS installation and later runs for the rest of the desktop results. Continue with item 08 on cleanup. |
+| Current item | 08 of 32. Check exactly-once cleanup and prepare the memory safety demonstration. |
+| Accepted items | 1 of 32 (3%). Verified items 01. The latest accepted revision is `11a9435`. |
+| First open checks | Review runs 181–186 and the memory demonstration on the next push. Start the scoped raw-pointer work in item 09 while they run. |
 | Last report at transition | 21:00 New York on 2026-12-31. The old denominator was retired after this report. The next report is due at 22:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -84,6 +84,13 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - The [field-view run](https://github.com/tsmvision/gown/actions/runs/53076625264) passed Windows desktop checks. Ubuntu and macOS were still running at this checkpoint.
 - Adapt [call result flow](go-reuse.md#borrowed-result-flow) to require one surviving borrowed input. Return a buffer field without copying it, follow the owner through interface dispatch and a subslice, and prevent a field offset from being mistaken for a buffer offset. A whole-record argument stays protected until the last use.
 - The [new tests](testing.md#borrowed-result-tests) cover both element types, caller-before-declaration diagnostics, writes during a loan, and an escape through a local receiver. Compare checking and emission, then verify the CLI leaves no artifact. Keep both manuals synchronized.
+
+### 2026-12-31 · Item 08 · Cleanup order and memory safety review
+
+- [11a9435](https://github.com/tsmvision/gown/commit/11a9435fb2296d468ee04a6dbc5280ece7fcf1fe) passed [run 180](https://github.com/tsmvision/gown/actions/runs/53074894148), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53074894148/job/164359702561). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53074894148/job/164350794619) and [installation](https://github.com/tsmvision/gown/actions/runs/53074894148/job/164357742454) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53074894148/job/164350794820) and [installation](https://github.com/tsmvision/gown/actions/runs/53074894148/job/164357742442) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53074894148/job/164350794936) and [installation](https://github.com/tsmvision/gown/actions/runs/53074894148/job/164357742488) passed.
+- The first item now has complete hosted evidence. [06428b2](https://github.com/tsmvision/gown/actions/runs/53077405658) started the new borrowed-result cases. Checks on later items remain separate.
+- Use [Go's distinction between outer and repeated registrations](go-reuse.md#deferred-cleanup-order) and Gown's existing reverse replay. Explicit fallible cleanup ends ownership even on failure. E204 now names this cause and the first cleanup. E206 explains reversed cleanup and inspection registrations. [New cases](diagnostics.md#repeated-or-misordered-cleanup) must produce neither IR nor executables.
+- Follow the [second demonstration](testing.md#memory-safety-demonstration) on this revision. Two calls must release two owner collections and four buffers. Compare the full order and release totals at both optimization levels. A trap still terminates without unwinding. Verify on the hosted jobs before crediting this review.
 
 ## Resume in order
 
