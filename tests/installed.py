@@ -86,6 +86,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-hex-stream.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-ascii85-stream.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-block-stream.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-maphash.gown") == "ok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
     with tempfile.TemporaryDirectory(prefix="standard imports ", dir=work) as tmp:
@@ -93,7 +94,7 @@ def check_standard_library(gown, root, work):
         probe = folder / "probe.gown"
         packages = run("list", "std").splitlines()
         assert {"math", "math/bits", "io/ioutil", "sort", "hash/crc32", "hash/crc64",
-                "encoding", "hash", "hash/adler32", "hash/fnv", "unicode/utf16"} <= set(packages)
+                "encoding", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "unicode/utf16"} <= set(packages)
         for path in packages:
             probe.write_text(f'package main\nimport "{path}"\nfunc main() {{}}\n')
             assert not run("check", probe)

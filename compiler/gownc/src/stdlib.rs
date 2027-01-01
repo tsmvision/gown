@@ -33,6 +33,10 @@ const PACKAGES: &[(&str, Option<&str>)] = &[
     ("hash/crc32", source!("hash/crc32/crc32.gown")),
     ("hash/crc64", source!("hash/crc64/crc64.gown")),
     ("hash/fnv", source!("hash/fnv/fnv.gown")),
+    (
+        "hash/maphash",
+        source!("hash/maphash/maphash.gown", "hash/maphash/hash64.gown"),
+    ),
     ("html", None),
     ("io", None),
     ("io/ioutil", source!("io/ioutil/ioutil.gown")),

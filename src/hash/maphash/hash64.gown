@@ -1,0 +1,50 @@
+// Copyright 2014 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/internal/runtime/maps/runtime_hash64.go.
+// See src/slices/LICENSE and PATENTS.
+// Use checked slice reads in place of unaligned pointer arithmetic.
+// A seed carries the four keys that Go keeps in the runtime.
+
+func mix(a, b uint64) uint64 {
+	hi, lo := bits.Mul64(a, b)
+	return hi ^ lo
+}
+
+func word(data &[]byte, offset int) uint64 {
+	return binary.LittleEndian.Uint64(data[offset:])
+}
+
+func block(keys &Seed, state uint64, data &[]byte) uint64 {
+	n := len(data)
+	if n == 0 { return state }
+	seed := state ^ keys.k0
+	a := uint64(0)
+	b := uint64(0)
+	if n < 4 {
+		a = uint64(data[0]) | uint64(data[n/2])<<8 | uint64(data[n-1])<<16
+	} else if n < 8 {
+		a = uint64(binary.LittleEndian.Uint32(data))
+		b = uint64(binary.LittleEndian.Uint32(data[n-4:]))
+	} else {
+		offset := 0
+		if n > 48 {
+			left := seed
+			right := seed
+			for n-offset > 48 {
+				seed = mix(word(data, offset) ^ keys.k1, word(data, offset+8) ^ seed)
+				left = mix(word(data, offset+16) ^ keys.k2, word(data, offset+24) ^ left)
+				right = mix(word(data, offset+32) ^ keys.k3, word(data, offset+40) ^ right)
+				offset += 48
+			}
+			seed = seed ^ left ^ right
+		}
+		for n-offset > 16 {
+			seed = mix(word(data, offset) ^ keys.k1, word(data, offset+8) ^ seed)
+			offset += 16
+		}
+		if n > 16 { offset = n-16 } else { offset = 0 }
+		a = word(data, offset)
+		b = word(data, n-8)
+	}
+	return mix(uint64(2129725606500045391) ^ uint64(n), mix(a ^ keys.k1, b ^ seed))
+}

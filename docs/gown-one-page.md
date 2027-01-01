@@ -752,6 +752,27 @@ This prints `891568578` and `0`. All ten constructors yield concrete values that
 
 Use the six interfaces in `encoding` for binary and text representations. `MarshalBinary()` and `MarshalText()` return a new `([]byte, error)`. `AppendBinary(dst []byte)` and `AppendText(dst []byte)` consume the prefix and return the updated buffer and an error. `UnmarshalBinary(data &[]byte)` and `UnmarshalText(data &[]byte)` take an exclusive receiver and return an error. A checksum supports all three binary operations. A failed restore preserves the state. For the exact signatures and saved bytes see [encoding](../src/encoding/encoding.gown) and [state tests](../tests/pass/go-encoding.gown).
 
+### Seeded map hashing
+
+Use `"hash/maphash"` in the `std` profile for hash tables. A seed is private to the process. Create one per table with `maphash.MakeSeed()` and share it with `maphash.Bytes(seed, data)`, `maphash.String(seed, text)` or `h.SetSeed(seed)`. A known zero seed fails with `E105`.
+
+```gown
+package main
+
+import "hash/maphash"
+
+func main() {
+	seed := maphash.MakeSeed()
+	var h maphash.Hash
+	h.SetSeed(seed)
+	h.WriteString("ab")
+	h.WriteByte(99)
+	if h.Sum64() == maphash.String(seed, "abc") { println("ok") }
+}
+```
+
+This prints `ok`. The zero value of `maphash.Hash` lazily creates a seed. `Seed()` returns an independent seed value. `Reset()` preserves it, and `SetSeed` discards pending input. `Write`, `WriteString` and `WriteByte` accept arbitrary chunk boundaries. `Sum64()` returns the current result and `Sum(dst)` appends eight little-endian bytes to a moved prefix. Each operation needs exclusive access because the first call may initialize the state. `Size()` and `BlockSize()` only read it and return 8 and 128. `other, err := h.Clone()` explicitly copies the state and buffer. Assignment moves the owner. See the [grouping and ownership tests](../tests/pass/go-maphash.gown).
+
 ### Base32 buffers and strings
 
 Import `"encoding/base32"`. The standard and extended hexadecimal alphabets are `base32.StdEncoding` and `base32.HexEncoding`. Encoding maps each group of up to five bytes to eight characters using `=` padding. Both provide the eight methods listed for Base64 below, with Base32 lengths. `DecodedLen` allows five bytes per complete group of eight.

@@ -3292,6 +3292,32 @@ impl Builder<'_> {
                 self.emit(*pos, Action::CheckByte(*needle));
             }
         }
+        // Check a known zero seed at the caller's argument. Nominal types
+        // distinguish the bundled method from a user's own SetSeed.
+        let seed = match (name.as_str(), operands.as_slice()) {
+            ("maphash.Bytes" | "maphash.String", [s, _]) => Some(s),
+            (_, [Argument::Borrow(h, ..), s])
+                if method
+                    && name.ends_with(".SetSeed")
+                    && self.table.types.get("maphash.Hash") == Some(&self.out.ty(*h)) =>
+            {
+                Some(s)
+            }
+            _ => None,
+        };
+        if let Some(Argument::Borrow(p, false, pos)) = seed {
+            if p.index.is_none() && self.table.types.get("maphash.Seed") == Some(&self.out.ty(*p)) {
+                let initial = self.load(Place::element(p.slot, Operand::Literal(0)), *pos);
+                self.emit(
+                    *pos,
+                    Action::Call(
+                        vec![],
+                        "internal.maphash.checkSeed".into(),
+                        vec![Argument::Value(initial, Integer::Uint64.ty(), *pos)],
+                    ),
+                );
+            }
+        }
         if let Some(start) = detached {
             let transferable = |t: &Ty| {
                 matches!(t, Ty::Conn | Ty::Listener)

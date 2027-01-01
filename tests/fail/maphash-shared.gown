@@ -1,0 +1,9 @@
+package main
+
+import "hash/maphash"
+
+func read(h &maphash.Hash) {
+	h.WriteString("word")
+}
+
+func main() {}

@@ -36,6 +36,10 @@ The ASCII85 adapters handle input split across calls, final flush and whitespace
 
 Base32 and Base64 stream constructors now accept all six named encodings. The [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) matched 16,646 lines at each optimization level. Seven AddressSanitizer cases, 14 native smoke cases, 26 diagnostics, the desktop selection and both manual formats passed locally. Continue with seeded map hashing, then collections. Verify each candidate on the hosted matrix before updating installation evidence.
 
+[Run 230](https://github.com/tsmvision/gown/actions/runs/53109063703) passed all three desktop and three installation jobs plus archive qualification at `a23b5f8`. [Run 232](https://github.com/tsmvision/gown/actions/runs/53110869656) covers the six Base32 and Base64 streams at `c7a2e40`, which passed 585 local workspace tests.
+
+The development compiler now lists 49 paths with hash/maphash. The [reference comparison](standard-library.md#reproduce-the-map-hash-comparison) passed at both optimization levels. Eight instrumented programs, 15 native smoke programs and 29 rejection cases passed. Straddling a UTF-8 character at byte 128 previously trapped in the string slice operation. The port now copies the bytes directly and the test covers the boundary. The next collection unit includes sort.Interface and container/heap. Keep the outstanding generic hash interfaces on the API audit list.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

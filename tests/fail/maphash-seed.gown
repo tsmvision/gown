@@ -1,0 +1,8 @@
+package main
+
+import "hash/maphash"
+
+func main() {
+	var key maphash.Seed
+	println(maphash.String(key, "word"))
+}

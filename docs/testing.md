@@ -337,6 +337,10 @@ The [native tests](../tests/pass/go-block-stream.gown) check six encodings acros
 
 The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips, 2,048 spaces before a zero block, a corrupt final digit, a reader that never progresses, a short write, repeated close and a write after close. Both the [reader loan](../tests/fail/ascii85-reader-loan.gown) and [writer loan](../tests/fail/ascii85-writer-loan.gown) fail at line 12 with E201. Verify the fresh standalone installations, negative actions, interface calls, AddressSanitizer and the [Go block comparison](standard-library.md#reproduce-the-ascii85-stream-comparison).
 
+## Seeded map hashing
+
+Exercise the [map hash cases](../tests/pass/go-maphash.gown) in desktop, installation and sanitizer checks. Cover 29 lengths, nine input widths, byte and string writes, a UTF-8 character crossing a block boundary, moved prefixes and independent clones. The [compiler cases](../compiler/gownc/tests/maphash.rs) require E105 at the uninitialized seed, E203 for a write through a shared hash and E204 for a use after a move. Check that a later valid assignment before first use succeeds. Verify E302 for a profile without host entropy and reject access to the private provider. Reproduce the [integer comparison](standard-library.md#reproduce-the-map-hash-comparison) when updating the algorithm.
+
 ## Streaming checksum checks
 
 The [native comparison](../tests/pass/go-checksums.gown) covers empty input, a sum with a destination prefix, two consecutive writes, reset, sizes and the Adler-32 reduction interval. The same ten constructors ran under Go 1.27.5 and Gown. To replay with Go, remove the borrow markers on the hash parameters and arguments and replace the output calls with fmt.Println. Both runs must print only one line containing ok. Each standalone archive runs the Gown fixture. [Reusing a moved prefix](../tests/fail/hash-moved.gown) must fail with E204 on line 9. [Resetting a shared digest](../tests/fail/hash-shared.gown) must fail with E201 on line 8. Check all four compiler actions and require no generated program.

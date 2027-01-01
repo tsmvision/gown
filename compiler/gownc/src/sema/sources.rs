@@ -81,6 +81,8 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
     let rename = |name: &mut String| {
         if names.contains(name) {
             *name = format!("{prefix}.{name}");
+        } else if prefix == "maphash" && matches!(name.as_str(), "seedWord" | "checkSeed") {
+            *name = format!("internal.maphash.{name}");
         }
     };
     let mut exports = Exports {
@@ -219,6 +221,14 @@ fn order(
                 // Every dynamically loaded package is already active or visited.
                 (PackageId::Local(index), vec![packages[index].source])
             } else if let Some((import_path, Some(source))) = crate::stdlib::lookup(path) {
+                if path == "hash/maphash" && profile != Profile::Std {
+                    return Err(located(
+                        parent,
+                        import
+                            .at
+                            .error("E302", "hash/maphash requires the std profile"),
+                    ));
+                }
                 if profile == Profile::Core {
                     return Err(located(
                         parent,
@@ -378,6 +388,13 @@ pub(crate) fn lower(
                 !module.records.is_empty(),
             )
             .map_err(report)?;
+        // Only the verified bundled package can call the host seed provider.
+        // Local packages with a matching last path component stay isolated.
+        if id == Some(PackageId::Bundled("maphash")) {
+            let word = Integer::Uint64.ty();
+            table.register("seedWord", &[], &[word]);
+            table.register("checkSeed", &[(Mode::Value, word)], &[]);
+        }
         let mut functions = lower_declarations(module, &mut table, &bundled).map_err(report)?;
         for mut f in bundled {
             f.source = None;

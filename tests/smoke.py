@@ -24,6 +24,7 @@ INTERFACE_PROGRAMS = {
 }
 
 RECORD_PROGRAMS = {
+    "tests/pass/go-maphash.gown": "ok\n",
     "examples/queue.gown": "9\n16\n63\n0\n7\n",
     "examples/generic-records.gown": "42\n7\n1\n10\n",
     "tests/pass/go-queue.gown": "32\n32\n21\n",
@@ -399,6 +400,9 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "base32-reader-loan": (12, "E201"),
         "base64-writer-loan": (12, "E201"),
         "base64-alphabet": (11, "E102"),
+        "maphash-shared": (6, "E203"),
+        "maphash-moved": (10, "E204"),
+        "maphash-seed": (7, "E105"),
         "hex-writer-loan": (12, "E201"),
         "ascii85-writer-loan": (12, "E201"),
         "hex-short": (8, "E104"),
@@ -590,7 +594,12 @@ def main():
                         if path == "tests/pass/go-encoding.gown":
                             assert re.search(r"call %error @gown\.method\.\d+\.UnmarshalBinary\(", main)
             elif path in RECORD_PROGRAMS:
-                if path == "examples/generic-records.gown":
+                if path == "tests/pass/go-maphash.gown":
+                    assert "call i64 @gown.maphash.block(" in ir
+                    assert "call i64 @gown.internal.maphash.seedWord()" in ir
+                    assert "call %buf @gown.binary.LittleEndian.AppendUint64(" in ir
+                    assert "call void @buf.drop(" in ir
+                elif path == "examples/generic-records.gown":
                     assert "call %buf @owners.clone.bytes(" in ir
                 else:
                     assert ir.count("define internal void @gown.method.0.Enqueue(") == 1

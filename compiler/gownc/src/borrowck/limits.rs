@@ -2927,6 +2927,15 @@ impl State {
             Action::Slice(_, slot, lower, upper) => {
                 self.check_slice(f, extent_owner(f, slot, loans), lower, Some(upper))?;
             }
+            Action::Call(_, ref name, ref args) if name == "internal.maphash.checkSeed" => {
+                if let [Argument::Value(word, _, pos)] = args.as_slice() {
+                    if self.number(*word) == Some(0) {
+                        return Err(pos
+                            .error("E105", "use of an uninitialized maphash.Seed")
+                            .help("initialize the seed with maphash.MakeSeed() or Hash.Seed()"));
+                    }
+                }
+            }
             Action::Call(_, ref name, ref args)
                 if matches!(
                     name.as_str(),

@@ -1,0 +1,176 @@
+// Copyright 2019 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/hash/maphash/maphash.go.
+// See src/slices/LICENSE and PATENTS.
+package maphash
+
+import (
+	"encoding/binary"
+	"math/bits"
+)
+
+// Seeds belong to this process. Use a fresh seed for each table.
+type Seed struct {
+	initial uint64
+	k0 uint64
+	k1 uint64
+	k2 uint64
+	k3 uint64
+}
+
+func MakeSeed() Seed {
+	v := seedWord()
+	for v == 0 { v = seedWord() }
+	return Seed{initial: v, k0: seedWord(), k1: seedWord(), k2: seedWord(), k3: seedWord()}
+}
+
+func Bytes(seed &Seed, data &[]byte) uint64 {
+	state := seed.initial
+	checkSeed(state)
+	i := 0
+	for len(data)-i > 128 {
+		state = block(seed, state, data[i:i+128])
+		i += 128
+	}
+	return block(seed, state, data[i:])
+}
+
+func String(seed &Seed, text &string) uint64 {
+	state := seed.initial
+	checkSeed(state)
+	buf := make([]byte, 128)
+	for i := 0; i < len(text); i += 128 {
+		n := feedString(&mut buf, 0, text, i)
+		state = block(seed, state, buf[:n])
+	}
+	return state
+}
+
+type Hash struct {
+	initial uint64
+	k0 uint64
+	k1 uint64
+	k2 uint64
+	k3 uint64
+	state uint64
+	buf []byte
+	n int
+}
+
+func (h &mut Hash) initialize() {
+	if h.initial == 0 {
+		s := MakeSeed()
+		h.SetSeed(s)
+	}
+}
+
+func (h &mut Hash) Seed() Seed {
+	h.initialize()
+	return Seed{initial: h.initial, k0: h.k0, k1: h.k1, k2: h.k2, k3: h.k3}
+}
+
+func (h &mut Hash) SetSeed(s &Seed) {
+	checkSeed(s.initial)
+	h.initial = s.initial
+	h.k0 = s.k0
+	h.k1 = s.k1
+	h.k2 = s.k2
+	h.k3 = s.k3
+	h.state = s.initial
+	h.n = 0
+}
+
+func (h &mut Hash) Reset() {
+	h.initialize()
+	h.state = h.initial
+	h.n = 0
+}
+
+func (h &Hash) Size() int { return 8 }
+func (h &Hash) BlockSize() int { return 128 }
+
+func prefix(keys &Seed, state uint64, buf &[]byte, n int) uint64 {
+	return block(keys, state, buf[:n])
+}
+
+func (h &mut Hash) Sum64() uint64 {
+	s := h.Seed()
+	return prefix(s, h.state, h.buf, h.n)
+}
+
+func (h &mut Hash) Sum(dst []byte) []byte {
+	v := h.Sum64()
+	return binary.LittleEndian.AppendUint64(dst, v)
+}
+
+func put(buf &mut []byte, pos int, b byte) { buf[pos] = b }
+
+func (h &mut Hash) room() {
+	h.initialize()
+	if len(h.buf) == 0 { h.buf = make([]byte, 128) }
+	if h.n == 128 {
+		s := h.Seed()
+		h.state = block(s, h.state, h.buf)
+		h.n = 0
+	}
+}
+
+func (h &mut Hash) WriteByte(b byte) error {
+	h.room()
+	put(&mut h.buf, h.n, b)
+	h.n++
+	return nil
+}
+
+func feed(buf &mut []byte, pos int, data &[]byte) int {
+	return copy(&mut buf[pos:], data)
+}
+
+func (h &mut Hash) Write(data &[]byte) (int, error) {
+	i := 0
+	for i < len(data) {
+		h.room()
+		if h.n == 0 && len(data)-i >= 128 {
+			key := h.Seed()
+			h.state = block(key, h.state, data[i:i+128])
+			i += 128
+		} else {
+			n := feed(&mut h.buf, h.n, data[i:])
+			h.n += n
+			i += n
+		}
+	}
+	return len(data), nil
+}
+
+// A 128-byte block can end inside a UTF-8 character. Index the original
+// bytes without constructing an invalid substring at the block boundary.
+func feedString(buf &mut []byte, pos int, text &string, offset int) int {
+	n := len(text) - offset
+	if n > len(buf)-pos { n = len(buf)-pos }
+	for i := 0; i < n; i++ { buf[pos+i] = text[offset+i] }
+	return n
+}
+
+func (h &mut Hash) WriteString(text &string) (int, error) {
+	i := 0
+	for i < len(text) {
+		h.room()
+		n := feedString(&mut h.buf, h.n, text, i)
+		h.n += n
+		i += n
+	}
+	return len(text), nil
+}
+
+func (h &mut Hash) Clone() (Hash, error) {
+	key := h.Seed()
+	buf := make([]byte, 128)
+	copy(&mut buf, h.buf)
+	var result Hash
+	result.SetSeed(key)
+	result.state = h.state
+	result.buf = buf
+	result.n = h.n
+	return result, nil
+}

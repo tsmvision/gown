@@ -811,6 +811,26 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
             writeln!(header, "define internal i{width} @gown.internal.bits{width}(i{width} %x) {{ ret i{width} %x }}").unwrap();
         }
     }
+    if calls("internal.maphash.seedWord") {
+        header.push_str(if cfg!(windows) {
+            include_str!("maphash-seed-windows.ll")
+        } else {
+            include_str!("maphash-seed-posix.ll")
+        });
+    }
+    if calls("internal.maphash.checkSeed") {
+        header.push_str(
+            "define internal void @gown.internal.maphash.checkSeed(i64 %seed) {
+  %ok = icmp ne i64 %seed, 0
+  br i1 %ok, label %done, label %invalid
+invalid:
+  call void @llvm.trap()
+  unreachable
+done:
+  ret void
+}\n",
+        );
+    }
     if calls("internal.checkDivisor") {
         header.push_str(
             "define internal void @gown.internal.checkDivisor(i64 %hi, i64 %divisor) {

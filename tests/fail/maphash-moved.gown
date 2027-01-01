@@ -1,0 +1,11 @@
+package main
+
+import "hash/maphash"
+
+func main() {
+	var h maphash.Hash
+	h.WriteString("word")
+	other := h
+	println(other.Sum64())
+	println(h.Sum64())
+}
