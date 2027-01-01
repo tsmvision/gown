@@ -173,6 +173,12 @@ Run the [operator regressions](../compiler/gownc/tests/bits.rs) and the [native 
 
 Check both validation paths for split tokens, multiple operands, type mismatches, invalid indices, zero integer divisors, negative shifts, transferred keys and a worker capturing a loan. The [shared update](../tests/fail/assign-shared.gown) must fail at line 4 with `E202` and leave no output.
 
+## Data boundary regressions
+
+Exercise all nine [upstream disposition cases](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/mime/multipart/multipart_test.go) added in the December patch. [The Gown test](../tests/pass/go-multipart.gown) splits the input every seven bytes. Verify matching and conflicting duplicates, fallback, extended filenames, ignored continuations, folded headers and the basename of a percent-encoded path. Repeat both accessors after reading the body.
+
+On all three desktops [the JSON test](../tests/structured.py) tries one versus 5,000 invalid numbers at O0 and O2. The first failure must leave [the input bytes and previous record](../tests/data/json/shapes.gown) intact. It must have a typed cause, keep the acquisition and release totals identical across input sizes and request less than 1 MiB from the guest allocator, including resizes. Both a 32 KiB field name and an error after two valid integers are covered.
+
 ## Go 1.0.1 multipart boundaries
 
 [Read both inner parts and the outer attachment](../tests/pass/go-multipart.gown). Drop the CRLF before the outer boundary exactly once. The inner closing delimiter now has no newline and must return `io.EOF`. Read the first body after advancing to the second one. Check repeated EOF, LF, CRLF, preambles, empty bodies, longer boundary prefixes, missing or malformed delimiters, failed reads, invalid counts and stalled readers. [Reusing a moved reader](../tests/fail/multipart-moved.gown) must fail at line 8 with `E204` on all four CLI paths.

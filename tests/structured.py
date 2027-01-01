@@ -95,6 +95,38 @@ def round_trip(work, exe, counted=False):
             assert (work / "record").read_bytes() == wire(ORIGINAL)
 
 
+def repeated_errors(cli, work):
+    # Adapt TestUnmarshalRepeatedErrorAllocs from go1.27.5
+    # src/encoding/json/v2_decode_test.go. Count guest allocations only.
+    from memory import instrument
+
+    ir = call(work, cli, "emit-llvm", SHAPES, "--allocator", "external")
+    module = work / "repeated-errors.ll"
+    module.write_text(instrument(ir), encoding="utf-8")
+    flags = ["-Xlinker", "legacy_stdio_definitions.lib"] if EXT else []
+    (work / "array").write_bytes(b"[1,2,3]")
+    for opt in ("-O0", "-O2"):
+        exe = work / ("repeated-errors" + opt + EXT)
+        call(work, CLANG, opt, "-DGOWN_TEST_VOLUME", "-Wno-override-module", module,
+             ROOT / "tests/memory.c", "-o", exe, *flags)
+        for prefix in (b'{"' + b'a' * (32 << 10) + b'":[',
+                       b'{"meta":{"text":"new","id":23},"codes":[1,2,'):
+            counts = []
+            for n in (1, 5000):
+                raw = prefix + b",".join([b"1e999"] * n) + b"]}"
+                (work / "source").write_bytes(raw)
+                (work / "table").write_bytes(wire(TABLE))
+                result = call(work, exe)
+                fields = result.strip().splitlines()
+                assert fields[0] in ("1", "2", "3") and fields[1].startswith("$"), result
+                assert fields[2:5] == [fields[0], "ok", "ok"], result
+                assert (work / "record").read_bytes() == wire(ORIGINAL)
+                assert (work / "source").read_bytes() == raw
+                assert fields[-2].startswith("requested=") and int(fields[-2].split("=")[1]) < 1 << 20, result
+                counts.append(fields[-1].partition(" resized=")[0])
+            assert counts[0] == counts[1], (opt, counts)
+
+
 def check_rollback(cli, work):
     # The allocator harness asserts equal acquisitions and releases at exit.
     ir = call(work, cli, "emit-llvm", SHAPES, "--allocator", "external")
@@ -150,6 +182,7 @@ def run(cli, work):
     program = area / ("json" + EXT)
     call(area, cli, "build", SHAPES, "-o", program)
     round_trip(area, program)
+    repeated_errors(cli, area)
     print("Structured JSON: two packages, typed causes, nested records, fixed arrays, sorted maps and 11 rejections")
 
 

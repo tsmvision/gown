@@ -47,7 +47,13 @@ fn bundled_source(path: &str) -> Option<(&'static str, &'static str)> {
         "flag" => Some(("flag", include_str!("../../../../library/flag/flag.gown"))),
         "mime/multipart" => Some((
             "multipart",
-            include_str!("../../../../library/mime/multipart/multipart.gown"),
+            concat!(
+                include_str!("../../../../library/mime/multipart/multipart.gown"),
+                "\n",
+                include_str!("../../../../library/internal/mime-token.gown"),
+                "\n",
+                include_str!("../../../../library/mime/multipart/disposition.gown")
+            ),
         )),
         "text/template" => Some((
             "template",

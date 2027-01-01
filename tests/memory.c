@@ -7,6 +7,10 @@
 
 static int acquired, released, resized;
 
+#ifdef GOWN_TEST_VOLUME
+static uint64_t requested;
+#endif
+
 #ifdef GOWN_TEST_RELOCATE
 #include <stddef.h>
 
@@ -73,6 +77,9 @@ void *gown_alloc_zeroed(uint64_t n, uint64_t width) {
     assert(!watched && n == GOWN_TEST_TRAP_BYTES && width == 1);
     watched = p;
 #endif
+#ifdef GOWN_TEST_VOLUME
+    if (p) requested += n * width;
+#endif
     if (p) acquired++;
     return p;
 }
@@ -101,6 +108,9 @@ void *gown_resize(void *old, uint64_t size) {
         watched = p;
         capacity = size;
 #endif
+#ifdef GOWN_TEST_VOLUME
+        requested += size;
+#endif
         if (fresh) acquired++;
         else resized++;
     }
@@ -126,6 +136,9 @@ void gown_release(void *p) {
 }
 
 static void report(void) {
+#ifdef GOWN_TEST_VOLUME
+    printf("requested=%llu\n", (unsigned long long)requested);
+#endif
     printf("acquired=%d released=%d resized=%d\n", acquired, released, resized);
 }
 

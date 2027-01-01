@@ -712,7 +712,7 @@ An invalid type, duplicate key or malformed parameter returns empty text, a zero
 
 Import `"mime/multipart"` in `alloc` or `std`. Use `r := multipart.NewReader(&mut source, boundary)` with an `io.Reader` and a string. The constructor reads the input into owned storage and copies the boundary. The input loan ends when it returns. Use `part, err := r.NextPart()` in order. A complete closing boundary returns `io.EOF` even if the final newline is absent. An incomplete header, body or boundary returns an error.
 
-Each `multipart.Part` owns its raw `Header` bytes and body. Use `n, err := part.Read(&mut dst)` or pass `&mut part` to a nested reader. `part.Close()` skips any unread body. The next outer part leaves earlier owners intact. Moving the reader transfers its position and storage. See the [nested example](../tests/pass/go-multipart.gown).
+Each `multipart.Part` owns its raw `Header` bytes and body. `part.FormName()` returns the `name` of a `form-data` part. `part.FileName()` returns the host base name, preferring a valid `filename*` over the plain fallback. Both produce owned strings. Numbered continuations and extended field names are ignored for these accessors. Conflicting duplicates or malformed parameters yield empty names. A file name remains untrusted input. Use `n, err := part.Read(&mut dst)` or pass `&mut part` to a nested reader. `part.Close()` skips any unread body. The next outer part leaves earlier owners intact. Moving the reader transfers its position and storage. See the [nested example](../tests/pass/go-multipart.gown).
 
 ### PEM blocks
 

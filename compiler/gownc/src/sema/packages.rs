@@ -265,6 +265,8 @@ impl Table {
                 "mime" => concat!(
                     include_str!("../../../../library/mime/mediatype.gown"),
                     "\n",
+                    include_str!("../../../../library/internal/mime-token.gown"),
+                    "\n",
                     include_str!("../../../../library/mime/type.gown"),
                     "\n",
                     include_str!("../../../../library/mime/continuation.gown"),

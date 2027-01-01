@@ -1,0 +1,21 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/mime/grammar.go and mediatype.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+// Shared by media-type and multipart parameter parsing.
+func tokenChar(c int) bool {
+	if c <= 32 || c >= 127 { return false }
+	switch c {
+	case 40, 41, 60, 62, 64, 44, 59, 58, 92, 34, 47, 91, 93, 63, 61:
+		return false
+	}
+	return true
+}
+
+func tokenEnd(s &string, start int) int {
+	i := start
+	for i < len(s) && tokenChar(s[i]) { i++ }
+	return i
+}

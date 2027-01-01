@@ -2,6 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
+// Name accessors adapt go1.27.5 src/mime/multipart/multipart_test.go.
+// See library/slices/LICENSE and PATENTS.
 // Adapted from TestNested and testdata/nested-mime in go1.0.1.
 // The attachment uses a short opaque payload. All boundary lines,
 // header continuations and inner text bytes preserve the upstream framing.
@@ -71,7 +73,28 @@ func (s &mut Stalled) Read(dst &mut []byte) (int, error) {
 	return 0, nil
 }
 
+func disposition(raw string, form, file &string) {
+	src := Source{data: raw, pos: 0}
+	r := multipart.NewReader(&mut src, "b")
+	p, err := r.NextPart()
+	if err != nil { println("missing part"); return }
+	got := p.FormName()
+	name := p.FileName()
+	expect(&mut p, "x")
+	if got != form || name != file || p.FormName() != form || p.FileName() != file { println("disposition") }
+}
+
 func main() {
+	disposition("--b\nContent-Disposition: form-data ; name=\"foo\"; filename*=UTF-8''bar-%c3%a4.txt\n\nx\n--b--", "foo", "bar-ä.txt")
+	disposition("--b\nContent-Disposition: form-data ; name=\"foo\"; filename=\"fallback.txt\"; filename*=UTF-8''bar-%c3%a4.txt\n\nx\n--b--", "foo", "bar-ä.txt")
+	disposition("--b\nContent-Disposition: form-data ; name=\"foo\"; filename=\"fallback.txt\"; filename*=ISO-8859-1''bar.txt\n\nx\n--b--", "foo", "fallback.txt")
+	disposition("--b\nContent-Disposition: form-data ; name=\"foo\"; filename*0=\"bar\"; filename*1=\".txt\"\n\nx\n--b--", "foo", "")
+	disposition("--b\nContent-Disposition: form-data ; name=\"foo\"; name=\"bar\"\n\nx\n--b--", "", "")
+	disposition("--b\nContent-Disposition: form-data ; name=\"foo\"; name=\"foo\"\n\nx\n--b--", "foo", "")
+	disposition("--b\nContent-Disposition: attachment ; filename*=UTF-8''foo-%c3%a4.txt\n\nx\n--b--", "", "foo-ä.txt")
+	disposition("--b\nContent-Disposition: attachment ; filename*0=\"foo\"; filename*1=\".txt\"\n\nx\n--b--", "", "")
+	disposition("--b\nContent-Disposition: form-data ; filename=\"foo.txt\"; bogus\n\nx\n--b--", "", "")
+	disposition("--b\ncontent-disposition: form-data; name*=utf-8''bad; filename*=UTF-8''dir%2Fa+b.txt\n\nx\n--b--", "", "a+b.txt")
 	src := Source{data: "--e89a8ff1c1e83553e304be640612\r\nContent-Type: multipart/alternative; boundary=e89a8ff1c1e83553e004be640610\r\n\r\n--e89a8ff1c1e83553e004be640610\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n*body*\r\n\r\n--e89a8ff1c1e83553e004be640610\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<b>body</b>\r\n\r\n--e89a8ff1c1e83553e004be640610--\r\n--e89a8ff1c1e83553e304be640612\r\nContent-Type: image/png; name=\"x.png\"\r\nContent-Disposition: attachment; \r\n\tfilename=\"x.png\"\r\nContent-Transfer-Encoding: base64\r\nX-Attachment-Id: f_h1edgigu0\r\n\r\nYWJj\r\n--e89a8ff1c1e83553e304be640612--\r\n", pos: 0}
 	outer := multipart.NewReader(&mut src, "e89a8ff1c1e83553e304be640612")
 	alternative, first := outer.NextPart()
@@ -87,7 +110,7 @@ func main() {
 	if innerEnd != io.EOF { println("inner end") }
 	file, fourth := outer.NextPart()
 	if fourth != nil { println(fourth); return }
-	if len(file.Header) == 0 { println("header") }
+	if len(file.Header) == 0 || file.FileName() != "x.png" { println("header") }
 	expect(&mut file, "YWJj")
 	_, outerEnd := outer.NextPart()
 	if outerEnd != io.EOF { println("outer end") }

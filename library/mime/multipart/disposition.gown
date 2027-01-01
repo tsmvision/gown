@@ -1,0 +1,143 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.27.5 src/mime/multipart/multipart.go and
+// src/internal/mediatype/mediatype.go. See library/slices/LICENSE and PATENTS.
+
+// Keep the raw header available to callers. Unfold only the requested field.
+func disposition(data &[]byte) string {
+	key := "content-disposition:"
+	var buf bytes.Buffer
+	found := false
+	for start := 0; start < len(data); {
+		end, width := line(data, start)
+		if end == start { break }
+		if data[start] == 32 || data[start] == 9 {
+			if found {
+				buf.WriteByte(32)
+				buf.Write(data[start:end])
+			}
+		} else {
+			if found { break }
+			if end-start >= len(key) {
+				match := true
+				for j := 0; j < len(key); j++ {
+					c := data[start+j]
+					if c >= 65 && c <= 90 { c += 32 }
+					if c != key[j] { match = false; break }
+				}
+				if match {
+					found = true
+					buf.Write(data[start+len(key):end])
+				}
+			}
+		}
+		start = end + width
+	}
+	if !found { return "" }
+	text, err := buf.ReadString(0)
+	if err != io.EOF { return "" }
+	return text
+}
+
+func skipOWS(s &string, start int) int {
+	i := start
+	for i < len(s) && (s[i] == 32 || s[i] == 9) { i++ }
+	return i
+}
+
+// Only double quotes start a quoted-string. Preserve path backslashes
+// before ordinary token characters, as in the Go MIME reader.
+func paramValue(s &string, start int) (string, int) {
+	if start == len(s) { return "", start }
+	if s[start] != 34 {
+		end := tokenEnd(s, start)
+		return strings.Clone(s[start:end]), end
+	}
+	var buf bytes.Buffer
+	for i := start+1; i < len(s); i++ {
+		c := s[i]
+		if c == 34 { return buf.String(), i+1 }
+		if c == 13 || c == 10 { break }
+		if c == 92 && i+1 < len(s) {
+			next := s[i+1]
+			if next > 32 && next < 127 && !tokenChar(next) {
+				c = next
+				i++
+			}
+		}
+		buf.WriteByte(c)
+	}
+	return "", start
+}
+
+func extendedName(value &string) (string, bool) {
+	parts := strings.SplitN(value, "'", 3)
+	if len(parts) != 3 { return "", false }
+	encoding := strings.ToLower(parts[0])
+	if encoding != "utf-8" && encoding != "us-ascii" { return "", false }
+	// A plus is literal in an extended parameter, unlike a query string.
+	escaped := strings.Replace(parts[2], "+", "%2B", -1)
+	name, err := url.QueryUnescape(escaped)
+	if err != nil { return "", false }
+	return name, true
+}
+
+// Only filename permits a single extended value. Continuation segments
+// and unrelated fields are checked for syntax but never accumulated.
+func names(s &string) (string, string) {
+	start := skipOWS(s, 0)
+	end := tokenEnd(s, start)
+	if end == start { return "", "" }
+	kind := strings.ToLower(s[start:end])
+	var fields map[string]string
+	for i := skipOWS(s, end); i < len(s); {
+		if s[i] != 59 { return "", "" }
+		i = skipOWS(s, i+1)
+		if i == len(s) { break }
+		stop := tokenEnd(s, i)
+		if stop == i { return "", "" }
+		key := strings.ToLower(s[i:stop])
+		i = skipOWS(s, stop)
+		if i == len(s) || s[i] != 61 { return "", "" }
+		i = skipOWS(s, i+1)
+		value, next := paramValue(s, i)
+		if next == i { return "", "" }
+		i = skipOWS(s, next)
+		if key == "name" || key == "filename" || key == "filename*" {
+			if old, ok := fields[key]; ok {
+				if old != value { return "", "" }
+			} else {
+				fields[key] = value
+			}
+		}
+	}
+	var form string
+	if kind == "form-data" {
+		if n, present := fields["name"]; present { form = strings.Clone(n) }
+	}
+	if ext, present := fields["filename*"]; present {
+		decoded, valid := extendedName(ext)
+		if valid {
+			if len(decoded) == 0 { return form, "" }
+			return form, filepath.Base(decoded)
+		}
+	}
+	if plain, present := fields["filename"]; present {
+		if len(plain) > 0 { return form, filepath.Base(plain) }
+	}
+	return form, ""
+}
+
+func (p &Part) FormName() string {
+	header := disposition(p.Header)
+	name, _ := names(header)
+	return name
+}
+
+func (p &Part) FileName() string {
+	header := disposition(p.Header)
+	_, file := names(header)
+	return file
+}

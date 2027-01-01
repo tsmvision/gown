@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## JSON and multipart
+
+[The data tests](testing.md#data-boundary-regressions) check JSON rollback and bounded allocations on repeated errors. `multipart.Part.FormName` and `FileName` return owned names. Extended filenames take precedence when valid. These accessors ignore numbered continuations and reject conflicting duplicates.
+
 ## Integer conversion
 
 `strconv.FormatInt`, `FormatUint` and `Itoa` produce owned strings. [Integer parsing](testing.md#integer-parsing-and-formatting-in-go1275) now accepts binary and explicit octal prefixes plus digit separators in base zero. Unsigned overflow saturates at the requested width. Use `errors.Is` to detect range, syntax, base and width failures even after wrapping.
