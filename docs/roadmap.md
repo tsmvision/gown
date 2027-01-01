@@ -43,7 +43,7 @@ Send the update in Korean at minute zero of every hour in `America/New_York` whi
 | Version progress | A ten-cell bar and the current percentage out of 100. Reserve 100 for full acceptance. |
 | Current work | Describe what is being implemented, tested or awaited. Name any earlier version still under verification. |
 | Task estimate | Show the expected finish of the named work in local time. Include the date if it crosses midnight. Name the expected result, such as a first CI result or a verified change. |
-| Release estimate | Give a separate expected completion date or range for the full version, with confidence, the main uncertainty and any change since the last update. |
+| Release estimate | Give a separate release window, confidence, uncertainty and any change. If evidence is insufficient, say the release estimate is pending in the report and explain the missing measurement. |
 | Overall progress | Use a separate ten-cell bar, verified count / total and percentage. Show the earlier 26 milestones separately. |
 | Hosted status | Identify the current branch and pushed SHA. Show Windows, Ubuntu and macOS separately. Keep installation and archive checks visible. Give the last fully verified SHA if it differs. |
 
@@ -58,7 +58,7 @@ Overall  ░░░░░░░░░░   0%    0 / 296 verified · prior plan 2
 Branch and SHA · Windows · Ubuntu · macOS · installation · archives
 ```
 
-Base the near-term estimate on remaining edits, observed job durations and runner availability. Use the unresolved scope and measured completion of comparable units for the release forecast. When the history is too short, label the assumptions and use a broad provisional range. If a window expires, report the delay and revise it. Never derive a finish time by extrapolating the bar. A check-in remains due when the estimate is unchanged.
+Base the near-term estimate on remaining edits, observed job durations and runner availability. Use the unresolved scope and measured completion of comparable units for the release forecast. For the first aligned release, distinguish gaps inherited from Go 1 from changes between Go tags. State what the completed checkpoints cover. When comparable completion data are missing, keep the release date pending and provide the current task estimate. Never assign a uniform duration to package paths. If a window expires, report the delay and revise it. Never derive a finish time by extrapolating the bar. A check-in remains due when the estimate is unchanged.
 
 Estimate release progress using five checkpoints worth 20 points each. Count the specified behavior with an example, implementation passing compiler checks, test coverage and documentation, publication with a passing hosted job, and final acceptance against all release criteria on one revision. Award each checkpoint once. Reopen it when a regression invalidates the evidence. Elapsed time and commit counts carry no weight.
 

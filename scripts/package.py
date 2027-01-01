@@ -1,4 +1,5 @@
 """Build an offline, versioned desktop distribution in a clean checkout."""
+from fnmatch import fnmatchcase
 import hashlib
 import json
 import os
@@ -16,6 +17,20 @@ DIST = ROOT / "target/dist"
 EXT = ".exe" if os.name == "nt" else ""
 TARGETS = {("Windows", "amd64"): "windows-amd64", ("Linux", "x86_64"): "linux-amd64",
            ("Darwin", "arm64"): "darwin-arm64"}
+
+
+ARCHIVE_SOURCES = (
+    "library", "examples", "tests/pass", "tests/fail", "tests/platform/*.gown",
+    "tests/data", "tests/contracts/consumers.json", "compiler/gownc/src/llvm/scheduler",
+    "compiler/gownc/src/llvm/net.c", "docs/*.md", "docs/gown-one-page.html",
+)
+
+
+def archive_source(path):
+    """Match the repository-relative paths copied into an offline installation."""
+    return not path.startswith("docs/history/") and any(
+        path.startswith(spec + "/") or fnmatchcase(path, spec) for spec in ARCHIVE_SOURCES
+    )
 
 
 def output(*cmd):
@@ -39,12 +54,9 @@ def package():
     stage = ROOT / "target/package" / name
     (stage / "bin").mkdir(parents=True)
     shutil.copy2(binary, stage / "bin" / binary.name)
-    llvm = "compiler/gownc/src/llvm/"
-    tracked = output("git", "ls-files", "library", "examples", "tests/pass", "tests/fail", "tests/platform/*.gown",
-                     "tests/data", "tests/contracts/consumers.json", llvm + "scheduler", llvm + "net.c", "docs/*.md",
-                     "docs/gown-one-page.html").splitlines()
+    tracked = output("git", "ls-files", *ARCHIVE_SOURCES).splitlines()
     for path in tracked:
-        if path.startswith("docs/history/"):
+        if not archive_source(path):
             continue
         dest = stage / path
         dest.parent.mkdir(parents=True, exist_ok=True)

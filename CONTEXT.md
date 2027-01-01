@@ -27,7 +27,7 @@ The owner activated the [next series](docs/go-language-plan.md#release-workflow)
 
 ## Hourly reporting
 
-The owner requested an update at every New York hour, including during active edits, builds, pushes and hosted checks. Use the [hourly format](docs/roadmap.md#hourly-report) in Korean. Include the current release number and ordinal / total, a graphical percentage, the current task and the estimated completion times for the task and release. Record the last delivery and next deadline. On `stop` or `pause`, preserve the report state with the handoff. On `resume`, reconcile the clock, take the first unfinished step and continue reporting.
+The owner requested an update at every New York hour, including during active edits, builds, pushes and hosted checks. Use the [hourly format](docs/roadmap.md#hourly-report) in Korean. Include the current release number and ordinal / total, a graphical percentage, the current task and the estimated completion times for the task and release. Report inherited Go 1 gaps separately from changes in the current tag. Base timing on comparable completed work. Keep the release date pending when evidence is insufficient. Record the last delivery and next deadline. On `stop` or `pause`, preserve the report state with the handoff. On `resume`, reconcile the clock, take the first unfinished step and continue reporting.
 
 ## Continuing development
 

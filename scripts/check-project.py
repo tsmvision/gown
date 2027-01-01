@@ -7,6 +7,7 @@ import tomllib
 from collections import Counter
 from pathlib import Path
 
+from package import archive_source
 from release_id import release_id
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +49,9 @@ def check_docs():
                 continue
             dest = (doc.parent / link.split("#", 1)[0]).resolve()
             require(dest.is_relative_to(ROOT) and dest.exists(), f"{doc}: invalid link {link}")
+            if doc.name == "gown-one-page.md":
+                require(archive_source(dest.relative_to(ROOT).as_posix()),
+                        f"{doc}: missing offline manual reference: {link}")
     grammar = re.compile(r"`{3}ebnf\n(.*?)`{3}", re.S)
     spec, manual = [(ROOT / "docs" / name).read_text(encoding="utf-8")
                     for name in ("language.md", "gown-one-page.md")]

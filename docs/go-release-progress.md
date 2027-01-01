@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Check ordered transfer, short writes and transitive endpoint loans. Continue with the tag's whole-stream helpers in io/ioutil. |
+| First open checks | Verify the corrected offline link on each host. Continue the inherited io/ioutil operations. Report task timing separately from the pending release date. |
 
 ## go1.0.1 work log
 
@@ -47,7 +47,7 @@ Use `git log -1 --format=%H -- docs/go-release-progress.md` for the latest recor
 
 The owner added completion estimates to the existing progress report. A reminder for this conversation is active for each New York hour. The [report format](roadmap.md#hourly-report) also applies when the main task is still running. Check the local delivery record before repeating a report. A preview leaves the schedule unchanged. Preserve the time and forecasts on pause and refresh the estimate on resume.
 
-The first post-1.0.0 version has no measured completion rate. Its initial planning scenario assumes one to three active development days per previously absent package path and another month for compiler, tool and integration work. Using the [109 paths](go1-baseline.md#reproduce-the-inventory) gives a provisional May to December 2027 range with low confidence under continuous work. Package sizes vary widely. Replace this scenario with measured throughput as groups of operations pass. It is an estimate for `go1.0.1` only.
+**Release estimate under review.** The inherited [Go 1 inventory](go1-baseline.md#reproduce-the-inventory) found 109 package paths missing in Gown 1.0.0. The [patch comparison](go1-baseline.md#first-patch-review) covers 74 changed paths, including 56 in source and tests. Neither count measures effort. The prior calendar estimate was withdrawn on 2026-12-31 at 21:01 New York. Earlier hourly reports retain their original estimates for the record. Use observed runtime and queue times for the current check. Report the release date as pending until completed work of comparable scope supports a forecast.
 
 ### 2026-12-31 · HTML and query components
 
@@ -549,6 +549,18 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [Run 172](https://github.com/tsmvision/gown/actions/runs/53070381510) passed the three desktop checks and Ubuntu and Windows installation. macOS installation and archive qualification are still pending.
 - Port [multi.go](go-reuse.md#stream-operations-in-go101) for individual borrowed arguments. The compiler traces all cursor and output origins, and reserves interface pointers in the caller's stack frame. Run [positive](../tests/pass/go-multi.gown) and [negative](../tests/fail/multi-source.gown) cases on each host.
 
+### 2026-12-31 · 21:00 New York report
+
+- Delivered at 21:00 New York (02:00 UTC on January 1). `go1.0.1` is 1 of 296, **20%**. 0 of 296 published in this series. Earlier milestones 26 of 26. The next report is due at 22:00 New York.
+- [Run 178](https://github.com/tsmvision/gown/actions/runs/53072711830) for [`7f7a9bf`](https://github.com/tsmvision/gown/commit/7f7a9bffbaa83bcb6c262b04db06a3b0e6fd5127) is checking multiple stream transfers and endpoint lifetimes. Windows and Ubuntu were running, macOS was queued, installation and archive checks had yet to start. The last complete result was [1d3ec17](https://github.com/tsmvision/gown/actions/runs/53066848751).
+- Expect the multi-stream checks at 21:19–21:35 with medium confidence based on recent 19–33 minute checks and macOS queue time. The full release forecast remains May–December 2027 with low confidence. The initial package inventory found 109 missing paths. Allow one to three active days per path and one month for integration until enough complete package measurements are available.
+
+### 2026-12-31 · Release forecast correction and offline manual check
+
+- [869ec0f](https://github.com/tsmvision/gown/commit/869ec0f39d17e97167cb5af343f50dfe1a63e11b) passed [run 174](https://github.com/tsmvision/gown/actions/runs/53070944830), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53070944830/job/164344621568). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53070944830/job/164338043381) and [installation](https://github.com/tsmvision/gown/actions/runs/53070944830/job/164344302855) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53070944830/job/164338043354) and [installation](https://github.com/tsmvision/gown/actions/runs/53070944830/job/164344303144) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53070944830/job/164338042859) and [installation](https://github.com/tsmvision/gown/actions/runs/53070944830/job/164344302802) passed. This is a verified checkpoint for reader cursor behavior and buffer allocation expectations.
+- The 21:00 release forecast is withdrawn. The inherited Go 1 inventory and the `go1.0.1` patch have different scopes. Package paths and edited paths are inventories, with no fixed duration. Report the current task window and leave the full release date pending until comparable work supports an estimate. The 20% bar credits the first of five acceptance checkpoints.
+- [Run 177 on Windows](https://github.com/tsmvision/gown/actions/runs/53072297565/job/164342357047) reported a missing offline link to the compiler's private method registry. Link to the installed stream example instead. Use the same [archive input list](../scripts/package.py) for the [static project check](../scripts/check-project.py) and packaging. Check the staged HTML independently during every archive build.
+
 ## Standing instructions
 
 - Work from the Gown root. Keep source checkouts, caches and temporary results inside the project. Use Git commands for Git metadata. Leave project agent configuration and global settings unchanged. Preserve unrelated files and staging.
@@ -561,7 +573,7 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 ## Resume in order
 
-1. Check the last delivered hourly report and the next local deadline. Follow the [hourly reporting rules](roadmap.md#hourly-report) at minute zero in New York even during editing, builds and CI. Show the exact release ID, ordinal / total, a ten-cell percentage bar, current work and separate expected completion windows for the task and the full release. Give confidence and the basis for each forecast. Report overall completion and Windows, Ubuntu and macOS evidence separately. A progress preview leaves the next deadline unchanged.
+1. Check the last delivered hourly report and the next local deadline. Follow the [hourly reporting rules](roadmap.md#hourly-report) at minute zero in New York even during editing, builds and CI. Show the exact release ID, ordinal / total, a ten-cell percentage bar, current work and separate expected completion windows for the task and the full release. Separate inherited work from changes in the selected Go release. Give confidence and the basis for each forecast, or identify the missing evidence. Report overall completion and Windows, Ubuntu and macOS evidence separately. A progress preview leaves the next deadline unchanged.
 2. Check the branch, worktree, index, remote heads and relevant annotated tag targets. Retrieve the latest documentation checkpoint with `git log -1 -- docs/go-release-progress.md`. Distinguish the integrated documentation revision from the last shipped release.
 3. Review any unfinished edits and pending checks before selecting a new task. If a release was interrupted, resume its existing branch at the first unfinished action. If integration already succeeded, check the tag and cleanup before repeating a step. Preserve any branch that has advanced.
 4. During the implementation series, follow the [first unfinished official entry](go-release-index.md). Compare its base and target with the official history, inspect the full source difference and use the linked annual plan. Continue independent work on this version while waiting for a runner. Resolve failed checks before advancing.

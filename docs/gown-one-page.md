@@ -911,7 +911,7 @@ In a nested block, use independent values or shared handles. Each registration n
 
 Use `defer f.Close()` in the outer function block to reserve an owned file. Temporary borrows remain legal. Moving, replacing, explicitly closing or reserving it again fails with `E206`. On a normal return the function prepares its results, releases dependent scanners, runs the registered calls in reverse order and releases remaining owners. Deferred and automatic closes discard errors. Call `Close` explicitly when its result matters.
 
-The [stream interfaces](../compiler/gownc/src/sema/resources.rs) use borrowed receivers. Use `&io.ReaderAt` for positional input. The other interfaces require `&mut`. All byte counts, offsets, byte values, runes and widths use `int`. A method that consumes its owner cannot satisfy a borrowed `Close`.
+The [stream interfaces](../tests/pass/go-section.gown) use borrowed receivers. Use `&io.ReaderAt` for positional input. The other interfaces require `&mut`. All byte counts, offsets, byte values, runes and widths use `int`. A method that consumes its owner cannot satisfy a borrowed `Close`.
 
 | Interface group in `io` | Method set |
 |---|---|
