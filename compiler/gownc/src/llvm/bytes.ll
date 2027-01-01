@@ -234,7 +234,7 @@ end:
 read:
   %input = alloca %buf, align 8
   store %buf %view, ptr %input, align 8
-  %pair = call { i64, i64 } @gown.utf8.DecodeRune(ptr %input)
+  %pair = call { i64, i64 } @gown.bytes.decodeBuffered(ptr %input)
   %r = extractvalue { i64, i64 } %pair, 0
   %width = extractvalue { i64, i64 } %pair, 1
   %off = getelementptr %bytes.buffer, ptr %owner, i32 0, i32 1
@@ -258,7 +258,7 @@ undo:
   %prefix = insertvalue %buf %storage, i64 %off, 1
   %input = alloca %buf, align 8
   store %buf %prefix, ptr %input, align 8
-  %pair = call { i64, i64 } @gown.utf8.DecodeLastRune(ptr %input)
+  %pair = call { i64, i64 } @gown.bytes.decodeLastBuffered(ptr %input)
   %width = extractvalue { i64, i64 } %pair, 1
   %pos = sub i64 %off, %width
   call void @bytes.seek(ptr %owner, i64 %pos, i64 0)

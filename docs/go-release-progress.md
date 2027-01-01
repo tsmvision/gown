@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify buffer rune and delimiter operations, then port ReadFrom and WriteTo. Review runs 161, 163 and 164 separately. |
+| First open checks | Check the package-local rune helpers on all three hosts. Continue the buffer transfer methods, stable I/O errors and direct ownership checks. |
 
 ## go1.0.1 work log
 
@@ -487,6 +487,10 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [1ca9b52](https://github.com/tsmvision/gown/commit/1ca9b52260e6854050bf2d4829b82640ad0ba002) passed [run 159](https://github.com/tsmvision/gown/actions/runs/53065768695), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53065768695/job/164329553996). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53065768695/job/164321306443) and [installation](https://github.com/tsmvision/gown/actions/runs/53065768695/job/164328705730) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53065768695/job/164321306414) and [installation](https://github.com/tsmvision/gown/actions/runs/53065768695/job/164328705741) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53065768695/job/164321306149) and [installation](https://github.com/tsmvision/gown/actions/runs/53065768695/job/164328705696) passed.
 - [ea53f55](https://github.com/tsmvision/gown/commit/ea53f55a918dbd892c4970ae257f5a8d7c7074f2) passed [run 160](https://github.com/tsmvision/gown/actions/runs/53066187872), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53066187872/job/164329687671). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53066187872/job/164322636251) and [installation](https://github.com/tsmvision/gown/actions/runs/53066187872/job/164329546645) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53066187872/job/164322635826) and [installation](https://github.com/tsmvision/gown/actions/runs/53066187872/job/164329546728) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53066187872/job/164322636374) and [installation](https://github.com/tsmvision/gown/actions/runs/53066187872/job/164329546721) passed.
 - The 20:00 estimate covered the hex conversions and error method. At 20:19 the macOS installation queue suggested 20:25–20:32. The checks actually finished by 20:20 New York, inside the original range. Expect the e586ea5 buffer read checks around 20:36–20:50 with medium confidence given recent run times and macOS queueing.
+
+### 2026-12-31 · Resolve the buffer's own UTF-8 dependency
+
+- [Run 165 on Ubuntu](https://github.com/tsmvision/gown/actions/runs/53068567440/job/164330451014) rejected `go-buffer-read.gown` at native linking. The generated adapter named a top-level UTF-8 function even when the application imported only `bytes`. Route both directions through the package's own checked functions and test an import of `bytes` alone.
 
 ## Standing instructions
 

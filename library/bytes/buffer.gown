@@ -34,3 +34,14 @@ func bufferText(data &[]byte) (string, error) {
 	if !valid(data) { return "", errors.New("bytes.Buffer: invalid UTF-8 or NUL") }
 	return decodedText(data), nil
 }
+
+// Resolve both calls through the package's own UTF-8 import.
+func decodeBuffered(data &[]byte) (int, int) {
+	r, width := utf8.DecodeRune(data)
+	return r, width
+}
+
+func decodeLastBuffered(data &[]byte) (int, int) {
+	r, width := utf8.DecodeLastRune(data)
+	return r, width
+}
