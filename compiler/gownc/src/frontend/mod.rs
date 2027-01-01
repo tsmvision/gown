@@ -125,6 +125,7 @@ pub(crate) struct SelectCase {
 
 #[derive(Clone)]
 pub(crate) enum Statement {
+    Unsafe(Vec<Stmt>),
     Let(String, Expr),
     Var(String, Type, Option<Expr>),
     Assign(Path, Expr),
@@ -157,6 +158,7 @@ pub(crate) struct Path {
 #[derive(Clone)]
 pub(crate) enum Part {
     Whole,
+    Raw { write: bool },
     Deref,
     Field(String),
     Index(Box<Expr>),
@@ -238,6 +240,7 @@ struct Parser {
     idx: usize,
     in_header: bool,
     in_dimension: bool,
+    in_unsafe: bool,
     literals: Vec<Function>,
     literal_depth: Option<usize>,
     type_parameter: Option<String>,
@@ -274,6 +277,7 @@ pub(crate) fn parse_files(files: &[&str], library: bool) -> Result<Module> {
             idx: 0,
             in_header: false,
             in_dimension: false,
+            in_unsafe: false,
             literals: Vec::new(),
             literal_depth: None,
             type_parameter: None,
@@ -1209,6 +1213,8 @@ impl Parser {
         }
         let depth = launch_depth.unwrap_or(0);
         let enclosing = self.literal_depth.replace(depth);
+        // A literal starts a new function even when invoked immediately.
+        let enclosing_unsafe = std::mem::take(&mut self.in_unsafe);
         let header = std::mem::take(&mut self.in_header);
         let Signature {
             args,
@@ -1236,6 +1242,7 @@ impl Parser {
         self.literals[index].body = body;
         self.in_header = header;
         self.literal_depth = enclosing;
+        self.in_unsafe = enclosing_unsafe;
         Ok(Value::Function(name))
     }
     fn block(&mut self, depth: usize) -> Result<Vec<Stmt>> {
@@ -1400,7 +1407,12 @@ impl Parser {
 
     fn statement(&mut self, depth: usize) -> Result<Stmt> {
         let at = self.peek().at;
-        let kind = if self.eat("if") {
+        let kind = if self.eat("unsafe") {
+            let outer = std::mem::replace(&mut self.in_unsafe, true);
+            let body = self.block(depth + 1);
+            self.in_unsafe = outer;
+            Statement::Unsafe(body?)
+        } else if self.eat("if") {
             self.in_header = true;
             let first = self.simple()?;
             let (init, cond) = if self.eat(";") {
@@ -1887,7 +1899,32 @@ impl Parser {
         })
     }
 
+    // Gown keeps the origin visible. Only an immediate dereference can
+    // consume a raw address. No pointer value enters the expression tree.
+    fn raw_access(&mut self, at: Span) -> Result<Value> {
+        if !self.in_unsafe {
+            return Err(at
+                .error(
+                    "E304",
+                    "raw pointer access requires an unsafe block in this function",
+                )
+                .help("use an ordinary borrow or enclose this operation in unsafe { ... }"));
+        }
+        self.expect(".")?;
+        self.expect("Pointer")?;
+        self.expect("(")?;
+        self.expect("&")?;
+        let write = self.eat("mut");
+        let name = self.name()?;
+        self.expect(")")?;
+        Ok(Value::Read(Path {
+            name,
+            part: Part::Raw { write },
+        }))
+    }
+
     fn prefix(&mut self, depth: usize) -> Result<Value> {
+        let at = self.peek().at;
         Ok(if self.eat("(") {
             let x = self.expr(depth + 1)?;
             self.expect(")")?;
@@ -1901,6 +1938,9 @@ impl Parser {
                 Value::Address(self.path(name, depth)?, write)
             }
         } else if self.eat("*") {
+            if self.eat("unsafe") {
+                return self.raw_access(at);
+            }
             Value::Read(Path {
                 name: self.name()?,
                 part: Part::Deref,
@@ -1962,6 +2002,9 @@ impl Parser {
                     Ok(Value::FloatCast(k, Box::new(value)))
                 }
                 n if Integer::named(n).is_some() => self.prefix(depth),
+                "unsafe" => Err(at
+                    .error("E205", "a raw address cannot be stored, passed or returned")
+                    .help("dereference the address immediately inside an unsafe block")),
                 "make" => self.allocation(at, depth),
                 "struct" => {
                     self.type_name()?;

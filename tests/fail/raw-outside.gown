@@ -1,0 +1,9 @@
+package main
+
+func main() {
+    var word uint32
+    unsafe {
+        *unsafe.Pointer(&mut word) = 41
+    }
+    println(*unsafe.Pointer(&word))
+}

@@ -1,0 +1,10 @@
+package main
+
+func main() {
+    unsafe {
+        go func() {
+            var word uint32
+            println(*unsafe.Pointer(&word))
+        }()
+    }
+}

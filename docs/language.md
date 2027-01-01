@@ -1964,6 +1964,21 @@ gown build examples/counter.gown --debug -o counter-debug
 
 Use `--debug` with `emit-llvm`, `build` or `run` for source line tables in the entry package. Debug builds use O0. Regular builds use O2. The line tables cover user functions, including calls across files in the package. Dependency source lines, runtime internals and local variable displays are outside this first implementation.
 
+## Scoped raw access
+
+Inside `unsafe { ... }`, immediately dereference `unsafe.Pointer(&word)` to read an owned integer variable. Use `&mut` for a write. The reserved word `unsafe` needs no import. The pointee keeps the variable's exact integer type.
+
+```go
+var word uint32 = 41
+unsafe {
+    // The word is live and no other access overlaps the update.
+    *unsafe.Pointer(&mut word)++
+    println(*unsafe.Pointer(&word))
+}
+```
+
+This prints `42`. Each raw access must refer to live, aligned storage of the declared type. The compiler derives the address from that owner and checks read and write permissions, conflicting uses and moves. The pointer cannot be saved, passed or returned. A nested function needs its own block. Ordinary references such as `p := &word` remain available outside the block. See [the complete example](../tests/pass/raw-word.gown) and [the rejected access](../tests/fail/raw-outside.gown).
+
 ## Libraries and C calls
 
 Pass `--lib` to `check`, `emit-llvm` or `emit-header` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters accept integer and Boolean values, integer borrows, borrowed fixed integer arrays, borrows of explicitly laid out structs and synchronous callbacks. The result can be one integer, one `bool` or absent. Match `int` with `int64_t`, `uint32` with `uint32_t`, `bool` with `_Bool` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.

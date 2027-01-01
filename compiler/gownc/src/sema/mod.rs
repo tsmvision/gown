@@ -973,6 +973,7 @@ impl Builder<'_> {
     fn statement(&mut self, s: Stmt) -> Result<bool> {
         let at = s.at;
         match s.kind {
+            Statement::Unsafe(body) => return self.block(body),
             Statement::Send(channel, arrow, message) => self.send(channel, arrow, message)?,
             Statement::Eval(Expr {
                 kind: Value::Receive(channel),
@@ -1611,6 +1612,11 @@ impl Builder<'_> {
             .map(|p| Argument::Borrow(p, false, e.at))
     }
     fn writable(&mut self, path: Path, at: Span) -> Result<Place> {
+        if matches!(path.part, Part::Raw { write: false }) {
+            return Err(at
+                .error("E202", "a raw write requires exclusive access")
+                .help("use &mut on the original storage if no other borrow is live"));
+        }
         let dest = self.place(path, at, false)?;
         if dest.index.is_some() && self.out.locals[dest.slot].ty == Ty::String {
             return Err(at
@@ -1652,6 +1658,24 @@ impl Builder<'_> {
         let index = match path.part {
             Part::Whole if borrow || local.mode == Mode::Value => None,
             Part::Deref if !borrow && local.mode != Mode::Value => None,
+            Part::Raw { write } => {
+                if borrow {
+                    return Err(at
+                        .error("E205", "a raw access cannot lend a reference")
+                        .help("borrow the original variable directly"));
+                }
+                if !local.ty.is_integer() || local.mode != Mode::Value {
+                    return Err(at
+                        .error("E304", "raw access requires an owned integer variable")
+                        .note(local.at, "storage declared here")
+                        .help("use the original integer owner or an ordinary reference"));
+                }
+                // The descriptor is a checked pointer to exactly this
+                // storage. Keep the loan live through the load or store.
+                let mode = if write { Mode::Unique } else { Mode::Shared };
+                let view = self.inline_view(Place::local(slot), local.ty, None, mode, at);
+                return Ok(Place::local(view));
+            }
             Part::Field(field) => Some(Operand::Literal(
                 self.table.field(local.ty, &field, at)? as i64
             )),

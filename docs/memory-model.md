@@ -247,6 +247,10 @@ A [string subrange](../examples/text-slices.gown) is an immutable loan. Its star
 
 A call to [`strings.Clone`](../examples/string-clone.gown) borrows its source until the call completes. Moving the result transfers its own cleanup obligation. Replacing the source after the last read leaves the copy valid. Replacing it before cloning through an existing reference fails with `E201`.
 
+## Scoped pointer obligations
+
+An [immediate dereference](language.md#scoped-raw-access) borrows one integer from its original variable. The variable supplies provenance, alignment, size and lifetime. Keep its address inside the expression and exclude overlapping access during a write. The checker rejects conflicting loans in both directions. The access cannot convert an owner to a pointer-sized integer, reinterpret its layout, free the storage or extend a lifetime. The operation provides neither synchronization nor volatile I/O.
+
 ## Cleanup after a partial move
 
 In [cleanup-order](../tests/pass/cleanup-order.gown) a fixed collection owns two byte buffers. The first element moves into a deferred call. The other stays in the collection. A successful return closes job 3 while evaluating the return expression. An early error instead leaves job 3 for automatic cleanup. Both paths execute the deferred calls in reverse registration order. Each consumes the selected element, closes job 2, inspects job 1 and closes job 1. The remaining element and the collection are released once. The explicit close consumes its receiver on both success and error.

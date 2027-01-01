@@ -191,6 +191,7 @@ CASES = {
     "tests/pass/map-keys.gown": "0\n-10\n2\n999\n0\n10\n0\n",
     "tests/pass/field-view.gown": "3\n2\n42\n1\n",
     "tests/pass/view-origin.gown": "42\n7\n5\n8\n",
+    "tests/pass/raw-word.gown": "41\n42\n0\n42\n",
     "tests/pass/view-results.gown": "5240000\n42\n5\n3\n",
     "examples/views.gown": "2\n111\n1\n",
     "examples/copy-string.gown": "3\n231\n140\n171\n44\n4\n206\n187\n231\n140\n5\n2\n107\n2\n120\n0\n0\n121\n",

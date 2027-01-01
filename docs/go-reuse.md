@@ -12,6 +12,10 @@ Read the pinned [address and assignment analysis](https://github.com/golang/go/b
 
 Go's [expression analysis](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/escape/expr.go#L68-L100) follows selectors, indexes and slices back to their source. Gown uses that distinction for a [nested view](memory-model.md#nested-views-of-a-field). The returned offset belongs to a buffer. Keep its enclosing record field when checking overlap. Preserve the separate [view extent](../compiler/gownc/src/borrowck/view_bounds.rs) used for bounds and lifetime checks.
 
+## Raw access to integer storage
+
+The [Go Pointer contract](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/unsafe/unsafe.go#L21-L62) distinguishes a pointer with an origin from an integer holding an address. Gown retains the original identifier and access mode at the conversion site. It requires an immediate dereference in the same function's `unsafe` block and never materializes an untracked address. The source syntax and checks are specific to Gown.
+
 ## Deferred cleanup order
 
 [Go's statement walker](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/walk/stmt.go#L106-L125) distinguishes calls that can be registered repeatedly in a loop. [Gown](../compiler/gownc/src/sema/defer.rs) replays outer registrations in reverse order, drains the [nested queue](../compiler/gownc/src/sema/defer/queue.rs) between them and checks that deferred reads outlive no owner. The [move checker](../compiler/gownc/src/borrowck/moves.rs) uses the receiver consumed by field release to distinguish a previous cleanup from an ordinary move. This is an independent ownership check.
@@ -351,7 +355,7 @@ Gown aims to give developers the control over bytes, layout, memory and native i
 | Deterministic cleanup | Pair resource acquisition and release on normal returns, early returns and canceled worker exits. No hidden clone or mandatory tracing collector. | Count live owners and releases. Check both deferred cleanup and explicit close errors. |
 | Binary operations | Keep bounds checks for borrowed buffers. Extend [word access](../examples/write-word.gown) with the [0.8.0 integer and bit operations](release-plan.md#080-integer-widths-and-binary-data). | Compare bytes at unaligned offsets in both orders. Reject invalid constant shifts and conversions. |
 | Layout and ABI | Use explicit size, alignment and lifetime contracts for native layouts and the [C boundary](platform-abi.md). The 0.20.0 work expands the interface. | Compare offsets, sizes, return values and release responsibility with a C fixture on each desktop host. |
-| Raw storage | Keep allocation policy, pointer arithmetic, alignment, aliasing and lifetime obligations visible. Raw dereferences and unchecked access require a separately specified unsafe boundary. | Future tests must reject unchecked operations in safe code and exercise bounded wrappers. Keep Rust's ban on unsafe code in the compiler. |
+| Raw storage | Keep allocation policy, pointer arithmetic, alignment, aliasing and lifetime obligations visible. Require the [Gown safety boundary](language.md#scoped-raw-access) for raw dereferences. | [Scoped access tests](../compiler/gownc/tests/raw.rs) reject unauthorized access. Keep Rust's ban on unsafe code in the compiler. |
 
 The last row is a design direction. It introduces no syntax in the current compiler. Direct C++ ABI support and embedded targets stay outside 1.0.0. A stable C interface can still connect a native library to Gown.
 

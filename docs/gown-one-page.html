@@ -219,6 +219,7 @@ details{display:none}
 <a href="#generic-records-and-methods">Generic records and methods</a>
 <a href="#packages-and-generic-functions">Packages and generic functions</a>
 <a href="#diagnostics-and-api-documentation">Diagnostics and API documentation</a>
+<a href="#scoped-raw-access">Scoped raw access</a>
 <a href="#libraries-and-c-calls">Libraries and C calls</a>
 <a href="#complete-grammar">Complete grammar</a>
 <a href="#diagnostics-and-cli">Diagnostics and CLI</a>
@@ -337,6 +338,7 @@ details{display:none}
 <a href="#generic-records-and-methods">Generic records and methods</a>
 <a href="#packages-and-generic-functions">Packages and generic functions</a>
 <a href="#diagnostics-and-api-documentation">Diagnostics and API documentation</a>
+<a href="#scoped-raw-access">Scoped raw access</a>
 <a href="#libraries-and-c-calls">Libraries and C calls</a>
 <a href="#complete-grammar">Complete grammar</a>
 <a href="#diagnostics-and-cli">Diagnostics and CLI</a>
@@ -1997,11 +1999,21 @@ gown build examples/counter.gown --debug -o counter-debug</code></pre></figure>
 <p><code>gown doc FILE|DIR</code> checks the package before printing its public API. It infers whether the source is a library. It lists exported constants by name, visible fields, interfaces, methods, signatures, adjacent line comments and C exports. It omits private declarations and function bodies. Each parameter shows its permission. A returned view names the input it borrows. A value parameter follows the normal copy or move rules.</p>
 <p>Use <code>--debug</code> with <code>emit-llvm</code>, <code>build</code> or <code>run</code> for source line tables in the entry package. Debug builds use O0. Regular builds use O2. The line tables cover user functions, including calls across files in the package. Dependency source lines, runtime internals and local variable displays are outside this first implementation.</p>
 </div>
-<div class="topic" id="libraries-and-c-calls"><h3><span class="num">60</span>Libraries and C calls</h3>
+<div class="topic" id="scoped-raw-access"><h3><span class="num">60</span>Scoped raw access</h3>
+<p>Inside <code>unsafe { ... }</code>, immediately dereference <code>unsafe.Pointer(&amp;word)</code> to read an owned integer variable. Use <code>&amp;mut</code> for a write. The reserved word <code>unsafe</code> needs no import. The pointee keeps the variable&#x27;s exact integer type.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex71">Copy</button></figcaption><pre><code id="ex71">var word uint32 = 41
+unsafe {
+    // The word is live and no other access overlaps the update.
+    *unsafe.Pointer(&amp;mut word)++
+    println(*unsafe.Pointer(&amp;word))
+}</code></pre></figure>
+<p>This prints <code>42</code>. Each raw access must refer to live, aligned storage of the declared type. The compiler derives the address from that owner and checks read and write permissions, conflicting uses and moves. The pointer cannot be saved, passed or returned. A nested function needs its own block. Ordinary references such as <code>p := &amp;word</code> remain available outside the block. See <a href="../tests/pass/raw-word.gown">the complete example</a> and <a href="../tests/fail/raw-outside.gown">the rejected access</a>.</p>
+</div>
+<div class="topic" id="libraries-and-c-calls"><h3><span class="num">61</span>Libraries and C calls</h3>
 <p>Pass <code>--lib</code> to <code>check</code>, <code>emit-llvm</code> or <code>emit-header</code> for a named package without a <code>main</code> entry point. In an <code>extern &quot;C&quot;</code> block, declare functions without bodies. Use <code>export &quot;C&quot;</code> on a function definition to expose its name to a C linker. C parameters accept integer and Boolean values, integer borrows, borrowed fixed integer arrays, borrows of explicitly laid out structs and synchronous callbacks. The result can be one integer, one <code>bool</code> or absent. Match <code>int</code> with <code>int64_t</code>, <code>uint32</code> with <code>uint32_t</code>, <code>bool</code> with <code>_Bool</code> and an absent result with <code>void</code>. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.</p>
 <p>Run <code>gown emit-header FILE --lib</code> to write checked declarations to standard output. Use the same source, package mappings and profile as <code>emit-llvm</code>. The compiler validates the entire program first, including move, borrow and callback lifetimes. A rejected program prints diagnostics to standard error and writes no header.</p>
 <p>The <a href="../examples/native/native.gown">native example</a> and its <a href="../examples/native/caller.c">C caller</a> use the following commands from the project root with <code>gown</code> on the path. Create the output directory first. Use a fresh directory because shell redirection truncates existing files before compilation begins.</p>
-<figure class="example"><figcaption class="bar">Reference<button type="button" hidden data-copy="ex71">Copy</button></figcaption><pre><code id="ex71">mkdir -p target/native
+<figure class="example"><figcaption class="bar">Reference<button type="button" hidden data-copy="ex72">Copy</button></figcaption><pre><code id="ex72">mkdir -p target/native
 gown emit-header examples/native --lib --allocator external &gt; target/native/native.h
 gown emit-llvm examples/native --lib --allocator external &gt; target/native/native.ll
 clang -I target/native examples/native/caller.c target/native/native.ll -o target/native/demo
@@ -2018,7 +2030,7 @@ target/native/demo</code></pre></figure>
 <p>For an integer type <code>T</code>, a shared <code>&amp;T</code> corresponds to <code>const T *</code> in C and an exclusive <code>&amp;mut T</code> to <code>T *</code>, using the matching C integer type. Pass a local as <code>host_copy(n, &amp;mut copy)</code> or forward a compatible reference directly. The two arguments must refer to disjoint storage. C must provide initialized, aligned, non-null storage, respect the borrow mode and keep no pointer after the call. Gown checks Gown code. The C implementation must honor these obligations.</p>
 <p>Pass a <a href="../tests/platform/arrays.gown">fixed array</a> by reference with a positive length. Match <code>src &amp;[3]uint32</code> with <code>const uint32_t (*src)[3]</code> and <code>dst &amp;mut [2]int64</code> with <code>int64_t (*dst)[2]</code>. Each pointer covers the entire initialized array. A live loan of one element prevents an exclusive call on the array. C declarations cannot pass arrays by value or return them.</p>
 <p>Place <code>@repr(C)</code> before <code>type</code> on the same line or the preceding line to share a struct layout with C. Use at least one field. Use integer fields in declaration order. The target C ABI determines alignment and padding. Match <code>uint32</code> to <code>uint32_t</code> and both signed spellings to <code>int64_t</code>. Borrow the entire struct with <code>&amp;Pair</code> or <code>&amp;mut Pair</code>. A whole-struct write conflicts with a live borrow of any field. C cannot take a Gown struct by value or return one.</p>
-<figure class="example"><figcaption class="bar">Library · requires a C implementation<button type="button" hidden data-copy="ex72">Copy</button></figcaption><pre><code id="ex72">package pairs
+<figure class="example"><figcaption class="bar">Library · requires a C implementation<button type="button" hidden data-copy="ex73">Copy</button></figcaption><pre><code id="ex73">package pairs
 
 @repr(C)
 type Pair struct {
@@ -2029,7 +2041,7 @@ export &quot;C&quot; func pair_sum(p &amp;Pair) int {
 	return p.first + p.second
 }</code></pre></figure>
 <p>The <a href="../examples/mixed-fields.gown">mixed-width example</a> prints <code>-7</code>, <code>0</code>, <code>1</code> and <code>0</code>. On the tested arm64 host, <code>Flags</code>, <code>Delta</code> and <code>Count</code> start at byte offsets 0, 8 and 16. The struct occupies 24 bytes including tail padding. A struct of three <code>uint32</code> fields occupies 12 bytes and needs four-byte alignment.</p>
-<figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex73">Copy</button></figcaption><pre><code id="ex73">package main
+<figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex74">Copy</button></figcaption><pre><code id="ex74">package main
 
 @repr(C)
 type Packet struct {
@@ -2057,7 +2069,7 @@ func main() {
 <p>A callback accepts zero through eight scalar arguments. Each argument can independently use <code>int</code>, <code>int64</code>, <code>uint32</code> or <code>bool</code>. A Gown callback can return one integer, one <code>bool</code> or no value.</p>
 <p>In the <a href="../examples/predicates.gown">predicate example</a>, <code>pick(n int, test func(int) bool)</code> calls <code>test(n)</code> in a condition. <code>forward(-7, negative)</code> returns <code>-7</code> and <code>forward(3, negative)</code> returns <code>0</code>. A named function, a matching generic instance or a noncapturing literal can supply the predicate. An integer result cannot stand in for <code>bool</code>.</p>
 <p>Callbacks in <code>extern &quot;C&quot;</code> and <code>export &quot;C&quot;</code> signatures return one integer, one <code>bool</code> or no value. For <code>f func(bool, uint32, bool, int64) int64</code> use <code>int64_t (*f)(_Bool, uint32_t, _Bool, int64_t)</code>. For <code>test func(uint32, int64) bool</code> use <code>_Bool (*test)(uint32_t, int64_t)</code>. A <a href="../tests/fail/abi-predicate-result.gown">forwarded integer result</a> fails with <code>E102</code>. The C declaration for <code>f func(int) int</code> is <code>int64_t (*f)(int64_t)</code>. For <code>f func(int, uint32) int</code>, use <code>int64_t (*f)(int64_t, uint32_t)</code>. Pass a named function, a noncapturing literal or a callback parameter of exactly the same signature. Call it synchronously or forward it to a matching parameter. A callback parameter cannot be stored, borrowed or sent to a detached task. Foreign code must supply a valid non-null function pointer and must not retain it or unwind through a Gown frame.</p>
-<figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex74">Copy</button></figcaption><pre><code id="ex74">package main
+<figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex75">Copy</button></figcaption><pre><code id="ex75">package main
 
 func twice(n int, f func(int) int) int {
 	return f(f(n))
@@ -2078,7 +2090,7 @@ func main() {
 <p>In the <a href="../examples/multi-callbacks.gown">callback example</a>, <code>sequence</code> takes <code>f func(int, int, int, int) int</code>. Four successive increments supply the digits of <code>1234</code>. The counter finishes at <code>4</code>. The same program passes a named function to <code>total(f func(uint32, int, uint32) int)</code> and prints <code>42</code>. The eight-argument call <code>sequence8(digits)</code> prints <code>12345678</code> and a final count of <code>8</code>. A <a href="../tests/fail/callback-ninth.gown">ninth parameter</a> fails at its declaration with <code>E002</code>.</p>
 <p>When a forwarded signature has a different width, <code>E102</code> reports the first mismatched input by position. In the <a href="../tests/fail/callback-eighth.gown">eighth-input example</a> the receiver expects <code>uint32</code> but the supplied callback takes <code>int</code>. The note points back to its declaration.</p>
 <p>The <a href="../examples/binary-callbacks.gown">binary callback example</a> prints <code>42</code> twice. Gown evaluates each argument once from left to right. A forwarded callback must match the expected parameter count, argument order, widths and result type.</p>
-<figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex75">Copy</button></figcaption><pre><code id="ex75">package main
+<figure class="example"><figcaption class="bar">Runnable program<button type="button" hidden data-copy="ex76">Copy</button></figcaption><pre><code id="ex76">package main
 
 func apply(f func(int, int) int, a, b int) int {
 	return f(a, b)
@@ -2096,7 +2108,7 @@ func main() {
 	println(forward(subtract))
 	println(apply(func(x, y int) int { return x * y }, 6, 7))
 }</code></pre></figure>
-<figure class="example"><figcaption class="bar">Library · requires a C implementation<button type="button" hidden data-copy="ex76">Copy</button></figcaption><pre><code id="ex76">package bridge
+<figure class="example"><figcaption class="bar">Library · requires a C implementation<button type="button" hidden data-copy="ex77">Copy</button></figcaption><pre><code id="ex77">package bridge
 
 extern &quot;C&quot; {
 	func host_double(value int) int
@@ -2113,9 +2125,9 @@ export &quot;C&quot; func twice(n int) int {
 <p><code>check</code>, <code>emit-llvm</code> and <code>emit-header</code> also accept build options after the filename. The release hosts are Windows, Linux and macOS. The host defaults to <code>std</code>. The optional <code>--target thumbv7em-none-eabi</code> selects the Cortex-M4 layout and defaults to <code>core</code>. This target requires <code>core</code>. All targets keep Gown <code>int</code> at 64 bits.</p>
 <ul><li><code>--profile core</code> excludes owned strings, maps, buffers, arbitrary C imports and console output. <code>--profile alloc</code> enables owned strings, maps, buffer operations and the bundled <code>bytes</code>, <code>encoding/binary</code>, <code>encoding/json</code>, <code>io</code>, <code>bufio</code>, <code>slices</code>, <code>strconv</code> and <code>strings</code> packages. <code>--profile std</code> adds console output, host file reads and C imports.</li><li><code>--tasks pool</code> shares worker threads and preserves a task&#x27;s stack across blocked operations. <code>build</code> and <code>run</code> use it by default. <code>GOWN_WORKERS</code> selects 1 to 64 ordinary workers (default 2). Tasks that may call foreign functions or perform file or console I/O use up to two separate workers. <code>--tasks native</code> creates a thread per launch. Standalone <code>emit-llvm</code> uses native mode by default. To link explicit pooled IR containing <code>gown_task_submit</code>, include the <a href="../compiler/gownc/src/llvm/scheduler/runtime.c">scheduler source</a> and pass <code>-pthread</code> on Unix.</li><li><code>--allocator system</code> uses the host C allocator. <code>--allocator external</code> selects the <code>gown_alloc_zeroed</code>, <code>gown_resize</code> and <code>gown_release</code> hooks for buffer storage. Link these functions yourself. The <code>core</code> profile rejects external allocation.</li><li><code>build</code> and <code>run</code> produce host executables. The default output is <code>build/&lt;stem&gt;.exe</code> on Windows and <code>build/&lt;stem&gt;</code> on Linux and macOS. A path given with <code>-o</code> is used exactly as supplied. Use <code>emit-llvm</code> and Clang for libraries, custom link inputs and cross-compilation.</li></ul>
 </div>
-<div class="topic" id="complete-grammar"><h3><span class="num">61</span>Complete grammar</h3>
+<div class="topic" id="complete-grammar"><h3><span class="num">62</span>Complete grammar</h3>
 <p>This EBNF describes the token stream after semicolon insertion. Quotation marks denote literal tokens. Brackets mean optional, braces mean repetition, and a vertical bar separates alternatives. <code>Name</code>, <code>Decimal</code> and <code>Text</code> follow the lexical rules above. The grammar keeps parsing separate from the checks below it.</p>
-<figure class="example wide"><figcaption class="bar">EBNF<button type="button" hidden data-copy="ex77">Copy</button></figcaption><pre><code id="ex77">File       = &quot;package&quot; Name &quot;;&quot; { Import &quot;;&quot; }
+<figure class="example wide"><figcaption class="bar">EBNF<button type="button" hidden data-copy="ex78">Copy</button></figcaption><pre><code id="ex78">File       = &quot;package&quot; Name &quot;;&quot; { Import &quot;;&quot; }
              { ( Constant | Record | Interface | Function | External ) &quot;;&quot; } .
 Constant   = &quot;const&quot; ( Name &quot;=&quot; Expr | &quot;(&quot; [ ConstSpec { &quot;;&quot; ConstSpec } [ &quot;;&quot; ] ] &quot;)&quot; ) .
 ConstSpec  = ( Name | &quot;_&quot; ) [ &quot;=&quot; Expr ] .
@@ -2208,10 +2220,10 @@ Path       = Name [ &quot;.&quot; Name | &quot;[&quot; Expr &quot;]&quot; ] .
 Item       = Name &quot;:&quot; Expr .</code></pre></figure>
 <p>A short declaration requires one fresh name per result. An assignment with <code>=</code> requires a writable location of the matching type. <code>++</code> and <code>--</code> require writable integers. A statement containing just an expression must be a call. An executable must have an entry point. Library mode forbids <code>func main()</code>. Text, references and results are restricted to the contexts described above. These checks narrow the forms admitted by the syntax grammar.</p>
 </div>
-<div class="topic" id="diagnostics-and-cli"><h3><span class="num">62</span>Diagnostics and CLI</h3>
+<div class="topic" id="diagnostics-and-cli"><h3><span class="num">63</span>Diagnostics and CLI</h3>
 <p>The compiler reports the first error from the first failing stage as <code>file:line:column: code: message</code>. Lines and UTF-8 byte columns start at one. A tab counts as one byte. Each error shows the source line and a caret. Related locations identify the earlier move or borrow when applicable. Each compiler command that accepts this input reports the source error before emitting output. No IR or executable is produced.</p>
 <ul><li><code>E001</code> — Invalid UTF-8 source, unknown token, invalid string or out-of-range decimal literal.</li><li><code>E002</code> — Invalid syntax, reserved identifier or excessive expression nesting.</li><li><code>E101</code> — Missing or invalid entry point, unknown name or duplicate declaration.</li><li><code>E102</code> — Invalid expression, target type, argument count, borrow form or direct call to <code>main</code>.</li><li><code>E103</code> — Missing or mismatched return, unreachable statement or misplaced <code>break</code> or <code>continue</code>.</li><li><code>E104</code> — Provably invalid index or excess array initializers.</li><li><code>E105</code> — Invalid buffer length, capacity, growth, byte value, HTTP status or narrowing conversion.</li><li><code>E106</code> — An integer constant overflows its type or a floating-point constant becomes nonfinite.</li><li><code>E107</code> — The divisor of <code>/</code> or <code>%</code> is known to be zero.</li><li><code>E108</code> — A shift count is known to be negative.</li><li><code>E201</code> — Conflicting accesses to one root, including arguments in a single call.</li><li><code>E202</code> — Write through a shared reference. For a local borrow, the diagnostic points to the original binding and suggests a mutable borrow such as <code>r := &amp;mut a</code>.</li><li><code>E203</code> — A mutable parameter received a plain value or a shared reference. Pass <code>&amp;mut n</code> when you have exclusive access to <code>n</code>.</li><li><code>E204</code> — An owned string, struct, file, row, router, buffer or map was moved on a path reaching this use.</li><li><code>E205</code> — A borrowed value would escape or become an owner, or a scanner or string field would move separately.</li><li><code>E206</code> — A cleanup reservation conflicts with another use, a cleanup declaration is invalid or a call attempts to run a result-free cleanup explicitly or consume a borrow.</li><li><code>E207</code> — A detached call could outlive a borrowed argument.</li><li><code>E208</code> — A send or close targets a known closed channel, or a close targets nil.</li><li><code>E209</code> — A fixed slot may be empty or an owner literal is incomplete.</li><li><code>E301</code> — Unsupported C calling convention, signature or symbol.</li><li><code>E302</code> — A runtime feature or profile is unavailable on this target.</li><li><code>E303</code> — The worker signature, callee or profile does not support <code>go</code>.</li></ul>
-<figure class="example"><figcaption class="bar">Reference<button type="button" hidden data-copy="ex78">Copy</button></figcaption><pre><code id="ex78">gown check FILE [OPTIONS]
+<figure class="example"><figcaption class="bar">Reference<button type="button" hidden data-copy="ex79">Copy</button></figcaption><pre><code id="ex79">gown check FILE [OPTIONS]
 gown emit-llvm FILE [OPTIONS]
 gown emit-header FILE [OPTIONS]
 gown doc FILE|DIR [OPTIONS]
@@ -2230,9 +2242,9 @@ OPTIONS include --diagnostics text|json, --debug, --lib, --profile core|alloc|st
 </section>
 <section id="proposed-syntax"><h2>Proposed syntax</h2>
 <p>The fragments in this section are design sketches. They can mix supported constructs, incomplete declarations and proposals. They are excluded from the set of compilable examples. See the <a href="./compatibility.md">feature freeze</a> for the status of each area.</p>
-<div class="topic" id="packages-and-declarations"><h3><span class="num">63</span>Packages and declarations</h3>
+<div class="topic" id="packages-and-declarations"><h3><span class="num">64</span>Packages and declarations</h3>
 <p>Use a short lowercase package name. Import one path or a parenthesized group. The final path component supplies the default package name. A local alias can replace it. An initial uppercase letter exports a package declaration, field or method.</p>
-<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex79">Copy</button></figcaption><pre><code id="ex79">package account
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex80">Copy</button></figcaption><pre><code id="ex80">package account
 
 import &quot;fmt&quot;
 import (
@@ -2244,15 +2256,15 @@ import (
 var count int
 var label = &quot;user&quot;</code></pre></figure>
 <p><code>var</code> with a type and no initializer requests its zero value where the type permits one. <code>:=</code> infers local types. Sharing names between an earlier declaration and a later short declaration is deferred. Each nonblank name must currently be fresh.</p>
-<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex80">Copy</button></figcaption><pre><code id="ex80">a, b := 1, 2
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex81">Copy</button></figcaption><pre><code id="ex81">a, b := 1, 2
 a, b = b, a
 value, ok := table[key]
 _, err := LoadUser(path)</code></pre></figure>
 <p>The blank identifier <code>_</code> discards a result. Qualified names such as <code>json.Unmarshal</code> refer to exported package members. Use <code>UserID</code> and <code>ServeHTTP</code> to preserve common initialisms. The proposed libraries adapt existing Go implementations to Gown&#x27;s ownership and runtime requirements.</p>
 </div>
-<div class="topic" id="types-and-methods"><h3><span class="num">64</span>Types and methods</h3>
+<div class="topic" id="types-and-methods"><h3><span class="num">65</span>Types and methods</h3>
 <p>The draft extends floating-point values to record fields. The current scalar rules are in <a href="#floating-point-numbers">Floating-point numbers</a>.</p>
-<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex81">Copy</button></figcaption><pre><code id="ex81">type User struct {
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex82">Copy</button></figcaption><pre><code id="ex82">type User struct {
     ID   int64  `json:&quot;id&quot;`
     Name string `json:&quot;name&quot;`
 }
@@ -2271,16 +2283,16 @@ u := User{ID: 7, Name: &quot;Jo&quot;}</code></pre></figure>
 <p>These are declarations followed by function-body fragments. A receiver appears before the method name. <code>&amp;Count</code> reads, <code>&amp;mut Count</code> changes, and <code>Count</code> passes by value. The call syntax stays <code>c.Inc()</code> because the receiver borrows according to its declaration. A composite literal initializes named fields. Backtick tags on exported fields describe serialization.</p>
 <p>The checker permits simultaneous writes to separate fields such as <code>Swap(&amp;mut p.X, &amp;mut p.Y)</code>. Borrowing the entire record for mutation while one of its fields is live would conflict.</p>
 </div>
-<div class="topic" id="proposed-operators"><h3><span class="num">65</span>Proposed operators</h3>
+<div class="topic" id="proposed-operators"><h3><span class="num">66</span>Proposed operators</h3>
 <p>The <a href="#expressions-and-precedence">implemented operators</a> cover integer arithmetic, shifts, bit operations, Boolean logic and scalar comparisons. Compound assignment such as <code>+=</code> remains a proposal. The compiler reserves <code>goto</code> and rejects <code>fallthrough</code>.</p>
 </div>
-<div class="topic" id="error-inspection-and-callbacks"><h3><span class="num">66</span>Error inspection and callbacks</h3>
+<div class="topic" id="error-inspection-and-callbacks"><h3><span class="num">67</span>Error inspection and callbacks</h3>
 <p><code>errors.Is(err, target)</code> compares causes and any input positions. Use <code>errors.As(err, &amp;mut dst)</code> for <code>json.DecodeError</code>, <code>ascii85.CorruptInputError</code> or <code>base64.CorruptInputError</code>.</p>
 <p><a href="#offline-http-handlers">Offline handlers</a> support noncapturing callbacks. Capture modes and lifetimes for general closures remain open.</p>
 </div>
-<div class="topic" id="arrays-slices-and-maps"><h3><span class="num">67</span>Arrays, slices and maps</h3>
+<div class="topic" id="arrays-slices-and-maps"><h3><span class="num">68</span>Arrays, slices and maps</h3>
 <p><code>[N]T</code> is a fixed-size array. <code>[]T</code> owns a buffer. <code>&amp;[]T</code> and <code>&amp;mut []T</code> borrow it for reading or writing. <code>make</code> constructs storage, <code>len</code> reports length and <code>cap</code> reports capacity where defined.</p>
-<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex82">Copy</button></figcaption><pre><code id="ex82">var slots [2]uint32
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex83">Copy</button></figcaption><pre><code id="ex83">var slots [2]uint32
 slots[0] = 41
 slots[1] = 1
 ids := make([]int, 0, 3)
@@ -2290,7 +2302,7 @@ part := ids[:2]
 saved := slices.Clone(part)
 ids = append(ids, 9)</code></pre></figure>
 <p><code>xs[i]</code> selects an element. <code>xs[i:j]</code> borrows the half-open range from <code>i</code> to <code>j</code>. Omitted bounds select the start or end. <code>&amp;mut xs[i:j]</code> requests a writable view. While a view is live, operations that could reallocate or move the owner are rejected. <code>copy(&amp;mut dst, src)</code> copies eligible elements. A clone owns separate storage.</p>
-<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex83">Copy</button></figcaption><pre><code id="ex83">m := make(map[string]int)
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex84">Copy</button></figcaption><pre><code id="ex84">m := make(map[string]int)
 m[&quot;count&quot;] = 3
 n, ok := m[&quot;count&quot;]
 if !ok { return 0 }
@@ -2298,9 +2310,9 @@ delete(m, &quot;count&quot;)
 return n</code></pre></figure>
 <p>A lookup or iteration copies copyable elements and borrows other values for reading. Use <code>maps.Take(&amp;mut m, key)</code> to remove and own a noncopyable value. Do not change the map&#x27;s structure while a borrowed entry is live. <code>maps.Clone</code> and <code>slices.Clone</code> require an available copy or clone operation.</p>
 </div>
-<div class="topic" id="moves-views-and-cleanup"><h3><span class="num">68</span>Moves, views and cleanup</h3>
+<div class="topic" id="moves-views-and-cleanup"><h3><span class="num">69</span>Moves, views and cleanup</h3>
 <p>The draft extends buffer ownership rules to additional resources. The declared parameter type decides whether passing a value consumes it. The compiler does not insert a clone to make a later read valid.</p>
-<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex84">Copy</button></figcaption><pre><code id="ex84">a := []int{3, 1, 2}
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex85">Copy</button></figcaption><pre><code id="ex85">a := []int{3, 1, 2}
 b := a
 slices.Sort(&amp;mut b)
 c := slices.Clone(b)
@@ -2309,9 +2321,9 @@ println(len(c))
 <p>A move on just one incoming branch makes the original unavailable after the branches join unless it is reinitialized on every relevant path. A borrowed result such as <code>func (b &amp;Buffer) Bytes() &amp;[]byte</code> keeps the receiver borrowed until the view&#x27;s last use. A result may also borrow from a unique input source. Ambiguous or local sources are rejected. Explicit lifetime notation is undecided.</p>
 <p>The compiler supports <a href="#files-readers-and-deferred-cleanup">deferred file closes</a> and <a href="#automatic-struct-cleanup">automatic or deferred struct cleanup</a>. Supported deferred calls evaluate arguments at registration and run calls in reverse order on return. Arbitrary captured expressions remain deferred.</p>
 </div>
-<div class="topic" id="interfaces-and-generics"><h3><span class="num">69</span>Interfaces and generics</h3>
+<div class="topic" id="interfaces-and-generics"><h3><span class="num">70</span>Interfaces and generics</h3>
 <p>A type satisfies a small interface through its method set, including receiver permissions, parameter modes and lifetime constraints. Named results can describe the values a method returns.</p>
-<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex85">Copy</button></figcaption><pre><code id="ex85">type Reader interface {
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex86">Copy</button></figcaption><pre><code id="ex86">type Reader interface {
     mut Read(p &amp;mut []byte) (n int, err error)
 }
 
@@ -2321,7 +2333,7 @@ type Writer interface {
 
 func CopyBuffer(dst &amp;mut Writer, src &amp;mut Reader, buf &amp;mut []byte) (int, error)</code></pre></figure>
 <p>A reader may return data and an error together. Process the first <code>n</code> bytes before handling the error. A writer may read the input but cannot keep a borrowed buffer after returning unless the signature explicitly permits it.</p>
-<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex86">Copy</button></figcaption><pre><code id="ex86">func Min[T cmp.Ordered](a, b T) T {
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex87">Copy</button></figcaption><pre><code id="ex87">func Min[T cmp.Ordered](a, b T) T {
     if a &lt; b { return a }
     return b
 }
@@ -2330,9 +2342,9 @@ func Marshal[T any](v &amp;T) ([]byte, error)
 func Unmarshal[T any](data &amp;[]byte, dst &amp;mut T) error</code></pre></figure>
 <p>A bracketed parameter list binds a type name to a constraint. Calls may use <code>Min[int](a, b)</code> or infer <code>T</code> from <code>Min(a, b)</code>. Declarations without bodies in these excerpts describe package interfaces. Their syntax as standalone source declarations is still open.</p>
 </div>
-<div class="topic" id="tasks-and-channels"><h3><span class="num">70</span>Tasks and channels</h3>
+<div class="topic" id="tasks-and-channels"><h3><span class="num">71</span>Tasks and channels</h3>
 <p>The <a href="./release-plan.md#concurrency">release plan</a> builds on the <a href="../examples/worker.gown">working scalar example</a>. The following fragment uses an application-specific <code>Job</code> type. See the <a href="../examples/wait-group.gown">worker pool</a> for an executable example.</p>
-<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex87">Copy</button></figcaption><pre><code id="ex87">jobs := make(chan Job, 8)
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex88">Copy</button></figcaption><pre><code id="ex88">jobs := make(chan Job, 8)
 go work(jobs)
 jobs &lt;- item
 value, ok := &lt;-results
@@ -2347,9 +2359,9 @@ default:
 }</code></pre></figure>
 <p>The <a href="./concurrency.md">channel implementation</a> shares channel handles, copies scalar messages and transfers owned buffers on send. A detached task cannot retain a local borrow. Use <code>select</code> to choose a ready operation. Call <code>cancel()</code> to request cancellation, observe it through <code>ctx.Done()</code> and wait for grouped workers with <code>group.Wait()</code>. These operations require no <code>async</code> or <code>await</code> keywords.</p>
 </div>
-<div class="topic" id="low-level-code-and-c"><h3><span class="num">71</span>Low-level code and C</h3>
-<p>The design separates ordinary references from raw pointers. A raw pointer such as <code>*uint32</code> would require an explicit safety boundary for dereferencing. The following declarations illustrate candidate C ABI syntax.</p>
-<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex88">Copy</button></figcaption><pre><code id="ex88">extern &quot;C&quot; {
+<div class="topic" id="low-level-code-and-c"><h3><span class="num">72</span>Low-level code and C</h3>
+<p><a href="#scoped-raw-access">Scoped raw access</a> supports immediate integer dereferences. The following proposals for stored pointers, field layouts and device addresses remain outside that feature.</p>
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex89">Copy</button></figcaption><pre><code id="ex89">extern &quot;C&quot; {
     func malloc(size usize) *void
     func free(ptr *void)
 }
@@ -2359,7 +2371,7 @@ type Point struct {
     X float64
     Y float64
 }</code></pre></figure>
-<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex89">Copy</button></figcaption><pre><code id="ex89">func writeRegister(addr uintptr, value uint32) {
+<figure class="example"><figcaption class="bar">Design draft<button type="button" hidden data-copy="ex90">Copy</button></figcaption><pre><code id="ex90">func writeRegister(addr uintptr, value uint32) {
     unsafe {
         ptr := addr as *uint32
         volatileStore(ptr, value)

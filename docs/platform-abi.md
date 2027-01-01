@@ -145,7 +145,7 @@ An earlier run with Apple Clang 21.0.0 emitted `adds` for `add_one`, `str` for `
 1. **Share target information.** Type checking and code generation must use the same triple, CPU, data layout, integer and pointer widths and alignment. Avoid assumptions based on host pointer size.
 2. **Keep the public boundary small.** Start with fixed-width integers, explicit struct layouts, pointer and length pairs and status codes. Compare C header offsets, alignment and size with Gown. Test both call directions and callbacks from Gown source.
 3. **Specify resources.** Record valid pointer extent, alignment, nullability, mutability, retention period, release responsibility, callback lifetime and execution thread. Retention beyond the call requires an ownership contract.
-4. **Isolate hazardous operations.** Restrict raw pointers and device access to future Gown `unsafe` regions with checked wrappers. Distinguish volatile operations, atomicity and thread synchronization. Preserve Rust's `forbid(unsafe_code)`.
+4. **Isolate hazardous operations.** Use the [scoped Gown operation](language.md#scoped-raw-access) for immediate raw access to an owned integer. Arbitrary addresses and device access remain outside the native interface. Distinguish volatile operations, atomicity and thread synchronization. Preserve Rust's `forbid(unsafe_code)`.
 5. **Use C as the first boundary.** Catch C++ exceptions before crossing it and convert them into error codes. Direct C++ class layout and internal Rust type compatibility are outside this contract.
 
 ### Running without an OS or heap

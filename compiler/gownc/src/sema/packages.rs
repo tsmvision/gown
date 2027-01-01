@@ -35,9 +35,9 @@ fn specialize_locals(block: &mut [Stmt], param: &str, concrete: &str) {
                     specialize_locals(&mut case.body, param, concrete);
                 }
             }
-            Statement::For(_, _, _, body) | Statement::Range(_, _, body) => {
-                specialize_locals(body, param, concrete)
-            }
+            Statement::Unsafe(body)
+            | Statement::For(_, _, _, body)
+            | Statement::Range(_, _, body) => specialize_locals(body, param, concrete),
             _ => {}
         }
     }

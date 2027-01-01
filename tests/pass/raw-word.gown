@@ -1,0 +1,21 @@
+package main
+
+func next(value uint32) uint32 {
+    unsafe {
+        *unsafe.Pointer(&mut value)++
+        return *unsafe.Pointer(&value)
+    }
+}
+
+func main() {
+    var word uint32 = 40
+    unsafe {
+        // The address refers to this live word. No competing loan is active.
+        *unsafe.Pointer(&mut word) = 41
+        if word > 0 { println(*unsafe.Pointer(&word)) }
+    }
+    println(next(word))
+    println(next(4294967295))
+    word++
+    println(word)
+}

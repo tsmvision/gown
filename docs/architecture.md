@@ -289,6 +289,10 @@ The [signature table](../compiler/gownc/src/sema/services.rs) gives each handle 
 
 A [file mount](../compiler/gownc/src/llvm/http-files.ll) uses the same handler ABI. The compiler reserves patterns beginning with a slash for mounts. Regular patterns start with an uppercase method. Dispatch reads the first byte of the validated, nonempty pattern to advance by two pointers for a regular entry or four pointers for a file entry, including when a route misses. Only a file match loads the prefix and root. The [file reader](../library/net/http/files.gown) is checked and linked when a mount is registered.
 
+## Scoped pointer lowering
+
+The parser represents an `unsafe` block as a statement with a lexical body and raw access as a path rooted at its storage. Function literals reset permission on entry and restore the surrounding permission on return. Type specialization and capture analysis visit each body. The [lowering pass](../compiler/gownc/src/sema/mod.rs) creates a temporary shared or exclusive `Bind` for the exact integer type. Normal MIR loads and stores keep the loan live through the access. The compiler's Rust code retains `#![forbid(unsafe_code)]`.
+
 ## Native declarations
 
 The [header generator](../compiler/gownc/src/header.rs) consumes the same checked functions as LLVM. A record with an explicit C layout retains its name and member names beside its integer widths. Emit only referenced records and external declarations, preserving type identity, field order, mutability, fixed array bounds and synchronous callback types. The CLI writes the completed header to standard output after validation. An unsupported signature or ownership conflict follows the same diagnostic path as IR generation.

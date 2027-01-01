@@ -51,6 +51,8 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - E204 now distinguishes a receiver consumed by explicit cleanup from a value moved elsewhere. A failed cleanup also consumes the receiver.
 
+- [Scoped raw access](language.md#scoped-raw-access) accepts immediate reads and writes of a live integer in an `unsafe` block. E304 identifies missing permission or an unsupported storage type.
+
 ## Inherited behavior under review
 
 Gown adapts Go implementations and syntax to explicit ownership, checked borrowing and native code generation. The compiler rejects conflicting loans, invalid moves and other proven errors before writing an executable. Native applications use deterministic cleanup without a garbage collector.

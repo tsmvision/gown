@@ -440,6 +440,7 @@ impl Free<'_> {
                 self.bound.extend(names.iter().map(|(_, n)| n.clone()));
                 self.block(body);
             }
+            Unsafe(body) => self.block(body),
             Break | Continue => (),
         }
         self.bound.truncate(mark);

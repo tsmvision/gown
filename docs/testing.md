@@ -29,6 +29,10 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Scoped raw access checks
+
+[raw-word](../tests/pass/raw-word.gown) prints 41, 42, 0 and 42. The third value checks 32-bit wraparound. Require [E304 after leaving the block](../tests/fail/raw-outside.gown) at line 8 and [E304 in the nested function](../tests/fail/raw-nested.gown) at line 7. Compare checking, IR emission, building and running. [Compiler tests](../compiler/gownc/tests/raw.rs) verify the formatter, integer width, core profile, lifetime of block locals, nested permission and ordinary borrow conflicts. The compiler emits no IR or executable on rejection.
+
 ## Memory safety demonstration
 
 1. Run [owner-paths](../tests/pass/owner-paths.gown) and [field-view](../tests/pass/field-view.gown). Expect `17 17 42 43` and `3 2 42 1` on separate lines. Follow the [moved element](../tests/fail/owner-path.gown) from line 9 to the rejected read on line 12. In [field-view-conflict](../tests/fail/field-view-conflict.gown), the writer on line 17 falls between the loan and the final read on lines 16 and 18.
