@@ -5,6 +5,12 @@ pub(crate) type Slot = usize;
 pub(crate) type Temp = usize;
 pub(crate) type Label = usize;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PathKind {
+    Slash,
+    Host,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum FileError {
     Invalid,
@@ -167,7 +173,7 @@ pub(crate) enum Action {
     EndOfFile(Temp),
     ContextError(Temp, bool),
     NoRows(Temp),
-    BadPattern(Temp),
+    BadPattern(Temp, PathKind),
     Release(Place),
     Discard(Temp, Ty),
     // The user-defined cleanup method has already returned its status.

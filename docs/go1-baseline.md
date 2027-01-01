@@ -91,7 +91,7 @@ Use `changes.tsv` for exact paths and the [tagged tree](https://github.com/golan
 | net socket files | 4 | Verify [TCP descriptor identity and ownership](testing.md#tcp-checks) on worker transfer. Other socket types and listener duplication remain open. |
 | net/url | 2 | Encode the additional reserved punctuation in the upstream query fixture. Preserve the unreserved tilde. |
 | os | 1 | Recognize [Windows access denial and the package permission sentinel](testing.md#go-101-file-errors). Keep sharing violations separate. |
-| path and path/filepath | 2 | [Verify that only a root keeps its final separator after Clean](testing.md#go-101-host-paths). |
+| path and path/filepath | 2 | [Verify that only a root keeps its final separator after Clean](testing.md#go-101-host-paths). Check variadic joins, UNC roots and [host pattern semantics](testing.md#go-101-path-matching). |
 | reflect | 2 | Check [nil and scalar reflection](testing.md#go-101-scalar-reflection). Keep aggregate and recursive equality, typed nil values and the rest of the public API open. |
 | runtime | 1 | Check the [frame selection rules](#documentation-and-tools-in-the-first-patch) for `Caller` and `Callers` separately. A documentation change alone cannot validate native stack frames. |
 | text/template | 3 | Check the [HTML escaping helpers](testing.md#go-101-template-escaping). The apostrophe change in `funcs.go` is a comment. Check [fixed and variadic pipelines](testing.md#go-101-template-execution). Keep exact `bug8a` and `bug8b` inputs open for user function maps. |

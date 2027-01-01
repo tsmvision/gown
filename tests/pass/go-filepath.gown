@@ -100,7 +100,27 @@ func cleanCases() {
 	clean("abc/../../././../def", "../../def", "..\\..\\def")
 }
 
+func forward(elements []string, args ...string) string {
+	args = elements
+	return filepath.Join(args...)
+}
+
 func commonCases() {
+	expect(filepath.Join(), "")
+	expect(filepath.Join(""), "")
+	expect(filepath.Join("a"), "a")
+	host(filepath.Join("", "a", "", "b", "c"), "a/b/c", "a\\b\\c")
+	expect(forward([]string{}, "old"), filepath.FromSlash(""))
+	expect(forward([]string{""}, "old"), filepath.FromSlash(""))
+	expect(forward([]string{"a"}, "old"), filepath.FromSlash("a"))
+	expect(forward([]string{"a", "b"}, "old"), filepath.FromSlash("a/b"))
+	expect(forward([]string{"a", ""}, "old"), filepath.FromSlash("a"))
+	expect(forward([]string{"", "b"}, "old"), filepath.FromSlash("b"))
+	expect(forward([]string{"/", "a"}, "old"), filepath.FromSlash("/a"))
+	expect(forward([]string{"/", ""}, "old"), filepath.FromSlash("/"))
+	expect(forward([]string{"a/", "b"}, "old"), filepath.FromSlash("a/b"))
+	expect(forward([]string{"a/", ""}, "old"), filepath.FromSlash("a"))
+	expect(forward([]string{"", ""}, "old"), filepath.FromSlash(""))
 	host(filepath.Join("a", "b"), "a/b", "a\\b")
 	host(filepath.Join("a", ""), "a", "a")
 	host(filepath.Join("", "b"), "b", "b")
@@ -187,6 +207,15 @@ func relativeCases() {
 }
 
 func windowsCases() {
+	expect(filepath.Join("", "C:", "one", "..", "two"), "C:\\two")
+	expect(filepath.Join("\\\\host\\share", "one", "..", "two"), "\\\\host\\share\\two")
+	expect(forward([]string{"directory", "file"}, "old"), filepath.FromSlash("directory\\file"))
+	expect(forward([]string{"C:\\Windows\\", "System32"}, "old"), filepath.FromSlash("C:\\Windows\\System32"))
+	expect(forward([]string{"C:\\Windows\\", ""}, "old"), filepath.FromSlash("C:\\Windows"))
+	expect(forward([]string{"C:\\", "Windows"}, "old"), filepath.FromSlash("C:\\Windows"))
+	expect(forward([]string{"C:", "Windows"}, "old"), filepath.FromSlash("C:\\Windows"))
+	expect(forward([]string{"\\\\host\\share", "foo"}, "old"), filepath.FromSlash("\\\\host\\share\\foo"))
+	expect(forward([]string{"//host/share", "foo/bar"}, "old"), filepath.FromSlash("\\\\host\\share\\foo\\bar"))
 	expect(filepath.Clean("c:"), "c:.")
 	expect(filepath.Clean("c:\\"), "c:\\")
 	expect(filepath.Clean("c:\\abc"), "c:\\abc")

@@ -59,35 +59,9 @@ func Clean(name &string) string {
     return pathText(out[:w])
 }
 
-// Join follows go1.0.1 src/pkg/path/path.go. See upstream/go1.0.1/LICENSE
-// and PATENTS. Ignore initial empty elements so they cannot add a root.
-func Join(elements ...string) string {
-    first := -1
-    size := 0
-    for i, part := range elements {
-        if first >= 0 {
-            size++
-        } else if len(part) > 0 {
-            first = i
-        }
-        size += len(part)
-    }
-    if first < 0 { return "" }
-    data := make([]byte, size)
-    pos := 0
-    for i, part := range elements {
-        if i > first {
-            data[pos] = 47
-            pos++
-        }
-        for j := 0; j < len(part); j++ {
-            data[pos] = part[j]
-            pos++
-        }
-    }
-    both := pathText(data)
-    return Clean(both)
-}
+const pathSeparator = 47
+
+func badPattern() error { return path.ErrBadPattern }
 
 func afterSlash(name &string, end int) int {
     i := end

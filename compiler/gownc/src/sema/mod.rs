@@ -1949,9 +1949,16 @@ impl Builder<'_> {
             Value::Read(Path {
                 name,
                 part: Part::Field(field),
-            }) if field == "ErrBadPattern" && self.table.package(&name) == Some("path") => {
+            }) if field == "ErrBadPattern"
+                && matches!(self.table.package(&name), Some("path" | "filepath")) =>
+            {
+                let kind = if self.table.package(&name) == Some("path") {
+                    PathKind::Slash
+                } else {
+                    PathKind::Host
+                };
                 let t = self.temp();
-                self.emit(at, Action::BadPattern(t));
+                self.emit(at, Action::BadPattern(t, kind));
                 (Operand::Temp(t), Ty::Error)
             }
             Value::Read(Path {

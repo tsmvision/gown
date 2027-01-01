@@ -14,6 +14,13 @@ use crate::{Element, Integer, Linkage, Mode, Op, Options, RecordLayout, Target, 
 use bool_abi::BoolAbi;
 use std::fmt::Write;
 
+fn pattern_error(kind: PathKind) -> &'static str {
+    match kind {
+        PathKind::Slash => "@.bad_pattern",
+        PathKind::Host => "@.filepath_bad_pattern",
+    }
+}
+
 fn value(v: &Operand) -> String {
     match v {
         Operand::Nil => "zeroinitializer".into(),
@@ -903,14 +910,20 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
     {
         header.push_str("@.eof = private constant [4 x i8] c\"EOF\\00\"\n");
     }
-    if fs
-        .iter()
-        .flat_map(|f| &f.code)
-        .any(|i| matches!(i.op, Action::BadPattern(_)))
-    {
-        header.push_str(
-            "@.bad_pattern = private constant [24 x i8] c\"syntax error in pattern\\00\"\n",
-        );
+    // Equal messages must retain separate package error identities.
+    for kind in [PathKind::Slash, PathKind::Host] {
+        if fs
+            .iter()
+            .flat_map(|f| &f.code)
+            .any(|i| matches!(i.op, Action::BadPattern(_, k) if k == kind))
+        {
+            writeln!(
+                header,
+                "{} = private constant [24 x i8] c\"syntax error in pattern\\00\"",
+                pattern_error(kind)
+            )
+            .unwrap();
+        }
     }
     if fs.iter().any(|f| f.name == "http.matchRoute") {
         header.push_str(include_str!("http.ll"));
@@ -1113,7 +1126,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
                 Action::Receive(t, ok, handle, kind) => channels::receive(*t, *ok, handle, *kind),
                 Action::Scanner(dst, _, temp) => format!("store %scanner %t{temp}, ptr %s{dst}, align 8"),
                 Action::Interface(dst,source,methods)=> interfaces::bind(*dst,&ptr(*source),methods),
-                Action::BadPattern(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.bad_pattern, 0"),
+                Action::BadPattern(t, kind) => format!("%t{t} = insertvalue %error zeroinitializer, ptr {}, 0", pattern_error(*kind)),
                 Action::NoRows(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.no_rows, 0"),
                 Action::ContextError(t, timeout) => {
                     let error = if *timeout { "deadline" } else { "canceled" };

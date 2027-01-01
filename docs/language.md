@@ -777,9 +777,10 @@ Use `ok, err := path.Match("src/*.gown", name)` to match the entire name. Both i
 
 Import `"path/filepath"` for [host path operations](../tests/pass/go-filepath.gown) in `alloc` or `std`. These calls work on text alone. The `Separator` and `ListSeparator` constants are integer byte values. Windows uses backslash and semicolon. Linux and macOS use slash and colon.
 
+- `ok, err := filepath.Match(pattern, name)` borrows both inputs. Test `errors.Is(err, filepath.ErrBadPattern)` for a malformed pattern. Wildcards stop at the host separator. On Windows a backslash is a literal separator and escaping is disabled. The matcher does not normalize slash direction.
 - `filepath.Clean(name)` removes redundant separators and dot elements. Only a root such as `/` or a Windows drive root keeps its trailing separator. Windows recognizes both slash forms and protects the server and share of a UNC volume. A bare drive such as `C:` cleans to `C:.`.
 - `filepath.VolumeName(name)` returns the drive or share on Windows and empty text on other hosts. `filepath.IsAbs(name)` requires a rooted path with a volume on Windows. `filepath.ToSlash(name)` and `filepath.FromSlash(name)` change individual separators without cleaning.
-- `filepath.Join(a, b)`, `filepath.Base(name)` and `filepath.Dir(name)` return independent strings. `dir, file := filepath.Split(name)` keeps the last separator in `dir` and returns two owners. `filepath.Ext(name)` borrows the final extension. Keep `name` available through its last use.
+- `filepath.Join(elements ...string)` takes ownership of its arguments like `path.Join` and cleans the joined name with host separators. Expanding `parts...` transfers the slice. `filepath.Base(name)` and `filepath.Dir(name)` return independent strings. `dir, file := filepath.Split(name)` keeps the last separator in `dir` and returns two owners. `filepath.Ext(name)` borrows the final extension. Keep `name` available through its last use.
 - `filepath.SplitList(s)` returns an owned `[]string`. Empty input yields an empty list. Separators at the start, end or next to another separator preserve empty entries.
 - `s, err := filepath.Rel(base, target)` computes a relative path from cleaned elements. Equal paths yield `"."`. Different volumes, incompatible roots or an unresolved parent in the remaining base return an empty string and an error.
 

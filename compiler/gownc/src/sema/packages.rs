@@ -226,7 +226,13 @@ impl Table {
                     );
                     include_str!("../../../../library/os/file.gown")
                 }
-                "path/filepath" => include_str!("../../../../library/path/filepath/path.gown"),
+                "path/filepath" => concat!(
+                    include_str!("../../../../library/path/filepath/path.gown"),
+                    "\n",
+                    include_str!("../../../../library/path/join.gown"),
+                    "\n",
+                    include_str!("../../../../library/path/match.gown")
+                ),
                 "encoding/asn1" => include_str!("../../../../library/encoding/asn1/asn1.gown"),
                 "encoding/pem" => concat!(
                     include_str!("../../../../library/encoding/pem/pem.gown"),
@@ -237,6 +243,8 @@ impl Table {
                 ),
                 "path" => concat!(
                     include_str!("../../../../library/path/path.gown"),
+                    "\n",
+                    include_str!("../../../../library/path/join.gown"),
                     "\n",
                     include_str!("../../../../library/path/match.gown")
                 ),
@@ -432,8 +440,10 @@ impl Table {
                     },
                 );
             }
-            if package == "path" {
-                package_scope.packages.insert("path".into(), "path".into());
+            if matches!(package, "path" | "filepath") {
+                package_scope
+                    .packages
+                    .insert(package.into(), package.into());
             }
             if package == "os" {
                 package_scope.packages.insert("os".into(), "os".into());

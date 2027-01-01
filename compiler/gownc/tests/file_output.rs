@@ -14,15 +14,30 @@ fn file_predicates_check_errors_before_emission() {
 }
 
 #[test]
-fn path_match_keeps_one_error_identity_and_rejects_moved_patterns() {
+fn path_match_keeps_distinct_package_errors_and_rejects_moved_patterns() {
     let app = include_str!("../../../tests/pass/go-path-match.gown");
     let ir = emit_llvm(app).unwrap();
     assert_eq!(ir.matches("@.bad_pattern = private constant").count(), 1);
+    assert_eq!(
+        ir.matches("@.filepath_bad_pattern = private constant")
+            .count(),
+        1
+    );
+    assert!(ir.contains("@gown.filepath.Match("));
     assert!(ir.contains(r#"[24 x i8] c"syntax error in pattern\00""#));
     let bad = include_str!("../../../tests/fail/path-match-moved.gown");
     let problem = check(bad).unwrap_err();
     assert_eq!((problem.code, problem.span.line), ("E204", 8));
     assert_eq!(emit_llvm(bad).unwrap_err(), problem);
+    for fixture in [
+        bad,
+        include_str!("../../../tests/fail/path-join-moved.gown"),
+    ] {
+        let source = fixture.replace("import \"path\"", "import path \"path/filepath\"");
+        let problem = check(&source).unwrap_err();
+        assert_eq!((problem.code, problem.span.line), ("E204", 8));
+        assert_eq!(emit_llvm(&source).unwrap_err(), problem);
+    }
 }
 
 #[test]

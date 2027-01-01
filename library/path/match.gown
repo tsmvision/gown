@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 src/pkg/path/match.go.
+// Adapted from go1.0.1 src/pkg/path/match.go and path/filepath/match.go.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 
 // Gown strings contain valid UTF-8. Star retries can start at a
@@ -33,7 +33,7 @@ func scanChunk(pattern &string, pos int) (int, int) {
 	for pos < len(pattern) {
 		b := pattern[pos]
 		if b == 42 && !inClass { break }
-		if b == 92 {
+		if b == 92 && pathSeparator != 92 {
 			if pos+1 < len(pattern) { pos++ }
 		} else if b == 91 {
 			inClass = true
@@ -48,7 +48,7 @@ func scanChunk(pattern &string, pos int) (int, int) {
 // A class element must leave room for the closing bracket.
 func getEsc(pattern &string, pos, end int) (int, int) {
 	if pos == end || pattern[pos] == 45 || pattern[pos] == 93 { return -1, pos }
-	if pattern[pos] == 92 {
+	if pattern[pos] == 92 && pathSeparator != 92 {
 		pos++
 		if pos == end { return -1, pos }
 	}
@@ -92,12 +92,12 @@ func matchChunk(pattern, name &string, start, end, pos int) int {
 			i = stop
 			pos = next
 		} else if b == 63 {
-			if name[pos] == 47 { return -1 }
+			if name[pos] == pathSeparator { return -1 }
 			_, after := matchRune(name, pos)
 			pos = after
 			i++
 		} else {
-			if b == 92 {
+			if b == 92 && pathSeparator != 92 {
 				i++
 				if i == end { return -2 }
 			}
@@ -119,19 +119,19 @@ func Match(pattern, name &string) (bool, error) {
 		star := start > i
 		if star && start == end {
 			for pos < len(name) {
-				if name[pos] == 47 { return false, nil }
+				if name[pos] == pathSeparator { return false, nil }
 				pos++
 			}
 			return true, nil
 		}
 		for {
 			next := matchChunk(pattern, name, start, end, pos)
-			if next == -2 { return false, path.ErrBadPattern }
+			if next == -2 { return false, badPattern() }
 			if next >= 0 && (next == len(name) || end < len(pattern)) {
 				pos = next
 				break
 			}
-			if !star || pos == len(name) || name[pos] == 47 { return false, nil }
+			if !star || pos == len(name) || name[pos] == pathSeparator { return false, nil }
 			pos++
 		}
 		i = end
