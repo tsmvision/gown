@@ -52,9 +52,6 @@ func invalid(p []byte, n int, full bool) {
 }
 
 func main() {
-	empty := []byte{}
-	raw := []byte{237, 160, 128, 247, 191, 191, 191, 255}
-	if bytes.Count(raw, empty) != 4 || bytes.Count(raw[1:], empty) != 5 { println("count") }
 	if utf8.MaxRune != unicode.MaxRune || utf8.RuneError != unicode.ReplacementChar { println("constants") }
 	if utf8.UTFMax != 4 || utf8.RuneSelf != 128 { println("size") }
 	pair(0, []byte{0})
@@ -106,6 +103,8 @@ func main() {
 	invalid([]byte{240, 128, 128, 128}, 4, true)
 	invalid([]byte{248, 128, 128, 128}, 4, true)
 	var empty []byte
+	raw := []byte{237, 160, 128, 247, 191, 191, 191, 255}
+	if bytes.Count(raw, empty) != 4 || bytes.Count(raw[1:], empty) != 5 { println("count") }
 	if !utf8.Valid(empty) || utf8.FullRune(empty) { println("empty bytes") }
 	malformed := []byte{195, 169, 128, 128, 128, 128, 128}
 	r, n := utf8.DecodeLastRune(malformed)
