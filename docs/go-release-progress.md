@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 5 of 8. Concurrency. Check the outstanding fourth demonstration in parallel. |
-| Current item | 18 of 32. Verify select operand order, release every losing temporary and wake parked tasks on cancellation. |
-| Accepted items | 13 of 32 (41%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13. The latest accepted revision is `cf9511f`. |
-| First open checks | Check the outstanding runs for items 14–18. Review the tagged closure capture rules for item 19 and test a joined nested handoff. |
+| Current item | 19 of 32. Join a nested transfer and reject transitive captures of borrowed receivers. |
+| Accepted items | 14 of 32 (44%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14. The latest accepted revision is `5812bc9`. |
+| First open checks | Check the remaining hosted runs for 15–19. Exercise socket progress and task reclamation on one and several workers for item 20. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -181,6 +181,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 
 - Replayed the [pinned test design](go-reuse.md#selection-cancellation-and-cleanup) with a byte owner per evaluation. Require three winning sends, the seven losing values and all twelve releases across both optimization levels and worker counts. Preserve `E204` after a conditional move and `E205` for an escaping loan even on a disabled case.
 - The [cancellation test](testing.md#selection-under-load) observes wait registration before closing the gate. It counts each task by identity and waits for reclamation before starting the next round. The [channel run](https://github.com/tsmvision/gown/actions/runs/53083224524) is checking the external allocator on all hosts.
+
+### 2026-12-31 · Item 14 verified and item 19 · Nested group captures
+
+- [5812bc9](https://github.com/tsmvision/gown/commit/5812bc92870050ea3d41bcb9307bf15cd62dab6c) passed [run 195](https://github.com/tsmvision/gown/actions/runs/53081513670), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164379423944). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164372110436) and [installation](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164379321796) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164372110402) and [installation](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164379321715) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164372110070) and [installation](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164379321705) passed.
+- The [capture walker](go-reuse.md#nested-worker-captures) now enters a literal supplied to a nested group launch. Preserve lexical depth at the parser and trace a use in the innermost task back to its first enclosing move. Check direct interface and bound-method capture failures on all hosts.
+- Use the [joined program](testing.md#joined-worker-ownership) to check ownership, output order and the original byte at its final release. Compare with the [preceding select run](https://github.com/tsmvision/gown/actions/runs/53083499057).
 
 ## Resume in order
 

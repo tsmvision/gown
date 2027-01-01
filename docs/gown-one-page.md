@@ -1395,6 +1395,8 @@ Evaluate each channel operand and send value once in source order. Choose one re
 
 ### Waiting for workers
 
+A worker can start a second group with `inner.Go(func() { ... })`. The [joined example](../tests/pass/joined-capture.gown) moves one buffer from `main` to the parent and then to the child. It prints `42`, `1` and `2` as the child, parent and caller finish. Waiting guarantees completion. It does not return a moved buffer or authorize capturing a stack reference. [Interface receivers](../tests/fail/capture-interface.gown) and [bound method values](../tests/fail/capture-method.gown) cannot carry a borrowed receiver into the child.
+
 A zero `sync.WaitGroup` is ready to use in `std`. Start a named function or literal with signature `func()` through `group.Go`. It registers a worker before starting it. `group.Wait()` waits for all workers in this group, including their deferred calls and automatic cleanup. Waiting on an empty group returns immediately. After `Wait` returns you can wait again or launch another batch.
 
 ```gown

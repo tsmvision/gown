@@ -1,0 +1,19 @@
+package main
+
+import "sync"
+
+func main() {
+    data := []byte{40}
+    var outer sync.WaitGroup
+    outer.Go(func() {
+        var inner sync.WaitGroup
+        inner.Go(func() {
+            data[0] += 2
+            println(data[0])
+        })
+        inner.Wait()
+        println(1)
+    })
+    outer.Wait()
+    println(2)
+}

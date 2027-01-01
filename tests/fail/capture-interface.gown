@@ -1,0 +1,17 @@
+package main
+
+import "sync"
+
+type Reader interface { Read() int }
+
+func launch(r &Reader) {
+    var outer sync.WaitGroup
+    outer.Go(func() {
+        var inner sync.WaitGroup
+        inner.Go(func() { println(r.Read()) })
+        inner.Wait()
+    })
+    outer.Wait()
+}
+
+func main() {}

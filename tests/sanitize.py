@@ -41,6 +41,7 @@ CASES = {
     "tests/pass/defer-loop.gown": "3\n1\n5\n4\n3\n2\n1\n9\n7\n6\n5\n4\n3\n2\n1\n42\n",
     "examples/defer.gown": "1\n3\n2\n42\n11\n13\n7\n1\n4\n2\n42\n11\n14\n7\n",
     "examples/closure.gown": "41\n2\n42\n",
+    "tests/pass/joined-capture.gown": "42\n1\n2\n",
     "tests/pass/nested-capture.gown": "42\n",
     "examples/variadic.gown": "0\n6\n42\n123\n3\n456\n65\n",
     "tests/pass/go-asn1.gown": (

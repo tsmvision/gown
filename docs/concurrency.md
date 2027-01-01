@@ -2,6 +2,10 @@
 
 This design covers [0.2.0–0.7.0](release-plan.md#concurrency). The compiler supports [scalar channel operations](language.md#scalar-channels) and [named workers](language.md#launching-a-worker). The [owned message example](../examples/channel-transfer.gown) moves a byte buffer to a worker and back. The [selection example](../examples/select.gown) exercises the 0.4.0 clauses. The syntax follows the [Go specification](https://go.dev/ref/spec#Channel_types). Gown adds transfer and cleanup checks at task boundaries.
 
+## Joining nested groups
+
+Each [joined worker](../tests/pass/joined-capture.gown) owns its own wait group. The child releases the captured byte before completing the inner group. The parent waits, then completes the outer group. The caller observes completion after both transfers. Reading the old binding is still invalid. A join also preserves the [capture restrictions](diagnostics.md#indirect-worker-captures) on borrowed interfaces and bound methods.
+
 ## Selection under cancellation
 
 Evaluate every send operand once, in source order, before testing readiness. A nil channel cannot win. Each losing temporary needs a release, including on the default path. A named owner moves on the selected send path only. Reading it after a join requires an owned value on every incoming path. [The select program](../tests/pass/select-evaluation.gown) checks the same effect with two and then one enabled channel. [Pool stress](testing.md#selection-under-load) exercises cancellation with a known number of parked tasks.

@@ -1,0 +1,12 @@
+package main
+
+type Reader interface { Read() int }
+
+func launch(r &Reader) {
+    read := r.Read
+    go func() {
+        go func() { println(read()) }()
+    }()
+}
+
+func main() {}

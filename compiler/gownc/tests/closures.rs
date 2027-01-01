@@ -181,3 +181,43 @@ func main() {
         );
     }
 }
+
+#[test]
+fn joined_workers_propagate_uses_to_the_first_launch() {
+    let src = include_str!("../../../tests/pass/joined-capture.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert_eq!(ir.matches("call void @task.launch.literal.").count(), 2);
+    assert_eq!(
+        ir.matches("call void @gown.sync.WaitGroup.Wait(").count(),
+        2
+    );
+    for (wait, declaration) in [("outer.Wait()", 8), ("inner.Wait()", 10)] {
+        let bad = src.replace(wait, &format!("{wait}; println(data[0])"));
+        let d = reject(&bad, "E204");
+        assert_eq!(d.related[0].0.line, declaration);
+    }
+    let nested = include_str!("../../../tests/fail/capture-interface.gown");
+    let d = reject(nested, "E207");
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (9, 7, 11)
+    );
+    assert!(d.message.contains("interface borrow"));
+    let bound = include_str!("../../../tests/fail/capture-method.gown");
+    let d = reject(bound, "E207");
+    assert_eq!(
+        (d.span.line, d.related[0].0.line, d.related[1].0.line),
+        (7, 6, 8)
+    );
+    assert!(d.message.contains("receiver"));
+}
+
+#[test]
+fn group_launch_depth_is_bounded_like_go_launch_depth() {
+    let src = format!(
+        "package main\nimport \"sync\"\nfunc main() {{ var g sync.WaitGroup; {}println(42){} }}",
+        "g.Go(func() { ".repeat(41),
+        " })".repeat(41)
+    );
+    assert!(reject(&src, "E002").message.contains("nesting limit"));
+}

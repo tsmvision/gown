@@ -1,7 +1,7 @@
 // Copyright 2011 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
-// See upstream/go1.0.1/LICENSE and PATENTS for the escape-flow adaptation.
+// See ../llvm/scheduler/LICENSE and PATENTS for the escape-flow adaptation.
 
 //! A worker literal is specialized in its enclosing scope. Captures are
 //! additional by-value parameters in first-use order, never frame pointers.
@@ -182,6 +182,12 @@ impl Builder<'_> {
         free.function(&literal);
         let mut captures: Vec<_> = guard.into_iter().collect();
         for (n, pos) in free.names {
+            if let Some(slot) = self.bound_slot(&n) {
+                return Err(at.error("E207", format!("worker cannot retain the receiver of method value '{n}'"))
+                    .note(self.out.locals[slot].at, "method receiver captured here")
+                    .note(pos, "this use crosses the worker boundary")
+                    .help("call the bound method synchronously or pass an independent owner to the worker"));
+            }
             let Some(&slot) = self.vars.get(&n) else { continue };
             let local = &self.out.locals[slot];
             let ty = local.ty;
@@ -203,10 +209,11 @@ impl Builder<'_> {
                         | Ty::StringReader
                 )
             {
-                let subject = if ty == Ty::Writer {
-                    "response writer"
-                } else {
-                    "borrow"
+                let subject = match ty {
+                    Ty::Writer => "response writer",
+                    Ty::Interface(_) => "interface borrow",
+                    Ty::Callback(..) => "callback",
+                    _ => "borrow",
                 };
                 return Err(at
                     .error(
@@ -264,8 +271,9 @@ struct Free<'a> {
 }
 
 impl Free<'_> {
-    // Adapt the flow back to a captured binding in go1.0.1 src/cmd/gc/esc.c.
-    // Propagate only names that are free at each enclosing launch site.
+    // Adapt go1.27.5 src/cmd/compile/internal/escape/escape.go flowClosure.
+    // Trace each free use back to its binding through all enclosing
+    // launches. Gown moves owners and rejects captured stack references.
     fn function(&mut self, f: &frontend::Function) {
         let mark = self.bound.len();
         self.bound.extend(f.args.iter().map(|p| p.name.clone()));
@@ -321,7 +329,22 @@ impl Free<'_> {
                             self.use_name(n, e.at);
                         }
                     }
-                    Some(Receiver::Name(owner)) => self.use_name(owner, e.at),
+                    Some(Receiver::Name(owner)) => {
+                        self.use_name(owner, e.at);
+                        // A group launch carries its worker as the argument
+                        // to Go. Ordinary callback literals keep their scope.
+                        if n == "Go" {
+                            if let [Expr {
+                                kind: Function(name),
+                                ..
+                            }] = args.as_slice()
+                            {
+                                if let Some(child) = self.literals.get(name) {
+                                    self.function(child);
+                                }
+                            }
+                        }
+                    }
                     Some(Receiver::Result(inner)) => self.expr(inner),
                     Some(Receiver::Member(_)) => (),
                 }

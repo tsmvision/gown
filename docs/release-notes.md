@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Nested groups
+
+[WaitGroup.Go inside a worker](../tests/pass/joined-capture.gown) now traces variables used only by a nested group. It transfers each owner through the enclosing launches. Borrow errors include the first launch and nested use.
+
 ## Select evaluation and cancellation
 
 The [selection regression](../tests/pass/select-evaluation.gown) checks expression order, disabled sends and release of every losing temporary. Pool checks cover repeated cancellation and simultaneous wakeup of registered waiters.

@@ -29,6 +29,10 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Joined worker ownership
+
+Run [the nested group program](../tests/pass/joined-capture.gown) at both optimization levels on one and three workers. The expected output is `42`, `1` and `2`, followed by `owners 5/5 42` from the instrumented run. The counts cover two worker packets, two group records and one payload. [The compiler tests](../compiler/gownc/tests/closures.rs) require matching diagnostics for abstract and bound receivers, use of the old owner in either caller and excessive nesting.
+
 ## Selection under load
 
 [The selection test](../tests/pass/select-evaluation.gown) sends twice, reads values whose bitwise OR is three, sends once with a disabled alternative and reports ten evaluations. The external provider requires `owners 12/12 1 1 2 2 4 4 1 1 2 2` in allocation order. This covers two channels, seven losing temporaries, two received buffers and one buffer left in a queue. Reading a [possibly moved owner](../tests/fail/select-moved.gown) fails at line 11 with the first transfer at line 7.

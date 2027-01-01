@@ -1257,7 +1257,10 @@ impl Parser {
     // cannot retain a reference to the stack frame that registers it.
     fn literal(&mut self, at: Span, launch_depth: Option<usize>) -> Result<Value> {
         if self.literal_depth.is_some() && launch_depth.is_none() {
-            return Err(at.error("E002", "a nested literal requires a direct go launch"));
+            return Err(at.error(
+                "E002",
+                "a nested literal requires go or a WaitGroup.Go launch",
+            ));
         }
         let depth = launch_depth.unwrap_or(0);
         let enclosing = self.literal_depth.replace(depth);
@@ -1453,6 +1456,16 @@ impl Parser {
         Ok(Statement::Select(clauses))
     }
 
+    fn starts_group_literal(&self) -> bool {
+        let tokens = &self.tokens[self.idx..];
+        tokens.len() >= 5
+            && matches!(tokens[0].kind, Kind::Id(_))
+            && tokens[1].kind == Kind::Sym(".")
+            && matches!(&tokens[2].kind, Kind::Id(n) if n == "Go")
+            && tokens[3].kind == Kind::Sym("(")
+            && matches!(&tokens[4].kind, Kind::Id(n) if n == "func")
+    }
+
     fn statement(&mut self, depth: usize) -> Result<Stmt> {
         let at = self.peek().at;
         let kind = if self.eat("unsafe") {
@@ -1539,6 +1552,34 @@ impl Parser {
                 None
             };
             Statement::Var(n, ty, init)
+        } else if self.starts_group_literal() {
+            // Keep the lexical block limit across nested WaitGroup.Go
+            // launches. Receiver type checking belongs to the call checker.
+            let receiver = self.name()?;
+            self.expect(".")?;
+            self.expect("Go")?;
+            self.expect("(")?;
+            let site = self.take().at;
+            let worker = self.literal(site, Some(depth + 1))?;
+            let mut args = vec![Expr {
+                at: site,
+                kind: worker,
+            }];
+            if self.eat(",") {
+                if self.is(")") {
+                    return Err(self
+                        .peek()
+                        .at
+                        .error("E002", "expected an argument after ','"));
+                }
+                args.extend(self.list(")", 0)?);
+            } else {
+                self.expect(")")?;
+            }
+            Statement::Eval(Expr {
+                at,
+                kind: Value::Call(Some(Receiver::Name(receiver)), "Go".into(), args),
+            })
         } else if self.eat("go") {
             let call = if self.is("func") {
                 let site = self.take().at;

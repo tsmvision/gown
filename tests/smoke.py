@@ -65,6 +65,7 @@ PASS = {
     "tests/pass/defer-loop.gown": "3\n1\n5\n4\n3\n2\n1\n9\n7\n6\n5\n4\n3\n2\n1\n42\n",
     "examples/defer.gown": "1\n3\n2\n42\n11\n13\n7\n1\n4\n2\n42\n11\n14\n7\n",
     "examples/closure.gown": "41\n2\n42\n",
+    "tests/pass/joined-capture.gown": "42\n1\n2\n",
     "tests/pass/nested-capture.gown": "42\n",
     "examples/variadic.gown": "0\n6\n42\n123\n3\n456\n65\n",
     "tests/pass/go-asn1.gown": (
@@ -357,6 +358,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "byte-width": (4, "E102"), "signed-width": (5, "E105"),
         "negative-shift": (7, "E108"),
         "defer-owner": (8, "E204"), "defer-loan": (8, "E201"),
+        "capture-interface": (9, "E207"), "capture-method": (7, "E207"),
         "capture-owner": (8, "E204"), "capture-borrow": (6, "E207"),
         "nested-capture-owner": (10, "E204"), "nested-capture-borrow": (6, "E207"),
         "filepath-loan": (8, "E201"),
@@ -685,7 +687,7 @@ def main():
             elif path == "tests/pass/go-escape.gown":
                 for name in ("html.EscapeString", "url.QueryEscape", "url.QueryUnescape"):
                     assert f"@gown.{name}(" in ir
-            elif path in ("examples/closure.gown", "tests/pass/nested-capture.gown"):
+            elif path in ("examples/closure.gown", "tests/pass/nested-capture.gown", "tests/pass/joined-capture.gown"):
                 assert "call void @task.launch.literal." in ir
             elif path == "examples/wait-group.gown":
                 assert "call void @gown.sync.WaitGroup.Wait(" in ir

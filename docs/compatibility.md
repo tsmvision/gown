@@ -107,6 +107,7 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 | HTTP | — | [service](../examples/service.gown) | [http-header](../tests/fail/http-header.gown) | E201 |
 | TCP | — | [tcp](../examples/tcp.gown) | [tcp-closed](../tests/fail/tcp-closed.gown) | E204 |
 | Buffered channel transfer (go1.27.5) | Channel Message | [channel-buffered](../tests/pass/channel-buffered.gown) | [channel-borrowed](../tests/fail/channel-borrowed.gown) | E205 |
+| Joined worker capture (go1.27.5) | Stmt Call | [joined-capture](../tests/pass/joined-capture.gown) | [capture-interface](../tests/fail/capture-interface.gown) | E207 |
 | Channel transfer | — | [channel-transfer](../examples/channel-transfer.gown) | [channel-loan](../tests/fail/channel-loan.gown) | E201 |
 | Worker groups | — | [wait-group](../examples/wait-group.gown) | [group-copy](../tests/fail/group-copy.gown) | E205 |
 | Streams | — | [copy-file](../examples/copy-file.gown) | [close-moved](../tests/fail/close-moved.gown) | E204 |
