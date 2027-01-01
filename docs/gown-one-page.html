@@ -381,7 +381,8 @@ float32 float64</code></pre></figure>
 :=  ++  --  ==  !=  &lt;=  &gt;=  &amp;&amp;  ||  &lt;-  &lt;&lt;  &gt;&gt;  &amp;^
 &lt;   &gt;   !   =   +   -   *   /   %   &amp;   |   ^
 (   )   [   ]   {   }   ;   ,   .   :   @</code></pre></figure>
-<p>A line ending in a word (including a keyword), integer, string, field tag, <code>)</code>, <code>]</code>, <code>}</code>, <code>++</code> or <code>--</code> gets an implicit semicolon. This also applies to the last line without a trailing newline. A blank or comment-only line adds no statement. Explicit semicolons separate statements on the same line. The last one before <code>}</code> is optional. Empty statements are rejected.</p>
+<p>Insert an implicit semicolon after an identifier (including a built-in name), a numeric or text literal, a field tag, <code>)</code>, <code>]</code>, <code>}</code>, <code>++</code> or <code>--</code> at the end of a line or file. Only the keywords <code>break</code>, <code>continue</code>, <code>fallthrough</code> and <code>return</code> count as terminators. The scanner recognizes <code>fallthrough</code> even though the parser reserves it. A line can continue after <code>var</code>, <code>if</code> or <code>&amp;mut</code>. A blank or comment-only line adds no statement. Explicit semicolons separate statements on the same line. The last one before <code>}</code> is optional. Empty statements are rejected.</p>
+<p>A single underscore may separate two decimal digits within the integer part, fraction or exponent. For example, <code>1_000</code>, <code>.1_2</code> and <code>1_2.5_0e+0_1</code> represent <code>1000</code>, <code>0.12</code> and <code>125.0</code>. A leading zero keeps decimal interpretation. <a href="../tests/fail/number-separator.gown">Invalid separators</a> produce <code>E001</code> at the first misplaced underscore.</p>
 <p>Keep the opening brace on the same line as the function signature. A line can continue after an operator or a comma. A trailing comma before <code>)</code> is invalid. Write <code>&amp;mut n</code> with a boundary after <code>mut</code>. The lexer reads <code>&amp;mutn</code> as a shared borrow of a name called <code>mutn</code>. Use <code>x - -y</code> for subtraction of a negative value because <code>x--</code> means decrement.</p>
 </div>
 <div class="topic" id="numbers-and-text"><h3><span class="num">03</span>Numbers and text</h3>
@@ -432,7 +433,7 @@ func main() {
 	println(&quot;Gown\t\&quot;100%\&quot;&quot;)
 	println(-4 + 9)
 }</code></pre></figure>
-<p>Each <code>println</code> call prints a number, string or error followed by a newline. Format strings with substitutions, runes, numeric separators and hexadecimal literals are outside this version.</p>
+<p>Each <code>println</code> call prints a number, string or error followed by a newline. Format strings with substitutions, runes and hexadecimal literals are outside this version.</p>
 </div>
 <div class="topic" id="file-constants"><h3><span class="num">05</span>File constants</h3>
 <p>Declare a file constant with <code>const Name = expression</code>. Its initializer may refer to a later constant. Uppercase constants are visible through local imports, as in <code>config.Size</code>. The compiler evaluates all declarations, including unused ones. Each name has one value and no address. Initialize a variable with <code>n := Size</code> before taking a borrow or changing it.</p>
@@ -2192,6 +2193,7 @@ MapValue   = MapKey | Buffer | RecordName .
 OwnerItem  = &quot;string&quot; | &quot;[&quot; &quot;]&quot; ( Signed | &quot;byte&quot; | &quot;uint8&quot; ) | RecordName .
 Signed     = &quot;int&quot; | &quot;int64&quot; .
 Float      = &quot;float32&quot; | &quot;float64&quot; .
+Decimal    = Digit { [ &quot;_&quot; ] Digit } .
 Real       = ( Decimal &quot;.&quot; [ Decimal ] | &quot;.&quot; Decimal ) [ Exponent ] | Decimal Exponent .
 Exponent   = ( &quot;e&quot; | &quot;E&quot; ) [ &quot;+&quot; | &quot;-&quot; ] Decimal .
 Integer    = Signed | &quot;int8&quot; | &quot;int16&quot; | &quot;int32&quot; | &quot;byte&quot; | &quot;uint8&quot; | &quot;uint16&quot; | &quot;uint32&quot; | &quot;uint64&quot; .

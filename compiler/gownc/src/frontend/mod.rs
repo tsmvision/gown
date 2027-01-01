@@ -468,6 +468,17 @@ impl Parser {
         if self.eat(s) {
             Ok(())
         } else {
+            if s == "{" && self.is(";") && self.peek().end == 0 {
+                return Err(self
+                    .peek()
+                    .at
+                    .error("E002", "unexpected newline before '{'")
+                    .note(
+                        self.tokens[self.idx - 1].at,
+                        "a semicolon is inserted after this token",
+                    )
+                    .help("put the opening brace on the same line as the preceding token"));
+            }
             Err(self.peek().at.error("E002", format!("expected '{s}'")))
         }
     }
@@ -1162,6 +1173,7 @@ impl Parser {
         let mut result_names = Vec::new();
         let ret = if !borrowed
             && (self.is("{")
+                || self.is(";") && self.peek().end == 0
                 || (interface || linkage == Linkage::Import) && (self.is(";") || self.is("}")))
         {
             vec![]

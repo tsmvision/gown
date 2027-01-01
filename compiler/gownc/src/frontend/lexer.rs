@@ -4,6 +4,8 @@
 //
 // Compound tokens follow go1.0.1 src/pkg/go/scanner/scanner.go.
 // The decimal part of scanNumber follows Go 1.27.5 src/go/scanner/scanner.go.
+// Newlines and separators adapt nlsemi, digits and invalidSep from
+// src/cmd/compile/internal/syntax/scanner.go (Copyright 2016 The Go Authors).
 // See ../llvm/scheduler/LICENSE and ../llvm/scheduler/PATENTS.
 use crate::{Result, Span};
 
@@ -25,18 +27,70 @@ pub(crate) struct Token {
 }
 
 fn terminates(tokens: &[Token]) -> bool {
-    matches!(
-        tokens.last().map(|t| &t.kind),
+    match tokens.last().map(|t| &t.kind) {
+        // Keywords share the identifier token. Only break, continue,
+        // fallthrough and return end a line like an ordinary name.
+        Some(Kind::Id(word)) => !matches!(
+            word.as_str(),
+            "case"
+                | "chan"
+                | "const"
+                | "default"
+                | "defer"
+                | "else"
+                | "for"
+                | "func"
+                | "go"
+                | "goto"
+                | "if"
+                | "import"
+                | "interface"
+                | "map"
+                | "package"
+                | "range"
+                | "select"
+                | "struct"
+                | "switch"
+                | "type"
+                | "var"
+                | "mut"
+                | "extern"
+                | "export"
+                | "unsafe"
+        ),
         Some(
-            Kind::Id(_)
-                | Kind::Int(_)
-                | Kind::Real(_)
-                | Kind::Str(_)
-                | Kind::Tag(_)
-                | Kind::Sym(")" | "]" | "}" | "++" | "--")
-        )
-    )
+            Kind::Int(_)
+            | Kind::Real(_)
+            | Kind::Str(_)
+            | Kind::Tag(_)
+            | Kind::Sym(")" | "]" | "}" | "++" | "--"),
+        ) => true,
+        _ => false,
+    }
 }
+
+// A fraction and an exponent each begin a new run of digits. Do not
+// discard separators until the original byte positions have been checked.
+fn digits(bytes: &[u8], start: usize, line: usize) -> Result<usize> {
+    let mut i = start;
+    while let Some(&c) = bytes.get(i) {
+        if c == b'_' {
+            if i == start || !matches!(bytes.get(i + 1), Some(d) if d.is_ascii_digit()) {
+                return Err(Span {
+                    line,
+                    column: i + 1,
+                }
+                .error("E001", "a numeric separator must be between decimal digits")
+                .help("put a single underscore between two digits or remove it"));
+            }
+        } else if !c.is_ascii_digit() {
+            break;
+        }
+        i += 1;
+    }
+    Ok(i)
+}
+
 pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
     let mut tokens = Vec::new();
     for (row, line) in s.lines().enumerate() {
@@ -60,16 +114,11 @@ pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
                 c if c.is_ascii_digit()
                     || (c == b'.' && matches!(bytes.get(i+1),Some(v) if v.is_ascii_digit())) =>
                 {
-                    while i < bytes.len() && bytes[i].is_ascii_digit() {
-                        i += 1;
-                    }
+                    i = digits(bytes, i, at.line)?;
                     let mut float = false;
                     if bytes.get(i) == Some(&b'.') && !line[i..].starts_with("...") {
                         float = true;
-                        i += 1;
-                        while i < bytes.len() && bytes[i].is_ascii_digit() {
-                            i += 1;
-                        }
+                        i = digits(bytes, i + 1, at.line)?;
                     }
                     if matches!(bytes.get(i), Some(b'e' | b'E')) {
                         float = true;
@@ -77,24 +126,31 @@ pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
                         if matches!(bytes.get(i), Some(b'+' | b'-')) {
                             i += 1;
                         }
-                        let digits = i;
-                        while i < bytes.len() && bytes[i].is_ascii_digit() {
-                            i += 1;
-                        }
-                        if digits == i {
+                        let first = i;
+                        i = digits(bytes, i, at.line)?;
+                        if first == i {
                             return Err(pos(i).error("E001", "exponent has no digits"));
                         }
                     }
+                    let text = &line[start..i];
+                    let normalized;
+                    let value = if text.contains('_') {
+                        normalized = text.replace('_', "");
+                        normalized.as_str()
+                    } else {
+                        text
+                    };
                     if float {
-                        Kind::Real(line[start..i].into())
+                        Kind::Real(value.into())
                     } else {
                         Kind::Int(
-                            line[start..i].parse().map_err(|_| {
+                            value.parse().map_err(|_| {
                                 at.error("E001", "integer is outside the 64-bit range")
                             })?,
                         )
                     }
                 }
+
                 b'a'..=b'z' | b'A'..=b'Z' | b'_' => {
                     while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_')
                     {
@@ -174,4 +230,29 @@ pub(crate) fn lex(s: &str) -> Result<Vec<Token>> {
         },
     });
     Ok(tokens)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Adapted from Go 1.27.5 src/cmd/compile/internal/syntax/scanner_test.go
+    // (Copyright 2016 The Go Authors, see ../llvm/scheduler/LICENSE).
+    #[test]
+    fn newline_and_eof_depend_on_the_last_token() {
+        for (group, expected) in [
+            ("break continue fallthrough return _ a int 1_000 1_000.000_1 ) ] } ++ --", true),
+            ("case chan const default defer else for func go goto if import interface map package range select struct switch type var mut extern export unsafe", false),
+            ("+ - * / % & &^ << >> := = <- && || ... . ( [ { , :", false),
+        ] {
+            for word in group.split_whitespace() {
+                for suffix in ["", "\n", "\r\n", " // comment\r\n\n"] {
+                    let src = format!("{word}{suffix}");
+                    let tokens = lex(&src).unwrap();
+                    assert_eq!(matches!(tokens[1].kind, Kind::Sym(";")), expected, "{src:?}");
+                    assert_eq!(tokens.len(), if expected { 3 } else { 2 });
+                }
+            }
+        }
+    }
 }

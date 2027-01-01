@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Decimal literals and line endings
+
+Use underscores between decimal digits. A newline after a declaration keyword or `&mut` can continue the same [statement](../tests/pass/go-tokens.gown). A misplaced separator or a line break after a function signature reports its original position.
+
 ## Inherited behavior under review
 
 Gown adapts Go implementations and syntax to explicit ownership, checked borrowing and native code generation. The compiler rejects conflicting loans, invalid moves and other proven errors before writing an executable. Native applications use deterministic cleanup without a garbage collector.

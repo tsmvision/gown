@@ -55,6 +55,7 @@
     "src/cmd/compile/internal/syntax/parser.go": "f1f15c60a210705806787a967409615d917ac9dc",
     "src/cmd/compile/internal/syntax/parser_test.go": "1f5d44caa9ded3b9890d7cb13354074f486dc429",
     "src/cmd/compile/internal/syntax/scanner.go": "700908f6bda28a5bb2e199480e15e679f3d60b3d",
+    "src/cmd/compile/internal/syntax/scanner_test.go": "450ec1ff8a55f6138318e7dc84164bceaa4ca406",
     "src/cmd/compile/internal/types/size.go": "4d64c7f8d28cc9b9d5e5133431fa5d264992eb26",
     "src/cmd/compile/internal/types2/assignments.go": "ac565fd6ab191bc53c55ce084ba97fa91945a292",
     "src/cmd/compile/internal/types2/call.go": "87c68ce9da349155b765bf2049110953d020585b",

@@ -74,7 +74,9 @@ Use spaces or tabs between tokens. The lexer accepts LF and CRLF. Outside a stri
 (   )   [   ]   {   }   ;   ,   .   :   @
 ```
 
-A line ending in a word (including a keyword), integer, string, field tag, `)`, `]`, `}`, `++` or `--` gets an implicit semicolon. This also applies to the last line without a trailing newline. A blank or comment-only line adds no statement. Explicit semicolons separate statements on the same line. The last one before `}` is optional. Empty statements are rejected.
+Insert an implicit semicolon after an identifier (including a built-in name), a numeric or text literal, a field tag, `)`, `]`, `}`, `++` or `--` at the end of a line or file. Only the keywords `break`, `continue`, `fallthrough` and `return` count as terminators. The scanner recognizes `fallthrough` even though the parser reserves it. A line can continue after `var`, `if` or `&mut`. A blank or comment-only line adds no statement. Explicit semicolons separate statements on the same line. The last one before `}` is optional. Empty statements are rejected.
+
+A single underscore may separate two decimal digits within the integer part, fraction or exponent. For example, `1_000`, `.1_2` and `1_2.5_0e+0_1` represent `1000`, `0.12` and `125.0`. A leading zero keeps decimal interpretation. [Invalid separators](../tests/fail/number-separator.gown) produce `E001` at the first misplaced underscore.
 
 Keep the opening brace on the same line as the function signature. A line can continue after an operator or a comma. A trailing comma before `)` is invalid. Write `&mut n` with a boundary after `mut`. The lexer reads `&mutn` as a shared borrow of a name called `mutn`. Use `x - -y` for subtraction of a negative value because `x--` means decrement.
 
@@ -152,7 +154,7 @@ func main() {
 }
 ```
 
-Each `println` call prints a number, string or error followed by a newline. Format strings with substitutions, runes, numeric separators and hexadecimal literals are outside this version.
+Each `println` call prints a number, string or error followed by a newline. Format strings with substitutions, runes and hexadecimal literals are outside this version.
 
 ### File constants
 
@@ -2591,6 +2593,7 @@ MapValue   = MapKey | Buffer | RecordName .
 OwnerItem  = "string" | "[" "]" ( Signed | "byte" | "uint8" ) | RecordName .
 Signed     = "int" | "int64" .
 Float      = "float32" | "float64" .
+Decimal    = Digit { [ "_" ] Digit } .
 Real       = ( Decimal "." [ Decimal ] | "." Decimal ) [ Exponent ] | Decimal Exponent .
 Exponent   = ( "e" | "E" ) [ "+" | "-" ] Decimal .
 Integer    = Signed | "int8" | "int16" | "int32" | "byte" | "uint8" | "uint16" | "uint32" | "uint64" .

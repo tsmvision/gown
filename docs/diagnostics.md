@@ -29,6 +29,10 @@ The [branch example](../tests/fail/owner-path.gown) fails with `E209` on [line 1
 
 E301 identifies an unsupported layout at the field or annotation. A nested record must have a complete, earlier `@repr(C)` declaration. Use natural alignment. A query on a private record or an offset query without a field also fails with E301. A missing field is E101.
 
+## Numeric separators and newlines
+
+[Two consecutive underscores](../tests/fail/number-separator.gown) fail with `E001` at 4:14, where the first separator lacks a following digit. Remove one underscore. A [line break before the body](../tests/fail/signature-newline.gown) ends the function signature with an implicit semicolon. `E002` identifies 3:12, points back to the closing parenthesis at 3:11 and suggests keeping the opening brace on that line.
+
 ## Raw address errors
 
 E304 identifies a null origin, a nonliteral offset, misalignment or an access outside the allocation. For a byte offset into a fixed array, use an in-range multiple of the element width. E203 prevents a shared array from supplying a write. E301 reports an incompatible C parameter. E205 rejects storing or deferring a raw address. See [the native checks](testing.md#native-pointer-checks).

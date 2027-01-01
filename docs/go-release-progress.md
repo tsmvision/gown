@@ -24,7 +24,7 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Stage | 4 of 8. Modern Go syntax and types. Recheck native access with the expanded sanitizer cases. |
 | Current item | 13 of 32. Compare tokenization, line endings and precedence with the pinned Go scanner. |
 | Accepted items | 8 of 32 (25%). Verified items 01, 02, 03, 04, 05, 06, 07, 08. The latest accepted revision is `3cb26ec`. |
-| First open checks | Repeat all native checks with the borrowed-address fixtures. Check the previous runs for any additional failures. Continue item 13. |
+| First open checks | Check [run 193](https://github.com/tsmvision/gown/actions/runs/53080296077) and the scanner cases. Review the tagged struct literal tests for item 14. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -140,6 +140,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - [3cb26ec](https://github.com/tsmvision/gown/commit/3cb26ec88e2e5965edc9a6f9e7613550d707c610) passed [run 187](https://github.com/tsmvision/gown/actions/runs/53077782196), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164367206912). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164360127878) and [installation](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164367092666) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164360128127) and [installation](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164367092656) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164360128087) and [installation](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164367092673) passed.
 - The second demonstration passed. Both optimization levels reported six acquisitions and six releases and the expected order on normal and early returns. A separate notification at 22:07 New York reported 8 of 32 complete.
 - The [Ubuntu job in run 189](https://github.com/tsmvision/gown/actions/runs/53078623335/job/164362799285) and [run 190](https://github.com/tsmvision/gown/actions/runs/53078915645/job/164363731157) reached the sanitizer suite after passing the diagnostic coverage test. A scalar-only local word produced no instrumented access. The three affected fixtures now traverse caller-provided storage. Keep the mandatory check for an actual AddressSanitizer report call in each module. Credit items 09–12 only on a fully successful revision.
+
+### 2026-12-31 · Item 13 · Scanner and statement boundaries
+
+- Windows passed on runs 189 and 190. Both Ubuntu and macOS failed the sanitizer check on those revisions. The borrowed-address correction is on [3742bc1](https://github.com/tsmvision/gown/commit/3742bc1b0d5db82828584448c3e039b49537baad).
+- Adapt [the pinned scanner rules](go-reuse.md#decimal-digits-and-statement-boundaries) and register `scanner_test.go` as a source companion. Source identity, the new decimal production, the synchronized manuals and the support matrix passed local checks.
+- Run [the scanner demonstration](testing.md#scanner-and-parser-checks) with the new line-ending, separator and borrow cases on all three hosts. Check failure locations before accepting the item.
 
 ## Resume in order
 

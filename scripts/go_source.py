@@ -27,6 +27,7 @@ COMPANIONS = (
     "src/cmd/compile/README.md",
     "src/cmd/compile/internal/syntax/parser.go",
     "src/cmd/compile/internal/syntax/parser_test.go",
+    "src/cmd/compile/internal/syntax/scanner_test.go",
     "src/cmd/compile/internal/types2/assignments.go",
     "src/cmd/compile/internal/types2/decl.go",
     "src/cmd/compile/internal/types2/expr.go",

@@ -123,6 +123,7 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 | Scoped raw access (go1.27.5) | UnsafeBlock RawAddress | [raw-word](../tests/pass/raw-word.gown) | [raw-outside](../tests/fail/raw-outside.gown) | E304 |
 | Raw byte offsets (go1.27.5) | Argument Pointer | [raw-offset](../tests/pass/raw-offset.gown) | [raw-misaligned](../tests/fail/raw-misaligned.gown) | E304 |
 | Native layout (go1.27.5) | LayoutQuery | [native-layout](../tests/pass/native-layout.gown) | [native-layout-private](../tests/fail/native-layout-private.gown) | E301 |
+| Decimal tokens (go1.27.5) | Decimal | [go-tokens](../tests/pass/go-tokens.gown) | [number-separator](../tests/fail/number-separator.gown) | E001 |
 
 ## Package and CLI coverage
 

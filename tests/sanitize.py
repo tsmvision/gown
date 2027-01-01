@@ -193,6 +193,7 @@ CASES = {
     "tests/pass/view-origin.gown": "42\n7\n5\n8\n",
     "tests/pass/raw-word.gown": "41\n42\n0\n42\n",
     "tests/pass/raw-offset.gown": "42\n2\n40\n",
+    "tests/pass/go-tokens.gown": "1000\n1001\n26\n9\n",
     "tests/pass/native-layout.gown": "16\n4\n4\n12\n8\n2\n4\n42\n",
     "tests/pass/view-results.gown": "5240000\n42\n5\n3\n",
     "examples/views.gown": "2\n111\n1\n",

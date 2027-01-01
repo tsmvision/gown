@@ -24,7 +24,8 @@ Functions can refer to declarations anywhere in their package. Every path throug
 ## Lexical rules
 
 - Names match `[A-Za-z_][A-Za-z0-9_]*` and are case-sensitive. A lone `_` discards a constant group entry or a position in a multiple-result short declaration. It never introduces a name. `//` starts a line comment.
-- Spaces and tabs separate tokens. Both LF and CRLF work. Insert a semicolon after a line ending in a word, including a keyword, an integer, a text literal, a field tag, `)`, `]`, `}`, `++` or `--`. Apply this rule to a final line without a newline too.
+- Spaces and tabs separate tokens. Both LF and CRLF work. Insert an implicit semicolon after an identifier (including a built-in name), a numeric or text literal, a field tag, `)`, `]`, `}`, `++` or `--` at the end of a line or file. Only the keywords `break`, `continue`, `fallthrough` and `return` count as terminators. The scanner recognizes `fallthrough` even though the parser reserves it. A line can continue after `var`, `if` or `&mut`.
+- A single underscore may separate two decimal digits within the integer part, fraction or exponent. For example, `1_000`, `.1_2` and `1_2.5_0e+0_1` represent `1000`, `0.12` and `125.0`. A leading zero keeps decimal interpretation. [Invalid separators](../tests/fail/number-separator.gown) produce `E001` at the first misplaced underscore.
 - Keep the opening brace on the same line as the signature or condition. A semicolon is optional before the closing brace. Separate statements on one line with `;`. Empty statements and trailing argument commas are invalid. Composite literals allow a trailing comma.
 - The [parser](../compiler/gownc/src/frontend/mod.rs) reserves these names, including some for future syntax.
 
@@ -90,6 +91,7 @@ MapValue   = MapKey | Buffer | RecordName .
 OwnerItem  = "string" | "[" "]" ( Signed | "byte" | "uint8" ) | RecordName .
 Signed     = "int" | "int64" .
 Float      = "float32" | "float64" .
+Decimal    = Digit { [ "_" ] Digit } .
 Real       = ( Decimal "." [ Decimal ] | "." Decimal ) [ Exponent ] | Decimal Exponent .
 Exponent   = ( "e" | "E" ) [ "+" | "-" ] Decimal .
 Integer    = Signed | "int8" | "int16" | "int32" | "byte" | "uint8" | "uint16" | "uint32" | "uint64" .

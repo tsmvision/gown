@@ -29,6 +29,10 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Scanner and parser checks
+
+[The scanner suite](../compiler/gownc/tests/scanner.rs) compares IR and formatter output across LF, CRLF and a missing final newline. [go-tokens](../tests/pass/go-tokens.gown) prints `1000`, `1001`, `26` and `9` on successive lines. The borrow crosses a line after `mut`. Verify [the two syntax failures](diagnostics.md#numeric-separators-and-newlines) on every desktop with no emitted artifacts.
+
 ## Native memory demonstration
 
 Run the [scoped access](#scoped-raw-access-checks), [pointer](#native-pointer-checks) and [layout](#native-layout-checks) checks before the allocator probe. The [desktop suite](../tests/desktop.py) builds one [Gown buffer workload](../tests/platform/allocator_boundary.gown) with external hooks, redirects the terminal trap in the test module and links the [counting C provider](../tests/platform/allocator_boundary.c). At `-O0` and `-O2`, require the same values and counts on all three hosts. The provider moves storage on every successful resize and verifies the prefix before releasing the owner. A zero buffer makes no allocation.

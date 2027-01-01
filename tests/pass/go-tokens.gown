@@ -1,0 +1,21 @@
+package main
+
+func bump(p &mut
+    int) {
+    *p++
+}
+
+func main() {
+    var // a declaration continues after the keyword
+        value int = 1_000
+    read := &value
+    println(*read)
+    if
+        1_2.5_0e+0_1 == 125.0 {
+        bump(&mut
+            value)
+    }
+    println(value)
+    println(2 + 3 * 4 << 1)
+    println(32 >> 2 &^ 3 + 1)
+}
