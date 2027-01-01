@@ -94,6 +94,7 @@ pub(crate) enum Ty {
     MultiReader,
     MultiWriter,
     SectionReader,
+    OffsetWriter,
     BytesReader,
     StringReader,
     Mux,
@@ -341,6 +342,7 @@ impl Ty {
     pub(crate) const READER: Self = Self::Interface(0);
     pub(crate) const IO_WRITER: Self = Self::Interface(1);
     pub(crate) const READER_AT: Self = Self::Interface(2);
+    pub(crate) const WRITER_AT: Self = Self::Interface(3);
     const COUNTS: Self = Self::Map(maps::Map::COUNTS);
     const INT: Self = Self::Number(Integer::Int);
     const UINT32: Self = Self::Number(Integer::Uint32);

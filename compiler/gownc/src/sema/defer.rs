@@ -122,6 +122,7 @@ impl Builder<'_> {
                 | Ty::StreamReader
                 | Ty::NopReader(_)
                 | Ty::SectionReader
+                | Ty::OffsetWriter
                 | Ty::MultiReader
                 | Ty::MultiWriter
         ) {

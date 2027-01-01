@@ -1,0 +1,7 @@
+package main
+import "io"
+
+func main() {
+	var w io.OffsetWriter
+	w.Seek(1, io.SeekCurrent)
+}

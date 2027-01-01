@@ -1,0 +1,7 @@
+package main
+import "io"
+func bad(w &mut io.WriterAt) io.OffsetWriter { return io.NewOffsetWriter(w, 0) }
+
+func main() {
+	println(0)
+}

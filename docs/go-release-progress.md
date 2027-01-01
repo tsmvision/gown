@@ -124,6 +124,10 @@ Step 07 adds [ReadSeekCloser, ByteWriter and StringWriter](language.md#stream-wr
 
 Step 07 adds the [no-op close wrappers](language.md#readers-with-a-no-op-close) in io and io/ioutil. Preserve WriteTo only for a checked two-method receiver, keep the source exclusively borrowed and leave the real close to the caller. [The comparison](standard-library.md#reproduce-the-nopcloser-comparison) matched 2,560 lines at both levels. Local checks passed 650 workspace tests, 53 native programs, 214 diagnostics, 31 sanitizer cases, eight rejections on all four actions, the manual program, the CLI and 55 imports. Both builds released all nine acquisitions. The local suite ran past the 13:18 estimate. A new 13:21–13:26 EST estimate was sent at 13:19. Continue with OffsetWriter and checked seek operations.
 
+[Run 254](https://github.com/tsmvision/gown/actions/runs/53179689282) at `d6f6fb2` is checking the no-op close wrappers pushed at 13:20 EST. Run 248 joined run 249 in passing all three desktops. The macOS installations are still pending.
+
+Step 07 adds [OffsetWriter](language.md#writing-at-an-offset), NewOffsetWriter and the three seek constants. The [comparison](standard-library.md#reproduce-the-offset-writer-comparison) matched 15,456 lines per build, including partial writes and failed seeks. Initial probes exposed a zero-value writer without a target. The compiler now rejects empty construction and by-value results, including named results, before emission. Local checks passed 653 workspace tests, 54 native programs, 225 diagnostics, 32 sanitizer cases, eight rejections on all four actions, the manual program, the CLI and 55 imports. Both builds released both acquisitions. Continue with the io and io/ioutil discard writers.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

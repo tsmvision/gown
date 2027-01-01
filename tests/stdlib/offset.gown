@@ -1,0 +1,38 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/io.go and src/io/io_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"fmt"
+	"io"
+)
+
+type Trace struct { Calls int }
+
+func (t &mut Trace) WriteAt(data &[]byte, offset int64) (int, error) {
+	t.Calls++
+	fmt.Println("at", offset, len(data), t.Calls)
+	if offset % 5 == 1 { return 1, io.ErrShortWrite }
+	return len(data), nil
+}
+
+func main() {
+	data := []byte{65, 66, 67}
+	for base := 0; base <= 15; base++ {
+		var t Trace
+		w := io.NewOffsetWriter(&mut t, int64(base))
+		for whence := -2; whence <= 4; whence++ {
+			for delta := -12; delta <= 12; delta++ {
+				off, err := w.Seek(int64(delta), whence)
+				fmt.Println(off, err == nil)
+				n, status := w.WriteAt(data, int64(delta))
+				fmt.Println(n, status == nil)
+				k, problem := w.Write(data)
+				fmt.Println(k, problem == nil)
+				pos, e := w.Seek(0, io.SeekCurrent)
+				fmt.Println(pos, e == nil)
+			}
+		}
+	}
+}

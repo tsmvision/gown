@@ -107,6 +107,12 @@ impl Table {
             Type::Named(n) if n == "error" => Ok(Ty::Error),
             Type::Named(n) if n == "bool" => Ok(Ty::Bool),
             Type::Named(n)
+                if self.types.get(self.qualified(n, at)?.as_ref()) == Some(&Ty::OffsetWriter) =>
+            {
+                Err(at.error("E205", format!("{n} needs a borrowed WriterAt and cannot be stored or returned by value"))
+                    .help("use w := io.NewOffsetWriter(&mut target, offset) or borrow &mut io.OffsetWriter"))
+            }
+            Type::Named(n)
                 if matches!(
                     self.types.get(self.qualified(n, at)?.as_ref()),
                     Some(Ty::Interface(_))
@@ -226,6 +232,7 @@ impl Table {
             Ty::StreamReader => Some("io.streamReader"),
             Ty::MultiReader => Some("io.multiReader"),
             Ty::MultiWriter => Some("io.multiWriter"),
+            Ty::OffsetWriter => Some("io.OffsetWriter"),
             Ty::SectionReader => Some("io.SectionReader"),
             Ty::DecodeError => Some("json.DecodeError"),
             Ty::CorruptInput(crate::Codec::Hex) => Some("hex.InvalidByteError"),
@@ -581,6 +588,7 @@ fn lower_declarations(
                         | Ty::BytesReader
                         | Ty::StringReader
                         | Ty::SectionReader
+                        | Ty::OffsetWriter
                         | Ty::File
                         | Ty::Conn
                         | Ty::Listener
@@ -916,6 +924,7 @@ impl Builder<'_> {
             Ty::StreamReader => "io reader adapter".into(),
             Ty::MultiReader => "io multi-reader".into(),
             Ty::MultiWriter => "io multi-writer".into(),
+            Ty::OffsetWriter => "io.OffsetWriter".into(),
             Ty::SectionReader => "io.SectionReader".into(),
             Ty::Interface(id) => self.table.interfaces[id].name.clone(),
             Ty::Writer => "http.ResponseWriter".into(),
@@ -2252,6 +2261,14 @@ impl Builder<'_> {
                 }
                 let p = self.place(path, at, false)?;
                 let ty = self.out.ty(p);
+                if ty == Ty::OffsetWriter {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "an offset writer cannot move away from its borrowed WriterAt",
+                        )
+                        .help("pass the offset writer by exclusive reference"));
+                }
                 if matches!(
                     ty,
                     Ty::BytesReader
@@ -3579,6 +3596,7 @@ impl Builder<'_> {
                 kind @ (Ty::BytesReader
                 | Ty::StringReader
                 | Ty::SectionReader
+                | Ty::OffsetWriter
                 | Ty::StreamReader
                 | Ty::NopReader(_)
                 | Ty::Scanner

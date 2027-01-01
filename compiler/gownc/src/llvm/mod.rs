@@ -96,6 +96,7 @@ fn ty(t: Ty) -> String {
         Ty::NopReader(_) => "%io.nop".into(),
         Ty::StreamReader => "%io.reader".into(),
         Ty::MultiReader | Ty::MultiWriter => "%io.multi".into(),
+        Ty::OffsetWriter => "%io.offset".into(),
         Ty::SectionReader => "%io.section".into(),
         Ty::BytesReader | Ty::StringReader => "%cursor".into(),
         Ty::Conn | Ty::Listener => "%socket".into(),
@@ -1050,6 +1051,9 @@ done:
         || calls("io.MultiWriter")
     {
         header.push_str(include_str!("multi.ll"));
+    }
+    if uses(Ty::OffsetWriter) || calls("io.NewOffsetWriter") {
+        header.push_str(include_str!("offset.ll"));
     }
     if uses(Ty::SectionReader) || calls("io.NewSectionReader") {
         header.push_str(include_str!("section.ll"));

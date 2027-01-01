@@ -345,6 +345,10 @@ The [entry program](../tests/pass/go-iter-entries.gown) covers map pairs, indepe
 
 [The native program](../tests/pass/go-nop-closer.gown) distinguishes Read, Close and WriteTo with counters. It exercises repeated closes, ongoing reads, an independent original close and direct copying through an optional WriteTo. The [compiler cases](../compiler/gownc/tests/nop_closer.rs) require a live exclusive loan, reject wrapper moves and private projections and check the legacy constructor without importing io. [The comparison](standard-library.md#reproduce-the-nopcloser-comparison) includes empty input, a read splitting UTF-8 bytes and the remaining byte count.
 
+## OffsetWriter checks
+
+[The offset writer fixture](../tests/pass/go-offset.gown) observes the absolute destination and relative position. Check partial writes, invalid counts, failed seeks, absolute overflow, nested adapters and WriterAt calls that preserve the sequential cursor. [Compiler tests](../compiler/gownc/tests/offset.rs) reject invalid owners, including a named result without a target. [The comparison](standard-library.md#reproduce-the-offset-writer-comparison) traces each target call before reporting the returned count and status.
+
 ## Stream interface checks
 
 [The writer fixture](../tests/pass/go-io-writers.gown) projects ReadSeekCloser to ReadSeeker, dispatches through ByteWriter and StringWriter and distinguishes direct text from byte writes. [The compiler tests](../compiler/gownc/tests/io_writers.rs) require the dynamic byte guard before indirect dispatch. They reject out-of-range constants, missing methods, incompatible receivers, shared writers and moved text. A concrete writer with a consuming WriteString still uses Write. The [comparison](standard-library.md#reproduce-the-stream-writer-comparison) cycles through all byte values.

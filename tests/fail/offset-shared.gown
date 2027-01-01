@@ -1,0 +1,7 @@
+package main
+import "io"
+func bad(w &io.OffsetWriter) {}
+
+func main() {
+	println(0)
+}

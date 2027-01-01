@@ -348,6 +348,12 @@ impl Table {
         }
         if let Type::Named(n) = &p.ty {
             let qualified = self.qualified(n, p.at)?;
+            if self.types.get(qualified.as_ref()) == Some(&Ty::OffsetWriter) {
+                if p.mode != Mode::Unique {
+                    return Err(p.at.error("E205", format!("{n} parameters require &mut")));
+                }
+                return Ok((Mode::Unique, Ty::OffsetWriter));
+            }
             if let Some(&ty @ Ty::Interface(id)) = self.types.get(qualified.as_ref()) {
                 if id < resources::IO_INTERFACES.len()
                     && ty != Ty::READER_AT

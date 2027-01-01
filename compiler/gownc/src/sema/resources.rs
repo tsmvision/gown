@@ -317,6 +317,19 @@ impl Table {
         }
         let integer = (Mode::Value, Ty::INT);
         self.types
+            .insert("io.OffsetWriter".into(), Ty::OffsetWriter);
+        self.register(
+            "io.NewOffsetWriter",
+            &[(Mode::Unique, Ty::WRITER_AT), integer],
+            &[Ty::OffsetWriter],
+        );
+        for method in ["Write", "WriteAt", "Seek"] {
+            self.functions.insert(
+                format!("io.OffsetWriter.{method}"),
+                io_method(Ty::OffsetWriter, method),
+            );
+        }
+        self.types
             .insert("io.SectionReader".into(), Ty::SectionReader);
         self.register(
             "io.NewSectionReader",
@@ -384,7 +397,7 @@ impl Table {
     }
 }
 
-// Public method sets from go1.27.5 src/io/io.go. The first three IDs
+// Public method sets from go1.27.5 src/io/io.go. The first four IDs
 // are used by library signatures across packages. Each list is sorted for
 // method lookup and for projection into smaller borrowed interfaces.
 pub(super) const IO_INTERFACES: &[(&str, &[&str])] = &[

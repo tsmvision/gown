@@ -1,0 +1,10 @@
+package main
+import (
+	"io"
+	"bytes"
+)
+
+func main() {
+	var out bytes.Buffer
+	io.NewOffsetWriter(&mut out, 0)
+}

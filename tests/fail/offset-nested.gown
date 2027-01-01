@@ -1,0 +1,12 @@
+package main
+import "io"
+type Sink struct { Last int }
+func (s &mut Sink) WriteAt(p &[]byte, at int) (int, error) { s.Last = at; return len(p), nil }
+
+func main() {
+	var s Sink
+	w := io.NewOffsetWriter(&mut s, 10)
+	inner := io.NewOffsetWriter(&mut w, 3)
+	println(s.Last)
+	inner.Seek(0, 0)
+}

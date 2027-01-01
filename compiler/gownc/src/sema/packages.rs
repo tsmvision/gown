@@ -232,7 +232,11 @@ impl Table {
                 "io" => {
                     self.require_alloc(at)?;
                     self.io_signatures();
-                    include_str!("../../../../src/io/copy.gown")
+                    concat!(
+                        include_str!("../../../../src/io/copy.gown"),
+                        "\n",
+                        include_str!("../../../../src/io/offset.gown")
+                    )
                 }
                 "os" => {
                     if self.options.profile != Profile::Std {
@@ -687,6 +691,7 @@ impl Table {
             if matches!(
                 path.as_str(),
                 "net/http"
+                    | "io"
                     | "log"
                     | "bytes"
                     | "unicode"

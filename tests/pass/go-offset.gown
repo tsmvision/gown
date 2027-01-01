@@ -1,0 +1,81 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/io.go and src/io/io_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"io"
+	"errors"
+)
+
+type Target struct {
+	Total int
+	Last int
+	Calls int
+	Mode int
+}
+
+func (t &mut Target) WriteAt(p &[]byte, offset int) (int, error) {
+	t.Calls++
+	t.Last = offset
+	if t.Mode == 1 { return 1, io.ErrShortWrite }
+	if t.Mode == 2 { return len(p)+1, nil }
+	if t.Mode == 3 { return -1, nil }
+	for i := 0; i < len(p); i++ { t.Total += p[i] }
+	return len(p), nil
+}
+
+func seek(w &mut io.Seeker, delta, whence, want int, fail bool) {
+	pos, err := w.Seek(delta, whence)
+	if pos != want || (err != nil) != fail { println("seek") }
+}
+
+func check(w &mut io.WriteSeeker) {
+	p := []byte{65, 66}
+	n, err := w.Write(p)
+	if n != 2 || err != nil { println("write") }
+	seek(w, 0, io.SeekCurrent, 2, false)
+	seek(w, -1, io.SeekCurrent, 1, false)
+	seek(w, -2, io.SeekCurrent, 0, true)
+	seek(w, -1, io.SeekStart, 0, true)
+	seek(w, 12, io.SeekEnd, 0, true)
+	seek(w, 1, 4, 0, true)
+	seek(w, 0, io.SeekCurrent, 1, false)
+	seek(w, 3, io.SeekStart, 3, false)
+}
+
+func main() {
+	var target Target
+	w := io.NewOffsetWriter(&mut target, 10)
+	check(&mut w)
+	data := []byte{1, 2}
+	first, initial := w.WriteAt(data, 5)
+	if first != 2 || initial != nil { println("at") }
+	n, err := w.WriteAt(data, -1)
+	if n != 0 || err == nil { println("negative") }
+	m, overflow := w.WriteAt(data, 9223372036854775807)
+	if m != 0 || overflow == nil { println("overflow") }
+	seek(&mut w, 9223372036854775807, io.SeekStart, 0, true)
+	seek(&mut w, 9223372036854775807, io.SeekCurrent, 0, true)
+	seek(&mut w, 0, io.SeekCurrent, 3, false)
+	count, status := w.Write(data)
+	if count != 2 || status != nil || target.Last != 13 || target.Total != 137 || target.Calls != 3 { println("base") }
+	target.Mode = 1
+	short := io.NewOffsetWriter(&mut target, 20)
+	written, partial := short.Write(data)
+	if written != 1 || !errors.Is(partial, io.ErrShortWrite) { println("partial") }
+	seek(&mut short, 0, io.SeekCurrent, 1, false)
+	for i := 2; i <= 3; i++ {
+		target.Mode = i
+		bad := io.NewOffsetWriter(&mut target, 0)
+		k, invalid := bad.Write(data)
+		if k != 0 || invalid == nil { println("invalid") }
+		seek(&mut bad, 0, io.SeekCurrent, 0, false)
+	}
+	target.Mode = 0
+	a := io.NewOffsetWriter(&mut target, 100)
+	b := io.NewOffsetWriter(&mut a, 50)
+	x, last := b.Write(data)
+	if x != 2 || last != nil || target.Last != 150 { println("nested") }
+	println("ok")
+}

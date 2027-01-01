@@ -1595,6 +1595,35 @@ This prints `2` and `λ`. `io.StringWriter` borrows its receiver exclusively and
 
 A parameter `r &mut io.ReadSeekCloser` provides `Read`, `Seek` and `Close`. It can supply a smaller interface such as `io.ReadSeeker` by borrowing the same receiver. A consuming cleanup method cannot supply a borrowed `Close`.
 
+### Writing at an offset
+
+```gown
+package main
+
+import "io"
+
+type Trace struct { Last int }
+
+func (t &mut Trace) WriteAt(p &[]byte, off int) (int, error) {
+    t.Last = off
+    return len(p), nil
+}
+
+func main() {
+    var dst Trace
+    w := io.NewOffsetWriter(&mut dst, 10)
+    w.Seek(3, io.SeekStart)
+    data := []byte{65, 66}
+    n, err := w.Write(data)
+    if err == nil { println(n) }
+    println(dst.Last)
+}
+```
+
+This prints `2` and `13`. In `alloc` or `std`, `io.NewOffsetWriter(&mut target, base)` keeps an exclusive borrow of an `io.WriterAt`. Use `:=` in the declaring scope and pass a live wrapper to helpers as `&mut io.OffsetWriter`. An uninitialized wrapper, a move or a by-value return fails with `E205`.
+
+`Write(data)` borrows its bytes and advances by the accepted count even on a partial write with an error. `WriteAt(data, offset)` uses the original base and leaves the sequential position unchanged. `Seek(delta, whence)` returns the new relative position and an error. Use `io.SeekStart` (0) or `io.SeekCurrent` (1). This writer rejects `io.SeekEnd` (2), an unknown origin or a position before the base. A failed seek preserves the old position. Invalid offsets, unrepresentable write ranges and invalid counts from a target produce errors.
+
 ### Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.

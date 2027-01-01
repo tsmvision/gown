@@ -1,0 +1,38 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/io.go and src/io/io_test.go. See src/slices/LICENSE and PATENTS.
+
+// Track a relative position. Validate the absolute offset before handing
+// data to the target. WriteAt leaves the sequential position unchanged.
+const (
+	SeekStart = 0
+	SeekCurrent = 1
+	SeekEnd = 2
+)
+
+func offsetWrite(w &mut io.WriterAt, data &[]byte, base, pos int) (int, error) {
+	if pos < 0 || base > 9223372036854775807-pos {
+		return 0, errors.New("Seek: invalid offset")
+	}
+	absolute := base+pos
+	if absolute < 0 || len(data) > 9223372036854775807-absolute || len(data) > 9223372036854775807-pos {
+		return 0, errors.New("Seek: invalid offset")
+	}
+	n, err := w.WriteAt(data, absolute)
+	if n < 0 || n > len(data) { return 0, errors.New("invalid write result") }
+	return n, err
+}
+
+func offsetSeek(base, pos, delta, whence int) (int, error) {
+	next := delta
+	if whence == SeekCurrent {
+		if delta > 9223372036854775807-pos { return 0, errors.New("Seek: invalid offset") }
+		next = pos+delta
+	} else if whence != SeekStart {
+		return 0, errors.New("Seek: invalid whence")
+	}
+	if next < 0 || base > 9223372036854775807-next {
+		return 0, errors.New("Seek: invalid offset")
+	}
+	return next, nil
+}
