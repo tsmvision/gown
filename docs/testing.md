@@ -395,6 +395,8 @@ Test the [pattern matcher](../compiler/gownc/src/embed.rs) with `cargo test -p g
 
 The [directory program](../tests/pass/go-embed-dir.gown) checks root, zero FS, name order, file kinds, complete modes, independent metadata and the size of a UTF-8 file. Require `ok` at O0 and O2, 151 acquisitions and 151 releases with two resizes. The [compiler checks](../compiler/gownc/tests/directory_entries.rs) cover alloc without host files and reject core. The ten `edir-*` failures must agree across check, IR, build and run. A borrowed entry blocks slice growth and a consumed snapshot cannot be used again.
 
+The [embedded handle program](../tests/pass/go-embed-open.gown) checks independent positions, offsets, short reads, end-of-file rules, directory batches, direct helpers and the zero FS. Compare [both native builds](standard-library.md#reproduce-the-embedded-handle-comparison). Each has 69 acquisitions and 69 releases with no resizes. Run the [borrowed interface tests](../compiler/gownc/tests/embedded_open.rs) and all twelve `eopen-*` diagnostics on four actions. The new manual example should print 4 and 111 on separate lines.
+
 Run `cargo test -p gownc --test embedded` for loader isolation, static descriptors, text validation and diagnostics. The [example](../tests/pass/go-embedded.gown) compares independent reads against binary and Unicode inputs. The twelve `emb-*` cases check names, bounds, types and ownership through all four compiler actions. The [desktop suite](../tests/desktop.py) relocates an input after building, executes the standalone output, then checks missing input, binary text, nested modules, symbolic links on Unix, explicit mappings and package discovery. Failed builds must leave no executable.
 
 ## Stream interface checks

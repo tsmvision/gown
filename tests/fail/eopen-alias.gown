@@ -1,0 +1,8 @@
+package main
+import "embed"
+func main() {
+	var f embed.File
+	ref := &f
+	f.Seek(0, 0)
+	ref.Stat()
+}

@@ -1,0 +1,9 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	var f embed.File
+	items, err := fs.ReadDir(f, ".")
+}

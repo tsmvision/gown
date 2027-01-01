@@ -1,0 +1,6 @@
+package main
+import "embed"
+func main() {
+	var files embed.FS
+	f, err := files.Open(12)
+}

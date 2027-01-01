@@ -1,0 +1,6 @@
+package main
+import "embed"
+func main() {
+	var f embed.File
+	println(f.pos)
+}

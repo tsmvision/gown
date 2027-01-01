@@ -56,9 +56,9 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [bufio.Writer](../src/bufio/writer.gown) | [NewWriter, NewWriterSize, Size, Available, Buffered, Write, WriteString, WriteByte, WriteRune, ReadFrom and Flush](language.md#buffering-output) | Each wrapper owns its buffer. The sink exposes Write. Optional sink delegation, Reset and AvailableBuffer remain open. |
 | [path/filepath](../src/path/filepath/local.gown) | [IsLocal and Localize](language.md#checking-local-paths) | Check borrowed names in alloc or std. Localize returns an owned host path. Symlink resolution and filesystem traversal are separate operations. |
 | [io](../src/io/copy.gown) | [ReadSeekCloser, ByteWriter, StringWriter and direct text writes](language.md#stream-writers-and-closable-readers) | The table contains the 22 public interfaces from io.go. An io.Writer projection exposes only Write. [NopCloser](language.md#readers-with-a-no-op-close) preserves a visible WriterTo. [OffsetWriter](language.md#writing-at-an-offset) borrows a WriterAt and exposes Write, WriteAt and Seek. [Discard](language.md#discarding-output) is a stateless writer. Pipe remains open. |
-| [embed](../src/embed/embed.gown) | [Package-level string, byte and FS bindings and FS.ReadFile](language.md#embedding-package-files) | Files, recursive directories, wildcards and `all:` in alloc or std. Static storage is shared. ReadFile returns an owner. [ReadDir](language.md#reading-embedded-directories) returns owned entries. The file opening API is pending. |
+| [embed](../src/embed/embed.gown) | [Package-level string, byte and FS bindings and FS.ReadFile](language.md#embedding-package-files) | Files, recursive directories, wildcards and `all:` in alloc or std. Static storage is shared. ReadFile returns an owner. [ReadDir](language.md#reading-embedded-directories) returns owned entries. [Open](language.md#opening-embedded-files) returns an owned snapshot with a cursor. |
 | [os](../src/os/env.gown) | [LookupEnv, Getenv, ExpandEnv, TempDir, user directories and path separators](language.md#environment-and-user-directories) | Return owned strings in std. Environment mutation, a custom Expand callback and the newer Windows GetTempPath2W selection remain open. |
-| [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. [FileInfo and DirEntry](language.md#reading-embedded-directories) support owned metadata, FileInfoToDirEntry and FormatDirEntry. General filesystem interfaces and walking remain open. |
+| [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. [FileInfo and DirEntry](language.md#reading-embedded-directories) support owned metadata, FileInfoToDirEntry and FormatDirEntry. [File, ReadDirFile, ReadFileFS, ReadDirFS, ReadFile and ReadDir](language.md#opening-embedded-files) cover borrowed dispatch. General Open fallback and walking remain open. |
 | [io/ioutil](../src/io/ioutil/ioutil.gown) | Go ioutil.go. ReadAll, ReadFile, WriteFile, [Discard](language.md#discarding-output) and [NopCloser](language.md#readers-with-a-no-op-close) | Reuse io and os. The reader is exclusive and file inputs are shared. ReadDir and temporary-file helpers remain open. |
 | [encoding/ascii85](../src/encoding/ascii85/stream.gown) | Go ascii85.go. NewEncoder and NewDecoder use the existing Encode, Decode and MaxEncodedLen operations. | The writer buffers up to three bytes and flushes on Close. Adapters borrow endpoints exclusively. A short write without an error returns io.ErrShortWrite. The decoder limits consecutive empty reads to 100. |
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
@@ -565,6 +565,31 @@ do
     wc -l "$base/embed-dir-$level.txt"
 done
 ```
+
+## Reproduce the embedded handle comparison
+
+The [handle program](../tests/pass/go-embed-open.gown) reads an embedded file before and after seeking, requests partial data, checks both kinds of handles and exercises the direct `io/fs` helpers. The Go adapter asserts the optional interfaces exposed by the returned file. Gown borrows the concrete handle. Use the [pinned toolchain](#reproduce-the-division-comparison).
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+mkdir -p "$base/dir-data/a"
+cp tests/pass/dir-data/a.b "$base/dir-data/"
+cp tests/pass/dir-data/a/*.txt "$base/dir-data/a/"
+sed -e 's/import (/import ( "fmt";/' -e 's/println(/fmt.Println(/g' -e 's/\&mut //g' -e 's/\&io.ReaderAt/io.ReaderAt/g' -e 's/random(f)/random(f.(io.ReaderAt))/' -e 's/position(f)/position(f.(io.ReadSeeker))/' -e 's/visit(d)/visit(d.(fs.ReadDirFile))/' tests/pass/go-embed-open.gown > "$base/embed-open.go"
+go run "$base/embed-open.go" > "$base/embed-open.expected"
+test "$(cat "$base/embed-open.expected")" = ok
+"$GOWN" emit-llvm tests/pass/go-embed-open.gown > "$base/embed-open.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/embed-open.ll" -o "$base/embed-open-$level"
+    "$base/embed-open-$level" > "$base/embed-open-$level.txt"
+    cmp "$base/embed-open.expected" "$base/embed-open-$level.txt"
+    wc -l "$base/embed-open-$level.txt"
+done
+```
+
+An additional comparison opened `dir-data/a.b` once per origin from -1 through 3. For offsets -10 through 10 and buffer lengths 0 through 9, compare the seek result, ReadAt result, byte sum, sequential read result, second byte sum and current position. For every pair of counts from -2 through 5, read `dir-data` five times using the second count only on the second read. Compare the count, error and formatted entries. Both Gown builds matched all 5,698 Go output lines. The tagged embed implementation treats an unrecognized origin as absolute. Use the three documented origins in applications.
 
 ## Reproduce the stream writer comparison
 

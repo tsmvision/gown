@@ -2017,6 +2017,46 @@ With the same five-byte file beside the source, this prints `- message.txt`. `Re
 
 Gown represents these two types as records. A snapshot stores `Base string`, `Bytes int64` and `Bits uint32`. The entry keeps its snapshot private. Iterating over the result borrows each element for reading. End the borrow before growing or moving the slice. Modification times and platform-specific metadata remain open.
 
+## Opening embedded files
+
+```gown
+package main
+
+import (
+    "embed"
+    "io"
+)
+
+//go:embed message.txt
+var files embed.FS
+
+func main() {
+    f, err := files.Open("message.txt")
+    if err != nil { println(err); return }
+    pos, problem := f.Seek(-1, io.SeekEnd)
+    if problem != nil { println(problem); return }
+    buf := make([]byte, 1)
+    n, status := f.Read(&mut buf)
+    if n == 1 && status == nil { println(pos); println(buf[0]) }
+    f.Close()
+}
+```
+
+For `message.txt` containing the five bytes `hello`, this prints `4` and `111`. Each successful `Open` returns an owned `embed.File` with its own cursor. Invalid or missing names return `fs.ErrNotExist`. Check the error before using the handle. An empty FS still opens the root directory.
+
+| Operation | Contract |
+|---|---|
+| `f.Stat()` | Return an independent `fs.FileInfo` and an error |
+| `f.Read(&mut buf)` | Advance by the number copied. Return `io.EOF` on a read starting at the end |
+| `f.ReadAt(&mut buf, offset)` | Read at an absolute offset without advancing. A short read returns the count and `io.EOF` |
+| `f.Seek(delta, origin)` | Use `io.SeekStart`, `io.SeekCurrent` or `io.SeekEnd`. The valid range includes the end. An invalid offset returns `fs.ErrInvalid` and leaves the cursor unchanged |
+| `f.ReadDir(n)` | On a directory, return up to `n` entries. For positive `n` at the end, return `io.EOF`. For nonpositive `n`, return all remaining entries and no error |
+| `f.Close()` | A successful open holds no host descriptor. As in Go embed, close succeeds repeatedly. Scope exit releases the owned snapshot |
+
+Pass `&mut f` to a parameter of type `&mut fs.File` or `&mut fs.ReadDirFile`. Use a shared `&io.ReaderAt` for positional reads. Moving the handle transfers the cursor. An outstanding shared borrow prevents advancing it. The concrete Gown handle rejects byte operations on directories and directory reads on files.
+
+The direct helpers `fs.ReadFile(files, name)` and `fs.ReadDir(files, name)` borrow a provider implementing `fs.ReadFileFS` or `fs.ReadDirFS`, respectively. Each requires its corresponding read method. Providers offering only `Open` currently need explicit handle operations.
+
 ## Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.

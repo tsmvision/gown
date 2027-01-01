@@ -1,0 +1,37 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/fs.go, readfile.go and readdir.go.
+// See src/slices/LICENSE and PATENTS.
+
+// Borrow implementations at the call site. Reading advances a cursor.
+// Asking for a snapshot only needs shared access.
+type File interface {
+	Stat() (FileInfo, error)
+	mut Read(p &mut []byte) (int, error)
+	mut Close() error
+}
+
+type ReadDirFile interface {
+	Stat() (FileInfo, error)
+	mut Read(p &mut []byte) (int, error)
+	mut Close() error
+	mut ReadDir(n int) ([]DirEntry, error)
+}
+
+// The direct Go dispatch paths are separate borrowed method sets.
+// They return owned bytes or entries without returning an interface.
+type ReadFileFS interface {
+	ReadFile(name &string) ([]byte, error)
+}
+
+type ReadDirFS interface {
+	ReadDir(name &string) ([]DirEntry, error)
+}
+
+func ReadFile(fsys &ReadFileFS, name &string) ([]byte, error) {
+	return fsys.ReadFile(name)
+}
+
+func ReadDir(fsys &ReadDirFS, name &string) ([]DirEntry, error) {
+	return fsys.ReadDir(name)
+}

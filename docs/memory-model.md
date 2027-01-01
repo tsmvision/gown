@@ -324,6 +324,10 @@ A read-only result can refer to a byte or integer buffer field of a borrowed rec
 
 When the caller supplies the whole record, the returned view protects that argument until the last use. Passing a single field to a helper protects only that field. Neither a local record nor a record passed by value can lend its storage beyond the call. See [a forwarded view](../tests/pass/view-origin.gown) and [an escaping local](../tests/fail/view-receiver.gown).
 
+## Embedded handles
+
+[Opening a file](language.md#opening-embedded-files) returns an owner with an independent cursor. A shared handle can provide Stat and ReadAt. A sequential read, a seek, a directory batch or Close needs an exclusive handle. Both byte read operations borrow their destination exclusively. Returned metadata and batches own their data. The [cursor conflict](../tests/fail/eopen-alias.gown) and [overlapping destination](../tests/fail/eopen-buffer.gown) fail before code generation. A [moved handle](../tests/fail/eopen-move.gown) cannot be closed by its former owner.
+
 ## Interface loans
 
 A borrowed interface never owns the record. Conversion creates a loan of the original place. Passing a wider interface where a narrower one is required keeps this origin. The [view test](../tests/fail/interface-view.gown) rejects a mutation at line 10 and points to the borrow at line 9 and use at line 11. [Returning a local label](../tests/fail/interface-escape.gown) would release the owner while its bytes remain borrowed. Passing the same receiver as both an exclusive interface and a separate argument also [fails](../tests/fail/interface-overlap.gown).

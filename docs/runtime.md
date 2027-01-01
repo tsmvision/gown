@@ -144,6 +144,8 @@ Every embedded binding uses a private constant descriptor. Functions in the same
 
 [ReadDir](../src/embed/embed.gown) finds the first path with the requested prefix. Only the matching range contributes children. The temporary map stores byte lengths for files and a negative marker for directories. Sorting the collected names handles a directory such as `a` before a file such as `a.b`. The returned slice owns its entries and each [metadata snapshot](../src/io/fs/readdir.gown) owns its name. The listing reads sizes from descriptors without copying file contents.
 
+An [open embedded file](../src/embed/open.gown) stores a copy of its bytes. A directory stores sorted names and sizes. The cursor belongs to the handle. An empty name marks the invalid zero value. The seek implementation checks both bounds before adding the offset, including large positive and negative deltas. A valid handle can be closed repeatedly. Scope cleanup releases the owned buffers. No host path is reopened.
+
 ## Environment lookup
 
 The [POSIX binding](../compiler/gownc/src/llvm/env-posix.ll) materializes a terminated copy of the exact key slice and copies the value before returning. The [Windows binding](../compiler/gownc/src/llvm/env-windows.ll) converts a key to UTF-16, queries the needed space, rejects an enlarged second result and returns UTF-8 bytes. The empty internal key requests GetTempPathW. Public lookup rejects an empty key. The [os package](../src/os/env.gown) validates text before returning an owner. Never retain a host pointer. No setter runs in these paths.

@@ -1,0 +1,11 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	var files embed.FS
+	inspect(files)
+}
+
+func inspect(f &fs.File) {}

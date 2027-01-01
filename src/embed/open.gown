@@ -1,0 +1,100 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/embed/embed.go. See src/slices/LICENSE and PATENTS.
+
+// An open handle owns its snapshot and cursor. The zero value is invalid.
+// Regular files hold bytes. Directories hold sorted immediate children.
+type File struct {
+	name string
+	data []byte
+	keys []string
+	sizes []int
+	pos int
+	directory int
+}
+
+func baseName(name &string) string {
+	start := len(name)
+	for start > 0 && name[start-1] != 47 { start-- }
+	return strings.Clone(name[start:])
+}
+
+func (f &FS) Open(name &string) (File, error) {
+	var invalid File
+	if !fs.ValidPath(name) { return invalid, fs.ErrNotExist }
+	i := lookup(f.names, name)
+	if i >= 0 {
+		return File{name: baseName(name), data: contents(f.data, i)}, nil
+	}
+	children, err := directory(f.names, f.data, name)
+	if err != nil { return invalid, err }
+	keys := slices.Sorted(maps.Keys(children))
+	sizes := make([]int, len(keys))
+	for j, key := range keys { sizes[j] = children[key] }
+	return File{name: baseName(name), directory: 1, keys: keys, sizes: sizes}, nil
+}
+
+func (f &File) Stat() (fs.FileInfo, error) {
+	if len(f.name) == 0 {
+		var empty fs.FileInfo
+		return empty, fs.ErrInvalid
+	}
+	if f.directory != 0 { return metadata(f.name, -1), nil }
+	return metadata(f.name, len(f.data)), nil
+}
+
+func readAt(data &[]byte, offset int, dst &mut []byte) int {
+	return copy(dst, data[offset:])
+}
+
+func (f &mut File) Read(dst &mut []byte) (int, error) {
+	if len(f.name) == 0 { return 0, fs.ErrInvalid }
+	if f.directory != 0 { return 0, errors.New("is a directory") }
+	if f.pos >= len(f.data) { return 0, io.EOF }
+	n := readAt(f.data, f.pos, dst)
+	f.pos += n
+	return n, nil
+}
+
+func (f &File) ReadAt(dst &mut []byte, offset int) (int, error) {
+	if len(f.name) == 0 || f.directory != 0 || offset < 0 || offset > len(f.data) { return 0, fs.ErrInvalid }
+	n := readAt(f.data, offset, dst)
+	if n < len(dst) { return n, io.EOF }
+	return n, nil
+}
+
+func (f &mut File) Seek(offset, whence int) (int, error) {
+	if len(f.name) == 0 || f.directory != 0 { return 0, fs.ErrInvalid }
+	base := 0
+	if whence == io.SeekCurrent { base = f.pos } else if whence == io.SeekEnd { base = len(f.data) }
+	if offset < -base || offset > len(f.data)-base { return 0, fs.ErrInvalid }
+	f.pos = base + offset
+	return f.pos, nil
+}
+
+// No operating system descriptor is held. Match embed's no-op Close.
+// Normal Gown scope cleanup releases the snapshot exactly once.
+func (f &mut File) Close() error {
+	if len(f.name) == 0 { return fs.ErrInvalid }
+	return nil
+}
+
+func batch(keys &[]string, sizes &[]int, start, n int) []fs.DirEntry {
+	list := make([]fs.DirEntry, 0, n)
+	for i := start; i < start+n; i++ {
+		info := metadata(keys[i], sizes[i])
+		list = append(list, fs.FileInfoToDirEntry(info))
+	}
+	return list
+}
+
+func (f &mut File) ReadDir(count int) ([]fs.DirEntry, error) {
+	var empty []fs.DirEntry
+	if len(f.name) == 0 || f.directory == 0 { return empty, fs.ErrInvalid }
+	n := len(f.keys)-f.pos
+	if n == 0 && count > 0 { return empty, io.EOF }
+	if count > 0 && count < n { n = count }
+	start := f.pos
+	f.pos += n
+	return batch(f.keys, f.sizes, start, n), nil
+}

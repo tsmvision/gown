@@ -19,7 +19,7 @@ const PACKAGES: &[(&str, Option<&str>)] = &[
     ("container/ring", source!("container/ring/ring.gown")),
     ("context", None),
     ("database/sql", None),
-    ("embed", source!("embed/embed.gown")),
+    ("embed", source!("embed/embed.gown", "embed/open.gown")),
     ("encoding", source!("encoding/encoding.gown")),
     ("encoding/ascii85", None),
     ("encoding/asn1", None),
@@ -48,6 +48,7 @@ const PACKAGES: &[(&str, Option<&str>)] = &[
         source!(
             "io/fs/fs.gown",
             "io/fs/readdir.gown",
+            "io/fs/file.gown",
             "internal/fs-path.gown"
         ),
     ),

@@ -1,0 +1,9 @@
+package main
+import "embed"
+func main() {
+	var f embed.File
+	buf := make([]byte, 2)
+	view := &buf
+	f.Read(&mut buf)
+	println(len(view))
+}

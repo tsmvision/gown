@@ -1,0 +1,94 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/embed/internal/embedtest/embed_test.go and
+// src/testing/fstest/testfs.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"embed"
+	"errors"
+	"io"
+	"io/fs"
+)
+
+//go:embed dir-data
+var files embed.FS
+
+func examine(f &mut fs.File) {
+	info, err := f.Stat()
+	if err != nil || info.Name() != "a.b" || info.Size() != 6 || info.IsDir() { println("stat") }
+	buf := make([]byte, 2)
+	n, problem := f.Read(&mut buf)
+	if n != 2 || problem != nil || buf[0] != 104 || buf[1] != 101 { println("start") }
+}
+
+func random(f &io.ReaderAt) {
+	buf := make([]byte, 3)
+	n, err := f.ReadAt(&mut buf, 4)
+	if n != 2 || err != io.EOF || buf[0] != 111 || buf[1] != 10 { println("short") }
+	_, negative := f.ReadAt(&mut buf, -1)
+	_, past := f.ReadAt(&mut buf, 7)
+	if !errors.Is(negative, fs.ErrInvalid) || !errors.Is(past, fs.ErrInvalid) { println("bounds") }
+	var empty []byte
+	m, e := f.ReadAt(&mut empty, 6)
+	if e != nil || m != 0 { println("at end") }
+}
+
+func position(f &mut io.ReadSeeker) {
+	pos, err := f.Seek(0, io.SeekCurrent)
+	if pos != 2 || err != nil { println("position") }
+	_, fail := f.Seek(-3, io.SeekCurrent)
+	_, over := f.Seek(9223372036854775807, io.SeekEnd)
+	if !errors.Is(fail, fs.ErrInvalid) || !errors.Is(over, fs.ErrInvalid) { println("seek failure") }
+	buf := make([]byte, 4)
+	n, status := f.Read(&mut buf)
+	if n != 4 || status != nil || buf[0] != 108 || buf[3] != 10 { println("retained") }
+	m, end := f.Read(&mut buf)
+	if end != io.EOF || m != 0 { println("eof") }
+	last, ok := f.Seek(-1, io.SeekEnd)
+	if last != 5 || ok != nil { println("end") }
+	k, result := f.Read(&mut buf)
+	if k != 1 || result != nil || buf[0] != 10 { println("partial") }
+}
+
+func visit(d &mut fs.ReadDirFile) {
+	info, err := d.Stat()
+	if err != nil || !info.IsDir() || info.Name() != "dir-data" { println("dir") }
+	var scratch []byte
+	n, fail := d.Read(&mut scratch)
+	if fail == nil || n != 0 { println("wrong") }
+	first, status := d.ReadDir(1)
+	second, rest := d.ReadDir(-1)
+	if status != nil || rest != nil || len(first) != 1 || len(second) != 1 { println("batch"); return }
+	if fs.FormatDirEntry(first[0]) != "d a/" || fs.FormatDirEntry(second[0]) != "- a.b" { println("order") }
+	_, end := d.ReadDir(1)
+	empty, done := d.ReadDir(0)
+	if end != io.EOF || done != nil || len(empty) != 0 { println("exhausted") }
+	if d.Close() != nil { println("dir close") }
+}
+
+func main() {
+	data, read := fs.ReadFile(files, "dir-data/a.b")
+	if read != nil || len(data) != 6 { println("fs read"); return }
+	data[0] = 0
+	items, listed := fs.ReadDir(files, ".")
+	if listed != nil || len(items) != 1 || fs.FormatDirEntry(items[0]) != "d dir-data/" { println("fs dir") }
+	f, err := files.Open("dir-data/a.b")
+	if err != nil { println("open"); return }
+	examine(&mut f)
+	random(f)
+	position(&mut f)
+	if f.Close() != nil || f.Close() != nil { println("close") }
+	d, status := files.Open("dir-data")
+	if status != nil { println("open dir"); return }
+	visit(&mut d)
+	_, bad := files.Open("../dir-data")
+	_, missing := files.Open("not-present")
+	if !errors.Is(bad, fs.ErrNotExist) || !errors.Is(missing, fs.ErrNotExist) { println("paths") }
+	var zero embed.FS
+	root, opened := zero.Open(".")
+	if opened != nil { println("root"); return }
+	meta, seen := root.Stat()
+	if seen != nil || meta.Name() != "." || !meta.IsDir() { println("root metadata") }
+	println("ok")
+}

@@ -8,6 +8,7 @@ package embed
 import (
 	"bytes"
 	"errors"
+	"io"
 	"io/fs"
 	"maps"
 	"slices"
@@ -82,12 +83,11 @@ func metadata(name &string, size int) fs.FileInfo {
 
 // The static table stores leaf paths only. Deduplicate children in the
 // matching prefix and order them by base name, independently of the slash.
-func readDir(names &[]string, data &[][]byte, dir &string) ([]fs.DirEntry, error) {
-	var result []fs.DirEntry
-	if !fs.ValidPath(dir) { return result, fs.ErrNotExist }
-	if lookup(names, dir) >= 0 { return result, errors.New("not a directory") }
-	start := prefix(dir)
+func directory(names &[]string, data &[][]byte, dir &string) (map[string]int, error) {
 	var children map[string]int
+	if !fs.ValidPath(dir) { return children, fs.ErrNotExist }
+	if lookup(names, dir) >= 0 { return children, errors.New("not a directory") }
+	start := prefix(dir)
 	for i := lowerBound(names, start); i < len(names); i++ {
 		if !strings.HasPrefix(names[i], start) { break }
 		base, nested := child(names[i], len(start))
@@ -97,7 +97,14 @@ func readDir(names &[]string, data &[][]byte, dir &string) ([]fs.DirEntry, error
 			children[base] = byteCount(data[i])
 		}
 	}
-	if dir != "." && len(children) == 0 { return result, fs.ErrNotExist }
+	if dir != "." && len(children) == 0 { return children, fs.ErrNotExist }
+	return children, nil
+}
+
+func readDir(names &[]string, data &[][]byte, dir &string) ([]fs.DirEntry, error) {
+	var result []fs.DirEntry
+	children, err := directory(names, data, dir)
+	if err != nil { return result, err }
 	keys := slices.Sorted(maps.Keys(children))
 	for _, key := range keys {
 		info := metadata(key, children[key])
