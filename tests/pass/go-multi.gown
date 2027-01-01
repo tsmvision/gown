@@ -3,13 +3,14 @@
 // license that can be found in the LICENSE file.
 //
 
-// Adapted from go1.0.1 src/pkg/io/multi_test.go.
-// See upstream/go1.0.1/LICENSE and PATENTS.
+// Adapted from go1.27.5 src/io/multi_test.go and go1.0.1 src/pkg/io/multi_test.go.
+// See library/slices and upstream/go1.0.1 for LICENSE and PATENTS.
 package main
 
 import (
     "bytes"
     "errors"
+    "fmt"
     "io"
     "strings"
 )
@@ -49,12 +50,65 @@ func inputs(mode int) {
     }
 }
 
-type Last struct { Calls int }
+// Like byteAndEOFReader, this returns a byte every time it is called.
+// Counting calls exposes repeated reads without a potentially unbounded copy.
+type Last struct { Value int; Calls int }
 func (r &mut Last) Read(p &mut []byte) (int, error) {
     r.Calls++
-    if r.Calls > 1 { return 0, io.EOF }
-    p[0] = 65
+    if len(p) == 0 { return 0, nil }
+    p[0] = r.Value
     return 1, io.EOF
+}
+
+func finalBytes() {
+    first := Last{Value:97}
+    second := Last{Value:98}
+    joined := io.MultiReader(&mut first, &mut second)
+    expect(&mut joined, 2, "a")
+    buf := make([]byte, 2)
+    n, err := joined.Read(&mut buf)
+    if n != 1 || buf[0] != 98 || err != io.EOF { println("last byte") }
+    expect(&mut joined, 2, "")
+    expect(&mut joined, 2, "")
+    if first.Calls != 1 || second.Calls != 1 { println("repeated read") }
+
+    empty := strings.NewReader("")
+    last := Last{Value:97}
+    inner := io.MultiReader(&mut empty, &mut last)
+    outer := io.MultiReader(&mut inner)
+    m, issue := outer.Read(&mut buf)
+    if m != 1 || buf[0] != 97 || issue != io.EOF { println("nested final byte") }
+    expect(&mut outer, 1, "")
+    if last.Calls != 1 { println("nested retry") }
+}
+
+type Retry struct { Mode int; Calls int }
+func (r &mut Retry) Read(p &mut []byte) (int, error) {
+    r.Calls++
+    if r.Calls > 1 { return 0, io.EOF }
+    if r.Mode == 0 { return 0, nil }
+    if r.Mode == 1 { return len(p)+1, io.EOF }
+    if r.Mode == 2 { return -1, nil }
+    if r.Mode == 3 { return 0, fmt.Errorf("wrapped: %w", io.EOF) }
+    p[0] = 88
+    return 1, io.ErrClosedPipe
+}
+
+func retryCases() {
+    for i := 0; i < 5; i++ {
+        head := Retry{Mode:i}
+        tail := strings.NewReader("y")
+        joined := io.MultiReader(&mut head, &mut tail)
+        buf := make([]byte, 1)
+        n, err := joined.Read(&mut buf)
+        if i < 4 && n != 0 { println("bad count") }
+        if i == 0 && err != nil { println("idle reader") }
+        if (i == 1 || i == 2) && (err == nil || err == io.EOF) { println("invalid read") }
+        if i == 3 && (err == io.EOF || !errors.Is(err, io.EOF)) { println("wrapped EOF") }
+        if i == 4 && (n != 1 || buf[0] != 88 || err != io.ErrClosedPipe) { println("data with error") }
+        expect(&mut joined, 1, "y")
+        if head.Calls != 2 { println("reader skipped") }
+    }
 }
 
 type Stopper struct { Mode int; Calls int }
@@ -88,12 +142,15 @@ func main() {
     discard := io.MultiWriter()
     z, ok := io.WriteString(&mut discard, "hello")
     if z != 5 || ok != nil { println("discard") }
-    var head Last
+    head := Last{Value:65}
     tail := bytes.NewBufferString("B")
     joined := io.MultiReader(&mut head, &mut tail)
     expect(&mut joined, 4, "A")
     expect(&mut joined, 4, "B")
     expect(&mut joined, 4, "")
+    if head.Calls != 1 { println("head retry") }
+    finalBytes()
+    retryCases()
     var a bytes.Buffer
     var b bytes.Buffer
     var c bytes.Buffer

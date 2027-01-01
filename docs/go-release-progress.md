@@ -10,9 +10,9 @@
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 1 of 8. Baseline and first port. |
-| Current item | 02 of 32. Compare a pinned 1.0.0 consumer and the diagnostic from a clean installation. Item 01 awaits hosted acceptance. |
+| Current item | 03 of 32. Verify current multi-reader behavior. Items 01 and 02 are undergoing hosted checks. |
 | Accepted items | 0 of 32. Prior branch results have separate evidence. |
-| First open checks | Track [run 180](https://github.com/tsmvision/gown/actions/runs/53074894148) and the new installation checks on this item's SHA. Prepare the final-byte EOF case for item 03. |
+| First open checks | Check the native stream fixture, installation and archive jobs. Classify the supported, adapted and deferred examples for item 04. |
 | Last report at transition | 21:00 New York on 2026-12-31. The old denominator was retired after this report. The next report is due at 22:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -41,6 +41,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - The [consumer manifest](../tests/contracts/consumers.json) pins the exact published transfer and moved-sender sources from [v1.0.0](https://github.com/tsmvision/gown/tree/ca03753518510f85020ad01f94372dd147bbca83). Both files match the original after LF normalization. Expected output is 65 then 0. Expect E204 on the invalid read at 7:10 and the move on line 6. Require identical diagnostics and no output from all four [installed CLI commands](testing.md#installed-consumers).
 - Compare [Go version reporting](go-reuse.md#current-source-identity) with Gown's CLI and installation identity. The archive now includes the Go source manifest. The [metadata test](../tests/release_archive.py) accepted a valid manifest and rejected a stale library stamp and a changed source commit with valid checksums. The CI reuse test also requires successful upstream verification. Keep the 0.21.0 rollback compiler and the five earlier consumers.
 - Publication remains locked to the previously published version. Items 31 and 32 cover the [publisher prerequisites](go-language-plan.md#release-tooling-prerequisites) and final tag. No new release is authorized by a test archive.
+
+### 2026-12-31 · Item 03 · Final bytes, EOF and endpoint loans
+
+- [08ba846](https://github.com/tsmvision/gown/commit/08ba846107391e7b1234b9e0a30361445c017a28) started [run 181](https://github.com/tsmvision/gown/actions/runs/53075238073). The source digests for all six consumer tags matched their original Git trees locally. Fresh installations await hosted evidence.
+- The earlier multi-reader could call a reader again after it returned a final byte and EOF. Compare [the pinned Go source and tests](go-reuse.md#multireader-in-go1275). Return the last byte and EOF together, suppress intermediate EOF with data, and advance exactly once. A wrapped EOF stays an error. [The native fixture](../tests/pass/go-multi.gown) detects repeated reads using counters, covers empty and nested inputs, invalid counts, failed reads and short writes.
+- Retain every borrowed endpoint until the final use. [The compiler tests](../compiler/gownc/tests/io_streams.rs) reject mutation of either input between reads and accept it after the final use. The [shared negative case](../tests/fail/multi-source.gown) expects E201 on line 9 with no emitted IR or executable. Manuals, source verification, negative tests and the archive metadata test passed locally. Native results are pending.
 
 ## Resume in order
 

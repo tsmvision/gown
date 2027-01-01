@@ -41,6 +41,8 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - `mime/multipart.NewReader` reads nested byte streams. `NextPart` recognizes a final closing marker without a trailing newline. The current reader buffers the input and returns independent part owners.
 
+- `io.MultiReader` advances past a reader that returns data and EOF together. The last input returns its bytes with EOF. Intermediate bytes are returned with nil. Wrapped errors and invalid counts leave the input available for retry.
+
 ## Inherited behavior under review
 
 Gown adapts Go implementations and syntax to explicit ownership, checked borrowing and native code generation. The compiler rejects conflicting loans, invalid moves and other proven errors before writing an executable. Native applications use deterministic cleanup without a garbage collector.

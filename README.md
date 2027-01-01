@@ -91,7 +91,7 @@ The [shop example](examples/shop/gown.mod) combines two entry files, a local pac
 
 Use `./target/debug/gown fmt examples/shop --check` to preview formatting changes. Run `./target/debug/gown test examples/checks` to exercise a worker and a collection as [Gown tests](examples/checks/check_test.gown). See [formatting and testing](docs/language.md#formatting-and-testing) for test selection and time limits.
 
-[Binary file output](examples/copy-file.gown) uses `io.Copy`, an owned `os.File` and explicit close results. The [stream suite](tests/streams.py) runs this example in a temporary directory to avoid overwriting existing files.
+[Binary file output](examples/copy-file.gown) uses `io.Copy`, an owned `os.File` and explicit close results. The [stream suite](tests/streams.py) runs this example in a temporary directory to avoid overwriting existing files. The [multi-reader example](tests/pass/go-multi.gown) checks that a final byte arrives once, even when its reader reports EOF in the same call.
 
 The [configuration converter](examples/convert/main.gown) reads `input.json`, checks required fields in a separate package and writes `output.json` on success. Run it in a disposable directory. [Typed diagnostics](docs/diagnostics.md#json-decode-errors) distinguish missing fields from invalid values.
 

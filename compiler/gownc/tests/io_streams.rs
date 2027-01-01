@@ -231,6 +231,8 @@ func main() {{
         ("w:=io.MultiWriter(&mut a,&mut b); m:=io.MultiWriter(&mut c,&mut w); b.Reset(); m.Write(data)", "E201"),
         ("r:=io.MultiReader(&mut a,&mut b); l:=io.LimitReader(&mut r,2); b.Reset(); l.Read(&mut data)", "E201"),
         ("w:=io.MultiWriter(&mut b,&mut c); t:=io.TeeReader(&mut a,&mut w); c.Reset(); t.Read(&mut data)", "E201"),
+        ("r:=io.MultiReader(&mut a,&mut b); r.Read(&mut data); b.Reset(); r.Read(&mut data)", "E201"),
+        ("r:=io.MultiReader(&mut a,&mut b); r.Read(&mut data); a.Reset(); r.Read(&mut data)", "E201"),
         ("r:=io.MultiReader(&mut a,&mut b,&mut a); r.Read(&mut data)", "E201"),
         ("w:=io.MultiWriter(&mut a,b); w.Write(data)", "E203"),
         ("w:=io.MultiWriter(&mut a); v:=w; v.Write(data)", "E205"),

@@ -3,10 +3,10 @@
 ; license that can be found in the LICENSE file.
 ;
 
-; Adapted from go1.0.1 src/pkg/io/multi.go.
-; See upstream/go1.0.1/LICENSE and PATENTS.
+; Adapted from go1.27.5 src/io/multi.go and go1.0.1 src/pkg/io/multi.go.
+; See library/slices and upstream/go1.0.1 for LICENSE and PATENTS.
 ; Endpoint pointers, count, current reader. Writers start at index zero
-; on every call. Readers advance only after a zero-byte EOF.
+; on every call. Advance on EOF, retry immediately only for zero bytes.
 %io.multi = type { ptr, i64, i64 }
 
 define internal { i64, %error } @gown.io.multiReader.Read(ptr %r, ptr %dst) {
@@ -24,16 +24,19 @@ loop:
 read:
   %slot = getelementptr ptr, ptr %streams, i64 %i
   %reader = load ptr, ptr %slot, align 8
-  %result = call { i64, %error, i64 } @gown.io.multiRead(ptr %reader, ptr %dst)
-  %status = extractvalue { i64, %error, i64 } %result, 2
-  %skip = icmp ne i64 %status, 0
-  br i1 %skip, label %advance, label %finish
-advance:
   %next = add i64 %i, 1
-  store i64 %next, ptr %cursor, align 8
-  br label %loop
-finish:
+  %last = icmp eq i64 %next, %count
+  %last.arg = zext i1 %last to i64
+  %result = call { i64, %error, i64 } @gown.io.multiRead(ptr %reader, ptr %dst, i64 %last.arg)
   %n = extractvalue { i64, %error, i64 } %result, 0
+  %status = extractvalue { i64, %error, i64 } %result, 2
+  %eof.seen = icmp ne i64 %status, 0
+  br i1 %eof.seen, label %advance, label %finish
+advance:
+  store i64 %next, ptr %cursor, align 8
+  %empty = icmp eq i64 %n, 0
+  br i1 %empty, label %loop, label %finish
+finish:
   %err = extractvalue { i64, %error, i64 } %result, 1
   %a = insertvalue { i64, %error } zeroinitializer, i64 %n, 0
   %pair = insertvalue { i64, %error } %a, %error %err, 1

@@ -169,16 +169,15 @@ func sectionSeek(pos, length, delta, whence int) (int, error) {
 // license that can be found in the LICENSE file.
 //
 
-// Adapted from go1.0.1 src/pkg/io/multi.go.
-// See upstream/go1.0.1/LICENSE and PATENTS.
-
-// Skip an exhausted reader only after a zero-byte EOF. Data accompanied
-// by EOF is still returned as a successful read from this reader.
-func multiRead(r &mut io.Reader, dst &mut []byte) (int, error, bool) {
+// Reader behavior follows go1.27.5 src/io/multi.go. See library/slices/LICENSE
+// and PATENTS. Writer checks also retain the original go1.0.1 adaptation.
+// The cursor advances once for every exact EOF, even when returning data.
+func multiRead(r &mut io.Reader, dst &mut []byte, last bool) (int, error, bool) {
     n, err := r.Read(dst)
     if n < 0 || n > len(dst) { return 0, errors.New("invalid read result"), false }
-    if err != nil && errors.Is(err, io.EOF) { return n, nil, n == 0 }
-    return n, err, false
+    if err != io.EOF { return n, err, false }
+    if n > 0 && last { return n, io.EOF, true }
+    return n, nil, true
 }
 
 func multiEnd() (int, error) { return 0, io.EOF }

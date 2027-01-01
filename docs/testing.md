@@ -258,6 +258,21 @@ Check [limited and mirrored reads](../tests/pass/go-io-readers.gown) against `Te
 
 [Multiple streams](../tests/pass/go-multi.gown) exercise three upstream read schedules, empty lists, data with EOF, invalid counts and early writer failure. Check output order, repeated writes and nested output lists. Reject [a write behind the second cursor](../tests/fail/multi-source.gown) at line 9 with `E201`. Include direct and nested aliases in [compiler tests](../compiler/gownc/tests/io_streams.rs).
 
+## Current MultiReader EOF behavior
+
+The [go1.27.5 cases](go-reuse.md#multireader-in-go1275) run in the three-host desktop suite, smoke tests and sanitizer suite. The expected output of [go-multi.gown](../tests/pass/go-multi.gown) is `ok`. Each check uses a bounded number of reads.
+
+| Input | Expected result and next operation |
+|---|---|
+| Readers A and B each return one byte and EOF on every read | Receive `a` with nil, `b` with EOF, then two empty EOFs. Each reader is called once. |
+| Empty reader followed by one final byte inside a nested reader | Return one byte and EOF on the first call. A later read returns zero and EOF. |
+| Empty read with nil or a non-EOF error | Return the count and exact cause. Retry this input before the next reader. |
+| EOF wrapped with `fmt.Errorf` | Preserve the wrapper and cause. Retry the input. |
+| Negative or oversized read, including oversized data with EOF | Return zero and a count error. Do not skip the failing input. |
+| Short or failing writer in the middle | Verify the first writer, return the first failure and leave the last writer untouched. |
+
+Check the second input's [exclusive access](memory-model.md#reader-lifetimes) even when the previous input has reached EOF. The invalid program fails in all four CLI modes before code generation.
+
 ## Go 1.0.1 ASCII85
 
 The [native fixture](../tests/pass/go-ascii85.gown) compares both upstream pairs, a wrapped 269-byte input, the two corruption examples, short groups, repeated zero blocks, high bytes, output limits and flush counts. Each host requires a single `ok` line. Ubuntu and macOS also check the IR calls, both optimization levels and sanitizer output. The [compiler cases](../compiler/gownc/tests/ascii85.rs) verify the scratch bound on literal and sparse slices, dynamic writes, aliasing and moves. The [short destination](../tests/fail/ascii85-short.gown) has nine writable bytes and capacity ten. Its first four bytes of input cannot compress. Require `E104` on line 8 before LLVM or executable output.
