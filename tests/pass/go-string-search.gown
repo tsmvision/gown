@@ -1,0 +1,128 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/strings/strings_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "strings"
+
+func check(got, want &string) {
+	if got != want { println("text"); println(got); println(want) }
+}
+
+func offsets(s &string, pred func(int) bool, first, last int) {
+	if strings.IndexFunc(s, pred) != first || strings.LastIndexFunc(s, pred) != last { println("offset"); println(s) }
+}
+
+func fields(s, want &string, n int) {
+	values := strings.FieldsFunc(s, isX)
+	if len(values) != n { println("fields") }
+	check(strings.Join(values, "|"), want)
+}
+
+func isX(r int) bool { return r == 88 }
+func digit(r int) bool { return r >= 48 && r <= 57 || r >= 3664 && r <= 3673 }
+func notDigit(r int) bool { return !digit(r) }
+func uppercase(r int) bool { return r >= 65 && r <= 90 || r == 11375 }
+func all(r int) bool { return true }
+
+func main() {
+	dots := "1....2....3....4"
+	if strings.IndexAny("", "") != -1 { println("IndexAny") }
+	if strings.IndexAny("", "a") != -1 { println("IndexAny") }
+	if strings.IndexAny("", "abc") != -1 { println("IndexAny") }
+	if strings.IndexAny("a", "") != -1 { println("IndexAny") }
+	if strings.IndexAny("a", "a") != 0 { println("IndexAny") }
+	if strings.IndexAny("aaa", "a") != 0 { println("IndexAny") }
+	if strings.IndexAny("abc", "xyz") != -1 { println("IndexAny") }
+	if strings.IndexAny("abc", "xcz") != 2 { println("IndexAny") }
+	if strings.IndexAny("a☺b☻c☹d", "uvw☻xyz") != 5 { println("IndexAny") }
+	if strings.IndexAny("aRegExp*", ".(|)*+?^$[]") != 7 { println("IndexAny") }
+	if strings.IndexAny(dots + dots + dots, " ") != -1 { println("IndexAny") }
+	if strings.LastIndexAny("", "") != -1 { println("LastIndexAny") }
+	if strings.LastIndexAny("", "a") != -1 { println("LastIndexAny") }
+	if strings.LastIndexAny("", "abc") != -1 { println("LastIndexAny") }
+	if strings.LastIndexAny("a", "") != -1 { println("LastIndexAny") }
+	if strings.LastIndexAny("a", "a") != 0 { println("LastIndexAny") }
+	if strings.LastIndexAny("aaa", "a") != 2 { println("LastIndexAny") }
+	if strings.LastIndexAny("abc", "xyz") != -1 { println("LastIndexAny") }
+	if strings.LastIndexAny("abc", "ab") != 1 { println("LastIndexAny") }
+	if strings.LastIndexAny("a☺b☻c☹d", "uvw☻xyz") != 5 { println("LastIndexAny") }
+	if strings.LastIndexAny("a.RegExp*", ".(|)*+?^$[]") != 8 { println("LastIndexAny") }
+	if strings.LastIndexAny(dots + dots + dots, " ") != -1 { println("LastIndexAny") }
+	if strings.ContainsAny("", "") != false { println("ContainsAny") }
+	if strings.ContainsAny("", "a") != false { println("ContainsAny") }
+	if strings.ContainsAny("", "abc") != false { println("ContainsAny") }
+	if strings.ContainsAny("a", "") != false { println("ContainsAny") }
+	if strings.ContainsAny("a", "a") != true { println("ContainsAny") }
+	if strings.ContainsAny("aaa", "a") != true { println("ContainsAny") }
+	if strings.ContainsAny("abc", "xyz") != false { println("ContainsAny") }
+	if strings.ContainsAny("abc", "xcz") != true { println("ContainsAny") }
+	if strings.ContainsAny("a☺b☻c☹d", "uvw☻xyz") != true { println("ContainsAny") }
+	if strings.ContainsAny("aRegExp*", ".(|)*+?^$[]") != true { println("ContainsAny") }
+	if strings.ContainsAny(dots + dots + dots, " ") != false { println("ContainsAny") }
+	if strings.IndexRune("a A x", 65) != 2 { println("IndexRune") }
+	if strings.IndexRune("some_text=some_value", 61) != 9 { println("IndexRune") }
+	if strings.IndexRune("☺a", 97) != 3 { println("IndexRune") }
+	if strings.IndexRune("a☻☺b", 9786) != 4 { println("IndexRune") }
+	if strings.ContainsRune("", 97) != false { println("ContainsRune") }
+	if strings.ContainsRune("a", 97) != true { println("ContainsRune") }
+	if strings.ContainsRune("aaa", 97) != true { println("ContainsRune") }
+	if strings.ContainsRune("abc", 121) != false { println("ContainsRune") }
+	if strings.ContainsRune("abc", 99) != true { println("ContainsRune") }
+	if strings.ContainsRune("a☺b☻c☹d", 120) != false { println("ContainsRune") }
+	if strings.ContainsRune("a☺b☻c☹d", 9787) != true { println("ContainsRune") }
+	if strings.ContainsRune("aRegExp*", 42) != true { println("ContainsRune") }
+	check(strings.Trim("abba", "a"), "bb")
+	check(strings.Trim("abba", "ab"), "")
+	check(strings.TrimLeft("abba", "ab"), "")
+	check(strings.TrimRight("abba", "ab"), "")
+	check(strings.TrimLeft("abba", "a"), "bba")
+	check(strings.TrimRight("abba", "a"), "abb")
+	check(strings.Trim("<tag>", "<>"), "tag")
+	check(strings.Trim("* listitem", " *"), "listitem")
+	check(strings.Trim("\"quote\"", "\""), "quote")
+	check(strings.Trim("ⱯⱯɐɐⱯⱯ", "Ɐ"), "ɐɐ")
+	check(strings.Trim("abba", ""), "abba")
+	check(strings.Trim("", "123"), "")
+	check(strings.Trim("", ""), "")
+	check(strings.TrimLeft("abba", ""), "abba")
+	check(strings.TrimLeft("", "123"), "")
+	check(strings.TrimLeft("", ""), "")
+	check(strings.TrimRight("abba", ""), "abba")
+	check(strings.TrimRight("", "123"), "")
+	check(strings.TrimRight("", ""), "")
+	if strings.IndexRune("λ猫🌙", 127769) != 5 || strings.LastIndexAny("🌙λ猫🌙", "猫🌙") != 9 { println("four") }
+	if strings.IndexRune("abc", -159) != 0 { println("byte conversion") }
+	fields("", "", 0)
+	fields("XX", "", 0)
+	fields("XXhiXXX", "hi", 1)
+	fields("aXXbXXXcX", "a|b|c", 3)
+	fields("X猫X🌙X", "猫|🌙", 2)
+	offsets("", all, -1, -1)
+	offsets("abc", digit, -1, -1)
+	offsets("0123", digit, 0, 3)
+	offsets("a1b", digit, 1, 1)
+	offsets("๐๒12hello34๐๑", digit, 0, 18)
+	offsets("ⱯⱯⱯⱯABCDhelloEFⱯⱯGHⱯⱯ", uppercase, 0, 34)
+	offsets("12๐๒hello34๐๑", notDigit, 8, 12)
+	check(strings.TrimFunc("๐๒12hello34๐๑", digit), "hello")
+	check(strings.TrimFunc("ⱯⱯⱯⱯABCDhelloEFⱯⱯGHⱯⱯ", uppercase), "hello")
+	check(strings.TrimFunc("hello๐๒1234๐๑helo", notDigit), "๐๒1234๐๑")
+	check(strings.TrimLeftFunc("X猫X", isX), "猫X")
+	check(strings.TrimRightFunc("X猫X", isX), "X猫")
+	check(strings.TrimFunc("X🌙X", isX), "🌙")
+	check(strings.TrimFunc("XXX", isX), "")
+	check(strings.TrimFunc("", isX), "")
+	s := "X猫X"
+	chars := "X"
+	kept := strings.Trim(s, chars)
+	parts := strings.FieldsFunc(s, isX)
+	s = "replaced"
+	chars = "changed"
+	check(kept, "猫")
+	check(strings.Join(parts, ""), "猫")
+	println("ok")
+}

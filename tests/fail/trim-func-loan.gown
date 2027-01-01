@@ -1,0 +1,12 @@
+package main
+
+import "strings"
+
+func isX(r int) bool { return r == 88 }
+
+func main() {
+	text := "XhelloX"
+	view := strings.TrimFunc(text, isX)
+	text = "new"
+	println(view)
+}

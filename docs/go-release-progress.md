@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Rerun the string mapping and stable examples. Verify the aliased callback symbol, source location on a mismatch and rejection of hidden helpers before emission. |
+| First open checks | Verify byte offsets and predicate trim lifetimes. Compare the tagged Unicode predicates used by the original string tables. |
 
 ## go1.0.1 work log
 
@@ -378,6 +378,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [Run 145](https://github.com/tsmvision/gown/actions/runs/53060968026) reported E101 on `unicode.ToUpper` inside `strings.ToUpper`. The callback resolver previously admitted only mapped nongeneric functions or generics. Record the import sites of emitted public Gown definitions and use them to resolve package-qualified functions.
 - [Compiler cases](../compiler/gownc/tests/callbacks.rs) pass an aliased function, reject arity mismatch with an import note, and reject a constant, hidden reader and missing name. Compiler-only signatures remain unavailable as callback addresses.
+
+### 2026-12-31 · Search UTF-8 by character set or predicate
+
+- [a141416](https://github.com/tsmvision/gown/commit/a1414168824a9bda904ef539fbc77ff9bbc63fd2) passed [run 142](https://github.com/tsmvision/gown/actions/runs/53059703309), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53059703309/job/164306276360). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53059703309/job/164301436297) and [installation](https://github.com/tsmvision/gown/actions/runs/53059703309/job/164306146384) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53059703309/job/164301436276) and [installation](https://github.com/tsmvision/gown/actions/runs/53059703309/job/164306146378) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53059703309/job/164301435999) and [installation](https://github.com/tsmvision/gown/actions/runs/53059703309/job/164306146347) passed. This confirms host file joins, raw Windows separators, Unix escapes and distinct package errors.
+- Port [14 search, split and trim functions](go-reuse.md#code-point-searches-in-go101) with [45 original search rows](testing.md#go-101-code-point-searches), four field splits and 19 string-compatible trim rows. Keep the historical low-byte search for negative integer inputs. Return shared views only from the single-input predicate trims. Require E201 on early replacement and accept replacement after the final read.
+- [Run 146](https://github.com/tsmvision/gown/actions/runs/53061200357) passed the Ubuntu compiler and native step after the callback change. The other jobs are pending.
 
 ## Standing instructions
 

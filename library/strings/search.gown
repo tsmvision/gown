@@ -1,0 +1,136 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/strings/strings.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+func IndexRune(s &string, r int) int {
+	// Keep the original conversion to a byte in the ASCII fast path.
+	if r < utf8.RuneSelf { return IndexByte(s, r & 255) }
+	for i := 0; i < len(s); {
+		c, width := utf8.DecodeRuneInString(s[i:])
+		if c == r { return i }
+		i += width
+	}
+	return -1
+}
+
+func ContainsRune(s &string, r int) bool { return IndexRune(s, r) >= 0 }
+
+func IndexAny(s, chars &string) int {
+	if len(chars) == 0 { return -1 }
+	for i := 0; i < len(s); {
+		r, width := utf8.DecodeRuneInString(s[i:])
+		if ContainsRune(chars, r) { return i }
+		i += width
+	}
+	return -1
+}
+
+func ContainsAny(s, chars &string) bool { return IndexAny(s, chars) >= 0 }
+
+func LastIndexAny(s, chars &string) int {
+	if len(chars) == 0 { return -1 }
+	for i := len(s); i > 0; {
+		r, width := utf8.DecodeLastRuneInString(s[:i])
+		i -= width
+		if ContainsRune(chars, r) { return i }
+	}
+	return -1
+}
+
+func indexFunc(s &string, test func(int) bool, truth bool) int {
+	for i := 0; i < len(s); {
+		r, width := utf8.DecodeRuneInString(s[i:])
+		if test(r) == truth { return i }
+		i += width
+	}
+	return -1
+}
+
+func lastIndexFunc(s &string, test func(int) bool, truth bool) int {
+	for i := len(s); i > 0; {
+		r, width := utf8.DecodeLastRuneInString(s[:i])
+		i -= width
+		if test(r) == truth { return i }
+	}
+	return -1
+}
+
+func IndexFunc(s &string, test func(int) bool) int {
+	return indexFunc(s, test, true)
+}
+
+func LastIndexFunc(s &string, test func(int) bool) int {
+	return lastIndexFunc(s, test, true)
+}
+
+// Keep the field boundaries from the Go scanner. Appending an owned
+// field avoids a separate counting pass over the predicate.
+func FieldsFunc(s &string, test func(int) bool) []string {
+	var fields []string
+	start := -1
+	for i := 0; i < len(s); {
+		r, width := utf8.DecodeRuneInString(s[i:])
+		if test(r) {
+			if start >= 0 {
+				fields = append(fields, Clone(s[start:i]))
+				start = -1
+			}
+		} else if start < 0 {
+			start = i
+		}
+		i += width
+	}
+	if start >= 0 { fields = append(fields, Clone(s[start:])) }
+	return fields
+}
+
+func TrimLeftFunc(s &string, test func(int) bool) &string {
+	start := indexFunc(s, test, false)
+	if start < 0 { return s[:0] }
+	return s[start:]
+}
+
+func trimEnd(s &string, test func(int) bool) int {
+	i := lastIndexFunc(s, test, false)
+	if i < 0 { return 0 }
+	_, width := utf8.DecodeRuneInString(s[i:])
+	return i+width
+}
+
+func TrimRightFunc(s &string, test func(int) bool) &string {
+	end := trimEnd(s, test)
+	return s[:end]
+}
+
+func TrimFunc(s &string, test func(int) bool) &string {
+	start := indexFunc(s, test, false)
+	if start < 0 { return s[:0] }
+	end := start + trimEnd(s[start:], test)
+	return s[start:end]
+}
+
+// The cutset forms have two independent shared inputs. Return an owner
+// so the result cannot extend either input's lifetime ambiguously.
+func trimSet(s, cutset &string, left, right bool) string {
+	if len(cutset) == 0 { return Clone(s) }
+	start := 0
+	end := len(s)
+	for left && start < end {
+		r, width := utf8.DecodeRuneInString(s[start:])
+		if !ContainsRune(cutset, r) { break }
+		start += width
+	}
+	for right && end > start {
+		r, width := utf8.DecodeLastRuneInString(s[:end])
+		if !ContainsRune(cutset, r) { break }
+		end -= width
+	}
+	return Clone(s[start:end])
+}
+
+func Trim(s, cutset &string) string { return trimSet(s, cutset, true, true) }
+func TrimLeft(s, cutset &string) string { return trimSet(s, cutset, true, false) }
+func TrimRight(s, cutset &string) string { return trimSet(s, cutset, false, true) }

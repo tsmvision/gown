@@ -155,6 +155,7 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-string-search.gown": "ok\n",
     "tests/pass/go-case.gown": "ok\n",
     "tests/pass/go-utf8.gown": "ok\n",
     "tests/pass/go-unicode.gown": "ok\n",
@@ -306,6 +307,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "time-unix": (6, "E102"),
         "time-parse": (6, "E102"),
         "os-permission": (6, "E102"),
+        "trim-func-loan": (10, "E201"),
         "map-case-type": (8, "E102"),
         "utf8-short": (7, "E104"),
         "unicode-string": (6, "E102"),
@@ -487,6 +489,8 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-string-search.gown":
+                assert "@gown.strings.TrimFunc(" in ir and "@gown.strings.IndexRune(" in ir
             elif path == "tests/pass/go-case.gown":
                 assert "@gown.strings.Map(" in ir and "@gown.filepath.HasPrefix(" in ir
             elif path == "tests/pass/go-utf8.gown":

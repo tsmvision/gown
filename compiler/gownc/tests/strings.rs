@@ -149,3 +149,36 @@ func main() { s := "a"; t := s; a := strings.ToLower(s) }"#;
     assert_eq!(d.code, "E204");
     assert_eq!(emit_llvm(moved).unwrap_err(), d);
 }
+
+#[test]
+fn predicate_trims_lend_their_single_input_and_cutset_trims_own() {
+    let app = include_str!("../../../tests/pass/go-string-search.gown");
+    let ir = emit_llvm(app).unwrap();
+    for op in ["TrimFunc", "TrimLeftFunc", "TrimRightFunc"] {
+        assert!(ir.contains(&format!("@gown.strings.{op}(")));
+        let bad = include_str!("../../../tests/fail/trim-func-loan.gown").replace("TrimFunc", op);
+        let d = check(&bad).unwrap_err();
+        assert_eq!((d.code, d.span.line), ("E201", 10));
+        assert_eq!(emit_llvm(&bad).unwrap_err(), d);
+        let good = bad.replace(
+            "text = \"new\"\n\tprintln(view)",
+            "println(view)\n\ttext = \"new\"",
+        );
+        check(&good).unwrap();
+    }
+    for op in ["Trim", "TrimLeft", "TrimRight"] {
+        let src = format!(
+            r#"package main
+import "strings"
+func main() {{
+    text := "XhelloX"
+    chars := "X"
+    result := strings.{op}(text, chars)
+    text = "new"
+    chars = "Y"
+    println(result)
+}}"#
+        );
+        check(&src).unwrap();
+    }
+}
