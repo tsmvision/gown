@@ -1,0 +1,49 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/scan_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"fmt"
+)
+
+func probe(data &[]byte, capacity, limit, mode int) {
+	r := bytes.NewReader(data)
+	s := bufio.NewScanner(&mut r)
+	s.Buffer(make([]byte, 0, capacity), limit)
+	if mode == 1 { s.Split(bufio.ScanBytes) }
+	if mode == 2 { s.Split(bufio.ScanRunes) }
+	if mode == 3 { s.Split(bufio.ScanWords) }
+	for s.Scan() {
+		p := s.Bytes()
+		fmt.Println(len(p))
+		if len(p) < 80 {
+			for i := 0; i < len(p); i++ { fmt.Println(int(p[i])) }
+		}
+	}
+	fmt.Println(s.Err() != nil)
+	if s.Scan() {
+		q := s.Bytes()
+		fmt.Println(len(q), s.Err() != nil)
+	}
+	fmt.Println(r.Len())
+}
+
+func main() {
+	lines := []byte{65, 13, 10, 13, 10, 10, 66, 67, 68, 10, 69, 70, 13}
+	raw := []byte{32, 9, 32, 32, 194, 160, 97, 226, 128, 168, 98, 32, 240, 159, 153, 130, 255, 32, 227, 128, 128, 0, 226, 128}
+	for capacity := 0; capacity <= 13; capacity++ {
+		for limit := 1; limit <= 15; limit++ {
+			probe(lines, capacity, limit, 0)
+			for mode := 1; mode <= 3; mode++ { probe(raw, capacity, limit, mode) }
+		}
+	}
+	data := make([]byte, 2*bufio.MaxScanTokenSize+1)
+	for i := 0; i < len(data); i++ { data[i] = 65 }
+	data[len(data)-1] = 10
+	probe(data, 100, 3*bufio.MaxScanTokenSize, 0)
+	probe(data, len(data), 16, 0)
+	probe(data, 0, len(data)-1, 3)
+}

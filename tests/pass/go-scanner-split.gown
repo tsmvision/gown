@@ -15,7 +15,7 @@ type Tail struct { Pos int; Mode int }
 
 func (r &mut Tail) Read(p &mut []byte) (int, error) {
 	r.Pos++
-	if r.Mode == 1 { return 2, nil }
+	if r.Mode == 1 { return len(p)+1, nil }
 	if r.Mode == 2 { return 0, nil }
 	if r.Pos == 1 { p[0] = 226; return 1, nil }
 	if r.Pos == 2 { p[0] = 128; return 1, nil }

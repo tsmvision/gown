@@ -244,7 +244,10 @@ fn check_scanner_setup(f: &Function) -> Result<()> {
     let mut predecessors = None;
     for (site, inst) in f.code.iter().enumerate() {
         let Action::Call(_, name, args) = &inst.op else { continue };
-        if name != "bufio.Scanner.Split" {
+        if !matches!(
+            name.as_str(),
+            "bufio.Scanner.Split" | "bufio.Scanner.Buffer"
+        ) {
             continue;
         }
         let Some(Argument::Borrow(receiver, _, _)) = args.first() else { continue };
@@ -274,10 +277,10 @@ fn check_scanner_setup(f: &Function) -> Result<()> {
                         .at
                         .error(
                             "E205",
-                            "cannot change the split function after scanning has started",
+                            "cannot change scanner configuration after scanning has started",
                         )
                         .note(prior.at, "Scan can run before this call")
-                        .help("call Split before the first Scan"));
+                        .help("call Buffer and Split before the first Scan"));
                 }
                 _ => stack.extend_from_slice(&incoming[i]),
             }

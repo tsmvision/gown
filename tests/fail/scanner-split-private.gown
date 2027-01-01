@@ -4,5 +4,5 @@ import ("bufio"; "strings")
 func main() {
 	reader := strings.NewReader("a")
 	s := bufio.NewScanner(&mut reader)
-	bufio.nextWord(&mut reader)
+	bufio.defaultSize()
 }

@@ -1709,6 +1709,31 @@ Use `Bytes` for binary tokens. It borrows the current token. End the borrow befo
 
 The default buffer limit is `bufio.MaxScanTokenSize` (65,536 bytes). Leave room for the delimiter. If a full buffer needs another read, `Scan` returns false and `Err` reports a token too long. Check the error before using partial input. An explicit retry can return the buffered prefix once while retaining the error.
 
+## Setting the scanner buffer
+
+```gown
+package main
+
+import (
+    "bufio"
+    "strings"
+)
+
+func main() {
+    r := strings.NewReader("road map")
+    s := bufio.NewScanner(&mut r)
+    storage := make([]byte, 0, 8)
+    s.Buffer(storage, 64)
+    s.Split(bufio.ScanWords)
+    for s.Scan() { println(s.Text()) }
+    if s.Err() != nil { println(s.Err()) }
+}
+```
+
+The two words print on separate lines. `Buffer` moves an owned byte slice into the scanner. Its full capacity is available for reading, even if the length is zero. A new buffer can replace it before scanning. Reusing the moved slice fails with `E204`. A live view prevents the move (`E201`). Calling `Buffer` after a possible `Scan` fails with `E205`.
+
+Without a supplied buffer the first read requests up to 4,096 bytes. The scanner compacts unread data and grows by doubling up to the configured limit. A larger supplied capacity remains usable. The scanner can read ahead beyond the last returned token. Keep using that scanner to process buffered data. `Bytes` lends the selected interval without allocating a token. Use `Text` to save an owned copy.
+
 ## Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.

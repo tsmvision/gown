@@ -398,7 +398,11 @@ The [pull lowering](../compiler/gownc/src/sema/range/pull.rs) extends the same G
 
 ## Scanner selection in go1.27.5
 
-[Scanner.Scan and Split](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/bufio/scan.go) and [the upstream tests](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/bufio/scan_test.go) inform [Gown token selection](../src/bufio/stream.gown), [line scanning](../src/bufio/scan.gown) and [the scanner state](../compiler/gownc/src/llvm/scanner.ll). Read one byte at a time. Preserve up to three extra bytes of malformed UTF-8, even when the last read carried an error. Preserve the full-buffer retry and terminal error. The reader stays exclusively borrowed. Check the four selectors before lowering, guard text conversion and reject late configuration on the control-flow graph. Custom split callbacks and a supplied buffer remain open.
+[Scanner.Scan and Split](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/bufio/scan.go) and [the upstream tests](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/bufio/scan_test.go) inform [Gown token selection](../src/bufio/stream.gown), [line scanning](../src/bufio/scan.gown) and [the scanner state](../compiler/gownc/src/llvm/scanner.ll). Retain unread bytes across tokens, including the last bytes of malformed UTF-8 returned with an error. Preserve the full-buffer retry and terminal error. The reader stays exclusively borrowed. Check the four selectors before lowering, guard text conversion and reject late configuration on the control-flow graph. Custom split callbacks remain open.
+
+## Scanner buffers in go1.27.5
+
+[Scanner.Buffer and Scan](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/bufio/scan.go) and [TestHugeBuffer](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/bufio/scan_test.go) guide [the read loop](../src/bufio/stream.gown) and [shared split boundaries](../src/bufio/scan.gown). The caller transfers storage. The scanner uses its full capacity, compacts unread data, preserves a final read error and caps growth. It keeps offsets to avoid retaining a pointer into replaced storage. The static replacement sequence is read-only. Standalone split calls still return independent tokens.
 
 ## Additional io interfaces in go1.27.5
 

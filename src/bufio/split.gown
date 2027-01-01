@@ -2,62 +2,36 @@
 // Use of this source code is governed by a BSD-style license.
 // Adapted from go1.27.5 src/bufio/scan.go. See src/slices/LICENSE and PATENTS.
 
-// A split result owns its bytes. Even an empty line advances over its LF.
-// Callers may supply an empty block while waiting for input.
-func token(data &[]byte) []byte {
-	out := make([]byte, len(data))
-	copy(&mut out, data)
-	return out
-}
-
-func ScanBytes(data &[]byte, atEOF bool) (int, []byte, error) {
-	var empty []byte
-	if len(data) == 0 { return 0, empty, nil }
-	return 1, token(data[:1]), nil
-}
-
-func ScanRunes(data &[]byte, atEOF bool) (int, []byte, error) {
-	var empty []byte
-	if len(data) == 0 { return 0, empty, nil }
-	if data[0] < 128 { return 1, token(data[:1]), nil }
-	_, width := utf8.DecodeRune(data)
-	if width > 1 { return width, token(data[:width]), nil }
-	if !atEOF && !utf8.FullRune(data) { return 0, empty, nil }
-	return 1, []byte{239, 191, 189}, nil
-}
-
-func dropCR(data &[]byte) []byte {
-	n := len(data)
-	if n > 0 && data[n-1] == 13 { n-- }
-	return token(data[:n])
+// Direct calls return independent storage. Scanner.Bytes uses the same
+// boundaries to lend a token in the scanner's own buffer.
+func split(data &[]byte, mode int, atEOF bool) (int, []byte, error) {
+	count, start, size, ok := boundaries(data, mode, atEOF)
+	if !ok {
+		var empty []byte
+		return count, empty, nil
+	}
+	if start < 0 { return count, []byte{239, 191, 189}, nil }
+	out := make([]byte, size)
+	copy(&mut out, data[start:start+size])
+	return count, out, nil
 }
 
 func ScanLines(data &[]byte, atEOF bool) (int, []byte, error) {
-	for i := 0; i < len(data); i++ {
-		if data[i] == 10 { return i+1, dropCR(data[:i]), nil }
-	}
-	if atEOF && len(data) != 0 { return len(data), dropCR(data), nil }
-	var empty []byte
-	return 0, empty, nil
+	n, value, err := split(data, 0, atEOF)
+	return n, value, err
 }
 
-func whitespace(data &[]byte, i int) int {
-	return spaceWidth(data[i], at(data, i+1), at(data, i+2))
+func ScanBytes(data &[]byte, atEOF bool) (int, []byte, error) {
+	n, value, err := split(data, 1, atEOF)
+	return n, value, err
+}
+
+func ScanRunes(data &[]byte, atEOF bool) (int, []byte, error) {
+	n, value, err := split(data, 2, atEOF)
+	return n, value, err
 }
 
 func ScanWords(data &[]byte, atEOF bool) (int, []byte, error) {
-	start := 0
-	for start < len(data) {
-		width := whitespace(data, start)
-		if width == 0 { break }
-		start += width
-	}
-	// A continuation byte cannot begin an encoded whitespace character.
-	for i := start; i < len(data); i++ {
-		width := whitespace(data, i)
-		if width > 0 { return i+width, token(data[start:i]), nil }
-	}
-	if atEOF && len(data) > start { return len(data), token(data[start:]), nil }
-	var empty []byte
-	return start, empty, nil
+	n, value, err := split(data, 3, atEOF)
+	return n, value, err
 }

@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 CLANG = os.getenv("GOWN_CLANG", "clang")
 HANDLES = {
+    # The default Scanner window reads both short files plus one EOF probe.
+    # FirstLine still returns just the first token and closes its file once.
     "FirstLine": ("""
 func first(path &string) {
     line, err := FirstLine(path)
@@ -24,7 +26,7 @@ func main() {
     first("invalid")
     first("missing")
 }
-""", "close lines 6\nfirst\nclose empty 1\n\nclose crlf 4\nAb\nclose tail 5\ntail\n"
+""", "close lines 14\nfirst\nclose empty 1\n\nclose crlf 6\nAb\nclose tail 5\ntail\n"
      "close invalid 2\ninvalid UTF-8 or NUL in line\nfile not found\n"),
     "DropBranch": ("""
 func reverse() {

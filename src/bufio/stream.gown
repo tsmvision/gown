@@ -2,77 +2,55 @@
 // Use of this source code is governed by a BSD-style license.
 // Adapted from go1.27.5 src/bufio/scan.go. See src/slices/LICENSE and PATENTS.
 
-// The source is an exclusive loan. A byte can arrive together with an error.
-func readOne(reader &mut io.Reader, p &mut []byte) (int, error) {
-	for idle := 0; idle <= 100; idle++ {
-		n, err := reader.Read(p)
-		if n < 0 || n > 1 { return 0, errors.New("bufio.Scanner: Read returned impossible count") }
-		if n == 1 || err != nil { return n, err }
-	}
-	return 0, errors.New("reader made no progress")
-}
-
-// Only the last three bytes can complete a new whitespace character.
-func wordEnd(word &[]byte) int {
-	end := len(word)
-	for i := end-1; i >= 0 && i >= end-3; i-- {
-		if whitespace(word, i) == end-i { return i }
-	}
-	return -1
-}
-
-func nextWord(reader &mut io.Reader) ([]byte, error, bool, int) {
-	var word []byte
-	var status error
-	p := make([]byte, 1)
-	for status == nil {
-		if len(word) >= MaxScanTokenSize {
-			return word, errors.New("bufio.Scanner: token too long"), false, -1
-		}
-		n, err := readOne(reader, &mut p)
-		status = err
-		if n != 0 {
-			if len(word) != 0 || spaceWidth(p[0], -1, -1) == 0 {
-				word = append(word, p[0])
-				end := wordEnd(word)
-				if end > 0 { return token(word[:end]), err, true, 0 }
-				if end == 0 { word = []byte{} }
-			}
-		}
-	}
-	present := len(word) > 0
-	return word, status, present, 0
-}
-
-// A malformed prefix advances by one byte, including at EOF. Preserve up
-// to three unread bytes as base-257 digits so a zero byte survives too.
-func advance(reader &mut io.Reader, mode, pending int, status error) ([]byte, error, bool, int) {
-	if mode == 0 {
-		line, err, ok, rest := next(reader)
-		return line, err, ok, rest
-	}
-	if mode == 3 {
-		word, err, ok, rest := nextWord(reader)
-		return word, err, ok, rest
-	}
-	var data []byte
-	p := make([]byte, 1)
+// The scanner passes its sole buffer owner into each call. Return the
+// owner, the unread interval, the token interval and the terminal state.
+// Keep all offsets relative to that owner so compaction cannot leave a
+// pointer into an old allocation.
+func advance(reader &mut io.Reader, data []byte, start, end, mode, limit int, status error) ([]byte, int, int, int, int, error, bool) {
+	idle := 0
 	for {
-		if pending != 0 {
-			data = append(data, pending%257-1)
-			pending = pending/257
-		} else if status == nil {
-			n, err := readOne(reader, &mut p)
-			status = err
-			if n != 0 { data = append(data, p[0]) }
+		if end > start || status != nil {
+			n, offset, size, ok := boundaries(data[start:end], mode, status != nil)
+			if ok {
+				if offset >= 0 { offset += start }
+				if mode == 0 && !valid(data[offset:offset+size]) {
+					return data, 0, 0, 0, 0, errors.New("invalid UTF-8 or NUL in line"), false
+				}
+				return data, start+n, end, offset, size, status, true
+			}
+			start += n
+			if status != nil { break }
 		}
-		if len(data) == 0 { return data, status, false, 0 }
-		if mode == 1 { return data, status, true, 0 }
-		if utf8.FullRune(data) || (pending == 0 && status != nil) { break }
+		if start > 0 && (end == len(data) || start > len(data)/2) {
+			// Move forward because the source follows the destination.
+			for i := start; i < end; i++ { data[i-start] = data[i] }
+			end -= start
+			start = 0
+		}
+		if end == len(data) {
+			if len(data) >= limit || len(data) > 4611686018427387903 {
+				return data, start, end, 0, 0, errors.New("bufio.Scanner: token too long"), false
+			}
+			newSize := len(data)*2
+			if newSize == 0 { newSize = 4096 }
+			if newSize > limit { newSize = limit }
+			grown := make([]byte, newSize)
+			copy(&mut grown, data[start:end])
+			data = grown
+			end -= start
+			start = 0
+		}
+		count, err := reader.Read(&mut data[end:])
+		if count < 0 || count > len(data)-end {
+			status = errors.New("bufio.Scanner: Read returned impossible count")
+		} else {
+			end += count
+			status = err
+			if count == 0 && err == nil {
+				idle++
+				if idle > 100 { status = errors.New("reader made no progress") }
+			} else { idle = 0 }
+		}
 	}
-	count, code, _ := ScanRunes(data, true)
-	for i := len(data); i > count; i-- {
-		pending = pending*257 + data[i-1] + 1
-	}
-	return code, status, true, pending
+	return data, 0, 0, 0, 0, status, false
 }

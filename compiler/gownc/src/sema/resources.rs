@@ -241,6 +241,15 @@ impl Table {
 
     pub(super) fn scanner_signatures(&mut self) {
         self.register(
+            "bufio.Scanner.Buffer",
+            &[
+                (Mode::Unique, Ty::Scanner),
+                (Mode::Value, Ty::Buffer(Element::Byte)),
+                (Mode::Value, Ty::INT),
+            ],
+            &[],
+        );
+        self.register(
             "bufio.Scanner.Split",
             &[(Mode::Unique, Ty::Scanner), (Mode::Value, Ty::INT)],
             &[],

@@ -3,5 +3,5 @@ import scan "bufio"
 
 func main() {
 	data := []byte{65}
-	scan.token(data)
+	scan.split(data, 1, false)
 }

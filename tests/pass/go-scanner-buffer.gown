@@ -1,0 +1,67 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/scan_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+)
+
+type Chunk struct { Reads int; Size int }
+
+func (r &mut Chunk) Read(data &mut []byte) (int, error) {
+	r.Reads++
+	r.Size = len(data)
+	if len(data) < 5 { return 0, io.EOF }
+	data[0] = 97
+	data[1] = 10
+	data[2] = 98
+	data[3] = 10
+	data[4] = 99
+	return 5, io.ErrUnexpectedEOF
+}
+
+func reuse() {
+	var src Chunk
+	s := bufio.NewScanner(&mut src)
+	first := make([]byte, 1)
+	s.Buffer(first, 2)
+	storage := make([]byte, 0, 8)
+	s.Buffer(storage, 4)
+	for i := 0; i < 3; i++ {
+		if !s.Scan() { println("early"); return }
+		p := s.Bytes()
+		if len(p) != 1 || p[0] != 97+i { println("token") }
+	}
+	if s.Scan() || !errors.Is(s.Err(), io.ErrUnexpectedEOF) { println("terminal") }
+	if src.Reads != 1 || src.Size != 8 { println("read ahead") }
+}
+
+func limit() {
+	r := strings.NewReader("ABCDEFGHI")
+	s := bufio.NewScanner(&mut r)
+	s.Buffer(make([]byte, 0, 2), 8)
+	if s.Scan() || s.Err() == nil || len(s.Bytes()) != 0 { println("limit") }
+	if !s.Scan() || s.Text() != "ABCDEFGH" { println("retry") }
+	if s.Scan() || s.Err() == nil { println("lost error") }
+}
+
+func main() {
+	reuse()
+	limit()
+	data := []byte{226, 128, 168, 97, 32, 98, 99, 100, 32, 195, 169}
+	r := bytes.NewReader(data)
+	s := bufio.NewScanner(&mut r)
+	s.Split(bufio.ScanWords)
+	s.Buffer(make([]byte, 0, 4), 4)
+	if !s.Scan() { println("lost"); return }
+	kept := s.Text()
+	if !s.Scan() || s.Text() != "bcd" { println("shift") }
+	if !s.Scan() || s.Text() != "é" { println("last") }
+	if kept != "a" || s.Scan() || s.Err() != nil { println("eof") }
+	println("ok")
+}
