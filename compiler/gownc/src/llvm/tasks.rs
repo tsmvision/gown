@@ -37,6 +37,7 @@ fn blocking_targets(fs: &[Function]) -> HashSet<&str> {
                 | Ty::Interface(_)
                 | Ty::Scanner
                 | Ty::HexDumper
+                | Ty::StreamReader
                 | Ty::BytesReader
                 | Ty::StringReader => true,
                 Ty::OwnedRecord(_, layout) => layout.files != 0,

@@ -108,3 +108,31 @@ func WriteString(w &mut io.Writer, text &string) (int, error) {
     if n < 0 || n > len(data) { return 0, errors.New("invalid write result") }
     return n, err
 }
+
+// LimitReader and TeeReader, adapted from go1.0.1 src/pkg/io/io.go.
+// The adapter stores the interface references and tracks the remaining count.
+func readLimited(src &mut io.Reader, dst &mut []byte, remaining int) (int, error) {
+    if remaining <= 0 { return 0, io.EOF }
+    length := len(dst)
+    if remaining < length { length = remaining }
+    n, err := src.Read(&mut dst[:length])
+    if n < 0 || n > length { return 0, errors.New("invalid read result") }
+    return n, err
+}
+
+func readTee(src &mut io.Reader, w &mut io.Writer, dst &mut []byte) (int, error) {
+    n, err := src.Read(dst)
+    if n < 0 || n > len(dst) { return 0, errors.New("invalid read result") }
+    if n > 0 {
+        nw, ew := w.Write(dst[:n])
+        if nw < 0 || nw > n { return 0, errors.New("invalid write result") }
+        if ew != nil { return nw, ew }
+        if nw != n { return nw, io.ErrShortWrite }
+    }
+    return n, err
+}
+
+func copyNResult(written, requested int, err error) (int, error) {
+    if written < requested && err == nil { return written, io.EOF }
+    return written, err
+}

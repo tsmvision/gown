@@ -83,6 +83,7 @@ pub(crate) enum Ty {
     Interface(usize),
     Scanner,
     HexDumper,
+    StreamReader,
     BytesReader,
     StringReader,
     Mux,

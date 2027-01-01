@@ -1,0 +1,12 @@
+package main
+
+import ("bytes"; "io"; "strings")
+func main() {
+    src := strings.NewReader("abc")
+    var out bytes.Buffer
+    tee := io.TeeReader(&mut src, &mut out)
+    limited := io.LimitReader(&mut tee, 2)
+    out.Reset()
+    buf := make([]byte, 2)
+    io.ReadFull(&mut limited, &mut buf)
+}

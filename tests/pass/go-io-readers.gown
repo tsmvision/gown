@@ -1,0 +1,103 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+
+// Adapted from go1.0.1 src/pkg/io/io_test.go, TestTeeReader and TestCopyNEOF.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+    "bytes"
+    "errors"
+    "io"
+    "strings"
+)
+
+func limits() {
+    src := strings.NewReader("hello, world")
+    dst := make([]byte, 12)
+    neg := io.LimitReader(&mut src, -1)
+    z, initial := neg.Read(&mut dst)
+    if z != 0 || !errors.Is(initial, io.EOF) || src.Len() != 12 { println("negative") }
+    r := io.LimitReader(&mut src, 5)
+    a, first := r.Read(&mut dst[:2])
+    if a != 2 || first != nil { println("prefix") }
+    b, second := r.Read(&mut dst[2:])
+    if b != 3 || second != nil || dst[4] != 111 || dst[5] != 0 { println("clipped") }
+    n, end := r.Read(&mut dst)
+    if n != 0 || !errors.Is(end, io.EOF) || src.Len() != 7 { println("limit") }
+    longer := io.LimitReader(&mut src, 99)
+    m, err := io.ReadFull(&mut longer, &mut dst)
+    if m != 7 || !errors.Is(err, io.ErrUnexpectedEOF) { println("early") }
+}
+
+func mirror() {
+    text := "hello, world"
+    src := bytes.NewBufferString(text)
+    dst := make([]byte, len(text))
+    var w bytes.Buffer
+    r := io.TeeReader(&mut src, &mut w)
+    n, err := io.ReadFull(&mut r, &mut dst)
+    if n != len(text) || err != nil { println("full") }
+    for i := 0; i < n; i++ {
+        if text[i] != dst[i] { println("read") }
+    }
+    m, end := r.Read(&mut dst)
+    if m != 0 || !errors.Is(end, io.EOF) { println("eof") }
+    if w.String() != text || src.Len() != 0 { println("mirror") }
+    w.Reset()
+    src.WriteString("abcdef")
+    tee := io.TeeReader(&mut src, &mut w)
+    limited := io.LimitReader(&mut tee, 3)
+    var result bytes.Buffer
+    count, issue := io.Copy(&mut result, &mut limited)
+    if count != 3 || issue != nil || result.String() != "abc" || w.String() != "abc" || src.String() != "def" {
+        println("nested")
+    }
+}
+
+type Fault struct { Mode int; Calls int }
+func (w &mut Fault) Write(p &[]byte) (int, error) {
+    w.Calls++
+    if w.Mode == 1 { return 1, nil }
+    if w.Mode == 2 { return len(p)+1, nil }
+    return 0, io.ErrClosedPipe
+}
+
+type FinalByte struct { Calls int }
+func (s &mut FinalByte) Read(p &mut []byte) (int, error) {
+    s.Calls++
+    p[0] = 65
+    return 1, io.EOF
+}
+
+func faults() {
+    var w Fault
+    dst := make([]byte, 2)
+    for i := 0; i < 3; i++ {
+        w.Mode = i
+        src := strings.NewReader("abc")
+        r := io.TeeReader(&mut src, &mut w)
+        n, err := io.ReadFull(&mut r, &mut dst)
+        if i == 0 && (n != 0 || !errors.Is(err, io.ErrClosedPipe)) { println("closed") }
+        if i == 1 && (n != 1 || !errors.Is(err, io.ErrShortWrite)) { println("short") }
+        if i == 2 && (n != 0 || err == nil) { println("invalid") }
+        if src.Len() != 1 { println("progress") }
+    }
+    if w.Calls != 3 { println("count") }
+    var final FinalByte
+    var out bytes.Buffer
+    x, cause := io.CopyN(&mut out, &mut final, 1)
+    if x != 1 || cause != nil || final.Calls != 1 || out.String() != "A" { println("read from") }
+    t := io.TeeReader(&mut final, &mut out)
+    m, status := t.Read(&mut dst)
+    if m != 1 || !errors.Is(status, io.EOF) || out.String() != "AA" { println("final") }
+}
+
+func main() {
+    limits()
+    mirror()
+    faults()
+    println("ok")
+}

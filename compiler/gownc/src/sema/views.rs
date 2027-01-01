@@ -3,7 +3,7 @@ use super::*;
 
 pub(super) enum CallResult {
     Void,
-    StreamBorrow(Ty, Place, Temp),
+    StreamBorrow(Ty, Place, Option<Place>, Temp),
     Header(Place, Temp),
     Value(Operand, Ty),
     Many(Vec<(Temp, Ty)>),
@@ -30,7 +30,7 @@ impl CallResult {
             Self::Header(..) => {
                 Err(at.error("E205", "a header borrow cannot become an owned value"))
             }
-            Self::StreamBorrow(Ty::BytesReader | Ty::StringReader, ..) => {
+            Self::StreamBorrow(Ty::BytesReader | Ty::StringReader | Ty::StreamReader, ..) => {
                 Err(at.error("E205", "bind a reader to a local with :="))
             }
             Self::StreamBorrow(Ty::Scanner, ..) => {

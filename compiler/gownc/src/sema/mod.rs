@@ -200,6 +200,7 @@ impl Table {
             Ty::BytesReader => Some("bytes.Reader"),
             Ty::StringReader => Some("strings.Reader"),
             Ty::HexDumper => Some("hex.dumper"),
+            Ty::StreamReader => Some("io.streamReader"),
             Ty::DecodeError => Some("json.DecodeError"),
             Ty::CorruptInput(crate::Codec::Hex) => Some("hex.InvalidByteError"),
             Ty::Database => Some("sql.DB"),
@@ -832,6 +833,7 @@ impl Builder<'_> {
             Ty::BytesReader => "bytes.Reader".into(),
             Ty::StringReader => "strings.Reader".into(),
             Ty::HexDumper => "hex dumper".into(),
+            Ty::StreamReader => "io reader adapter".into(),
             Ty::Interface(id) => self.table.interfaces[id].name.clone(),
             Ty::Writer => "http.ResponseWriter".into(),
             Ty::Request => "http.Request".into(),
@@ -1039,9 +1041,9 @@ impl Builder<'_> {
                     CallResult::Header(source, pointer) => {
                         self.bind_header(name, source, pointer, at)?
                     }
-                    CallResult::StreamBorrow(kind, source, temp) => {
+                    CallResult::StreamBorrow(kind, source, writer, temp) => {
                         let dst = self.declare(name, kind, Mode::Value, at)?;
-                        self.emit(at, Action::StreamBorrow(dst, source, temp));
+                        self.emit(at, Action::StreamBorrow(dst, source, writer, temp));
                     }
                     CallResult::View {
                         source,
@@ -2125,7 +2127,7 @@ impl Builder<'_> {
                 }
                 let p = self.place(path, at, false)?;
                 let ty = self.out.ty(p);
-                if matches!(ty, Ty::BytesReader | Ty::StringReader) {
+                if matches!(ty, Ty::BytesReader | Ty::StringReader | Ty::StreamReader) {
                     return Err(at
                         .error("E205", "a reader cannot move away from its borrowed input")
                         .help(
@@ -2802,6 +2804,12 @@ impl Builder<'_> {
                 name = op.into();
             }
         }
+        if name == "io.CopyN"
+            && args.len() == 3
+            && self.argument_type(&args[0]) == Some(Ty::ByteBuffer)
+        {
+            name = "bytes.copyN".into();
+        }
         if name == "http.ServeMux.Handle" {
             args = http::file_mount(self.table, args, at)?;
         }
@@ -3156,13 +3164,24 @@ impl Builder<'_> {
                 let [Argument::Borrow(p, false, _)] = operands.as_slice() else {
                     return Err(at.error("E205", "a reader needs a shared input for its lifetime"));
                 };
-                CallResult::StreamBorrow(kind, *p, t)
+                CallResult::StreamBorrow(kind, *p, None, t)
+            }
+            &[(t, Ty::StreamReader)] => {
+                let [Argument::Borrow(src, true, _), other] = operands.as_slice() else {
+                    return Err(at.error("E205", "a stream adapter requires an exclusive reader"));
+                };
+                let writer = match other {
+                    Argument::Value(_, Ty::INT, _) => None,
+                    Argument::Borrow(dst, true, _) => Some(*dst),
+                    _ => return Err(at.error("E205", "a tee requires an exclusive writer")),
+                };
+                CallResult::StreamBorrow(Ty::StreamReader, *src, writer, t)
             }
             &[(t, kind @ (Ty::Scanner | Ty::HexDumper))] => {
                 let [Argument::Borrow(p, true, _)] = operands.as_slice() else {
                     return Err(at.error("E205", "a stream adapter requires one exclusive input"));
                 };
-                CallResult::StreamBorrow(kind, *p, t)
+                CallResult::StreamBorrow(kind, *p, None, t)
             }
             &[(descriptor, Ty::View(kind))] => {
                 let mut inputs = operands.iter().filter_map(|a| match a {

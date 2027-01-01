@@ -88,6 +88,7 @@ fn ty(t: Ty) -> String {
         Ty::ByteBuffer => "%bytes.buffer".into(),
         Ty::Scanner => "%scanner".into(),
         Ty::HexDumper => "%hex.dumper".into(),
+        Ty::StreamReader => "%io.reader".into(),
         Ty::BytesReader | Ty::StringReader => "%cursor".into(),
         Ty::Conn | Ty::Listener => "%socket".into(),
         Ty::Error => "%error".into(),
@@ -964,6 +965,13 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
             );
         }
     }
+    let copy_n = calls("bytes.copyN");
+    if uses(Ty::StreamReader) || calls("io.LimitReader") || calls("io.TeeReader") || copy_n {
+        header.push_str(include_str!("io-reader.ll"));
+        if copy_n {
+            header.push_str(include_str!("copy-n.ll"));
+        }
+    }
     if uses(Ty::HexDumper) || calls("hex.Dumper") {
         header.push_str(include_str!("hex-dumper.ll"));
     }
@@ -1190,7 +1198,7 @@ positioned:"#
                 Action::Select(t, choices, default) => channels::select(*t, choices, *default),
                 Action::Selected(t, ok, i, kind) => channels::selected(*t, *ok, *i, *kind),
                 Action::Receive(t, ok, handle, kind) => channels::receive(*t, *ok, handle, *kind),
-                Action::StreamBorrow(dst, _, temp) => format!("store {} %t{temp}, ptr %s{dst}, align 8", ty(f.locals[*dst].ty)),
+                Action::StreamBorrow(dst, _, _, temp) => format!("store {} %t{temp}, ptr %s{dst}, align 8", ty(f.locals[*dst].ty)),
                 Action::Interface(dst,source,methods)=> interfaces::bind(*dst,&ptr(*source),methods),
                 Action::BadPattern(t, kind) => format!("%t{t} = insertvalue %error zeroinitializer, ptr {}, 0", pattern_error(*kind)),
                 Action::NoRows(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.no_rows, 0"),

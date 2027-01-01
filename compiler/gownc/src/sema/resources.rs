@@ -107,6 +107,11 @@ impl Table {
         );
         self.register("bytes.Buffer.Len", &[shared], &[Ty::INT]);
         self.register(
+            "bytes.copyN",
+            &[write, (Mode::Unique, Ty::READER), integer],
+            &[Ty::INT, Ty::Error],
+        );
+        self.register(
             "bytes.copyViaWriteTo",
             &[(Mode::Unique, Ty::IO_WRITER), write],
             &[Ty::INT, Ty::Error],
@@ -210,6 +215,21 @@ impl Table {
     pub(super) fn io_signatures(&mut self) {
         self.types.insert("io.Reader".into(), Ty::READER);
         self.types.insert("io.Writer".into(), Ty::IO_WRITER);
+        let reader = (Mode::Unique, Ty::READER);
+        self.register(
+            "io.LimitReader",
+            &[reader, (Mode::Value, Ty::INT)],
+            &[Ty::StreamReader],
+        );
+        self.register(
+            "io.TeeReader",
+            &[reader, (Mode::Unique, Ty::IO_WRITER)],
+            &[Ty::StreamReader],
+        );
+        self.functions.insert(
+            "io.streamReader.Read".into(),
+            read_signature(Ty::StreamReader),
+        );
     }
 
     pub(super) fn file_signatures(&mut self) {

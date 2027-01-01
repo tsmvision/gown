@@ -14,6 +14,9 @@ use view_bounds::ViewBounds;
 #[derive(Clone, Copy)]
 struct Loan {
     owner: Place,
+    // TeeReader also writes through a second interface. Its lifetime
+    // follows the reader through nested adapters and reborrows.
+    writer: Option<Place>,
     unique: bool,
     // A reader mutates a separate cursor over shared input.
     cursor: bool,
@@ -21,10 +24,22 @@ struct Loan {
     start: Span,
 }
 
+impl Loan {
+    fn endpoints(self) -> impl Iterator<Item = Place> {
+        std::iter::once(self.owner).chain(self.writer)
+    }
+}
+
 fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
     match op {
         Action::ReturnView(s) => vec![(Place::local(*s), false)],
-        Action::StreamBorrow(dst, p, _) => vec![(*p, !f.locals[*dst].ty.is_cursor())],
+        Action::StreamBorrow(dst, p, writer, _) => {
+            let mut streams = vec![(*p, !f.locals[*dst].ty.is_cursor())];
+            if let Some(w) = writer {
+                streams.push((*w, true));
+            }
+            streams
+        }
         Action::ReserveClose(s) => vec![(Place::local(*s), false)],
         Action::Bind(dst, src, _)
         | Action::Interface(dst, src, _)
@@ -77,7 +92,10 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
     if loans.iter().all(Option::is_none) {
         return live;
     }
-    let has_cursors = loans.iter().flatten().any(|loan| loan.cursor);
+    let has_adapters = loans
+        .iter()
+        .flatten()
+        .any(|loan| loan.cursor || loan.writer.is_some());
     let next = f.successors();
     loop {
         let mut changed = false;
@@ -92,7 +110,7 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
             if let Action::Bind(r, _, _)
             | Action::MapBind(r, _, _)
             | Action::Interface(r, _, _)
-            | Action::StreamBorrow(r, _, _) = inst.op
+            | Action::StreamBorrow(r, ..) = inst.op
             {
                 uses.remove(&r);
             }
@@ -100,15 +118,17 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
                 if loans[p.slot].is_some() {
                     let last = uses.entry(p.slot).or_default();
                     *last = (*last).max(i);
-                    // A reborrow or an interface retains both the cursor
-                    // and its shared input until the final indirect use.
-                    if has_cursors {
+                    // A reborrow retains the tee's writer and any cursor's
+                    // shared input through the last indirect read.
+                    if has_adapters {
                         let mut slot = p.slot;
                         while let Some(loan) = loans[slot] {
-                            if loan.cursor {
+                            if loan.cursor || loan.writer.is_some() {
                                 let last = uses.entry(slot).or_default();
                                 *last = (*last).max(i);
-                                break;
+                                if loan.cursor {
+                                    break;
+                                }
                             }
                             slot = loan.owner.slot;
                         }
@@ -233,12 +253,16 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
         if let Action::Bind(dst, owner, _)
         | Action::MapBind(dst, owner, _)
         | Action::Interface(dst, owner, _)
-        | Action::StreamBorrow(dst, owner, _) = inst.op
+        | Action::StreamBorrow(dst, owner, ..) = inst.op
         {
             let cursor =
                 matches!(inst.op, Action::StreamBorrow(..)) && f.locals[dst].ty.is_cursor();
             loans[dst] = Some(Loan {
                 owner,
+                writer: match inst.op {
+                    Action::StreamBorrow(_, _, writer, _) => writer,
+                    _ => None,
+                },
                 cursor,
                 bounds: match inst.op {
                     Action::Bind(_, _, Some(t)) => subranges.get(&t).copied(),
@@ -268,8 +292,12 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
             if f.locals[slot].ty.record_id().is_some() {
                 for (&r, &last) in &live[i] {
                     let loan = loans[r].unwrap();
-                    let owner = root(loan.owner, &loans);
-                    if loan.unique && owner.slot == slot && owner.index.is_none() {
+                    if loan.unique
+                        && loan.endpoints().any(|p| {
+                            let owner = root(p, &loans);
+                            owner.slot == slot && owner.index.is_none()
+                        })
+                    {
                         let name = &f.locals[slot].name;
                         return Err(inst.at.error("E206", format!(
                             "cannot reserve '{name}' while an exclusive borrow can replace it"
@@ -288,7 +316,11 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
             if reserved.contains_key(&p.slot) || f.locals[p.slot].ty == crate::Ty::Scanner {
                 for (&r, &last) in &live[i] {
                     let loan = loans[r].unwrap();
-                    if through(r, p.slot, &loans) {
+                    if through(r, p.slot, &loans)
+                        || loan
+                            .writer
+                            .map_or(false, |w| through(w.slot, p.slot, &loans))
+                    {
                         let name = &f.locals[p.slot].name;
                         return Err(inst
                             .at
@@ -335,7 +367,9 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                 let loan = loans[r].unwrap();
                 if (write || loan.unique)
                     && !through(p.slot, r, &loans)
-                    && overlaps(root(loan.owner, &loans), owner)
+                    && loan
+                        .endpoints()
+                        .any(|target| overlaps(root(target, &loans), owner))
                 {
                     let end = f.code[last].at;
                     let kind = if loan.unique { "exclusive" } else { "shared" };

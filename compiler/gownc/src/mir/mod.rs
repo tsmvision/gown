@@ -179,8 +179,9 @@ pub(crate) enum Action {
     Append(Temp, Element, Operand, Operand),
     ReserveClose(Slot),
     Interface(Slot, Place, Vec<MethodRef>),
-    // A cursor borrows immutable input. A scanner or dumper borrows its stream exclusively.
-    StreamBorrow(Slot, Place, Temp),
+    // Cursors borrow immutable input. Other adapters borrow streams
+    // exclusively. A tee also keeps its second endpoint live.
+    StreamBorrow(Slot, Place, Option<Place>, Temp),
     EndOfFile(Temp),
     ContextError(Temp, bool),
     NoRows(Temp),
