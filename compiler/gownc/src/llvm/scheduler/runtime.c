@@ -155,6 +155,9 @@ static _Thread_local Worker *local;
 static Task *parked;
 #ifdef GOWN_TASK_PROBE
 static int64_t live_tasks;
+#ifdef GOWN_STACK_PROBE
+static int64_t created, retired, socket_wait;
+#endif
 #endif
 
 static void resume(Task *task) {
@@ -221,6 +224,9 @@ static void destroy(Task *task) {
 #ifdef GOWN_TASK_PROBE
     lock();
     live_tasks--;
+#ifdef GOWN_STACK_PROBE
+    retired++;
+#endif
     unlock();
 #endif
 }
@@ -304,6 +310,11 @@ int gown_task_pause(void) {
 // A socket cannot park a native caller on the task scheduler.
 int gown_task_try_pause(void) {
     if (!local) return 0;
+#ifdef GOWN_STACK_PROBE
+    lock();
+    socket_wait = 1;
+    unlock();
+#endif
     gown_task_pause();
     return 1;
 }
@@ -333,6 +344,11 @@ static ENTRY drive(void *arg) {
         if (!task->worker) {
             task->worker = worker;
             create_stack(task);
+#ifdef GOWN_STACK_PROBE
+            lock();
+            created++;
+            unlock();
+#endif
         }
         worker->current = task;
         resume(task);
@@ -393,6 +409,23 @@ void gown_task_submit(void (*run)(void *), void *packet, int can_block) {
 
 #ifdef GOWN_TASK_PROBE
 // Only the hosted harness inspects tasks. The caller is on main.
+#ifdef GOWN_STACK_PROBE
+int64_t gown_test_socket_wait(void) {
+    lock();
+    int64_t observed = socket_wait;
+    unlock();
+    return observed;
+}
+
+// The caller waits for zero live tasks before sampling each round.
+int64_t gown_test_drain_stacks(void) {
+    lock();
+    int64_t total = !live_tasks && created == retired ? retired : -1;
+    socket_wait = created = retired = 0;
+    unlock();
+    return total;
+}
+#endif
 int64_t gown_test_live(void) {
     lock();
     int64_t result = live_tasks;

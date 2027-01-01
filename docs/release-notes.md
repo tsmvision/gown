@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Scheduler checks
+
+[Loopback coverage](testing.md#socket-progress-and-task-shutdown) now checks that channel work can finish while a pooled TCP read waits. It counts stack releases for a byte, EOF and cancellation on one and three workers.
+
 ## Nested groups
 
 [WaitGroup.Go inside a worker](../tests/pass/joined-capture.gown) now traces variables used only by a nested group. It transfers each owner through the enclosing launches. Borrow errors include the first launch and nested use.

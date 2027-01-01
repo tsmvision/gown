@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 5 of 8. Concurrency. Check the outstanding fourth demonstration in parallel. |
-| Current item | 19 of 32. Join a nested transfer and reject transitive captures of borrowed receivers. |
+| Current item | 20 of 32. Verify worker progress during pending reads and stack retirement after success, EOF and cancellation. |
 | Accepted items | 14 of 32 (44%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14. The latest accepted revision is `5812bc9`. |
-| First open checks | Verify the method-value lint correction together with items 17–19 and exercise the worker pool in item 20. |
+| First open checks | Check [run 202](https://github.com/tsmvision/gown/actions/runs/53084159473) for items 16–19. Verify the worker probe on all desktops and start item 21. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -192,6 +192,11 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 
 - [Run 198](https://github.com/tsmvision/gown/actions/runs/53082868236) passed Windows. Ubuntu Clippy rejected the redundant unit expression in the successful receiver arm at `sema/methods.rs:42`. Use an empty arm for both accepted receiver families. The field exclusion and receiver permissions are unchanged.
 - Runs 199 through 201 also contain that expression. Require a new cumulative desktop, install and archive result before accepting the affected work.
+
+### 2026-12-31 · Item 20 · Socket progress and task shutdown
+
+- Compared the pinned scheduler with Gown and kept the existing per-worker queues. [The new probe](testing.md#socket-progress-and-task-shutdown) observes a real socket suspension before starting the relay. Each round requires two stack releases, including when the read fails.
+- [Run 197](https://github.com/tsmvision/gown/actions/runs/53082220775) passed all three desktop jobs for item 15. Check installation and archive qualification separately.
 
 ## Resume in order
 

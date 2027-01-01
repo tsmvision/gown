@@ -16,6 +16,10 @@ Go's [expression analysis](https://github.com/golang/go/blob/f5502b774a978526436
 
 [Go mallocgc](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/malloc.go#L1067-L1080) treats zero size separately and [newarray](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/malloc.go#L2183-L2192) checks the allocation size before allocating. [Gown's existing buffer operations](../compiler/gownc/src/llvm/buffer.ll) retain the zero descriptor and conservative growth bound. Gown explicitly releases the transferred allocation after a failed resize. The cleanup path is specific to its ownership model. No Go allocator or garbage collector is linked.
 
+## Scheduling and stack retirement
+
+In Go 1.27.5, [findRunnable](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/proc.go#L3454-L3465) checks for competing runnable work and [goexit0](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/proc.go#L4506-L4524) switches away from the completed goroutine before retiring it. Gown keeps pinned FIFO queues and yields on pending socket operations. [The loopback case](../tests/scheduler/socket.gown) tests those two observable properties. It makes no scheduling guarantee for an infinite loop without a suspension point. Gown frees the task stack after returning to the scheduler, without Go's goroutine cache.
+
 ## Nested worker captures
 
 [Go 1.27.5 flowClosure](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/escape/escape.go#L254-L279) associates each free use with its canonical enclosing variable and chooses a capture mode. The [Gown walker](../compiler/gownc/src/sema/tasks.rs) propagates free names through both direct and group launches. The binding type decides whether to copy a scalar, retain a handle, move an owner or reject a stack loan. Enclosing lexical declarations still hide outer variables. The parser preserves its nesting limit across launches.

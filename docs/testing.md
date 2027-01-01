@@ -29,6 +29,10 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Socket progress and task shutdown
+
+Run [socket.gown](../tests/scheduler/socket.gown) with `GOWN_WORKERS` set to 1 and 3 at O0 and O2. The harness waits for a pending pooled read before scheduling 128 round trips on unbuffered channels. Only then can main write 42, close the peer or cancel the context. Expect 42, 0 and -1 on separate lines. Each round must create and retire exactly two stacks and leave zero live tasks. The observation happens after fiber deletion or successful unmapping. A 10-second socket deadline, a 60-second probe deadline and the 90-second process limit fail stalled work. Only this harness enables `GOWN_STACK_PROBE` alongside `GOWN_TASK_PROBE`.
+
 ## Joined worker ownership
 
 Run [the nested group program](../tests/pass/joined-capture.gown) at both optimization levels on one and three workers. The expected output is `42`, `1` and `2`, followed by `owners 5/5 42` from the instrumented run. The counts cover two worker packets, two group records and one payload. [The compiler tests](../compiler/gownc/tests/closures.rs) require matching diagnostics for abstract and bound receivers, use of the old owner in either caller and excessive nesting.

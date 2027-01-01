@@ -122,6 +122,20 @@ static void wait_for_count(int64_t (*observe)(void), int64_t expected, const cha
 }
 #endif
 
+#ifdef GOWN_STACK_PROBE
+extern int64_t gown_test_socket_wait(void);
+extern int64_t gown_test_drain_stacks(void);
+
+void wait_for_socket(void) {
+    wait_for_count(gown_test_socket_wait, 1, "no pooled socket wait");
+}
+
+int64_t drain_stacks(void) {
+    wait_for_count(gown_test_live, 0, "live tasks after socket work");
+    return gown_test_drain_stacks();
+}
+#endif
+
 void check_parked(int64_t count) {
 #ifdef GOWN_TASK_PROBE
     wait_for_count(gown_test_waiting, count, "parked tasks");

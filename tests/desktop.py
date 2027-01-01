@@ -355,7 +355,7 @@ def channel_chain(work, count):
     return program
 
 
-def instrument_tasks(work, program, mode, opt="-O2"):
+def instrument_tasks(work, program, mode, opt="-O2", *, sockets=False):
     ir = invoke(CLI, "emit-llvm", program, "--tasks", mode).stdout
     module = work / f"{program.stem}-{mode}.ll"
     module.write_text(ir, encoding="utf-8")
@@ -364,6 +364,10 @@ def instrument_tasks(work, program, mode, opt="-O2"):
     sources = ["tests/scheduler/probe.c"]
     if mode == "pool":
         sources.extend(["-DGOWN_TASK_PROBE", "compiler/gownc/src/llvm/scheduler/runtime.c"])
+    if sockets:
+        sources.extend(["-DGOWN_STACK_PROBE", "compiler/gownc/src/llvm/net.c"])
+        if EXT:
+            flags.extend(["-Xlinker", "ws2_32.lib"])
     invoke(os.getenv("GOWN_CLANG", "clang"), opt, "-Wno-override-module", module,
            *sources, "-o", exe, *flags)
     return exe
@@ -408,6 +412,10 @@ def check_pool(work):
         for workers in ("1", "3"):
             expect(f"{name} pool {workers}", invoke(exe, GOWN_WORKERS=workers).stdout, PASS[source])
     for opt in ("-O0", "-O2"):
+        socket = instrument_tasks(work, ROOT / "tests/scheduler/socket.gown", "pool", opt, sockets=True)
+        for workers in ("1", "3"):
+            expect(f"socket progress and stack cleanup {opt} workers={workers}",
+                   invoke(socket, cwd=work, GOWN_WORKERS=workers).stdout, "42\n0\n-1\n")
         cancel = instrument_tasks(work, ROOT / "tests/scheduler/select-cancel.gown", "pool", opt)
         for workers in ("1", "3"):
             expect(f"select cancellation {opt} workers={workers}",
