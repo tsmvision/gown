@@ -481,7 +481,7 @@ This prints `4` and `aλb`. The view uses the original storage until its last us
 
 `unicode.SimpleFold(r)` returns the next equivalent code point in increasing order and wraps to the first. For example, `K` becomes `k`, then `K`, then `K`. `strings.EqualFold(s, t)` compares borrowed text one code point at a time using those cycles. `strings.EqualFold("K", "k")` returns `true` and `strings.EqualFold("ß", "ss")` returns `false`. The comparison leaves both inputs intact and performs no normalization.
 
-`strings.ToUpper(s)`, `strings.ToLower(s)` and `strings.ToTitle(s)` map every code point to its Unicode 6.0.0 simple case. The title operation applies to each character. Use `strings.Map(f, s)` with `func f(r int) int` for a custom transform. A negative result drops the character. Zero, a surrogate or a value above `unicode.MaxRune` becomes the replacement character so the result remains NUL-free UTF-8. The input is borrowed. Even an unchanged [result](../tests/pass/go-case.gown) has an independent owner.
+`strings.ToUpper(s)`, `strings.ToLower(s)` and `strings.ToTitle(s)` map every code point to its Unicode 6.0.0 simple case. `ToTitle` applies to each character. `strings.Title(s)` maps the first character of each word and preserves the rest. For example, `strings.Title("my_app-test")` returns `"My_app-Test"`. ASCII letters, digits and underscores keep a word together. Among non-ASCII characters only Unicode 6.0.0 white space starts a new word. Use `strings.Map(f, s)` with `func f(r int) int` for a custom transform. A negative result drops the character. Zero, a surrogate or a value above `unicode.MaxRune` becomes the replacement character so the result remains NUL-free UTF-8. The input is borrowed. Even an unchanged [result](../tests/pass/go-case.gown) has an independent owner.
 
 Search borrowed text by code point with `strings.IndexRune(s, r)` and `ContainsRune`, by set with `IndexAny(s, chars)`, `LastIndexAny` and `ContainsAny`, or by a `func(int) bool` predicate with `IndexFunc(s, test)` and `LastIndexFunc`. Positions are byte offsets. For example, `strings.IndexAny("λ猫", "猫")` returns 2. An unsuccessful search returns -1. The tagged ASCII fast path converts negative integer arguments to their low byte.
 
@@ -1479,6 +1479,8 @@ Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `WriteString` a
 
 The [byte operations](../examples/bytes.gown) below take two shared `&[]byte` parameters. Either input may be an owner or a view. Both arguments can refer to the same storage. They read bytes without allocating or changing the inputs.
 
+- `bytes.Map(f, data)` takes a `func(int) int` and a shared buffer. It calls `f` once for each decoded code point and drops negative results. It encodes zero and surrogate values as bytes, and replaces values above `utf8.MaxRune` with `utf8.RuneError`. Each call returns a new byte buffer.
+- `bytes.ToUpper`, `bytes.ToLower`, `bytes.ToTitle` and `bytes.Title` borrow a byte sequence. They return independent buffers using the same case and word rules as their `strings` counterparts.
 - `bytes.Equal(a, b)` returns whether the lengths and contents match.
 - `bytes.EqualFold(a, b)` compares two shared byte sequences by simple Unicode folding. It decodes each side with `utf8.DecodeRune`, including its one-byte error handling and historical 21-bit values. An invalid byte can match a literal replacement character.
 - `bytes.Compare(a, b)` returns `-1`, `0` or `1` in unsigned lexicographic order. A shorter sequence sorts first when it matches the start of a longer one.

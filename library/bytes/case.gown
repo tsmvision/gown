@@ -1,0 +1,41 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/bytes/bytes.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+func Map(mapping func(int) int, s &[]byte) []byte {
+	return mapBytes(mapping, s, false)
+}
+
+func mapBytes(mapping func(int) int, s &[]byte, words bool) []byte {
+	data := make([]byte, len(s))
+	written := 0
+	prev := 32
+	for i := 0; i < len(s); {
+		source, width := utf8.DecodeRune(s[i:])
+		r := source
+		if !words || isSeparator(prev) { r = mapping(source) }
+		prev = source
+		if r >= 0 {
+			// Size the actual encoded value even for a result above MaxRune.
+			if r > utf8.MaxRune { r = utf8.RuneError }
+			if utf8.RuneLen(r) > len(data)-written {
+				next := make([]byte, len(data)*2+utf8.UTFMax)
+				copy(&mut next, data[:written])
+				data = next
+			}
+			n := utf8.EncodeRune(&mut data[written:], r)
+			written += n
+		}
+		i += width
+	}
+	if written == len(data) { return data }
+	return Clone(data[:written])
+}
+
+func ToUpper(s &[]byte) []byte { return Map(unicode.ToUpper, s) }
+func ToLower(s &[]byte) []byte { return Map(unicode.ToLower, s) }
+func ToTitle(s &[]byte) []byte { return Map(unicode.ToTitle, s) }
+func Title(s &[]byte) []byte { return mapBytes(unicode.ToTitle, s, true) }

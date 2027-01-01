@@ -1,0 +1,17 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/strings/strings.go and bytes/bytes.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+// Keep the tagged word boundaries. Non-ASCII punctuation stays inside
+// the word, while non-ASCII White_Space separates words.
+func isSeparator(r int) bool {
+	if r <= unicode.MaxASCII {
+		if r >= 48 && r <= 57 || r >= 65 && r <= 90 || r >= 97 && r <= 122 { return false }
+		return r != 95
+	}
+	if unicode.IsLetter(r) || unicode.IsDigit(r) { return false }
+	return unicode.IsSpace(r)
+}

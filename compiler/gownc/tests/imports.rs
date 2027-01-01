@@ -143,6 +143,7 @@ fn byte_search_is_shared_and_does_not_extend_borrows_after_the_call() {
     }
     for operation in [
         "Equal",
+        "EqualFold",
         "Compare",
         "HasPrefix",
         "HasSuffix",
@@ -747,6 +748,26 @@ fn extrema_borrow_inputs_and_reject_provably_empty_buffers_before_emission() {
     let code = "package main\nimport l \"slices\"\nfunc run(n int) int { a := make([]int, n, 0); return l.Max(a) }\nfunc main() {}";
     rejects(code, "E104");
     emit_llvm(&code.replace("n, 0", "n, 1")).unwrap();
+}
+
+#[test]
+fn mapping_checks_the_callback_and_keeps_word_state_private() {
+    let program = r#"package main
+import b "bytes"
+func keep(r int) int { return r }
+func main() { a := []byte{65}; m := b.Map(keep, a); a[0] = 97; n := b.Title(m) }"#;
+    emit_llvm(program).unwrap();
+    rejects(
+        &program.replace("int { return r }", "bool { return r > 0 }"),
+        "E102",
+    );
+    rejects(
+        &program.replace("b.Map(keep, a)", "b.Map(keep, &mut a)"),
+        "E102",
+    );
+    rejects(&program.replace("m :=", "moved := a; m :="), "E204");
+    let hidden = program.replace("b.Title(m)", "b.isSeparator(65)");
+    assert_eq!(check(&hidden).unwrap_err(), emit_llvm(&hidden).unwrap_err());
 }
 
 #[test]

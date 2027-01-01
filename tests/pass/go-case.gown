@@ -2,11 +2,12 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 src/pkg/strings/strings_test.go.
+// Adapted from go1.0.1 src/pkg/strings/strings_test.go and bytes/bytes_test.go.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package main
 
 import (
+	"bytes"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -17,7 +18,26 @@ func check(got, want &string) {
 	if got != want { println("mapped"); println(got); println(want) }
 }
 
+func raw(s &string) []byte {
+	data := make([]byte, len(s))
+	copy(&mut data, s)
+	return data
+}
+
+func mapped(got []byte, want &string) {
+	data := raw(want)
+	if !bytes.Equal(got, data) { println("mapped bytes"); println(want) }
+}
+
+func word(s, want &string) {
+	check(strings.Title(s), want)
+	data := raw(s)
+	mapped(bytes.Title(data), want)
+}
+
 func upper(s, want &string) {
+	data := raw(s)
+	mapped(bytes.ToUpper(data), want)
 	out := strings.ToUpper(s)
 	check(out, want)
 	check(strings.ToUpper(out), out)
@@ -25,6 +45,8 @@ func upper(s, want &string) {
 }
 
 func lower(s, want &string) {
+	data := raw(s)
+	mapped(bytes.ToLower(data), want)
 	out := strings.ToLower(s)
 	check(out, want)
 	check(strings.ToLower(out), out)
@@ -53,7 +75,43 @@ func maximum(r int) int { return unicode.MaxRune }
 func minimum(r int) int { return 97 }
 func identity(r int) int { return r }
 
+func byteMappings() {
+	letters := raw("aaaaaaaaaa")
+	large := bytes.Map(maximum, letters)
+	if len(large) != 40 || utf8.RuneCount(large) != 10 { println("byte growth") }
+	mapped(bytes.Map(minimum, large), "aaaaaaaaaa")
+	s := raw("a to zed")
+	once := bytes.Map(rotate, s)
+	mapped(bytes.Map(rotate, once), "a to zed")
+	mapped(once, "n gb mrq")
+	t := raw("ǆabc Ǆǅ")
+	mapped(bytes.ToTitle(t), "ǅABC ǅǅ")
+	words := raw("Hello, 세계")
+	mapped(bytes.Map(keepLetters, words), "Hello")
+	input := raw("abc")
+	mappedData := bytes.Map(normalize, input)
+	expected := []byte{0, 237, 160, 128, 239, 191, 189}
+	if !bytes.Equal(mappedData, expected) { println("raw mapping") }
+	invalid := []byte{255, 97}
+	mapped(bytes.Map(identity, invalid), "�a")
+	retained := bytes.Map(identity, input)
+	input[0] = 98
+	mapped(retained, "abc")
+}
+
 func main() {
+	byteMappings()
+	word("", "")
+	word("a", "A")
+	word(" aaa aaa aaa ", " Aaa Aaa Aaa ")
+	word(" Aaa Aaa Aaa ", " Aaa Aaa Aaa ")
+	word("123a456", "123a456")
+	word("double-blind", "Double-Blind")
+	word("ÿøû", "Ÿøû")
+	word("foo_bar—baz/ǆep", "Foo_bar—baz/ǅep")
+	word("猫a　b", "猫a　B")
+	word("a᠎b", "A᠎B")
+	word("sTay.aB", "STay.AB")
 	upper("", "")
 	upper("abc", "ABC")
 	upper("AbC123", "ABC123")
