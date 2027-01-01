@@ -32,5 +32,14 @@
       "native/native.gown": "9b50fcb359a68b4cd8d92bb477d4cf7913377b2920f8dc55f2ad6234622d89a9",
       "native/caller.c": "b2390c1d0f965a7e98fb1b59dea050fd269c231c6374bf8a5c40cae4edc7d547"
     }
+  },
+  "v1.0.0": {
+    "revision": "ca03753518510f85020ad01f94372dd147bbca83",
+    "files": {
+      "channel-transfer.gown": "614ad5611f45a6e44230e965833097fac66c2108336f60e880e11497587d93a5"
+    },
+    "rejected": {
+      "channel-moved.gown": "d4c1d5aafdf43e5b8a7fdab2d0908671ac30b481fac5e8d3a2ccf4918de1bf9f"
+    }
   }
 }

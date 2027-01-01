@@ -1,6 +1,10 @@
-# Migrating from Gown 0.1 to 1.0
+# Migrating Gown programs
 
 Start with a clean output path and keep the previous compiler available. Check the [support matrix](compatibility.md) and [installation guide](install.md) before changing sources. The [release log](release-plan.md#verified-milestones) links each change to the tests that established it.
+
+## From Gown 1.0.0 to the current development build
+
+Keep the published compiler available while testing the [current build](go-release-progress.md). Keep its package stamp and compiler together. The installation version now follows [the pinned Go tag](go-language-plan.md#version-policy). Local module requirements retain their existing version syntax. The channel transfer example below uses the same source. Read from the received buffer after a send, or reinitialize the sender's binding before using it again.
 
 ## Source changes
 
@@ -29,3 +33,4 @@ The [manifest](../tests/contracts/consumers.json) pins the Git revision and SHA-
 | File converter | [v0.17.0](https://github.com/tsmvision/gown/tree/v0.17.0/examples/convert) | None | Exact JSON output, field error and preservation of earlier output |
 | HTTP service | [v0.19.0](https://github.com/tsmvision/gown/blob/v0.19.0/examples/service.gown) | None | Recorder and loopback yield 200, text/plain, 42 and no active requests |
 | C bridge | [v0.20.0](https://github.com/tsmvision/gown/tree/v0.20.0/examples/native) | None | Generated header, two callbacks and one balanced allocation |
+| Owned channel transfer | [v1.0.0](https://github.com/tsmvision/gown/blob/v1.0.0/examples/channel-transfer.gown) | None | Prints `65` and `0`. The [invalid sender](../tests/fail/channel-moved.gown) fails with E204 at 7:10, referring to the send on line 6. |

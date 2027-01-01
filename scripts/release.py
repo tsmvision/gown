@@ -37,6 +37,10 @@ def inspect(folder, target, sha):
     require(check.read_bytes() == f"{value}  {archive.name}\n".encode(), f"checksum mismatch for {target}")
     with tarfile.open(archive, "r:gz") as reader:
         manifest = json.load(reader.extractfile(name + "/manifest.json"))
+        source = f"upstream/{VERSION}/source.json"
+        require(json.load(reader.extractfile(name + "/" + source)) ==
+                json.loads(Path(source).read_text(encoding="utf-8")),
+                f"incorrect Go source manifest in {target}")
         require(reader.extractfile(name + "/VERSION").read() == VERSION.encode("ascii")
                 and reader.extractfile(name + "/library/gown.version").read() == (VERSION + "\n").encode("ascii"),
                 f"incorrect release identifier in {target}")

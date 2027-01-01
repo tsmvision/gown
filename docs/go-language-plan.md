@@ -56,6 +56,8 @@ The [32 work items](go-implementation-plan.md) define the acceptance scope. Requ
 
 Check CLI version, archive identity, installed examples, version-mismatch rejection and release evidence. Use only the tested commit for the fast-forward, tag and archives. An upstream source tag and a published Gown tag belong to different repositories.
 
+The [publication workflow](../.github/workflows/publish.yml) and [publisher](../scripts/release.py) currently allow only `v1.0.0`. Item 31 must prepare and test the exact new tag restriction, correct the development snapshot label and check distribution links. Item 32 must verify the final tag, main and evidence on the qualified commit. A development push cannot publish a release.
+
 ## Measuring 100 percent
 
 Follow the [progress rules](roadmap.md#hourly-report). Completion means all 32 items and verified release evidence. Keep the old 26 milestones separate. Broad library coverage, performance parity and arbitrary Go source compatibility require separate evidence.

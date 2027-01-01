@@ -20,6 +20,7 @@ smoke: build
 	$(PYTHON) tests/tcp.py "$(GOWN)"
 	$(PYTHON) tests/service.py "$(GOWN)"
 	$(PYTHON) tests/ci_reuse.py
+	$(PYTHON) tests/release_archive.py
 	$(PYTHON) tests/byte_sequences.py "$(GOWN)"
 	$(PYTHON) tests/byte_order.py "$(GOWN)"
 	$(PYTHON) tests/decimal_powers.py "$(GOWN)"

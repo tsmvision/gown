@@ -134,7 +134,7 @@ Build and test a local multi-package application, parse data and serve it over l
 |---|---|---|---|---|---|
 | 29 | Verify the C boundary and a C++ caller using C linkage on each desktop | `src/cmd/cgo/doc.go` | `tests/platform/bridge.c` | Build a native caller and exercise integer widths, struct layout and a callback at both optimization levels | Reject an unsupported ABI or a pointer that outlives its lender |
 | 30 | Measure memory, correctness and execution on representative workloads | `src/testing/benchmark.go` | `tests/memory.py` | Record environment, repeated samples, output parity, peak memory and release counts | Investigate leaks, sanitizer findings or incorrect output before accepting a timing |
-| 31 | Freeze the supported surface, migration notes and distribution candidate | `doc/go_spec.html` | `docs/compatibility.md` | Check both manuals, migration examples, native installs and old consumer fixtures | Reject broken offline links, untested claims, stale artifacts or mismatched versions |
+| 31 | Freeze the supported surface, migration notes and distribution candidate | `doc/go_spec.html` | `docs/compatibility.md` | Check both manuals, migration examples, native installs, consumer fixtures and exact publication tag guards | Reject broken offline links, untested claims, stale artifacts or mismatched versions |
 | 32 | Qualify one release commit, fast-forward main and verify the annotated tag | `src/cmd/dist/build.go` | `scripts/release.py` | Verify the three desktop and install jobs, archive qualification, remote main, tag and branch cleanup | Block stale or failed evidence, conflicting tags and deletion of any newer tip |
 
 **Review after item 32**

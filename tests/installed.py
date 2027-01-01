@@ -53,10 +53,35 @@ def cli(path):
     return path / "bin" / ("gown" + EXT)
 
 
+def check_transfer_failure(stable, root, case):
+    """The published sender loses ownership at the send, before the next read."""
+    assert case["revision"] == "ca03753518510f85020ad01f94372dd147bbca83"
+    source = root / "channel-moved.gown"
+    body = (stable / "tests/fail" / source.name).read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(body).hexdigest() == case["rejected"][source.name]
+    source.write_bytes(body)
+    output = root / ("rejected-transfer" + EXT)
+    first = None
+    for action in ("check", "emit-llvm", "build", "run"):
+        args = ("-o", output) if action == "build" else ()
+        result = call(cli(stable), action, source, "--diagnostics", "json", *args,
+                      reject=True, GOWN_CLANG=str(root / "absent clang"))
+        assert not result.stdout and not output.exists()
+        issue = json.loads(result.stderr)
+        assert issue["code"] == "E204" and "data" in issue["message"], issue
+        assert issue["span"] == {"file": str(source), "line": 7, "column": 10}, issue
+        move = issue["related"][0]["span"]
+        assert move["file"] == str(source) and move["line"] == 6 and issue["help"], issue
+        if first is not None:
+            assert issue == first, (action, issue, first)
+        first = issue
+    print("v1.0.0 channel transfer passed. E204 at 7:10 refers to the send on line 6.")
+
+
 def consumers(stable):
     """Build the historical sources exactly as pinned, normalizing checkout line endings."""
     cases = json.loads((stable / "tests/contracts/consumers.json").read_text(encoding="utf-8"))
-    assert set(cases) == {"v0.1.0", "v0.6.0", "v0.17.0", "v0.19.0", "v0.20.0"}
+    assert set(cases) == {"v0.1.0", "v0.6.0", "v0.17.0", "v0.19.0", "v0.20.0", "v1.0.0"}
     root = WORK / "older projects"
     root.mkdir()
     for tag, case in cases.items():
@@ -78,6 +103,8 @@ def consumers(stable):
     build(root / "local/generic.gown", "42\n4294967295\n1\n7\n4294967295\n",
           "--package", "demo/values=" + str(root / "local/values.gown"))
     build(root / "wait-group.gown", "4\n48\n1\n")
+    build(root / "channel-transfer.gown", "65\n0\n")
+    check_transfer_failure(stable, root, cases["v1.0.0"])
     build(root / "service.gown", "200\ntext/plain\n42\n0\n")
     payload = b'{"profile":{"name":"Jo","id":42},"values":[1,2],"tags":["x"]}'
     (WORK / "input.json").write_bytes(payload)
@@ -94,7 +121,7 @@ def consumers(stable):
     exe = native / ("bridge" + EXT)
     call("clang", "-std=c11", "-O2", "-Wno-override-module", native / "caller.c", native / "native.ll", "-o", exe)
     assert call(exe).stdout == "offsets=0,8,16 size=24 amount=42 callbacks=2 allocations=1 releases=1\n"
-    print("Consumers: generic library, worker pool, file converter, HTTP and C bridge, 0 source edits")
+    print("Consumers: generic library, worker pool, file converter, HTTP, C bridge and channel transfer, 0 source edits")
 
 
 def verify():
@@ -110,6 +137,9 @@ def verify():
     stable = checked_extract(archive, sha, WORK / "installed")
     manifest = json.loads((stable / "manifest.json").read_text(encoding="utf-8"))
     version = manifest["version"]
+    source = json.loads((stable / "upstream" / version / "source.json").read_text(encoding="utf-8"))
+    assert source["tag"] == version and source["repository"] == "https://github.com/golang/go"
+    assert source["items"]["02"] == "src/cmd/go/internal/version/version.go"
     assert (stable / "VERSION").read_bytes() == version.encode("ascii")
     assert (stable / "library/gown.version").read_bytes() == (version + "\n").encode("ascii")
     target = TARGETS[platform.system(), platform.machine().lower()]
@@ -175,7 +205,7 @@ def verify():
     assert "missing_test_symbol_71" in result.stdout + result.stderr and "native linker" in result.stderr
     assert not bad.exists()
     stamp = other / "library/gown.version"
-    for wrong in ("0.0.1", version[2:], "v" + version[2:], version + ".0", version + " "):
+    for wrong in ("0.0.1", "go1.0.1", version[2:], "v" + version[2:], version + ".0", version + " "):
         stamp.write_bytes((wrong + "\n").encode("ascii"))
         result = call(cli(other), *args, reject=True)
         assert "incompatible package set" in result.stderr and "matching archive" in result.stderr
