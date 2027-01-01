@@ -26,9 +26,7 @@ func fields(s, want &string, n int) {
 }
 
 func isX(r int) bool { return r == 88 }
-func digit(r int) bool { return r >= 48 && r <= 57 || r >= 3664 && r <= 3673 }
-func notDigit(r int) bool { return !digit(r) }
-func uppercase(r int) bool { return r >= 65 && r <= 90 || r == 11375 }
+func notDigit(r int) bool { return !unicode.IsDigit(r) }
 func all(r int) bool { return true }
 
 func main() {
@@ -114,14 +112,14 @@ func main() {
 	fields("aXXbXXXcX", "a|b|c", 3)
 	fields("X猫X🌙X", "猫|🌙", 2)
 	offsets("", all, -1, -1)
-	offsets("abc", digit, -1, -1)
-	offsets("0123", digit, 0, 3)
-	offsets("a1b", digit, 1, 1)
-	offsets("๐๒12hello34๐๑", digit, 0, 18)
-	offsets("ⱯⱯⱯⱯABCDhelloEFⱯⱯGHⱯⱯ", uppercase, 0, 34)
+	offsets("abc", unicode.IsDigit, -1, -1)
+	offsets("0123", unicode.IsDigit, 0, 3)
+	offsets("a1b", unicode.IsDigit, 1, 1)
+	offsets("๐๒12hello34๐๑", unicode.IsDigit, 0, 18)
+	offsets("ⱯⱯⱯⱯABCDhelloEFⱯⱯGHⱯⱯ", unicode.IsUpper, 0, 34)
 	offsets("12๐๒hello34๐๑", notDigit, 8, 12)
-	check(strings.TrimFunc("๐๒12hello34๐๑", digit), "hello")
-	check(strings.TrimFunc("ⱯⱯⱯⱯABCDhelloEFⱯⱯGHⱯⱯ", uppercase), "hello")
+	check(strings.TrimFunc("๐๒12hello34๐๑", unicode.IsDigit), "hello")
+	check(strings.TrimFunc("ⱯⱯⱯⱯABCDhelloEFⱯⱯGHⱯⱯ", unicode.IsUpper), "hello")
 	check(strings.TrimFunc("hello๐๒1234๐๑helo", notDigit), "๐๒1234๐๑")
 	check(strings.TrimLeftFunc("X猫X", isX), "猫X")
 	check(strings.TrimRightFunc("X猫X", isX), "X猫")

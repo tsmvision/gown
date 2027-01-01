@@ -13,6 +13,7 @@ mod maps;
 mod mir;
 mod sema;
 mod testing;
+mod unicode;
 pub use testing::{emit_test, test_cases, TestCase};
 
 use std::fmt;

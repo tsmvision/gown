@@ -9,6 +9,7 @@ mod issues;
 mod maps;
 mod owners;
 mod tasks;
+mod unicode;
 use crate::mir::*;
 use crate::{Element, Integer, Linkage, Mode, Op, Options, RecordLayout, Target, Ty};
 use bool_abi::BoolAbi;
@@ -777,6 +778,9 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
         for (k, info) in collections.into_values() {
             owners::helpers(&mut header, k, info);
         }
+    }
+    if calls("internal.rangeField") {
+        unicode::categories(&mut header);
     }
     if calls("internal.caseRange") {
         header.push_str(include_str!("unicode.ll"));

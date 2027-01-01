@@ -497,6 +497,7 @@ def main():
                 assert "@gown.utf8.EncodeRune(" in ir and "@gown.utf8.DecodeLastRune(" in ir
             elif path == "tests/pass/go-unicode.gown":
                 assert "@gown.unicode.To(" in ir and ir.count("@.unicode.cases = private constant") == 1
+                assert "@gown.unicode.IsDigit(" in ir and ir.count("@.unicode.categories = private constant") == 1
             elif path == "tests/pass/go-path-join.gown":
                 assert "@gown.path.Join(" in ir and ir.count("call %buf @gown.step(") == 3
             elif path == "tests/pass/go-path-match.gown":

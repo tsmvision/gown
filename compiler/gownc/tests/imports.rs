@@ -750,19 +750,36 @@ fn extrema_borrow_inputs_and_reject_provably_empty_buffers_before_emission() {
 }
 
 #[test]
-fn unicode_case_tables_are_private_and_work_without_an_allocator() {
+fn unicode_tables_are_private_and_work_without_an_allocator() {
     let core = Options {
         profile: Profile::Core,
         ..Options::default()
     };
     let program = r#"package main
 import u "unicode"
-func main() { n := u.To(u.LowerCase, 8490); a := u.ToUpper(n) }"#;
+func main() { n := u.To(u.LowerCase, 8490); a := u.ToUpper(n); b := u.IsUpper(a) }"#;
     let ir = emit_llvm_with(program, core).unwrap();
     assert_eq!(ir.matches("@.unicode.cases = private constant").count(), 1);
     assert!(!ir.contains("@malloc("));
     let plain = emit_llvm("package main\nfunc main() {}").unwrap();
-    assert!(!plain.contains("@.unicode.cases"));
+    assert_eq!(
+        ir.matches("@.unicode.categories = private constant")
+            .count(),
+        1
+    );
+    assert!(!plain.contains("@.unicode."));
+    rejects(
+        &program.replace("u.IsUpper(a)", r#"u.IsUpper("a")"#),
+        "E102",
+    );
+    for expr in [
+        "u.rangeField(0, 0)",
+        "u.letterStart",
+        "u.inCategory(65, 0, 1)",
+    ] {
+        let hidden = program.replace("u.IsUpper(a)", expr);
+        assert_eq!(check(&hidden).unwrap_err(), emit_llvm(&hidden).unwrap_err());
+    }
     let bad = include_str!("../../../tests/fail/unicode-string.gown");
     rejects(bad, "E102");
     assert_eq!(check(bad).unwrap_err().span.line, 6);

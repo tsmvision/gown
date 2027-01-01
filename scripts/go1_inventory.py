@@ -19,9 +19,20 @@ def git(repo, *args):
 
 def verify_tables():
     upstream = git(GO, "show", PATCH + ":src/pkg/unicode/tables.go")
-    port = (ROOT / "compiler/gownc/src/frontend/unicode.rs").read_text(encoding="utf-8")
+    port = (ROOT / "compiler/gownc/src/unicode.rs").read_text(encoding="utf-8")
     assert 'const Version = "6.0.0"' in upstream
-    for symbol, name, size in [("L", "LETTER", 100520), ("Nd", "DIGIT", 420)]:
+    for symbol, name, size in [
+        ("L", "LETTER", 100520),
+        ("Nd", "DIGIT", 420),
+        ("Ll", "LOWER", 1759),
+        ("Lt", "TITLE", 31),
+        ("Lu", "UPPER", 1436),
+        ("M", "MARK", 1498),
+        ("N", "NUMBER", 1100),
+        ("P", "PUNCT", 598),
+        ("S", "SYMBOL", 5508),
+        ("Zs", "SPACING", 18),
+    ]:
         source = upstream.split(f"var _{symbol} = &RangeTable{{")[1].split("\n}")[0]
         target = port.split(f"const {name}:")[1].split("];")[0]
         triples = r"(0x[0-9a-f]+), (0x[0-9a-f]+), ([0-9]+)"

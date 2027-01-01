@@ -2,7 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 src/pkg/unicode/letter_test.go.
+// Adapted from go1.0.1 src/pkg/unicode/letter_test.go, digit_test.go
+// and tables.go.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package main
 
@@ -15,7 +16,267 @@ func example(kind, r, want int) {
 	if kind == unicode.TitleCase && unicode.ToTitle(r) != want { println("title"); println(r) }
 }
 
+// Compare range membership with the independent Latin-1 property bits
+// from tables.go. Equal consecutive masks share one call.
+func latin(lo, hi, bits int) {
+	for r := lo; r <= hi; r++ {
+		if unicode.IsControl(r) != ((bits & 1) != 0) { println("control"); println(r) }
+		if unicode.IsPunct(r) != ((bits & 2) != 0) { println("punct"); println(r) }
+		if unicode.IsNumber(r) != ((bits & 4) != 0) { println("number"); println(r) }
+		if unicode.IsSymbol(r) != ((bits & 8) != 0) { println("symbol"); println(r) }
+		if unicode.IsUpper(r) != ((bits & 32) != 0) { println("upper"); println(r) }
+		if unicode.IsLower(r) != ((bits & 64) != 0) { println("lower"); println(r) }
+		if unicode.IsLetter(r) != ((bits & 96) != 0) { println("letter"); println(r) }
+		if unicode.IsPrint(r) != ((bits & 128) != 0) { println("print"); println(r) }
+		if unicode.IsGraphic(r) != ((bits & 144) != 0) { println("graphic"); println(r) }
+		if unicode.IsDigit(r) != (r >= 48 && r <= 57) { println("digit"); println(r) }
+		if unicode.IsTitle(r) || unicode.IsMark(r) { println("title or mark"); println(r) }
+	}
+}
+
+func sample(r int, pred func(int) bool, want bool) {
+	if pred(r) != want { println("category"); println(r) }
+}
+
+func categories() {
+	latin(0, 31, 1)
+	latin(32, 32, 144)
+	latin(33, 35, 130)
+	latin(36, 36, 136)
+	latin(37, 42, 130)
+	latin(43, 43, 136)
+	latin(44, 47, 130)
+	latin(48, 57, 132)
+	latin(58, 59, 130)
+	latin(60, 62, 136)
+	latin(63, 64, 130)
+	latin(65, 90, 160)
+	latin(91, 93, 130)
+	latin(94, 94, 136)
+	latin(95, 95, 130)
+	latin(96, 96, 136)
+	latin(97, 122, 192)
+	latin(123, 123, 130)
+	latin(124, 124, 136)
+	latin(125, 125, 130)
+	latin(126, 126, 136)
+	latin(127, 159, 1)
+	latin(160, 160, 16)
+	latin(161, 161, 130)
+	latin(162, 169, 136)
+	latin(170, 170, 192)
+	latin(171, 171, 130)
+	latin(172, 172, 136)
+	latin(173, 173, 0)
+	latin(174, 177, 136)
+	latin(178, 179, 132)
+	latin(180, 180, 136)
+	latin(181, 181, 192)
+	latin(182, 182, 136)
+	latin(183, 183, 130)
+	latin(184, 184, 136)
+	latin(185, 185, 132)
+	latin(186, 186, 192)
+	latin(187, 187, 130)
+	latin(188, 190, 132)
+	latin(191, 191, 130)
+	latin(192, 214, 160)
+	latin(215, 215, 136)
+	latin(216, 222, 160)
+	latin(223, 246, 192)
+	latin(247, 247, 136)
+	latin(248, 255, 192)
+
+	// upperTest
+	sample(65, unicode.IsUpper, true)
+	sample(192, unicode.IsUpper, true)
+	sample(216, unicode.IsUpper, true)
+	sample(256, unicode.IsUpper, true)
+	sample(313, unicode.IsUpper, true)
+	sample(330, unicode.IsUpper, true)
+	sample(376, unicode.IsUpper, true)
+	sample(385, unicode.IsUpper, true)
+	sample(886, unicode.IsUpper, true)
+	sample(975, unicode.IsUpper, true)
+	sample(7978, unicode.IsUpper, true)
+	sample(8450, unicode.IsUpper, true)
+	sample(11264, unicode.IsUpper, true)
+	sample(11280, unicode.IsUpper, true)
+	sample(11296, unicode.IsUpper, true)
+	sample(42576, unicode.IsUpper, true)
+	sample(42786, unicode.IsUpper, true)
+	sample(65338, unicode.IsUpper, true)
+	sample(66560, unicode.IsUpper, true)
+	sample(119808, unicode.IsUpper, true)
+	sample(120778, unicode.IsUpper, true)
+
+	// notupperTest
+	sample(64, unicode.IsUpper, false)
+	sample(91, unicode.IsUpper, false)
+	sample(97, unicode.IsUpper, false)
+	sample(389, unicode.IsUpper, false)
+	sample(432, unicode.IsUpper, false)
+	sample(887, unicode.IsUpper, false)
+	sample(903, unicode.IsUpper, false)
+	sample(8528, unicode.IsUpper, false)
+	sample(65535, unicode.IsUpper, false)
+	sample(65536, unicode.IsUpper, false)
+
+	// letterTest
+	sample(65, unicode.IsLetter, true)
+	sample(97, unicode.IsLetter, true)
+	sample(170, unicode.IsLetter, true)
+	sample(186, unicode.IsLetter, true)
+	sample(200, unicode.IsLetter, true)
+	sample(219, unicode.IsLetter, true)
+	sample(249, unicode.IsLetter, true)
+	sample(748, unicode.IsLetter, true)
+	sample(1333, unicode.IsLetter, true)
+	sample(1568, unicode.IsLetter, true)
+	sample(1766, unicode.IsLetter, true)
+	sample(2365, unicode.IsLetter, true)
+	sample(2581, unicode.IsLetter, true)
+	sample(2969, unicode.IsLetter, true)
+	sample(3520, unicode.IsLetter, true)
+	sample(3805, unicode.IsLetter, true)
+	sample(4096, unicode.IsLetter, true)
+	sample(4608, unicode.IsLetter, true)
+	sample(4882, unicode.IsLetter, true)
+	sample(5121, unicode.IsLetter, true)
+	sample(6277, unicode.IsLetter, true)
+	sample(11264, unicode.IsLetter, true)
+	sample(43008, unicode.IsLetter, true)
+	sample(63744, unicode.IsLetter, true)
+	sample(64048, unicode.IsLetter, true)
+	sample(65498, unicode.IsLetter, true)
+	sample(65500, unicode.IsLetter, true)
+	sample(65536, unicode.IsLetter, true)
+	sample(66304, unicode.IsLetter, true)
+	sample(66560, unicode.IsLetter, true)
+	sample(131072, unicode.IsLetter, true)
+	sample(194560, unicode.IsLetter, true)
+	sample(195101, unicode.IsLetter, true)
+
+	// notletterTest
+	sample(32, unicode.IsLetter, false)
+	sample(53, unicode.IsLetter, false)
+	sample(885, unicode.IsLetter, false)
+	sample(1561, unicode.IsLetter, false)
+	sample(1792, unicode.IsLetter, false)
+	sample(65534, unicode.IsLetter, false)
+	sample(131071, unicode.IsLetter, false)
+	sample(1114111, unicode.IsLetter, false)
+
+	// testDigit
+	sample(48, unicode.IsDigit, true)
+	sample(57, unicode.IsDigit, true)
+	sample(1633, unicode.IsDigit, true)
+	sample(1777, unicode.IsDigit, true)
+	sample(1993, unicode.IsDigit, true)
+	sample(2406, unicode.IsDigit, true)
+	sample(2543, unicode.IsDigit, true)
+	sample(2662, unicode.IsDigit, true)
+	sample(2799, unicode.IsDigit, true)
+	sample(2918, unicode.IsDigit, true)
+	sample(2927, unicode.IsDigit, true)
+	sample(3046, unicode.IsDigit, true)
+	sample(3055, unicode.IsDigit, true)
+	sample(3174, unicode.IsDigit, true)
+	sample(3311, unicode.IsDigit, true)
+	sample(3430, unicode.IsDigit, true)
+	sample(3439, unicode.IsDigit, true)
+	sample(3664, unicode.IsDigit, true)
+	sample(3673, unicode.IsDigit, true)
+	sample(3792, unicode.IsDigit, true)
+	sample(3801, unicode.IsDigit, true)
+	sample(3872, unicode.IsDigit, true)
+	sample(3881, unicode.IsDigit, true)
+	sample(4160, unicode.IsDigit, true)
+	sample(4169, unicode.IsDigit, true)
+	sample(4240, unicode.IsDigit, true)
+	sample(4241, unicode.IsDigit, true)
+	sample(4249, unicode.IsDigit, true)
+	sample(6112, unicode.IsDigit, true)
+	sample(6121, unicode.IsDigit, true)
+	sample(6160, unicode.IsDigit, true)
+	sample(6169, unicode.IsDigit, true)
+	sample(6470, unicode.IsDigit, true)
+	sample(6479, unicode.IsDigit, true)
+	sample(6608, unicode.IsDigit, true)
+	sample(6617, unicode.IsDigit, true)
+	sample(6992, unicode.IsDigit, true)
+	sample(7001, unicode.IsDigit, true)
+	sample(7088, unicode.IsDigit, true)
+	sample(7097, unicode.IsDigit, true)
+	sample(7232, unicode.IsDigit, true)
+	sample(7241, unicode.IsDigit, true)
+	sample(7248, unicode.IsDigit, true)
+	sample(7257, unicode.IsDigit, true)
+	sample(42528, unicode.IsDigit, true)
+	sample(42537, unicode.IsDigit, true)
+	sample(43216, unicode.IsDigit, true)
+	sample(43225, unicode.IsDigit, true)
+	sample(43264, unicode.IsDigit, true)
+	sample(43273, unicode.IsDigit, true)
+	sample(43600, unicode.IsDigit, true)
+	sample(43609, unicode.IsDigit, true)
+	sample(65296, unicode.IsDigit, true)
+	sample(65305, unicode.IsDigit, true)
+	sample(66721, unicode.IsDigit, true)
+	sample(120782, unicode.IsDigit, true)
+
+	// testLetter
+	sample(65, unicode.IsDigit, false)
+	sample(97, unicode.IsDigit, false)
+	sample(170, unicode.IsDigit, false)
+	sample(186, unicode.IsDigit, false)
+	sample(200, unicode.IsDigit, false)
+	sample(219, unicode.IsDigit, false)
+	sample(249, unicode.IsDigit, false)
+	sample(748, unicode.IsDigit, false)
+	sample(1333, unicode.IsDigit, false)
+	sample(1766, unicode.IsDigit, false)
+	sample(2365, unicode.IsDigit, false)
+	sample(2581, unicode.IsDigit, false)
+	sample(2969, unicode.IsDigit, false)
+	sample(3520, unicode.IsDigit, false)
+	sample(3805, unicode.IsDigit, false)
+	sample(4096, unicode.IsDigit, false)
+	sample(4608, unicode.IsDigit, false)
+	sample(4882, unicode.IsDigit, false)
+	sample(5121, unicode.IsDigit, false)
+	sample(6277, unicode.IsDigit, false)
+	sample(11264, unicode.IsDigit, false)
+	sample(43008, unicode.IsDigit, false)
+	sample(63744, unicode.IsDigit, false)
+	sample(64048, unicode.IsDigit, false)
+	sample(65498, unicode.IsDigit, false)
+	sample(65500, unicode.IsDigit, false)
+	sample(65536, unicode.IsDigit, false)
+	sample(66304, unicode.IsDigit, false)
+	sample(66560, unicode.IsDigit, false)
+	sample(131072, unicode.IsDigit, false)
+	sample(194560, unicode.IsDigit, false)
+	sample(195101, unicode.IsDigit, false)
+
+	sample(-1, unicode.IsLetter, false)
+	sample(unicode.MaxRune+1, unicode.IsPrint, false)
+	sample(55296, unicode.IsGraphic, false)
+	sample(453, unicode.IsTitle, true)
+	sample(453, unicode.IsUpper, false)
+	sample(769, unicode.IsMark, true)
+	sample(769, unicode.IsPrint, true)
+	sample(8544, unicode.IsNumber, true)
+	sample(8544, unicode.IsDigit, false)
+	sample(12290, unicode.IsPunct, true)
+	sample(127769, unicode.IsSymbol, true)
+	sample(6158, unicode.IsGraphic, true)
+	sample(6158, unicode.IsPrint, false)
+	sample(7312, unicode.IsLetter, false)
+}
+
 func main() {
+	categories()
 	for i := 0; i <= 12289; i++ {
 		space := i >= 9 && i <= 13 || i == 32 || i == 133 || i == 160 || i == 5760 || i == 6158 || i >= 8192 && i <= 8202 || i == 8232 || i == 8233 || i == 8239 || i == 8287 || i == 12288
 		if unicode.IsSpace(i) != space { println("space"); println(i) }

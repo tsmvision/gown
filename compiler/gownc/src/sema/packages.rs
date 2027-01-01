@@ -122,7 +122,11 @@ impl Table {
             }
             let source = match path.as_str() {
                 "cmp" => include_str!("../../../../library/cmp/cmp.gown"),
-                "unicode" => include_str!("../../../../library/unicode/letter.gown"),
+                "unicode" => concat!(
+                    include_str!("../../../../library/unicode/letter.gown"),
+                    "\n",
+                    include_str!("../../../../library/unicode/graphic.gown")
+                ),
                 "unicode/utf8" => concat!(
                     include_str!("../../../../library/unicode/utf8/utf8.gown"),
                     "\n",
@@ -402,7 +406,24 @@ impl Table {
                 ..Table::default()
             };
             if package == "unicode" {
-                package_scope.register("caseRange", &[(Mode::Value, Ty::INT); 2], &[Ty::INT]);
+                for reader in ["caseRange", "rangeField"] {
+                    package_scope.register(reader, &[(Mode::Value, Ty::INT); 2], &[Ty::INT]);
+                }
+                let mut start = 0;
+                for &(name, rows) in crate::unicode::TABLES {
+                    let end = start + rows.len() as i64;
+                    for (suffix, value) in [("Start", start), ("End", end)] {
+                        package_scope.constants.insert(
+                            format!("{name}{suffix}"),
+                            constants::Constant {
+                                value,
+                                ty: Ty::INT,
+                                at,
+                            },
+                        );
+                    }
+                    start = end;
+                }
             }
             if package == "time" {
                 let word = (Mode::Value, Ty::INT);
@@ -526,7 +547,9 @@ impl Table {
                 symbols.insert(f.name.clone(), target);
             }
             if package == "unicode" {
-                symbols.insert("caseRange".into(), "internal.caseRange".into());
+                for reader in ["caseRange", "rangeField"] {
+                    symbols.insert(reader.into(), format!("internal.{reader}"));
+                }
             }
             if package == "time" {
                 symbols.insert("compose".into(), "time.compose".into());

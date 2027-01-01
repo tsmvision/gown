@@ -1,0 +1,47 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/unicode/graphic.go, letter.go and
+// digit.go (Copyright 2009 The Go Authors). See upstream/go1.0.1/LICENSE
+// and PATENTS.
+
+// Each category occupies a half-open slice of the read-only range table.
+// Both endpoints inside a row belong to the category.
+func inCategory(r, lo, hi int) bool {
+	if r < 0 || r > MaxRune { return false }
+	for lo < hi {
+		mid := lo + (hi-lo)/2
+		start := rangeField(mid, 0)
+		if r < start {
+			hi = mid
+		} else if r > rangeField(mid, 1) {
+			lo = mid+1
+		} else {
+			return (r-start)%rangeField(mid, 2) == 0
+		}
+	}
+	return false
+}
+
+func IsLetter(r int) bool { return inCategory(r, letterStart, letterEnd) }
+func IsDigit(r int) bool { return inCategory(r, digitStart, digitEnd) }
+func IsLower(r int) bool { return inCategory(r, lowerStart, lowerEnd) }
+func IsTitle(r int) bool { return inCategory(r, titleStart, titleEnd) }
+func IsUpper(r int) bool { return inCategory(r, upperStart, upperEnd) }
+func IsMark(r int) bool { return inCategory(r, markStart, markEnd) }
+func IsNumber(r int) bool { return inCategory(r, numberStart, numberEnd) }
+func IsPunct(r int) bool { return inCategory(r, punctStart, punctEnd) }
+func IsSymbol(r int) bool { return inCategory(r, symbolStart, symbolEnd) }
+
+func IsControl(r int) bool {
+	return r >= 0 && r <= 31 || r >= 127 && r <= 159
+}
+
+func IsPrint(r int) bool {
+	return r == 32 || IsLetter(r) || IsMark(r) || IsNumber(r) || IsPunct(r) || IsSymbol(r)
+}
+
+func IsGraphic(r int) bool {
+	return IsPrint(r) || inCategory(r, spacingStart, spacingEnd)
+}
