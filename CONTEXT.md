@@ -43,7 +43,7 @@ The work list and verification procedure describe planned behavior. Only accepte
 
 ## Hourly reporting
 
-Use the [hourly format](docs/roadmap.md#hourly-report) in Korean at each New York hour during active work, including builds, pushes and hosted checks. Report stage / 8, current work / 32, current item percentage, overall acceptance, estimated finish, basis and confidence, host results and any limits. On `stop` or `pause`, record the handoff. On `resume`, reconcile the clock and Git state and continue immediately.
+The active goal is to port the Go standard library to Gown. Use the [graphical format](docs/roadmap.md#standard-library-follow-up) in Korean on every New York hour during active work. Report even during compilation, pushes and hosted checks. Show the release number and ordinal, the current library step out of 14, its percentage and progress bar, the estimated finish with basis and confidence, separate path counts for development and the installed build, and per-host evidence. Keep the completed 32-item release separate. Record each delivered hour and the next deadline in the [English log](docs/go-release-progress.md#standard-library-hourly-log) and the local tracker. A preview does not change the schedule. Save the handoff when paused. Resume work immediately on request.
 
 ## Continuing development
 

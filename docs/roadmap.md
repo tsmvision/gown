@@ -59,13 +59,31 @@ Branch and SHA · Windows · Ubuntu · macOS · installation · archives
 Last fully verified revision and any remaining blockers
 ```
 
-Each work item earns 20 points per verified step. Record the source and reproducer, implement the change, verify tests and documentation, publish the revision with at least one passing desktop job, then confirm the complete acceptance criteria on one SHA. That final step requires all three desktops, three clean installations and archive qualification. Item 32 also requires verified publication and branch cleanup. Reopen a step if later evidence invalidates it. Show the current work separately from any earlier item awaiting checks.
+Each of the original 32 work items earns 20 points per verified step. Record the source and reproducer, implement the change, verify tests and documentation, publish the revision with at least one passing desktop job, then confirm the complete acceptance criteria on one SHA. That final step requires all three desktops, three clean installations and archive qualification. Item 32 also requires verified publication and branch cleanup. Reopen a step if later evidence invalidates it. Show the current work separately from any earlier item awaiting checks.
 
 Calculate overall completion from accepted items divided by 32, rounded to the nearest percent. Use ten cells per bar. Reserve 100 percent for complete acceptance. The archived index, elapsed time, commit count and old release totals carry no credit.
 
 Base the current task estimate on remaining work, observed job durations and queue delays. Name the result being estimated and update expired windows. Forecast the release separately using measured results for comparable work. Explain any uncertainty or missing observations. Never extrapolate from file counts or progress bars.
 
 After sending a report, record its UTC hour, delivery time, next deadline, target, stage, item, both percentages, estimates, evidence and current action in `target/gown-progress.json`. The UTC hour distinguishes repeated local hours. The active session and hourly reminder share this record. Keep the latest checkpoint in the [tracked log](go-release-progress.md). A paused period incurs no missed reports. Resume reporting at the next active hour.
+
+#### Standard library follow-up
+
+The current goal is to port the Go standard library to Gown. Use [the library plan](standard-library.md#implementation-order) as the active denominator. At minute zero of every New York hour, send a graphical report in this chat before continuing the next action. This applies even during a build, a push or a workflow run. Give an update even if the results have not changed. Store the actual delivery time after sending it. The active session and its reminder use the same UTC hour key to avoid duplicate reports.
+
+Use ten cells per bar and include the numerical values. For each active workstream give the release identifier and ordinal, step number and total, current task, percentage from 0 through 100, and the estimated local completion window with basis and confidence. Label estimates. A 100% step requires its acceptance evidence. Show the completed original release separately. Distinguish the development catalog, the last fully verified revision and the default installed build. Import counts measure paths only. Individual functions, methods and behavior need their own evidence. Keep Windows, Ubuntu, macOS, standalone installations, archive qualification and Homebrew results tied to the exact commits.
+
+```text
+New York time · Gown version · release number / total
+Original release   32/32   ██████████ 100%  accepted
+Library step       04/14   ████████░░  78%  estimate for the current step
+Development        48/180  ███░░░░░░░  27%  importable paths
+Installed          45/180  ██▌░░░░░░░  25%  importable paths
+Task and ETA       Current change, time range, evidence and uncertainty
+Checks             Active branch and SHA, per-host results and last verified SHA
+```
+
+This is an illustrative layout. Replace the values with current evidence. After sending each hourly report, append a concise English entry to the [hourly log](go-release-progress.md#standard-library-hourly-log). Record the local hour, actual delivery, next deadline, progress bars, ETA, evidence and pending work. Include the log with the next checkpoint. Keep previews separate. A pause suspends reports. On resume read the saved checkpoint, continue immediately and report on the next active hour.
 
 ## Seven phases
 

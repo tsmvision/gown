@@ -2,6 +2,10 @@
 
 Gown follows the [Go source layout](https://github.com/golang/go/tree/go1.27.5/src). The compiler and library share one repository, one source revision and one distribution. [Go calls this module std](https://github.com/golang/go/blob/go1.27.5/src/go.mod). Gown uses [src/gown.mod](../src/gown.mod) and the same short import paths. Use `import "sort"` or `import "unicode/utf16"` without a module prefix. The library ships with the toolchain. Users need neither a second repository nor Go.
 
+## Active goal and reports
+
+Port the standard library from the pinned Go toolchain into Gown using the [implementation order](#implementation-order). Follow the [graphical hourly report](roadmap.md#standard-library-follow-up) throughout the port and record each report in the [English log](go-release-progress.md#standard-library-hourly-log). Keep the [sample projects](example-projects.md) queued until the library, command behavior and installation checks are complete.
+
 ## What ships
 
 Run `gown list std` with the compiler built from this branch. Each line names an import available in ordinary programs. The [registry](../compiler/gownc/src/stdlib.rs) is also the authority for reserved names. The test harness injects `testing` separately. Private fragments and test files stay outside the public list. The original go1.27.5 download and Homebrew revisions 1 and 2 predate the list command.

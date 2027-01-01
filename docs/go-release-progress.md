@@ -30,6 +30,17 @@ The following step 04 changes add `encoding`, `hash` and `hash/fnv` for 48 impor
 
 [Run 229](https://github.com/tsmvision/gown/actions/runs/53108318811) tests [4e497b6](https://github.com/tsmvision/gown/commit/4e497b6ee2af71d63bf16f0a35747f47d8f3cb9c) after the corrected interface checks and the varint port. The subsequent hexadecimal stream work adds two borrowed adapters. The [Go reference comparison](standard-library.md#reproduce-the-hexadecimal-stream-comparison) passed 640 combinations, and the five targeted AddressSanitizer cases passed. Continue with block encodings. Require native checks and deployment evidence for each new distribution.
 
+## Standard library hourly log
+
+The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.
+
+| Scheduled hour and actual delivery | Current work | Estimate at delivery | Evidence and next deadline |
+|---|---|---|---|
+| 2027-01-01 01:00 EST, sent 01:00:15 | Tap instructions and main verification, `████████░░` 80% | 01:15–01:35, medium confidence from recent runs | [Main verification](https://github.com/tsmvision/gown/actions/runs/53097628754) in progress. Next report 02:00 EST. |
+| 2027-01-01 02:00 EST, sent 02:00:10 | Library 04/14, `████░░░░░░` 40% estimated. Development 45/180 import paths | 02:20–02:40 for this candidate and local installation, low confidence pending CI | [79ef5dc](https://github.com/tsmvision/gown/actions/runs/53103787132) in progress. [Tap trial](https://github.com/tsmvision/homebrew-gown/actions/runs/53103825325) passed. Next report 03:00 EST. |
+
+The 02:49 preview showed step 04/14 at an estimated 78%, 48/180 development imports and 45/180 installed. The estimate for ASCII85 implementation and local checks was 03:00–03:15. This preview did not replace the 03:00 report. The existing in-chat reminder was updated and confirmed active. [Run 230](https://github.com/tsmvision/gown/actions/runs/53109063703) started on `a23b5f8` with the hexadecimal streams and 581 local tests passed.
+
 ## Documentation completed
 
 The change of direction is documented and checked. The plan was pushed at [11a9435](https://github.com/tsmvision/gown/commit/11a9435fb2296d468ee04a6dbc5280ece7fcf1fe) and the [support comparison](compatibility.md#supported-behavior-in-go1275) at [8132a31](https://github.com/tsmvision/gown/commit/8132a31ebf8500d21e123dd5626baab7433552ff). [Ubuntu verified the source and work list](https://github.com/tsmvision/gown/actions/runs/53075863399/job/164353977109). The first completion update was part of routine progress. A separate notification was sent at 21:35 New York on 2026-12-31.
