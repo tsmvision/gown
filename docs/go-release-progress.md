@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify the Unicode predicates on all three hosts. Continue with the tagged simple fold cycles and case-insensitive text comparison. |
+| First open checks | Verify simple folding, review the pending hosted results and continue with the word-boundary rules of strings.Title. |
 
 ## go1.0.1 work log
 
@@ -395,6 +395,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [Run 146](https://github.com/tsmvision/gown/actions/runs/53061200357) and [run 147](https://github.com/tsmvision/gown/actions/runs/53061554234) passed the Windows and Ubuntu desktop jobs. [Run 148](https://github.com/tsmvision/gown/actions/runs/53061975278) passed the Windows desktop job. The remaining jobs are pending.
 - Shared the lexer tables with twelve [scalar predicates](go-reuse.md#unicode-character-predicates-in-go101). Checked all 1,293 triples from ten categories against the pinned Go tree. [Native tests](testing.md#go-101-unicode-predicates) exercise all Latin-1 property masks and the original letter and digit vectors. Keep hosted verification and the public table API open.
+
+### 2026-12-31 · Simple fold cycles and case-insensitive comparison
+
+- [724336c](https://github.com/tsmvision/gown/commit/724336c91612828d9ceb110f1b1d01d8043b7a33) passed [run 147](https://github.com/tsmvision/gown/actions/runs/53061554234), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53061554234/job/164312026763). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53061554234/job/164307524403) and [installation](https://github.com/tsmvision/gown/actions/runs/53061554234/job/164311866733) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53061554234/job/164307524847) and [installation](https://github.com/tsmvision/gown/actions/runs/53061554234/job/164311866700) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53061554234/job/164307524782) and [installation](https://github.com/tsmvision/gown/actions/runs/53061554234/job/164311866734) passed. This revision includes the string mapping correction and the search and trim callbacks. Runs 146, 148 and 149 still have pending jobs.
+- [SimpleFold and EqualFold](go-reuse.md#simple-case-folding-in-go101) now use the two tagged UTF-8 decoding paths and a shared predicate. The 63 special pairs match the pinned tree. [Native cases](testing.md#go-101-simple-case-folding) include all original cycles and both directions of the shared text and byte examples. Verify the new E204 case on all hosts.
 
 ## Standing instructions
 

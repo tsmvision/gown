@@ -56,6 +56,14 @@ def verify_tables():
     total = sum(row[1] - row[0] + 1 for row in rows)
     print(f"Unicode CaseRanges: {len(rows)} ranges, {total} characters")
 
+    orbit = upstream.split("var caseOrbit = []foldPair{")[1].split("\n}")[0]
+    source = re.findall(r"\{(0x\w+), (0x\w+)\},", orbit)
+    body = letter.split("func SimpleFold(")[1].split("\n}")[0]
+    pairs = re.findall(r"case (\d+):\s+return (\d+)", body)
+    assert len(pairs) == len(orbit.strip().splitlines()) == 63
+    assert [(int(a), int(b)) for a, b in pairs] == [(int(a, 16), int(b, 16)) for a, b in source]
+    print(f"Unicode caseOrbit: {len(pairs)} special pairs")
+
 
 def inventory():
     for repo, tag, commit in [(GO, "go1", BASE), (GO, "go1.0.1", PATCH), (ROOT, "v1.0.0", GOWN)]:

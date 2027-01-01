@@ -1,0 +1,107 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/unicode/letter_test.go,
+// strings/strings_test.go and bytes/bytes_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+func cycle(s &string) {
+	prev, _ := utf8.DecodeLastRuneInString(s)
+	for i := 0; i < len(s); {
+		r, width := utf8.DecodeRuneInString(s[i:])
+		if unicode.SimpleFold(prev) != r { println("cycle"); println(s) }
+		prev = r
+		i += width
+	}
+}
+
+func raw(s &string) []byte {
+	out := make([]byte, len(s))
+	copy(&mut out, s)
+	return out
+}
+
+func buffers(a, b &[]byte, want bool) {
+	if bytes.EqualFold(a, b) != want || bytes.EqualFold(b, a) != want {
+		println("bytes")
+	}
+}
+
+func pair(s, t &string, want bool) {
+	if strings.EqualFold(s, t) != want || strings.EqualFold(t, s) != want {
+		println("text")
+		println(s)
+		println(t)
+	}
+	a := raw(s)
+	b := raw(t)
+	buffers(a, b, want)
+}
+
+func main() {
+	cycle("Aa")
+	cycle("aA")
+	cycle("δΔ")
+	cycle("Δδ")
+	cycle("KkK")
+	cycle("kKK")
+	cycle("KKk")
+	cycle("Ssſ")
+	cycle("sſS")
+	cycle("ſSs")
+	cycle("ρϱΡ")
+	cycle("ϱΡρ")
+	cycle("Ρρϱ")
+	cycle("ͅΙιι")
+	cycle("Ιιιͅ")
+	cycle("ιιͅΙ")
+	cycle("ιͅΙι")
+	cycle("İ")
+	cycle("ı")
+	pair("abc", "abc", true)
+	pair("ABcd", "ABcd", true)
+	pair("123abc", "123ABC", true)
+	pair("αβδ", "ΑΒΔ", true)
+	pair("abc", "xyz", false)
+	pair("abc", "XYZ", false)
+	pair("abcdefghijk", "abcdefghijX", false)
+	pair("abcdefghijk", "abcdefghijK", true)
+	pair("abcdefghijK", "abcdefghijK", true)
+	pair("abcdefghijkz", "abcdefghijKy", false)
+	pair("abcdefghijKz", "abcdefghijKy", false)
+	pair("", "", true)
+	pair("", "x", false)
+	pair("x", "xx", false)
+	pair("Šẞ", "šß", true)
+	pair("ß", "SS", false)
+	pair("İ", "i", false)
+	pair("I", "ı", false)
+	pair("Σς", "σΣ", true)
+	pair("Kſµ", "KsΜ", true)
+	pair("é", "é", false)
+	pair("𐐀", "𐐨", true)
+	pair("🌙a", "🌙A", true)
+	if unicode.SimpleFold(-1) != -1 || unicode.SimpleFold(1114112) != 1114112 { println("bounds") }
+	a := []byte{0, 255, 97}
+	b := []byte{0, 239, 191, 189, 65}
+	buffers(a, b, true)
+	buffers(a[1:], b[1:], true)
+	a[0] = 1
+	buffers(a, b, false)
+	short := []byte{226, 128}
+	bad := []byte{255, 255}
+	buffers(short, bad, true)
+	buffers(short, bad[:1], false)
+	legacy := []byte{237, 160, 128}
+	buffers(legacy, bad[:1], false)
+	println("ok")
+}

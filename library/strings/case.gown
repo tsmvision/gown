@@ -39,3 +39,16 @@ func Map(mapping func(int) int, s &string) string {
 func ToUpper(s &string) string { return Map(unicode.ToUpper, s) }
 func ToLower(s &string) string { return Map(unicode.ToLower, s) }
 func ToTitle(s &string) string { return Map(unicode.ToTitle, s) }
+
+func EqualFold(s, t &string) bool {
+	i := 0
+	j := 0
+	for i < len(s) && j < len(t) {
+		a, x := utf8.DecodeRuneInString(s[i:])
+		b, y := utf8.DecodeRuneInString(t[j:])
+		if !foldRune(a, b) { return false }
+		i += x
+		j += y
+	}
+	return i == len(s) && j == len(t)
+}

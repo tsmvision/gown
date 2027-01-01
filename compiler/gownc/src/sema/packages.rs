@@ -361,6 +361,8 @@ impl Table {
                     concat!(
                         include_str!("../../../../library/bytes/bytes.gown"),
                         "\n",
+                        include_str!("../../../../library/internal/fold.gown"),
+                        "\n",
                         include_str!("../../../../library/internal/space.gown")
                     )
                 }
@@ -370,6 +372,8 @@ impl Table {
                     include_str!("../../../../library/strings/split.gown"),
                     "\n",
                     include_str!("../../../../library/strings/case.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/fold.gown"),
                     "\n",
                     include_str!("../../../../library/strings/search.gown"),
                     "\n",

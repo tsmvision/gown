@@ -454,7 +454,7 @@ Import `"unicode/utf8"` in `alloc` or `std`. The [UTF-8 examples](../tests/pass/
 
 Import `"unicode"` in any profile for Unicode 6.0.0. Use `unicode.IsLetter`, `IsDigit`, `IsLower`, `IsUpper`, `IsTitle`, `IsMark`, `IsNumber`, `IsPunct`, `IsSymbol`, `IsControl`, `IsPrint` and `IsGraphic` with one `int` code point. Each returns `bool` and accepts the same callback position as `unicode.IsSpace`. For example, `strings.IndexFunc("A๐", unicode.IsDigit)` returns byte offset `1`. `IsNumber` also accepts fractions and Roman numerals. `IsGraphic` includes all Unicode space separators. `IsPrint` includes only ASCII space among the separators.
 
- `unicode.IsSpace(r)` follows the 26 tagged white space characters, including U+180E. `strings.Fields`, `strings.TrimSpace` and `bytes.TrimSpace` use this same set. Pass an integer code point to `unicode.ToUpper(r)`, `unicode.ToLower(r)` or `unicode.ToTitle(r)`. For example, `unicode.ToLower(65)` returns `97`. Use `unicode.To(kind, r)` with `unicode.UpperCase`, `unicode.LowerCase` or `unicode.TitleCase`. Each result is one `int`. An unknown case returns `unicode.ReplacementChar`. An unmapped integer is preserved. The package also exports `MaxRune`, `MaxASCII`, `MaxLatin1`, `MaxCase` and `UpperLower`.
+`unicode.IsSpace(r)` follows the 26 tagged white space characters, including U+180E. `strings.Fields`, `strings.TrimSpace` and `bytes.TrimSpace` use this same set. Pass an integer code point to `unicode.ToUpper(r)`, `unicode.ToLower(r)` or `unicode.ToTitle(r)`. For example, `unicode.ToLower(65)` returns `97`. Use `unicode.To(kind, r)` with `unicode.UpperCase`, `unicode.LowerCase` or `unicode.TitleCase`. Each result is one `int`. An unknown case returns `unicode.ReplacementChar`. An unmapped integer is preserved. The package also exports `MaxRune`, `MaxASCII`, `MaxLatin1`, `MaxCase` and `UpperLower`.
 
 An owned `string` holds immutable UTF-8 bytes. `var s string` starts empty. Assigning a string to another name, returning it or passing it by value transfers ownership. Pass a named string or a literal to a parameter such as `path &string` for shared access. A literal used directly as a shared argument has static storage.
 
@@ -478,6 +478,8 @@ func main() {
 ```
 
 This prints `4` and `aλb`. The view uses the original storage until its last use. Replacing or moving `text` earlier gives `E201`. A literal argument such as `view("abc")` has static storage. Bind a call that produces an owned string to a local before lending it. An escaping local or a view of an owned temporary gives `E205`.
+
+`unicode.SimpleFold(r)` returns the next equivalent code point in increasing order and wraps to the first. For example, `K` becomes `k`, then `K`, then `K`. `strings.EqualFold(s, t)` compares borrowed text one code point at a time using those cycles. `strings.EqualFold("K", "k")` returns `true` and `strings.EqualFold("ß", "ss")` returns `false`. The comparison leaves both inputs intact and performs no normalization.
 
 `strings.ToUpper(s)`, `strings.ToLower(s)` and `strings.ToTitle(s)` map every code point to its Unicode 6.0.0 simple case. The title operation applies to each character. Use `strings.Map(f, s)` with `func f(r int) int` for a custom transform. A negative result drops the character. Zero, a surrogate or a value above `unicode.MaxRune` becomes the replacement character so the result remains NUL-free UTF-8. The input is borrowed. Even an unchanged [result](../tests/pass/go-case.gown) has an independent owner.
 
@@ -1478,6 +1480,7 @@ Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `WriteString` a
 The [byte operations](../examples/bytes.gown) below take two shared `&[]byte` parameters. Either input may be an owner or a view. Both arguments can refer to the same storage. They read bytes without allocating or changing the inputs.
 
 - `bytes.Equal(a, b)` returns whether the lengths and contents match.
+- `bytes.EqualFold(a, b)` compares two shared byte sequences by simple Unicode folding. It decodes each side with `utf8.DecodeRune`, including its one-byte error handling and historical 21-bit values. An invalid byte can match a literal replacement character.
 - `bytes.Compare(a, b)` returns `-1`, `0` or `1` in unsigned lexicographic order. A shorter sequence sorts first when it matches the start of a longer one.
 - `bytes.HasPrefix(data, part)` and `bytes.HasSuffix(data, part)` test the beginning and end. An empty `part` matches both.
 - [`bytes.TrimSpace(data &[]byte) &[]byte`](../examples/trim-bytes.gown) removes leading and trailing Unicode white space from the returned view. Malformed UTF-8 and NUL are ordinary non-space bytes. The source stays unchanged. If `n` leading bytes were skipped, the view has capacity `cap(data)-n`. Finish using it before changing the source, or save an independent `bytes.Clone`. For a known byte literal the compiler checks the trimmed length and capacity. For example, trimming `[]byte{32, 255, 32}` leaves one byte, so reading index 1 fails with `E104`.

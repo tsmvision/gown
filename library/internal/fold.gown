@@ -1,0 +1,20 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/strings/strings.go and bytes/bytes.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+func foldRune(a, b int) bool {
+	if a == b { return true }
+	if b < a {
+		tmp := a
+		a = b
+		b = tmp
+	}
+	if b < utf8.RuneSelf { return a >= 65 && a <= 90 && b == a+32 }
+	// SimpleFold visits larger members in order, then wraps around.
+	r := unicode.SimpleFold(a)
+	for r != a && r < b { r = unicode.SimpleFold(r) }
+	return r == b
+}

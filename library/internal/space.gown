@@ -8,7 +8,6 @@ func spaceWidth(a, b, c int) int {
 		// U+0085, U+00A0
 		if b == 133 || b == 160 { return 2 }
 	case 225:
-		// U+1680
 		// U+1680 and U+180E.
 		if b == 154 && c == 128 || b == 160 && c == 142 { return 3 }
 	case 226:

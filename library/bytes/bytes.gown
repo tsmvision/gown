@@ -1,4 +1,15 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// EqualFold adapts go1.0.1 src/pkg/bytes/bytes.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
 package bytes
+
+import (
+	"unicode"
+	"unicode/utf8"
+)
 
 // Clone explicitly allocates independent storage for a borrowed byte sequence.
 func Clone(src &[]byte) []byte {
@@ -152,4 +163,17 @@ func LastIndexByte(data &[]byte, needle int) int {
 		if data[i] == needle { return i }
 	}
 	return -1
+}
+
+func EqualFold(s, t &[]byte) bool {
+	i := 0
+	j := 0
+	for i < len(s) && j < len(t) {
+		a, x := utf8.DecodeRune(s[i:])
+		b, y := utf8.DecodeRune(t[j:])
+		if !foldRune(a, b) { return false }
+		i += x
+		j += y
+	}
+	return i == len(s) && j == len(t)
 }
