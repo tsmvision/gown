@@ -1655,6 +1655,33 @@ This prints `4`. Pass `io.Discard` directly wherever a borrowed writer is requir
 
 Each package reference supplies an independent sink. Assigning to it or taking its address fails with `E202`. A local `dst := io.Discard` follows ordinary exclusive borrowing rules. For a generic reader, copying to Discard reuses one 8,192-byte block, counts bytes delivered with a final error and treats an exact EOF as success. An invalid count or 100 consecutive empty reads without an error stops the copy with an error.
 
+## Splitting buffered input
+
+```gown
+package main
+
+import "bufio"
+
+func main() {
+    data := []byte{65, 13, 10, 66}
+    advance, line, err := bufio.ScanLines(data, false)
+    if err == nil {
+        println(advance)
+        data[0] = 90
+        println(line[0])
+    }
+}
+```
+
+This prints `3` and `65`. Each split function takes a shared byte slice and an end-of-input boolean. It returns an advance in bytes, an owned token and an error. Drop the advanced prefix and keep the remaining bytes for the next read. An empty line still advances past the newline. An empty input returns zero advance and an empty token.
+
+| Function | Token and advance |
+|---|---|
+| `ScanBytes` | One byte, including NUL or an invalid UTF-8 byte |
+| `ScanRunes` | One UTF-8 character. Wait for a possible incomplete character. Invalid input or a truncated final character advances one byte and yields U+FFFD |
+| `ScanLines` | One line without LF and an optional preceding CR. A final line can lack LF. An unfinished line waits for more input |
+| `ScanWords` | Skip leading Unicode whitespace. Return the next word and consume its first following separator. When waiting for more input, advance only past leading whitespace |
+
 ## Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.

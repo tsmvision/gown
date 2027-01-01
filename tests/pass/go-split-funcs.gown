@@ -1,0 +1,58 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/scan_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import split "bufio"
+
+func runes() {
+	raw := []byte{240, 159, 153, 130, 128}
+	for i := 0; i < 4; i++ {
+		skip, incomplete, err := split.ScanRunes(raw[:i], false)
+		if skip != 0 || len(incomplete) != 0 || err != nil { println("short") }
+	}
+	n, full, err := split.ScanRunes(raw, false)
+	if n != 4 || len(full) != 4 || full[3] != 130 || err != nil { println("rune") }
+	a, replaced, status := split.ScanRunes(raw[:3], true)
+	if a != 1 || len(replaced) != 3 || replaced[0] != 239 || replaced[2] != 189 || status != nil { println("cut") }
+	b, invalid, bad := split.ScanRunes(raw[4:], false)
+	if b != 1 || len(invalid) != 3 || bad != nil { println("invalid") }
+	one, first, e := split.ScanBytes(raw, false)
+	if one != 1 || first[0] != 240 || e != nil { println("one") }
+	raw[0] = 0
+	if first[0] != 240 || full[0] != 240 { println("copy") }
+}
+
+func lines() {
+	data := []byte{65, 13, 10, 10, 66, 13}
+	a, first, err := split.ScanLines(data, false)
+	if a != 3 || len(first) != 1 || first[0] != 65 || err != nil { println("crlf") }
+	b, blank, e := split.ScanLines(data[a:], false)
+	if b != 1 || len(blank) != 0 || e != nil { println("blank") }
+	c, wait, status := split.ScanLines(data[4:], false)
+	if c != 0 || len(wait) != 0 || status != nil { println("wait") }
+	d, final, end := split.ScanLines(data[4:], true)
+	if d != 2 || len(final) != 1 || final[0] != 66 || end != nil { println("tail") }
+}
+
+func words() {
+	data := []byte{9, 194, 160, 97, 98, 227, 128, 128, 0, 255}
+	n, first, err := split.ScanWords(data, false)
+	if n != 8 || len(first) != 2 || first[0] != 97 || err != nil { println("space") }
+	m, partial, problem := split.ScanWords(data[:5], false)
+	if m != 3 || len(partial) != 0 || problem != nil { println("partial") }
+	k, last, end := split.ScanWords(data[n:], true)
+	if k != 2 || last[0] != 0 || last[1] != 255 || end != nil { println("binary") }
+	last[0] = 1
+	if data[n] != 0 { println("mutation") }
+}
+
+func main() {
+	var empty []byte
+	n, none, status := split.ScanBytes(empty, true)
+	if n != 0 || len(none) != 0 || status != nil { println("empty") }
+	runes()
+	lines()
+	words()
+	println("ok")
+}

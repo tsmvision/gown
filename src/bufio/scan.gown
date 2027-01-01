@@ -3,6 +3,7 @@ package bufio
 import (
 	"io"
 	"errors"
+	"unicode/utf8"
 )
 
 // Keep the final byte and its error together. Delay CR until the next byte

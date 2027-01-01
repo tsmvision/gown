@@ -132,6 +132,10 @@ Step 07 adds [OffsetWriter](language.md#writing-at-an-offset), NewOffsetWriter a
 
 Step 07 adds [Discard](language.md#discarding-output) under io and io/ioutil. Use an independent stateless receiver for each package reference. Repeated empty reads stop with an error. All 2,048 lines of the [comparison](standard-library.md#reproduce-the-discard-comparison) matched at both levels, including payloads returned with terminal errors. Local checks passed 656 workspace tests, 55 native programs, 234 diagnostics, 33 sanitizer cases, eight rejections on all four actions, the manual program, the CLI and 55 imports. Both builds released all nine acquisitions. Continue with the four bufio split functions and Scanner.Split.
 
+[Run 256](https://github.com/tsmvision/gown/actions/runs/53181213215) at `8d07443` is checking Discard. [Run 249](https://github.com/tsmvision/gown/actions/runs/53173998769) qualified `1fd63a2` on all three hosts, including installation, bringing the verified import count to 54. Run 253 passed the three desktop jobs and has installation checks pending.
+
+Step 07 adds [four split functions](language.md#splitting-buffered-input). [The comparison](standard-library.md#reproduce-the-buffered-split-comparison) matched 32,410 lines at both levels. Local checks passed 659 workspace tests, 56 native programs, 240 diagnostics, 34 sanitizer cases, six rejections on all four actions, the manual program, the CLI and 55 imports. Both builds released all 11 acquisitions. Continue with Scanner.Split and the token size limit.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

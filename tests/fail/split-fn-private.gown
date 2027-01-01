@@ -1,0 +1,7 @@
+package main
+import scan "bufio"
+
+func main() {
+	data := []byte{65}
+	scan.token(data)
+}

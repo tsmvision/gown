@@ -227,6 +227,10 @@ impl Table {
                     concat!(
                         include_str!("../../../../src/bufio/scan.gown"),
                         "\n",
+                        include_str!("../../../../src/bufio/split.gown"),
+                        "\n",
+                        include_str!("../../../../src/internal/space.gown"),
+                        "\n",
                         include_str!("../../../../src/internal/utf8.gown")
                     )
                 }

@@ -1,0 +1,7 @@
+package main
+import "bufio"
+
+func main() {
+	line := "x"
+	bufio.ScanLines(line, false)
+}

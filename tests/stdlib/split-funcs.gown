@@ -1,0 +1,49 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/scan_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"fmt"
+)
+
+func show(advance int, value &[]byte, failed bool) {
+	fmt.Println(advance, len(value), failed)
+	for i := 0; i < len(value); i++ { fmt.Println(int(value[i])) }
+}
+
+func probe(data &[]byte, eof bool) {
+	if len(data) > 0 || eof {
+		a, input, e := bufio.ScanBytes(data, eof)
+		show(a, input, e != nil)
+		b, code, f := bufio.ScanRunes(data, eof)
+		show(b, code, f != nil)
+	}
+	c, row, g := bufio.ScanLines(data, eof)
+	show(c, row, g != nil)
+	d, text, h := bufio.ScanWords(data, eof)
+	show(d, text, h != nil)
+}
+
+func main() {
+	block := make([]byte, 5)
+	block[1] = 159
+	block[2] = 153
+	block[3] = 130
+	block[4] = 10
+	for i := 0; i <= 255; i++ {
+		block[0] = i
+		for n := 0; n <= 5; n++ {
+			probe(block[:n], false)
+			probe(block[:n], true)
+		}
+	}
+	raw := []byte{32, 9, 65, 13, 10, 194, 160, 255, 226, 128, 168, 226, 128, 169, 227, 128, 128, 97, 0, 13}
+	for i := 0; i < len(raw); i++ {
+		for n := i+1; n <= len(raw); n++ {
+			probe(raw[i:n], false)
+			probe(raw[i:n], true)
+		}
+	}
+}

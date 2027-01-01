@@ -1,0 +1,9 @@
+package main
+import "bufio"
+
+func main() {
+	data := []byte{65}
+	owned := data
+	bufio.ScanBytes(data, true)
+	println(len(owned))
+}

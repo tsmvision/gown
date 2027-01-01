@@ -166,6 +166,7 @@ CASES = {
     "tests/pass/go-nop-closer.gown": "ok\n",
     "tests/pass/go-offset.gown": "ok\n",
     "tests/pass/go-discard.gown": "ok\n",
+    "tests/pass/go-split-funcs.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

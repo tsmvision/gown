@@ -1,0 +1,10 @@
+package main
+import "bufio"
+
+func main() {
+	data := []byte{65}
+	_, result, _ := bufio.ScanBytes(data, true)
+	moved := result
+	println(len(result))
+	println(len(moved))
+}
