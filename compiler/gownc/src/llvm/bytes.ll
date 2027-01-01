@@ -209,3 +209,104 @@ fail:
   %err = call %error @gown.bytes.invalidUnreadByte()
   ret %error %err
 }
+
+define internal { i64, %error } @gown.bytes.Buffer.WriteRune(ptr %owner, i64 %r) {
+  %scratch = alloca [4 x i8], align 1
+  %descriptor = alloca %buf, align 8
+  %temp = insertvalue %buf { ptr null, i64 4, i64 4 }, ptr %scratch, 0
+  store %buf %temp, ptr %descriptor, align 8
+  %n = call i64 @gown.bytes.encodeBuffered(ptr %descriptor, i64 %r)
+  %prefix = insertvalue %buf %temp, i64 %n, 1
+  store %buf %prefix, ptr %descriptor, align 8
+  %result = call { i64, %error } @gown.bytes.Buffer.Write(ptr %owner, ptr %descriptor)
+  ret { i64, %error } %result
+}
+
+define internal { i64, i64, %error } @gown.bytes.Buffer.ReadRune(ptr %owner) {
+entry:
+  %view = call %buf @gown.bytes.Buffer.Bytes(ptr %owner)
+  %len = extractvalue %buf %view, 1
+  %empty = icmp eq i64 %len, 0
+  br i1 %empty, label %end, label %read
+end:
+  call void @gown.bytes.Buffer.Reset(ptr %owner)
+  ret { i64, i64, %error } { i64 0, i64 0, %error { ptr @.eof, ptr null, i64 0 } }
+read:
+  %input = alloca %buf, align 8
+  store %buf %view, ptr %input, align 8
+  %pair = call { i64, i64 } @gown.utf8.DecodeRune(ptr %input)
+  %r = extractvalue { i64, i64 } %pair, 0
+  %width = extractvalue { i64, i64 } %pair, 1
+  %off = getelementptr %bytes.buffer, ptr %owner, i32 0, i32 1
+  %from = load i64, ptr %off, align 8
+  %to = add i64 %from, %width
+  call void @bytes.seek(ptr %owner, i64 %to, i64 %width)
+  %a = insertvalue { i64, i64, %error } zeroinitializer, i64 %r, 0
+  %result = insertvalue { i64, i64, %error } %a, i64 %width, 1
+  ret { i64, i64, %error } %result
+}
+
+define internal %error @gown.bytes.Buffer.UnreadRune(ptr %owner) {
+entry:
+  %raw = load %bytes.buffer, ptr %owner, align 8
+  %last = extractvalue %bytes.buffer %raw, 2
+  %ok = icmp sgt i64 %last, 0
+  br i1 %ok, label %undo, label %fail
+undo:
+  %off = extractvalue %bytes.buffer %raw, 1
+  %storage = extractvalue %bytes.buffer %raw, 0
+  %prefix = insertvalue %buf %storage, i64 %off, 1
+  %input = alloca %buf, align 8
+  store %buf %prefix, ptr %input, align 8
+  %pair = call { i64, i64 } @gown.utf8.DecodeLastRune(ptr %input)
+  %width = extractvalue { i64, i64 } %pair, 1
+  %pos = sub i64 %off, %width
+  call void @bytes.seek(ptr %owner, i64 %pos, i64 0)
+  ret %error zeroinitializer
+fail:
+  %err = call %error @gown.bytes.invalidUnreadRune()
+  ret %error %err
+}
+
+define internal { %buf, %error } @gown.bytes.Buffer.ReadBytes(ptr %owner, i64 %delim) {
+  %valid = icmp ult i64 %delim, 256
+  call void @buf.check(i1 %valid)
+  %view = call %buf @gown.bytes.Buffer.Bytes(ptr %owner)
+  %input = alloca %buf, align 8
+  store %buf %view, ptr %input, align 8
+  %line = call { %buf, %error } @gown.bytes.readUntil(ptr %input, i64 %delim)
+  %n = extractvalue { %buf, %error } %line, 0, 1
+  ; Keep the historical ReadBytes behavior for the last-read flag.
+  %off = getelementptr %bytes.buffer, ptr %owner, i32 0, i32 1
+  %old = load i64, ptr %off, align 8
+  %pos = add i64 %old, %n
+  store i64 %pos, ptr %off, align 8
+  ret { %buf, %error } %line
+}
+
+define internal { %buf, %error } @gown.bytes.Buffer.ReadString(ptr %owner, i64 %delim) {
+  %line = call { %buf, %error } @gown.bytes.Buffer.ReadBytes(ptr %owner, i64 %delim)
+  %data = extractvalue { %buf, %error } %line, 0
+  %readErr = extractvalue { %buf, %error } %line, 1
+  %input = alloca %buf, align 8
+  store %buf %data, ptr %input, align 8
+  %result = call { %buf, %error } @gown.bytes.bufferText(ptr %input)
+  call void @buf.drop(%buf %data)
+  %issue = extractvalue { %buf, %error } %result, 1, 0
+  %ok = icmp eq ptr %issue, null
+  %text = insertvalue { %buf, %error } %result, %error %readErr, 1
+  %out = select i1 %ok, { %buf, %error } %text, { %buf, %error } %result
+  ret { %buf, %error } %out
+}
+
+define internal %buf @gown.bytes.Buffer.String(ptr %owner) {
+  %view = call %buf @gown.bytes.Buffer.Bytes(ptr %owner)
+  %input = alloca %buf, align 8
+  store %buf %view, ptr %input, align 8
+  %result = call { %buf, %error } @gown.bytes.bufferText(ptr %input)
+  %cause = extractvalue { %buf, %error } %result, 1, 0
+  %valid = icmp eq ptr %cause, null
+  call void @buf.check(i1 %valid)
+  %text = extractvalue { %buf, %error } %result, 0
+  ret %buf %text
+}

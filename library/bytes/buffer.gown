@@ -9,3 +9,28 @@
 func invalidUnreadByte() error {
 	return errors.New("bytes.Buffer: UnreadByte: previous operation was not a read")
 }
+
+func invalidUnreadRune() error {
+	return errors.New("bytes.Buffer: UnreadRune: previous operation was not ReadRune")
+}
+
+// The pinned fast path converts all values below RuneSelf to one byte.
+func encodeBuffered(dst &mut []byte, r int) int {
+	if r < utf8.RuneSelf {
+		dst[0] = r & 255
+		return 1
+	}
+	return utf8.EncodeRune(dst, r)
+}
+
+func readUntil(data &[]byte, delim int) ([]byte, error) {
+	i := IndexByte(data, delim)
+	if i < 0 { return Clone(data), io.EOF }
+	return Clone(data[:i+1]), nil
+}
+
+// Keep the byte API lossless, including invalid text and embedded NULs.
+func bufferText(data &[]byte) (string, error) {
+	if !valid(data) { return "", errors.New("bytes.Buffer: invalid UTF-8 or NUL") }
+	return decodedText(data), nil
+}

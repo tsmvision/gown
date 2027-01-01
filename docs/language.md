@@ -1504,6 +1504,10 @@ Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `b.Len()` count
 
 `prefix := b.Next(n)` advances by up to `n` bytes and lends a read-only view of that prefix. Finish using it before the next mutation. A negative count fails with `E104` when known at compile time. `b.UnreadByte()` restores the last byte of a successful read once. A write, reset, truncation or empty read cancels this option.
 
+`b.WriteRune(r)` returns the encoded width and an error. `r, width, err := b.ReadRune()` consumes one UTF-8 sequence. Empty input gives two zeroes and `io.EOF`. An invalid lead byte gives `utf8.RuneError` and width one. `b.UnreadRune()` can replay a successful rune read once. `b.UnreadByte()` after a rune read replays just its last byte.
+
+`b.ReadBytes(delim)` returns an owned slice through the first matching byte. A missing delimiter returns the remaining data and `io.EOF`. `b.ReadString(delim)` consumes the same bytes and returns an owned string. Invalid UTF-8 or NUL produces an empty string and a text error. Use a delimiter from 0 through 255. `b.String()` copies unread text without consuming it. It requires NUL-free UTF-8. Known violations fail with `E105` and invalid dynamic input traps. For binary data use `b.Bytes()` or `b.ReadBytes(delim)`.
+
 The [byte operations](../examples/bytes.gown) accept owners and views as shared inputs. The inputs can refer to the same storage. Comparisons and searches read them without allocating. Operations that produce an independent buffer allocate storage for the result.
 
 - `bytes.Split(data, sep)` returns `[][]byte`. Each part owns its bytes. `SplitAfter` keeps the separator on the previous part. `SplitN(data, sep, n)` and `SplitAfterN` return at most `n` parts, keeping the unsplit tail in the last part. Zero returns no parts and a negative limit allows all matches. An empty separator splits at the tagged decoder's boundaries.

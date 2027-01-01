@@ -170,3 +170,33 @@ fn buffer_reads_keep_the_view_and_remaining_data_separate() {
         emit_llvm(&program(body)).unwrap();
     }
 }
+
+#[test]
+fn buffer_delimiters_and_string_boundaries_are_checked_before_lowering() {
+    let example = include_str!("../../../tests/pass/go-buffer-text.gown");
+    let ir = emit_llvm(example).unwrap();
+    assert!(ir.contains("@gown.bytes.Buffer.WriteRune("));
+    let partial = include_str!("../../../tests/fail/buffer-text.gown");
+    reject(partial, "E105");
+    assert_eq!(check(partial).unwrap_err().span.line, 8);
+    for (body, code) in [
+        ("b.ReadBytes(256)", "E105"),
+        ("b.ReadString(-1)", "E105"),
+        ("b.Reset(); b.WriteByte(0); b.String()", "E105"),
+        ("s:=[]byte{254}; x:=bytes.NewBuffer(s); x.String()", "E105"),
+        ("b.WriteRune(955); b.Truncate(5)", "E104"),
+        ("v:=b.Bytes(); b.ReadRune(); println(len(v))", "E201"),
+        ("v:=b.Bytes(); b.ReadString(10); println(len(v))", "E201"),
+        ("r:=&b; r.UnreadRune()", "E203"),
+    ] {
+        reject(&program(body), code);
+    }
+    for body in [
+        "s:=b.String(); b.Reset(); println(s)",
+        "s:=[]byte{0}; x:=bytes.NewBuffer(s); x.ReadBytes(0)",
+        "s:=[]byte{255}; x:=bytes.NewBuffer(s); x.ReadString(10)",
+        "b.WriteRune(955); b.Truncate(4)",
+    ] {
+        emit_llvm(&program(body)).unwrap();
+    }
+}

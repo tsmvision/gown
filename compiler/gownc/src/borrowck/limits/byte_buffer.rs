@@ -13,17 +13,29 @@ impl State {
         out: &[(Temp, Ty)],
     ) -> bool {
         if matches!(name, "bytes.NewBuffer" | "bytes.NewBufferString") {
-            let (len, cap) = match &args[0] {
+            let result = match &args[0] {
                 Argument::Value(x, _, _) => match self.operand_fact(*x) {
-                    Some(Fact::Buffer { len, cap, .. }) => (len, cap),
-                    _ => (None, None),
+                    Some(Fact::Buffer {
+                        len, cap, contents, ..
+                    }) => {
+                        let mut fresh = Fact::buffer(len, cap);
+                        if let Fact::Buffer {
+                            contents: bytes, ..
+                        } = &mut fresh
+                        {
+                            *bytes = contents;
+                        }
+                        fresh
+                    }
+                    _ => Fact::buffer(None, None),
                 },
+                Argument::StaticString(text) => Fact::literal(text.as_bytes(), false, f.code[i].at),
                 text => {
                     let len = self.dimensions(text, f, loans).and_then(|d| d.1);
-                    (len, len)
+                    Fact::buffer(len, len)
                 }
             };
-            self.save_result(out[0].0, Fact::buffer(len, cap), i);
+            self.save_result(out[0].0, result, i);
             return true;
         }
         let Some(method) = name.strip_prefix("bytes.Buffer.") else { return false };
@@ -31,6 +43,10 @@ impl State {
         let slot = extent_owner(f, recv.slot, loans);
         let (len, cap) = self.buffer(slot);
         if !*write {
+            if method == "String" {
+                self.save_result(out[0].0, Fact::buffer(len, None), i);
+                return true;
+            }
             if method != "Len" {
                 return false;
             }
@@ -43,6 +59,18 @@ impl State {
         let (size, capacity) = match (method, args.get(1)) {
             ("Reset", _) => (Some(0), cap),
             ("Truncate", Some(Argument::Value(x, _, _))) => (self.number(*x), cap),
+            ("WriteRune", Some(Argument::Value(x, _, _))) => {
+                let width = self.number(*x).map(|r| match r {
+                    ..=127 => 1,
+                    128..=2047 => 2,
+                    65536..=1114111 => 4,
+                    _ => 3,
+                });
+                if let Some(n) = width {
+                    self.save_result(out[0].0, Fact::Integer(n), i);
+                }
+                (len.zip(width).and_then(|(n, w)| n.checked_add(w)), None)
+            }
             ("WriteByte", _) => (len.and_then(|n| n.checked_add(1)), None),
             ("Write" | "WriteString", Some(arg)) => {
                 let add = self.dimensions(arg, f, loans).and_then(|d| d.1);
@@ -77,8 +105,25 @@ impl State {
             }
             _ => return false,
         };
+        let mut result = Fact::buffer(size, capacity);
+        match (method, len, args.get(1)) {
+            ("Truncate", _, _) => {
+                if let Fact::Buffer { contents, .. } = &mut result {
+                    *contents = self.contents(slot).cloned();
+                }
+            }
+            ("WriteByte", Some(0), Some(Argument::Value(x, _, _))) => {
+                if let Some(v) = self.number(*x).and_then(|n| u8::try_from(n).ok()) {
+                    result = Fact::literal(&[v], false, f.code[i].at);
+                    if let Fact::Buffer { cap, .. } = &mut result {
+                        *cap = None;
+                    }
+                }
+            }
+            _ => {}
+        }
         self.forget_extent(slot);
-        self.locals.insert(slot, Fact::buffer(size, capacity));
+        self.locals.insert(slot, result);
         true
     }
 }

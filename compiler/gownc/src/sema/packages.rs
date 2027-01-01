@@ -348,55 +348,13 @@ impl Table {
                     include_str!("../../../../library/internal/utf8.gown")
                 ),
                 "bytes" => {
-                    self.types.insert("bytes.Buffer".into(), Ty::ByteBuffer);
-                    // Package metadata, including the receiver permissions,
-                    // goes through the ordinary argument and result checker.
-                    let shared = (Mode::Shared, Ty::ByteBuffer);
-                    let write = (Mode::Unique, Ty::ByteBuffer);
-                    let integer = (Mode::Value, Ty::INT);
-                    self.register(
-                        "bytes.Buffer.Bytes",
-                        &[shared],
-                        &[Ty::View(ViewKind::Buffer(Element::Byte))],
-                    );
-                    self.register(
-                        "bytes.NewBuffer",
-                        &[(Mode::Value, Ty::Buffer(Element::Byte))],
-                        &[Ty::ByteBuffer],
-                    );
-                    self.register(
-                        "bytes.NewBufferString",
-                        &[(Mode::Shared, Ty::String)],
-                        &[Ty::ByteBuffer],
-                    );
-                    self.register("bytes.Buffer.Len", &[shared], &[Ty::INT]);
-                    self.register(
-                        "bytes.Buffer.Next",
-                        &[write, integer],
-                        &[Ty::View(ViewKind::Buffer(Element::Byte))],
-                    );
-                    self.functions.insert(
-                        "bytes.Buffer.Read".into(),
-                        resources::read_signature(Ty::ByteBuffer),
-                    );
-                    self.register("bytes.Buffer.ReadByte", &[write], &[Ty::INT, Ty::Error]);
-                    self.register("bytes.Buffer.UnreadByte", &[write], &[Ty::Error]);
-                    self.register("bytes.Buffer.Reset", &[write], &[]);
-                    self.register("bytes.Buffer.Truncate", &[write, integer], &[]);
-                    self.register("bytes.Buffer.WriteByte", &[write, integer], &[Ty::Error]);
-                    self.functions.insert(
-                        "bytes.Buffer.Write".into(),
-                        resources::write_signature(Ty::ByteBuffer),
-                    );
-                    self.register(
-                        "bytes.Buffer.WriteString",
-                        &[write, (Mode::Shared, Ty::String)],
-                        &[Ty::INT, Ty::Error],
-                    );
+                    self.byte_buffer_signatures();
                     concat!(
                         include_str!("../../../../library/bytes/bytes.gown"),
                         "\n",
                         include_str!("../../../../library/bytes/buffer.gown"),
+                        "\n",
+                        include_str!("../../../../library/internal/utf8.gown"),
                         "\n",
                         include_str!("../../../../library/bytes/case.gown"),
                         "\n",
@@ -527,7 +485,7 @@ impl Table {
             const BYTES: Ty = Ty::Buffer(Element::Byte);
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
-                "base64" | "hex" | "fmt" | "pem" | "time" => &[("decodedText", BYTES)],
+                "base64" | "bytes" | "hex" | "fmt" | "pem" | "time" => &[("decodedText", BYTES)],
                 "html" | "url" | "mime" | "strings" => {
                     &[("decodedText", BYTES), ("cloneText", Ty::String)]
                 }

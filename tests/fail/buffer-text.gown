@@ -1,0 +1,9 @@
+package main
+
+import "bytes"
+
+func main() {
+	b := bytes.NewBufferString("λ")
+	b.Truncate(1)
+	println(b.String())
+}

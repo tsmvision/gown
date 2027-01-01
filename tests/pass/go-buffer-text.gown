@@ -1,0 +1,112 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+
+// Adapted from go1.0.1 src/pkg/bytes/buffer_test.go, TestRuneIO and TestReadBytes.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"unicode/utf8"
+)
+
+func runes() {
+	scratch := make([]byte, utf8.UTFMax)
+	var buf bytes.Buffer
+	raw := make([]byte, utf8.UTFMax*1000)
+	n := 0
+	for r := 0; r < 1000; r++ {
+		width := utf8.EncodeRune(&mut scratch, r)
+		for j := 0; j < width; j++ { raw[n+j] = scratch[j] }
+		size, err := buf.WriteRune(r)
+		if size != width || err != nil { println("write rune"); return }
+		n += width
+	}
+	if !bytes.Equal(buf.Bytes(), raw[:n]) { println("encoding") }
+	for pass := 0; pass < 2; pass++ {
+		if pass == 1 { buf.Reset(); buf.Write(raw[:n]) }
+		for i := 0; i < 1000; i++ {
+			r, width, err := buf.ReadRune()
+			if err != nil || r != i || width != utf8.RuneLen(i) { println("read rune"); return }
+			if pass == 1 {
+				if buf.UnreadRune() != nil { println("unread"); return }
+				again, count, issue := buf.ReadRune()
+				if again != i || count != width || issue != nil { println("replay"); return }
+			}
+		}
+		eof, zero, cause := buf.ReadRune()
+		if eof != 0 || zero != 0 || !errors.Is(cause, io.EOF) || buf.UnreadRune() == nil { println("rune EOF") }
+	}
+	buf.WriteByte(255)
+	buf.WriteRune(128512)
+	bad, one, problem := buf.ReadRune()
+	if bad != utf8.RuneError || one != 1 || problem != nil { println("invalid") }
+	face, four, failure := buf.ReadRune()
+	if face != 128512 || four != 4 || failure != nil { println("non-BMP") }
+	if buf.UnreadRune() != nil || buf.UnreadRune() == nil { println("rune twice") }
+	buf.ReadByte()
+	if buf.UnreadRune() == nil || buf.UnreadByte() != nil { println("byte replay") }
+}
+
+func line(b &mut bytes.Buffer, delim int, expected &string, eof bool) {
+	want := make([]byte, len(expected))
+	copy(&mut want, expected)
+	p, err := b.ReadBytes(delim)
+	if !bytes.Equal(p, want) || errors.Is(err, io.EOF) != eof { println("read bytes") }
+	if !eof && err != nil { println("line error") }
+}
+
+func lines() {
+	var b bytes.Buffer
+	line(&mut b, 0, "", true)
+	b.WriteString("a")
+	b.WriteByte(0)
+	p, err := b.ReadBytes(0)
+	b.Reset()
+	b.WriteString("abbbaaaba")
+	if len(p) != 2 || p[0] != 97 || p[1] != 0 || err != nil { println("NUL") }
+	line(&mut b, 98, "ab", false)
+	line(&mut b, 98, "b", false)
+	line(&mut b, 98, "b", false)
+	line(&mut b, 98, "aaab", false)
+	if b.String() != "a" { println("suffix") }
+	b.Reset()
+	b.WriteString("hello")
+	b.WriteByte(1)
+	b.WriteString("world")
+	greeting, issue := b.ReadBytes(1)
+	if len(greeting) != 6 || greeting[5] != 1 || issue != nil || b.String() != "world" { println("control") }
+	b.Reset()
+	b.WriteString("foo\nbar")
+	line(&mut b, 0, "foo\nbar", true)
+	for i := 0; i < 2; i++ {
+		b.WriteString("alpha\nbeta\ngamma")
+		if i == 0 { b.WriteByte(10) }
+		line(&mut b, 10, "alpha\n", false)
+		line(&mut b, 10, "beta\n", false)
+		if i == 0 { line(&mut b, 10, "gamma\n", false) } else { line(&mut b, 10, "gamma", true) }
+	}
+}
+
+func main() {
+	runes()
+	lines()
+	b := bytes.NewBufferString("λ\nlast")
+	saved := b.String()
+	first, err := b.ReadString(10)
+	last, end := b.ReadString(10)
+	b.Reset()
+	if saved != "λ\nlast" || first != "λ\n" || last != "last" || err != nil || !errors.Is(end, io.EOF) { println("text") }
+	b.WriteByte(0)
+	b.WriteByte(10)
+	bad, issue := b.ReadString(10)
+	if bad != "" || issue == nil || errors.Is(issue, io.EOF) { println("text NUL") }
+	b.WriteByte(255)
+	empty, invalid := b.ReadString(10)
+	if empty != "" || invalid == nil || errors.Is(invalid, io.EOF) { println("text invalid") }
+	println("ok")
+}

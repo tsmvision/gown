@@ -50,6 +50,72 @@ impl Table {
         Ok(symbol)
     }
 
+    pub(super) fn byte_buffer_signatures(&mut self) {
+        self.types.insert("bytes.Buffer".into(), Ty::ByteBuffer);
+        // Package metadata, including the receiver permissions,
+        // goes through the ordinary argument and result checker.
+        let shared = (Mode::Shared, Ty::ByteBuffer);
+        let write = (Mode::Unique, Ty::ByteBuffer);
+        let integer = (Mode::Value, Ty::INT);
+        self.register(
+            "bytes.Buffer.Bytes",
+            &[shared],
+            &[Ty::View(ViewKind::Buffer(Element::Byte))],
+        );
+        self.register(
+            "bytes.NewBuffer",
+            &[(Mode::Value, Ty::Buffer(Element::Byte))],
+            &[Ty::ByteBuffer],
+        );
+        self.register(
+            "bytes.NewBufferString",
+            &[(Mode::Shared, Ty::String)],
+            &[Ty::ByteBuffer],
+        );
+        self.register("bytes.Buffer.Len", &[shared], &[Ty::INT]);
+        self.register(
+            "bytes.Buffer.Next",
+            &[write, integer],
+            &[Ty::View(ViewKind::Buffer(Element::Byte))],
+        );
+        self.functions
+            .insert("bytes.Buffer.Read".into(), read_signature(Ty::ByteBuffer));
+        self.register("bytes.Buffer.ReadByte", &[write], &[Ty::INT, Ty::Error]);
+        self.register("bytes.Buffer.UnreadByte", &[write], &[Ty::Error]);
+        self.register(
+            "bytes.Buffer.ReadRune",
+            &[write],
+            &[Ty::INT, Ty::INT, Ty::Error],
+        );
+        self.register("bytes.Buffer.UnreadRune", &[write], &[Ty::Error]);
+        self.register(
+            "bytes.Buffer.WriteRune",
+            &[write, integer],
+            &[Ty::INT, Ty::Error],
+        );
+        self.register(
+            "bytes.Buffer.ReadBytes",
+            &[write, integer],
+            &[Ty::Buffer(Element::Byte), Ty::Error],
+        );
+        self.register(
+            "bytes.Buffer.ReadString",
+            &[write, integer],
+            &[Ty::String, Ty::Error],
+        );
+        self.register("bytes.Buffer.String", &[shared], &[Ty::String]);
+        self.register("bytes.Buffer.Reset", &[write], &[]);
+        self.register("bytes.Buffer.Truncate", &[write, integer], &[]);
+        self.register("bytes.Buffer.WriteByte", &[write, integer], &[Ty::Error]);
+        self.functions
+            .insert("bytes.Buffer.Write".into(), write_signature(Ty::ByteBuffer));
+        self.register(
+            "bytes.Buffer.WriteString",
+            &[write, (Mode::Shared, Ty::String)],
+            &[Ty::INT, Ty::Error],
+        );
+    }
+
     pub(super) fn hex_signatures(&mut self) {
         self.register(
             "hex.Dumper",

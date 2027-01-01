@@ -8,6 +8,7 @@ package bytes
 
 import (
 	"errors"
+	"io"
 	"unicode"
 	"unicode/utf8"
 )

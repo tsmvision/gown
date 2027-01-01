@@ -2891,9 +2891,32 @@ impl State {
                     }
                 }
             }
-            Action::Call(_, ref name, ref args) if name == "bytes.Buffer.WriteByte" => {
+            Action::Call(_, ref name, ref args)
+                if matches!(
+                    name.as_str(),
+                    "bytes.Buffer.WriteByte" | "bytes.Buffer.ReadBytes" | "bytes.Buffer.ReadString"
+                ) =>
+            {
                 if let Some(Argument::Value(x, Ty::INT, _)) = args.get(1) {
                     check_byte(*x)?;
+                }
+            }
+            Action::Call(_, ref name, ref args) if name == "bytes.Buffer.String" => {
+                if let Some(Argument::Borrow(recv, false, _)) = args.first() {
+                    let slot = extent_owner(f, recv.slot, loans);
+                    let invalid = match (self.buffer(slot).0, self.contents(slot)) {
+                        (Some(n), Some(Contents::Literal(data))) => data
+                            .interval(n)
+                            .map(|bytes| bytes.contains(&0) || std::str::from_utf8(bytes).is_err())
+                            .unwrap_or(false),
+                        (Some(n), Some(data)) => n > 0 && data.byte(0) == Some(0),
+                        _ => false,
+                    };
+                    if invalid {
+                        return Err(at.error("E105", "buffer contains invalid UTF-8 or NUL")
+                            .note(f.locals[slot].at, "the byte buffer is bound here")
+                            .help("use Bytes for arbitrary binary data or ReadString to handle a text error"));
+                    }
                 }
             }
             Action::Call(_, ref name, ref args) if name == "bytes.Buffer.Next" => {
