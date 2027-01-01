@@ -37,11 +37,8 @@ impl Builder<'_> {
         let ty = local.ty;
         match ty {
             Ty::Record(id, _) | Ty::OwnedRecord(id, _)
-                if !self.table.fields[id].contains_key(member) =>
-            {
-                ()
-            }
-            Ty::Interface(_) => (),
+                if !self.table.fields[id].contains_key(member) => {}
+            Ty::Interface(_) => {}
             _ => return Ok(false),
         }
         let base = self.table.callable_method(ty, member, expr.at)?;

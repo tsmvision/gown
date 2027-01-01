@@ -24,7 +24,7 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Stage | 5 of 8. Concurrency. Check the outstanding fourth demonstration in parallel. |
 | Current item | 19 of 32. Join a nested transfer and reject transitive captures of borrowed receivers. |
 | Accepted items | 14 of 32 (44%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14. The latest accepted revision is `5812bc9`. |
-| First open checks | Check the remaining hosted runs for 15–19. Exercise socket progress and task reclamation on one and several workers for item 20. |
+| First open checks | Verify the method-value lint correction together with items 17–19 and exercise the worker pool in item 20. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -187,6 +187,11 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - [5812bc9](https://github.com/tsmvision/gown/commit/5812bc92870050ea3d41bcb9307bf15cd62dab6c) passed [run 195](https://github.com/tsmvision/gown/actions/runs/53081513670), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164379423944). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164372110436) and [installation](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164379321796) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164372110402) and [installation](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164379321715) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164372110070) and [installation](https://github.com/tsmvision/gown/actions/runs/53081513670/job/164379321705) passed.
 - The [capture walker](go-reuse.md#nested-worker-captures) now enters a literal supplied to a nested group launch. Preserve lexical depth at the parser and trace a use in the innermost task back to its first enclosing move. Check direct interface and bound-method capture failures on all hosts.
 - Use the [joined program](testing.md#joined-worker-ownership) to check ownership, output order and the original byte at its final release. Compare with the [preceding select run](https://github.com/tsmvision/gown/actions/runs/53083499057).
+
+### 2026-12-31 · Item 16 · Hosted lint correction
+
+- [Run 198](https://github.com/tsmvision/gown/actions/runs/53082868236) passed Windows. Ubuntu Clippy rejected the redundant unit expression in the successful receiver arm at `sema/methods.rs:42`. Use an empty arm for both accepted receiver families. The field exclusion and receiver permissions are unchanged.
+- Runs 199 through 201 also contain that expression. Require a new cumulative desktop, install and archive result before accepting the affected work.
 
 ## Resume in order
 
