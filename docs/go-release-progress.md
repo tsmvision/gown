@@ -152,6 +152,12 @@ Step 07 adds [bufio.Writer](language.md#buffering-output), including nine method
 
 Step 07 adds [stream and file error identities](language.md#recognizing-stream-and-file-errors). The [706-line comparison](standard-library.md#reproduce-the-stream-error-comparison) matched at both levels, including all pairs of 25 error values. Local checks passed 671 workspace tests, 62 native programs, 279 diagnostics, 40 sanitizer cases, eight rejections on all four actions, the manual program, the CLI and 55 imports. Both builds released all six acquisitions. Continue with bufio.Reader and checked byte and rune operations.
 
+[Run 261](https://github.com/tsmvision/gown/actions/runs/53186530688) at `b486087` is testing shared errors. Requeued the cancelled macOS installation jobs on runs 252 and 253. Run 257 is the latest fully verified revision.
+
+Step 07 adds [bufio.Reader](language.md#buffering-input) with typed receiver loans, Read, byte and rune operations, Discard, Size and Buffered. [The Go trace](standard-library.md#reproduce-the-buffered-reader-comparison) matched all 77,389 lines at both levels. Local checks passed 674 workspace tests, 63 native programs, 290 diagnostics, 39 sanitizer cases, 11 rejections on all four actions, the manual program, the CLI and 55 imports. Both builds released all nine acquisitions. Continue with borrowed results from Peek, ReadSlice and ReadLine.
+
+The same Step 07 checkpoint adds [Peek, ReadSlice and ReadLine](language.md#borrowing-buffered-input). The compiler follows borrowed byte views through multiple results. All [18,813 reader window lines](standard-library.md#reproduce-the-reader-window-comparison) and the previous 77,389 lines matched go1.27.5 again at both optimization levels. A source returning bytes and an error together also matched Go. The combined checks passed 677 workspace tests, 64 native programs, 302 diagnostics, 40 sanitizer cases, all 23 rejections on four actions, both manual programs, the CLI and 55 imports. Both builds released all five acquisitions for the new example and all nine for the previous one. Continue with owned ReadBytes and ReadString results.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

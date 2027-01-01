@@ -300,7 +300,10 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                 subranges.insert(*t, ViewBounds::default());
             }
             Action::Call(out, name, _) => {
-                if let [(t, crate::Ty::View(_))] = out.as_slice() {
+                if let [(t, crate::Ty::View(_)), _, ..] = out.as_slice() {
+                    // The other results describe status, not the extent of this view.
+                    subranges.insert(*t, ViewBounds::default());
+                } else if let [(t, crate::Ty::View(_))] = out.as_slice() {
                     let bounds = results.get(name).copied().unwrap_or_default();
                     if bounds != ViewBounds::FULL {
                         subranges.insert(*t, bounds);
@@ -389,7 +392,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
             if reserved.contains_key(&p.slot)
                 || matches!(
                     f.locals[p.slot].ty,
-                    crate::Ty::Scanner | crate::Ty::BufferedWriter
+                    crate::Ty::Scanner | crate::Ty::BufferedReader | crate::Ty::BufferedWriter
                 )
             {
                 for (&r, &last) in &live[i] {

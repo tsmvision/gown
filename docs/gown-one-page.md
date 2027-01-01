@@ -1790,6 +1790,77 @@ Use `errors.Is` to test a cause, including a wrapped error. A fresh error with t
 
 The split callback protocol is still unavailable. The split error values can be passed and compared. Using a moved or closed Gown file still fails during compilation.
 
+### Buffering input
+
+```gown
+package main
+
+import (
+    "bufio"
+    "strings"
+)
+
+func main() {
+    src := strings.NewReader("abc")
+    r := bufio.NewReader(&mut src)
+    first, err := r.ReadByte()
+    if err != nil { println(err); return }
+    println(first)
+    if r.UnreadByte() != nil { return }
+    n, status := r.Discard(2)
+    if status != nil { println(status); return }
+    println(n)
+    code, width, end := r.ReadRune()
+    if end == nil { println(code); println(width) }
+}
+```
+
+This prints `97`, `2`, `99` and `1`. A `bufio.Reader` holds one exclusive reader loan and owns its storage. `NewReader` requests 4,096 bytes. `NewReaderSize(&mut src, size)` uses at least 16 bytes. Keep the result in its original local. A new wrapper around an existing buffered reader owns a separate window.
+
+| Call | Behavior |
+|---|---|
+| `Size()`, `Buffered()` | Capacity and unread count. Both accept a shared receiver |
+| `Read(&mut dst)` | Read once at most. A large request can bypass empty storage. A buffered read keeps its terminal error until the data has been consumed |
+| `ReadByte()`, `UnreadByte()` | Read a byte and an error, or undo one byte. An invalid undo yields `ErrInvalidUnreadByte` |
+| `ReadRune()`, `UnreadRune()` | Read a code point, encoded width and error. A malformed sequence consumes one byte as U+FFFD. Undo requires a preceding rune read |
+| `Discard(n)` | Return the discarded count and an error. Zero leaves the state unchanged. Negative counts return `ErrNegativeCount` |
+
+To pass the reader to another function, use `&bufio.Reader` for inspection and `&mut bufio.Reader` for operations that advance it. The reader also implements `io.Reader`, `io.ByteReader`, `io.ByteScanner`, `io.RuneReader` and `io.RuneScanner`. A scanner using that reader keeps the underlying source borrowed.
+
+### Borrowing buffered input
+
+```gown
+package main
+
+import (
+    "bufio"
+    "bytes"
+    "strings"
+)
+
+func main() {
+    src := strings.NewReader("a,b\r\n")
+    r := bufio.NewReader(&mut src)
+    head, err := r.Peek(1)
+    if err != nil { return }
+    println(head[0])
+    field, status := r.ReadSlice(44)
+    if status != nil { return }
+    kept := bytes.Clone(field)
+    line, prefix, end := r.ReadLine()
+    if end == nil && !prefix { println(len(line)) }
+    println(kept[1])
+}
+```
+
+This prints `97`, `1` and `44`. Each operation borrows the reader exclusively and returns a shared byte view as its first result. Read the view before the next operation that can change the buffer. Use `bytes.Clone` to keep an independent copy. A live view blocks advancing either the reader or its source. Discard a result with `_` when you only need the status.
+
+| Call | Results and boundaries |
+|---|---|
+| `Peek(n)` | Bytes and error. Leave the input in place. A nonnegative count clears the undo state. A negative count yields `ErrNegativeCount`. A count above capacity yields the available prefix and `ErrBufferFull` |
+| `ReadSlice(delim)` | Bytes through the delimiter and error. Supply an integer from 0 to 255. An incomplete segment can accompany `ErrBufferFull` or a final read error |
+| `ReadLine()` | Bytes, a prefix flag and error. Strip LF or CRLF. Continue reading while the flag is true. A final nonempty fragment succeeds even without a newline. The next read can return `io.EOF` |
+
 ### Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
@@ -1915,9 +1986,9 @@ The [stream interfaces](../tests/pass/go-section.gown) use borrowed receivers. U
 | `ReaderFrom`, `WriterTo` | `ReadFrom` with a reader or `WriteTo` with a writer |
 | `ByteReader`, `ByteScanner`, `RuneReader`, `RuneScanner` | `ReadByte` or `ReadRune`. A scanner adds the matching `UnreadByte` or `UnreadRune` |
 
-An `&mut io.Reader` parameter accepts a file, a `bytes.Buffer`, a `bytes.Reader`, a `strings.Reader` or a struct with `func (r &mut T) Read(p &mut []byte) (int, error)`. Pass `&mut src` or an existing exclusive reference. `n, err := r.Read(&mut p)` can report data and an error together. Process the first `n` bytes even when `err == io.EOF`.
+An `&mut io.Reader` parameter accepts a file, a `bufio.Reader`, a `bytes.Buffer`, a `bytes.Reader`, a `strings.Reader` or a struct with `func (r &mut T) Read(p &mut []byte) (int, error)`. Pass `&mut src` or an existing exclusive reference. `n, err := r.Read(&mut p)` can report data and an error together. Process the first `n` bytes even when `err == io.EOF`.
 
-An `&mut io.Writer` parameter accepts an `os.File`, a `bytes.Buffer`, a `hex.Dumper` result or a struct implementing `func (w &mut T) Write(p &[]byte) (int, error)`. The writer can update its own state and only read the payload. `n, err := io.CopyBuffer(&mut dst, &mut src, &mut scratch)` borrows the endpoints and a nonempty byte buffer. It writes the returned prefix before reporting a read error, treats EOF as success and reports a short write. See [two implementations](../examples/streams.gown) using the same consumer and the [stream package](../examples/local/demo/stream.gown). Run the example with `--package-root examples/local`.
+An `&mut io.Writer` parameter accepts an `os.File`, a `bufio.Writer`, a `bytes.Buffer`, a `hex.Dumper` result or a struct implementing `func (w &mut T) Write(p &[]byte) (int, error)`. The writer can update its own state and only read the payload. `n, err := io.CopyBuffer(&mut dst, &mut src, &mut scratch)` borrows the endpoints and a nonempty byte buffer. It writes the returned prefix before reporting a read error, treats EOF as success and reports a short write. See [two implementations](../examples/streams.gown) using the same consumer and the [stream package](../examples/local/demo/stream.gown). Run the example with `--package-root examples/local`.
 
 Bind a line scanner with `s := bufio.NewScanner(&mut f)`. It borrows the reader exclusively through its last use. `s.Scan()` advances one line, removing LF and an optional final CR. Read the last unterminated line before checking `s.Err()`. EOF is a normal stop. A line with invalid UTF-8 or NUL stops scanning with an error. A scanner stays in its original local.
 

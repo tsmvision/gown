@@ -1,0 +1,57 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/bufio_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+)
+
+func show(data &[]byte, prefix bool, err error) {
+	fmt.Println(len(data), prefix, err == nil, errors.Is(err, io.EOF), errors.Is(err, bufio.ErrBufferFull), errors.Is(err, bufio.ErrNegativeCount))
+	for i := 0; i < len(data); i++ { fmt.Println(int(data[i])) }
+}
+
+func probe(data &[]byte, size, count int) {
+	src := bytes.NewReader(data)
+	b := bufio.NewReaderSize(&mut src, size)
+	p, e := b.Peek(count)
+	show(p, false, e)
+	fmt.Println(b.Buffered())
+	for i := 0; i < 4; i++ {
+		if i == 2 {
+			field, status := b.ReadSlice(0)
+			show(field, false, status)
+		} else if i == 3 {
+			last, end := b.ReadSlice(255)
+			show(last, false, end)
+		} else {
+			line, prefix, why := b.ReadLine()
+			show(line, prefix, why)
+		}
+		fmt.Println(b.Buffered())
+	}
+	fmt.Println(errors.Is(b.UnreadByte(), bufio.ErrInvalidUnreadByte))
+	head, err := b.Peek(count)
+	show(head, false, err)
+	fmt.Println(errors.Is(b.UnreadByte(), bufio.ErrInvalidUnreadByte))
+	fmt.Println(b.Buffered())
+	fmt.Println(src.Len())
+}
+
+func main() {
+	data := []byte{49, 50, 51, 52, 53, 54, 55, 56, 57, 48, 49, 50, 51, 52, 53, 13, 10, 10, 115, 101, 99, 111, 110, 100, 13, 10, 116, 101, 114, 109, 105, 110, 97, 116, 105, 111, 110}
+	for size := 14; size <= 22; size++ {
+		for n := 0; n <= len(data); n++ {
+			probe(data[:n], size, (size*17+n)%26-2)
+		}
+	}
+	raw := []byte{10, 13, 10, 0, 255, 255, 251, 13, 0, 254}
+	for k := -1; k <= 18; k++ {
+		for n := 0; n <= len(raw); n++ { probe(raw[:n], 16, k) }
+	}
+}

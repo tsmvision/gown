@@ -1,0 +1,10 @@
+package main
+import ("bufio"; "strings")
+
+func main() {
+	r := strings.NewReader("abc")
+	b := bufio.NewReader(&mut r)
+	s := bufio.NewScanner(&mut b)
+	b.UnreadByte()
+	s.Scan()
+}

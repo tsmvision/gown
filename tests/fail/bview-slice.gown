@@ -1,0 +1,10 @@
+package main
+import ("bufio"; "strings")
+
+func main() {
+	src := strings.NewReader("one\ntwo")
+	r := bufio.NewReader(&mut src)
+	p, _ := r.ReadSlice(10)
+	r.ReadLine()
+	println(p[0])
+}

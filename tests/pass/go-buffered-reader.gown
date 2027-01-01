@@ -1,0 +1,87 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/bufio_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+)
+
+type Chunks struct { N int; Mode int }
+
+func (r &mut Chunks) Read(p &mut []byte) (int, error) {
+	r.N++
+	if r.Mode == 1 { return 0, nil }
+	if r.Mode == 2 { return len(p)+1, nil }
+	if r.N == 1 { p[0] = 226; return 1, nil }
+	if r.N == 2 { p[0] = 152; return 1, nil }
+	if r.N == 3 { p[0] = 131; return 1, io.ErrUnexpectedEOF }
+	return 0, io.EOF
+}
+
+func inspect(b &bufio.Reader) {
+	if b.Size() != 16 || b.Buffered() != 0 { println("initial") }
+}
+
+func first(r &mut io.RuneScanner) {
+	code, width, err := r.ReadRune()
+	if code != 9731 || width != 3 || err != nil { println("snowman") }
+	if r.UnreadRune() != nil { println("unread") }
+	if !errors.Is(r.UnreadRune(), bufio.ErrInvalidUnreadRune) { println("twice") }
+}
+
+func last(r &mut io.ByteScanner) {
+	if r.UnreadByte() != nil { println("undo") }
+	b, err := r.ReadByte()
+	if b != 131 || err != nil { println("last") }
+}
+
+func partial() {
+	var src Chunks
+	b := bufio.NewReaderSize(&mut src, 1)
+	inspect(&b)
+	first(&mut b)
+	b.ReadRune()
+	last(&mut b)
+	_, cause := b.ReadByte()
+	if !errors.Is(cause, io.ErrUnexpectedEOF) || src.N != 3 { println("cause") }
+}
+
+func direct() {
+	r := strings.NewReader("abcd")
+	b := bufio.NewReaderSize(&mut r, 16)
+	p := make([]byte, 16)
+	n, e := b.Read(&mut p)
+	if n != 4 || e != nil || b.UnreadByte() != nil { println("direct") }
+	c, err := b.ReadByte()
+	if c != 100 || err != nil { println("restore") }
+	k, bad := b.Discard(-1)
+	if k != 0 || !errors.Is(bad, bufio.ErrNegativeCount) { println("negative") }
+}
+
+func main() {
+	partial()
+	direct()
+	for mode := 1; mode <= 2; mode++ {
+		var src Chunks
+		src.Mode = mode
+		b := bufio.NewReader(&mut src)
+		_, e := b.ReadByte()
+		if e == nil || b.Size() != 4096 { println("error") }
+		if mode == 1 && (!errors.Is(e, io.ErrNoProgress) || src.N != 100) { println("stall") }
+	}
+	data := []byte{65, 255, 66, 10}
+	source := bytes.NewReader(data)
+	r := bufio.NewReader(&mut source)
+	discarded, status := r.Discard(1)
+	if discarded != 1 || status != nil || r.Buffered() != 3 { println("skip") }
+	code, width, bad := r.ReadRune()
+	if bad != nil || code != 65533 || width != 1 { println("invalid") }
+	scanner := bufio.NewScanner(&mut r)
+	if !scanner.Scan() || scanner.Text() != "B" { println("nested") }
+	println("ok")
+}

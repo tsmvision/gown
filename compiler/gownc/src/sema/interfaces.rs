@@ -170,6 +170,7 @@ impl Builder<'_> {
                     | Ty::MultiWriter
                     | Ty::SectionReader
                     | Ty::OffsetWriter
+                    | Ty::BufferedReader
                     | Ty::BufferedWriter
                     | Ty::BytesReader
                     | Ty::StringReader

@@ -1,0 +1,185 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/bufio.go. See src/slices/LICENSE and PATENTS.
+
+// Preserve unread input while making room for another read. A terminal
+// error stays attached until the buffered data has been consumed.
+func refill(src &mut io.Reader, data &mut []byte, start, end &mut int) error {
+	lo := *start
+	hi := *end
+	if lo > 0 {
+		for i := lo; i < hi; i++ { data[i-lo] = data[i] }
+		hi -= lo
+		*start = 0
+		*end = hi
+	}
+	if hi == len(data) { return bufio.ErrBufferFull }
+	for idle := 0; idle < 100; idle++ {
+		n, err := src.Read(&mut data[hi:])
+		if n < 0 || n > len(data)-hi { return errors.New("invalid read result") }
+		*end = hi+n
+		if n > 0 || err != nil { return err }
+	}
+	return io.ErrNoProgress
+}
+
+// A plain Read performs at most one underlying read. Large destinations
+// bypass an empty window. Even then UnreadByte needs the last byte.
+func readBlock(src &mut io.Reader, data &mut []byte, start, end, last, width &mut int, saved error, dst &mut []byte) (int, error, error) {
+	if len(dst) == 0 {
+		if *start != *end { return 0, nil, saved }
+		return 0, saved, nil
+	}
+	if *start == *end {
+		if saved != nil { return 0, saved, nil }
+		if len(dst) >= len(data) {
+			n, cause := src.Read(dst)
+			if n < 0 || n > len(dst) { return 0, errors.New("invalid read result"), nil }
+			if n > 0 {
+				*last = dst[n-1]
+				*width = -1
+			}
+			return n, cause, nil
+		}
+		*start = 0
+		*end = 0
+		got, err := src.Read(data)
+		if got < 0 || got > len(data) { return 0, errors.New("invalid read result"), nil }
+		if got == 0 { return 0, err, nil }
+		*end = got
+		saved = err
+	}
+	count := copy(dst, data[*start:*end])
+	*start = *start+count
+	*last = dst[count-1]
+	*width = -1
+	return count, nil, saved
+}
+
+// Decode invalid sequences as one replacement rune per malformed byte.
+// UnreadByte after ReadRune restores only the last byte, as in bufio.
+func readCode(src &mut io.Reader, data &mut []byte, start, end, last, width &mut int, saved error, raw bool) (int, int, error, error) {
+	*width = -1
+	for saved == nil {
+		if *start < *end {
+			if raw || utf8.FullRune(data[*start:*end]) { break }
+		}
+		saved = refill(src, data, start, end)
+	}
+	if *start == *end { return 0, 0, saved, nil }
+	if raw {
+		value := data[*start]
+		*last = value
+		*start = *start+1
+		return value, 1, nil, saved
+	}
+	r, size := utf8.DecodeRune(data[*start:*end])
+	*start = *start+size
+	*last = data[*start-1]
+	*width = size
+	return r, size, nil, saved
+}
+
+func unread(data &mut []byte, start, end, last, width &mut int, raw bool) error {
+	if raw {
+		if *last < 0 || (*start == 0 && *end > 0) { return bufio.ErrInvalidUnreadByte }
+		if *start > 0 {
+			*start = *start-1
+		} else {
+			*end = 1
+		}
+		data[*start] = *last
+	} else {
+		if *width < 0 || *start < *width { return bufio.ErrInvalidUnreadRune }
+		*start = *start-*width
+	}
+	*last = -1
+	*width = -1
+	return nil
+}
+
+func discardInput(src &mut io.Reader, data &mut []byte, start, end, last, width &mut int, saved error, count int) (int, error, error) {
+	if count < 0 { return 0, bufio.ErrNegativeCount, saved }
+	if count == 0 { return 0, nil, saved }
+	*last = -1
+	*width = -1
+	left := count
+	for left > 0 {
+		if *start == *end { saved = refill(src, data, start, end) }
+		skip := *end-*start
+		if skip > left { skip = left }
+		*start = *start+skip
+		left -= skip
+		if left != 0 && saved != nil { return count-left, saved, nil }
+	}
+	return count, nil, saved
+}
+
+func peekInput(src &mut io.Reader, data &mut []byte, start, end, last, width &mut int, saved error, count int) (int, int, error, error) {
+	if count < 0 { return 0, 0, bufio.ErrNegativeCount, saved }
+	*last = -1
+	*width = -1
+	for *end-*start < count && *end-*start < len(data) && saved == nil {
+		saved = refill(src, data, start, end)
+	}
+	n := *end-*start
+	if count > len(data) { return *start, n, bufio.ErrBufferFull, saved }
+	if n < count {
+		if saved == nil { return *start, n, bufio.ErrBufferFull, nil }
+		return *start, n, saved, nil
+	}
+	return *start, count, nil, saved
+}
+
+// Scan each new byte once. After compaction, the same relative offset
+// still marks the first unchecked byte in the unread interval.
+func readSegment(src &mut io.Reader, data &mut []byte, start, end, last, width &mut int, saved error, delimiter int) (int, int, error, error) {
+	checked := 0
+	var status error
+	lo := *start
+	stop := lo
+	for {
+		lo = *start
+		stop = lo+checked
+		for stop < *end && data[stop] != delimiter { stop++ }
+		if stop < *end {
+			stop++
+			break
+		}
+		if saved != nil {
+			status = saved
+			saved = nil
+			break
+		}
+		if stop-lo == len(data) {
+			status = bufio.ErrBufferFull
+			break
+		}
+		checked = stop-lo
+		saved = refill(src, data, start, end)
+	}
+	*start = stop
+	if stop > lo {
+		*last = data[stop-1]
+		*width = -1
+	}
+	return lo, stop-lo, status, saved
+}
+
+func readLine(src &mut io.Reader, data &mut []byte, start, end, last, width &mut int, saved error) (int, int, bool, error, error) {
+	lo, size, err, next := readSegment(src, data, start, end, last, width, saved, 10)
+	if err == bufio.ErrBufferFull {
+		// Rewind a trailing CR so a split CRLF remains one terminator.
+		if size > 0 && data[lo+size-1] == 13 {
+			*start = *start-1
+			size--
+		}
+		return lo, size, true, nil, next
+	}
+	if size == 0 { return lo, 0, false, err, next }
+	if data[lo+size-1] == 10 {
+		size--
+		if size > 0 && data[lo+size-1] == 13 { size-- }
+	}
+	return lo, size, false, nil, next
+}

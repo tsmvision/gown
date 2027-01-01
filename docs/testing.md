@@ -373,6 +373,14 @@ Use [the native cases](../tests/pass/go-discard.gown) to check binary data, coun
 
 [The native fixture](../tests/pass/go-stream-errors.gown) exercises stalled reads through a scanner, two buffered destinations and Discard. It checks invalid counts, retries and cause matching through a wrapper. Six acquisitions and six releases are expected. The [compiler tests](../compiler/gownc/tests/stream_errors.rs) require a single definition across imports, equivalent aliases and file-status comparisons without host file calls in alloc. Run the [error comparison](standard-library.md#reproduce-the-stream-error-comparison).
 
+## Buffered reader checks
+
+[The reader fixture](../tests/pass/go-buffered-reader.gown) returns a three-byte rune one byte at a time and attaches a non-EOF error to the final byte. Check both scanner interfaces, invalid unreads, a direct read, byte restoration, negative counts, a stalled reader, an impossible read count and a nested Scanner. Expect nine acquisitions and nine releases. [Compiler cases](../compiler/gownc/tests/buffered_reader.rs) verify typed borrows, interface projection, rejection before code generation and use in alloc. Run the [comparison](standard-library.md#reproduce-the-buffered-reader-comparison) at both levels.
+
+## Reader window checks
+
+Run `cargo test -p gownc --test reader_windows` and the [native example](../tests/pass/go-reader-windows.gown). Verify the [Go comparison](standard-library.md#reproduce-the-reader-window-comparison) at both optimization levels. Include a CR at the last position in the buffer, a following LF, empty lines, a final unterminated line, binary delimiters and short lookahead. Exercise all twelve `bview-*` rejections through check, emit-llvm, build and run. A reader window must block the next mutation through either handle until the last use. A clone can survive it. Check that an owned return signature cannot forward the borrowed result tuple.
+
 ## Stream interface checks
 
 [The writer fixture](../tests/pass/go-io-writers.gown) projects ReadSeekCloser to ReadSeeker, dispatches through ByteWriter and StringWriter and distinguishes direct text from byte writes. [The compiler tests](../compiler/gownc/tests/io_writers.rs) require the dynamic byte guard before indirect dispatch. They reject out-of-range constants, missing methods, incompatible receivers, shared writers and moved text. A concrete writer with a consuming WriteString still uses Write. The [comparison](standard-library.md#reproduce-the-stream-writer-comparison) cycles through all byte values.

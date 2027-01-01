@@ -201,6 +201,7 @@ impl Builder<'_> {
                         | Ty::Interface(_)
                         | Ty::Scanner
                         | Ty::Logger
+                        | Ty::BufferedReader
                         | Ty::BufferedWriter
                         | Ty::HexDumper
                         | Ty::CodecWriter(_)

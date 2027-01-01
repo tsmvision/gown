@@ -51,7 +51,8 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [hash/fnv](../src/hash/fnv/fnv.gown) | Go fnv.go. FNV-1 and FNV-1a in 32, 64 and 128 bits, all six constructors and streaming sums | The 128-bit state uses two unsigned fields and math/bits.Mul64. These are non-cryptographic checksums. |
 | [hash/maphash](../src/hash/maphash/maphash.gown) | Go maphash.go and [runtime_hash64.go](../src/hash/maphash/hash64.gown). MakeSeed, Bytes, String, Hash writes, Seed, SetSeed, Reset, Sum, Sum64, Size, BlockSize and Clone | Use the std profile. Hash exclusively borrows mutable state to initialize a seed. Clone returns an independent concrete owner. Generic comparable keys and Hasher, and integration with shared hash.Hash64 sums, remain open. |
 | [io, bufio, io/fs and os errors](language.md#recognizing-stream-and-file-errors) | ErrNoProgress, nine bufio errors and five shared file errors | Immutable causes, also through errors.Is. Error values for custom split functions are available ahead of the callback protocol. |
-| [bufio](../src/bufio/split.gown) | [ScanBytes, ScanRunes, ScanLines and ScanWords](language.md#splitting-buffered-input), [Scanner.Split and MaxScanTokenSize](language.md#choosing-a-scanner-split-function) | Direct calls return owned bytes. Scanner.Bytes lends a token. [Scanner.Buffer](language.md#setting-the-scanner-buffer) consumes storage before the first scan. Arbitrary split callbacks and buffered readers remain open. |
+| [bufio](../src/bufio/split.gown) | [ScanBytes, ScanRunes, ScanLines and ScanWords](language.md#splitting-buffered-input), [Scanner.Split and MaxScanTokenSize](language.md#choosing-a-scanner-split-function) | Direct calls return owned bytes. Scanner.Bytes lends a token. [Scanner.Buffer](language.md#setting-the-scanner-buffer) consumes storage before the first scan. Arbitrary split callbacks remain open. |
+| [bufio.Reader](../src/bufio/reader.gown) | [NewReader, NewReaderSize, Size, Buffered, Read, ReadByte, UnreadByte, ReadRune, UnreadRune and Discard](language.md#buffering-input), [Peek, ReadSlice and ReadLine](language.md#borrowing-buffered-input) | Each wrapper owns its read window. While a returned view is in use, the compiler rejects writes and further reads that invalidate it. ReadBytes, ReadString, WriteTo and Reset remain open. |
 | [bufio.Writer](../src/bufio/writer.gown) | [NewWriter, NewWriterSize, Size, Available, Buffered, Write, WriteString, WriteByte, WriteRune, ReadFrom and Flush](language.md#buffering-output) | Each wrapper owns its buffer. The sink exposes Write. Optional sink delegation, Reset and AvailableBuffer remain open. |
 | [path/filepath](../src/path/filepath/local.gown) | [IsLocal and Localize](language.md#checking-local-paths) | Check borrowed names in alloc or std. Localize returns an owned host path. Symlink resolution and filesystem traversal are separate operations. |
 | [io](../src/io/copy.gown) | [ReadSeekCloser, ByteWriter, StringWriter and direct text writes](language.md#stream-writers-and-closable-readers) | The table contains the 22 public interfaces from io.go. An io.Writer projection exposes only Write. [NopCloser](language.md#readers-with-a-no-op-close) preserves a visible WriterTo. [OffsetWriter](language.md#writing-at-an-offset) borrows a WriterAt and exposes Write, WriteAt and Seek. [Discard](language.md#discarding-output) is a stateless writer. Pipe remains open. |
@@ -428,6 +429,46 @@ do
     "$base/stream-errors-$level" > "$base/stream-errors-$level.txt"
     cmp "$base/stream-errors.expected" "$base/stream-errors-$level.txt"
     wc -l "$base/stream-errors-$level.txt"
+done
+```
+
+## Reproduce the buffered reader comparison
+
+The [deterministic trace](../tests/stdlib/buffered-reader.gown) applies 70 mixed operations to each of 510 combinations of capacity and input length. Compare byte and rune values, error identities, undo, discard, remaining bytes, read-ahead and source position. The Go translation changes only borrow and pointer syntax. Each level must produce 77,389 matching lines.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/\&\[\]byte/[]byte/g' -e 's/\&mut src/src/' -e 's/\&mut p/p/' tests/stdlib/buffered-reader.gown > "$base/buffered-reader.go"
+go run "$base/buffered-reader.go" > "$base/buffered-reader.expected"
+test "$(wc -l < "$base/buffered-reader.expected")" -eq 77389
+"$GOWN" emit-llvm tests/stdlib/buffered-reader.gown > "$base/buffered-reader.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/buffered-reader.ll" -o "$base/buffered-reader-$level"
+    "$base/buffered-reader-$level" > "$base/buffered-reader-$level.txt"
+    cmp "$base/buffered-reader.expected" "$base/buffered-reader-$level.txt"
+    wc -l "$base/buffered-reader-$level.txt"
+done
+```
+
+## Reproduce the reader window comparison
+
+Use the pinned Go installation and the same environment as the buffered reader comparison. Compare all 18,813 output lines from [the window probe](../tests/stdlib/reader-windows.gown) including every returned byte, prefix and status, final undo behavior and the number of unread bytes.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/\&\[\]byte/[]byte/g' -e 's/\&mut src/src/' -e 's/\&mut p/p/' tests/stdlib/reader-windows.gown > "$base/reader-windows.go"
+go run "$base/reader-windows.go" > "$base/reader-windows.expected"
+test "$(wc -l < "$base/reader-windows.expected")" -eq 18813
+"$GOWN" emit-llvm tests/stdlib/reader-windows.gown > "$base/reader-windows.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/reader-windows.ll" -o "$base/reader-windows-$level"
+    "$base/reader-windows-$level" > "$base/reader-windows-$level.txt"
+    cmp "$base/reader-windows.expected" "$base/reader-windows-$level.txt"
+    wc -l "$base/reader-windows-$level.txt"
 done
 ```
 

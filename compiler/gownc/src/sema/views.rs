@@ -7,6 +7,12 @@ pub(super) enum CallResult {
     Header(Place, Temp),
     Value(Operand, Ty),
     Many(Vec<(Temp, Ty)>),
+    // A reader window can travel with an error and a line-prefix flag.
+    // Keep its origin until the caller binds or discards each result.
+    BorrowedMany {
+        source: Place,
+        values: Vec<(Temp, Ty)>,
+    },
     View {
         source: Place,
         kind: ViewKind,
@@ -21,7 +27,10 @@ impl CallResult {
             Self::View { .. } => {
                 Err(at.error("E205", "a borrowed view cannot become an owned value"))
             }
-            Self::Many(results) => Err(at
+            Self::Many(results)
+            | Self::BorrowedMany {
+                values: results, ..
+            } => Err(at
                 .error(
                     "E102",
                     format!("expected one value, got {} results", results.len()),
@@ -36,6 +45,7 @@ impl CallResult {
                 | Ty::StreamReader
                 | Ty::NopReader(_)
                 | Ty::CodecReader(_)
+                | Ty::BufferedReader
                 | Ty::SectionReader
                 | Ty::MultiReader,
                 ..,

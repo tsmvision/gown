@@ -107,6 +107,12 @@ impl Table {
             Type::Named(n) if n == "error" => Ok(Ty::Error),
             Type::Named(n) if n == "bool" => Ok(Ty::Bool),
             Type::Named(n)
+                if self.types.get(self.qualified(n, at)?.as_ref()) == Some(&Ty::BufferedReader) =>
+            {
+                Err(at.error("E205", format!("{n} needs a borrowed reader and cannot be stored or returned by value"))
+                    .help("use r := bufio.NewReader(&mut source) or borrow &mut bufio.Reader"))
+            }
+            Type::Named(n)
                 if self.types.get(self.qualified(n, at)?.as_ref()) == Some(&Ty::BufferedWriter) =>
             {
                 Err(at.error("E205", format!("{n} needs a borrowed writer and cannot be stored or returned by value"))
@@ -224,6 +230,7 @@ impl Table {
             Ty::BytesReader => Some("bytes.Reader"),
             Ty::StringReader => Some("strings.Reader"),
             Ty::HexDumper => Some("hex.dumper"),
+            Ty::BufferedReader => Some("bufio.Reader"),
             Ty::BufferedWriter => Some("bufio.Writer"),
             Ty::Logger => Some("log.Logger"),
             Ty::NopReader(false) if name == "WriteTo" => {
@@ -927,6 +934,7 @@ impl Builder<'_> {
             Ty::Conn => "net.Conn".into(),
             Ty::Listener => "net.Listener".into(),
             Ty::Scanner => "bufio.Scanner".into(),
+            Ty::BufferedReader => "bufio.Reader".into(),
             Ty::BufferedWriter => "bufio.Writer".into(),
             Ty::Logger => "log.Logger".into(),
             Ty::BytesReader => "bytes.Reader".into(),
@@ -1368,6 +1376,12 @@ impl Builder<'_> {
                     }
                     let outputs = match self.call(recv, name, args, expr.at)? {
                         CallResult::Many(values) => values,
+                        CallResult::BorrowedMany { .. } => {
+                            return Err(expr
+                                .at
+                                .error("E205", "a reader window cannot escape with its status")
+                                .help("use bytes.Clone on the window before returning it"));
+                        }
                         CallResult::Void => return Err(count_error(0)),
                         _ => return Err(count_error(1)),
                     };
@@ -1474,7 +1488,10 @@ impl Builder<'_> {
                         // Discard its owned part when no binding takes the result.
                         CallResult::Value(Operand::Temp(t), ty)
                         | CallResult::StreamBorrow(ty, _, t) => vec![(t, ty)],
-                        CallResult::Many(results) => results,
+                        CallResult::Many(results)
+                        | CallResult::BorrowedMany {
+                            values: results, ..
+                        } => results,
                         _ => vec![],
                     };
                     for (t, ty) in results.into_iter().rev() {
@@ -1604,6 +1621,7 @@ impl Builder<'_> {
                 .help("bind a result or use a call statement to discard every result"));
         }
         let mut loan = None;
+        let mut window = None;
         let values = if let Value::Call(recv, name, args) = expr.kind {
             if let Some(Receiver::Name(alias)) = &recv {
                 if self.table.package(alias) == Some("iter")
@@ -1617,10 +1635,18 @@ impl Builder<'_> {
                     .at
                     .error("E102", "this built-in does not return multiple values"));
             }
-            let CallResult::Many(values) = self.call(recv,name,args,expr.at)? else {
-                return Err(expr.at.error("E102", "expected a call with multiple results"));
-            };
-            values
+            match self.call(recv, name, args, expr.at)? {
+                CallResult::Many(values) => values,
+                CallResult::BorrowedMany { source, values } => {
+                    window = Some(source);
+                    values
+                }
+                _ => {
+                    return Err(expr
+                        .at
+                        .error("E102", "expected a call with multiple results"))
+                }
+            }
         } else if names.len() == 2 {
             if let Value::Receive(channel) = expr.kind {
                 let (value, ok, ty) = self.receive(*channel, expr.at)?;
@@ -1649,6 +1675,13 @@ impl Builder<'_> {
         // the same reverse result order as a standalone call statement.
         let mut discarded = Vec::new();
         for (name, (t, ty)) in names.into_iter().zip(values) {
+            if let (Some(source), Ty::View(kind)) = (window, ty) {
+                if name != "_" {
+                    let dst = self.declare(name, kind.ty(), Mode::Shared, at)?;
+                    self.emit(at, Action::Bind(dst, source, Some(t)));
+                }
+                continue;
+            }
             if let Some((source, entry)) = loan {
                 if entry == t {
                     if name != "_" {
@@ -2337,6 +2370,14 @@ impl Builder<'_> {
                         .help(
                             "use the encoder in its declaring scope or pass an exclusive reference",
                         ));
+                }
+                if ty == Ty::BufferedReader {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "a buffered reader cannot move away from its borrowed source",
+                        )
+                        .help("keep it in its declaring scope or pass &mut bufio.Reader"));
                 }
                 if ty == Ty::BufferedWriter {
                     return Err(at
@@ -3603,7 +3644,13 @@ impl Builder<'_> {
         }
         // The bundled signatures use int because indexing also yields an
         // int. Check the byte before searching or invoking a writer.
-        if byte_writer || name == "bufio.Writer.WriteByte" || ByteSearch::resolve(&name).is_some() {
+        if byte_writer
+            || matches!(
+                name.as_str(),
+                "bufio.Writer.WriteByte" | "bufio.Reader.ReadSlice"
+            )
+            || ByteSearch::resolve(&name).is_some()
+        {
             if let Some(Argument::Value(needle, Ty::INT, pos)) = operands.last() {
                 self.emit(*pos, Action::CheckByte(*needle));
             }
@@ -3698,6 +3745,7 @@ impl Builder<'_> {
                 | Ty::NopReader(_)
                 | Ty::Scanner
                 | Ty::Logger
+                | Ty::BufferedReader
                 | Ty::BufferedWriter
                 | Ty::HexDumper
                 | Ty::CodecReader(_)
@@ -3738,6 +3786,15 @@ impl Builder<'_> {
             }
             &[(t, ty)] => CallResult::Value(Operand::Temp(t), ty),
             [] => CallResult::Void,
+            many @ [(_, Ty::View(_)), ..] => {
+                let Some(Argument::Borrow(source, _, _)) = operands.first() else {
+                    return Err(at.error("E205", "a borrowed result needs a receiver"));
+                };
+                CallResult::BorrowedMany {
+                    source: *source,
+                    values: many.to_vec(),
+                }
+            }
             many => CallResult::Many(many.to_vec()),
         };
         self.emit(at, Action::Call(dest, name, operands));

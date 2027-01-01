@@ -224,6 +224,7 @@ impl Table {
                 }
                 "bufio" => {
                     self.scanner_signatures();
+                    self.buffered_reader_signatures();
                     self.buffered_writer_signatures();
                     concat!(
                         include_str!("../../../../src/bufio/scan.gown"),
@@ -231,6 +232,8 @@ impl Table {
                         include_str!("../../../../src/bufio/split.gown"),
                         "\n",
                         include_str!("../../../../src/bufio/stream.gown"),
+                        "\n",
+                        include_str!("../../../../src/bufio/reader.gown"),
                         "\n",
                         include_str!("../../../../src/bufio/writer.gown"),
                         "\n",

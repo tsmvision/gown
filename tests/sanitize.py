@@ -171,6 +171,8 @@ CASES = {
     "tests/pass/go-scanner-buffer.gown": "ok\n",
     "tests/pass/go-buffered-writer.gown": "ok\n",
     "tests/pass/go-stream-errors.gown": "ok\n",
+    "tests/pass/go-buffered-reader.gown": "ok\n",
+    "tests/pass/go-reader-windows.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

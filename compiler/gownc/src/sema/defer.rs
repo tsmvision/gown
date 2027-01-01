@@ -116,7 +116,8 @@ impl Builder<'_> {
         let ty = self.out.ty(p);
         if matches!(
             ty,
-            Ty::BytesReader
+            Ty::BufferedReader
+                | Ty::BytesReader
                 | Ty::StringReader
                 | Ty::CodecReader(_)
                 | Ty::StreamReader

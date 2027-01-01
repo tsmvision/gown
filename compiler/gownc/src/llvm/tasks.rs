@@ -37,6 +37,7 @@ fn blocking_targets(fs: &[Function]) -> HashSet<&str> {
                 | Ty::Interface(_)
                 | Ty::Scanner
                 | Ty::Logger
+                | Ty::BufferedReader
                 | Ty::BufferedWriter
                 | Ty::HexDumper
                 | Ty::CodecWriter(_)

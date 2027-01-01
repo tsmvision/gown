@@ -1,0 +1,8 @@
+package main
+import ("bufio"; "strings")
+
+func main() {
+	r := strings.NewReader("abc")
+	b := bufio.NewReader(&mut r)
+	bufio.refill(&mut b)
+}

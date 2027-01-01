@@ -239,6 +239,45 @@ impl Table {
         self.register("hex.dumper.Close", &[dumper], &[Ty::Error]);
     }
 
+    pub(super) fn buffered_reader_signatures(&mut self) {
+        let ty = Ty::BufferedReader;
+        let view = Ty::View(ViewKind::Buffer(Element::Byte));
+        let reader = (Mode::Unique, ty);
+        for method in ["Peek", "ReadSlice"] {
+            self.register(
+                &format!("bufio.Reader.{method}"),
+                &[reader, (Mode::Value, Ty::INT)],
+                &[view, Ty::Error],
+            );
+        }
+        self.register(
+            "bufio.Reader.ReadLine",
+            &[reader],
+            &[view, Ty::Bool, Ty::Error],
+        );
+        let src = (Mode::Unique, Ty::READER);
+        let int = (Mode::Value, Ty::INT);
+        self.types.insert("bufio.Reader".into(), ty);
+        self.register("bufio.NewReader", &[src], &[ty]);
+        self.register("bufio.NewReaderSize", &[src, int], &[ty]);
+        for method in ["Buffered", "Size"] {
+            self.register(
+                &format!("bufio.Reader.{method}"),
+                &[(Mode::Shared, ty)],
+                &[Ty::INT],
+            );
+        }
+        self.register(
+            "bufio.Reader.Discard",
+            &[(Mode::Unique, ty), int],
+            &[Ty::INT, Ty::Error],
+        );
+        for method in ["Read", "ReadByte", "ReadRune", "UnreadByte", "UnreadRune"] {
+            self.functions
+                .insert(format!("bufio.Reader.{method}"), io_method(ty, method));
+        }
+    }
+
     pub(super) fn buffered_writer_signatures(&mut self) {
         let ty = Ty::BufferedWriter;
         let target = (Mode::Unique, Ty::IO_WRITER);
