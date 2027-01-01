@@ -24,6 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [slices](../src/slices/edit.gown) | Go slices.go. Insert, Replace, Delete, DeleteFunc, Compact, CompactFunc, Grow, Clip, Concat and Repeat for integer slices | Editing returns the moved owner. Concat accepts any number of owned integer slices. Repeat borrows. Growth beyond capacity reserves the requested space exactly. Generic elements and iterator APIs remain open. |
 | [sort](../src/sort/sort.gown) | Go sort.go, search.go and [zsortinterface.go adaptations](../src/sort/interface.gown). Ints and Strings, sorted tests and searches, Search, Find, Interface, Sort, Stable and IsSorted | Comparisons share storage. Swap takes an exclusive receiver. String swaps move each descriptor. Float slices, reflection and Reverse remain open. |
 | [container/heap](../src/container/heap/heap.gown) | Go heap.go. Interface, Init, Push, Pop, Remove and Fix | Use an exclusive interface with integer items or indices. Accessing the owner during a loan fails. Arbitrary item types remain open. |
 | [container/list](../src/container/list/list.gown) | Go list.go. New, Init, Len, Front, Back, Next, Prev, insertions, removals, moves and copying another list | The owner holds integer elements. Handle methods take the list to check identity and generation. Value and Remove return an integer and a success flag. Self-copy fails with E201. |
@@ -189,6 +190,26 @@ do
     "$base/containers-$level" > "$base/containers-$level.txt"
     cmp "$base/containers.expected" "$base/containers-$level.txt"
     wc -l "$base/containers-$level.txt"
+done
+```
+
+## Reproduce the slice edit comparison
+
+The [comparison program](../tests/stdlib/slice-edits.gown) covers 13 lengths, five amounts of spare capacity, every valid range and five replacement lengths. It also exercises both forms of compaction, filtering, clipping, growing, concatenation and repetition. Compare contents and the promised capacity bounds. Go can reserve additional space after growth. At both optimization levels 126,875 lines matched. Use the project-local Go environment above.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/import "slices"/import ("slices"; "fmt")/' -e 's/println(/fmt.Println(/g' tests/stdlib/slice-edits.gown > "$base/slice-edits.go"
+go run "$base/slice-edits.go" > "$base/slice-edits.expected"
+test "$(wc -l < "$base/slice-edits.expected")" -eq 126875
+"$GOWN" emit-llvm tests/stdlib/slice-edits.gown > "$base/slice-edits.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/slice-edits.ll" -o "$base/slice-edits-$level"
+    "$base/slice-edits-$level" > "$base/slice-edits-$level.txt"
+    cmp "$base/slice-edits.expected" "$base/slice-edits-$level.txt"
+    wc -l "$base/slice-edits-$level.txt"
 done
 ```
 

@@ -1145,17 +1145,30 @@ impl Parser {
                             "a variadic parameter needs one name in a non-generic free function",
                         ));
                     }
-                    let tail = if self.eat("byte") || self.eat("uint8") {
-                        Type::Buffer(Element::Byte)
-                    } else if self.eat("int") || self.eat("int64") {
-                        Type::Buffer(Element::Int)
-                    } else if self.eat("string") {
+                    let tail = if self.eat("string") {
                         Type::Owners(None, Box::new(Type::Named("string".into())))
                     } else {
-                        return Err(self.peek().at.error(
-                            "E102",
-                            "expected int, int64, byte, uint8 or string after '...'",
-                        ));
+                        let nested = self.eat("[");
+                        if nested {
+                            self.expect("]")?;
+                        }
+                        let buffer = if self.eat("byte") || self.eat("uint8") {
+                            Type::Buffer(Element::Byte)
+                        } else if self.eat("int") || self.eat("int64") {
+                            Type::Buffer(Element::Int)
+                        } else {
+                            let expected = if nested {
+                                "expected an integer or byte slice after '...'"
+                            } else {
+                                "expected int, int64, byte, uint8, string or a numeric slice after '...'"
+                            };
+                            return Err(self.peek().at.error("E102", expected));
+                        };
+                        if nested {
+                            Type::Owners(None, Box::new(buffer))
+                        } else {
+                            buffer
+                        }
                     };
                     if !self.is(")") {
                         return Err(self

@@ -786,6 +786,9 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
             header.push_str(runtime)
         }
     }
+    if calls("internal.finishInts") || calls("internal.checkSlice") {
+        header.push_str(include_str!("slice-owner.ll"));
+    }
     header.push_str(&nested_helpers);
     if grouped || !collections.is_empty() {
         let source = include_str!("owners.ll");

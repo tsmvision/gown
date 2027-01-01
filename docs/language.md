@@ -75,7 +75,7 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
              [ "[" Name Constraint "]" ] Signature Block .
 Constraint = Name [ "." Name ] | Scalar { "|" Scalar } .
 Scalar     = Signed | "uint32" | "bool" .
-Group      = Names ( Mode Type | Callback ) | Name "..." ( Signed | "byte" | "uint8" ) .
+Group      = Names ( Mode Type | Callback ) | Name "..." ( "string" | [ "[" "]" ] ( Signed | "byte" | "uint8" ) ) .
 Callback   = "func" "(" [ Inputs ] ")" [ InputType ] .
 InputType  = Scalar | Name .
 Inputs     = OneToFour | InputType "," InputType "," InputType "," InputType "," OneToFour .
@@ -362,7 +362,7 @@ A named free function may take a final variadic parameter. In `func sum(values .
 
 Use `sum(xs...)` to transfer one existing slice without copying. The caller cannot [read it after the call](../tests/fail/variadic-moved.gown). A deferred call takes ownership at registration. A borrowed view cannot supply the owner. Mixing individual trailing values with an expanded slice fails with `E102`.
 
-The supported elements are `int`, `int64`, `byte`, `uint8` and `string`. The same checks apply as in a slice literal. A final `parts ...string` parameter owns a `[]string`. Each named string moves into the slice. To keep `name`, pass `strings.Clone(name)`. Use the `alloc` or `std` profile. Methods, interfaces, generic declarations, function literals and C signatures do not yet accept variadic parameters.
+The supported elements are `int`, `int64`, `byte`, `uint8`, `string`, `[]int`, `[]int64`, `[]byte` and `[]uint8`. A parameter such as `chunks ...[]byte` owns a `[][]byte`. Each supplied buffer moves into the collection, including when the function returns a scalar. The same checks apply as in a slice literal. A final `parts ...string` parameter owns a `[]string`. Each named string moves into the slice. To keep `name`, pass `strings.Clone(name)`. Use the `alloc` or `std` profile. Methods, interfaces, generic declarations, function literals and C signatures do not yet accept variadic parameters.
 
 ## Multiple results and error values
 
@@ -761,6 +761,33 @@ func main() {
 This prints `891568578` and `0`. All ten constructors yield concrete values that implement `hash.Hash`. Pass a shared borrow to read `Size`, `BlockSize` or `Sum`. Writing and resetting require an exclusive borrow. `result := h.Sum(prefix)` appends the current big-endian checksum, moving the prefix and preserving the running state. Use `hash.Hash32` and `hash.Hash64` for the corresponding integer results. See the [split-write cases](../tests/pass/go-checksums.gown).
 
 Use the six interfaces in `encoding` for binary and text representations. `MarshalBinary()` and `MarshalText()` return a new `([]byte, error)`. `AppendBinary(dst []byte)` and `AppendText(dst []byte)` consume the prefix and return the updated buffer and an error. `UnmarshalBinary(data &[]byte)` and `UnmarshalText(data &[]byte)` take an exclusive receiver and return an error. A checksum supports all three binary operations. A failed restore preserves the state. For the exact signatures and saved bytes see [encoding](../src/encoding/encoding.gown) and [state tests](../tests/pass/go-encoding.gown).
+
+## Editing integer slices
+
+The editing functions take ownership of an `[]int` and return its new owner. Assign the result back to the same name to keep using it. End any borrow of the old slice before the call. To keep the original, pass `slices.Clone(original)` explicitly.
+
+```gown
+package main
+import "slices"
+
+func main() {
+    a := slices.Grow([]int{1,4,4}, 2)
+    a = slices.Insert(a, 1, 2, 3)
+    a = slices.Compact(a)
+    a = slices.Replace(a, 1, 3, 7)
+    a = slices.Delete(a, 2, 3)
+    a = slices.Clip(a)
+    b := slices.Repeat(a, 2)
+    combined := slices.Concat(a, b)
+    for _, value := range combined { println(value) }
+}
+```
+
+- `Insert(s, i, values...)` inserts before index `i`. `Replace(s, i, j, values...)` replaces the half-open range `[i, j)`. `Delete(s, i, j)` removes it. These calls require `0 <= i <= j <= len(s)`, with `j = i` for insertion. Expanding an existing values slice moves it.
+- `DeleteFunc(s, remove)` drops elements for which `remove(x)` is true. `Compact(s)` keeps the first element of each adjacent run. `CompactFunc(s, equal)` calls `equal(current, previous)` on original neighbors. Shrinking clears the unused tail.
+- `Grow(s, n)` reserves space for at least `n` more elements. `Clip(s)` keeps the underlying allocation and makes the visible capacity equal to the length.
+- `Repeat(s, count)` borrows its input and returns an independent slice with length and capacity `len(s) * count`. `Concat(parts ...[]int)` moves each input in order. `slices.Concat(rows...)` transfers an existing `[][]int`.
+- Known invalid ranges fail with `E104`. A provably negative count or oversized result fails with `E105`. Unknown bounds are checked at runtime. A moved owner cannot be read again and a borrowed view cannot supply an owner.
 
 ## Lists and rings
 

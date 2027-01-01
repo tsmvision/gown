@@ -2,6 +2,7 @@
 //! every dynamic access, including cases where the compiler lacks a fact.
 mod byte_buffer;
 mod sequences;
+mod slice_edits;
 mod varint;
 use super::interval::Upper;
 use super::*;
@@ -2000,6 +2001,12 @@ impl State {
             {
                 return;
             }
+            if let [(t, Ty::Buffer(Element::Int))] = out.as_slice() {
+                if let Ok(Some(fact)) = self.slice_edit(name, args, f, loans, inst.at) {
+                    self.save_result(*t, fact, i);
+                    return;
+                }
+            }
             if let ([(t, Ty::INT)], [Argument::Value(x, Ty::INT, _)]) =
                 (out.as_slice(), args.as_slice())
             {
@@ -2742,6 +2749,7 @@ impl State {
         // Even a discarded result must fit inside the borrowed input.
         // An exclusive callee might grow its receiver before returning.
         if let Action::Call(_, name, args) = &inst.op {
+            self.slice_edit(name, args, f, loans, at)?;
             if let Some(size) = self.transform_size(name, args, at, f, loans) {
                 if !(0..=i128::from(MAX_CAP)).contains(&size) {
                     let Some(Argument::Value(n, _, pos)) = args.last() else { unreachable!() };

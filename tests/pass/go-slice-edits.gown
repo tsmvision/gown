@@ -1,0 +1,76 @@
+// Copyright 2021 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/slices/slices_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "slices"
+
+func expect(data &[]int, want []int) {
+	if !slices.Equal(data, want) { println("content") }
+}
+
+func even(n int) bool { return n % 2 == 0 }
+func follows(x, y int) bool { return x == y + 1 }
+func bytes(parts ...[]byte) int {
+	n := 0
+	for _, part := range parts { n += len(part) }
+	return n
+}
+
+func main() {
+	s := slices.Grow([]int{1,4,5,6}, 5)
+	if cap(s) < 9 || len(s) != 4 { println("growth") }
+	room := cap(s)
+	s = slices.Insert(s, 1, 2, 3)
+	expect(s, []int{1,2,3,4,5,6})
+	s = slices.Insert(s, 6)
+	s = slices.Delete(s, 1, 1)
+	s = slices.Replace(s, 1, 4, 7)
+	expect(s, []int{1,7,5,6})
+	extra := []int{2,3,4}
+	s = slices.Replace(s, 1, 2, extra...)
+	expect(s, []int{1,2,3,4,5,6})
+	s = slices.Grow(s, 1)
+	if cap(s) != room { println("reuse") }
+	s = slices.Delete(s, 2, 5)
+	expect(s, []int{1,2,6})
+	s = slices.Clip(s)
+	if cap(s) != 3 { println("clip") }
+	s = slices.Insert(s, 2, 3, 4, 5)
+	expect(s, []int{1,2,3,4,5,6})
+	s = slices.DeleteFunc(s, even)
+	expect(s, []int{1,3,5})
+	s = slices.DeleteFunc(s, even)
+	expect(s, []int{1,3,5})
+	s = slices.Replace(s, 0, 3)
+	expect(s, []int{})
+	s = slices.Clip(s)
+	if cap(s) != 0 { println("empty clip") }
+	s = slices.Insert(s, 0, 8)
+	expect(s, []int{8})
+
+	runs := slices.Compact([]int{1,1,1,2,3,3,1})
+	expect(runs, []int{1,2,3,1})
+	increasing := slices.CompactFunc([]int{1,2,3,9,10,11}, follows)
+	expect(increasing, []int{1,9})
+	empty := slices.Compact([]int{})
+	expect(empty, []int{})
+	reps := slices.Repeat(runs, 3)
+	runs[0] = 10
+	expect(reps, []int{1,2,3,1,1,2,3,1,1,2,3,1})
+	if cap(reps) != 12 { println("repeat cap") }
+	zero := slices.Repeat(runs, 0)
+	many := slices.Repeat(zero, 9223372036854775807)
+	expect(many, []int{})
+	one := slices.Concat()
+	expect(one, []int{})
+	both := slices.Concat(one, []int{1,2}, []int{}, []int{3})
+	expect(both, []int{1,2,3})
+	parts := [][]int{both, []int{4,5}}
+	all := slices.Concat(parts...)
+	expect(all, []int{1,2,3,4,5})
+	b := [][]byte{[]byte{1}, []byte{2,3}}
+	if bytes(b...) != 3 || bytes([]byte{}, []byte{4}) != 1 { println("variadic") }
+	println("ok")
+}

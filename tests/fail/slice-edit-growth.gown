@@ -1,0 +1,7 @@
+package main
+import "slices"
+
+func main() {
+	s := []int{1}
+	slices.Grow(s, 1152921504606846975)
+}

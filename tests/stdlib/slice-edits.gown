@@ -1,0 +1,51 @@
+// Copyright 2021 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/slices/slices_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "slices"
+
+func source(n, spare int) []int {
+	x := make([]int, n, n+spare)
+	for i := 0; i < n; i++ { x[i] = i/2 - 2 }
+	return x
+}
+
+func report(x []int) {
+	println(len(x))
+	for _, v := range x { println(v) }
+}
+
+func negative(x int) bool { return x < 0 }
+func adjacent(x, y int) bool { return x == y+1 || x == y }
+
+func main() {
+	for n := 0; n <= 12; n++ {
+		for spare := 0; spare <= 4; spare++ {
+			seed := source(n, spare)
+			for i := 0; i <= n; i++ {
+				report(slices.Insert(source(n, spare), i, 81, 82, 83))
+				for j := i; j <= n; j++ {
+					report(slices.Delete(source(n, spare), i, j))
+					for k := 0; k <= 4; k++ {
+						v := source(k, 1)
+						for m := 0; m < k; m++ { v[m] = 50 + m }
+						report(slices.Replace(source(n, spare), i, j, v...))
+					}
+				}
+			}
+			report(slices.DeleteFunc(source(n, spare), negative))
+			report(slices.Compact(source(n, spare)))
+			report(slices.CompactFunc(source(n, spare), adjacent))
+			grown := slices.Grow(source(n, spare), 3)
+			if cap(grown) < n+3 { println("grow failed") }
+			report(slices.Clone(grown))
+			clipped := slices.Clip(grown)
+			println(cap(clipped))
+			report(slices.Concat(clipped, source(spare, 0), []int{99}))
+			report(slices.Repeat(seed, spare))
+			report(seed)
+		}
+	}
+}

@@ -447,7 +447,11 @@ impl Table {
                     "\n",
                     include_str!("../../../../src/strconv/parse.gown")
                 ),
-                "slices" => include_str!("../../../../src/slices/slices.gown"),
+                "slices" => concat!(
+                    include_str!("../../../../src/slices/slices.gown"),
+                    "\n",
+                    include_str!("../../../../src/slices/edit.gown")
+                ),
                 "math" => include_str!("../../../../src/math/math.gown"),
                 "math/bits" => include_str!("../../../../src/math/bits/bits.gown"),
                 _ => return Err(at.error("E101", format!("unknown package '{path}'"))),
@@ -568,6 +572,19 @@ impl Table {
             }
             if package == "strconv" && self.options.profile == Profile::Std {
                 package_scope.decimal_primitives();
+            }
+            if package == "slices" {
+                let ints = Ty::Buffer(Element::Int);
+                package_scope.register(
+                    "finishInts",
+                    &[
+                        (Mode::Value, ints),
+                        (Mode::Value, Ty::INT),
+                        (Mode::Value, Ty::Bool),
+                    ],
+                    &[ints],
+                );
+                package_scope.register("checkSlice", &[(Mode::Value, Ty::Bool)], &[]);
             }
             if package == "math" {
                 for (width, fp, word) in [
@@ -691,6 +708,11 @@ impl Table {
             }
             if path == "math/bits" {
                 symbols.insert("checkDivisor".into(), "internal.checkDivisor".into());
+            }
+            if package == "slices" {
+                for name in ["finishInts", "checkSlice"] {
+                    symbols.insert(name.into(), format!("internal.{name}"));
+                }
             }
             let qualify = |name: &mut String| {
                 if let Some(symbol) = symbols.get(name) {

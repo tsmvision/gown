@@ -1,0 +1,7 @@
+package main
+import "slices"
+
+func main() {
+	s := []int{1,2}
+	slices.Insert(s, -1, 3)
+}

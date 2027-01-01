@@ -1,0 +1,8 @@
+package main
+import "slices"
+
+func main() {
+	s := [][]int{[]int{1,2}}
+	slices.Concat(s...)
+	println(len(s))
+}

@@ -88,6 +88,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-block-stream.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-heap.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-maphash.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-slice-edits.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")

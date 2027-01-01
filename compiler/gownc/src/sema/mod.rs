@@ -3138,6 +3138,9 @@ impl Builder<'_> {
                             Type::Owners(None, Box::new(Type::Named("string".into()))),
                             items,
                         ),
+                        Ty::Owners(crate::OwnedItem::Buffer(kind), None) => {
+                            Value::Owners(Type::Owners(None, Box::new(Type::Buffer(kind))), items)
+                        }
                         _ => unreachable!("variadic declarations require a supported slice"),
                     },
                 });

@@ -1,0 +1,7 @@
+package main
+import "slices"
+
+func main() {
+	s := []int{1,2}
+	slices.Replace(s, 2, 1, 0)
+}

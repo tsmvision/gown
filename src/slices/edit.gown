@@ -1,0 +1,116 @@
+// Copyright 2021 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/slices/slices.go.
+// See src/slices/LICENSE and PATENTS.
+
+// Preserve ownership of the backing allocation while shortening its live prefix.
+func truncate(s []int, n int) []int {
+	for i := n; i < len(s); i++ { s[i] = 0 }
+	return finishInts(s, n, false)
+}
+
+// Replace consumes both owners. This rules out aliasing values with the
+// suffix while moving it in place. Only the suffix can overlap itself.
+func Replace(s []int, i, j int, values ...int) []int {
+	n := len(s)
+	checkSlice(i >= 0 && i <= j && j <= n)
+	size := n - (j - i) + len(values)
+	if size > cap(s) {
+		result := make([]int, size)
+		copy(&mut result, s[:i])
+		copy(&mut result[i:], values)
+		copy(&mut result[i+len(values):], s[j:])
+		return result
+	}
+
+	if size > n {
+		for len(s) < size { s = append(s, 0) }
+		for k := n; k > j; k-- { s[k-1+size-n] = s[k-1] }
+	} else if size < n {
+		for k := j; k < n; k++ { s[k+size-n] = s[k] }
+	}
+	copy(&mut s[i:], values)
+	return truncate(s, size)
+}
+
+func Insert(s []int, i int, values ...int) []int {
+	return Replace(s, i, i, values...)
+}
+
+func Delete(s []int, i, j int) []int {
+	return Replace(s, i, j)
+}
+
+func DeleteFunc(s []int, del func(int) bool) []int {
+	i := IndexFunc(s, del)
+	if i == -1 { return s }
+	for j := i + 1; j < len(s); j++ {
+		if !del(s[j]) {
+			s[i] = s[j]
+			i++
+		}
+	}
+	return truncate(s, i)
+}
+
+func sameInt(a, b int) bool { return a == b }
+
+func Compact(s []int) []int { return CompactFunc(s, sameInt) }
+
+func CompactFunc(s []int, eq func(int, int) bool) []int {
+	if len(s) < 2 { return s }
+	// Compare adjacent original values, even after skipping an element.
+	next := 1
+	for i := 1; i < len(s); i++ {
+		if !eq(s[i], s[i-1]) {
+			if next < i { s[next] = s[i] }
+			next++
+		}
+	}
+	return truncate(s, next)
+}
+
+func Grow(s []int, n int) []int {
+	checkSlice(n >= 0 && n <= 1152921504606846975 - len(s))
+	if n <= cap(s) - len(s) { return s }
+	grown := make([]int, len(s), len(s)+n)
+	copy(&mut grown, s)
+	return grown
+}
+
+func Clip(s []int) []int {
+	n := len(s)
+	return finishInts(s, n, true)
+}
+
+func Concat(parts ...[]int) []int {
+	size := 0
+	for _, part := range parts {
+		checkSlice(len(part) <= 1152921504606846975 - size)
+		size += len(part)
+	}
+	result := make([]int, size)
+	pos := 0
+	for _, part := range parts {
+		written := copy(&mut result[pos:], part)
+		pos += written
+	}
+	return result
+}
+
+func Repeat(data &[]int, count int) []int {
+	checkSlice(count >= 0)
+	if len(data) == 0 { return []int{} }
+	checkSlice(count <= 1152921504606846975 / len(data))
+	size := len(data) * count
+	result := make([]int, size)
+	n := copy(&mut result, data)
+	// Each new block reads only the prefix written on the previous pass.
+	for n < size {
+		block := n
+		if block > size - n { block = size - n }
+		for i := 0; i < block; i++ { result[n+i] = result[i] }
+		n += block
+	}
+	return result
+}

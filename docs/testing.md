@@ -337,6 +337,12 @@ The [native tests](../tests/pass/go-block-stream.gown) check six encodings acros
 
 The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips, 2,048 spaces before a zero block, a corrupt final digit, a reader that never progresses, a short write, repeated close and a write after close. Both the [reader loan](../tests/fail/ascii85-reader-loan.gown) and [writer loan](../tests/fail/ascii85-writer-loan.gown) fail at line 12 with E201. Verify the fresh standalone installations, negative actions, interface calls, AddressSanitizer and the [Go block comparison](standard-library.md#reproduce-the-ascii85-stream-comparison).
 
+## Slice edit checks
+
+The [native fixture](../tests/pass/go-slice-edits.gown) covers editing with and without room to grow, empty inputs, adjacent comparisons, reuse after Clip and both forms of variadic numeric slice calls. [Compiler tests](../compiler/gownc/tests/slice_edits.rs) check result sizes, transfers, invalid indices, invalid counts, private operations and variadic formatting. The ten rejection fixtures must give the same diagnostic from check, emit-llvm, build and run without creating IR or a binary.
+
+The [external allocator](../tests/memory.py) counts 37 acquisitions, 37 releases and no resizes at both optimization levels. Dynamic negative or reversed ranges, endpoints beyond length, negative growth and repetition, and product overflow must trap before allocating a result. Run the [Go comparison](standard-library.md#reproduce-the-slice-edit-comparison) to compare output independently.
+
 ## List and ring checks
 
 The [native fixture](../tests/pass/go-list-ring.gown) checks traversal, slot reuse, foreign and invalid marks, movement, growth, transfer and reinitialization. It also tests empty and one-element rings, both movement directions and every split up to the length for sizes 1 through 32. Require the same output at both optimization levels and under AddressSanitizer. The [compiler cases](../compiler/gownc/tests/containers.rs) require E201 on self-extension, E203 on mutation through a shared argument and E204 on use of a transferred list or ring. Compare [the sequence of values with Go](standard-library.md#reproduce-the-list-and-ring-comparison) when changing traversal or storage.

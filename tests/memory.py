@@ -31,6 +31,7 @@ CASES = [
     ("examples/owners.gown", "acquired=43 released=43 resized=4", False),
     ("examples/nested.gown", "acquired=10 released=10 resized=0", False),
     ("tests/pass/go-clone.gown", "acquired=8 released=8 resized=0", False),
+    ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),
     ("tests/pass/owner-replace.gown", "acquired=3 released=3 resized=0", False),
@@ -180,6 +181,33 @@ func main() {{
                     raise SystemExit(f"{kind}[{lo}:{hi}] {level} expected a bounds trap, got {p}")
 
 
+def check_slice_edits(work):
+    # Hide one operand at a time from the static bounds checker. Every
+    # failure must precede allocation or growth of the result.
+    path, ir, exe = [work / name for name in ("edit.gown", "edit.ll", "edit")]
+    cases = ("Insert(s, external_bound(-1))", "Delete(s, 0, external_bound(3))",
+             "Replace(s, external_bound(2), 1)", "Grow(s, external_bound(-1))",
+             "Repeat(s, external_bound(-1))", "Repeat(s, external_bound(576460752303423488))")
+    for call in cases:
+        path.write_text(f"""package main
+import "slices"
+extern "C" {{ func external_bound(n int) int }}
+func main() {{
+    s := make([]int, 2, 8)
+    slices.{call}
+}}
+""")
+        source = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
+                                         text=True, timeout=20)
+        ir.write_text(instrument(source))
+        for level in ("-O0", "-O2"):
+            subprocess.run([CLANG, level, "-Wno-override-module", ir, ROOT / "tests/memory.c",
+                            "-o", exe], check=True, timeout=30)
+            p = subprocess.run([exe], text=True, capture_output=True, timeout=10)
+            if p.returncode != 77 or p.stdout.strip() != "acquired=1 released=0 resized=0":
+                raise SystemExit(f"slices.{call} {level} expected a trap before growth, got {p}")
+
+
 def check_empty_input(work):
     # The caller knows the size. The callee must still check element zero
     # when it receives a buffer whose length is unknown in its own body.
@@ -304,6 +332,7 @@ def run():
         check_parked_cleanup(path)
         check_byte_search(path)
         check_slice_bounds(path)
+        check_slice_edits(path)
         check_empty_input(path)
         src, exe = path / "program.ll", path / "program"
         for file, counts, fail in CASES:

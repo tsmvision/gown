@@ -53,6 +53,7 @@ OWNER_PROGRAMS = {
     "tests/pass/promoted.gown": "1\n2\n3\n4\n1\n42\n4\n2\n3\n",
     "examples/owners.gown": "42\n77\n8\n3\n111\n42\n",
     "examples/nested.gown": "one\n1\n2\ntwo\n3\n0\ntwo\n3\n0\n",
+    "tests/pass/go-slice-edits.gown": "ok\n",
     "tests/pass/go-clone.gown": "1\n2\n3\n1\n2\n3\n3\n2\n2\n0\n0\n",
     "tests/pass/owner-relocate.gown": "16\n43\n0\n76\n",
     "tests/pass/owner-growth.gown": "256\n512\n832\n1232\nx\n832\n",
@@ -409,6 +410,16 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "heap-overlap": (15, "E201"),
         "heap-index": (6, "E104"),
         "sort-text-loan": (7, "E201"),
+        "slice-edit-index": (6, "E104"),
+        "slice-edit-range": (6, "E104"),
+        "slice-edit-delete": (6, "E104"),
+        "slice-edit-result": (6, "E104"),
+        "slice-edit-negative": (6, "E105"),
+        "slice-edit-overflow": (6, "E105"),
+        "slice-edit-growth": (6, "E105"),
+        "slice-edit-moved": (6, "E204"),
+        "slice-edit-spread": (7, "E204"),
+        "slice-edit-loan": (7, "E201"),
         "list-alias": (8, "E201"),
         "list-moved": (10, "E204"),
         "list-shared": (6, "E203"),
@@ -628,6 +639,12 @@ def main():
                 assert "call void @map.drop." in ir
             elif path in OWNER_PROGRAMS:
                 assert "call void @owners.drop." in ir
+                if path == "tests/pass/go-slice-edits.gown":
+                    for name in ("Replace", "Insert", "Delete", "DeleteFunc", "Compact", "CompactFunc",
+                                 "Grow", "Clip", "Repeat", "Concat"):
+                        assert f"call %buf @gown.slices.{name}(" in ir
+                    assert "call %buf @gown.internal.finishInts(" in ir
+                    assert "call void @gown.internal.checkSlice(" in ir
                 if path == "examples/owners.gown":
                     assert "call %buf @owners.clone." in ir
                     assert "call %buf @owners.extend(" in ir

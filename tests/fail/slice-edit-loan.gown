@@ -1,0 +1,9 @@
+package main
+import "slices"
+
+func main() {
+	s := []int{1,2}
+	view := s[1:]
+	slices.Clip(s)
+	println(view[0])
+}

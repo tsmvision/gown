@@ -48,6 +48,10 @@ Step 05 starts with sort.Interface, stable and ordinary sorting, string sorting 
 
 The list and ring changes bring the development catalog to 52. All 591 workspace tests, 10 instrumented native cases, 17 smoke programs, 38 diagnostic cases, both manual examples and five desktop rejection fixtures passed locally. The [comparison with Go](standard-library.md#reproduce-the-list-and-ring-comparison) matched all 46,560 lines at both optimization levels after assigning the Go cursor movement results. Continue with slice, string, byte and map operations, then iteration support. Review the hosted jobs before claiming full verification.
 
+[Run 235](https://github.com/tsmvision/gown/actions/runs/53137632007) checks the list and ring changes at `6fbea66`. Windows passed the desktop job. Ubuntu was testing and macOS was queued when the next local checks finished. Keep the verified total at 50 until all seven jobs pass.
+
+Step 05 now includes [ten integer slice operations](language.md#editing-integer-slices) and numeric slices as variadic arguments. The [comparison](standard-library.md#reproduce-the-slice-edit-comparison) matched Go on all 126,875 lines at each native optimization level. Local results include 594 workspace tests, 19 smoke programs, 48 diagnostic cases, 11 sanitizer cases and the manual example. The fixture released all 37 allocations. Six dynamic failures trapped before result allocation. All four CLI actions rejected each of ten invalid programs. The development catalog stays at 52 paths. Continue with map operations and iteration, then the remaining byte and string work.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.
