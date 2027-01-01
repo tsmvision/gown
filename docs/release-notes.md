@@ -1,6 +1,6 @@
 # go1.27.5
 
-**Development snapshot.** [Gown 1.0.0](https://github.com/tsmvision/gown/blob/v1.0.0/docs/release-notes.md) remains the published version. This development branch uses [Go 1.27.5](https://go.dev/doc/devel/release#go1.27.0) directly. The [32 work items](go-implementation-plan.md) describe planned work. The [checkpoint](go-release-progress.md) separates verified results and pending checks.
+Gown `go1.27.5` adapts [Go 1.27.5](https://go.dev/doc/devel/release#go1.27.0) for ownership, borrowing and explicit low-level operations. The version identifies the upstream source. The [Gown contract](compatibility.md) covers the supported subset. See the [migration guide](migration.md) for changes from [Gown 1.0.0](https://github.com/tsmvision/gown/blob/v1.0.0/docs/release-notes.md).
 
 ## Changes since 1.0.0
 
@@ -59,6 +59,13 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Services, packages and native integration
+
+- A worker that captures a handler's HTTP request fails with `E207`. A short fixed-length reply returns `io.ErrUnexpectedEOF` and no partial result. The [loopback suite](testing.md#http-services) checks cancellation, shutdown and closed handles.
+- A cyclic import identifies the closing import and the complete dependency path. The [packaged shop](../examples/shop/quote_test.gown) parses a charge, serves a loopback quote and verifies the result with a pinned dependency.
+- The [C++17 caller](../examples/native/caller.cpp) uses C linkage for synchronous callbacks in both directions. C11 and C++17 both exercise the same generated header and LLVM module at O0 and O2.
+- Each archive contains [workload measurements](testing.md#stored-samples) for the candidate and the earlier Gown `v0.21.0` baseline on the same host. The evidence report includes the medians.
+
 ## JSON and multipart
 
 [The data tests](testing.md#data-boundary-regressions) check JSON rollback and bounded allocations on repeated errors. `multipart.Part.FormName` and `FileName` return owned names. Extended filenames take precedence when valid. These accessors ignore numbered continuations and reject conflicting duplicates.
@@ -115,7 +122,7 @@ A method on a concrete record may now declare a scalar type parameter. The [exam
 
 Use underscores between decimal digits. A newline after a declaration keyword or `&mut` can continue the same [statement](../tests/pass/go-tokens.gown). A misplaced separator or a line break after a function signature reports its original position.
 
-## Inherited behavior under review
+## Retained behavior
 
 Gown adapts Go implementations and syntax to explicit ownership, checked borrowing and native code generation. The compiler rejects conflicting loans, invalid moves and other proven errors before writing an executable. Native applications use deterministic cleanup without a garbage collector.
 
@@ -129,6 +136,6 @@ Use the Windows x86-64, Linux x86-64 or macOS arm64 archive matching the install
 
 - The type checker accepts the documented subset. Borrowed views have a single identifiable origin. Generic domains and interface receivers have explicit restrictions. Some failures require runtime checks when values depend on input.
 - Networking targets loopback. HTTP implements bounded HTTP/1.1 GET requests. TLS, Internet deployment and database drivers remain outside the release.
-- The C boundary requires matching declarations and trusted foreign code. Rebuild an application when upgrading. Debug line tables cover the entry package. Embedded targets, raw pointers, inline assembly and direct C++ ABI calls are excluded.
+- The C boundary requires matching declarations and trusted foreign code. Rebuild an application when upgrading. Debug line tables cover the entry package. Raw access requires a checked immediate dereference in `unsafe`. Stored raw pointers, embedded targets, inline assembly and direct C++ ABI calls remain excluded.
 - Packages come from the bundled set and local sources. The toolchain does not fetch dependencies. Existing Go programs may require changes to ownership, syntax and APIs.
 - The archives are unsigned. Verify the published checksums and source revision. These files cover the named desktop configurations only.

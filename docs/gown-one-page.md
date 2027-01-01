@@ -1,6 +1,6 @@
 # Gown language manual
 
-**Version go1.27.5** · In development · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
+**Version go1.27.5** · [Single-page HTML](gown-one-page.html) · [The example](../examples/counter.gown)
 
 ## Quick start
 
@@ -39,7 +39,7 @@ make build
 
 ## Implemented syntax
 
-For a prebuilt toolchain, follow the [installation guide](./install.md). This section covers the language accepted by this development snapshot. The [release record](./go-release-progress.md) tracks the 32 work items for the pinned go1.27.5 source. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
+For a prebuilt toolchain, follow the [installation guide](./install.md). This section covers the language accepted by Gown `go1.27.5`. The [release record](./go-release-progress.md) tracks the 32 work items for the pinned go1.27.5 source. Each full program starts with `package main`. Short fragments assume the surrounding declarations shown in the text. The design draft below has separate examples for future features.
 
 ### Source files and names
 

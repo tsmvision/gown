@@ -2,9 +2,24 @@
 
 Start with a clean output path and keep the previous compiler available. Check the [support matrix](compatibility.md) and [installation guide](install.md) before changing sources. The [release log](release-plan.md#verified-milestones) links each change to the tests that established it.
 
-## From Gown 1.0.0 to the current development build
+## From Gown 1.0.0 to go1.27.5
 
-Keep the published compiler available while testing the [current build](go-release-progress.md). Keep its package stamp and compiler together. The installation version now follows [the pinned Go tag](go-language-plan.md#version-policy). Local module requirements retain their existing version syntax. The channel transfer example below uses the same source. Read from the received buffer after a send, or reinitialize the sender's binding before using it again.
+Keep the previous installation while testing `go1.27.5`. Use the compiler and library stamp from the same archive. The installation version now follows [the pinned Go tag](go-language-plan.md#version-policy). Local module requirements retain their existing version syntax. The channel transfer example below uses the same source. Read from the received buffer after a send, or reinitialize the sender's binding before using it again.
+
+Run the following commands from an extracted archive with its compiler on PATH.
+
+```sh
+gown version
+gown run examples/channel-transfer.gown
+gown check tests/fail/channel-moved.gown
+gown run tests/pass/raw-offset.gown
+gown check tests/fail/raw-escape.gown
+gown test examples/shop
+```
+
+The version line is `gown version go1.27.5`. The [sender and receiver](../examples/channel-transfer.gown) still print `65` and `0`. The [invalid sender](../tests/fail/channel-moved.gown) fails with `E204` at line 7, column 10. Move the read before the send or read from the received value. The [offset example](../tests/pass/raw-offset.gown) dereferences a checked address immediately and prints `42`, `2` and `40`. The [stored address](../tests/fail/raw-escape.gown) fails with `E205` at line 6. Keep a typed borrow between accesses and form the raw address only where it is dereferenced. The shop must print `PASS TestQuote` after its package initializers.
+
+When moving a [request handler](../tests/fail/request-escape.gown) to a worker, read the needed path value inside the handler and transfer the owned string. A worker must never retain the request. Handle `io.ErrUnexpectedEOF` when a fixed-length HTTP reply ends early. Rebuild native callers against the generated header for this compiler. See the [C++17 example](../examples/native/caller.cpp) for the lifetime of the callback and mutable record.
 
 ## Source changes
 

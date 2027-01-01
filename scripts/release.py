@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import posixpath
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +17,8 @@ from workload import summarize
 HOSTS = {"windows-2025": "windows-amd64", "ubuntu-24.04": "linux-amd64", "macos-26": "darwin-arm64"}
 DEST = Path("target/distribution")
 VERSION = release_id()
+PUBLISH_TAG = "go1.27.5"
+PUBLISH_REPO = "tsmvision/gown"
 
 
 def require(ok, problem):
@@ -54,6 +58,32 @@ def inspect(folder, target, sha):
     return archive, check, dict(manifest, archive=archive.name, sha256=value, medians=medians)
 
 
+def render_notes(sha, repo, run, reports):
+    url = f"https://github.com/{repo}"
+    docs = f"{url}/blob/{VERSION}/docs"
+
+    def absolute(match):
+        path, _, fragment = match[1].partition("#")
+        if path.startswith("https://"):
+            return match[0]
+        path = posixpath.normpath(posixpath.join("docs", path))
+        require(not path.startswith(("/", "../")) and Path(path).is_file(),
+                f"unknown release note link: {path}")
+        anchor = "#" + fragment if fragment else ""
+        return f"]({url}/blob/{VERSION}/{path}{anchor})"
+
+    body = re.sub(r"\]\(([^)]+)\)", absolute, Path("docs/release-notes.md").read_text(encoding="utf-8"))
+    require(body.startswith(f"# {VERSION}\n") and "Development snapshot" not in body, "stale release notes")
+    links = [f"[{label}]({docs}/{path}.md)" for label, path in
+             (("Install and roll back", "install"), ("Compatibility", "compatibility"),
+              ("Migration", "migration"), ("Manual", "gown-one-page"))]
+    sections = [body.strip(), " · ".join(links),
+                f"Built from [\x60{sha}\x60]({url}/commit/{sha}). "
+                f"[All platform and installation checks]({url}/actions/runs/{run}) ran on this revision.",
+                "## SHA-256", "\n".join(f"- {r['archive']}  \x60{r['sha256']}\x60" for r in reports)]
+    return "\n\n".join(sections) + "\n"
+
+
 def prepare(sha, repo, run):
     check_release_branch(os.environ.get("GITHUB_REF", ""), VERSION)
     DEST.mkdir(parents=True)
@@ -65,22 +95,11 @@ def prepare(sha, repo, run):
             shutil.copyfile(path, DEST / path.name)
         reports.append(report)
         print("Qualified", report["archive"], report["sha256"], sha)
-    url = f"https://github.com/{repo}"
-    evidence = dict(source=sha, version=VERSION, run=run, archives=reports)
-    (DEST / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
-    links = [f"[{label}]({url}/blob/{VERSION}/docs/{path}.md)" for label, path in
-             (("Install and roll back", "install"), ("Compatibility", "compatibility"),
-              ("Migration", "migration"), ("Manual", "gown-one-page"))]
-    notes = [Path("docs/release-notes.md").read_text().strip(),
-             " · ".join(links),
-             f"Built from [\x60{sha}\x60]({url}/commit/{sha}). "
-             f"[All platform and installation checks]({url}/actions/runs/{run}) ran on this revision.",
-             "## SHA-256", "\n".join(f"- {r['archive']}  \x60{r['sha256']}\x60" for r in reports)]
-    (DEST / "notes.md").write_text("\n\n".join(notes) + "\n")
-    verify(sha, run)
+    (DEST / "notes.md").write_text(render_notes(sha, repo, run, reports), encoding="utf-8")
+    verify(sha, repo, run)
 
 
-def verify(sha, run):
+def verify(sha, repo, run):
     files = [DEST / "evidence.json"]
     reports = []
     for target in HOSTS.values():
@@ -90,27 +109,41 @@ def verify(sha, run):
     evidence = json.loads(files[0].read_text())
     require(evidence == dict(source=sha, version=VERSION, run=run, archives=reports),
             "release files differ from the verified build")
-    notes = (DEST / "notes.md").read_text()
-    require(notes.startswith(f"# {VERSION}\n") and f"/blob/{VERSION}/docs/" in notes
-            and sha in notes and all(r["sha256"] in notes for r in reports), "incomplete notes")
+    notes = (DEST / "notes.md").read_text(encoding="utf-8")
+    require(notes == render_notes(sha, repo, run, reports), "release notes differ from this checkout")
     return files
 
 
+def publication_target(repo, ref, version):
+    require(repo == PUBLISH_REPO and version == PUBLISH_TAG and ref == "refs/tags/" + PUBLISH_TAG,
+            "wrong release target")
+    return PUBLISH_TAG
+
+
+def check_tag(api, sha, tag):
+    require(api("commits/main")["sha"] == sha, "main must identify this checkout")
+    ref = api("git/ref/tags/" + tag)
+    obj = ref["object"]
+    require(ref["ref"] == "refs/tags/" + tag and obj["type"] == "tag", "expected an annotated tag")
+    annotation = api("git/tags/" + obj["sha"])
+    target = annotation["object"]
+    require(annotation["tag"] == tag and target["type"] == "commit" and target["sha"] == sha,
+            "the release tag must identify this checkout")
+
+
 def publish(sha, repo):
-    tag = "v1.0.0"
-    require(repo == "tsmvision/gown" and VERSION == tag
-            and os.environ["GITHUB_REF"] == "refs/tags/" + tag, "wrong release target")
+    tag = publication_target(repo, os.environ.get("GITHUB_REF"), VERSION)
 
     def api(path):
         return json.loads(read("gh", "api", f"repos/{repo}/{path}"))
 
-    require(api("commits/main")["sha"] == sha == api("commits/" + tag)["sha"],
-            "main and the release tag must both identify this checkout")
+    check_tag(api, sha, tag)
     run = release_run(api, repo, sha, VERSION)
     require(run is not None, "no complete release branch verification")
     subprocess.run(["gh", "run", "download", str(run), "--name", "verified-distribution",
                     "--repo", repo, "--dir", DEST], timeout=120, check=True)
-    files = verify(sha, run)
+    files = verify(sha, repo, run)
+    check_tag(api, sha, tag)
     subprocess.run(["gh", "release", "create", tag, "--repo", repo, "--verify-tag",
                     "--title", VERSION, "--notes-file", DEST / "notes.md", *files],
                    timeout=240, check=True)

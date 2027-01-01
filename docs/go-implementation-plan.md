@@ -34,7 +34,7 @@ The [Go 1.27 notes](https://go.dev/doc/go1.27) identify generic methods and fiel
 
 **Review after item 04**
 
-Compare a clean installation with the published consumer. Replay the final-byte reader case on all three desktops. Deliver a [scoped support matrix](compatibility.md#current-development-comparison) and a reproducible source pin. Follow [the demonstration procedure](compatibility.md#reproduce-the-first-stage).
+Compare a clean installation with the published consumer. Replay the final-byte reader case on all three desktops. Deliver a [scoped support matrix](compatibility.md#supported-behavior-in-go1275) and a reproducible source pin. Follow [the demonstration procedure](compatibility.md#reproduce-the-first-stage).
 
 ## Stage 2. Memory safety
 

@@ -14,9 +14,9 @@ The owner changed direction on 2026-12-31. Build Gown from the latest stable Go 
 
 ## Version policy
 
-The working ID is `go1.27.5`. Keep the exact Go spelling in the branch suffix, `VERSION`, CLI, library stamp, archive and eventual annotated Gown tag. Read only the first line of the upstream `VERSION` file. Its second line is a build timestamp. The version identifies the source baseline. Gown's [support matrix](compatibility.md) and [manual](gown-one-page.md) describe the actual language and library contracts. A matching number conveys no promise of source, API, binary or performance equivalence.
+The release ID is `go1.27.5`. Keep the exact Go spelling in the branch suffix, `VERSION`, CLI, library stamp, archive and annotated Gown tag. Read only the first line of the upstream `VERSION` file. Its second line is a build timestamp. The version identifies the source baseline. Gown's [support matrix](compatibility.md) and [manual](gown-one-page.md) describe the actual language and library contracts. A matching number conveys no promise of source, API, binary or performance equivalence.
 
-[Gown v1.0.0](release-plan.md#final-distribution) remains the published release until acceptance. Preserve `release/go1.0.1` at [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31) as the unmerged starting point of this transition. It has no Gown release tag. Do not publish intermediate Go versions or hide working features for historical fidelity.
+[Gown v1.0.0](release-plan.md#final-distribution) is the preceding release. Preserve `release/go1.0.1` at [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31) as the unmerged starting point of this transition. It has no Gown release tag. Do not publish intermediate Go versions or hide working features for historical fidelity.
 
 ## Source verification
 
@@ -57,7 +57,7 @@ The [32 work items](go-implementation-plan.md) define the acceptance scope. Requ
 
 Check CLI version, archive identity, installed examples, version-mismatch rejection and release evidence. Use only the tested commit for the fast-forward, tag and archives. An upstream source tag and a published Gown tag belong to different repositories.
 
-The [publication workflow](../.github/workflows/publish.yml) and [publisher](../scripts/release.py) currently allow only `v1.0.0`. Item 31 must prepare and test the exact new tag restriction, correct the development snapshot label and check distribution links. Item 32 must verify the final tag, main and evidence on the qualified commit. A development push cannot publish a release.
+The [publication workflow](../.github/workflows/publish.yml) and [publisher](../scripts/release.py) accept only `refs/tags/go1.27.5` in `tsmvision/gown`. They require an annotated tag pointing directly to the tested commit on `main`. [Guard tests](../tests/ci_reuse.py) cover stale or malformed references. Item 32 confirms the actual remote tag, assets, main and branch cleanup. A development push cannot publish a release.
 
 ## Measuring 100 percent
 

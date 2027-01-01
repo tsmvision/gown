@@ -140,6 +140,19 @@ def check_callers(run, clang, root, work):
             print(standard, opt, got.strip())
 
 
+def check_documents(stable):
+    for path in [stable / "INSTALL.md", *(stable / "docs").rglob("*.md")]:
+        text = path.read_text(encoding="utf-8")
+        prose = re.sub(r"```.*?```|`[^`\n]*`", "", text, flags=re.S)
+        for href in re.findall(r"\[[^\]\n]*\]\(([^)]+)\)", prose):
+            if not href.startswith(("https://", "http://", "#")):
+                target = (path.parent / href.split("#", 1)[0]).resolve()
+                assert target.is_relative_to(stable.resolve()) and target.exists(), (path, href)
+    for name in ("gown-one-page.md", "gown-one-page.html", "release-notes.md"):
+        text = (stable / "docs" / name).read_text(encoding="utf-8")
+        assert "In development" not in text and "Development snapshot" not in text, name
+
+
 def check_shop(stable, gown):
     """Build an offline module at two paths using only the installed archive."""
     roots = [WORK / "shop one", WORK / "another checkout" / "shop"]
@@ -216,10 +229,14 @@ def verify():
     for href in re.findall(r'href="([^"#]+)', page):
         if not href.startswith(("https:", "http:")):
             assert (manual.parent / href).exists(), href
+    check_documents(stable)
     assert not list(stable.rglob("*.py"))
     gown = cli(stable)
     assert call(gown, "version").stdout == f"gown version {version}\n"
     assert call(gown, "--version").stdout.strip() == "gown " + version
+    assert call(gown, "run", stable / "tests/pass/raw-offset.gown").stdout == "42\n2\n40\n"
+    failure = call(gown, "check", stable / "tests/fail/raw-escape.gown", reject=True)
+    assert not failure.stdout and "raw-escape.gown:6:" in failure.stderr and "E205" in failure.stderr
     app = WORK / "my app"
     app.mkdir()
     main = app / "main.gown"

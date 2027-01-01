@@ -49,8 +49,8 @@ def check(text, pin):
         line, code = failures[bad]
         require(error == f"{code} at {line}", f"diagnostic drift for {bad}")
         items.add(key)
-    require(set("03 06 08 10 16 17 18 21 22 24 25 26".split()) <= items,
-            "incomplete stage one matrix")
+    require(set("03 06 08 09 10 11 13 14 15 16 17 18 19 21 22 23 24 25 26 27".split()) <= items,
+            "incomplete release matrix")
 
     found = set()
     counts = pin["apiLines"]

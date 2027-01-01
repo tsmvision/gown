@@ -1,6 +1,6 @@
 # Gown language specification
 
-This specification covers the Gown 1.0 baseline and documented development extensions. See the [published 1.0.0 specification](https://github.com/tsmvision/gown/blob/v1.0.0/docs/language.md) for the original contract. The [work list](go-implementation-plan.md) and [Go-style API proposal](go-api.md) describe planned behavior. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
+This specification covers Gown `go1.27.5`, including the Gown 1.0 baseline. See the [published 1.0.0 specification](https://github.com/tsmvision/gown/blob/v1.0.0/docs/language.md) for the original contract. See the [work list](go-implementation-plan.md) for verification and the [Go-style API proposal](go-api.md) for planned behavior. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
 ## Files and functions
 

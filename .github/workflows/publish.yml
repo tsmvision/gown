@@ -2,7 +2,7 @@ name: Publish Gown
 
 on:
   push:
-    tags: ["v1.0.0"]
+    tags: ["go1.27.5"]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.ref == 'refs/tags/v1.0.0' && github.repository == 'tsmvision/gown'
+    if: github.ref == 'refs/tags/go1.27.5' && github.repository == 'tsmvision/gown'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:

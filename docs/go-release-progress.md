@@ -4,7 +4,7 @@
 
 ## Documentation completed
 
-The change of direction is documented and checked. The plan was pushed at [11a9435](https://github.com/tsmvision/gown/commit/11a9435fb2296d468ee04a6dbc5280ece7fcf1fe) and the [support comparison](compatibility.md#current-development-comparison) at [8132a31](https://github.com/tsmvision/gown/commit/8132a31ebf8500d21e123dd5626baab7433552ff). [Ubuntu verified the source and work list](https://github.com/tsmvision/gown/actions/runs/53075863399/job/164353977109). The first completion update was part of routine progress. A separate notification was sent at 21:35 New York on 2026-12-31.
+The change of direction is documented and checked. The plan was pushed at [11a9435](https://github.com/tsmvision/gown/commit/11a9435fb2296d468ee04a6dbc5280ece7fcf1fe) and the [support comparison](compatibility.md#supported-behavior-in-go1275) at [8132a31](https://github.com/tsmvision/gown/commit/8132a31ebf8500d21e123dd5626baab7433552ff). [Ubuntu verified the source and work list](https://github.com/tsmvision/gown/actions/runs/53075863399/job/164353977109). The first completion update was part of routine progress. A separate notification was sent at 21:35 New York on 2026-12-31.
 
 ```text
 Owner requirements     ██████████  10/10
@@ -21,10 +21,10 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Target | `go1.27.5` from [golang/go](https://github.com/golang/go/tree/f5502b774a978526436e7e00b1ddcdd37467d183). Development is active. |
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
-| Stage | 8 of 8. Native integration and release. Hosted demonstrations for earlier stages remain open. |
-| Current item | 30 of 32. Verify phase counters, repeated samples and stored release measurements. |
-| Accepted items | 22 of 32 (69%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22. The latest accepted revision is `70eb4d2`. |
-| First open checks | Track runs 207–213 and measured reports. Prepare the exact publication and installation checks for item 31. |
+| Stage | 8 of 8. Native integration and release. Six demonstrations are complete. |
+| Current item | 31 of 32. Freeze the documented surface, exercise upgrades and verify distribution guards. |
+| Accepted items | 24 of 32 (75%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24. The latest accepted revision is `96487f6`. |
+| First open checks | Track runs 209–214 and the frozen candidate. Confirm all item results before integrating item 32. |
 | Last report | 2026-12-31 23:00 New York. Next report at 00:00 on 2027-01-01 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -63,7 +63,7 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 ### 2026-12-31 · Item 04 · Support comparison and first review
 
 - [c873dd6](https://github.com/tsmvision/gown/commit/c873dd6c40be0345039b70e1aa8fd4ca7608e25d) started [run 182](https://github.com/tsmvision/gown/actions/runs/53075518188). Check that the bounded reader fixture prints `ok` and the conflicting loan fails at line 9. The Windows desktop job on [run 180](https://github.com/tsmvision/gown/actions/runs/53074894148/job/164350794619) passed. It covers only the first item.
-- The [comparison](compatibility.md#current-development-comparison) covers 12 behavior pairs. Each positive program is in the desktop run and build suite. Each negative case has a tested source line and diagnostic. The [upstream API inventory](https://github.com/golang/go/blob/go1.27.5/api/go1.27.txt) has 317 rows covering 24 distinct packages. Verify every package's disposition separately from Gown runtime coverage.
+- The [comparison](compatibility.md#supported-behavior-in-go1275) covers 12 behavior pairs. Each positive program is in the desktop run and build suite. Each negative case has a tested source line and diagnostic. The [upstream API inventory](https://github.com/golang/go/blob/go1.27.5/api/go1.27.txt) has 317 rows covering 24 distinct packages. Verify every package's disposition separately from Gown runtime coverage.
 - The [matrix checker](../tests/support_matrix.py) accepted the supported and adapted cases, then rejected seven altered inputs. An import or a file absent from the desktop suite cannot establish support. Pending demonstrations include installed channel output, the E204 location and final-byte behavior on each host. No percentage is inferred from the API count.
 
 ### 2026-12-31 · Item 05 · Initialization on paths
@@ -268,6 +268,14 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - [70eb4d2](https://github.com/tsmvision/gown/commit/70eb4d2642d05e63a86827257d67812b0e8efe7f) passed [run 206](https://github.com/tsmvision/gown/actions/runs/53085396758), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164393409107). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164384485823) and [installation](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164391327862) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164384486152) and [installation](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164391327828) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164384486086) and [installation](https://github.com/tsmvision/gown/actions/runs/53085396758/job/164391327993) passed.
 - Observed the [three desktop measurements](testing.md#initial-observations-on-the-three-hosts) and Unix sanitizer results at 70eb4d2. All trials balanced allocation and release counts. Record the candidate’s higher allocation count and the coarse Windows CPU readings for follow-up.
 - The archive manifest retains eight samples and environment data. Archive qualification recomputes medians and rejects mismatched builds, counters and output digests. Ten modified workload reports failed as expected. Await the new phase measurements before accepting item 30.
+
+### 2026-12-31 · Items 23–24 verified and item 31 · Distribution candidate
+
+- [b6b6db9](https://github.com/tsmvision/gown/commit/b6b6db9b4fe24513de9dee74c25ef7667d43467b) passed [run 207](https://github.com/tsmvision/gown/actions/runs/53085803916), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53085803916/job/164394900717). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53085803916/job/164385753564) and [installation](https://github.com/tsmvision/gown/actions/runs/53085803916/job/164393318686) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53085803916/job/164385753897) and [installation](https://github.com/tsmvision/gown/actions/runs/53085803916/job/164393318724) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53085803916/job/164385753841) and [installation](https://github.com/tsmvision/gown/actions/runs/53085803916/job/164393318728) passed.
+- [96487f6](https://github.com/tsmvision/gown/commit/96487f6bd500fa4d9c1db0655dc6d7a8e1b21f80) passed [run 208](https://github.com/tsmvision/gown/actions/runs/53086033799), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53086033799/job/164394972078). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53086033799/job/164386497229) and [installation](https://github.com/tsmvision/gown/actions/runs/53086033799/job/164393597897) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53086033799/job/164386497271) and [installation](https://github.com/tsmvision/gown/actions/runs/53086033799/job/164393597876) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53086033799/job/164386496967) and [installation](https://github.com/tsmvision/gown/actions/runs/53086033799/job/164393597943) passed.
+- At 23:30 New York a separate sixth demonstration reported 24/32 (75%). The 4,356-byte copy preserved the input with both buffering strategies. The failure tests checked error identity, close counts and balanced memory.
+- The [matrix](compatibility.md#supported-behavior-in-go1275) now covers 20 positive and negative desktop pairs. The two manuals and [migration checks](migration.md#from-gown-100-to-go1275) identify go1.27.5. A local archive layout check followed links in 41 Markdown documents.
+- The [publisher](../scripts/release.py) accepts only the matching annotated tag on main and uses the same verified distribution. Tests rejected an old version, branches, foreign repository, lightweight or nested tags and wrong targets. Publication still awaits final qualification and remote verification.
 
 ## Resume in order
 

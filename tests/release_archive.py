@@ -10,7 +10,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from release import VERSION, inspect
+from package import archive_markdown
+from release import VERSION, inspect, render_notes, PUBLISH_REPO
 from workload import BASELINE, OUTPUTS, summarize
 
 
@@ -32,6 +33,20 @@ def main():
     name = f"gown-{VERSION}-{target}"
     source = f"upstream/{VERSION}/source.json"
     pin = json.loads((ROOT / source).read_text(encoding="utf-8"))
+    body = render_notes(sha, PUBLISH_REPO, 123, [dict(archive="a.tar.gz", sha256="f" * 64)])
+    assert f"/blob/{VERSION}/docs/migration.md" in body and f"/blob/{VERSION}/examples/native/caller.cpp" in body
+    assert "](" not in body.replace("](https://", "")
+    text = "[book](language.md#types) [tool](../scripts/package.py) `[sample](absent)`"
+    output = archive_markdown(text, "docs/install.md", "INSTALL.md", {"docs/language.md"}, sha)
+    assert output == (f"[book](docs/language.md#types) [tool](https://github.com/tsmvision/gown/blob/{sha}/"
+                      "scripts/package.py) `[sample](absent)`")
+    for link in ("../../escape", "missing-document.md"):
+        try:
+            archive_markdown(f"[a]({link})", "docs/install.md", "INSTALL.md", {}, sha)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(link)
     temp = ROOT / "target"
     temp.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=temp) as work:

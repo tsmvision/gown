@@ -8,7 +8,7 @@ This version targets **Windows, Linux and macOS**. The [verified releases](docs/
 
 The [release plan from 0.1.0 to 1.0.0](docs/release-plan.md) starts with [Go-style tasks and channels](docs/concurrency.md). The [worker example](examples/worker.gown) sends `42` with channel capacities zero, one and eight.
 
-[Gown 1.0.0](docs/release-plan.md#final-distribution) remains the latest published release. Development uses [Go 1.27.5 source](docs/go-language-plan.md#source-verification) as a reference for one Gown compiler. The version identifies the pinned source. The [manual](docs/gown-one-page.md) describes what runs today. Go source compatibility is outside the language goal.
+**Gown go1.27.5** adapts [Go 1.27.5 source](docs/go-language-plan.md#source-verification) to Gown's ownership, borrowing and native access rules. The version identifies the source baseline. The [manual](docs/gown-one-page.md) defines the supported Gown language. Go source compatibility is outside the project goal.
 
 The [plan](docs/go-implementation-plan.md) has **32 work items in eight stages**. Review the running example after every four items. The [progress record](docs/go-release-progress.md) tracks accepted work, the current check and how to resume. Build and test on Windows, Ubuntu and macOS using [GitHub Actions](.github/workflows/desktop.yml).
 
@@ -36,13 +36,13 @@ func main() {
 
 In the [borrowing example](examples/borrowing.gown), `r := &a` grants read-only access. After the last use of `r`, the program can borrow `a` exclusively with `p := &mut a` and write through `*p`.
 
-## Gown 1.0.0
+## Gown go1.27.5
 
-[Download the desktop release](https://github.com/tsmvision/gown/releases/tag/v1.0.0) and read the [release notes](https://github.com/tsmvision/gown/blob/v1.0.0/docs/release-notes.md) for the included features and known limits. The [evidence report](https://github.com/tsmvision/gown/releases/download/v1.0.0/evidence.json) identifies the exact source revision, checks, compilers and archive checksums.
+The [release notes](docs/release-notes.md) cover changes from [Gown 1.0.0](docs/release-plan.md#final-distribution). Use the [release page](https://github.com/tsmvision/gown/releases/tag/go1.27.5) for the tagged desktop downloads. Check the [evidence report](https://github.com/tsmvision/gown/releases/download/go1.27.5/evidence.json) for the exact revision, compilers, workload measurements and archive checksums. During qualification, use the [progress record](docs/go-release-progress.md) to distinguish a candidate from a published tag.
 
 ## Compatibility
 
-See [migrating to Gown 1.0](docs/migration.md) for the changes since 0.1.0. The [1.0 support matrix](docs/compatibility.md) connects the grammar and stable errors to working examples and rejected programs. Experimental features and deferred proposals are labeled separately.
+See [migrating to go1.27.5](docs/migration.md) for changes from earlier Gown versions. The [support matrix](docs/compatibility.md) connects the grammar and diagnostic codes to working examples and rejected programs. It identifies experimental features and deferred proposals separately.
 
 ## Install a distribution
 

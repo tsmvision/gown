@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import posixpath
 import re
 import shutil
 import subprocess
@@ -34,6 +35,30 @@ def archive_source(path):
     )
 
 
+def archive_markdown(text, source, dest, included, revision):
+    """Keep installed links local and point source-only references at the exact commit."""
+    def rewrite(match):
+        if not match[1] or match[2].startswith(("https://", "http://", "#")):
+            return match[0]
+        name, sep, anchor = match[2].partition("#")
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(source), name))
+        if path.startswith(("/", "../")) or path == ".." or "\\" in path:
+            raise ValueError(f"invalid package link in {source}: {name}")
+        if path in included:
+            if source == dest:
+                return match[0]
+            href = posixpath.relpath(path, posixpath.dirname(dest) or ".")
+        else:
+            target = ROOT / path
+            if not target.exists():
+                raise ValueError(f"missing package link in {source}: {name}")
+            kind = "tree" if target.is_dir() else "blob"
+            href = f"https://github.com/tsmvision/gown/{kind}/{revision}/{path}"
+        return match[1] + href + sep + anchor + ")"
+
+    return re.sub(r"```.*?```|`[^`\n]*`|(\[[^\]\n]*\]\()([^)]+)\)", rewrite, text, flags=re.S)
+
+
 def output(*cmd):
     return subprocess.check_output(cmd, cwd=ROOT, encoding="utf-8", timeout=60).strip()
 
@@ -56,12 +81,15 @@ def package():
     (stage / "bin").mkdir(parents=True)
     shutil.copy2(binary, stage / "bin" / binary.name)
     tracked = output("git", "ls-files", *ARCHIVE_SOURCES).splitlines()
-    for path in tracked:
-        if not archive_source(path):
-            continue
+    included = {p for p in tracked if archive_source(p)} | {"VERSION"}
+    for path in sorted(included):
         dest = stage / path
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / path, dest)
+        if path.startswith("docs/") and path.endswith(".md"):
+            text = (ROOT / path).read_text(encoding="utf-8")
+            dest.write_text(archive_markdown(text, path, path, included, revision), encoding="utf-8")
+        else:
+            shutil.copyfile(ROOT / path, dest)
     manual = stage / "docs/gown-one-page.html"
     for href in re.findall(r'href="([^"#]+)', manual.read_text(encoding="utf-8")):
         if not href.startswith(("https:", "http:")):
@@ -69,11 +97,12 @@ def package():
             if not dest.is_relative_to(stage.resolve()) or not dest.exists():
                 raise SystemExit(f"missing offline manual reference: {href}")
     (stage / "library/gown.version").write_bytes((version + "\n").encode())
-    shutil.copyfile(ROOT / "VERSION", stage / "VERSION")
     for notice in ("LICENSE", "PATENTS"):
         shutil.copyfile(stage / "library/slices" / notice, stage / ("GO-" + notice))
         shutil.copyfile(ROOT / "upstream/go1.0.1" / notice, stage / ("GO1-" + notice))
-    shutil.copyfile(stage / "docs/install.md", stage / "INSTALL.md")
+    install = (ROOT / "docs/install.md").read_text(encoding="utf-8")
+    (stage / "INSTALL.md").write_text(
+        archive_markdown(install, "docs/install.md", "INSTALL.md", included, revision), encoding="utf-8")
     measurements = json.loads((ROOT / "target/workload.json").read_text(encoding="utf-8"))
     summarize(measurements, revision, target)
     manifest = dict(version=version, target=target, revision=revision, os=platform.platform(),
