@@ -35,6 +35,8 @@ func extension(ext, want &string) {
 }
 
 func main() {
+	// U+180E was in the tagged White_Space table.
+	parse("text/plain;᠎charset=utf-8", "text/plain", 1)
 	extension(".css", "text/css; charset=utf-8")
 	extension(".gif", "image/gif")
 	extension(".htm", "text/html; charset=utf-8")

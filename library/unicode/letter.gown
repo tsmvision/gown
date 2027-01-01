@@ -2,7 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 src/pkg/unicode/letter.go (Unicode 6.0.0).
+// Adapted from go1.0.1 src/pkg/unicode/letter.go and graphic.go
+// (Copyright 2011 The Go Authors), with Unicode 6.0.0 tables.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package unicode
 
@@ -68,4 +69,14 @@ func ToLower(r int) int {
 func ToTitle(r int) int {
 	if r <= MaxASCII { return ToUpper(r) }
 	return To(TitleCase, r)
+}
+
+// The tagged White_Space table includes U+180E, the Mongolian vowel separator.
+func IsSpace(r int) bool {
+	if r >= 9 && r <= 13 || r >= 8192 && r <= 8202 { return true }
+	switch r {
+	case 32, 133, 160, 5760, 6158, 8232, 8233, 8239, 8287, 12288:
+		return true
+	}
+	return false
 }

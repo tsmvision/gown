@@ -1,11 +1,10 @@
-"""Check Unicode trimming against scalar categories and inspect byte-exact output."""
+"""Check trimming against the go1.0.1 White_Space table and inspect byte-exact output."""
 from itertools import combinations_with_replacement, product
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import unicodedata
 
 from memory import instrument
 
@@ -15,13 +14,10 @@ CLANG = os.getenv("GOWN_CLANG", "clang")
 
 
 def separators():
-    # Unicode separators plus TAB..CR and NEXT LINE. Python's default
-    # strip also removes four extra C0 control characters.
-    space = "".join(chr(n) for n in range(0x110000)
-                    if unicodedata.category(chr(n)).startswith("Z") or 9 <= n <= 13 or n == 0x85)
-    if len(space) != 25:
-        raise SystemExit("review the Unicode White_Space set for this Python version")
-    return space
+    # The eleven White_Space ranges in go1.0.1 (Unicode 6.0.0).
+    # U+180E changed classification after this release.
+    return "".join(map(chr, (*range(9, 14), 32, 133, 160, 5760, 6158,
+                              *range(8192, 8203), 8232, 8233, 8239, 8287, 12288)))
 
 
 def inputs(space):
@@ -37,7 +33,7 @@ def inputs(space):
         yield "x" + char
     # Include adjacent non-space code points, format controls and C0 separators.
     neighbors = {chr(ord(c) + delta) for c in space for delta in (-1, 1)}
-    neighbors.update("\x1c\x1d\x1e\x1f\u180e\u200b\u200c\u2060\ufeff")
+    neighbors.update("\x1c\x1d\x1e\x1f\u200b\u200c\u2060\ufeff")
     for char in sorted(neighbors.difference(space)):
         yield " " + char + " " + char + "\t"
 

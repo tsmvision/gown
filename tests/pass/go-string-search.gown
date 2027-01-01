@@ -6,7 +6,10 @@
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package main
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 func check(got, want &string) {
 	if got != want { println("text"); println(got); println(want) }
@@ -29,6 +32,15 @@ func uppercase(r int) bool { return r >= 65 && r <= 90 || r == 11375 }
 func all(r int) bool { return true }
 
 func main() {
+	// U+180E is a separator in the Unicode 6.0.0 table.
+	spaced := "᠎hello᠎"
+	check(strings.TrimFunc(spaced, unicode.IsSpace), "hello")
+	check(strings.TrimSpace(spaced), "hello")
+	offsets(spaced, unicode.IsSpace, 0, 8)
+	split := strings.Fields("a᠎b")
+	byPredicate := strings.FieldsFunc("a᠎b", unicode.IsSpace)
+	check(strings.Join(split, "|"), "a|b")
+	check(strings.Join(byPredicate, "|"), "a|b")
 	dots := "1....2....3....4"
 	if strings.IndexAny("", "") != -1 { println("IndexAny") }
 	if strings.IndexAny("", "a") != -1 { println("IndexAny") }

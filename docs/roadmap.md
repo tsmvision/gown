@@ -370,9 +370,9 @@ Phase 3 [borrowed string results](../examples/text-views.gown) support a single 
 
 Phase 3 [UTF-8 subranges](../examples/text-slices.gown) check ordered endpoints and code point boundaries. [The compiler suite](../compiler/gownc/tests/text_slices.rs) compares direct and returned intervals. Six dynamic traps and [bounded C paths](../tests/pass/text-path.gown) cover runtime behavior.
 
-Phase 5 [`strings.TrimSpace`](../examples/trim-space.gown) uses a shared UTF-8 subrange. [The independent runner](../tests/trim.py) checks 1,330 inputs and all 25 white space characters with no allocations. Known input bytes supply static result bounds and code point positions.
+Phase 5 [`strings.TrimSpace`](../examples/trim-space.gown) uses a shared UTF-8 subrange. [The independent runner](../tests/trim.py) originally checked 1,330 inputs and 25 white space characters with no allocations. See [the go1.0.1 update](go-reuse.md#white-space-in-go101) for the 26-character set. Known input bytes supply static result bounds and code point positions.
 
-Phase 5 [`bytes.TrimSpace`](../examples/trim-bytes.gown) preserves malformed UTF-8 in a read-only view. [The trimming suite](../tests/trim.py) compares 66,880 byte lengths, capacities and contents at each optimization level with one allocation and one release.
+Phase 5 [`bytes.TrimSpace`](../examples/trim-bytes.gown) preserves malformed UTF-8 in a read-only view. [The trimming suite](../tests/trim.py) originally compared 66,880 byte lengths, capacities and contents at each optimization level with one allocation and one release.
 
 Phase 3 [known byte literals](../compiler/gownc/tests/byte_literals.rs) retain trimmed lengths, capacities and contents through shared subranges, moves and independent clones. [Mutable updates](../tests/pass/trim-bytes-update.gown) discard stale values. LLVM uses one checked allocation and one copy for a nonempty literal of in-range bytes.
 
@@ -500,7 +500,7 @@ Phase 7 [eight-input flag callbacks](platform-abi.md#synchronous-callbacks) pass
 
 Phase 3 [sparse trimming](../compiler/gownc/tests/byte_literals.rs) retains bounds and capacity after trimming known whitespace on both sides of a view. A [one-byte result](../tests/fail/byte-sparse-trim.gown) rejects index 1 before emission. A long implicit run takes only the two edge reads to stop the scans.
 
-Phase 6 [sparse trimming checks](../tests/trim.py) compare 828 nested windows against independently trimmed byte arrays. Both compiler paths agree on 30 zero divisors and accept the controls. Each native build matches 2,796 values with one allocation and one release per input.
+Phase 6 [sparse trimming checks](../tests/trim.py) originally compared 828 nested windows against independently trimmed byte arrays. Both compiler paths agree on 30 zero divisors and accept the controls. Each native build matches 2,796 values with one allocation and one release per input.
 
 Phase 3 [one-byte pattern diagnostics](../compiler/gownc/tests/sequence_results.rs) track offsets and counts on sparsely edited buffers. The [saved count](../tests/fail/byte-pattern-count.gown) causes a zero divisor before emission. Unknown positions outside the view cannot affect the result.
 

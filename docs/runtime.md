@@ -116,7 +116,7 @@ The [file adapter](../compiler/gownc/src/llvm/file.ll) passes terminated paths d
 
 ### Unicode white space
 
-[`strings.TrimSpace`](../library/strings/strings.gown) reads from both ends, skipping the 25 code points in Unicode `White_Space`. The [width helper](../library/internal/space.gown) checks at most three bytes per candidate. A four-byte character always ends the scan on its side. The result is a shared string slice. The implementation uses constant space and examines only the edges up to the first non-space character on each side.
+[`strings.TrimSpace`](../library/strings/strings.gown) reads from both ends, skipping the 26 code points in the tagged Unicode 6.0.0 `White_Space` table, including U+180E. The [width helper](../library/internal/space.gown) checks at most three bytes per candidate. A four-byte character always ends the scan on its side. The result is a shared string slice. The implementation uses constant space and examines only the edges up to the first non-space character on each side.
 
 [`bytes.TrimSpace`](../library/bytes/bytes.gown) uses the same width helper. Invalid UTF-8 remains in the result. The reverse scan consumes a suffix only if its complete byte count equals the width of a recognized space. The view can start at the input end when every byte belongs to a space. Neither trimming function allocates.
 

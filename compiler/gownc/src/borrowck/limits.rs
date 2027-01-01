@@ -586,6 +586,13 @@ impl Contents {
     }
 }
 
+// Mirror the go1.0.1 White_Space table, including U+180E. The host's
+// Unicode classification can disagree with the compiled library.
+fn white_space(c: char) -> bool {
+    matches!(c as u32, 9..=13 | 32 | 133 | 160 | 5760 | 6158 | 8192..=8202 |
+        8232 | 8233 | 8239 | 8287 | 12288)
+}
+
 // No Unicode White_Space scalar needs more than three UTF-8 bytes.
 // Test only complete edge characters. A malformed byte stops that edge.
 fn trim_bounds(len: i64, byte: impl Fn(i64) -> Option<u8>) -> Option<(i64, i64)> {
@@ -610,7 +617,7 @@ fn trim_bounds(len: i64, byte: impl Fn(i64) -> Option<u8>) -> Option<(i64, i64)>
                 };
                 match std::str::from_utf8(chunk) {
                     Err(e) if !reverse && e.error_len().is_none() => continue,
-                    Ok(text) if text.chars().all(char::is_whitespace) => width = n,
+                    Ok(text) if text.chars().all(white_space) => width = n,
                     _ => {}
                 }
                 break;

@@ -51,6 +51,11 @@ func (w &mut Writer) Write(buf &[]byte) (int, error) {
 }
 
 func main() {
+	// The tagged header trimmer recognizes U+180E on both sides.
+	historical := data("-----BEGIN TEST-----\nName: ᠎Field᠎\n\nQQ==\n-----END TEST-----")
+	tag, params, _, _ := pem.Decode(historical)
+	first := params["Name"]
+	if tag != "TEST" || first != "Field" { println("historical whitespace") }
 	src := data("noise\n-----BEGIN BAD-----\r\n!\r\n-----BEGIN TEST----- \t\r\nName:  Field \t\r\n \t\r\n Q Q\t==  \t\r\n-----END TEST-----   \r\n-----BEGIN NEXT-----\nAP8=\n-----END NEXT-----\t")
 	label, headers, payload, next := pem.Decode(src)
 	if label != "TEST" || len(headers) != 1 || next == 0 { println("first block") }
