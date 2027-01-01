@@ -6,7 +6,7 @@ Use the [work list](go-implementation-plan.md) and [current checkpoint](go-relea
 
 The active follow-up is the [standard library port](standard-library.md) and the [Go-style CLI contract](cli.md). Continue in dependency order from the [progress log](go-release-progress.md). Keep the published release evidence below intact.
 
-The [published go1.27.5 release](https://github.com/tsmvision/gown/releases/tag/go1.27.5) completed all 32 items. The subsequent [Homebrew installation](install.md#homebrew-on-apple-silicon) uses the same Apple silicon archive. For each formula change, check the published digest and run the [Homebrew installation test](https://github.com/tsmvision/homebrew-gown/actions/workflows/homebrew.yml) before merging.
+The [published go1.27.5 release](https://github.com/tsmvision/gown/releases/tag/go1.27.5) completed all 32 items. [Homebrew](install.md#homebrew-on-apple-silicon) revisions 1 and 2 used that Apple silicon archive. Revision 3 builds the updated compiler and standard library from a pinned source archive. For each formula change, check the source revision and digest and run the [Homebrew installation test](https://github.com/tsmvision/homebrew-gown/actions/workflows/homebrew.yml) before merging.
 
 Use the [current CLI rules](cli.md) for compiler and Homebrew builds. The top-level version flags now follow Go's usage error convention. The earlier revision 1 alias must be removed from the launcher when delivering this compiler. Retain revision 2's LLVM dependency, automatic Clang and SDK selection, and explicit overrides. Test each stream and exit code and run a native build with a broken `clang` first on `PATH`.
 

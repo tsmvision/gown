@@ -58,7 +58,8 @@ def check_programs(work):
         expect(name, invoke(CLI, "run", source, *flags).stdout, PASS[source])
         output = work / f"native {name}{EXT}"
         built = invoke(CLI, "build", source, *flags, "-o", output)
-        expect("explicit output", Path(built.stdout.strip()), output)
+        expect("explicit build output", (built.stdout, built.stderr), ("", ""))
+        expect("explicit executable", output.is_file(), True)
         expect(output, invoke(output).stdout, PASS[source])
     entry = "examples/local/main.gown"
     args = ["--package", "demo/counter=examples/local/counter.gown",
@@ -72,8 +73,9 @@ def check_programs(work):
     source.write_bytes(hello.replace("\n", "\r\n").encode("utf-8"))
     output = Path("build") / f"hello world.v1{EXT}"
     built = invoke(CLI, "build", source, cwd=work)
-    expect("default output", Path(built.stdout.strip()), output)
+    expect("default build output", (built.stdout, built.stderr), ("", ""))
     exe = work / output
+    expect("default executable", exe.is_file(), True)
     first = exe.read_bytes()
     invoke(CLI, "build", ROOT / "examples/counter.gown", "-o", output, cwd=work, reject=True)
     if exe.read_bytes() != first:

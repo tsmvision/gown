@@ -8,6 +8,8 @@ This is active work after the original 32 items. Start from main at `f97e4c0` on
 
 The first candidate moves sources to `src`, adds a shared catalog and eight imports, and tests Go help and version behavior. Local checks include a comparison of the Go and Gown examples. Require all three desktop jobs, their standalone installations and archive qualification before marking these changes verified. The next work covers missing numeric and encoding APIs, collection operations, and the remaining library groups. Record the exact compiler revision used by the tap and keep the prior published archive unchanged.
 
+[Run 223](https://github.com/tsmvision/gown/actions/runs/53102673939) reached the same outdated build-output assertion on all three hosts. The corrected test checks both streams, the actual file and its execution for explicit and default output paths. The targeted checks passed locally, including a path with spaces and protection for an existing executable. Recheck the full matrix on the corrected revision. Homebrew revision 3 uses this source line, keeps automatic LLVM selection and removes the old version alias.
+
 ## Documentation completed
 
 The change of direction is documented and checked. The plan was pushed at [11a9435](https://github.com/tsmvision/gown/commit/11a9435fb2296d468ee04a6dbc5280ece7fcf1fe) and the [support comparison](compatibility.md#supported-behavior-in-go1275) at [8132a31](https://github.com/tsmvision/gown/commit/8132a31ebf8500d21e123dd5626baab7433552ff). [Ubuntu verified the source and work list](https://github.com/tsmvision/gown/actions/runs/53075863399/job/164353977109). The first completion update was part of routine progress. A separate notification was sent at 21:35 New York on 2026-12-31.
