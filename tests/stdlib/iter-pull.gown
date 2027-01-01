@@ -1,0 +1,65 @@
+// Copyright 2023 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/iter/pull_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"iter"
+	"slices"
+)
+
+func report(ok bool) {
+	if ok { println(1) } else { println(0) }
+}
+
+func check(nums &[]int, data &[]byte, limit int) {
+	integers, end := iter.Pull(slices.Values(nums))
+	pairs, finish := iter.Pull2(slices.All(nums))
+	back, stop := iter.Pull2(slices.Backward(nums))
+	octets, done := iter.Pull(slices.Values(data))
+	reverse, closeBytes := iter.Pull2(slices.Backward(data))
+	defer end()
+	defer finish()
+	defer stop()
+	defer done()
+	defer closeBytes()
+	for i := 0; i < len(nums)+3; i++ {
+		if i == limit {
+			end()
+			end()
+			finish()
+			stop()
+			done()
+			closeBytes()
+			closeBytes()
+		}
+		v, ok := integers()
+		println(v)
+		report(ok)
+		j, x, live := pairs()
+		println(j)
+		println(x)
+		report(live)
+		k, y, valid := back()
+		println(k)
+		println(y)
+		report(valid)
+		b, found := octets()
+		println(b)
+		report(found)
+		m, z, more := reverse()
+		println(m)
+		println(z)
+		report(more)
+	}
+}
+
+func main() {
+	nums := make([]int, 33)
+	data := make([]byte, 33)
+	for n := 0; n <= 32; n++ {
+		nums[n] = n-7
+		data[n] = 255-n
+		for k := 0; k <= n+2; k++ { check(nums[:n], data[:n], k) }
+	}
+}

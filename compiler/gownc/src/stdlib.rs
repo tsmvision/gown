@@ -43,6 +43,7 @@ const PACKAGES: &[(&str, Option<&str>)] = &[
     ("html", None),
     ("io", None),
     ("io/ioutil", source!("io/ioutil/ioutil.gown")),
+    ("iter", None),
     ("maps", None),
     ("math", None),
     ("math/bits", None),

@@ -699,6 +699,7 @@ struct Builder<'a> {
     tasks: &'a mut Tasks,
     vars: HashMap<String, Slot>,
     methods: HashMap<Slot, methods::Bound>,
+    pulls: HashMap<Slot, range::pull::Handle>,
     out: Function,
     next: Temp,
     labels: usize,
@@ -719,6 +720,7 @@ fn lower_body(
         tasks,
         vars: HashMap::new(),
         methods: HashMap::new(),
+        pulls: HashMap::new(),
         next: 0,
         labels: 0,
         controls: vec![],
@@ -811,6 +813,7 @@ impl Builder<'_> {
             || self.table.constants.contains_key(&name)
             || self.vars.contains_key(&name)
             || self.bound_slot(&name).is_some()
+            || self.pull_handle(&name).is_some()
             || self.table.functions.contains_key(&name)
             || self.table.types.contains_key(&name)
             || builtin(&name)
@@ -823,6 +826,14 @@ impl Builder<'_> {
         Ok(s)
     }
     fn slot(&self, name: &str, at: Span) -> Result<Slot> {
+        if self.pull_handle(name).is_some() {
+            return Err(at
+                .error(
+                    "E205",
+                    format!("iterator function '{name}' cannot escape its local cursor"),
+                )
+                .help("call the iterator function in its declaring scope"));
+        }
         if let Some(slot) = self.bound_slot(name) {
             return Err(at
                 .error(
@@ -1032,6 +1043,9 @@ impl Builder<'_> {
                 }
             }
             Statement::Defer(expr, nested) => {
+                if self.defer_pull(&expr)? {
+                    return Ok(false);
+                }
                 self.defer(expr, at)?;
                 if nested {
                     self.queue_deferred(at)?;
@@ -1339,6 +1353,7 @@ impl Builder<'_> {
                     && name == "close"
                     && !self.table.functions.contains_key("close")
                     && !self.vars.contains_key("close")
+                    && self.pull_handle("close").is_none()
                 {
                     if args.len() != 1 {
                         return Err(at.error("E102", "close requires one channel"));
@@ -1540,6 +1555,13 @@ impl Builder<'_> {
         }
         let mut loan = None;
         let values = if let Value::Call(recv, name, args) = expr.kind {
+            if let Some(Receiver::Name(alias)) = &recv {
+                if self.table.package(alias) == Some("iter")
+                    && matches!(name.as_str(), "Pull" | "Pull2")
+                {
+                    return self.bind_pull(names, name == "Pull2", args, expr.at, outer);
+                }
+            }
             if recv.is_none() && builtin(&name) {
                 return Err(expr
                     .at
@@ -2684,6 +2706,9 @@ impl Builder<'_> {
     ) -> Result<CallResult> {
         let mut recv = recv;
         if recv.is_none() {
+            if let Some(handle) = self.pull_handle(&name) {
+                return self.invoke_pull(handle, args, at, site);
+            }
             if let Some(slot) = self.bound_slot(&name) {
                 if !matches!(site, CallSite::Direct) {
                     return Err(at
@@ -2797,6 +2822,11 @@ impl Builder<'_> {
             }
             if package == "cmp" && (name == "Or" || name.starts_with("Or.")) {
                 return self.compare_or(&name, args, at, site);
+            }
+            if package == "iter" && matches!(name.as_str(), "Pull" | "Pull2") {
+                return Err(at
+                    .error("E205", "bind the iterator functions to two local names")
+                    .help(format!("use next, stop := {alias}.{name}(sequence)")));
             }
             if package == "slices" && name == "Sort" && args.len() == 1 {
                 let source_type = match &args[0].kind {

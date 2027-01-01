@@ -797,6 +797,39 @@ func main() {
 }
 ```
 
+## Pulling values from slices
+
+Import `iter` and `slices`. A short declaration creates two local functions backed by one cursor. Each call to `next()` advances only that cursor. `stop()` ends the sequence and is safe to call more than once. A call after the end or after a stop returns zero for each result and false. Use `defer stop()` for cleanup on early return.
+
+| Declaration | Successful call |
+|---|---|
+| `next, stop := iter.Pull(slices.Values(s))` | `value, ok := next()` |
+| `next, stop := iter.Pull2(slices.All(s))` | `index, value, ok := next()` |
+| `next, stop := iter.Pull2(slices.Backward(s))` | The same pair, starting at the last index |
+
+The input can be an integer or byte slice or a shared view. The source expression runs once. The compiler holds a shared borrow through the last possible use of `next`. Do not modify or move the input until then. The functions cannot escape, be reassigned or run in another task. A deferred stop needs no separate worker because the cursor is local. Arbitrary yielding functions are outside this subset.
+
+```gown
+package main
+
+import (
+    "iter"
+    "slices"
+)
+
+func main() {
+    data := []int{3, 5, 8}
+    next, stop := iter.Pull2(slices.Backward(data))
+    defer stop()
+    for {
+        i, value, ok := next()
+        if !ok { break }
+        println(value)
+        if i == 1 { break }
+    }
+}
+```
+
 ## Special case conversion and zero values
 
 `unicode.TurkishCase` and `unicode.AzeriCase` provide `ToUpper(r)`, `ToLower(r)` and `ToTitle(r)` on integer code points. They preserve dotted and dotless I and use the regular Unicode mapping elsewhere. Pass either table directly to `ToLowerSpecial(table, s)`, `ToUpperSpecial(table, s)` or `ToTitleSpecial(table, s)` in `strings` or `bytes`. Each call borrows its input and returns an independent result. Invalid UTF-8 bytes decode as U+FFFD. Custom tables and stored table values are outside this subset.

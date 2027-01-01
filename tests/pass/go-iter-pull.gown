@@ -1,0 +1,89 @@
+// Copyright 2023 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/iter/pull_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	it "iter"
+	s "slices"
+)
+
+func offset(calls &mut int) int {
+	*calls = *calls+1
+	return 1
+}
+
+func begin(nums &[]int) (int, bool) {
+	read, close := it.Pull(s.Values(nums))
+	defer close()
+	return read()
+}
+
+func integers() {
+	values := []int{8, 0, -1, 4}
+	calls := 0
+	first, stopFirst := it.Pull(s.Values(values[offset(&mut calls):]))
+	defer stopFirst()
+	second, stopSecond := it.Pull2(s.Backward(values))
+	i, a, ok := second()
+	if i != 3 || a != 4 || !ok { println("reverse") }
+	v, found := first()
+	if v != 0 || !found { println("present zero") }
+	stopSecond()
+	stopSecond()
+	j, b, after := second()
+	if j != 0 || b != 0 || after { println("after stop") }
+	want := -1
+	for {
+		item, live := first()
+		if !live { break }
+		if item != want { println("item") }
+		want = 4
+	}
+	x, more := first()
+	if x != 0 || more || calls != 1 { println("exhaustion") }
+	stopFirst()
+	values[0] = 6
+	y, present := begin(values)
+	if y != 6 || !present { println("return") }
+	var empty []int
+	zero, _ := it.Pull2(s.All(empty))
+	k, z, exists := zero()
+	if k != 0 || z != 0 || exists { println("empty") }
+}
+
+func octets() {
+	data := []byte{0, 128, 255}
+	read, stop := it.Pull(s.Values(data))
+	all, end := it.Pull2(s.All(data))
+	defer end()
+	for i := 0; i < 3; i++ {
+		v, ok := read()
+		idx, val, found := all()
+		if v != data[i] || idx != i || val != v || !ok || !found { println("byte") }
+	}
+	stop()
+	id, tail, live := all()
+	if live || id != 0 || tail != 0 { println("byte end") }
+	data[2] = 12
+	rev, close := it.Pull2(s.Backward(data[1:]))
+	index, value, got := rev()
+	if index != 1 || value != 12 || !got { println("view") }
+	close()
+}
+
+func main() {
+	integers()
+	octets()
+	x := []int{1,2}
+	for i := 0; i < 3; i++ {
+		next, stop := it.Pull(s.Values(x))
+		defer stop()
+		v, ok := next()
+		if !ok || v != 1 { println("loop") }
+	}
+	_, finish := it.Pull(s.Values(x))
+	finish()
+	finish()
+	println("ok")
+}

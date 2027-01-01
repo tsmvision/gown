@@ -20,10 +20,11 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 52 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 53 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [iter](../src/iter/iter.gown) | [Pull and Pull2](language.md#pulling-values-from-slices) for slices.Values, All and Backward | Non-escaping local next and stop functions share a cursor and borrow a numeric slice. Custom sequences, other sources and concurrent callers remain outside this subset. |
 | [unicode special casing](../src/unicode/casetables.gown) | TurkishCase and AzeriCase methods, plus ToUpperSpecial, ToLowerSpecial and ToTitleSpecial in strings and bytes | Direct predefined tables only. Scalar methods are allocation-free. Both sequence versions return owners. User-defined case tables remain open. |
 | [cmp](../src/cmp/cmp.gown) | Compare and Less for int and uint32. [Or](../src/cmp/or.gown) also accepts bool and string, plus an expanded integer or text slice. | Or evaluates all arguments once and moves owning inputs. Other comparable types and first-class generic values remain open. |
 | [strings.Builder](../src/strings/builder.gown) and [Replacer](../src/strings/replacer.gown) | [Builder writes, Len, Cap, Grow, Reset, String and NewReplacer with Replace and WriteString](language.md#string-builders-and-replacers) | Builders move and return independent text. Replacers consume pairs, prioritize argument order and scan empty keys at UTF-8 boundaries. The Go trie and byte fast paths remain open. |
@@ -256,6 +257,26 @@ do
     "$base/consumers-$level" > "$base/consumers-$level.txt"
     cmp "$base/consumers.expected" "$base/consumers-$level.txt"
     wc -l "$base/consumers-$level.txt"
+done
+```
+
+## Reproduce the slice pull comparison
+
+The [probe](../tests/stdlib/iter-pull.gown) interleaves five independent cursors. It varies lengths from 0 through 32, stops at every position and tests repeated stops and calls beyond the end. Both native builds matched all 193,765 lines on Apple silicon. Use the project-local Go environment above.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/"slices"/"slices"; "fmt"/' -e 's/println(/fmt.Println(/g' -e 's/\&\[\]int/[]int/g' -e 's/\&\[\]byte/[]byte/g' -e 's/\&mut //g' -e 's/= 255-n/= byte(255-n)/' tests/stdlib/iter-pull.gown > "$base/iter-pull.go"
+go run "$base/iter-pull.go" > "$base/iter-pull.expected"
+test "$(wc -l < "$base/iter-pull.expected")" -eq 193765
+"$GOWN" emit-llvm tests/stdlib/iter-pull.gown > "$base/iter-pull.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/iter-pull.ll" -o "$base/iter-pull-$level"
+    "$base/iter-pull-$level" > "$base/iter-pull-$level.txt"
+    cmp "$base/iter-pull.expected" "$base/iter-pull-$level.txt"
+    wc -l "$base/iter-pull-$level.txt"
 done
 ```
 

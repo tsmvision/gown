@@ -1,0 +1,7 @@
+package main
+import ("iter"; "slices")
+
+func main() {
+	data := []int{1,2}
+	next, stop := iter.Pull(data)
+}

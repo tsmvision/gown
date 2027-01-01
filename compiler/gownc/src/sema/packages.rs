@@ -121,6 +121,7 @@ impl Table {
                 }
             }
             let source = match path.as_str() {
+                "iter" => include_str!("../../../../src/iter/iter.gown"),
                 "cmp" if self.options.profile != Profile::Core => concat!(
                     include_str!("../../../../src/cmp/cmp.gown"),
                     "\n",

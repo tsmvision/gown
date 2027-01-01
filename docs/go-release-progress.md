@@ -76,6 +76,10 @@ Step 05 adds [strings.Builder and strings.Replacer](language.md#string-builders-
 
 Step 05 adds [the Turkish and Azeri case tables and cmp.Or](language.md#special-case-conversion-and-zero-values). Both optimization levels matched [20,898 case lines and 10,987 choice lines](standard-library.md#reproduce-the-special-case-and-comparison-checks). All 615 workspace tests, 34 selected smoke cases, 111 diagnostic cases, 18 sanitizer programs, installation probes and the manual program passed locally. Fourteen invalid programs failed on four actions. All 24 and 10 acquisitions were released. The catalog remains at 52 paths with 45 installed. Next add iter.Pull and Pull2 with checked cursor lifetimes and update the installed import probe.
 
+Run 241 on `6eb1f59` passed Windows. Its queued macOS job was cancelled before execution. GitHub refused the retry while Ubuntu was still running. Retry after the run finishes. At 11:45 EST [run 242](https://github.com/tsmvision/gown/actions/runs/53167305727) on `487da19` was active on the three hosts.
+
+Step 05 adds the 53rd import, [iter](language.md#pulling-values-from-slices). The [Go comparison](standard-library.md#reproduce-the-slice-pull-comparison) matched 193,765 lines at each optimization level. The 618 workspace tests, 35 native cases, 123 diagnostic cases, 19 sanitizer programs, three balanced allocations, 12 rejections on four actions, 53 import checks and manual program passed locally. Hosted qualification is still required. The last verified catalog contains 52 paths and the local Homebrew installation has 45. Next support pulling map entries and strings from a slice.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

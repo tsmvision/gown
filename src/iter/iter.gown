@@ -1,0 +1,44 @@
+// Copyright 2023, 2024 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/iter/iter.go and src/slices/iter.go.
+// See src/slices/LICENSE and PATENTS.
+package iter
+
+// Direct slice sequences have no suspended Go stack. The input is a
+// shared loan and the cursor is private to one pair of local callables.
+func stop(cursor &mut int) { *cursor = -1 }
+
+func advance(cursor &mut int, n int, backwards bool) (int, bool) {
+	i := *cursor
+	if i < 0 || i >= n {
+		stop(cursor)
+		return 0, false
+	}
+	*cursor = i+1
+	if backwards { return n-1-i, true }
+	return i, true
+}
+
+func nextInt(s &[]int, cursor &mut int) (int, bool) {
+	i, ok := advance(cursor, len(s), false)
+	if !ok { return 0, false }
+	return s[i], true
+}
+
+func nextByte(s &[]byte, cursor &mut int) (int, bool) {
+	i, ok := advance(cursor, len(s), false)
+	if !ok { return 0, false }
+	return s[i], true
+}
+
+func pairInt(s &[]int, cursor &mut int, backwards bool) (int, int, bool) {
+	i, ok := advance(cursor, len(s), backwards)
+	if !ok { return 0, 0, false }
+	return i, s[i], true
+}
+
+func pairByte(s &[]byte, cursor &mut int, backwards bool) (int, int, bool) {
+	i, ok := advance(cursor, len(s), backwards)
+	if !ok { return 0, 0, false }
+	return i, s[i], true
+}

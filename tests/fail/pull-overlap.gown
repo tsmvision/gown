@@ -1,0 +1,9 @@
+package main
+import ("iter"; "slices")
+
+func main() {
+	data := []int{1,2}
+	next, stop := iter.Pull2(slices.Backward(data[:]))
+	write := &mut data
+	next()
+}

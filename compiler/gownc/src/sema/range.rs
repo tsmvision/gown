@@ -26,6 +26,7 @@ struct RangeState {
 
 mod collect;
 mod parts;
+pub(super) mod pull;
 
 impl Builder<'_> {
     // Fuse the iterator with its immediate consumer. The only loan is the
