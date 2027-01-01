@@ -323,7 +323,12 @@ impl Table {
                     continue;
                 }
                 "encoding/ascii85" => {
-                    include_str!("../../../../src/encoding/ascii85/ascii85.gown")
+                    self.codec_streams(crate::Codec::Ascii85);
+                    concat!(
+                        include_str!("../../../../src/encoding/ascii85/ascii85.gown"),
+                        "\n",
+                        include_str!("../../../../src/encoding/ascii85/stream.gown")
+                    )
                 }
                 "encoding/hex" => {
                     self.hex_signatures();

@@ -1,0 +1,105 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/ascii85/ascii85_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/ascii85"
+	"errors"
+	"io"
+	"strings"
+)
+
+func roundTrip(size, width int) {
+	input := make([]byte, size)
+	for i := 0; i < size; i++ {
+		if i%11 > 4 { input[i] = i%256 }
+	}
+	src := bytes.NewReader(input)
+	desired := make([]byte, ascii85.MaxEncodedLen(size))
+	written := ascii85.Encode(&mut desired, input)
+	var output bytes.Buffer
+	encoder := ascii85.NewEncoder(&mut output)
+	scratch := make([]byte, width)
+	n, err := io.CopyBuffer(&mut encoder, &mut src, &mut scratch)
+	if n != size || err != nil { println("write") }
+	if encoder.Close() != nil || encoder.Close() != nil { println("close") }
+	late, problem := encoder.Write(input)
+	if late != 0 || problem == nil { println("after close") }
+	wire := output.Bytes()
+	if !bytes.Equal(wire, desired[:written]) { println("wire") }
+	decoder := ascii85.NewDecoder(&mut output)
+	var dst bytes.Buffer
+	var empty []byte
+	no, issue := decoder.Read(&mut empty)
+	if no != 0 || issue != nil { println("empty read") }
+	got, failure := io.CopyBuffer(&mut dst, &mut decoder, &mut scratch)
+	if failure != nil || got != size { println("read") }
+	decoded := dst.Bytes()
+	if !bytes.Equal(input, decoded) { println("round trip") }
+}
+
+func whitespace() {
+	data := strings.Repeat(" ", 2048) + "z"
+	src := strings.NewReader(data)
+	decoder := ascii85.NewDecoder(&mut src)
+	decoded, err := io.ReadAll(&mut decoder)
+	want := []byte{0, 0, 0, 0}
+	if err != nil || !bytes.Equal(decoded, want) { println("whitespace") }
+}
+
+func malformed(input &string, offset int) {
+	src := strings.NewReader(input)
+	decoder := ascii85.NewDecoder(&mut src)
+	dst := make([]byte, 7)
+	n, err := decoder.Read(&mut dst)
+	var bad ascii85.CorruptInputError
+	if n != 0 || !errors.As(err, &mut bad) || int(bad) != offset { println("cause") }
+	m, again := decoder.Read(&mut dst)
+	if m != 0 || !errors.Is(err, again) { println("sticky") }
+}
+
+type EmptyReader struct { calls int }
+
+func (r &mut EmptyReader) Read(dst &mut []byte) (int, error) {
+	r.calls++
+	return 0, nil
+}
+
+type ShortWriter struct { calls int }
+
+func (w &mut ShortWriter) Write(data &[]byte) (int, error) {
+	w.calls++
+	return len(data)-1, nil
+}
+
+func failures() {
+	var src EmptyReader
+	reader := ascii85.NewDecoder(&mut src)
+	data := []byte{65, 66}
+	n, err := reader.Read(&mut data)
+	if err == nil || n != 0 || src.calls != 100 { println("no progress") }
+	var out ShortWriter
+	w := ascii85.NewEncoder(&mut out)
+	size, issue := w.Write(data)
+	if size != 2 || issue != nil { println("pending") }
+	if !errors.Is(w.Close(), io.ErrShortWrite) { println("short") }
+	k, late := w.Write(data)
+	if k != 0 || !errors.Is(late, io.ErrShortWrite) || out.calls != 1 { println("short again") }
+}
+
+func main() {
+	for i := 0; i < 19; i++ {
+		for width := 1; width <= 9; width++ { roundTrip(i, width) }
+	}
+	roundTrip(8193, 4111)
+	roundTrip(4103, 7)
+	whitespace()
+	malformed("!", 1)
+	malformed("!z!!!!!!!!!", 1)
+	malformed("~", 0)
+	failures()
+	println("ok")
+}

@@ -1,0 +1,88 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/ascii85/ascii85.go.
+// See src/slices/LICENSE and PATENTS.
+
+func emitBlock(writer &mut io.Writer, out &mut []byte, src &[]byte) error {
+	size := Encode(out, src)
+	written, err := writer.Write(out[:size])
+	if err != nil { return err }
+	if written != size { return io.ErrShortWrite }
+	return nil
+}
+
+func streamWrite(writer &mut io.Writer, pending, out &mut []byte, used &mut int, closed bool, data &[]byte) (int, error) {
+	if closed { return 0, errors.New("encoding/ascii85: write after close") }
+	n := 0
+	if *used > 0 {
+		for n < len(data) && *used < 4 {
+			pending[*used] = data[n]
+			*used += 1
+			n++
+		}
+		if *used < 4 { return n, nil }
+		err := emitBlock(writer, out, pending[:4])
+		if err != nil { return n, err }
+		*used = 0
+	}
+	for len(data)-n >= 4 {
+		size := len(out)/5*4
+		if size > len(data)-n { size = len(data)-n }
+		size -= size%4
+		err := emitBlock(writer, out, data[n:n+size])
+		if err != nil { return n, err }
+		n += size
+	}
+	*used = copy(pending, data[n:])
+	return len(data), nil
+}
+
+func streamClose(writer &mut io.Writer, pending, out &mut []byte, used &mut int) error {
+	n := *used
+	if n == 0 { return nil }
+	*used = 0
+	return emitBlock(writer, out, pending[:n])
+}
+
+// Keep the input error separate until all complete and final groups have
+// reached the caller. The adapter stores the first terminal error.
+func streamRead(reader &mut io.Reader, input, out &mut []byte, used, start, end &mut int, previous error, dst &mut []byte) (int, error, error) {
+	saved := previous
+	idle := 0
+	for idle < 100 {
+		if *start < *end {
+			n := copy(dst, out[*start:*end])
+			*start += n
+			return n, nil, saved
+		}
+		if *used > 0 {
+			n, taken, problem := Decode(out, input[:*used], saved != nil)
+			if problem != nil { return 0, problem, saved }
+			if n > 0 {
+				*start = 0
+				*end = n
+				remaining := *used - taken
+				for i := 0; i < remaining; i++ { input[i] = input[i+taken] }
+				*used = remaining
+				continue
+			}
+			// A buffer full of whitespace must still make room for input.
+			pos := 0
+			for i := 0; i < *used; i++ {
+				if input[i] > 32 { input[pos] = input[i]; pos++ }
+			}
+			*used = pos
+		}
+		if saved != nil { return 0, saved, saved }
+		count, err := reader.Read(&mut input[*used:])
+		if count < 0 || count > len(input)-*used {
+			return 0, errors.New("invalid read result"), nil
+		}
+		if count == 0 && err == nil {
+			idle++
+		} else { idle = 0 }
+		*used += count
+		saved = err
+	}
+	return 0, errors.New("reader made no progress"), nil
+}

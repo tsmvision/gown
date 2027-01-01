@@ -1,0 +1,43 @@
+// Compare block boundaries and final output with go1.27.5 encoding/ascii85.
+package main
+
+import (
+	"bytes"
+	"encoding/ascii85"
+	"encoding/hex"
+	"io"
+)
+
+func stream(input []byte, width int) {
+	var sink bytes.Buffer
+	writer := ascii85.NewEncoder(&mut sink)
+	for i := 0; i < len(input); i += width {
+		end := i+width
+		if end > len(input) { end = len(input) }
+		n, err := writer.Write(input[i:end])
+		if err != nil || n != end-i { println("failed write"); return }
+	}
+	if writer.Close() != nil { println("failed close"); return }
+	println(sink.String())
+	reader := ascii85.NewDecoder(&mut sink)
+	block := make([]byte, width)
+	var output bytes.Buffer
+	count, err := io.CopyBuffer(&mut output, &mut reader, &mut block)
+	if err != nil || count != len(input) { println("failed copy"); return }
+	raw := output.Bytes()
+	println(hex.EncodeToString(raw))
+}
+
+func main() {
+	sizes := []int{0, 1, 2, 3, 4, 5, 7, 13, 64, 815, 816, 817, 1023, 1024, 1025, 4097}
+	widths := []int{1, 2, 3, 4, 5, 7, 13, 256, 815, 816, 817, 1024, 4096}
+	for _, n := range sizes {
+		for _, w := range widths {
+			input := make([]byte, n)
+			for j := 0; j < n; j++ {
+				if j%19 >= 4 { input[j] = byte((j*37+n)%256) }
+			}
+			stream(input, w)
+		}
+	}
+}

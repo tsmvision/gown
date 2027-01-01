@@ -34,6 +34,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [hash/crc32](../src/hash/crc32/crc32.gown), [hash/crc64](../src/hash/crc64/crc64.gown) | Go reflected polynomial steps, Size, polynomial constants, MakeTable, Checksum, Update, New, and CRC-32 NewIEEE and ChecksumIEEE | A digest copies the polynomial and implements Hash32 or Hash64. Each lookup computes the required table entry. Hardware dispatch and shared global tables remain open. |
 | [hash/fnv](../src/hash/fnv/fnv.gown) | Go fnv.go. FNV-1 and FNV-1a in 32, 64 and 128 bits, all six constructors and streaming sums | The 128-bit state uses two unsigned fields and math/bits.Mul64. These are non-cryptographic checksums. |
 | [io/ioutil](../src/io/ioutil/ioutil.gown) | Go ioutil.go. ReadAll, ReadFile and WriteFile | Reuse io and os. The reader is exclusive and file inputs are shared. ReadDir, NopCloser and temporary-file helpers remain open. |
+| [encoding/ascii85](../src/encoding/ascii85/stream.gown) | Go ascii85.go. NewEncoder and NewDecoder use the existing Encode, Decode and MaxEncodedLen operations. | The writer buffers up to three bytes and flushes on Close. Adapters borrow endpoints exclusively. A short write without an error returns io.ErrShortWrite. The decoder limits consecutive empty reads to 100. |
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. Custom alphabets, configurable padding and streaming adapters remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. Custom alphabets, strict mode and stream adapters remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
@@ -98,6 +99,26 @@ do
     "$base/hexstream-$level" > "$base/hexstream-$level.txt"
     cmp "$base/hexstream.expected" "$base/hexstream-$level.txt"
     wc -l "$base/hexstream-$level.txt"
+done
+```
+
+## Reproduce the ASCII85 stream comparison
+
+The [stream probe](../tests/stdlib/ascii85stream.gown) varies input length across 16 sizes and tests 13 block sizes, including the 816-byte encoder boundary. For each pair compare the encoded stream and the hexadecimal representation of the restored data. All 416 lines matched Go 1.27.5 at both optimization levels on Apple silicon.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's|"encoding/hex"|"encoding/hex"; "fmt"|' -e 's/println(/fmt.Println(/g' -e 's/\&mut sink/\&sink/g' -e 's/\&mut output/\&output/' -e 's/\&mut //g' -e 's/count != len(input)/count != int64(len(input))/' tests/stdlib/ascii85stream.gown > "$base/ascii85stream.go"
+go run "$base/ascii85stream.go" > "$base/ascii85stream.expected"
+test "$(wc -l < "$base/ascii85stream.expected")" -eq 416
+"$GOWN" emit-llvm tests/stdlib/ascii85stream.gown > "$base/ascii85stream.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/ascii85stream.ll" -o "$base/ascii85stream-$level"
+    "$base/ascii85stream-$level" > "$base/ascii85stream-$level.txt"
+    cmp "$base/ascii85stream.expected" "$base/ascii85stream-$level.txt"
+    wc -l "$base/ascii85stream-$level.txt"
 done
 ```
 

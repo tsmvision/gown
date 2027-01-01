@@ -3,8 +3,14 @@
 // license that can be found in the LICENSE file.
 //
 // Adapted from go1.0.1 src/pkg/encoding/ascii85/ascii85.go.
+// Checked against go1.27.5 src/encoding/ascii85/ascii85.go.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package ascii85
+
+import (
+	"errors"
+	"io"
+)
 
 func MaxEncodedLen(n int) int {
 	return (n + 3) / 4 * 5

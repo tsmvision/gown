@@ -329,6 +329,10 @@ The [selector tests](../cmd/gown/src/project/repository.rs) use the original 35 
 
 The [results fixture](../tests/pass/results.gown) forwards two owners and an error on success, failure and discard. Keep its three printed values and its six acquisitions and six releases at O0 and O2. The [compiler checks](../compiler/gownc/tests/results.rs) require exactly one call in the forwarding body, `E103` on wrong arity or type at either result and `E204` on an input moved before the call. The Base64 decoders exercise public forwarding across a package boundary on all hosts.
 
+## ASCII85 stream checks
+
+The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips, 2,048 spaces before a zero block, a corrupt final digit, a reader that never progresses, a short write, repeated close and a write after close. Both the [reader loan](../tests/fail/ascii85-reader-loan.gown) and [writer loan](../tests/fail/ascii85-writer-loan.gown) fail at line 12 with E201. Verify the fresh standalone installations, negative actions, interface calls, AddressSanitizer and the [Go block comparison](standard-library.md#reproduce-the-ascii85-stream-comparison).
+
 ## Streaming checksum checks
 
 The [native comparison](../tests/pass/go-checksums.gown) covers empty input, a sum with a destination prefix, two consecutive writes, reset, sizes and the Adler-32 reduction interval. The same ten constructors ran under Go 1.27.5 and Gown. To replay with Go, remove the borrow markers on the hash parameters and arguments and replace the output calls with fmt.Println. Both runs must print only one line containing ok. Each standalone archive runs the Gown fixture. [Reusing a moved prefix](../tests/fail/hash-moved.gown) must fail with E204 on line 9. [Resetting a shared digest](../tests/fail/hash-shared.gown) must fail with E201 on line 8. Check all four compiler actions and require no generated program.

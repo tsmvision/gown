@@ -88,7 +88,10 @@ fn ty(t: Ty) -> String {
         Ty::ByteBuffer => "%bytes.buffer".into(),
         Ty::Scanner => "%scanner".into(),
         Ty::HexDumper => "%hex.dumper".into(),
-        Ty::CodecWriter(_) | Ty::CodecReader(_) => "%codec.stream".into(),
+        Ty::CodecWriter(crate::Codec::Hex) | Ty::CodecReader(crate::Codec::Hex) => {
+            "%codec.stream".into()
+        }
+        Ty::CodecWriter(codec) | Ty::CodecReader(codec) => format!("%{}.stream", codec.package()),
         Ty::StreamReader => "%io.reader".into(),
         Ty::MultiReader | Ty::MultiWriter => "%io.multi".into(),
         Ty::SectionReader => "%io.section".into(),
@@ -1022,6 +1025,13 @@ done:
         || calls("hex.NewDecoder")
     {
         header.push_str(include_str!("hex-stream.ll"));
+    }
+    if uses(Ty::CodecWriter(crate::Codec::Ascii85))
+        || uses(Ty::CodecReader(crate::Codec::Ascii85))
+        || calls("ascii85.NewEncoder")
+        || calls("ascii85.NewDecoder")
+    {
+        header.push_str(include_str!("ascii85-stream.ll"));
     }
     if scanners {
         header.push_str(include_str!("scanner.ll"));

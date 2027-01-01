@@ -360,6 +360,10 @@ The [Go 1.0.1 encoder and decoder](https://github.com/golang/go/blob/2fffba7fe19
 
 The [Go test pairs and corrupt inputs](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/ascii85/ascii85_test.go) supply the [native cases](../tests/pass/go-ascii85.gown). Include [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS). The [bounds checker](../compiler/gownc/src/borrowck/limits.rs) counts only proven nonzero groups when excluding compression. The [shared error representation](architecture.md#structured-json-adapters) preserves the offset of `CorruptInputError` with no heap allocation. `NewEncoder` and `NewDecoder` remain open.
 
+## ASCII85 streams in go1.27.5
+
+[The pinned Go implementation](https://github.com/golang/go/blob/go1.27.5/src/encoding/ascii85/ascii85.go) supplies the leading fragment, 816-byte blocks, final flush, whitespace filtering and separate pending input error. The [Gown stream implementation](../src/encoding/ascii85/stream.gown) reuses the buffer operations. The [adapter](../compiler/gownc/src/llvm/ascii85-stream.ll) keeps two 1,024-byte areas inline, with a checked exclusive borrow of the reader or writer. The writer detects short writes and calls after close. The decoder detects invalid byte counts and limits empty reads to avoid an unbounded loop. The [native tests](../tests/pass/go-ascii85-stream.gown) include the pinned internal whitespace test.
+
 ## Hexadecimal streams in go1.27.5
 
 [Go's hex.go](https://github.com/golang/go/blob/go1.27.5/src/encoding/hex/hex.go) supplies the 1,024-byte staging area, complete-pair count and buffered error rules. [Gown stream methods](../src/encoding/hex/stream.gown) keep unread offsets and validate counts returned by external implementations. A short write without an error becomes io.ErrShortWrite. [LLVM storage](../compiler/gownc/src/llvm/hex-stream.ll) keeps scratch data inline. No Gown owner can acquire or free it. The adapter retains an exclusive loan of its interface until the last use.

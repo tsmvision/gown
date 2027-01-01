@@ -685,7 +685,35 @@ func main() {
 }
 ```
 
-This prints `8` and `2`. The caller supplies unwrapped data. `errors.As` recovers the byte offset through `ascii85.CorruptInputError`. A single final digit reports the end of the input. Stream constructors remain open.
+This prints `8` and `2`. The caller supplies unwrapped data. `errors.As` recovers the byte offset through `ascii85.CorruptInputError`. A single final digit reports the end of the input.
+
+Use `ascii85.NewEncoder(&mut writer)` for a series of writes. The encoder keeps up to three source bytes between calls. Call `Close` to finish the final block, even when the input fits in one write. Repeated close succeeds after a successful flush. A write after close fails. The underlying writer remains open.
+
+```gown
+package main
+
+import (
+	"bytes"
+	"encoding/ascii85"
+	"io"
+)
+
+func main() {
+	var output bytes.Buffer
+	writer := ascii85.NewEncoder(&mut output)
+	data := []byte{0, 0, 0, 0, 65}
+	a, first := writer.Write(data[:3])
+	b, last := writer.Write(data[3:])
+	if first != nil || last != nil || writer.Close() != nil { println("write"); return }
+	println(a+b)
+	println(output.String())
+	reader := ascii85.NewDecoder(&mut output)
+	restored, err := io.ReadAll(&mut reader)
+	if err == nil { println(len(restored)) }
+}
+```
+
+This prints `5`, `z5l` and `5`. The four zeros compress to `z`. Closing the encoder emits the remaining two characters. `ascii85.NewDecoder(&mut reader)` keeps partial groups and skips whitespace. Empty reads have no effect. A corrupt digit preserves the error type. See [streaming cases](../tests/pass/go-ascii85-stream.gown).
 
 ### ASN.1 integers
 

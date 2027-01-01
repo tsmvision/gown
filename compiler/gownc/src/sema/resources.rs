@@ -169,19 +169,35 @@ impl Table {
         );
     }
 
-    pub(super) fn hex_signatures(&mut self) {
-        let encoder = Ty::CodecWriter(crate::Codec::Hex);
-        let decoder = Ty::CodecReader(crate::Codec::Hex);
+    pub(super) fn codec_streams(&mut self, codec: crate::Codec) {
+        let package = codec.package();
+        let encoder = Ty::CodecWriter(codec);
+        let decoder = Ty::CodecReader(codec);
         self.register(
-            "hex.NewEncoder",
+            &format!("{package}.NewEncoder"),
             &[(Mode::Unique, Ty::IO_WRITER)],
             &[encoder],
         );
-        self.register("hex.NewDecoder", &[(Mode::Unique, Ty::READER)], &[decoder]);
+        self.register(
+            &format!("{package}.NewDecoder"),
+            &[(Mode::Unique, Ty::READER)],
+            &[decoder],
+        );
         self.functions
-            .insert("hex.encoder.Write".into(), write_signature(encoder));
+            .insert(format!("{package}.encoder.Write"), write_signature(encoder));
         self.functions
-            .insert("hex.decoder.Read".into(), read_signature(decoder));
+            .insert(format!("{package}.decoder.Read"), read_signature(decoder));
+        if codec != crate::Codec::Hex {
+            self.register(
+                &format!("{package}.encoder.Close"),
+                &[(Mode::Unique, encoder)],
+                &[Ty::Error],
+            );
+        }
+    }
+
+    pub(super) fn hex_signatures(&mut self) {
+        self.codec_streams(crate::Codec::Hex);
         self.register(
             "hex.Dumper",
             &[(Mode::Unique, Ty::IO_WRITER)],

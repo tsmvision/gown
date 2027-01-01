@@ -30,6 +30,8 @@ The following step 04 changes add `encoding`, `hash` and `hash/fnv` for 48 impor
 
 [Run 229](https://github.com/tsmvision/gown/actions/runs/53108318811) tests [4e497b6](https://github.com/tsmvision/gown/commit/4e497b6ee2af71d63bf16f0a35747f47d8f3cb9c) after the corrected interface checks and the varint port. The subsequent hexadecimal stream work adds two borrowed adapters. The [Go reference comparison](standard-library.md#reproduce-the-hexadecimal-stream-comparison) passed 640 combinations, and the five targeted AddressSanitizer cases passed. Continue with block encodings. Require native checks and deployment evidence for each new distribution.
 
+The ASCII85 adapters handle input split across calls, final flush and whitespace. The [Go comparison](standard-library.md#reproduce-the-ascii85-stream-comparison) matched in 208 cases at both optimization levels. Six targeted address-sanitized programs, 13 native smoke programs and 23 diagnostic cases passed. The next work covers the remaining block encoding interfaces and collection operations.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

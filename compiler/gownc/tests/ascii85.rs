@@ -18,6 +18,44 @@ fn reject(src: &str, code: &str) {
 }
 
 #[test]
+fn stream_calls_borrow_the_source_and_hide_the_adapter_state() {
+    let src = include_str!("../../../tests/pass/go-ascii85-stream.gown");
+    let ir = emit_llvm(src).unwrap();
+    for method in ["NewEncoder", "NewDecoder", "encoder.Close", "decoder.Read"] {
+        assert!(ir.contains(&format!("@gown.ascii85.{method}(")));
+    }
+    let renamed = src
+        .replace("\"encoding/ascii85\"", "a \"encoding/ascii85\"")
+        .replace("ascii85.", "a.");
+    assert_eq!(ir, emit_llvm(&renamed).unwrap());
+    for bad in [
+        include_str!("../../../tests/fail/ascii85-reader-loan.gown"),
+        include_str!("../../../tests/fail/ascii85-writer-loan.gown"),
+    ] {
+        reject(bad, "E201");
+        assert_eq!(check(bad).unwrap_err().span.line, 12);
+    }
+    let out = include_str!("../../../tests/fail/ascii85-writer-loan.gown");
+    let good = out.replace(
+        "dst.Write(data)\n\tencoder.Write(data)",
+        "encoder.Write(data)\n\tencoder.Close()\n\tdst.Write(data)",
+    );
+    check(&good).unwrap();
+    reject(&good.replace("&mut dst", "dst"), "E203");
+    reject(
+        &good.replace("encoder.Close()", "defer encoder.Close()"),
+        "E206",
+    );
+    reject(
+        &good.replace("encoder.Close()", "other := encoder; other.Close()"),
+        "E205",
+    );
+    for func in ["streamWrite", "streamClose", "streamRead", "emitBlock"] {
+        reject(&source(&format!("a.{func}()")), "E101");
+    }
+}
+
+#[test]
 fn reject_short_scratch_space_before_emission() {
     let short = include_str!("../../../tests/fail/ascii85-short.gown");
     reject(short, "E104");
