@@ -87,6 +87,7 @@ fn ty(t: Ty) -> String {
         Ty::Row => "{ %buf, %error }".into(),
         Ty::ByteBuffer => "%bytes.buffer".into(),
         Ty::Scanner => "%scanner".into(),
+        Ty::Logger => "%logger".into(),
         Ty::HexDumper => "%hex.dumper".into(),
         Ty::CodecWriter(crate::Codec::Hex) | Ty::CodecReader(crate::Codec::Hex) => {
             "%codec.stream".into()
@@ -288,6 +289,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if kind == Ty::ByteBuffer {
         return format!("%storage{id} = extractvalue %bytes.buffer {value}, 0\n  call void @buf.drop(%buf %storage{id})");
+    }
+    if kind == Ty::Logger {
+        return format!("%prefix{id} = extractvalue %logger {value}, 0\n  call void @buf.drop(%buf %prefix{id})");
     }
     if kind == Ty::Scanner {
         return format!(
@@ -1052,6 +1056,9 @@ done:
         if copy_n {
             header.push_str(include_str!("copy-n.ll"));
         }
+    }
+    if uses(Ty::Logger) || calls("log.New") {
+        header.push_str(include_str!("logger.ll"));
     }
     if uses(Ty::HexDumper) || calls("hex.Dumper") {
         header.push_str(include_str!("hex-dumper.ll"));

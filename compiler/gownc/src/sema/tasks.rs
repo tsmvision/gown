@@ -200,6 +200,7 @@ impl Builder<'_> {
                         | Ty::Callback(..)
                         | Ty::Interface(_)
                         | Ty::Scanner
+                        | Ty::Logger
                         | Ty::HexDumper
                         | Ty::CodecWriter(_)
                         | Ty::CodecReader(_)

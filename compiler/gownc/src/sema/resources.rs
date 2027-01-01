@@ -198,6 +198,30 @@ impl Table {
         }
     }
 
+    pub(super) fn logger_signatures(&mut self) {
+        let integer = (Mode::Value, Ty::INT);
+        let prefix = (Mode::Value, Ty::String);
+        let text = (Mode::Shared, Ty::String);
+        let shared = (Mode::Shared, Ty::Logger);
+        let writer = (Mode::Unique, Ty::Logger);
+        self.register(
+            "log.New",
+            &[(Mode::Unique, Ty::IO_WRITER), prefix, integer],
+            &[Ty::Logger],
+        );
+        self.register("log.Logger.Prefix", &[shared], &[Ty::String]);
+        self.register("log.Logger.Flags", &[shared], &[Ty::INT]);
+        self.register("log.Logger.SetPrefix", &[writer, prefix], &[]);
+        self.register("log.Logger.SetFlags", &[writer, integer], &[]);
+        self.register("log.Logger.Output", &[writer, integer, text], &[Ty::Error]);
+        self.register(
+            "log.Logger.Printf",
+            &[writer, text, (Mode::Value, Ty::Buffer(Element::Int))],
+            &[],
+        );
+        self.variadic.insert("log.Logger.Printf".into());
+    }
+
     pub(super) fn hex_signatures(&mut self) {
         self.codec_streams(crate::Codec::Hex);
         self.register(

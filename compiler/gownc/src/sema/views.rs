@@ -48,6 +48,9 @@ impl CallResult {
             Self::StreamBorrow(Ty::Scanner, ..) => {
                 Err(at.error("E205", "bind a scanner to a local with :="))
             }
+            Self::StreamBorrow(Ty::Logger, ..) => {
+                Err(at.error("E205", "bind a logger to a local with :="))
+            }
             Self::StreamBorrow(..) => Err(at.error("E205", "bind a hex dumper to a local with :=")),
             Self::Void => Err(at
                 .error("E102", "this call returns no value")

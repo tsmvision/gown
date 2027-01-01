@@ -1,0 +1,64 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/log/log.go. See src/slices/LICENSE and PATENTS.
+package log
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+)
+
+const (
+	Ldate = 1
+	Ltime = 2
+	Lmicroseconds = 4
+	Llongfile = 8
+	Lshortfile = 16
+	LUTC = 32
+	Lmsgprefix = 64
+	LstdFlags = 3
+)
+
+func copyPrefix(prefix &string) string { return strings.Clone(prefix) }
+
+func add(out []byte, text &string) []byte {
+	for i := 0; i < len(text); i++ { out = append(out, text[i]) }
+	return out
+}
+
+func formatHeader(prefix &string, flags int) []byte {
+	var out []byte
+	if flags & Lmsgprefix == 0 { out = add(out, prefix) }
+	if flags & (Ldate | Ltime | Lmicroseconds) != 0 {
+		t := time.Now()
+		if flags & LUTC != 0 { t = t.UTC() } else { t = t.Local() }
+		if flags & Ldate != 0 { out = add(out, t.Format("2006/01/02 ")) }
+		if flags & Lmicroseconds != 0 {
+			out = add(out, t.Format("15:04:05.000000 "))
+		} else if flags & Ltime != 0 {
+			out = add(out, t.Format("15:04:05 "))
+		}
+	}
+	if flags & Lmsgprefix != 0 { out = add(out, prefix) }
+	return out
+}
+
+func output(w &mut io.Writer, prefix &string, flags, depth int, text &string) error {
+	if flags & (Lshortfile | Llongfile) != 0 {
+		return errors.New("log: source file lookup is unavailable")
+	}
+	data := formatHeader(prefix, flags)
+	data = add(data, text)
+	if len(data) == 0 || data[len(data)-1] != 10 { data = append(data, 10) }
+	n, err := w.Write(data)
+	if n < 0 || n > len(data) { return errors.New("log: invalid write result") }
+	return err
+}
+
+func formatOutput(w &mut io.Writer, prefix &string, flags int, format &string, args []int) {
+	message := fmt.Sprintf(format, args...)
+	output(w, prefix, flags, 2, message)
+}

@@ -84,6 +84,7 @@ pub(crate) enum Ty {
     Listener,
     Interface(usize),
     Scanner,
+    Logger,
     HexDumper,
     CodecWriter(Codec),
     CodecReader(Codec),
@@ -391,6 +392,7 @@ impl Ty {
                 | Self::Conn
                 | Self::Listener
                 | Self::Scanner
+                | Self::Logger
                 | Self::Mux
                 | Self::Server
                 | Self::Row

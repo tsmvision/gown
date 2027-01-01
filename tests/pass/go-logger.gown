@@ -1,0 +1,92 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/log/log_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"errors"
+	"log"
+)
+
+type Sink struct {
+	Calls int
+	Mode int
+	Data []byte
+}
+func (w &mut Sink) Write(p &[]byte) (int, error) {
+	w.Calls++
+	if w.Mode == 1 { return 0, errors.New("offline") }
+	if w.Mode == 2 { return len(p)+1, nil }
+	buf := make([]byte, len(p))
+	copy(&mut buf, p)
+	w.Data = buf
+	return len(p), nil
+}
+
+func verify(data &[]byte, want &string) {
+	if len(data) != len(want) { println("size"); println(len(data)); return }
+	for i := 0; i < len(data); i++ { if data[i] != want[i] { println("byte"); return } }
+}
+
+func printLine(w &mut Sink, mode int) {
+	prefix := "app" + ": "
+	l := log.New(w, prefix, 0)
+	snapshot := l.Prefix()
+	l.SetPrefix("π ")
+	l.SetFlags(log.Lmsgprefix)
+	if snapshot != "app: " || l.Flags() != log.Lmsgprefix || l.Prefix() != "π " { println("state") }
+	if mode == 1 { l.Print("part=", 12, true); return }
+	if mode == 2 { l.Printf("id=%04d%%\n", 7); return }
+	if mode == 3 { l.Println("n", -5, false); return }
+	if mode == 4 { l.Println([]int{1, 2}...); return }
+	if mode == 5 { l.Println(); return }
+	if l.Output(1, "first\nsecond\n") != nil { println("write") }
+}
+
+func stamp(data &[]byte) {
+	if len(data) != 31 { println("clock length"); println(len(data)); return }
+	verify(data[26:], " p:x\n")
+	for i := 0; i < 26; i++ {
+		c := data[i]
+		if i == 4 || i == 7 {
+			if c != 47 { println("date") }
+		} else if i == 10 {
+			if c != 32 { println("space") }
+		} else if i == 13 || i == 16 {
+			if c != 58 { println("time") }
+		} else if i == 19 {
+			if c != 46 { println("fraction") }
+		} else if c < 48 || c > 57 { println("digit") }
+	}
+}
+
+func main() {
+	var w Sink
+	log.New(&mut w, "unused", 0)
+	printLine(&mut w, 1)
+	verify(w.Data, "π part=12 true\n")
+	printLine(&mut w, 2)
+	verify(w.Data, "π id=0007%\n")
+	printLine(&mut w, 3)
+	verify(w.Data, "π n -5 false\n")
+	printLine(&mut w, 4)
+	verify(w.Data, "π 1 2\n")
+	printLine(&mut w, 5)
+	verify(w.Data, "π \n")
+	printLine(&mut w, 0)
+	verify(w.Data, "π first\nsecond\n")
+	if w.Calls != 6 { println("write count") }
+	clock := log.New(&mut w, "p:", log.LstdFlags | log.LUTC | log.Lmsgprefix | log.Lmicroseconds)
+	if clock.Output(2, "x") != nil { println("clock") }
+	stamp(w.Data)
+	w.Mode = 1
+	broken := log.New(&mut w, "", 0)
+	if broken.Output(1, "fail") == nil { println("writer error") }
+	w.Mode = 2
+	short := log.New(&mut w, "", 0)
+	if short.Output(1, "large") == nil { println("invalid count") }
+	files := log.New(&mut w, "", log.Lshortfile)
+	if files.Output(2, "file") == nil { println("source metadata") }
+	if w.Calls != 9 { println("attempts") }
+	println("ok")
+}

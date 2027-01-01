@@ -122,6 +122,13 @@ impl Table {
             }
             let source = match path.as_str() {
                 "iter" => include_str!("../../../../src/iter/iter.gown"),
+                "log" => {
+                    if self.options.profile != Profile::Std {
+                        return Err(at.error("E302", "log requires the std profile"));
+                    }
+                    self.logger_signatures();
+                    include_str!("../../../../src/log/log.gown")
+                }
                 "cmp" if self.options.profile != Profile::Core => concat!(
                     include_str!("../../../../src/cmp/cmp.gown"),
                     "\n",
@@ -660,6 +667,7 @@ impl Table {
             if matches!(
                 path.as_str(),
                 "net/http"
+                    | "log"
                     | "bytes"
                     | "unicode"
                     | "unicode/utf8"

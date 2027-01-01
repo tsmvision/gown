@@ -138,6 +138,9 @@ impl Builder<'_> {
         if ty == Ty::Scanner {
             return Err(at.error("E206", "finish scanner operations before deferred cleanup"));
         }
+        if ty == Ty::Logger {
+            return Err(at.error("E206", "finish logging before deferred writer cleanup"));
+        }
         let mode = if write { Mode::Unique } else { Mode::Shared };
         let slot = self.inline_view(p, ty, None, mode, at);
         Ok(Place::local(slot))

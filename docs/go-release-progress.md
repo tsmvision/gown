@@ -100,6 +100,10 @@ Runs 241 and 242 passed three desktop jobs each. macOS installation is queued on
 
 Step 06 adds [numeric flags](language.md#numeric-flags-and-initialization). [The comparison](standard-library.md#reproduce-the-flagset-comparison) matched 2,620 Go lines per level. Locally 632 workspace tests, 45 native programs, 170 diagnostics, 25 sanitizer cases, seven four-command rejection checks, all 53 imports and the manual passed. The allocator recorded 156 acquisitions and releases with 21 resizes. Continue with log.New, exclusive writers, prefixes, timestamp flags and output errors.
 
+Runs 241 and 242 passed all seven jobs. [Run 245](https://github.com/tsmvision/gown/actions/runs/53169988778) at `467363c` also passed all three desktop runs, installations and qualification, verifying 53 importable paths. Runs 243 and 244 are retrying macOS. Run 246 lost its macOS job in the queue. [Run 248](https://github.com/tsmvision/gown/actions/runs/53172655385) at `58c8499` passed Windows.
+
+Step 06 adds [local loggers](language.md#logging-to-a-writer) as development path 54 of 180. [The deterministic comparison](standard-library.md#reproduce-the-logger-comparison) matched 32,522 lines per level. Locally 635 workspace tests, 46 native programs, 181 diagnostics, 26 sanitizer cases, 11 rejections on all four commands, the manual and the 54-path import probe passed. Discarding an unbound stream handle now releases its owned storage. Both allocator runs recorded 61 matched allocations and 44 resizes. Continue with the default logger and standard error stream.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

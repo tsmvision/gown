@@ -212,6 +212,7 @@ impl Table {
             Ty::BytesReader => Some("bytes.Reader"),
             Ty::StringReader => Some("strings.Reader"),
             Ty::HexDumper => Some("hex.dumper"),
+            Ty::Logger => Some("log.Logger"),
             Ty::StreamReader => Some("io.streamReader"),
             Ty::MultiReader => Some("io.multiReader"),
             Ty::MultiWriter => Some("io.multiWriter"),
@@ -895,6 +896,7 @@ impl Builder<'_> {
             Ty::Conn => "net.Conn".into(),
             Ty::Listener => "net.Listener".into(),
             Ty::Scanner => "bufio.Scanner".into(),
+            Ty::Logger => "log.Logger".into(),
             Ty::BytesReader => "bytes.Reader".into(),
             Ty::StringReader => "strings.Reader".into(),
             Ty::HexDumper => "hex dumper".into(),
@@ -967,10 +969,13 @@ impl Builder<'_> {
         self.cleanup(0, true, at);
     }
     fn cleanup(&mut self, start: Slot, returning: bool, at: Span) {
-        // Destroy dependent line storage before closing a borrowed file.
+        // Release scanner storage and logger prefixes before a borrowed file.
         for s in (start..self.out.locals.len()).rev() {
             let l = &self.out.locals[s];
-            if l.ty == Ty::Scanner && l.mode == Mode::Value && self.vars.get(&l.name) == Some(&s) {
+            if matches!(l.ty, Ty::Scanner | Ty::Logger)
+                && l.mode == Mode::Value
+                && self.vars.get(&l.name) == Some(&s)
+            {
                 self.emit(at, Action::Release(Place::local(s)));
             }
         }
@@ -984,7 +989,7 @@ impl Builder<'_> {
                 continue;
             }
             let l = &self.out.locals[s];
-            if l.ty != Ty::Scanner
+            if !matches!(l.ty, Ty::Scanner | Ty::Logger)
                 && l.ty.needs_release()
                 && l.mode == Mode::Value
                 && self.vars.get(&l.name) == Some(&s)
@@ -1425,7 +1430,10 @@ impl Builder<'_> {
                     }
                 } else {
                     let results = match self.call(recv, name, args, at)? {
-                        CallResult::Value(Operand::Temp(t), ty) => vec![(t, ty)],
+                        // A handle may own storage even while it borrows a stream.
+                        // Discard its owned part when no binding takes the result.
+                        CallResult::Value(Operand::Temp(t), ty)
+                        | CallResult::StreamBorrow(ty, _, t) => vec![(t, ty)],
                         CallResult::Many(results) => results,
                         _ => vec![],
                     };
@@ -2263,6 +2271,11 @@ impl Builder<'_> {
                             "use the encoder in its declaring scope or pass an exclusive reference",
                         ));
                 }
+                if ty == Ty::Logger {
+                    return Err(at
+                        .error("E205", "a logger cannot move away from its borrowed writer")
+                        .help("use the logger in its declaring scope"));
+                }
                 if ty == Ty::HexDumper {
                     return Err(at
                         .error(
@@ -2829,7 +2842,7 @@ impl Builder<'_> {
                 return self.error_as_type(&name, args, at, site);
             }
             if package == "fmt" && self.mixed_print(&name, &args) {
-                return self.print_arguments(&name, args, at, site);
+                return self.print_arguments("fmt", &name, args, at, site);
             }
             if package == "iter" && matches!(name.as_str(), "Pull" | "Pull2") {
                 return Err(at
@@ -2910,6 +2923,11 @@ impl Builder<'_> {
         } else if let Some(n) = recv {
             method = true;
             let slot = self.slot(&n, at)?;
+            if self.out.locals[slot].ty == Ty::Logger
+                && matches!(name.as_str(), "Print" | "Println")
+            {
+                return self.logger_print(n, &name, args, at, site);
+            }
             if self.table.testing == Some(self.out.locals[slot].ty)
                 && matches!(name.as_str(), "Check" | "Fail" | "Error")
             {
@@ -3511,6 +3529,7 @@ impl Builder<'_> {
                 | Ty::SectionReader
                 | Ty::StreamReader
                 | Ty::Scanner
+                | Ty::Logger
                 | Ty::HexDumper
                 | Ty::CodecReader(_)
                 | Ty::CodecWriter(_)

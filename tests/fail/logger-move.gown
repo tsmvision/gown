@@ -1,0 +1,12 @@
+package main
+import "log"
+type Sink struct { N int }
+func (w &mut Sink) Write(p &[]byte) (int, error) { w.N++; return len(p), nil }
+
+func main() {
+	var w Sink
+	prefix := "p:"
+	l := log.New(&mut w, prefix, 0)
+	other := l
+	other.Println(1)
+}

@@ -816,6 +816,30 @@ func main() {
 }
 ```
 
+### Logging to a writer
+
+```gown
+package main
+
+import (
+    "bytes"
+    "log"
+)
+
+func main() {
+    var out bytes.Buffer
+    events := log.New(&mut out, "api: ", 0)
+    events.Println("status", 200)
+    println(out.Len())
+}
+```
+
+This prints `16`. In `std`, `log.New(&mut writer, prefix, flags)` takes ownership of the prefix string and borrows the writer exclusively until the last use of the logger. Keep the logger in its declaring scope. Use `Prefix()` for an independent string and `SetPrefix(text)` to move in a replacement. `Flags()` reads the options and `SetFlags(bits)` replaces them.
+
+`Print` and `Println` have the same direct argument and spacing rules as fmt. `Printf` accepts the integer formats. Each call sends one record, adding a newline only if missing from the rendered line. Use `err := events.Output(2, text)` to receive write errors. The three print methods discard that status.
+
+Combine `Ldate`, `Ltime`, `Lmicroseconds`, `LUTC` and `Lmsgprefix` with `|`. `LstdFlags` selects the date and time. Microseconds imply time. The message prefix flag places the prefix after the timestamp. File lookup by call depth is unavailable. `Output` reports an error for `Lshortfile` or `Llongfile` before writing. Concurrent calls, retaining a logger outside its scope and redirecting a live writer are unsupported.
+
 ### Appending numbers and quoting text
 
 ```gown
