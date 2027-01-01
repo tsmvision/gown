@@ -2570,8 +2570,10 @@ Buffer     = "[" "]" ( Signed | "byte" | "uint8" ) | "[" "]" OwnerItem .
 Array      = "[" Expr "]" ( Integer | OwnerItem ) .
 Block      = "{" [ Stmt { ";" Stmt } [ ";" ] ] "}" .
 Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr } ]
-           | If | Switch | Select | For | "break" | "continue" | "defer" Call
+           | UnsafeBlock | If | Switch | Select | For | "break" | "continue" | "defer" Call
            | "go" ( Call [ "." Name Arguments ] | "func" Signature Block Arguments ) .
+UnsafeBlock = "unsafe" Block .
+RawAddress = "unsafe" "." "Pointer" "(" "&" [ "mut" ] Name ")" .
 If         = "if" [ HeaderInit ";" ] Expr Block [ "else" ( If | Block ) ] .
 HeaderInit     = ( Name | Binding "," Binding { "," Binding } ) ":=" Expr .
 Select     = "select" "{" { CommClause } "}" .
@@ -2592,7 +2594,7 @@ AndExpr    = Comparison { "&&" Comparison } .
 Comparison = Sum { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum } .
 Sum        = Product { ( "+" | "-" | "|" | "^" ) Product } .
 Product    = Prefix { ( "*" | "/" | "%" | "&" | "&^" | "<<" | ">>" ) Prefix } .
-Prefix     = ( "-" | "!" | "^" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" Name
+Prefix     = ( "-" | "!" | "^" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" ( Name | RawAddress )
            | Decimal | Real | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
            | "func" Signature Block
            | Call [ "." Name Arguments ]
@@ -2641,6 +2643,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E301` — Unsupported C calling convention, signature or symbol.
 - `E302` — A runtime feature or profile is unavailable on this target.
 - `E303` — The worker signature, callee or profile does not support `go`.
+- `E304` — A raw access needs an `unsafe` block in this function and a supported storage origin.
 
 ```text
 gown check FILE [OPTIONS]

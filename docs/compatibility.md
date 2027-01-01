@@ -69,7 +69,7 @@ Proposals in the manual are design fragments. This includes hypothetical `io/fs`
 
 ## Checked language cases
 
-The [contract test](../compiler/gownc/tests/compatibility.rs) reads the following rows directly. Each row pairs a working program with a related failure. All grammar production names occur in the second column. Every stable compiler diagnostic is exercised at least once. The broader regression suite checks combinations and boundary conditions. The C example uses library mode. The profile rejection uses core mode.
+The [contract test](../compiler/gownc/tests/compatibility.rs) reads the following rows directly. Rows marked `go1.27.5` extend the published 1.0 matrix for the development compiler. Each row pairs a working program with a related failure. All grammar production names occur in the second column. Every stable compiler diagnostic is exercised at least once. The broader regression suite checks combinations and boundary conditions. The C example uses library mode. The profile rejection uses core mode.
 
 | Area | Productions | Accepted | Rejected | Code |
 |---|---|---|---|---|
@@ -120,6 +120,7 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 | Close protocol | — | [channels](../examples/channels.gown) | [channel-closed](../tests/fail/channel-closed.gown) | E208 |
 | Profile limits | — | [hello](../examples/hello.gown) | [core-host](../tests/fail/core-host.gown) | E302 |
 | Detached calls | — | [cancel](../examples/cancel.gown) | [go-cancel](../tests/fail/go-cancel.gown) | E303 |
+| Scoped raw access (go1.27.5) | UnsafeBlock RawAddress | [raw-word](../tests/pass/raw-word.gown) | [raw-outside](../tests/fail/raw-outside.gown) | E304 |
 
 ## Package and CLI coverage
 

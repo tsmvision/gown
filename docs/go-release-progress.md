@@ -24,7 +24,7 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Stage | 3 of 8. Low-level programming. Memory safety checks are still running. |
 | Current item | 09 of 32. Limit raw access to a scoped operation on live integer storage. |
 | Accepted items | 4 of 32 (13%). Verified items 01, 02, 03, 04. The latest accepted revision is `8132a31`. |
-| First open checks | Follow the remaining memory safety runs 184–187 and the new raw-access push. Continue with checked address offsets and a C round trip in item 10. |
+| First open checks | Repeat the full suite for item 09 with matching diagnostic tables. Continue the item 10 implementation for typed C access. |
 | Last report at transition | 21:00 New York on 2026-12-31. The old denominator was retired after this report. The next report is due at 22:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -100,6 +100,11 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - At 21:48 New York a separate notification reported 4 of 32 accepted. The [first demonstration](compatibility.md#reproduce-the-first-stage) passed on 8132a31, including the Gown 1.0.0 consumer, the final-byte reader behavior and the source comparison. The comparison covers a bounded set of programs and API declarations.
 - Adapt the [Go pointer contract](go-reuse.md#raw-access-to-integer-storage) to retain the live integer owner, exact width and access mode. The parser resets permission for every function literal. [Scoped lowering](architecture.md#scoped-pointer-lowering) reuses checked MIR. Ordinary conflicts still fail with E201. Stored raw addresses, arbitrary addresses and unscoped dereferences are outside this operation.
 - Run [raw-word and both rejection cases](testing.md#scoped-raw-access-checks) with the desktop suites. Check the core profile and formatting in the Rust suite. Verify the documentation, manual output, source pin, archive metadata and support matrix before pushing.
+
+### 2026-12-31 · Item 09 · Diagnostic coverage correction
+
+- [Run 188](https://github.com/tsmvision/gown/actions/runs/53078315458) stopped on Windows, Ubuntu and macOS at the diagnostic coverage assertion. The compiler added E304. The manual error index and executable compatibility rows omitted the new code. No acceptance credit was given.
+- Added the new block and raw-address productions to both grammars, paired the working program with the unscoped rejection and extended the preflight checker to compare all three code lists. In-memory removal of E304 from each user-facing list makes the preflight fail. The corrected lists agree.
 
 ## Resume in order
 

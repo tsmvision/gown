@@ -9,7 +9,11 @@ const ERRORS: &str = include_str!("../../../docs/diagnostics.md");
 
 fn source(link: &str) -> String {
     let path = link.split_once("](").unwrap().1.strip_suffix(')').unwrap();
-    assert!(path.starts_with("../examples/") || path.starts_with("../tests/fail/"));
+    assert!(
+        path.starts_with("../examples/")
+            || path.starts_with("../tests/pass/")
+            || path.starts_with("../tests/fail/")
+    );
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
     fs::read_to_string(root.join(path)).unwrap()
 }

@@ -62,10 +62,18 @@ def check_docs():
     matrix = (ROOT / "docs/compatibility.md").read_text(encoding="utf-8")
     rows = matrix.split("| Area | Productions | Accepted | Rejected | Code |\n", 1)[1]
     covered = set()
+    codes = set()
     for row in rows.splitlines()[1:]:
         if not row.startswith("| "):
             break
         covered.update(row.split("|")[2].split())
+        codes.add(row.split("|")[-2].strip())
+    diagnostics = (ROOT / "docs/diagnostics.md").read_text(encoding="utf-8")
+    documented = set(re.findall(r"^\| `(E[0-9]{3})`", diagnostics, re.M))
+    listed = set(re.findall(r"^- `(E[0-9]{3})`", manual, re.M))
+    require(documented and listed == documented == codes,
+            f"Diagnostic coverage differs in manual {sorted(documented ^ listed)} "
+            f"or compatibility cases {sorted(documented ^ codes)}")
     covered.discard("—")
     require(productions and productions == covered,
             f"Check production coverage in compatibility.md: {sorted(productions ^ covered)}")
