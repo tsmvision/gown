@@ -1308,6 +1308,8 @@ func main() {
 
 This prints `65`. Reading `data[0]` in `main` after the send would refer to a moved buffer. The receiver owns the value. A discarded receive releases it immediately. An iteration releases any remaining loop value when it ends, including on `break` and `continue`. The last channel handle releases queued values in FIFO order. A drained receive yields the zero value and no cleanup obligation.
 
+The [buffered version](../tests/pass/channel-buffered.gown) enqueues the buffer before starting the receiver. It prints `1`, `65` and `0`. Capacity changes when the sender can proceed. Both forms transfer ownership once. Dereferencing a borrowed buffer [cannot give the sender ownership](../tests/fail/channel-borrowed.gown). A borrowed integer can be copied with `out <- *n`.
+
 ### Launching a worker
 
 In the `std` profile, `go f(args)` schedules a named function as an independent task. Host builds share worker threads by default. A CPU loop without a blocking operation runs until it returns or reaches a suspension point. The caller evaluates the arguments once, including any nested calls. The worker receives independent `int`, `uint32` and `bool` values, moved owners, signals, timestamps, contexts, cancellation functions and retained channel handles with the declared directions. It releases unused results on return. Returning from `main` ends the process without waiting for workers.

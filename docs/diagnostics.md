@@ -29,6 +29,10 @@ The [branch example](../tests/fail/owner-path.gown) fails with `E209` on [line 1
 
 E301 identifies an unsupported layout at the field or annotation. A nested record must have a complete, earlier `@repr(C)` declaration. Use natural alignment. A query on a private record or an offset query without a field also fails with E301. A missing field is E101.
 
+## Sending borrowed data
+
+[Sending a dereferenced borrowed buffer](../tests/fail/channel-borrowed.gown) fails with `E205` on line 4 and points to the loan declared on line 3. Transfer an owned buffer or copy the scalar data you need. Sending through a receive-only handle fails with `E102` at the arrow before the compiler examines the payload. Reading the original owner after the send fails with `E204` for either capacity.
+
 ## Method value lifetime
 
 In [method-retained](../tests/fail/method-retained.gown), `E201` points to the write on line 9, the binding on line 8 and the last call on line 10. Move the write after the call. A [projection that changes receiver permissions](../tests/fail/method-projection.gown) fails with `E102` on line 11. Keep the receiver modes identical. A [detached call](../tests/fail/method-escape.gown) fails with `E205` on line 9 because the worker could outlive the borrow.

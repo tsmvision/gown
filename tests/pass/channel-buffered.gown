@@ -1,0 +1,22 @@
+package main
+
+func increment(in <-chan []byte, out chan<- []byte) {
+    data := <-in
+    data[0]++
+    out <- data
+    close(out)
+}
+
+func main() {
+    jobs := make(chan []byte, 1)
+    results := make(chan []byte, 1)
+    data := []byte{64}
+    // No receiver exists yet. The queue must own this buffer.
+    jobs <- data
+    println(len(jobs))
+    go increment(jobs, results)
+    received := <-results
+    println(received[0])
+    empty, ok := <-results
+    if !ok { println(len(empty)) }
+}

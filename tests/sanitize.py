@@ -74,6 +74,7 @@ CASES = {
     "tests/pass/select-owners.gown": "1\n65\n2\n66\n",
     "examples/channels.gown": "42\n0\n",
     "examples/channel-transfer.gown": "65\n0\n",
+    "tests/pass/channel-buffered.gown": "1\n65\n0\n",
     "tests/pass/channel-payloads.gown": "1\n2\n3\nread\n7\nsent\n",
     "examples/worker.gown": "42\n42\n42\n",
     "tests/pass/channel-workers.gown": "128\n256\n" * 3 + "4294967295\n",

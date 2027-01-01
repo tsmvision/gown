@@ -16,6 +16,10 @@ Go's [expression analysis](https://github.com/golang/go/blob/f5502b774a978526436
 
 [Go mallocgc](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/malloc.go#L1067-L1080) treats zero size separately and [newarray](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/malloc.go#L2183-L2192) checks the allocation size before allocating. [Gown's existing buffer operations](../compiler/gownc/src/llvm/buffer.ll) retain the zero descriptor and conservative growth bound. Gown explicitly releases the transferred allocation after a failed resize. The cleanup path is specific to its ownership model. No Go allocator or garbage collector is linked.
 
+## Channel handoff and queued ownership
+
+[Go 1.27.5 sending](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/chan.go#L228-L252) distinguishes a waiting receiver from an available queue slot. [Receiving](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/chan.go#L602-L636) clears a consumed slot. Exercise both paths with the Gown [synchronous](../examples/channel-transfer.gown) and [buffered](../tests/pass/channel-buffered.gown) programs. A channel carries a moved descriptor and a cleanup obligation in place of a shared garbage-collected pointer. [The transfer checker](../compiler/gownc/src/sema/channels.rs) retains the borrow origin even for an explicit dereference.
+
 ## Binding receivers
 
 The [tagged method-value branch](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/types2/call.go#L920) distinguishes a bound receiver from a method expression. [Gown](../compiler/gownc/src/sema/methods.rs) binds borrowed receivers to their original storage. It moves an owned value receiver at binding time. A local synchronous callback can carry a receiver borrow through checked calls. The existing [projection checker](../compiler/gownc/src/sema/interfaces.rs) also requires the original method permissions when narrowing an interface.

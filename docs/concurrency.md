@@ -2,6 +2,10 @@
 
 This design covers [0.2.0–0.7.0](release-plan.md#concurrency). The compiler supports [scalar channel operations](language.md#scalar-channels) and [named workers](language.md#launching-a-worker). The [owned message example](../examples/channel-transfer.gown) moves a byte buffer to a worker and back. The [selection example](../examples/select.gown) exercises the 0.4.0 clauses. The syntax follows the [Go specification](https://go.dev/ref/spec#Channel_types). Gown adds transfer and cleanup checks at task boundaries.
 
+## Channel ownership checks
+
+The [capacity-zero example](../examples/channel-transfer.gown) hands off one buffer to a worker. The [capacity-one example](../tests/pass/channel-buffered.gown) sends before a worker exists, so `len(jobs)` is exactly one. The worker changes byte `64` to `65` and returns the same storage. An empty receive after close yields a zero buffer and `false`. The [hosted allocation check](testing.md#channel-allocation-checks) verifies both paths after all task epilogues finish.
+
 ## First program
 
 The [first end-to-end test](../examples/worker.gown) starts a producer on an unbuffered channel, prints `42` once and exits. An inline call to `worker` would block before the receiver starts. Repeat with capacities one and eight to check buffered delivery.

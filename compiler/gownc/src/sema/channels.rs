@@ -41,7 +41,7 @@ impl Builder<'_> {
     pub(super) fn transfer_value(&mut self, expr: Expr, ty: Ty) -> Result<Operand> {
         if let Value::Read(Path {
             name,
-            part: Part::Whole,
+            part: Part::Whole | Part::Deref,
         }) = &expr.kind
         {
             if let Some(&slot) = self.vars.get(name) {

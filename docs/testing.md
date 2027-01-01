@@ -29,6 +29,10 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Channel allocation checks
+
+For capacities zero and one, [the desktop harness](../tests/desktop.py) runs at `-O0` and `-O2` with one and three pool workers. [The test allocator](../tests/scheduler/ownership.c) records one-byte payloads and their values at release. The channel programs require `owners 4/4 65` after task reclamation. This accounts for two queues, one worker packet and the original byte buffer. Extra copies, growth, incorrect bytes or missed releases fail the test. [The compiler cases](../compiler/gownc/tests/channels.rs) compare sender reuse, a borrowed buffer and an invalid direction on the checking and emission paths.
+
 ## Bound method demonstration
 
 [The example](../tests/pass/method-value.gown) prints `40`, `42`, `42` and `43`. Call the bound reader, mutate after its last use, forward an exclusive callback through two local functions and project `Large` to `Small`. The final mutation proves that the projection released its loan. Check the [failure locations](diagnostics.md#method-value-lifetime) and [additional cases](../compiler/gownc/tests/method_values.rs) for type arguments, captured owners and retained callback loans. Run this with the [generic method example](#generic-method-dispatch) for the fourth review.

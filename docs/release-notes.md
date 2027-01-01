@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Channel buffer handoff
+
+The compiler points to the original borrower when a sender tries to transfer `*data` from a borrowed buffer. [Capacity one](../tests/pass/channel-buffered.gown) permits an earlier send while preserving the same ownership rules as an unbuffered handoff.
+
 ## Bound methods and projections
 
 [Bind a method](../tests/pass/method-value.gown) to a local receiver and use a borrowed method as a synchronous Gown callback. The checker tracks writes and moves through the final use. An interface projection preserves the receiver permissions of every selected method.

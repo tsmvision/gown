@@ -185,3 +185,29 @@ fn queues_transfer_descriptors_and_drop_abandoned_owners() {
         assert!(ir.contains("call void %drop(ptr %slot)"));
     }
 }
+
+#[test]
+fn rendezvous_and_queued_messages_have_the_same_transfer_rules() {
+    let sync = include_str!("../../../examples/channel-transfer.gown");
+    let buffered = include_str!("../../../tests/pass/channel-buffered.gown");
+    for (capacity, source) in [(0, sync), (1, buffered)] {
+        let ir = emit_llvm(source).unwrap();
+        let make = format!("call ptr @chan.make(i64 {capacity}, i64 3,");
+        assert_eq!(ir.matches(&make).count(), 2);
+        let source = source.replace("jobs <- data", "jobs <- data; println(data[0])");
+        let d = reject(&source, "E204");
+        assert_eq!(d.span.line, d.related[0].0.line);
+        assert!(d.related[0].0.column < d.span.column);
+    }
+    let borrowed = include_str!("../../../tests/fail/channel-borrowed.gown");
+    for payload in ["data", "*data"] {
+        let d = reject(&borrowed.replace("*data", payload), "E205");
+        assert_eq!((d.span.line, d.related[0].0.line), (4, 3));
+        assert!(d.message.contains("borrowed value 'data'"));
+    }
+    let wrong = borrowed.replace("chan<- []byte", "<-chan []byte");
+    let d = reject(&wrong, "E102");
+    assert_eq!((d.span.line, d.related[0].0.line), (4, 3));
+    assert!(d.message.contains("receive-only"));
+    check("package main\nfunc send(out chan<- int, n &int) { out <- *n }\nfunc main() {}").unwrap();
+}

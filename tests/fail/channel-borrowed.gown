@@ -1,0 +1,7 @@
+package main
+
+func publish(out chan<- []byte, data &[]byte) {
+    out <- *data
+}
+
+func main() {}

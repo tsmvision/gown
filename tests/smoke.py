@@ -98,6 +98,7 @@ PASS = {
     "tests/pass/select-owners.gown": "1\n65\n2\n66\n",
     "examples/channels.gown": "42\n0\n",
     "examples/channel-transfer.gown": "65\n0\n",
+    "tests/pass/channel-buffered.gown": "1\n65\n0\n",
     "tests/pass/channel-payloads.gown": "1\n2\n3\nread\n7\nsent\n",
     "examples/worker.gown": "42\n42\n42\n",
     "tests/pass/channel-workers.gown": "128\n256\n" * 3 + "4294967295\n",
@@ -410,6 +411,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "escape-input-moved": (8, "E204"),
         "group-writer": (11, "E207"), "group-copy": (8, "E205"),
         "cancel-move": (12, "E204"), "cancel-close": (8, "E102"),
+        "channel-borrowed": (4, "E205"),
         "channel-moved": (7, "E204"), "channel-loan": (7, "E201"),
         "byte-pattern-suffix": (10, "E107"),
         "byte-prefix-order": (10, "E107"),
@@ -691,7 +693,7 @@ def main():
             elif path in ("examples/select.gown", "tests/pass/select-workers.gown", "tests/pass/select-owners.gown"):
                 assert "call i64 @choice.run(" in ir and "@choice.pending" in ir
             elif path in ("examples/channels.gown", "tests/pass/channel-queue.gown",
-                        "examples/channel-transfer.gown", "tests/pass/channel-payloads.gown",
+                        "examples/channel-transfer.gown", "tests/pass/channel-buffered.gown", "tests/pass/channel-payloads.gown",
                         "examples/worker.gown", "tests/pass/channel-workers.gown"):
                 assert "call void @chan.send(" in ir and "call void @chan.close(" in ir
                 assert "call i64 @chan.receive(" in ir
