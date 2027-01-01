@@ -1,0 +1,9 @@
+package main
+import "strings"
+
+func main() {
+	var b strings.Builder
+	held := &b
+	b.Reset()
+	println(held.Len())
+}

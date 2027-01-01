@@ -1,0 +1,95 @@
+// Copyright 2017 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strings/builder.go.
+// See src/slices/LICENSE and PATENTS.
+package strings
+
+import (
+	"unicode/utf8"
+	"io"
+)
+
+// Only storage[:used] is part of the result. Moving an owner invalidates
+// its old name, replacing the self pointer and copy guard in Go.
+type Builder struct {
+	storage []byte
+	used int
+}
+
+const maxStorage = 1152921504606846975
+
+func (b &Builder) Len() int { return b.used }
+func storageSize(data &[]byte) int { return len(data) }
+func (b &Builder) Cap() int { return storageSize(b.storage) }
+
+func snapshot(data &[]byte, n int) string {
+	if n == 0 { return "" }
+	checkString(n < maxStorage && valid(data[:n]))
+	return builderText(data[:n])
+}
+
+func (b &Builder) String() string { return snapshot(b.storage, b.used) }
+
+func (b &mut Builder) Reset() {
+	var empty []byte
+	b.storage = empty
+	b.used = 0
+}
+
+func growStorage(old &[]byte, size, n int) []byte {
+	required := size + n
+	next := required
+	if len(old) <= (maxStorage-n)/2 { next = 2*len(old)+n }
+	data := make([]byte, next)
+	copy(&mut data, old[:size])
+	return data
+}
+
+func (b &mut Builder) Grow(n int) {
+	checkString(n >= 0 && n <= maxStorage-b.used)
+	if n > b.Cap()-b.used { b.storage = growStorage(b.storage, b.used, n) }
+}
+
+func writeChunk(data &mut []byte, pos int, src &[]byte) {
+	copy(&mut data[pos:], src)
+}
+
+func (b &mut Builder) Write(p &[]byte) (int, error) {
+	b.Grow(len(p))
+	writeChunk(&mut b.storage, b.used, p)
+	b.used += len(p)
+	return len(p), nil
+}
+
+func putByte(data &mut []byte, pos, c int) { data[pos] = c }
+
+func (b &mut Builder) WriteByte(c int) error {
+	b.Grow(1)
+	putByte(&mut b.storage, b.used, c)
+	b.used++
+	return nil
+}
+
+func writeCodePoint(data &mut []byte, pos, r int) int {
+	return utf8.EncodeRune(&mut data[pos:], r)
+}
+
+func (b &mut Builder) WriteRune(r int) (int, error) {
+	width := utf8.RuneLen(r)
+	if width < 0 { width = 3 }
+	b.Grow(width)
+	size := writeCodePoint(&mut b.storage, b.used, r)
+	b.used += size
+	return size, nil
+}
+
+func writeText(data &mut []byte, pos int, s &string) {
+	copy(&mut data[pos:], s)
+}
+
+func (b &mut Builder) WriteString(s &string) (int, error) {
+	b.Grow(len(s))
+	writeText(&mut b.storage, b.used, s)
+	b.used += len(s)
+	return len(s), nil
+}

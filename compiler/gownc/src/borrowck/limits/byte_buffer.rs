@@ -2,6 +2,22 @@
 //! Calls through an arbitrary interface still invalidate the receiver.
 use super::*;
 
+pub(super) fn is_builder(f: &Function, ty: Ty) -> bool {
+    matches!(ty.record_id(), Some(id) if f.record_fields[id].string_builder)
+}
+
+pub(super) fn builder_method<'a>(
+    f: &Function,
+    name: &'a str,
+    args: &[Argument],
+) -> Option<&'a str> {
+    let (id, method) = name.strip_prefix("method.")?.split_once('.')?;
+    let Argument::Borrow(p, _, _) = args.first()? else { return None };
+    let ty = f.locals[p.slot].ty;
+    (p.index.is_none() && is_builder(f, ty) && id.parse::<usize>().ok() == ty.record_id())
+        .then_some(method)
+}
+
 impl State {
     pub(super) fn byte_buffer(
         &mut self,
@@ -38,13 +54,20 @@ impl State {
             self.save_result(out[0].0, result, i);
             return true;
         }
-        let Some(method) = name.strip_prefix("bytes.Buffer.") else { return false };
+        let builder = builder_method(f, name, args);
+        let Some(method) = builder.or_else(|| name.strip_prefix("bytes.Buffer.")) else { return false };
         let Some(Argument::Borrow(recv, write, _)) = args.first() else { return false };
         let slot = extent_owner(f, recv.slot, loans);
         let (len, cap) = self.buffer(slot);
         if !*write {
             if method == "String" {
                 self.save_result(out[0].0, Fact::buffer(len, None), i);
+                return true;
+            }
+            if method == "Cap" && builder.is_some() {
+                if let Some(n) = cap {
+                    self.save_result(out[0].0, Fact::Integer(n), i);
+                }
                 return true;
             }
             if method != "Len" {
@@ -57,10 +80,27 @@ impl State {
         }
 
         let (size, capacity) = match (method, args.get(1)) {
+            ("Reset", _) if builder.is_some() => (Some(0), Some(0)),
             ("Reset", _) => (Some(0), cap),
+            ("Grow", Some(Argument::Value(n, _, _))) if builder.is_some() => {
+                let capacity = match (len, cap, self.number(*n)) {
+                    (Some(size), Some(c), Some(n)) if n >= 0 && n <= MAX_CAP - size => {
+                        Some(if n <= c - size {
+                            c
+                        } else if c <= (MAX_CAP - n) / 2 {
+                            2 * c + n
+                        } else {
+                            size + n
+                        })
+                    }
+                    _ => None,
+                };
+                (len, capacity)
+            }
             ("Truncate", Some(Argument::Value(x, _, _))) => (self.number(*x), cap),
             ("WriteRune", Some(Argument::Value(x, _, _))) => {
                 let width = self.number(*x).map(|r| match r {
+                    ..=-1 if builder.is_some() => 3,
                     ..=127 => 1,
                     128..=2047 => 2,
                     65536..=1114111 => 4,
@@ -107,7 +147,7 @@ impl State {
         };
         let mut result = Fact::buffer(size, capacity);
         match (method, len, args.get(1)) {
-            ("Truncate", _, _) => {
+            ("Grow" | "Truncate", _, _) => {
                 if let Fact::Buffer { contents, .. } = &mut result {
                     *contents = self.contents(slot).cloned();
                 }

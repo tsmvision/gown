@@ -1,0 +1,69 @@
+// Copyright 2011, 2017 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strings/builder_test.go and replace_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"strings"
+	"bytes"
+)
+
+func check(r &strings.Replacer, s &string) {
+	replaced := r.Replace(s)
+	println(replaced)
+	var w bytes.Buffer
+	n, err := r.WriteString(&mut w, s)
+	if err != nil { println("failed") }
+	println(n)
+	println(w.String())
+}
+
+func build(n, spare int) {
+	var b strings.Builder
+	b.Grow(spare)
+	prefix := strings.Repeat("猫", n)
+	b.WriteString(prefix)
+	println(b.Len())
+	old := b.String()
+	b.Grow(n+10)
+	if b.Cap()-b.Len() < n+10 { println("failed") }
+	capacity := b.Cap()
+	for i := 0; i < n; i++ { b.WriteByte(65) }
+	b.WriteRune(-1)
+	b.WriteRune(128512)
+	end := []byte{206,187}
+	b.Write(end)
+	if b.Cap() != capacity { println("failed") }
+	println(b.Len())
+	text := b.String()
+	b.Reset()
+	b.WriteString("next")
+	println(old)
+	println(text)
+	println(b.String())
+}
+
+func main() {
+	no := strings.NewReplacer()
+	empty := strings.NewReplacer("", "X")
+	first := strings.NewReplacer("", "X", "o", "O", "foo", "1")
+	last := strings.NewReplacer("o", "O", "foo", "1", "", "X")
+	prefix := strings.NewReplacer("foo", "A", "foobar", "B", "foo", "C", "oo", "Y", "A", "7")
+	reverse := strings.NewReplacer("foobar", "B", "foo", "A", "bar", "9")
+	unicode := strings.NewReplacer("a", "猫", "λ", "x", "猫", "dog", "λ猫", "")
+	single := strings.NewReplacer("aba", "X")
+	for n := 0; n <= 48; n++ {
+		for k := 0; k <= 64; k++ { build(n, k) }
+		s := strings.Repeat("oifooAfoobarfoo-", n)
+		t := strings.Repeat("ababa猫λ猫한글a", n)
+		check(no, t)
+		check(empty, s)
+		check(first, s)
+		check(last, s)
+		check(prefix, s)
+		check(reverse, s)
+		check(unicode, t)
+		check(single, t)
+	}
+}

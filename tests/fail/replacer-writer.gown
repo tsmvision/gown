@@ -1,0 +1,8 @@
+package main
+import "strings"
+
+func main() {
+	var b strings.Builder
+	r := strings.NewReplacer("a", "b")
+	r.WriteString(b, "a")
+}

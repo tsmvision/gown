@@ -1,0 +1,95 @@
+// Copyright 2011, 2017 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strings/builder_test.go and replace_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	t "strings"
+	"bytes"
+	"io"
+	"errors"
+)
+
+func build() {
+	var b t.Builder
+	if b.Len() != 0 || b.Cap() != 0 || b.String() != "" { println("zero") }
+	b.Grow(32)
+	space := b.Cap()
+	n, err := b.WriteString("hello")
+	if n != 5 || err != nil || space < 32 { println("write") }
+	saved := b.String()
+	if b.WriteByte(32) != nil { println("space") }
+	m, cause := b.WriteRune(29483)
+	if m != 3 || cause != nil { println("rune") }
+	p := []byte{226,130}
+	q, issue := b.Write(p)
+	if q != 2 || issue != nil { println("partial rune") }
+	p[0] = 65
+	b.WriteByte(172)
+	io.WriteString(&mut b, "!")
+	if b.Len() != 13 || b.Cap() != space || b.String() != "hello 猫€!" { println("content") }
+	snapshot := b.String()
+	reader := t.NewReader(snapshot)
+	if reader.Len() != 13 { println("reader") }
+	b.Reset()
+	if b.Len() != 0 || b.Cap() != 0 || saved != "hello" || snapshot != "hello 猫€!" { println("reset") }
+	w, fail := b.WriteRune(-1)
+	if w != 3 || fail != nil || b.String() != "�" { println("invalid") }
+	b.Grow(200)
+	if b.Cap() < 203 || b.String() != "�" { println("grow") }
+	next := b
+	next.WriteString("!")
+	if next.String() != "�!" { println("move") }
+}
+
+func verify(r &t.Replacer, s, want &string) {
+	if r.Replace(s) != want { println("replace"); println(want) }
+	var b bytes.Buffer
+	n, err := r.WriteString(&mut b, s)
+	if n != len(want) || err != nil || b.String() != want { println("writer") }
+}
+
+type Stop struct { Mode int; Calls int }
+func (w &mut Stop) Write(data &[]byte) (int, error) {
+	w.Calls++
+	if w.Calls == 1 { return len(data), nil }
+	if w.Mode == 1 { return 1, io.ErrClosedPipe }
+	if w.Mode == 2 { return len(data)+1, nil }
+	return 1, nil
+}
+
+func failures() {
+	r := t.NewReplacer("a", "123")
+	var w Stop
+	n, err := r.WriteString(&mut w, "zzabca")
+	if n != 3 || !errors.Is(err, io.ErrShortWrite) || w.Calls != 2 { println("short") }
+	w.Calls = 0
+	w.Mode = 1
+	m, cause := r.WriteString(&mut w, "zzabca")
+	if m != 3 || !errors.Is(cause, io.ErrClosedPipe) || w.Calls != 2 { println("partial") }
+	w.Calls = 0
+	w.Mode = 2
+	count, invalid := r.WriteString(&mut w, "zzabca")
+	if count != 2 || invalid == nil || w.Calls != 2 { println("invalid count") }
+}
+
+func main() {
+	build()
+	empty := t.NewReplacer()
+	verify(empty, "hello", "hello")
+	high := t.NewReplacer("", "X", "o", "O")
+	verify(high, "oiio", "XOXiXiXOX")
+	verify(high, "한글", "X한X글X")
+	verify(high, "", "X")
+	low := t.NewReplacer("o", "O", "", "X")
+	verify(low, "oiio", "OXiXiOX")
+	pairs := []string{"foo", "A", "foobar", "B", "foo", "C", "bar", "!", "A", "B"}
+	order := t.NewReplacer(pairs...)
+	verify(order, "foobar", "A!")
+	verify(order, "fooA", "AB")
+	utf := t.NewReplacer("a", "", "猫", "cat", "λ", "l")
+	verify(utf, "λ猫ab", "lcatb")
+	failures()
+	println("ok")
+}

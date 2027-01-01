@@ -787,6 +787,33 @@ func main() {
 }
 ```
 
+### String builders and replacers
+
+A zero `strings.Builder` is ready to write. `Len()` and `Cap()` count bytes. `Grow(n)` reserves room for at least `n` additional bytes. `Reset()` releases storage. A move transfers ownership and invalidates the old name. `String()` returns an independent, validated snapshot that survives later writes and resets. The current contents must form complete, NUL-free UTF-8 at that point.
+
+`Write(data)`, `WriteString(text)` and `WriteRune(r)` return a byte count and an error. Invalid rune values encode as U+FFFD. `WriteByte(c)` accepts an integer from 0 through 255 and returns an error value. Writes take exclusive access to the builder. Pass `&mut b` as an `io.Writer`.
+
+`strings.NewReplacer(old, new, ...)` takes ownership of search and replacement pairs. Expanding `pairs...` moves a string slice. The first matching pair wins at each position. Matches do not overlap and replacement text is never scanned again. Empty keys match at code point boundaries, including the end, at most once per position. `Replace(s)` returns an owned string. `WriteString(&mut dst, s)` streams the same output to a writer, returning the number of accepted bytes and the first error, including `io.ErrShortWrite` for a silent short write.
+
+```gown
+package main
+
+import "strings"
+
+func main() {
+    var b strings.Builder
+    b.Grow(20)
+    b.WriteString("one cat")
+    b.WriteByte(33)
+    text := b.String()
+    b.Reset()
+    r := strings.NewReplacer("one", "a", "cat", "kitten")
+    r.WriteString(&mut b, text)
+    println(text)
+    println(b.String())
+}
+```
+
 ### Cutting strings and bytes
 
 `strings` and `bytes` share these operations. Inputs are shared borrows. A returned string or byte slice owns its storage, including an unchanged input on a miss. You can reuse or edit the original byte slice after the call.

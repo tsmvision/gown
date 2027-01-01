@@ -1,0 +1,8 @@
+package main
+import "strings"
+
+func main() {
+	var b strings.Builder
+	b.WriteString("ok")
+	b.Grow(1152921504606846975)
+}

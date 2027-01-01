@@ -88,6 +88,8 @@ pub(crate) struct CLayout {
 
 #[derive(Clone)]
 pub(crate) struct RecordInfo {
+    // Set only for the nominal type in the bundled strings package.
+    pub(crate) string_builder: bool,
     pub(crate) native: Option<CLayout>,
     // Retain names only for records with a declared native layout.
     pub(crate) c_names: Option<std::rc::Rc<(String, Vec<String>)>>,

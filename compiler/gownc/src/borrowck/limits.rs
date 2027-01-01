@@ -2192,6 +2192,7 @@ impl State {
                 self.forget_extent(s);
                 let fact = match f.locals[s].ty {
                     Ty::Number(_) | Ty::Float(_) | Ty::Bool => Integer(0),
+                    ty if byte_buffer::is_builder(f, ty) => Fact::buffer(Some(0), Some(0)),
                     Ty::Array(..) | Ty::Record(..) | Ty::OwnedRecord(..) => {
                         Fact::Aggregate(Rc::new(Members {
                             default: Some(0),
@@ -2752,6 +2753,34 @@ impl State {
         // An exclusive callee might grow its receiver before returning.
         if let Action::Call(_, name, args) = &inst.op {
             self.slice_edit(name, args, f, loans, at)?;
+            if name == "strings.NewReplacer" {
+                if let [Argument::Value(x, _, pos)] = args.as_slice() {
+                    if let Some(Fact::Buffer { len: Some(n), .. }) = self.operand_fact(*x) {
+                        if n % 2 != 0 {
+                            return Err(pos
+                                .error(
+                                    "E102",
+                                    format!("strings.NewReplacer needs pairs, got {n} strings"),
+                                )
+                                .help("supply a replacement after each search string"));
+                        }
+                    }
+                }
+            }
+            if let (Some("Grow"), [Argument::Borrow(p, _, _), Argument::Value(n, _, pos)]) =
+                (byte_buffer::builder_method(f, name, args), args.as_slice())
+            {
+                let size = self.buffer(extent_owner(f, p.slot, loans)).0.unwrap_or(0);
+                if let Some(count) = self.number(*n).filter(|&n| n < 0 || n > MAX_CAP - size) {
+                    let d = pos
+                        .error(
+                            "E105",
+                            format!("strings.Builder.Grow cannot reserve {count} more bytes"),
+                        )
+                        .help("use a nonnegative count within the remaining buffer limit");
+                    return Err(self.explain(f, *n, d));
+                }
+            }
             if name == "internal.checkChunk" {
                 if let [Argument::Value(step, _, pos)] = args.as_slice() {
                     if let Some(n) = self.number(*step).filter(|&n| n < 1) {
@@ -3029,13 +3058,16 @@ impl State {
                 if matches!(
                     name.as_str(),
                     "bytes.Buffer.WriteByte" | "bytes.Buffer.ReadBytes" | "bytes.Buffer.ReadString"
-                ) =>
+                ) || byte_buffer::builder_method(f, name, args) == Some("WriteByte") =>
             {
                 if let Some(Argument::Value(x, Ty::INT, _)) = args.get(1) {
                     check_byte(*x)?;
                 }
             }
-            Action::Call(_, ref name, ref args) if name == "bytes.Buffer.String" => {
+            Action::Call(_, ref name, ref args)
+                if name == "bytes.Buffer.String"
+                    || byte_buffer::builder_method(f, name, args) == Some("String") =>
+            {
                 if let Some(Argument::Borrow(recv, false, _)) = args.first() {
                     let slot = extent_owner(f, recv.slot, loans);
                     let invalid = match (self.buffer(slot).0, self.contents(slot)) {
@@ -3047,6 +3079,12 @@ impl State {
                         _ => false,
                     };
                     if invalid {
+                        if name != "bytes.Buffer.String" {
+                            return Err(at
+                                .error("E105", "strings.Builder contains invalid UTF-8 or NUL")
+                                .note(f.locals[slot].at, "the builder is bound here")
+                                .help("write complete, non-NUL UTF-8 before calling String"));
+                        }
                         return Err(at.error("E105", "buffer contains invalid UTF-8 or NUL")
                             .note(f.locals[slot].at, "the byte buffer is bound here")
                             .help("use Bytes for arbitrary binary data or ReadString to handle a text error"));

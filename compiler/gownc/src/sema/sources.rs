@@ -81,6 +81,10 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
     let rename = |name: &mut String| {
         if names.contains(name) {
             *name = format!("{prefix}.{name}");
+        } else if prefix == "strings" && name == "builderText" {
+            *name = "internal.decodedText".into();
+        } else if prefix == "strings" && name == "checkString" {
+            *name = "internal.checkSlice".into();
         } else if matches!(
             (prefix, name.as_str()),
             ("maphash", "seedWord" | "checkSeed") | ("list", "newIdentity")
@@ -317,7 +321,13 @@ pub(crate) fn lower(
     // Allocate one immutable width table before lowering. Its rows follow
     // dependency order and are shared by all MIR bodies, including adapters.
     let mut table = Table {
-        record_fields: record_widths(ordered.iter().flat_map(|u| &u.module.records)),
+        record_fields: record_widths(ordered.iter().flat_map(|u| {
+            let package = match u.id {
+                Some(PackageId::Bundled(name)) => Some(name),
+                _ => None,
+            };
+            u.module.records.iter().map(move |record| (package, record))
+        })),
         ..Table::default()
     };
     let mut exports: HashMap<PackageId, Exports> = HashMap::new();
@@ -348,9 +358,13 @@ pub(crate) fn lower(
             .retain(|name, _| name.starts_with("method."));
         for import in &module.imports {
             if let Some(&child) = paths.get(import.path.as_str()) {
-                table
-                    .local_imports
-                    .insert(import.path.clone(), child.symbol());
+                // strings combines nominal record exports with the built-in
+                // reader. Resolve both in the same namespace, even via aliases.
+                if child != PackageId::Bundled("strings") {
+                    table
+                        .local_imports
+                        .insert(import.path.clone(), child.symbol());
+                }
                 let exported = &exports[&child];
                 table.types.extend(exported.types.iter().cloned());
                 if import.path == "testing"
@@ -400,6 +414,14 @@ pub(crate) fn lower(
         }
         if id == Some(PackageId::Bundled("list")) {
             table.register("newIdentity", &[], &[Integer::Uint64.ty()]);
+        }
+        if id == Some(PackageId::Bundled("strings")) {
+            table.register("checkString", &[(Mode::Value, Ty::Bool)], &[]);
+            table.register(
+                "builderText",
+                &[(Mode::Shared, Ty::Buffer(Element::Byte))],
+                &[Ty::String],
+            );
         }
         let mut functions = lower_declarations(module, &mut table, &bundled).map_err(report)?;
         for mut f in bundled {

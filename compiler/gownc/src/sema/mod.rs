@@ -257,18 +257,20 @@ fn lower_module(mut module: frontend::Module, table: &mut Table) -> Result<Vec<F
         std::mem::take(&mut module.imports),
         !module.records.is_empty(),
     )?;
-    table.record_fields = record_widths(&module.records);
+    table.record_fields = record_widths(module.records.iter().map(|r| (None, r)));
     let functions = lower_declarations(module, table, &result)?;
     result.extend(functions);
     Ok(result)
 }
 
-fn record_widths<'a>(records: impl IntoIterator<Item = &'a frontend::Record>) -> RecordFields {
+fn record_widths<'a>(
+    records: impl IntoIterator<Item = (Option<&'static str>, &'a frontend::Record)>,
+) -> RecordFields {
     use frontend::FieldKind;
     std::rc::Rc::new(
         records
             .into_iter()
-            .map(|record| {
+            .map(|(package, record)| {
                 let mut integers = vec![];
                 let mut descriptors = vec![];
                 for field in &record.fields {
@@ -280,6 +282,7 @@ fn record_widths<'a>(records: impl IntoIterator<Item = &'a frontend::Record>) ->
                     }
                 }
                 RecordInfo {
+                    string_builder: package == Some("strings") && record.name == "Builder",
                     native: None,
                     c_names: record.repr_c.then(|| {
                         std::rc::Rc::new((
@@ -3169,6 +3172,14 @@ impl Builder<'_> {
                         "E102",
                         format!("'{display}' expects at least {fixed} arguments"),
                     ));
+                }
+                if name == "strings.NewReplacer" && args.len() % 2 != 0 {
+                    return Err(at
+                        .error(
+                            "E102",
+                            "strings.NewReplacer needs an even number of arguments",
+                        )
+                        .help("supply a replacement after each search string"));
                 }
                 convert_sql = name == "sql.DB.Exec";
                 let items = args.split_off(fixed);

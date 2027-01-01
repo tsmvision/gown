@@ -66,7 +66,16 @@ const PACKAGES: &[(&str, Option<&str>)] = &[
     ("slices", None),
     ("sort", source!("sort/sort.gown", "sort/interface.gown")),
     ("strconv", None),
-    ("strings", None),
+    // The record types use the package graph. The reader and the existing
+    // free functions still have compiler-assisted signatures.
+    (
+        "strings",
+        source!(
+            "strings/builder.gown",
+            "strings/replacer.gown",
+            "internal/utf8.gown"
+        ),
+    ),
     ("sync", None),
     (
         "text/template",

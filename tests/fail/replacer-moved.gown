@@ -1,0 +1,8 @@
+package main
+import "strings"
+
+func main() {
+	pairs := []string{"a", "b"}
+	r := strings.NewReplacer(pairs...)
+	println(len(pairs))
+}

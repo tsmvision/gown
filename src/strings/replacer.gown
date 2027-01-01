@@ -1,0 +1,78 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strings/replace.go.
+// See src/slices/LICENSE and PATENTS.
+
+type Replacer struct { pairs []string }
+
+func NewReplacer(oldnew ...string) Replacer {
+	checkString(len(oldnew)%2 == 0)
+	return Replacer{pairs: oldnew}
+}
+
+// Compare bytes without forming a text view whose end could split a rune.
+func matchesKey(s, key &string, pos int) bool {
+	if len(key) > len(s)-pos { return false }
+	for k := 0; k < len(key); k++ {
+		if s[pos+k] != key[k] { return false }
+	}
+	return true
+}
+
+// Keep the priority of the first matching pair, including duplicates.
+// Suppress an empty key for just one lookup after matching an empty key.
+func lookupPair(pairs &[]string, s &string, i int, skipEmpty bool) (int, int) {
+	for j := 0; j < len(pairs); j += 2 {
+		key := &pairs[j]
+		size := len(key)
+		if size == 0 && skipEmpty { continue }
+		if matchesKey(s, key, i) { return j, size }
+	}
+	return -1, 0
+}
+
+func writePart(w &mut io.Writer, text &string) (int, error) {
+	if len(text) == 0 { return 0, nil }
+	n, err := io.WriteString(w, text)
+	if err == nil && n != len(text) { return n, io.ErrShortWrite }
+	return n, err
+}
+
+func replaceInto(pairs &[]string, w &mut io.Writer, s &string) (int, error) {
+	total := 0
+	last := 0
+	prevEmpty := false
+	for i := 0; i <= len(s); {
+		j, size := lookupPair(pairs, s, i, prevEmpty)
+		prevEmpty = j >= 0 && size == 0
+		if j >= 0 {
+			n, err := writePart(w, s[last:i])
+			total += n
+			if err != nil { return total, err }
+			m, cause := writePart(w, pairs[j+1])
+			total += m
+			if cause != nil { return total, cause }
+			i += size
+			last = i
+			continue
+		}
+		if i == len(s) { break }
+		// Empty keys never split a well-formed Gown code point.
+		_, width := utf8.DecodeRuneInString(s[i:])
+		i += width
+	}
+	end, issue := writePart(w, s[last:])
+	return total+end, issue
+}
+
+func (r &Replacer) WriteString(w &mut io.Writer, s &string) (int, error) {
+	return replaceInto(r.pairs, w, s)
+}
+
+func (r &Replacer) Replace(s &string) string {
+	var b Builder
+	b.Grow(len(s))
+	_, err := r.WriteString(&mut b, s)
+	checkString(err == nil)
+	return b.String()
+}

@@ -24,6 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [strings.Builder](../src/strings/builder.gown) and [Replacer](../src/strings/replacer.gown) | [Builder writes, Len, Cap, Grow, Reset, String and NewReplacer with Replace and WriteString](language.md#string-builders-and-replacers) | Builders move and return independent text. Replacers consume pairs, prioritize argument order and scan empty keys at UTF-8 boundaries. The Go trie and byte fast paths remain open. |
 | [strings](../src/strings/cut.gown) and [bytes](../src/bytes/cut.gown) cuts | [Cut and CutLast, prefix and suffix operations, ReplaceAll, ContainsFunc and ToValidUTF8](language.md#cutting-strings-and-bytes). Bytes also supports ContainsAny and ContainsRune. | Results own their storage. Bytes can contain malformed UTF-8. Text always passes validation. |
 | [strings](../src/strings/iter.gown) and [bytes](../src/bytes/iter.gown) sequences | Lines, SplitSeq, SplitAfterSeq, FieldsSeq and FieldsFuncSeq | Immediate range loops borrow each piece. Collect and AppendSeq retain independent pieces. Sorted also accepts string pieces. Stored function iterators remain open. |
 | [maps](../compiler/gownc/src/sema/maps.rs) | Maps by integer or string key with integer values. Clone, Copy, Equal, EqualFunc, DeleteFunc, Insert and Collect. All, Keys and Values use the [range implementation](../compiler/gownc/src/sema/range.rs) for all supported map types | Insert and Collect take an immediate All sequence. Filtering lends text keys. Copy and Clone own dynamic keys independently. Arbitrary stored sequences remain open. |
@@ -253,6 +254,26 @@ do
     "$base/consumers-$level" > "$base/consumers-$level.txt"
     cmp "$base/consumers.expected" "$base/consumers-$level.txt"
     wc -l "$base/consumers-$level.txt"
+done
+```
+
+## Reproduce the builder and replacer comparison
+
+The [program](../tests/stdlib/builders.gown) tries 49 input sizes with 65 initial space requests each. It compares length and growth guarantees, UTF-8 writes, snapshots across resets and eight sets of replacement rules. Both native builds matched all 17,101 lines from Go on Apple silicon. The [Gown-specific cases](../tests/pass/go-builder.gown) cover empty keys on multibyte input and partial writes. Use the project-local Go environment above.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/"strings"/"strings"; "fmt"/' -e 's/println(/fmt.Println(/g' -e 's/\&string/string/g' -e 's/r strings\.Replacer/r *strings.Replacer/g' -e 's/\&mut /\&/g' tests/stdlib/builders.gown > "$base/builders.go"
+go run "$base/builders.go" > "$base/builders.expected"
+test "$(wc -l < "$base/builders.expected")" -eq 17101
+"$GOWN" emit-llvm tests/stdlib/builders.gown > "$base/builders.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/builders.ll" -o "$base/builders-$level"
+    "$base/builders-$level" > "$base/builders-$level.txt"
+    cmp "$base/builders.expected" "$base/builders-$level.txt"
+    wc -l "$base/builders-$level.txt"
 done
 ```
 
