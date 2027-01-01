@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify nested reader loans, buffer CopyN and all earlier stream work on the three hosts. Continue positional reads and section boundaries. |
+| First open checks | Check section offsets and the 19 public stream interfaces on Windows, Ubuntu and macOS. Continue with ordered reads and writes from go1.0.1 multi.go. |
 
 ## go1.0.1 work log
 
@@ -538,6 +538,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [Run 171](https://github.com/tsmvision/gown/actions/runs/53069957475) confirmed the earlier resizing expectation failed on macOS and Ubuntu. With revised counts, [run 172](https://github.com/tsmvision/gown/actions/runs/53070381510) has passed the Ubuntu and Windows desktop jobs. macOS, installation and archive results are still outstanding.
 - Adapt `LimitReader` and `TeeReader` and the `ReadFrom` branch of `CopyN` from `go1.0.1`. [Reader lifetimes](memory-model.md#reader-lifetimes) include both endpoints through nested calls. [Native tests](testing.md#go-101-stream-operations) check exact contents, error ordering, zero and negative limits and closed writers. Keep `LimitedReader` fields and optional method discovery open.
+
+### 2026-12-31 · Positional reads and composed stream interfaces
+
+- Use the 19 public method sets in [io.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/io/io.go). Support borrowed sections with independent cursors and preserve the source through nested sections. [The tests](testing.md#go-101-stream-operations) pin clipping, invalid seeks and projection into smaller method sets.
+- [Run 175](https://github.com/tsmvision/gown/actions/runs/53071312111) passed Windows. [Run 176](https://github.com/tsmvision/gown/actions/runs/53071841309) entered Ubuntu regression checks. Keep full verification pending.
 
 ## Standing instructions
 

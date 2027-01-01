@@ -213,8 +213,28 @@ impl Table {
     }
 
     pub(super) fn io_signatures(&mut self) {
-        self.types.insert("io.Reader".into(), Ty::READER);
-        self.types.insert("io.Writer".into(), Ty::IO_WRITER);
+        for (id, &(name, _)) in IO_INTERFACES.iter().enumerate() {
+            self.types.insert(name.into(), Ty::Interface(id));
+        }
+        let integer = (Mode::Value, Ty::INT);
+        self.types
+            .insert("io.SectionReader".into(), Ty::SectionReader);
+        self.register(
+            "io.NewSectionReader",
+            &[(Mode::Shared, Ty::READER_AT), integer, integer],
+            &[Ty::SectionReader],
+        );
+        for method in ["Read", "ReadAt", "Seek"] {
+            self.functions.insert(
+                format!("io.SectionReader.{method}"),
+                io_method(Ty::SectionReader, method),
+            );
+        }
+        self.register(
+            "io.SectionReader.Size",
+            &[(Mode::Shared, Ty::SectionReader)],
+            &[Ty::INT],
+        );
         let reader = (Mode::Unique, Ty::READER);
         self.register(
             "io.LimitReader",
@@ -255,6 +275,61 @@ impl Table {
             },
         );
     }
+}
+
+// Public method sets from go1.0.1 src/pkg/io/io.go. The first three IDs
+// are used by library signatures across packages. Each list is sorted for
+// method lookup and for projection into smaller borrowed interfaces.
+pub(super) const IO_INTERFACES: &[(&str, &[&str])] = &[
+    ("io.Reader", &["Read"]),
+    ("io.Writer", &["Write"]),
+    ("io.ReaderAt", &["ReadAt"]),
+    ("io.WriterAt", &["WriteAt"]),
+    ("io.Closer", &["Close"]),
+    ("io.Seeker", &["Seek"]),
+    ("io.ReadWriter", &["Read", "Write"]),
+    ("io.ReadCloser", &["Close", "Read"]),
+    ("io.WriteCloser", &["Close", "Write"]),
+    ("io.ReadWriteCloser", &["Close", "Read", "Write"]),
+    ("io.ReadSeeker", &["Read", "Seek"]),
+    ("io.WriteSeeker", &["Seek", "Write"]),
+    ("io.ReadWriteSeeker", &["Read", "Seek", "Write"]),
+    ("io.ReaderFrom", &["ReadFrom"]),
+    ("io.WriterTo", &["WriteTo"]),
+    ("io.ByteReader", &["ReadByte"]),
+    ("io.ByteScanner", &["ReadByte", "UnreadByte"]),
+    ("io.RuneReader", &["ReadRune"]),
+    ("io.RuneScanner", &["ReadRune", "UnreadRune"]),
+];
+
+pub(super) fn io_method(ty: Ty, method: &str) -> Signature {
+    let receiver = (Mode::Unique, ty);
+    let integer = (Mode::Value, Ty::INT);
+    let mut sig = Signature {
+        args: vec![receiver],
+        ret: vec![Ty::INT, Ty::Error],
+    };
+    match method {
+        "Read" => return read_signature(ty),
+        "Write" => return write_signature(ty),
+        "ReadAt" => {
+            sig = read_signature(ty);
+            sig.args[0].0 = Mode::Shared;
+            sig.args.push(integer);
+        }
+        "WriteAt" => {
+            sig = write_signature(ty);
+            sig.args.push(integer);
+        }
+        "ReadByte" => {}
+        "ReadRune" => sig.ret = vec![Ty::INT, Ty::INT, Ty::Error],
+        "Close" | "UnreadByte" | "UnreadRune" => sig.ret = vec![Ty::Error],
+        "Seek" => sig.args.extend([integer, integer]),
+        "ReadFrom" => sig.args.push((Mode::Unique, Ty::READER)),
+        "WriteTo" => sig.args.push((Mode::Unique, Ty::IO_WRITER)),
+        _ => unreachable!("unknown io method {method}"),
+    }
+    sig
 }
 
 pub(super) fn read_signature(ty: Ty) -> Signature {

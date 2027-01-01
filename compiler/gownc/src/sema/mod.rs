@@ -201,6 +201,7 @@ impl Table {
             Ty::StringReader => Some("strings.Reader"),
             Ty::HexDumper => Some("hex.dumper"),
             Ty::StreamReader => Some("io.streamReader"),
+            Ty::SectionReader => Some("io.SectionReader"),
             Ty::DecodeError => Some("json.DecodeError"),
             Ty::CorruptInput(crate::Codec::Hex) => Some("hex.InvalidByteError"),
             Ty::Database => Some("sql.DB"),
@@ -535,6 +536,7 @@ fn lower_declarations(
                     Ty::ByteBuffer
                         | Ty::BytesReader
                         | Ty::StringReader
+                        | Ty::SectionReader
                         | Ty::File
                         | Ty::Conn
                         | Ty::Listener
@@ -834,6 +836,7 @@ impl Builder<'_> {
             Ty::StringReader => "strings.Reader".into(),
             Ty::HexDumper => "hex dumper".into(),
             Ty::StreamReader => "io reader adapter".into(),
+            Ty::SectionReader => "io.SectionReader".into(),
             Ty::Interface(id) => self.table.interfaces[id].name.clone(),
             Ty::Writer => "http.ResponseWriter".into(),
             Ty::Request => "http.Request".into(),
@@ -2127,7 +2130,10 @@ impl Builder<'_> {
                 }
                 let p = self.place(path, at, false)?;
                 let ty = self.out.ty(p);
-                if matches!(ty, Ty::BytesReader | Ty::StringReader | Ty::StreamReader) {
+                if matches!(
+                    ty,
+                    Ty::BytesReader | Ty::StringReader | Ty::StreamReader | Ty::SectionReader
+                ) {
                     return Err(at
                         .error("E205", "a reader cannot move away from its borrowed input")
                         .help(
@@ -3165,6 +3171,12 @@ impl Builder<'_> {
                     return Err(at.error("E205", "a reader needs a shared input for its lifetime"));
                 };
                 CallResult::StreamBorrow(kind, *p, None, t)
+            }
+            &[(t, Ty::SectionReader)] => {
+                let [Argument::Borrow(src, false, _), _, _] = operands.as_slice() else {
+                    return Err(at.error("E205", "a section requires a shared positional reader"));
+                };
+                CallResult::StreamBorrow(Ty::SectionReader, *src, None, t)
             }
             &[(t, Ty::StreamReader)] => {
                 let [Argument::Borrow(src, true, _), other] = operands.as_slice() else {

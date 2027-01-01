@@ -30,9 +30,10 @@ impl CallResult {
             Self::Header(..) => {
                 Err(at.error("E205", "a header borrow cannot become an owned value"))
             }
-            Self::StreamBorrow(Ty::BytesReader | Ty::StringReader | Ty::StreamReader, ..) => {
-                Err(at.error("E205", "bind a reader to a local with :="))
-            }
+            Self::StreamBorrow(
+                Ty::BytesReader | Ty::StringReader | Ty::StreamReader | Ty::SectionReader,
+                ..,
+            ) => Err(at.error("E205", "bind a reader to a local with :=")),
             Self::StreamBorrow(Ty::Scanner, ..) => {
                 Err(at.error("E205", "bind a scanner to a local with :="))
             }

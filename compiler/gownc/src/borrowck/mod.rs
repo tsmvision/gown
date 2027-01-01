@@ -118,17 +118,14 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
                 if loans[p.slot].is_some() {
                     let last = uses.entry(p.slot).or_default();
                     *last = (*last).max(i);
-                    // A reborrow retains the tee's writer and any cursor's
-                    // shared input through the last indirect read.
+                    // Retain each enclosing section, the tee writer and the
+                    // original cursor input through the last indirect read.
                     if has_adapters {
                         let mut slot = p.slot;
                         while let Some(loan) = loans[slot] {
                             if loan.cursor || loan.writer.is_some() {
                                 let last = uses.entry(slot).or_default();
                                 *last = (*last).max(i);
-                                if loan.cursor {
-                                    break;
-                                }
                             }
                             slot = loan.owner.slot;
                         }

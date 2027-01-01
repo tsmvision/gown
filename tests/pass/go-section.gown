@@ -1,0 +1,103 @@
+package main
+
+import (
+    "bytes"
+    "errors"
+    "io"
+    "strings"
+)
+
+func position(r &mut io.Seeker, delta, origin, want int) {
+    pos, err := r.Seek(delta, origin)
+    if want < 0 {
+        if err == nil || pos != 0 { println("accepted invalid seek") }
+    } else if err != nil || pos != want {
+        println("seek")
+    }
+}
+
+func sequential(r &mut io.ReadSeeker) {
+    buf := make([]byte, 5)
+    a, first := r.Read(&mut buf[:2])
+    if a != 2 || first != nil || buf[0] != 50 || buf[1] != 51 { println("prefix") }
+    position(r, 1, 1, 3)
+    position(r, 2, 1, -1)
+    position(r, -5, 2, -1)
+    position(r, 0, 3, -1)
+    position(r, 9223372036854775807, 1, -1)
+    position(r, 0, 1, 3)
+    b, second := r.Read(&mut buf)
+    if b != 1 || second != nil || buf[0] != 53 { println("suffix") }
+    n, end := r.Read(&mut buf)
+    if n != 0 || !errors.Is(end, io.EOF) { println("end") }
+    position(r, -4, 2, 0)
+    position(r, 4, 0, 4)
+    position(r, 0, 0, 0)
+    m, third := io.ReadFull(r, &mut buf[:4])
+    if m != 4 || third != nil || buf[0] != 50 || buf[3] != 53 { println("all") }
+}
+
+func section(src &io.ReaderAt) {
+    s := io.NewSectionReader(src, 2, 4)
+    if s.Size() != 4 { println("size") }
+    dst := make([]byte, 4)
+    n, first := s.ReadAt(&mut dst, 2)
+    if n != 2 || first != nil || dst[0] != 52 || dst[1] != 53 || dst[2] != 0 { println("clipped") }
+    m, before := s.ReadAt(&mut dst, -1)
+    if m != 0 || !errors.Is(before, io.EOF) { println("before") }
+    z, after := s.ReadAt(&mut dst, 4)
+    if z != 0 || !errors.Is(after, io.EOF) { println("after") }
+    sequential(&mut s)
+    nested := io.NewSectionReader(s, 1, 2)
+    var out bytes.Buffer
+    count, problem := io.Copy(&mut out, &mut nested)
+    if count != 2 || problem != nil || out.String() != "34" { println("nested") }
+    position(&mut s, 0, 1, 4)
+    late := io.NewSectionReader(src, 7, 3)
+    p, partial := late.Read(&mut dst)
+    if p != 1 || !errors.Is(partial, io.EOF) || dst[0] != 55 { println("late") }
+    position(&mut late, 0, 1, 1)
+    empty := io.NewSectionReader(src, 0, 0)
+    q, issue := empty.Read(&mut dst)
+    if q != 0 || !errors.Is(issue, io.EOF) || empty.Size() != 0 { println("empty") }
+}
+
+func rewind(r &mut io.ByteScanner) {
+    b, err := r.ReadByte()
+    if b != 48 || err != nil || r.UnreadByte() != nil { println("byte") }
+}
+
+func runeCheck(r &mut io.RuneScanner) {
+    point, width, err := r.ReadRune()
+    if point != 48 || width != 1 || err != nil || r.UnreadRune() != nil { println("rune") }
+}
+
+func transfer(dst &mut io.ReaderFrom, src &mut io.Reader) {
+    n, err := dst.ReadFrom(src)
+    if n != 8 || err != nil { println("reader from") }
+}
+
+func drain(src &mut io.WriterTo, dst &mut io.Writer) {
+    n, err := src.WriteTo(dst)
+    if n != 8 || err != nil { println("writer to") }
+}
+
+func main() {
+    text := "01234567"
+    r := strings.NewReader(text)
+    section(r)
+    if r.Len() != 8 { println("changed input") }
+    rewind(&mut r)
+    runeCheck(&mut r)
+    var mid bytes.Buffer
+    transfer(&mut mid, &mut r)
+    var out bytes.Buffer
+    drain(&mut mid, &mut out)
+    if out.String() != text || mid.Len() != 0 { println("transfer") }
+    data := make([]byte, 8)
+    copy(&mut data, text)
+    src := bytes.NewReader(data)
+    section(src)
+    data[0] = 65
+    println("ok")
+}

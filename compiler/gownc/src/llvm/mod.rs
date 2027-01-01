@@ -89,6 +89,7 @@ fn ty(t: Ty) -> String {
         Ty::Scanner => "%scanner".into(),
         Ty::HexDumper => "%hex.dumper".into(),
         Ty::StreamReader => "%io.reader".into(),
+        Ty::SectionReader => "%io.section".into(),
         Ty::BytesReader | Ty::StringReader => "%cursor".into(),
         Ty::Conn | Ty::Listener => "%socket".into(),
         Ty::Error => "%error".into(),
@@ -964,6 +965,9 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
                     .replace("IS_TEXT", text),
             );
         }
+    }
+    if uses(Ty::SectionReader) || calls("io.NewSectionReader") {
+        header.push_str(include_str!("section.ll"));
     }
     let copy_n = calls("bytes.copyN");
     if uses(Ty::StreamReader) || calls("io.LimitReader") || calls("io.TeeReader") || copy_n {

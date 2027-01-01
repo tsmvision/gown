@@ -1,0 +1,12 @@
+package main
+
+import ("io"; "bytes")
+func main() {
+    data := []byte{1, 2, 3}
+    src := bytes.NewReader(data)
+    outer := io.NewSectionReader(src, 0, 3)
+    inner := io.NewSectionReader(outer, 1, 1)
+    data[1] = 7
+    buf := make([]byte, 1)
+    inner.Read(&mut buf)
+}

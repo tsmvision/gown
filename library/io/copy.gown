@@ -136,3 +136,30 @@ func copyNResult(written, requested int, err error) (int, error) {
     if written < requested && err == nil { return written, io.EOF }
     return written, err
 }
+
+// SectionReader in go1.0.1 uses a bounded ReadAt even for sequential reads.
+// Store a relative position so base+length need not fit in a machine word.
+func sectionRead(r &io.ReaderAt, dst &mut []byte, base, pos, length int) (int, error) {
+    if pos < 0 || pos >= length { return 0, io.EOF }
+    if base > 9223372036854775807-pos { return 0, errors.New("Seek: invalid offset") }
+    width := len(dst)
+    if width > length-pos { width = length-pos }
+    n, err := r.ReadAt(&mut dst[:width], base+pos)
+    if n < 0 || n > width { return 0, errors.New("invalid read result") }
+    return n, err
+}
+
+func sectionSeek(pos, length, delta, whence int) (int, error) {
+    origin := 0
+    if whence == 1 {
+        origin = pos
+    } else if whence == 2 {
+        origin = length
+    } else if whence != 0 {
+        return 0, errors.New("Seek: invalid whence")
+    }
+    if length < 0 || delta < 0-origin || delta > length-origin {
+        return 0, errors.New("Seek: invalid offset")
+    }
+    return origin+delta, nil
+}

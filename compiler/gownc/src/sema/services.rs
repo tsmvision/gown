@@ -348,8 +348,11 @@ impl Table {
         }
         if let Type::Named(n) = &p.ty {
             let qualified = self.qualified(n, p.at)?;
-            if let Some(&ty @ Ty::Interface(_)) = self.types.get(qualified.as_ref()) {
-                if matches!(ty, Ty::READER | Ty::IO_WRITER) && p.mode != Mode::Unique {
+            if let Some(&ty @ Ty::Interface(id)) = self.types.get(qualified.as_ref()) {
+                if id < resources::IO_INTERFACES.len()
+                    && ty != Ty::READER_AT
+                    && p.mode != Mode::Unique
+                {
                     return Err(p.at.error("E102", format!("{n} parameters require &mut")));
                 }
                 if p.mode == Mode::Value {

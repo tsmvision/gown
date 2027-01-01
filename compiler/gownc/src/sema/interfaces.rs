@@ -34,16 +34,18 @@ impl Table {
         // Fixed IDs also work for signatures arriving from another package
         // when the caller has no direct import of io.
         if self.interfaces.is_empty() {
-            let reader = resources::read_signature(Ty::READER);
-            let writer = resources::write_signature(Ty::IO_WRITER);
-            for (name, method, sig) in [
-                ("io.Reader", "Read", reader),
-                ("io.Writer", "Write", writer),
-            ] {
-                self.functions.insert(key(self.interfaces.len(), 0), sig);
+            for &(name, methods) in resources::IO_INTERFACES {
+                let id = self.interfaces.len();
+                debug_assert!(methods.windows(2).all(|p| p[0] < p[1]));
+                for (index, method) in methods.iter().enumerate() {
+                    self.functions.insert(
+                        key(id, index),
+                        resources::io_method(Ty::Interface(id), method),
+                    );
+                }
                 self.interfaces.push(Spec {
                     name: name.into(),
-                    methods: vec![method.into()],
+                    methods: methods.iter().map(|&m| m.into()).collect(),
                 });
             }
         }
@@ -156,6 +158,7 @@ impl Builder<'_> {
                     | Ty::ByteBuffer
                     | Ty::HexDumper
                     | Ty::StreamReader
+                    | Ty::SectionReader
                     | Ty::BytesReader
                     | Ty::StringReader
             )

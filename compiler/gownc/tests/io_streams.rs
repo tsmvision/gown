@@ -122,3 +122,76 @@ func main() {{
     );
     assert_eq!(check(&bad).unwrap_err().code, "E201");
 }
+
+#[test]
+fn section_reads_retain_transitive_input_and_project_method_sets() {
+    let fixture = include_str!("../../../tests/pass/go-section.gown");
+    let ir = emit_llvm(fixture).unwrap();
+    assert!(ir.contains("call %io.section @gown.io.NewSectionReader("));
+    assert!(ir.contains("%iface.from"));
+    let bad = include_str!("../../../tests/fail/section-source.gown");
+    let err = check(bad).unwrap_err();
+    assert_eq!((err.code, err.span.line), ("E201", 9));
+    assert_eq!(emit_llvm(bad).unwrap_err(), err);
+
+    let code = |body: &str| {
+        format!(
+            r#"package main
+import ("io"; "bytes")
+func sizeOf(s &io.SectionReader) int {{ return s.Size() }}
+func main() {{
+    raw:=[]byte{{1,2,3}}
+    src:=bytes.NewReader(raw)
+    dst:=make([]byte,2)
+    {body}
+}}"#
+        )
+    };
+    for body in [
+        "a:=io.NewSectionReader(src,0,2); b:=io.NewSectionReader(src,1,2); a.Read(&mut dst); b.Read(&mut dst); raw[0]=0",
+        "s:=io.NewSectionReader(src,0,3); println(sizeOf(s)); s.ReadAt(&mut dst,0); src.ReadByte()",
+    ] {
+        emit_llvm(&code(body)).unwrap_or_else(|e| panic!("{body}: {e}"));
+    }
+    for (body, reason) in [
+        ("a:=io.NewSectionReader(src,0,2); a.Read(&mut raw)", "E201"),
+        (
+            "a:=io.NewSectionReader(src,0,2); src.ReadByte(); a.Size()",
+            "E201",
+        ),
+        ("a:=io.NewSectionReader(src,0,2); a.ReadAt(dst,0)", "E203"),
+        ("a:=io.NewSectionReader(src,0,2); b:=a; b.Size()", "E205"),
+        (
+            "var b bytes.Buffer; a:=io.NewSectionReader(b,0,2); a.Size()",
+            "E102",
+        ),
+    ] {
+        let s = code(body);
+        let err = check(&s).expect_err(&s);
+        assert_eq!(err.code, reason, "{body}: {err}");
+        assert_eq!(emit_llvm(&s).unwrap_err(), err);
+    }
+}
+
+#[test]
+fn composed_io_interfaces_expose_the_tagged_methods() {
+    let src = r#"package main
+import "io"
+func closers(a &mut io.Closer, b &mut io.ReadCloser, c &mut io.WriteCloser) {
+    a.Close(); b.Close(); c.Close()
+}
+func rw(r &mut io.ReadWriter, dst &mut []byte) { r.Read(dst); r.Write(dst) }
+func closeBoth(r &mut io.ReadWriteCloser, dst &mut []byte) {
+    rw(r,dst); r.Close()
+}
+func at(w &mut io.WriterAt, p &[]byte) { w.WriteAt(p,1) }
+func seek(w &mut io.WriteSeeker, p &[]byte) { w.Seek(0,0); w.Write(p) }
+func both(w &mut io.ReadWriteSeeker, dst &mut []byte) { w.Read(dst); seek(w,dst) }
+func scanners(r &mut io.RuneReader, b &mut io.ByteReader) { r.ReadRune(); b.ReadByte() }
+func main() {}"#;
+    emit_llvm(src).unwrap();
+    let shared = src.replace("&mut io.WriteSeeker", "&io.WriteSeeker");
+    assert_eq!(check(&shared).unwrap_err().code, "E102");
+    let missing = src.replace("io.ReadWriteCloser", "io.ReadCloser");
+    assert_eq!(check(&missing).unwrap_err().code, "E102");
+}

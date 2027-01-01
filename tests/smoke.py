@@ -155,6 +155,7 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-section.gown": "ok\n",
     "tests/pass/go-io-readers.gown": "ok\n",
     "tests/pass/go-io.gown": "ok\n",
     "tests/pass/go-readers.gown": "ok\n",
@@ -328,6 +329,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "time-unix": (6, "E102"),
         "time-parse": (6, "E102"),
         "os-permission": (6, "E102"),
+        "section-source": (9, "E201"),
         "tee-writer": (9, "E201"),
         "io-read-dst": (7, "E203"),
         "reader-source": (8, "E201"),
@@ -524,6 +526,8 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-section.gown":
+                assert "@gown.io.SectionReader.ReadAt(" in ir and "@gown.io.SectionReader.Seek(" in ir
             elif path == "tests/pass/go-io-readers.gown":
                 assert "@gown.io.TeeReader(" in ir and "@gown.io.LimitReader(" in ir
             elif path == "tests/pass/go-io.gown":

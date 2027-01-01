@@ -84,6 +84,7 @@ pub(crate) enum Ty {
     Scanner,
     HexDumper,
     StreamReader,
+    SectionReader,
     BytesReader,
     StringReader,
     Mux,
@@ -323,6 +324,7 @@ impl fmt::Display for Callback {
 impl Ty {
     pub(crate) const READER: Self = Self::Interface(0);
     pub(crate) const IO_WRITER: Self = Self::Interface(1);
+    pub(crate) const READER_AT: Self = Self::Interface(2);
     const COUNTS: Self = Self::Map(maps::Map::COUNTS);
     const INT: Self = Self::Number(Integer::Int);
     const UINT32: Self = Self::Number(Integer::Uint32);
@@ -360,7 +362,10 @@ impl Ty {
     }
 
     pub(crate) fn is_cursor(self) -> bool {
-        matches!(self, Self::BytesReader | Self::StringReader)
+        matches!(
+            self,
+            Self::BytesReader | Self::StringReader | Self::SectionReader
+        )
     }
 
     pub(crate) fn needs_release(self) -> bool {

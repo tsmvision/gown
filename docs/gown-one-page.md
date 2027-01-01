@@ -813,6 +813,8 @@ Use `f, err := os.Open(path)` to open a binary file for reading. A failed open r
 
 `n, err := io.WriteString(&mut dst, text)` borrows the text. A byte buffer or HTTP response writer accepts it directly. Other writers receive one byte slice. `io.CopyN(&mut dst, &mut src, count)` copies up to the requested count and leaves the unread suffix in the source. A nonpositive count leaves both streams untouched. Check the byte count and error together, including `io.EOF` on early input exhaustion. The [stream examples](../tests/pass/go-io.gown) show how to handle partial results.
 
+`s := io.NewSectionReader(src, base, length)` shares an `io.ReaderAt` and tracks a position relative to the section. `s.Size()` returns its length. `s.Read(&mut buf)` advances by the returned byte count. `s.ReadAt(&mut buf, offset)` leaves the position unchanged. Both clip reads at the end. A positional read before zero or at or beyond the end returns `io.EOF`. `s.Seek(delta, whence)` accepts origins 0, 1 and 2 for start, current position and end. It returns the relative position and an error. The position can reach either boundary. Invalid seeks leave it unchanged. [Sections can be nested](../tests/pass/go-section.gown).
+
 `limited := io.LimitReader(&mut src, count)` returns a reader that stops after `count` bytes. A nonpositive count gives immediate `io.EOF`. `tee := io.TeeReader(&mut src, &mut dst)` writes each nonempty read to the writer before returning it. A writer error takes priority over the read error. A short write with no error yields `io.ErrShortWrite`. Both adapters implement `Read(&mut buf)` and may supply `&mut io.Reader`. Bind each to a local with `:=`. The [nested example](../tests/pass/go-io-readers.gown) reads exactly three bytes into two destinations. Its input and both outputs are available again after the copy. Using either borrowed endpoint too early gives `E201`.
 
 `n, err := io.Copy(&mut dst, &mut src)` borrows an `io.Writer` and an `io.Reader` exclusively. With concrete `bytes.Buffer` arguments it tries the destination's `ReadFrom` first and the source's `WriteTo` second. The general loop uses 32 KiB of scratch space. It returns the count of accepted bytes. Both endpoints remain owned by the caller. The [copy example](../examples/copy-file.gown) reports output close errors. Run it in a disposable directory with `input file.bin` and an `output` subdirectory. It replaces `output/copy file.bin` and `output/second file.bin`.
@@ -906,6 +908,17 @@ This prints `2` then `1`. The [deferred call example](../examples/defer.gown) al
 In a nested block, use independent values or shared handles. Each registration needs a packet in `alloc` or `std`. An argument that would retain a local borrow fails with `E206`. Register a borrowed call or reserve resource cleanup in the outer function block. Use a local binding for a temporary borrowed input.
 
 Use `defer f.Close()` in the outer function block to reserve an owned file. Temporary borrows remain legal. Moving, replacing, explicitly closing or reserving it again fails with `E206`. On a normal return the function prepares its results, releases dependent scanners, runs the registered calls in reverse order and releases remaining owners. Deferred and automatic closes discard errors. Call `Close` explicitly when its result matters.
+
+The [stream interfaces](../compiler/gownc/src/sema/resources.rs) use borrowed receivers. Use `&io.ReaderAt` for positional input. The other interfaces require `&mut`. All byte counts, offsets, byte values, runes and widths use `int`. A method that consumes its owner cannot satisfy a borrowed `Close`.
+
+| Interface group in `io` | Method set |
+|---|---|
+| `Reader`, `Writer`, `Closer`, `Seeker` | `Read`, `Write`, `Close` or `Seek` respectively |
+| `ReadWriter`, `ReadCloser`, `WriteCloser`, `ReadWriteCloser` | The indicated combination of `Read`, `Write` and `Close` |
+| `ReadSeeker`, `WriteSeeker`, `ReadWriteSeeker` | `Seek` with `Read`, `Write` or both |
+| `ReaderAt`, `WriterAt` | `ReadAt` or `WriteAt` with a final offset argument |
+| `ReaderFrom`, `WriterTo` | `ReadFrom` with a reader or `WriteTo` with a writer |
+| `ByteReader`, `ByteScanner`, `RuneReader`, `RuneScanner` | `ReadByte` or `ReadRune`. A scanner adds the matching `UnreadByte` or `UnreadRune` |
 
 An `&mut io.Reader` parameter accepts a file, a `bytes.Buffer`, a `bytes.Reader`, a `strings.Reader` or a struct with `func (r &mut T) Read(p &mut []byte) (int, error)`. Pass `&mut src` or an existing exclusive reference. `n, err := r.Read(&mut p)` can report data and an error together. Process the first `n` bytes even when `err == io.EOF`.
 
