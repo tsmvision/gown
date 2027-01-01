@@ -322,11 +322,16 @@ impl Table {
                 "encoding/ascii85" => {
                     include_str!("../../../../library/encoding/ascii85/ascii85.gown")
                 }
-                "encoding/hex" => concat!(
-                    include_str!("../../../../library/encoding/hex/hex.gown"),
-                    "\n",
-                    include_str!("../../../../library/internal/unhex.gown")
-                ),
+                "encoding/hex" => {
+                    self.hex_signatures();
+                    concat!(
+                        include_str!("../../../../library/encoding/hex/hex.gown"),
+                        "\n",
+                        include_str!("../../../../library/encoding/hex/dump.gown"),
+                        "\n",
+                        include_str!("../../../../library/internal/unhex.gown")
+                    )
+                }
                 "encoding/base64" => {
                     include_str!("../../../../library/encoding/base64/base64.gown")
                 }

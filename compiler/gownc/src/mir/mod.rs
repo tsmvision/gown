@@ -169,7 +169,8 @@ pub(crate) enum Action {
     Append(Temp, Element, Operand, Operand),
     ReserveClose(Slot),
     Interface(Slot, Place, Vec<MethodRef>),
-    Scanner(Slot, Place, Temp),
+    // A scanner or dumper retains an exclusive borrow of its stream.
+    StreamBorrow(Slot, Place, Temp),
     EndOfFile(Temp),
     ContextError(Temp, bool),
     NoRows(Temp),

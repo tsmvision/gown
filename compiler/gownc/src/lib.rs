@@ -82,6 +82,7 @@ pub(crate) enum Ty {
     Listener,
     Interface(usize),
     Scanner,
+    HexDumper,
     Mux,
     Server,
     Writer,

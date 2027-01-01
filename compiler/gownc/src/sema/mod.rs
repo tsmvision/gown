@@ -197,6 +197,7 @@ impl Table {
             Ty::Conn => Some("net.Conn"),
             Ty::Listener => Some("net.Listener"),
             Ty::Instant => Some("time.Time"),
+            Ty::HexDumper => Some("hex.dumper"),
             Ty::DecodeError => Some("json.DecodeError"),
             Ty::CorruptInput(crate::Codec::Hex) => Some("hex.InvalidByteError"),
             Ty::Database => Some("sql.DB"),
@@ -824,6 +825,7 @@ impl Builder<'_> {
             Ty::Conn => "net.Conn".into(),
             Ty::Listener => "net.Listener".into(),
             Ty::Scanner => "bufio.Scanner".into(),
+            Ty::HexDumper => "hex dumper".into(),
             Ty::Interface(id) => self.table.interfaces[id].name.clone(),
             Ty::Writer => "http.ResponseWriter".into(),
             Ty::Request => "http.Request".into(),
@@ -1031,9 +1033,9 @@ impl Builder<'_> {
                     CallResult::Header(source, pointer) => {
                         self.bind_header(name, source, pointer, at)?
                     }
-                    CallResult::Scanner(source, temp) => {
-                        let dst = self.declare(name, Ty::Scanner, Mode::Value, at)?;
-                        self.emit(at, Action::Scanner(dst, source, temp));
+                    CallResult::StreamBorrow(kind, source, temp) => {
+                        let dst = self.declare(name, kind, Mode::Value, at)?;
+                        self.emit(at, Action::StreamBorrow(dst, source, temp));
                     }
                     CallResult::View {
                         source,
@@ -2100,6 +2102,14 @@ impl Builder<'_> {
                 }
                 let p = self.place(path, at, false)?;
                 let ty = self.out.ty(p);
+                if ty == Ty::HexDumper {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "a hex dumper cannot move away from its borrowed writer",
+                        )
+                        .help("write and close the dumper in the scope that created it"));
+                }
                 if ty == Ty::Scanner {
                     return Err(at
                         .error(
@@ -3131,11 +3141,11 @@ impl Builder<'_> {
                 };
                 CallResult::Header(*p, t)
             }
-            &[(t, Ty::Scanner)] => {
+            &[(t, kind @ (Ty::Scanner | Ty::HexDumper))] => {
                 let [Argument::Borrow(p, true, _)] = operands.as_slice() else {
-                    return Err(at.error("E205", "a scanner requires one exclusive reader"));
+                    return Err(at.error("E205", "a stream adapter requires one exclusive input"));
                 };
-                CallResult::Scanner(*p, t)
+                CallResult::StreamBorrow(kind, *p, t)
             }
             &[(descriptor, Ty::View(kind))] => {
                 let mut inputs = operands.iter().filter_map(|a| match a {

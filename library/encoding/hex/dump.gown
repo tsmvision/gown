@@ -1,0 +1,72 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+
+// Adapted from go1.0.1 src/pkg/encoding/hex/hex.go, dumper.Write and Close.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+func closedDumper() error {
+	return errors.New("encoding/hex: write after close")
+}
+
+func emit(writer &mut io.Writer, data &[]byte) error {
+	n, err := writer.Write(data)
+	if err != nil { return err }
+	if n != len(data) { return errors.New("short write") }
+	return nil
+}
+
+func cellSize(column int) int {
+	if column == 7 { return 4 }
+	if column == 15 { return 5 }
+	return 3
+}
+
+// The dumper holds the printable column until the row is complete.
+func dumpWrite(writer &mut io.Writer, chars &mut []byte, offset int, data &[]byte) (int, error) {
+	if len(data) == 0 { return 0, nil }
+	scratch := make([]byte, 10)
+	for i := 0; i < len(data); i++ {
+		column := (offset+i)%16
+		if column == 0 {
+			for j := 0; j < 8; j++ {
+				scratch[j] = digit(((offset+i) >> (28-4*j)) & 15)
+			}
+			scratch[8] = 32
+			scratch[9] = 32
+			headerErr := emit(writer, scratch)
+			if headerErr != nil { return i, headerErr }
+		}
+		b := data[i]
+		scratch[0] = digit(b >> 4)
+		scratch[1] = digit(b & 15)
+		scratch[2] = 32
+		scratch[3] = 32
+		scratch[4] = 124
+		err := emit(writer, scratch[:cellSize(column)])
+		if err != nil { return i, err }
+		if b < 32 || b > 126 { b = 46 }
+		chars[column] = b
+		if column == 15 {
+			chars[16] = 124
+			chars[17] = 10
+			rowErr := emit(writer, chars)
+			if rowErr != nil { return i+1, rowErr }
+		}
+	}
+	return len(data), nil
+}
+
+func dumpClose(writer &mut io.Writer, chars &mut []byte, offset int) error {
+	count := offset%16
+	if count == 0 { return nil }
+	padding := []byte{32, 32, 32, 32, 124}
+	for column := count; column < 16; column++ {
+		err := emit(writer, padding[:cellSize(column)])
+		if err != nil { return err }
+	}
+	chars[count] = 124
+	chars[count+1] = 10
+	return emit(writer, chars[:count+2])
+}

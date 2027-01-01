@@ -50,6 +50,21 @@ impl Table {
         Ok(symbol)
     }
 
+    pub(super) fn hex_signatures(&mut self) {
+        self.register(
+            "hex.Dumper",
+            &[(Mode::Unique, Ty::IO_WRITER)],
+            &[Ty::HexDumper],
+        );
+        let dumper = (Mode::Unique, Ty::HexDumper);
+        self.register(
+            "hex.dumper.Write",
+            &[dumper, (Mode::Shared, Ty::Buffer(Element::Byte))],
+            &[Ty::INT, Ty::Error],
+        );
+        self.register("hex.dumper.Close", &[dumper], &[Ty::Error]);
+    }
+
     pub(super) fn scanner_signatures(&mut self) {
         self.functions.insert(
             "bufio.NewScanner".into(),

@@ -22,7 +22,7 @@ struct Loan {
 fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
     match op {
         Action::ReturnView(s) => vec![(Place::local(*s), false)],
-        Action::Scanner(_, p, _) => vec![(*p, true)],
+        Action::StreamBorrow(_, p, _) => vec![(*p, true)],
         Action::ReserveClose(s) => vec![(Place::local(*s), false)],
         Action::Bind(dst, src, _)
         | Action::Interface(dst, src, _)
@@ -89,7 +89,7 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
             if let Action::Bind(r, _, _)
             | Action::MapBind(r, _, _)
             | Action::Interface(r, _, _)
-            | Action::Scanner(r, _, _) = inst.op
+            | Action::StreamBorrow(r, _, _) = inst.op
             {
                 uses.remove(&r);
             }
@@ -214,7 +214,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
         if let Action::Bind(dst, owner, _)
         | Action::MapBind(dst, owner, _)
         | Action::Interface(dst, owner, _)
-        | Action::Scanner(dst, owner, _) = inst.op
+        | Action::StreamBorrow(dst, owner, _) = inst.op
         {
             loans[dst] = Some(Loan {
                 owner,
@@ -226,7 +226,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                     _ => None,
                 },
                 unique: f.locals[dst].mode == Mode::Unique
-                    || matches!(inst.op, Action::Scanner(..)),
+                    || matches!(inst.op, Action::StreamBorrow(..)),
                 start: inst.at,
             });
         }

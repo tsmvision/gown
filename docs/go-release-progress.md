@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Finish the hexadecimal package checks and implement the streaming writer. Keep the next New York report due at 21:00. |
+| First open checks | Verify streaming hex output and writer loans on all three hosts. Add bytes.Buffer writer support, then compare the remaining go1 API and go1.0.1 patch inventory. |
 
 ## go1.0.1 work log
 
@@ -456,6 +456,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 ### 2026-12-31 · Verification after the 20:00 report
 
 - [bf9b2bd](https://github.com/tsmvision/gown/commit/bf9b2bdfaee0217ed80c16507b78cde54e5bbd9e) passed [run 155](https://github.com/tsmvision/gown/actions/runs/53064179695), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164322303351). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164316098997) and [installation](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164322169598) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164316098757) and [installation](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164322169660) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164316099008) and [installation](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164322169601) passed. This covers checked result lengths for repetition and replacement. [Run 159](https://github.com/tsmvision/gown/actions/runs/53065768695) is still checking the new error renderer.
+
+### 2026-12-31 · Streaming hex output and exclusive writer access
+
+- Port the pinned `dumper.Write` and `Close` row layout. Bind the adapter to its writer through the borrow checker. Reuse scanner lifetime analysis and keep the pending characters inline. The first I/O error stops output. Closing twice does not repeat the tail.
+- Run the [39 chunk sizes](../tests/pass/go-dumper.gown), writer failures and [a conflicting mutation](../tests/fail/dumper-loan.gown) through desktop checks. Keep `io.Writer` projection of the dumper and deferred close open.
+- At this checkpoint [run 156](https://github.com/tsmvision/gown/actions/runs/53064538297) passed all three desktop jobs and Windows and Ubuntu installation. macOS installation and archive qualification remain pending. Check runs 157–160 and this push separately.
 
 ## Standing instructions
 

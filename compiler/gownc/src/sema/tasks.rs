@@ -193,6 +193,7 @@ impl Builder<'_> {
                         | Ty::Callback(..)
                         | Ty::Interface(_)
                         | Ty::Scanner
+                        | Ty::HexDumper
                 )
             {
                 let subject = if ty == Ty::Writer {

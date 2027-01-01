@@ -1,0 +1,13 @@
+package main
+
+import "encoding/hex"
+
+type Output struct { Pos int }
+
+func (w &mut Output) Write(p &[]byte) (int, error) { return len(p), nil }
+func main() {
+	var out Output
+	d := hex.Dumper(&mut out)
+	out.Pos = 1
+	d.Close()
+}

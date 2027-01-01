@@ -90,6 +90,7 @@ fn ty(t: Ty) -> String {
         Ty::SqlResult => "{ i64, i64, %error }".into(),
         Ty::Row => "{ %buf, %error }".into(),
         Ty::Scanner => "%scanner".into(),
+        Ty::HexDumper => "%hex.dumper".into(),
         Ty::Conn | Ty::Listener => "%socket".into(),
         Ty::Error => "%error".into(),
         Ty::OwnedRecord(record, layout) => record_type(record, layout).0,
@@ -945,6 +946,9 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
     if sql {
         header.push_str(include_str!("sql.ll"));
     }
+    if uses(Ty::HexDumper) || calls("hex.Dumper") {
+        header.push_str(include_str!("hex-dumper.ll"));
+    }
     if scanners {
         header.push_str(include_str!("scanner.ll"));
     }
@@ -1161,7 +1165,7 @@ positioned:"#
                 Action::Select(t, choices, default) => channels::select(*t, choices, *default),
                 Action::Selected(t, ok, i, kind) => channels::selected(*t, *ok, *i, *kind),
                 Action::Receive(t, ok, handle, kind) => channels::receive(*t, *ok, handle, *kind),
-                Action::Scanner(dst, _, temp) => format!("store %scanner %t{temp}, ptr %s{dst}, align 8"),
+                Action::StreamBorrow(dst, _, temp) => format!("store {} %t{temp}, ptr %s{dst}, align 8", ty(f.locals[*dst].ty)),
                 Action::Interface(dst,source,methods)=> interfaces::bind(*dst,&ptr(*source),methods),
                 Action::BadPattern(t, kind) => format!("%t{t} = insertvalue %error zeroinitializer, ptr {}, 0", pattern_error(*kind)),
                 Action::NoRows(t) => format!("%t{t} = insertvalue %error zeroinitializer, ptr @.no_rows, 0"),

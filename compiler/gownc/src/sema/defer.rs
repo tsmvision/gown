@@ -114,6 +114,12 @@ impl Builder<'_> {
 
     fn defer_borrow(&mut self, p: Place, write: bool, at: Span) -> Result<Place> {
         let ty = self.out.ty(p);
+        if ty == Ty::HexDumper {
+            return Err(at.error(
+                "E206",
+                "close the hex dumper before deferring writer cleanup",
+            ));
+        }
         if ty == Ty::Scanner {
             return Err(at.error("E206", "finish scanner operations before deferred cleanup"));
         }

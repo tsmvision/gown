@@ -64,3 +64,23 @@ fn hex_uses_the_first_invalid_pair_and_the_exclusive_destination() {
         );
     }
 }
+
+#[test]
+fn dumper_keeps_the_writer_exclusive_through_its_last_use() {
+    let src = include_str!("../../../tests/pass/go-dumper.gown");
+    let ir = emit_llvm(src).unwrap();
+    assert!(ir.contains("@gown.hex.dumpWrite("));
+    assert!(ir.contains("@gown.hex.dumpClose("));
+    let conflict = include_str!("../../../tests/fail/dumper-loan.gown");
+    reject(conflict, "E201");
+    assert_eq!(check(conflict).unwrap_err().span.line, 11);
+    let safe = conflict.replace("out.Pos = 1\n\td.Close()", "d.Close()\n\tout.Pos = 1");
+    emit_llvm(&safe).unwrap();
+    reject(&safe.replace("&mut out", "out"), "E203");
+    reject(
+        &safe.replace("d.Close()", "other := d; other.Close()"),
+        "E205",
+    );
+    reject(&safe.replace("d.Close()", "hex.dumpClose()"), "E101");
+    reject(&safe.replace("d.Close()", "d.Write(0)"), "E102");
+}
