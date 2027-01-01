@@ -29,6 +29,19 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Native memory demonstration
+
+Run the [scoped access](#scoped-raw-access-checks), [pointer](#native-pointer-checks) and [layout](#native-layout-checks) checks before the allocator probe. The [desktop suite](../tests/desktop.py) builds one [Gown buffer workload](../tests/platform/allocator_boundary.gown) with external hooks, redirects the terminal trap in the test module and links the [counting C provider](../tests/platform/allocator_boundary.c). At `-O0` and `-O2`, require the same values and counts on all three hosts. The provider moves storage on every successful resize and verifies the prefix before releasing the owner. A zero buffer makes no allocation.
+
+| Failed request | Acquisitions | Successful resizes | Releases | Outcome |
+|---|---:|---:|---:|---|
+| None | 1 | 2 | 1 | Return 170 |
+| Initial allocation | 0 | 0 | 0 | Trap |
+| First resize | 1 | 0 | 1 | Trap after checking byte 41 |
+| Second resize | 1 | 1 | 1 | Trap after checking bytes 41, 42 and 43 |
+
+Reject a [foreign owner transfer](../tests/fail/foreign-buffer.gown) at line 4 with E301. [Compiler tests](../compiler/gownc/tests/platform.rs) reject the same allocating workload under `core` with E302 and check the absence of system allocator calls in external mode. The test trap exits with status 77. Production failures keep the native trap.
+
 ## Native layout checks
 
 [The layout example](../tests/pass/native-layout.gown) prints 16, 4, 4, 12, 8, 2, 4 and 42. Require the [nested C probe](platform-abi.md#nested-native-records) to match all seven layout values at `-O0` and `-O2` while preserving neighboring fields. Reject an [unmarked nested type](../tests/fail/native-layout-private.gown) at line 7 and [explicit alignment](../tests/fail/native-alignment.gown) at line 3 with E301. [Header tests](../compiler/gownc/tests/header.rs) compare diagnostics from checking and both emission paths.
@@ -561,7 +574,7 @@ The [word writer tests](../tests/byte_order.py) compare 2,560 stores with Python
 
 The [word append tests](../tests/byte_order.py) cover six prefix lengths, ten spare capacities, eight unsigned words and both initial byte orders. Each of 960 packets receives two words in opposite orders. Python predicts the complete buffer, length, capacity and two decoded values. Each optimization level checks 13,920 results, 1,056 resizes and 960 balanced allocations and releases. [Compiler regressions](../compiler/gownc/tests/byte_order.rs) exercise live loans, moved inputs, known and dynamic bytes, and the boundary between three and four spare slots at maximum capacity. Five append forms also check the boundary with a dynamic capacity. Fourteen impossible lengths fail with `E105` and five exact fits compile.
 
-[Word cleanup cases](../tests/byte_order.py) cover an early return, a nested append, a discarded result and successive transfers on a cloned subrange. The four paths preserve the original bytes and balance nine allocations and releases with eight resizes. Four attempts to reuse the moved result fail with `E204` at the access and identify the move. The [test allocator](../tests/memory.c) can fail the initial growth of an empty buffer or any subsequent resize. For each order, the trap probe checks zero, one, three or seven initialized bytes before freeing any remaining storage outside the Gown counters. A successful control keeps all eight bytes and releases the owner once.
+[Word cleanup cases](../tests/byte_order.py) cover an early return, a nested append, a discarded result and successive transfers on a cloned subrange. The four paths preserve the original bytes and balance nine allocations and releases with eight resizes. Four attempts to reuse the moved result fail with `E204` at the access and identify the move. The [test allocator](../tests/memory.c) can fail the initial growth of an empty buffer or any subsequent resize. For each order, an initial failure has no allocation. On later failures the provider checks one, three or seven initialized bytes just before release. The trap hook requires a balanced count and no live buffer. A successful control keeps all eight bytes and releases the owner once.
 
 The [literal word checks](../tests/byte_order.py) combine two 12-byte packets, seven overlapping write positions and both byte orders. Each of 28 diagnostic cases sums the squared differences for the untouched bytes and an independent clone. A zero sum must cause a matching division error. The controls use two distinct runtime words, divide by changes in each written byte and compare the full packet and two snapshots. At O0 and O2 the runner checks 2,072 results and 168 releases per build.
 
@@ -801,7 +814,7 @@ The [map runner](../tests/maps.py) builds 125 dictionaries from three literal ke
 
 Each pair also goes through `maps.EqualFunc` with the generic `cmp.Less` predicate and a noncapturing function literal that compares negativity. The runner checks 31,250 Boolean results against Python. The [predicate example](../examples/map-predicate.gown) prints arguments to verify left and right order, missing keys, shared aliases and early termination.
 
-For every pair, the runner also compares `maps.Copy` against Python’s dictionary `update`. It checks the resulting size, the presence and value of all three keys and the original source after all 125 destinations. The [merge example](../examples/map-copy.gown) allocates and releases two maps. Four resizes build the inputs and the fifth grows the destination during the merge. The allocator probe fails that specific request in a second run and expects the trap hook.
+For every pair, the runner also compares `maps.Copy` against Python’s dictionary `update`. It checks the resulting size, the presence and value of all three keys and the original source after all 125 destinations. The [merge example](../examples/map-copy.gown) allocates and releases two maps. Four resizes build the inputs and the fifth grows the destination during the merge. The allocator probe fails that specific request in a second run and expects one release of the destination before the trap hook. The unrelated source does not unwind.
 
 The [map snapshot example](../examples/map-clone.gown) exercises an empty map before and after deletion, a stored zero, a non-ASCII key, updates, a move and a discarded result. The allocation probe expects three acquisitions, three resizes and three releases. In the failure run the original map grows through two resizes before the first nonempty clone requests zeroed storage. Refusing that request traps without unwinding.
 

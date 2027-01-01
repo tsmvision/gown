@@ -2408,7 +2408,7 @@ target/native/demo
 | `func(int64) int64` | `int64_t (*p)(int64_t)`, valid only during the call. |
 | `@repr(C)` record | A named, unpacked struct. Each member has a `field_` prefix. Use the generated tag from the matching build. |
 
-Append `--allocator external` to both commands to include the three allocator declarations and use one allocator family. Never retain a borrowed pointer or callback after return. Supply initialized, non-null, aligned storage. Prevent aliasing during an exclusive call. The compiler checks Gown callers. The C implementation must meet these obligations. By-value records stay unsupported.
+Append `--allocator external` to both commands to include the three allocator declarations and use one allocator family. A failed resize must preserve the old allocation for the caller. Buffer `append` consumes that owner and releases it once before trapping on failed growth. A failure to acquire initial storage releases nothing. This path does not unwind other owners. Never retain a borrowed pointer or callback after return. Supply initialized, non-null, aligned storage. Prevent aliasing during an exclusive call. The compiler checks Gown callers. The C implementation must meet these obligations. By-value records stay unsupported.
 
 Pass Boolean values directly. For example, `export "C" func ready(enabled bool, count uint32) bool { return enabled && count != 0 }` matches `_Bool ready(_Bool enabled, uint32_t count)`. A [Boolean pointer parameter](../tests/fail/abi-bool-borrow.gown) fails with `E301`. Use a borrowed `uint32` for a writable status word.
 

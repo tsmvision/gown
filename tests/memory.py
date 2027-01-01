@@ -83,7 +83,7 @@ CASES = [
     ("examples/map-clone.gown", "acquired=1 released=0 resized=2", ("GOWN_TEST_FAIL", "1")),
     # The first four resizes build the inputs. The fifth grows dst in Copy.
     ("examples/map-copy.gown", "acquired=2 released=2 resized=5", False),
-    ("examples/map-copy.gown", "acquired=2 released=0 resized=4", ("GOWN_TEST_FAIL_RESIZE_AT", "5")),
+    ("examples/map-copy.gown", "acquired=2 released=1 resized=4", ("GOWN_TEST_FAIL_RESIZE_AT", "5")),
     ("examples/map-predicate.gown", "acquired=2 released=2 resized=4", False),
     ("examples/map-equal.gown", "acquired=2 released=2 resized=4", False),
     ("tests/pass/map-keys.gown", "acquired=2 released=2 resized=4", False),

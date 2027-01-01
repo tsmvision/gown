@@ -18,6 +18,7 @@ static uint8_t *watched;
 #endif
 #ifdef GOWN_TEST_TRAP_GROWTH
 static uint64_t capacity;
+static int growth_refused;
 #endif
 
 /* Supply slice bounds at runtime even when a caller has constant arguments. */
@@ -55,7 +56,12 @@ void *gown_resize(void *old, uint64_t size) {
     if (!old && getenv("GOWN_TEST_FAIL")) return NULL;
 #endif
     const char *at = getenv("GOWN_TEST_FAIL_RESIZE_AT");
-    if (old && at && strtol(at, NULL, 10) == resized + 1) return NULL;
+    if (old && at && strtol(at, NULL, 10) == resized + 1) {
+#ifdef GOWN_TEST_TRAP_GROWTH
+        growth_refused = 1;
+#endif
+        return NULL;
+    }
     int fresh = old == NULL;
     void *p = realloc(old, size);
     if (p) {
@@ -73,6 +79,10 @@ void gown_release(void *p) {
     assert(p && released < acquired);
 #ifdef GOWN_TEST_TRAP_GROWTH
     assert(p == watched);
+    if (growth_refused) {
+        /* Verify the old prefix before Gown releases the last owner. */
+        for (uint64_t i = 0; i < capacity; ++i) printf("%d\n", watched[i]);
+    }
     watched = NULL;
 #endif
     released++;
@@ -98,9 +108,8 @@ _Noreturn void count_trap(void) {
     assert(watched && acquired == 1 && !released && !resized);
     for (int i = 0; i < GOWN_TEST_TRAP_BYTES; i++) printf("%d\n", watched[i]);
 #elif defined(GOWN_TEST_TRAP_GROWTH)
-    assert(!released && acquired == (watched != NULL));
-    for (uint64_t i = 0; i < capacity; ++i) printf("%d\n", watched[i]);
-    free(watched);  /* Test cleanup after the trap, outside the Gown counters. */
+    assert(!watched && acquired == released);
+    assert(!acquired || growth_refused);
 #endif
     report();
     exit(77);

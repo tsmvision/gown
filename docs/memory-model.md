@@ -247,6 +247,10 @@ A [string subrange](../examples/text-slices.gown) is an immutable loan. Its star
 
 A call to [`strings.Clone`](../examples/string-clone.gown) borrows its source until the call completes. Moving the result transfers its own cleanup obligation. Replacing the source after the last read leaves the copy valid. Replacing it before cloning through an existing reference fails with `E201`.
 
+## Allocation failure during append
+
+A buffer passed to `append` transfers its descriptor. If growth fails, the allocator still owes a live, unchanged old allocation to the caller. Gown then releases this one buffer and traps. A successful resize transfers the old allocation to the provider and returns a new live allocation to Gown. Only the final address can be released. Never mix providers or release a reference to an element. This rule covers growth of a consumed buffer and does not introduce general stack unwinding. See the [allocation counters](testing.md#native-memory-demonstration).
+
 ## Scoped pointer obligations
 
 An [immediate dereference](language.md#scoped-raw-access) or [direct native argument](platform-abi.md#checked-element-addresses) borrows one integer from its original variable or fixed array. The variable supplies provenance, alignment, size and lifetime. Keep its address inside the expression and exclude overlapping access during a write. The checker rejects conflicting loans in both directions. The access cannot convert an owner to a pointer-sized integer, reinterpret its layout, free the storage or extend a lifetime. The operation provides neither synchronization nor volatile I/O.

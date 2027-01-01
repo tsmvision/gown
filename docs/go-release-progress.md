@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 3 of 8. Low-level programming. Memory safety checks are still running. |
-| Current item | 11 of 32. Implement Sizeof, Alignof and Offsetof with nested native record layout. |
-| Accepted items | 6 of 32 (19%). Verified items 01, 02, 03, 04, 05, 06. The latest accepted revision is `910bbe9`. |
-| First open checks | Check run 186 for borrowed returns, 187 for cleanup and 189–190 for pointer access. Follow the two native layout probes on the new push. Continue with allocator boundaries in item 12. |
+| Current item | 12 of 32. Verify the allocator boundary and failure cleanup. |
+| Accepted items | 7 of 32 (22%). Verified items 01, 02, 03, 04, 05, 06, 07. The latest accepted revision is `06428b2`. |
+| First open checks | Confirm run 187 installations and qualification, then check the three native probes and failure cases in runs 189–192. Continue with the source scanner comparison in item 13. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -127,6 +127,13 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - The 22:00 notification initially linked to run 186 for the sixth item. The correction identifies run 185. The reported SHA and accepted total were unchanged. The [offset and C bridge run](https://github.com/tsmvision/gown/actions/runs/53078915645) passed Windows desktop checks.
 - Adapt [Go field placement and trailing padding](go-reuse.md#native-field-offsets) to naturally aligned integer records. A native child must be declared earlier. Queries read type metadata only. Preserve child definitions and member order in generated C and LLVM, and size message slots for the padded record.
 - Use the [native layout cases](testing.md#native-layout-checks) to verify the generated header, actual field mutation and seven layout values at both optimization levels. Reject private children and custom alignment at their declarations. Arbitrary packing, recursive layouts and nested native JSON decoding remain unsupported.
+
+### 2026-12-31 · Item 12 · Consuming buffer growth and failure cleanup
+
+- [06428b2](https://github.com/tsmvision/gown/commit/06428b2220f94a2ae9ac75e2c3409036137cfc45) passed [run 186](https://github.com/tsmvision/gown/actions/runs/53077405658), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53077405658/job/164366643858). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53077405658/job/164358919108) and [installation](https://github.com/tsmvision/gown/actions/runs/53077405658/job/164366474698) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53077405658/job/164358919526) and [installation](https://github.com/tsmvision/gown/actions/runs/53077405658/job/164366474737) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53077405658/job/164358919464) and [installation](https://github.com/tsmvision/gown/actions/runs/53077405658/job/164366474677) passed.
+- Run 186 fully verifies item 07. The [cleanup run](https://github.com/tsmvision/gown/actions/runs/53077782196) passed all three desktop checks. Installations were running. In [run 191](https://github.com/tsmvision/gown/actions/runs/53079620238) Ubuntu completed the nested layout program and C probe.
+- Retain the [Go zero-size and allocation-size checks](go-reuse.md#allocation-and-failed-growth). The buffer append failure path now releases its consumed allocation through the same provider before trapping. It leaves unrelated owners alone. A faulty provider that frees old storage on resize failure violates the interface.
+- Use the [third demonstration](testing.md#native-memory-demonstration) to check the same native program on success and three allocation failures at both optimization levels. The provider observes original bytes before freeing them. The two word-order probes check zero, one, three or seven bytes. The literal map merge releases its failed destination buffer. E301 rejects an ownership transfer to a C function and E302 rejects core allocation.
 
 ## Resume in order
 

@@ -12,6 +12,10 @@ Read the pinned [address and assignment analysis](https://github.com/golang/go/b
 
 Go's [expression analysis](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/escape/expr.go#L68-L100) follows selectors, indexes and slices back to their source. Gown uses that distinction for a [nested view](memory-model.md#nested-views-of-a-field). The returned offset belongs to a buffer. Keep its enclosing record field when checking overlap. Preserve the separate [view extent](../compiler/gownc/src/borrowck/view_bounds.rs) used for bounds and lifetime checks.
 
+## Allocation and failed growth
+
+[Go mallocgc](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/malloc.go#L1067-L1080) treats zero size separately and [newarray](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/malloc.go#L2183-L2192) checks the allocation size before allocating. [Gown's existing buffer operations](../compiler/gownc/src/llvm/buffer.ll) retain the zero descriptor and conservative growth bound. Gown explicitly releases the transferred allocation after a failed resize. The cleanup path is specific to its ownership model. No Go allocator or garbage collector is linked.
+
 ## Native field offsets
 
 The [ABI pass](../compiler/gownc/src/sema/abi.rs) adapts [Go field placement](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/types/size.go#L165-L181) and [trailing alignment](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/types/size.go#L485-L541) for nonempty records composed of integers and earlier native records. The [Go queries](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/unsafe/unsafe.go#L184-L219) inform the names. Gown limits operands to a named object or direct field, returns `int` and omits managed references, zero-size fields and special atomic alignment. The file retains the Go copyright notice and references the bundled license and patent grant.

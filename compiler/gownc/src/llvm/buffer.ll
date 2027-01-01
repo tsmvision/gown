@@ -66,17 +66,23 @@ entry:
   br i1 %full, label %grow, label %write
 grow:
   %fits = icmp ule i64 %cap, 576460752303423487
-  call void @buf.check(i1 %fits)
+  br i1 %fits, label %resize, label %failed
+resize:
   %twice = mul i64 %cap, 2
   %larger = add i64 %twice, 1
   %bytes = mul i64 %larger, %width
   %new = call ptr @realloc(ptr %data, i64 %bytes)
   %ok = icmp ne ptr %new, null
-  call void @buf.check(i1 %ok)
-  br label %write
+  br i1 %ok, label %write, label %failed
+failed:
+  ; append consumes the old descriptor. Failed resize preserves its
+  ; storage, so release that allocation through the same provider.
+  call void @buf.drop(%buf %old)
+  call void @llvm.trap()
+  unreachable
 write:
-  %ptr = phi ptr [ %data, %entry ], [ %new, %grow ]
-  %capacity = phi i64 [ %cap, %entry ], [ %larger, %grow ]
+  %ptr = phi ptr [ %data, %entry ], [ %new, %resize ]
+  %capacity = phi i64 [ %cap, %entry ], [ %larger, %resize ]
   %offset = mul i64 %len, %width
   %dst = getelementptr i8, ptr %ptr, i64 %offset
   %short = icmp eq i64 %width, 1

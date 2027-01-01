@@ -64,7 +64,7 @@ Demonstrate that a valid view compiles after its final competing use. Show the m
 
 **Review after item 12**
 
-Build a native buffer example with an explicit safety boundary. Compare field offsets with C and verify allocator failure cleanup. Publish the exact caller obligations for any unchecked operation.
+Build a native buffer example with an explicit safety boundary. Compare field offsets with C and verify allocator failure cleanup. Publish the exact caller obligations for any unchecked operation. Follow the [native memory demonstration](testing.md#native-memory-demonstration).
 
 ## Stage 4. Modern Go syntax and types
 

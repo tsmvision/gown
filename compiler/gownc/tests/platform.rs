@@ -486,3 +486,53 @@ fn boolean_scalars_use_c_widths_at_the_call_boundary() {
         reject(&host.replace(from, to), library(), code);
     }
 }
+
+#[test]
+fn consumed_growth_uses_one_allocator_and_releases_before_trapping() {
+    let src = include_str!("../../../tests/platform/allocator_boundary.gown");
+    let external = Options {
+        external_allocator: true,
+        ..library()
+    };
+    let ir = emit_llvm_with(src, external).unwrap();
+    for symbol in ["@gown_alloc_zeroed(", "@gown_resize(", "@gown_release("] {
+        assert!(ir.contains(symbol));
+    }
+    for symbol in ["@calloc(", "@realloc(", "@free("] {
+        assert!(!ir.contains(symbol));
+    }
+    let growth = ir
+        .split_once("define internal %buf @buf.append(")
+        .unwrap()
+        .1;
+    let failure = growth
+        .split_once("failed:")
+        .unwrap()
+        .1
+        .split_once("write:")
+        .unwrap()
+        .0;
+    assert_eq!(failure.matches("call void @buf.drop(%buf %old)").count(), 1);
+    assert!(failure.find("@buf.drop").unwrap() < failure.find("@llvm.trap").unwrap());
+    reject(
+        src,
+        Options {
+            profile: Profile::Core,
+            ..library()
+        },
+        "E302",
+    );
+    reject(
+        src,
+        Options {
+            profile: Profile::Core,
+            ..external
+        },
+        "E302",
+    );
+    reject(
+        include_str!("../../../tests/fail/foreign-buffer.gown"),
+        Options::default(),
+        "E301",
+    );
+}

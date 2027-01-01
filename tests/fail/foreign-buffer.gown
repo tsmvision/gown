@@ -1,0 +1,10 @@
+package main
+
+extern "C" {
+    func release_bytes(data []byte)
+}
+
+func main() {
+    data := []byte{42}
+    release_bytes(data)
+}

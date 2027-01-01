@@ -57,6 +57,8 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - [Native layout queries](language.md#native-layout-queries) report byte sizes, alignment and offsets for fixed storage. A C record can contain earlier C records.
 
+- A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
+
 ## Inherited behavior under review
 
 Gown adapts Go implementations and syntax to explicit ownership, checked borrowing and native code generation. The compiler rejects conflicting loans, invalid moves and other proven errors before writing an executable. Native applications use deterministic cleanup without a garbage collector.

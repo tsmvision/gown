@@ -1,0 +1,14 @@
+package boundary
+
+export "C" func gown_buffer(seed int) int {
+    var empty []byte
+    data := make([]byte, 1, 1)
+    unsafe {
+        // Read one live integer. The raw address never leaves the expression.
+        data[0] = *unsafe.Pointer(&seed)
+    }
+    data = append(data, 42)
+    data = append(data, 43)
+    data = append(data, 44)
+    return len(empty) + data[0] + data[1] + data[2] + data[3]
+}

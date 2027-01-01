@@ -23,7 +23,7 @@ FIXTURES = ("native-layout", "raw-offset", "raw-word", "cleanup-order", "view-or
             "go-decimals", "go-formats", "go-clone", "owner-growth", "owner-replace", "owner-paths", "owner-queue")
 PROGRAMS = ("variadic", "interfaces", "streams", "queue", "generic-records", "names", "owners", "nested", "floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
             "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer", "wait-group", "closure")
-ERRORS = ("native-alignment", "native-layout-private", "raw-null", "raw-misaligned", "raw-range", "raw-escape", "raw-outside", "raw-nested", "cleanup-twice", "cleanup-after", "view-ambiguous", "view-receiver", "field-view-conflict", "interface-missing", "interface-mut", "interface-result", "interface-view", "interface-escape", "interface-mode", "interface-overlap", "interface-detached",
+ERRORS = ("foreign-buffer", "native-alignment", "native-layout-private", "raw-null", "raw-misaligned", "raw-range", "raw-escape", "raw-outside", "raw-nested", "cleanup-twice", "cleanup-after", "view-ambiguous", "view-receiver", "field-view-conflict", "interface-missing", "interface-mut", "interface-result", "interface-view", "interface-escape", "interface-mode", "interface-overlap", "interface-detached",
           "queue-loan", "queue-args", "queue-moved", "queue-receiver", "record-compare", "record-args", "exchange-loan",
           "map-entry", "map-key-moved", "map-range", "map-take", "map-value", "map-bounds",
           "owner-loan", "owner-hole", "owner-path", "owner-field", "owner-take", "fractional-int", "float-mask", "packet-short", "negative-shift", "byte-width", "signed-width", "moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
@@ -121,6 +121,31 @@ def check_native_probe(work, name, expected):
                source.with_suffix(".c"), module, "-o", exe, cwd=work)
         expect(opt, invoke(exe, cwd=work).stdout, expected)
     print(f"{name}: C and Gown agreed at O0/O2")
+
+
+def check_allocator_boundary(work):
+    source = ROOT / "tests/platform/allocator_boundary.gown"
+    clang = os.getenv("GOWN_CLANG", "clang")
+    flags = ("--lib", "--allocator", "external")
+    header = invoke(CLI, "emit-header", source, *flags).stdout
+    (work / "allocator_boundary.h").write_text(header, encoding="utf-8")
+    code = invoke(CLI, "emit-llvm", source, *flags).stdout
+    if any(f"@{symbol}(" in code for symbol in ("calloc", "realloc", "free")):
+        raise SystemExit("buffer escaped the selected allocator family")
+    module = work / "allocator_boundary.ll"
+    # Only the test module redirects the terminal trap to inspect the counters.
+    module.write_text(code.replace("@llvm.trap()", "@allocator_trap()"), encoding="utf-8")
+    for opt in ("-O0", "-O2"):
+        exe = work / ("allocator-boundary" + opt + EXT)
+        invoke(clang, "-std=c11", opt, "-Wno-override-module", "-I", work,
+               source.with_suffix(".c"), module, "-o", exe, cwd=work)
+        for fail, counts in enumerate(((1, 2, 1), (0, 0, 0), (1, 0, 1), (1, 1, 1))):
+            run = subprocess.run([exe, str(fail)], cwd=work, text=True, capture_output=True, timeout=10)
+            acquired, resized, released = counts
+            expected = f"acquired={acquired} resized={resized} released={released}\n"
+            expect(f"allocator {opt} failure {fail}", (run.returncode, run.stdout, run.stderr),
+                   (77 if fail else 0, expected, ""))
+    print("Buffer allocator: 1 transfer, 2 resizes and 3 failures at O0/O2")
 
 
 def check_developer_tools(work):
@@ -478,6 +503,7 @@ def main():
         check_tcp(CLI, work)
         check_service(CLI, work)
         check_header(work)
+        check_allocator_boundary(work)
         check_native_probe(work, "raw_words", "checked offsets 0 4 8\n")
         check_native_probe(work, "nested_layout", "nested native layout verified\n")
         check_developer_tools(work)

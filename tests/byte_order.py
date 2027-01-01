@@ -351,7 +351,7 @@ func main() {{
                 run = subprocess.run([exe], text=True, capture_output=True, timeout=10, env=env)
                 success = step == 4
                 before = [len(packet), *packet] if success else packet[:(1 << step) - 1]
-                counts = (f"acquired={int(step > 0)} released={int(success)} "
+                counts = (f"acquired={int(step > 0)} released={int(step > 0)} "
                           f"resized={max(0, step - 1)}")
                 if (run.returncode != (0 if success else 77) or
                         run.stdout.splitlines() != [*map(str, before), counts]):
