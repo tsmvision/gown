@@ -1,0 +1,7 @@
+package main
+import "os"
+extern "C" {
+	func replaceText(mapping func(&string) string)
+}
+func main() {
+}

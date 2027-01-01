@@ -58,7 +58,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [path/filepath](../src/path/filepath/local.gown) | [IsLocal and Localize](language.md#checking-local-paths) | Check borrowed names in alloc or std. Localize returns an owned host path. Symlink resolution and filesystem traversal are separate operations. |
 | [io](../src/io/copy.gown) | [ReadSeekCloser, ByteWriter, StringWriter and direct text writes](language.md#stream-writers-and-closable-readers) | The table contains the 22 public interfaces from io.go. An io.Writer projection exposes only Write. [NopCloser](language.md#readers-with-a-no-op-close) preserves a visible WriterTo. [OffsetWriter](language.md#writing-at-an-offset) borrows a WriterAt and exposes Write, WriteAt and Seek. [Discard](language.md#discarding-output) is a stateless writer. Pipe remains open. |
 | [embed](../src/embed/embed.gown) | [Package-level string, byte and FS bindings and FS.ReadFile](language.md#embedding-package-files) | Files, recursive directories, wildcards and `all:` in alloc or std. Static storage is shared. ReadFile returns an owner. [ReadDir](language.md#reading-embedded-directories) returns owned entries. [Direct metadata lookup](language.md#querying-file-metadata) uses the immutable tables. [Open](language.md#opening-embedded-files) returns an owned snapshot with a cursor. |
-| [os](../src/os/env.gown) | [LookupEnv, Getenv, ExpandEnv, TempDir, user directories and path separators](language.md#environment-and-user-directories) | Return owned strings in std. Environment mutation, a custom Expand callback and the newer Windows GetTempPath2W selection remain open. |
+| [os](../src/os/env.gown) | [LookupEnv, Getenv, ExpandEnv, TempDir, user directories and path separators](language.md#environment-and-user-directories) | [Expand](language.md#expanding-text-with-a-callback) borrows a shell name, accepts an owned replacement and returns owned text in std. Environment mutation and Windows GetTempPath2W selection remain open. |
 | [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. [FileInfo and DirEntry](language.md#reading-embedded-directories) support owned metadata, FileInfoToDirEntry and FormatDirEntry. [File, ReadDirFile, ReadFileFS, ReadDirFS, ReadFile and ReadDir](language.md#opening-embedded-files) cover borrowed dispatch. [Stat, Lstat and ReadLink](language.md#querying-file-metadata) require StatFS or ReadLinkFS. [Glob](language.md#matching-directory-entries) borrows ReadDirFS and returns owned paths. Literal lookups need a readable parent. [WalkDir](language.md#walking-a-directory-tree) lends paths and entries to a synchronous WalkDirFunc. SkipDir and SkipAll control descent and termination. Custom GlobFS dispatch and general Open fallback remain open. |
 | [io/ioutil](../src/io/ioutil/ioutil.gown) | Go ioutil.go. ReadAll, ReadFile, WriteFile, [Discard](language.md#discarding-output) and [NopCloser](language.md#readers-with-a-no-op-close) | Reuse io and os. The reader is exclusive and file inputs are shared. ReadDir and temporary-file helpers remain open. |
 | [encoding/ascii85](../src/encoding/ascii85/stream.gown) | Go ascii85.go. NewEncoder and NewDecoder use the existing Encode, Decode and MaxEncodedLen operations. | The writer buffers up to three bytes and flushes on Close. Adapters borrow endpoints exclusively. A short write without an error returns io.ErrShortWrite. The decoder limits consecutive empty reads to 100. |
@@ -492,6 +492,27 @@ do
     "$base/reader-owned-$level" > "$base/reader-owned-$level.txt"
     cmp "$base/reader-owned.expected" "$base/reader-owned-$level.txt"
     wc -l "$base/reader-owned-$level.txt"
+done
+```
+
+## Reproduce the expansion comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison) and the [expansion driver](../tests/stdlib/expand.gown). Each of three positions has 20 choices. Test an unbraced name, a braced name and a name followed by another substitution. The callback surrounds its argument with angle brackets, exposing both shell-name boundaries and expansion order. Both Gown builds matched all 24,000 lines from Go.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/expand
+mkdir -p "$base"
+sed 's/\&string/string/g' tests/stdlib/expand.gown > "$base/expand.go"
+go run "$base/expand.go" > "$base/expand.expected"
+test "$(wc -l < "$base/expand.expected")" -eq 24000
+"$GOWN" emit-llvm tests/stdlib/expand.gown > "$base/expand.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/expand.ll" -o "$base/expand-$level"
+    "$base/expand-$level" > "$base/expand-$level.txt"
+    cmp "$base/expand.expected" "$base/expand-$level.txt"
+    wc -l "$base/expand-$level.txt"
 done
 ```
 

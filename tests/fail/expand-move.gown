@@ -1,0 +1,8 @@
+package main
+import "os"
+func main() {}
+func apply(mapping func(&string) string) {
+	name := "key"
+	other := name
+	mapping(name)
+}

@@ -1,0 +1,85 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/os/env_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"os"
+	"strings"
+)
+
+func lookup(key &string) string {
+	if key == "*" { return "all the args" }
+	if key == "#" { return "NARGS" }
+	if key == "$" { return "PID" }
+	if key == "1" { return "ARGUMENT1" }
+	if key == "HOME" { return "/usr/gopher" }
+	if key == "H" { return "(Value of H)" }
+	if key == "home_1" { return "/usr/foo" }
+	if key == "_" { return "underscore" }
+	return ""
+}
+
+func check(input, want &string) {
+	if os.Expand(input, lookup) != want { println(input) }
+}
+
+type counter struct { names string }
+
+func (c &mut counter) replace(name &string) string {
+	c.names = strings.Clone(c.names) + strings.Clone(name) + "."
+	return "<" + strings.Clone(name) + ">"
+}
+
+func expand(input &string, mapping func(&string) string) string {
+	return os.Expand(input, mapping)
+}
+
+func call(mapping func(&string) string) string {
+	s := "prefix-name"
+	mapping("discard")
+	first := mapping(s[7:])
+	second := mapping(strings.Clone(first))
+	s = "changed"
+	return second
+}
+
+func main() {
+	check("", "")
+	check("$*", "all the args")
+	check("$$", "PID")
+	check("${*}", "all the args")
+	check("$1", "ARGUMENT1")
+	check("${1}", "ARGUMENT1")
+	check("now is the time", "now is the time")
+	check("$HOME", "/usr/gopher")
+	check("$home_1", "/usr/foo")
+	check("${HOME}", "/usr/gopher")
+	check("${H}OME", "(Value of H)OME")
+	check("A$$$#$1$H$home_1*B", "APIDNARGSARGUMENT1(Value of H)/usr/foo*B")
+	check("start$+middle$^end$", "start$+middle$^end$")
+	check("mixed$|bag$$$", "mixed$|bagPID$")
+	check("$", "$")
+	check("$}", "$}")
+	check("${", "")
+	check("${}", "")
+	check("$_", "underscore")
+	check("$12", "ARGUMENT12")
+	check("$missing.", ".")
+	check("${unfinished", "unfinished")
+	var c counter
+	replace := c.replace
+	s := "$a${한글}$0$@$${}."
+	out := expand(s, replace)
+	s = "changed"
+	if out != "<a><한글><0><@><$>{}." || c.names != "a.한글.0.@.$." { println("order") }
+	clone := call(strings.Clone)
+	if clone != "name" { println("callback") }
+	value := os.Expand("${name}$a", func(key &string) string {
+		if key == "name" { return "$a" }
+		return "π"
+	})
+	if value != "$aπ" { println("literal") }
+	if os.Expand("a${bad=key}", os.Getenv) != os.ExpandEnv("a${bad=key}") { println("env") }
+	println("ok")
+}

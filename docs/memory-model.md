@@ -263,6 +263,10 @@ An [immediate dereference](language.md#scoped-raw-access) or [direct native argu
 
 `read := counter.Read` establishes the receiver loan at the binding. A call through `read` uses that loan. A write between binding and final call fails even if the method reads just one field. Direct invocation releases the loan after its last use. A callback argument carries the same loan for the full enclosing call. The receiver mode stays fixed through forwarding and through a projected interface. A value receiver consumes an owning record at binding time. The bound method then owns the only remaining copy and may consume it once.
 
+## Borrowed callback inputs
+
+Both [directory visitors](language.md#walking-a-directory-tree) and [text mappers](language.md#expanding-text-with-a-callback) hold shared loans through the invocation. A visitor receives an error by value. A text mapper produces an owned result that remains valid when the input changes. Forwarding these callbacks to a helper preserves the receiver permissions and the original lifetime. No reference may outlive the call. A caller can request an independent string with `strings.Clone` or metadata with `entry.Info()`. The checker rejects moving either borrowed value, conflicting access, task escape and C registration.
+
 ## Initializing embedded records
 
 A promoted key identifies one field within an embedded value. The checker reserves each path before evaluating any values. It initializes a zeroed temporary per required child, processes values in their written order and transfers complete children from deepest to shallowest. Disjoint keys can share a parent. Overlapping paths fail before code generation. A scalar child copies with its parent. An owned child has a single release path. [The execution case](../tests/pass/promoted.gown) interleaves writes across three levels, moves a buffer and then transfers the enclosing value into a collection.

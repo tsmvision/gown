@@ -76,7 +76,7 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
 Constraint = Name [ "." Name ] | Scalar { "|" Scalar } .
 Scalar     = Signed | "uint32" | "bool" .
 Group      = Names ( Mode Type | Callback ) | Name "..." ( "string" | [ "[" "]" ] ( Signed | "byte" | "uint8" ) ) .
-Callback   = "func" "(" [ Inputs ] ")" [ InputType ] .
+Callback   = "func" "(" [ Inputs ] ")" [ InputType ] | "func" "(" "&" "string" ")" "string" .
 InputType  = Scalar | Name .
 Inputs     = OneToFour | InputType "," InputType "," InputType "," InputType "," OneToFour .
 OneToFour  = InputType [ "," InputType [ "," InputType [ "," InputType ] ] ] .
@@ -282,7 +282,7 @@ func main() {
 }
 ```
 
-This prints `61440`. The current generic type sets and callback signatures retain their existing `int`, `uint32` and `bool` choices. At the C boundary pass 8- and 16-bit values by reference or widen them to 32 bits. Narrow values passed directly across that boundary fail with `E301`.
+This prints `61440`. The current generic type sets and scalar callback signatures retain their existing `int`, `uint32` and `bool` choices. At the C boundary pass 8- and 16-bit values by reference or widen them to 32 bits. Narrow values passed directly across that boundary fail with `E301`.
 
 For integers, `/` computes the quotient rounded toward zero and `%` computes the remainder. In the [division example](../examples/division.gown), `-17 / 5` gives `-3` and `-17 % 5` gives `-2`. A nonzero signed remainder has the sign of the dividend. A divisor known to be zero fails with `E107` before code generation. A zero discovered at runtime traps.
 
@@ -1909,6 +1909,33 @@ This prints `97`, `2`, `4` and `rest`. Both delimiter operations take an integer
 
 The reader implements `io.WriterTo`. A direct `io.Copy(&mut dst, &mut r)` uses this method. When the source exposes a matching WriteTo at construction, the reader can forward the remaining transfer to it. A source passed as `&mut io.Reader` exposes only Read.
 
+## Expanding text with a callback
+
+Use `os.Expand(input, mapping)` to replace shell-style names without reading the environment. The mapping receives one borrowed name at a time and returns an owned string. This example prints `Hello, Gown!`.
+
+```gown
+package main
+
+import "os"
+
+func lookup(key &string) string {
+    if key == "NAME" { return "Gown" }
+    return ""
+}
+
+func expand(text &string, mapping func(&string) string) string {
+    return os.Expand(text, mapping)
+}
+
+func main() {
+    println(expand("Hello, ${NAME}!", lookup))
+}
+```
+
+The scanner visits each complete name once, from left to right. `$A1` and `${A1}` both give the callback `A1`. `$12` gives it `1` and preserves the final `2`. `$$` gives it a single dollar sign. `${}` contributes nothing. An unmatched `${` disappears and scanning resumes after the opening brace. A final `$` stays in the output. Replacement text is copied directly without further expansion.
+
+A local `func(&string) string` parameter works in alloc and std. The `os` package requires std. Use a named function, a noncapturing literal or a borrowed method value. A helper may call or forward the mapping synchronously. Use `strings.Clone(name)` to return an independent copy of the name. Moving the input out of the borrow, returning a view, sending the callback to a task or exposing it through C fails compilation.
+
 ## Environment and user directories
 
 ```gown
@@ -1934,7 +1961,8 @@ This prints `cost $+tax` and `true` on each desktop host. Import `os` in the std
 |---|---|
 | `LookupEnv(key)` | Return a string and a presence flag. A present empty value has a true flag. Empty keys, keys containing an equals sign, missing keys and values that cannot form Gown text yield empty text and false |
 | `Getenv(key)` | Return just the value. Both absent and empty values yield empty text |
-| `ExpandEnv(s)` | Replace `$NAME` and `${NAME}` once. Unknown names contribute empty text. A single digit or shell special character is one name. Preserve a lone dollar |
+| `Expand(s, mapping)` | [Call a function](#expanding-text-with-a-callback) for each name and assemble an owned result |
+| `ExpandEnv(s)` | Equivalent to `Expand(s, os.Getenv)`. Replace `$NAME` and `${NAME}` once. Unknown names contribute empty text. A single digit or shell special character is one name. Preserve a lone dollar |
 | `TempDir()` | Return the Windows temporary path or the Unix TMPDIR value with a fallback of `/tmp` |
 | `UserHomeDir()`, `UserCacheDir()`, `UserConfigDir()` | Return a directory name and an error. No directory is created or opened |
 | `PathSeparator`, `PathListSeparator`, `IsPathSeparator(c)` | The two host separators and a predicate taking an integer byte. Windows accepts slash and backslash |
@@ -3453,7 +3481,7 @@ func main() {
 }
 ```
 
-A callback accepts zero through eight scalar arguments. Each argument can independently use `int`, `int64`, `uint32` or `bool`. A Gown callback can return one integer, one `bool` or no value.
+A scalar callback accepts zero through eight arguments. Each argument can independently use `int`, `int64`, `uint32` or `bool`. A scalar callback can return one integer, one `bool` or no value. Gown also supports [text mapping](#expanding-text-with-a-callback) and the named [directory visitor](#walking-a-directory-tree) for synchronous calls with borrowed inputs.
 
 In the [predicate example](../examples/predicates.gown), `pick(n int, test func(int) bool)` calls `test(n)` in a condition. `forward(-7, negative)` returns `-7` and `forward(3, negative)` returns `0`. A named function, a matching generic instance or a noncapturing literal can supply the predicate. An integer result cannot stand in for `bool`.
 

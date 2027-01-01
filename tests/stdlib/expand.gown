@@ -1,0 +1,29 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/os/env.go and env_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+)
+
+func replace(name &string) string {
+	return "<" + strings.Clone(name) + ">"
+}
+
+func main() {
+	parts := []string{"", "$", "{", "}", "*", "#", "@", "!", "?", "-", "0", "9", "12", "A", "a", "_", "+", " ", "한", "$B"}
+	for _, a := range parts {
+		for _, b := range parts {
+			for _, c := range parts {
+				name := strings.Clone(a) + strings.Clone(b) + strings.Clone(c)
+				fmt.Println(os.Expand("$" + name, replace))
+				fmt.Println(os.Expand("${" + name + "}", replace))
+				fmt.Println(os.Expand("a$" + name + "$1.", replace))
+			}
+		}
+	}
+}

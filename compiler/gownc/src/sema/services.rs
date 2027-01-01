@@ -4,17 +4,13 @@ use super::*;
 
 impl frontend::CallbackType {
     pub(super) fn uses(&self, parameter: &str) -> bool {
-        self.inputs.iter().any(|(name, _)| name == parameter)
-            || self.result.as_deref() == Some(parameter)
+        let Self::Scalar { inputs, result } = self else { return false };
+        inputs.iter().any(|(name, _)| name == parameter) || result.as_deref() == Some(parameter)
     }
 
     pub(super) fn specialize(&mut self, parameter: &str, scalar: &str) {
-        for name in self
-            .inputs
-            .iter_mut()
-            .map(|(name, _)| name)
-            .chain(&mut self.result)
-        {
+        let Self::Scalar { inputs, result } = self else { return };
+        for name in inputs.iter_mut().map(|(name, _)| name).chain(result) {
             if name == parameter {
                 scalar.clone_into(name);
             }
@@ -23,6 +19,7 @@ impl frontend::CallbackType {
 
     pub(super) fn resolve(&self) -> Result<Ty> {
         use crate::{Callback, Scalar};
+        let Self::Scalar { inputs, result } = self else { return Ok(Ty::Callback(Callback::TextMapper)) };
         let scalar = |name: &str| match name {
             "int" => Some(Scalar::Integer(Integer::Int)),
             "uint32" => Some(Scalar::Integer(Integer::Uint32)),
@@ -30,7 +27,7 @@ impl frontend::CallbackType {
             _ => None,
         };
         let mut parameters = [None; Callback::MAX_INPUTS];
-        for ((name, at), input) in self.inputs.iter().zip(&mut parameters) {
+        for ((name, at), input) in inputs.iter().zip(&mut parameters) {
             *input = Some(scalar(name).ok_or_else(|| {
                 at.error(
                     "E102",
@@ -38,8 +35,7 @@ impl frontend::CallbackType {
                 )
             })?);
         }
-        let output = self
-            .result
+        let output = result
             .as_deref()
             .map(|name| scalar(name).expect("callback results have already been specialized"));
         Ok(Ty::Callback(Callback::Scalar { parameters, output }))
@@ -345,6 +341,9 @@ impl Table {
     }
 
     pub(super) fn parameter(&self, p: &frontend::Param) -> Result<(Mode, Ty)> {
+        if matches!(p.ty, Type::Callback(frontend::CallbackType::TextMapper)) {
+            self.require_alloc(p.at)?;
+        }
         if matches!(p.ty, Type::Channel(..)) && p.mode != Mode::Value {
             return Err(p.at.error(
                 "E102",
@@ -427,6 +426,10 @@ impl From<crate::Callback> for Signature {
                     .map(|input| (Mode::Value, input.ty()))
                     .collect(),
                 ret: output.into_iter().map(crate::Scalar::ty).collect(),
+            },
+            crate::Callback::TextMapper => Self {
+                args: vec![(Mode::Shared, Ty::String)],
+                ret: vec![Ty::String],
             },
             crate::Callback::WalkDir(id, layout) => Self {
                 args: vec![

@@ -156,6 +156,8 @@ An [open embedded file](../src/embed/open.gown) stores a copy of its bytes. A di
 
 ## Environment lookup
 
+[os.Expand](../src/os/env.gown) scans the borrowed input once. It lends a UTF-8 slice for each shell name. Each returned replacement has its own owner, including when the mapper returns an independent copy of the name. The replacement is released after its bytes have been appended. No shell runs and no recursive expansion occurs. ExpandEnv supplies Getenv as the callback.
+
 The [POSIX binding](../compiler/gownc/src/llvm/env-posix.ll) materializes a terminated copy of the exact key slice and copies the value before returning. The [Windows binding](../compiler/gownc/src/llvm/env-windows.ll) converts a key to UTF-16, queries the needed space, rejects an enlarged second result and returns UTF-8 bytes. The empty internal key requests GetTempPathW. Public lookup rejects an empty key. The [os package](../src/os/env.gown) validates text before returning an owner. Never retain a host pointer. No setter runs in these paths.
 
 ## Binary file output

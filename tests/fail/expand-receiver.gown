@@ -1,0 +1,10 @@
+package main
+import "os"
+type Counter struct { N int }
+func (c &mut Counter) replace(s &string) string { return "a" }
+func main() {
+	var c Counter
+	mapping := c.replace
+	c.N++
+	os.Expand("$a", mapping)
+}

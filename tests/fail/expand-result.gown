@@ -1,0 +1,5 @@
+package main
+import "os"
+func mapping(s &string) int { return len(s) }
+func main() { os.Expand("$X", mapping)
+}

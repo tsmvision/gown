@@ -322,6 +322,7 @@ pub(crate) enum Callback {
     },
     // Retain the graph-wide identity and layout of the borrowed fs.DirEntry.
     WalkDir(usize, RecordLayout),
+    TextMapper,
 }
 
 impl Callback {
@@ -330,8 +331,10 @@ impl Callback {
 
 impl fmt::Display for Callback {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Self::Scalar { parameters, output } = self else {
-            return f.write_str("func(&string, &fs.DirEntry, error) error");
+        let (parameters, output) = match self {
+            Self::Scalar { parameters, output } => (parameters, output),
+            Self::WalkDir(..) => return f.write_str("func(&string, &fs.DirEntry, error) error"),
+            Self::TextMapper => return f.write_str("func(&string) string"),
         };
         f.write_str("func(")?;
         for (i, input) in parameters.iter().flatten().enumerate() {

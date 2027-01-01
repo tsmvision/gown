@@ -60,12 +60,15 @@ pub(crate) struct Field {
     pub(crate) embedded: bool,
     pub(crate) key: String,
 }
-// Keep the original input positions until the enclosing generic has been
-// specialized. Only concrete scalar types reach a MIR callback.
+// Scalar callbacks keep input positions through generic specialization.
+// A text mapper always borrows one string and returns a fresh owner.
 #[derive(Clone)]
-pub(crate) struct CallbackType {
-    pub(crate) inputs: Vec<(String, Span)>,
-    pub(crate) result: Option<String>,
+pub(crate) enum CallbackType {
+    Scalar {
+        inputs: Vec<(String, Span)>,
+        result: Option<String>,
+    },
+    TextMapper,
 }
 
 #[derive(Clone)]
@@ -1106,6 +1109,12 @@ impl Parser {
 
     fn callback_type(&mut self, parameter: Option<&str>) -> Result<Type> {
         self.expect("(")?;
+        if self.eat("&") {
+            self.expect("string")?;
+            self.expect(")")?;
+            self.expect("string")?;
+            return Ok(Type::Callback(CallbackType::TextMapper));
+        }
         let mut inputs = Vec::new();
         if !self.is(")") {
             loop {
@@ -1131,7 +1140,7 @@ impl Parser {
         } else {
             Some(self.callback_scalar(parameter)?)
         };
-        Ok(Type::Callback(CallbackType { inputs, result }))
+        Ok(Type::Callback(CallbackType::Scalar { inputs, result }))
     }
 
     fn signature(

@@ -763,7 +763,9 @@ fn lower_declarations(
         );
     }
     result.extend(tasks.generated);
-    tasks.adapters.lower(table, &mut result, dependencies)?;
+    tasks
+        .adapters
+        .lower(table, &mut result, dependencies, bundled)?;
     if json {
         json::decoders(table, &module.records, bundled, &mut result)?;
     }

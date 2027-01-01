@@ -1,0 +1,4 @@
+package main
+import "os"
+func main() { os.Expand(42, os.Getenv)
+}

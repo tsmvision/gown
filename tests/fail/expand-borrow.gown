@@ -1,0 +1,9 @@
+package main
+import "os"
+func main() {}
+func apply(mapping func(&string) string) {
+	path := "name"
+	alias := &mut path
+	mapping(path)
+	println(alias)
+}

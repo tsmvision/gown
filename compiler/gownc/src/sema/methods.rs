@@ -187,6 +187,7 @@ impl Adapters {
         table: &Table,
         functions: &mut Vec<Function>,
         dependencies: &[Function],
+        bundled: &[Function],
     ) -> Result<()> {
         if self.requests.is_empty() {
             return Ok(());
@@ -200,16 +201,21 @@ impl Adapters {
         let mut index = 0;
         while index < self.requests.len() {
             let (target, methods, at) = self.requests[index].clone();
-            // A borrowed visitor can be forwarded through the bundled walker.
+            // Borrowed methods can be forwarded through the walker and expander.
             // Its qualified MIR is available here, including recursive calls.
             // Keep foreign pointers and unrelated dependencies out of this path.
             let body = bodies.get(&target).map(|&i| &functions[i]).or_else(|| {
-                dependencies.iter().find(|f| {
+                dependencies.iter().chain(bundled).find(|f| {
                     f.name == target
                         && f.standard.is_some()
                         && f.linkage == Linkage::Internal
                         && methods.iter().all(|&(i, _)| {
-                            matches!(f.locals[i].ty, Ty::Callback(crate::Callback::WalkDir(..)))
+                            matches!(
+                                f.locals[i].ty,
+                                Ty::Callback(
+                                    crate::Callback::WalkDir(..) | crate::Callback::TextMapper
+                                )
+                            )
                         })
                 })
             });
@@ -219,6 +225,9 @@ impl Adapters {
             };
             let mut f = body.clone();
             f.name = format!("bound.{index}");
+            // A compiler-assisted package such as os has a private record
+            // table. The injected receiver is defined in the caller's graph.
+            f.record_fields = table.record_fields.clone();
             for (slot, symbol) in &methods {
                 let local = &mut f.locals[*slot];
                 (local.mode, local.ty) = table.functions[symbol].args[0];

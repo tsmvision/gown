@@ -385,6 +385,12 @@ Run `cargo test -p gownc --test reader_windows` and the [native example](../test
 
 Run `cargo test -p gownc --test reader_owned` and the [native fixture](../tests/pass/go-reader-owned.gown). Check a split UTF-8 rune, multiple full windows, a delimiter followed by a deferred read error, empty EOF and explicit binary data. Validate that a partially accepted write leaves the suffix in the reader. Force zero and oversized counts, wrong method signatures and projected interfaces when extending these cases. Run the twelve `bowned-*` rejections on all four compiler actions. Compare the [byte and text trace](standard-library.md#reproduce-the-owned-reader-comparison) with Go.
 
+## Text mapper checks
+
+Run the [Go examples and extra mapper cases](../tests/pass/go-expand.gown) at O0 and O2. Require `ok` and 113 acquisitions, 113 releases and 56 resizes in each build. Use the [24,000-input comparison](standard-library.md#reproduce-the-expansion-comparison) and repeat the existing environment comparison to verify delegation to Getenv.
+
+The [compiler tests](../compiler/gownc/tests/expand.rs) require local mapping in alloc, reject core, check formatted signatures and exercise a bound receiver in a compiler-assisted package. Check all 13 `expand-*` failures through check, emit-llvm, build and run. Rejected inputs must leave no code. Include a moved result, a live exclusive loan, an escaping input, a returned view, a detached callback and an external registration.
+
 ## Environment checks
 
 Run `cargo test -p gownc --test environment`. Check the [portable example](../tests/pass/go-environment.gown) and the ten `env-*` rejection fixtures. The [desktop test](../tests/desktop.py) builds the [environment probe](../tests/stdlib/environment.gown) once and launches it with isolated child environments. Cover absent and empty values, Unicode names, expansion, an exact key slice, missing user directories, each host's selection rules, and both absolute and relative XDG paths on Linux. The child cases do not update the login environment.
