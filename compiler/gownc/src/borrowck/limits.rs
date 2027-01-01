@@ -2509,7 +2509,7 @@ impl State {
             Action::Call(_, ref name, _) if reorders_elements(name) => {
                 return;
             }
-            Action::Call(_, ref name, ref args) => {
+            Action::Call(_, _, ref args) => {
                 for arg in args {
                     let Argument::Borrow(p,true,_) = arg else { continue };
                     let p = element_place(f, *p, loans);
