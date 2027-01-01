@@ -4,7 +4,7 @@ The [CLI](../cmd/gown/src/main.rs) handles files and processes. The [gownc libra
 
 The [current release](roadmap.md#current-release) targets Windows, Linux and macOS. The CLI builds for its own host and uses a native Clang linker. [Desktop tests](testing.md#desktop-acceptance) exercise the same pipeline on all three systems. Thumb code generation remains an optional experiment.
 
-Follow the [Go reuse guide](go-reuse.md) when adapting the upstream compiler. Reuse existing Go code and tests. Gown controls the accepted syntax, memory model, diagnostics and native layout. Translate data structures at the AST, checked MIR and LLVM boundaries as required by Gown's lifetime and diagnostic contracts.
+Follow the [Go reuse guide](go-reuse.md) and [work list](go-implementation-plan.md). Adapt tagged algorithms, syntax, tests and runtime behavior to this Rust and LLVM pipeline. Translate data structures at the AST, checked MIR and LLVM boundaries as needed. Gown controls the memory model, diagnostics and native layout. Compile-time safety failures must stop every output path before code generation.
 
 The [task backend](../compiler/gownc/src/llvm/tasks.rs) classifies potential blocking calls after validation. A pooled launch passes the checked entry and packet to a [host scheduler](scheduler.md). Both scheduling choices share the same validation and result cleanup.
 

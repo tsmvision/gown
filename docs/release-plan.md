@@ -1,8 +1,8 @@
 # Gown release plan from 0.1.0 to 1.0.0
 
-**Gown 1.0.0 lets a developer install Gown on Windows, Linux or macOS, build and test a multi-package application, and run concurrent programs with documented ownership rules.** See [compatibility after 1.0.0](#compatibility-after-100) for the impact of following historical Go versions.
+**Gown 1.0.0 lets a developer install Gown on Windows, Linux or macOS, build and test a multi-package application, and run concurrent programs with documented ownership rules.** See [compatibility after 1.0.0](#compatibility-after-100) for the policy on existing Gown consumers.
 
-**After this plan.** The [1.0.0 release](#final-distribution) completes the original 26 milestones. In the active [Go release workflow](go-language-plan.md#release-workflow), follow each [official Go release](go-release-index.md) with the same number and functionality. Complete its three-host GitHub Actions checks, integration, tag and branch cleanup before immediately moving to the next entry.
+**After this plan.** The [1.0.0 release](#final-distribution) completes the original 26 milestones. Follow the [current stable Go source](go-language-plan.md#release-workflow) and the [32 work items](go-implementation-plan.md). Keep the original evidence available for consumer and installation tests.
 
 ### Language direction
 
@@ -409,17 +409,17 @@ The [Gown 1.0.0 release](https://github.com/tsmvision/gown/releases/tag/v1.0.0) 
 
 The 1.0 contract covers documented source behavior, ownership and cleanup rules, public package signatures, stable CLI flags, exit status, machine-readable diagnostics and the supported C boundary on each named target. Rebuilding may be necessary. Compiler internals, MIR, emitted IR, exact diagnostic wording, scheduler order and experimental APIs remain outside the contract.
 
-The [published 1.0.0 contract](https://github.com/tsmvision/gown/blob/v1.0.0/docs/compatibility.md) promised compatible 1.x upgrades. Matching [each historical Go release](go-language-plan.md#version-policy) can conflict with that promise. For example, Gown 1.0.0 already has generic declarations, whereas Go first introduced them in 1.18. A Gown 1.1 compiler exposing them would exceed the Go 1.1 feature set.
+The [published 1.0.0 contract](https://github.com/tsmvision/gown/blob/v1.0.0/docs/compatibility.md) promised compatible 1.x upgrades. Preserve the 1.0.0 tag, downloads, working features and consumer cases. Run existing Gown programs against the candidate. Record each change in observable behavior and add a migration example and regression test for any required source edit. Identify unsafe programs separately.
 
-Preserve the 1.0.0 tag, downloads and compatibility cases. For later releases use the exact Go feature set as the acceptance target. Run earlier Gown programs to identify affected users, retain compatible behavior where possible and document each incompatibility with a migration example. Identify unsafe programs separately. Do not advertise an unchanged upgrade path where the compiler rejects previously supported features.
+The [stable Go version](go-language-plan.md#version-policy) names the source used for adaptation. Use the [work list](go-implementation-plan.md) and documented Gown behavior to judge acceptance. Keep supported Gown generics, borrowing and native operations available throughout this work.
 
 ## Release evidence
 
 From 0.6.0, follow the [release branch procedure](../CONTRIBUTING.md#release-branches). Complete all acceptance checks on the final branch tip before merging into `main`. Recheck the result if integration changes its SHA.
 
-Through 1.0.0, the branches used `release/<version>` and annotated tags used `v<version>`. After 1.0.0, copy the [official Go release ID](go-language-plan.md#version-policy) verbatim for the annotated tag. The first branch is `release/go1.0.1` and its tag is `go1.0.1`.
+Through 1.0.0, the branches used `release/<version>` and annotated tags used `v<version>`. The current branch is `release/go1.27.5`. Use the [official Go ID](go-language-plan.md#version-policy) verbatim for the Gown tag `go1.27.5` only after acceptance. The former `release/go1.0.1` remains unmerged and untagged.
 
-Confirm that the workspace and lockfile versions match and the commit is on `main`. Verify all required jobs on that exact revision. Check the local and remote tag first. Reuse a match and report a conflict without moving the existing tag. Push only the named tag and verify its dereferenced commit with `git ls-remote --tags origin`. A new commit requires its own checks. Once the tag is confirmed and the tested commit is on remote `main`, [remove the matching local and remote release branch](../CONTRIBUTING.md#release-branches). Preserve any later commits. Record the tag and job links so evidence remains accessible after deletion.
+Check that the workspace and lockfile agree internally. Compare the public release ID against `VERSION` and the pinned source. Confirm the tested commit is on `main`. Verify all required jobs on that exact revision. Check local and remote tags first. Reuse a match and report a conflict without moving an existing tag. Push only the named tag and verify its dereferenced commit with `git ls-remote --tags origin`. A new commit requires its own checks. Once the tag is confirmed and the tested commit is on remote `main`, [remove the matching local and remote release branch](../CONTRIBUTING.md#release-branches). Preserve any later commits. Record the tag and job links so evidence remains accessible after deletion.
 
 - Track these versions separately from the [seven completed phases](roadmap.md#seven-phases). For each change record the target version, accepted and rejected examples, first diagnostic location, tested SHA, hosted job links, resource counts and remaining limits. Keep new tests separate from the original 25 [API cases](roadmap.md#api-case-priorities).
 - Require the same first source error across `check`, `emit-llvm`, `build` and `run`. Check both the cause and the relevant earlier use. Failed compilation must produce no IR or executable and preserve existing output files.

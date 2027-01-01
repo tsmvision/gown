@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 from package import archive_source
-from release_id import release_id
+from go_source import check_plan
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLES = ("architect", "frontend", "types", "memory", "llvm", "qa", "platform", "runtime")
@@ -72,8 +72,8 @@ def check_docs():
     print(f"project: {len(ROLES)} agent definitions, local links in {len(docs)} documents")
 
 
-def check_release_plan():
-    """Keep each release ID, branch, tag and next action tied to the index."""
+def check_release_archive():
+    """Keep historical links intact without selecting a development target."""
     docs = ROOT / "docs"
     index = (docs / "go-release-index.md").read_text(encoding="utf-8")
     entries = []
@@ -93,13 +93,13 @@ def check_release_plan():
             plans.append((name, page.name + "#" + name.replace(".", ""), body))
     require(entries == [(name, link) for name, link, _ in plans], "release plan order differs from the index")
     ids = [name for name, _ in entries]
-    require(len(ids) == len(set(ids)) and release_id() in ids, "missing or repeated release identifier")
+    require(len(ids) == len(set(ids)), "missing or repeated release identifier")
     for i, (name, _, body) in enumerate(plans):
         require(f"Branch `release/{name}`" in body and f"Tag `{name}`" in body, f"wrong branch or tag for {name}")
         if i + 1 < len(entries):
             following, link = entries[i + 1]
             require(f"Next [`{following}`]({link})" in body, f"wrong next release after {name}")
-    print(f"release: {release_id()}, {len(ids)} indexed plans in publication order")
+    print(f"archive: {len(ids)} historical release comparisons")
 
 
 def check_baseline(case):
@@ -218,6 +218,7 @@ def check_benchmarks():
 
 if __name__ == "__main__":
     check_docs()
-    check_release_plan()
+    check_plan()
+    check_release_archive()
     check_cases()
     check_benchmarks()

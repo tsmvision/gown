@@ -20,7 +20,7 @@ TARGETS = {("Windows", "amd64"): "windows-amd64", ("Linux", "x86_64"): "linux-am
 
 
 ARCHIVE_SOURCES = (
-    "library", "examples", "tests/pass", "tests/fail", "tests/platform/*.gown",
+    "upstream/*/source.json", "library", "examples", "tests/pass", "tests/fail", "tests/platform/*.gown",
     "tests/data", "tests/contracts/consumers.json", "compiler/gownc/src/llvm/scheduler",
     "compiler/gownc/src/llvm/net.c", "docs/*.md", "docs/gown-one-page.html",
 )

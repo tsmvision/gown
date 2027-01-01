@@ -1,15 +1,13 @@
-# Official Go releases and their Gown counterparts
+# Historical Go release comparisons
 
-**Active release sequence.** See the [current checkpoint](go-release-progress.md#current-checkpoint) for the first unfinished entry. The **Release ID** column gives the exact official Go release name, including its prefix. Use the same name and number for the [Gown release and Git tag](go-language-plan.md#version-policy) and match the feature set of the linked Go source tree. [Gown 1.0.0](release-plan.md#final-distribution) remains the last completed release. Apply the [release workflow](go-language-plan.md#release-workflow) to each row. Finish the current row and immediately take the next official release in order.
-
-Select a **Release ID** to open its [implementation plan](go-implementation-plan.md). Each entry includes the exact source comparison, a Gown implementation sequence, code locations, regression cases, branch base and the next release. See the [current checkpoint](go-release-progress.md) for actual completion.
+**Archive.** The original sequence was retired on 2026-12-31. These entries document Go source changes. The [active plan](go-implementation-plan.md) uses one stable source snapshot. Follow the [current checkpoint](go-release-progress.md) for the next item. Version, branching and sequencing instructions on archived pages apply only to that original proposal.
 
 ## Reading the index
 
 The 2026-12-31 check matched **296 releases** after [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) through `go1.27.5`, including 27 initial releases and 269 patches. Each date and number comes from the [official release history](https://go.dev/doc/devel/release). Each source link uses the full commit resolved from the corresponding [Go tag](https://github.com/golang/go/tags). The [incomplete `go1.7.2`](https://go.dev/doc/devel/release#go1.7.2) has no row.
 
-- Copy the release ID exactly, including any final `.0`. The source and comparison links refer to `golang/go`. Record the tested Gown commit separately in `tsmvision/gown`.
-- Read in publication order. Same-day entries are independent releases. The first release of a new series compares against the latest release on the preceding line at that point. Each maintenance patch compares against the last released tag of its own series, even if a newer series exists.
+- The index preserves each release ID, including any final `.0`. The source and comparison links refer to `golang/go`. Record the tested Gown commit separately in `tsmvision/gown`.
+- The rows appear in publication order. Same-day entries are independent releases. The first release of a new series compares against the latest release on the preceding line at that point. Each maintenance patch compares against the last released tag of its own series, even if a newer series exists.
 - **Added / modified** counts paths added and changed in `src/` and `test/` across the two tagged trees. The counts include tests, generated files and moves into these paths. They exclude deletions. Use the full diff to identify removals, moves, API records, specifications and changes elsewhere. A file count never establishes functional coverage.
 - **First review** links to the official notes or patch entry. The label highlights an area from the notes or the source comparison. Review every affected feature, including fixes absent from the notes. Adapt only the changes needed for the matching Gown version. See [Gown 1.1 from Go 1.1](go-language-plan.md#gown-11-from-go-11).
 

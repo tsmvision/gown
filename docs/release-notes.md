@@ -1,8 +1,12 @@
-# go1.0.1
+# go1.27.5
 
-**Development snapshot.** [Gown 1.0.0](https://github.com/tsmvision/gown/blob/v1.0.0/docs/release-notes.md) remains the published version. See the [current checkpoint](go-release-progress.md) for work still required against [Go 1.0.1](https://go.dev/doc/devel/release#go1.0.1).
+**Development snapshot.** [Gown 1.0.0](https://github.com/tsmvision/gown/blob/v1.0.0/docs/release-notes.md) remains the published version. This development branch uses [Go 1.27.5](https://go.dev/doc/devel/release#go1.27.0) directly. The [32 work items](go-implementation-plan.md) describe planned work. The [checkpoint](go-release-progress.md) separates verified results and pending checks.
 
-- The new `gown version` command prints `gown version go1.0.1`. The existing flags `--version` and `-V` print `gown go1.0.1`.
+## Changes since 1.0.0
+
+These changes include earlier Gown ports retained across the change of source baseline. See the [reuse guide](go-reuse.md) for their original sources.
+
+- The new `gown version` command prints `gown version go1.27.5`. The existing flags `--version` and `-V` print `gown go1.27.5`.
 - The CLI, archive metadata, library stamp and manuals use the exact Go release ID. An installation rejects a library stamp from any other release. Local dependency versions still use `vX.Y.Z`.
 - JSON field tags accept the punctuation, Unicode letters and decimal digits from the tagged Go encoder. Typed decode errors retain the entire path, including vertical bars.
 - A worker literal can directly launch a child worker. Ownership follows the original binding through both launches. An escaping borrow reports the launch, binding and captured use.

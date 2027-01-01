@@ -1,6 +1,6 @@
-# Gown 1.0.0 language specification
+# Gown language specification
 
-This document specifies the supported Gown 1.0 language. The [Go-style API proposal](go-api.md) describes additional goals. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
+This specification covers the Gown 1.0 baseline and documented development extensions. See the [published 1.0.0 specification](https://github.com/tsmvision/gown/blob/v1.0.0/docs/language.md) for the original contract. The [work list](go-implementation-plan.md) and [Go-style API proposal](go-api.md) describe planned behavior. Each `gown` block here is a standalone program. The [single-page manual](gown-one-page.html) contains more examples.
 
 ## Files and functions
 

@@ -1,91 +1,146 @@
-# Implementing each Go release in Gown
+# Gown implementation plan for go1.27.5
 
-[Resume record](go-release-progress.md) · [Release rules](go-language-plan.md#release-workflow) · [All release IDs](go-release-index.md) · [Go source reuse](go-reuse.md) · [Desktop acceptance](testing.md#desktop-acceptance)
+[Live progress](go-release-progress.md) · [Design and release policy](go-language-plan.md) · [Source manifest](../upstream/go1.27.5/source.json) · [Desktop checks](testing.md#desktop-acceptance)
 
-**Implementation status on 2026-12-31.** The [official history](https://go.dev/doc/devel/release) and [Go tags](https://github.com/golang/go/tags) identify 296 completed releases after the `go1` baseline through `go1.27.5`. The plans cover 27 initial releases and 269 patches. The shipped Gown line ends at [`v1.0.0`](release-plan.md#final-distribution). Implementation began with [go1.0.1](go-releases/2012.md#go101) on 2026-12-31. Check the [release record](go-release-progress.md) for live progress and gaps.
+## What this release delivers
 
-## Find a release
+Develop one Gown release using [Go 1.27.5](https://github.com/golang/go/tree/f5502b774a978526436e7e00b1ddcdd37467d183) as the source reference. Keep the existing Rust compiler, checked MIR, LLVM backend and supported Gown programs. The release aims to run an owned concurrent application and a low-level native component on Windows, Ubuntu and macOS. Each must include an example the compiler rejects before it creates IR or an executable.
 
-Use the [release index](go-release-index.md) to open an individual plan by its full official ID. Each year below follows publication order across all active maintenance lines. Dates are the upstream Go dates. No Gown delivery dates have been assigned.
+There are **8 stages and 32 work items**. Work in numerical order. Each row has one reviewable result, a starting upstream file, a Gown entry point and two independent observations. Subdivide a row into smaller commits when needed. Reuse working behavior with evidence. An upstream path is a starting point for reading the implementation and related tests. It never establishes support by itself.
 
-| Plans | First release | Last release | Initial | Patches | Total |
-|---|---|---|---:|---:|---:|
-| [2012](go-releases/2012.md) | `go1.0.1` | `go1.0.3` | 0 | 3 | 3 |
-| [2013](go-releases/2013.md) | `go1.1` | `go1.2` | 2 | 2 | 4 |
-| [2014](go-releases/2014.md) | `go1.2.1` | `go1.4` | 2 | 5 | 7 |
-| [2015](go-releases/2015.md) | `go1.4.1` | `go1.5.2` | 1 | 5 | 6 |
-| [2016](go-releases/2016.md) | `go1.5.3` | `go1.7.4` | 2 | 9 | 11 |
-| [2017](go-releases/2017.md) | `go1.7.5` | `go1.9.2` | 2 | 9 | 11 |
-| [2018](go-releases/2018.md) | `go1.8.6` | `go1.11.4` | 2 | 18 | 20 |
-| [2019](go-releases/2019.md) | `go1.10.8` | `go1.13.5` | 2 | 29 | 31 |
-| [2020](go-releases/2020.md) | `go1.12.15` | `go1.15.6` | 2 | 32 | 34 |
-| [2021](go-releases/2021.md) | `go1.14.14` | `go1.17.5` | 2 | 28 | 30 |
-| [2022](go-releases/2022.md) | `go1.16.13` | `go1.19.4` | 2 | 24 | 26 |
-| [2023](go-releases/2023.md) | `go1.18.10` | `go1.21.5` | 2 | 27 | 29 |
-| [2024](go-releases/2024.md) | `go1.20.13` | `go1.23.4` | 2 | 24 | 26 |
-| [2025](go-releases/2025.md) | `go1.22.11` | `go1.25.5` | 2 | 26 | 28 |
-| [2026](go-releases/2026.md) | `go1.24.12` | `go1.27.5` | 2 | 28 | 30 |
-| **Total** | | | **27** | **269** | **296** |
-
-Start with [`go1.0.1`](go-releases/2012.md#go101), then [`go1.0.2`](go-releases/2012.md#go102), [`go1.0.3`](go-releases/2012.md#go103), [`go1.1`](go-releases/2013.md#go11) and [`go1.1.1`](go-releases/2013.md#go111). Follow the **Next** link after each verified release. When the index ends, check for additional official releases before extending it. Never infer an ID from a date, language family or Cargo version.
-
-### Plan verification
-
-The 2026-12-31 review checked the 296 release IDs against the published dates and Git tags, then compared both trees for each entry. The annual plans contain 436 references to changed source files, API records, version files and tests pinned to the corresponding Go commits. The comparisons cover 22,154 added, 55,862 modified and 9,635 deleted paths, counted once per comparison. Of the 269 patches, 123 arrived after a newer series had shipped and need the [maintenance procedure](go-language-plan.md#maintenance-on-an-older-series).
-
-When extending the index, check that each ID appears in exactly one annual heading. Follow the index link, compare the base, target, date, file counts and notes against the official records, and verify the source and test paths at that exact commit. Confirm the branch base, tag and next link, including transitions between years. Keep the last entry pointed at the official history until another stable release is confirmed. Refresh the counts and review date together.
+- Start from the [current record](go-release-progress.md#current-checkpoint). Compare the named upstream code and tests with Gown. Write down the smallest passing and failing examples, the ownership contract and any deliberate differences before changing behavior.
+- Implement and test the row. Use GitHub Actions for host execution, integration and packaging. For a compile-time violation, require a source location, causal diagnostic and no new output. For runtime data errors, check the count, error and cleanup. For planning and tooling, verify both valid input and a deliberately invalid input.
+- At each item, record the commit, tests, open evidence and next action. At the end of each group of four, publish the demonstration below and a short comparison to its entry state. Continue without waiting for approval. The owner may pause at any point. A pending check allows independent work and never grants completion credit.
+- Scope is the behavior in the rows, the existing [Gown contract](compatibility.md) and documented safe boundaries. The historical list of Go releases and counts of API declarations have no weight. Record omitted Go APIs and experimental syntax explicitly. Broader package work can be scheduled after the supported surface is clear.
 
 ## Establish the go1 baseline
 
-Use the [Go 1 inventory and patch review](go1-baseline.md) to locate individual API records, package gaps and all 74 changed paths. The first port is the largest dependency. Gown 1.0.0 includes only part of Go 1 and already exposes some later constructs. A single escape-analysis fix cannot establish full `go1.0.1` behavior. Complete the following work inside `release/go1.0.1`. Keep the published Gown 1.0.0 compiler, assets, examples and tag available.
-
-| Order | Implementation | Evidence before advancing |
-|---|---|---|
-| 1. Release identity | Use `go1.0.1` consistently in the [CLI](../cmd/gown/src/main.rs), [installed library](../cmd/gown/src/distribution.rs), [archive](../scripts/package.py), [qualification](../scripts/release.py) and [CI lookup](../scripts/verified_release.py). Keep Cargo metadata internal. | Check the branch suffix, installed version field and archive metadata against the upstream tag. Reject a changed prefix, missing patch or invented trailing zero. Preserve the existing publication restriction until an authorized binary publication. |
-| 2. Inherited operations | Compare the [Go 1 specification](https://github.com/golang/go/blob/6174b5e21e73714c63061e66efdbe180e1c5491d/doc/go_spec.html), [source tree](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d), [tests](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d/test) and API records with the [Gown support matrix](compatibility.md#support-decisions). List each operation as matching, missing, changed by the safety model or exposed too early. | Link each operation to its owning Gown code, upstream reference, accepted case and boundary or rejection. Include language, built-ins, runtime, library packages and tools. Resolve every missing operation required by this tag. |
-| 3. Grammar and types | Complete declarations, control flow, method sets, first-class functions, array and slice behavior, comparable map keys and interface operations. Reuse the [frontend](../compiler/gownc/src/frontend), [type checker](../compiler/gownc/src/sema) and [MIR](../compiler/gownc/src/mir). | Check the accepted spelling and inferred type, then the nearest invalid form and its first source span. Exercise imported declarations from a second package. |
-| 4. Ownership and native calls | Classify each parameter and result by ownership, borrow duration and mutability. Lower captures, sends, deferred actions and native calls with explicit cleanup. Check safe and low-level boundaries independently. | Run the [memory checks](../tests/memory.py) and [C fixtures](../tests/platform). Reject provably invalid moves, escaping loans, overlapping exclusive access and known invalid bounds before producing any IR or binary. |
-| 5. Runtime and libraries | Adapt the tagged implementations of scheduling, package initialization, I/O, strings, containers, reflection, errors, system calls and the remaining Go 1 packages. Reconcile each exported operation against [existing library code](../library). Port applicable tests and preserve license notices. | Test normal, empty, failing and canceled paths. Verify visible results and cleanup at O0 and O2. A placeholder package, a successful import or a rejected call cannot establish the operation. |
-| 6. Toolchain and migration | Reproduce the tagged build, package, format, test and documentation operations through the [Gown CLI](../cmd/gown/src). Identify later features in current Gown, including binding-free range and generics. Retain reusable code internally and expose each operation only from its official introduction. | Run existing Gown consumers separately and document affected source and migration steps. Check both missing and premature capabilities before claiming parity. |
-| 7. First patch | Apply the [go1 to go1.0.1 changes](go-releases/2012.md#go101), including capture analysis and every affected library and tool. Compare the resulting surface with the complete [go1.0.1 tree](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). | Resolve each difference. Require the [release evidence](#verify-and-advance) for the final commit before moving to go1.0.2. |
+The [earlier inventory](go1-baseline.md) describes the starting point of a superseded investigation. Preserve the useful changes at [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31) and the [original 1.0.0 release](release-plan.md#final-distribution). Compare the running Gown compiler directly with the pinned source. Remove historical restrictions that would hide supported language features.
 
 ## Review the complete change
 
-Each release entry identifies an implementation starting point, concrete acceptance cases, the relevant Gown source or proposed location and the test suite to extend. Follow the full comparison for the rest of the work. A package may have many changes beyond the example. Release notes summarize intent, while the exact tagged source and tests determine what shipped. Treat the file links as starting points for investigation. Verify the symbol and final behavior before editing.
+The [Go 1.27 notes](https://go.dev/doc/go1.27) identify generic methods and field selectors in struct literals. Items 14 and 15 cover both. Review the [patch notes](https://go.dev/doc/devel/release#go1.27.0) and pinned tests for each reused subsystem. In particular, check the fixes to data decoding, MIME and HTTP at items 26 and 27. Use the [source checks](go-language-plan.md#source-verification) to reproduce the upstream reference.
 
-1. **Pin the comparison.** Check the two Go commit IDs against the [index](go-release-index.md). For initial releases, use the most recent release of the preceding series at that date. For a patch, use the previous published tag in that series. Keep upstream code in a separate project-local checkout to avoid importing Go tags into Gown.
-2. **Account for the entire tree.** Review additions, modifications and removals, including generated data, vendored packages, documentation, tests, build inputs and distribution assets. The annual plans count paths over the complete trees with rename detection off. The index separately counts added and modified paths under `src/` and `test/`. A path can change in several releases. Neither count measures completion.
-3. **Trace each operation.** Match the tagged symbol or test to its prior port. Reuse working code, port added behavior, adapt the changed logic and delete only functionality removed upstream. Check for renames and internal moves before removing anything. Explain an equivalent implementation, an incompatible runtime mechanism or a host-specific difference in the release record. Keep the original notices.
-4. **Test the difference.** Capture the previous behavior, the target behavior and a nearby failure. Compare affected API files, compiler diagnostics, package calls and tool output in both directions. Keep a port that already meets the target when its tests establish equivalence. An upstream commit later reverted in that release is absent from the final behavior.
-5. **Check the entire result.** Replay inherited tests and verify that the next release's behavior has not arrived early. Review any source breaks against the [1.0.0 compatibility record](release-plan.md#compatibility-after-100). Preserve Gown's memory guarantees even where Go allows aliases.
+## Stage 1. Baseline and first port
 
-Use this example in the separate Go checkout under the project root. Substitute the exact comparison from the selected release. The first two commands identify the endpoints. The final comparison helps distinguish moves from removals.
+**Architecture and QA**
 
-```sh
-git -C target/go rev-parse 'refs/tags/go1.0.3^{commit}'
-git -C target/go rev-parse 'refs/tags/go1.1^{commit}'
-git -C target/go diff --name-status --no-renames go1.0.3 go1.1
-git -C target/go diff --find-renames go1.0.3 go1.1
-```
+| Item | Deliverable | Go source | Gown entry point | Acceptance | Failure or boundary |
+|---|---|---|---|---|---|
+| 01 | Pin the stable Go source, publish the work list and archive the old queue | `VERSION` | `scripts/go_source.py` | Regenerate the source manifest and verify the branch, CLI version and manuals | Reject a mismatched source ID, missing task or stale release marker |
+| 02 | Record a baseline for the existing compiler, tests and desktop installs | `src/cmd/go/internal/version/version.go` | `tests/desktop.py` | Rebuild a 1.0.0 consumer and compare output and a diagnostic on three hosts | Reject an incompatible library stamp and stale CI results |
+| 03 | Port the current multi-stream EOF rule and validate all borrowed endpoints | `src/io/multi.go` | `library/io/copy.gown` | Read final bytes plus EOF once, then skip exhausted readers and preserve writer order | Reject a write through a secondary live loan and stop at the first short write |
+| 04 | Classify the current compiler and package differences by observable behavior | `api/go1.27.txt` | `docs/compatibility.md` | List supported, adapted and deferred cases with source and test links | Flag a claimed capability with only an import or an unexecuted example |
 
-### How to assign the remaining changes
+**Review after item 04**
 
-Use the [eight project roles](../AGENTS.md#choosing-a-role) to review every area in the comparison. Existing file links in the annual plans identify current code. A path labeled **planned** names a destination that does not yet exist. Recheck its location in the active branch and reuse any port already introduced by an earlier release.
+Compare a clean installation with the published consumer. Replay the final-byte reader case on all three desktops. Deliver a scoped support matrix and a reproducible source pin.
 
-| Go source or behavior | Gown work in dependency order | Evidence |
-|---|---|---|
-| Specification, scanner, parser and formatter | Define a minimal example and expected diagnostic, then update [tokens and AST](../compiler/gownc/src/frontend), formatting, syntax documentation and the two manuals. | Accepted text, rejected neighbor, location, formatting twice and reparsing. |
-| Compiler type checker, imports and exported data | Resolve packages, signatures, type identity and argument modes in [sema](../compiler/gownc/src/sema) before adding [MIR](../compiler/gownc/src/mir) operations. | Cross-package use, wrong argument, conflicting declaration and a consumer built from the installed toolchain. |
-| Escapes, closures, interfaces, maps, slices and native pointers | Derive ownership from signatures. Update [borrow checking](../compiler/gownc/src/borrowck), move tracking and cleanup before [LLVM lowering](../compiler/gownc/src/llvm). | Lifetime boundaries, partial failure, drop order, aliases, alignment, allocation counts and no outputs on static failure. |
-| SSA, assembly, linker and ABI | Reproduce the observable behavior with Gown first. Compare checked IR, O0, O2 and [native C layouts](../tests/platform). Reuse LLVM and the system linker where they satisfy the target. | Target architecture, object inspection where relevant, execution and a failing native declaration. Record unsupported architectures separately. |
-| Runtime, channels, timers and synchronization | Adapt the [scheduler](../compiler/gownc/src/llvm/scheduler), runtime helpers and [task ownership rules](concurrency.md). Replace reliance on garbage collection with an explicit lifetime or transfer. | One and multiple workers, early wake, cancellation, bounded waiting, zero retained tasks and one cleanup per owner. |
-| Standard packages and vendored dependencies | Locate the public entry in [the library](../library), port algorithms and fixtures, then adapt allocation, callback, error and native-resource behavior. Inspect generated inputs and upstream notices. | Input and output bytes, error identity, short read, partial write, cleanup and public API coverage. Use controlled local fixtures for networking and system boundaries. |
-| Commands, modules, tests and distribution | Update [project resolution](../cmd/gown/src/project.rs), command parsing, [test driver](../cmd/gown/src/testing.rs) and packaging only where the tagged delta requires it. | Recorded arguments, output, exit code, clean installation, dependency selection and unchanged user files on failure. |
-| Test-only or distribution-only changes | Compare the fixture, build environment and delivered artifact independently. Preserve a version-only release even if source code is identical. | Record the exact diff, affected consumer, relevant artifact and a test showing the expected change or unchanged behavior. |
+## Stage 2. Memory safety
+
+**Memory safety, types and QA**
+
+| Item | Deliverable | Go source | Gown entry point | Acceptance | Failure or boundary |
+|---|---|---|---|---|---|
+| 05 | Trace initialization and moves through branches, loops and early returns | `src/cmd/compile/internal/escape/assign.go` | `compiler/gownc/src/borrowck/moves.rs` | Use a value after both arms initialize it and show the supplying path | Reject a path with a moved or missing value at its first read |
+| 06 | Track live range and field borrows through nested views | `src/cmd/compile/internal/escape/expr.go` | `compiler/gownc/src/borrowck/view_bounds.rs` | Mutate independent fields and reuse a slice after the last view | Reject overlapping writers and an append that invalidates a live view |
+| 07 | Preserve borrowed result origins through functions and interface calls | `src/cmd/compile/internal/escape/call.go` | `compiler/gownc/src/sema/views.rs` | Return a view tied to a named parameter through a helper | Reject local storage escape and an unresolved choice of owners |
+| 08 | Check exactly-once cleanup across partial moves, errors and defer | `src/cmd/compile/internal/walk/stmt.go` | `compiler/gownc/src/sema/defer.rs` | Count releases on return, early error and reverse-order deferred cleanup | Reject a double close and a deferred use after cleanup |
+
+**Review after item 08**
+
+Demonstrate that a valid view compiles after its final competing use. Show the move, conflict and last use for an invalid program. Compare acquisition and release counts at both optimization levels.
+
+## Stage 3. Low-level programming
+
+**Platforms, LLVM and memory safety**
+
+| Item | Deliverable | Go source | Gown entry point | Acceptance | Failure or boundary |
+|---|---|---|---|---|---|
+| 09 | Define an explicit unsafe boundary in Gown and preserve the safe default | `src/unsafe/unsafe.go` | `compiler/gownc/src/frontend/mod.rs` | Parse and lower a scoped raw-pointer operation with a documented obligation | Reject raw dereference outside its scope, including in a nested function |
+| 10 | Implement checked raw-address conversion and pointer offsets | `src/cmd/compile/internal/walk/convert.go` | `compiler/gownc/src/sema/abi.rs` | Round-trip aligned borrowed storage across a host C shim inside the boundary | Reject a proven null, misaligned or out-of-range access and escaping references |
+| 11 | Expose size, alignment and field offset information for native layouts | `src/cmd/compile/internal/types/size.go` | `compiler/gownc/src/llvm/mod.rs` | Compare nested C layouts to host sizeof, alignof and offsetof probes | Reject incompatible layout or unrepresentable alignment at the declaration |
+| 12 | Make allocation, resizing and release explicit across allocator boundaries | `src/runtime/malloc.go` | `compiler/gownc/src/llvm/buffer.ll` | Run the same buffer workload with a counting host allocator and a failing allocator | Reject mismatched ownership and allocation in core, verify the failure cleanup path |
+
+**Review after item 12**
+
+Build a native buffer example with an explicit safety boundary. Compare field offsets with C and verify allocator failure cleanup. Publish the exact caller obligations for any unchecked operation.
+
+## Stage 4. Modern Go syntax and types
+
+**Frontend and types**
+
+| Item | Deliverable | Go source | Gown entry point | Acceptance | Failure or boundary |
+|---|---|---|---|---|---|
+| 13 | Align scanning, operator precedence and semicolon insertion with the pinned parser | `src/cmd/compile/internal/syntax/scanner.go` | `compiler/gownc/src/frontend/lexer.rs` | Replay tagged token and line-ending cases alongside Gown borrow syntax | Report the first malformed literal or unexpected newline with its source span |
+| 14 | Resolve nested field keys in struct literals and preserve move order | `src/internal/types/testdata/spec/structLits.go` | `compiler/gownc/src/sema/mod.rs` | Construct a nested record with a valid field selector and one owner transfer | Reject repeated fields, conflicting parent and child paths or a hidden field |
+| 15 | Support method-specific type parameters and inference for concrete receivers | `src/internal/types/testdata/spec/methods.go` | `compiler/gownc/src/sema/mod.rs` | Call an explicitly instantiated and an inferred method on a borrowed receiver | Reject invalid constraints, an unresolved type and generic interface methods |
+| 16 | Preserve ownership in method values, callbacks and interface conversions | `src/cmd/compile/internal/types2/call.go` | `compiler/gownc/src/sema/interfaces.rs` | Call a bound method once, then project a larger interface to a smaller one | Reject a retained receiver borrow after mutation or a changed method mode |
+
+**Review after item 16**
+
+Compile one method with its own type parameter and a nested field initializer. Check diagnostic spans for misuse. Keep both ownership annotations and Go-style calls in the examples.
+
+## Stage 5. Concurrency
+
+**Runtime and memory safety**
+
+| Item | Deliverable | Go source | Gown entry point | Acceptance | Failure or boundary |
+|---|---|---|---|---|---|
+| 17 | Validate moves and cleanup across synchronous and buffered channel sends | `src/runtime/chan.go` | `compiler/gownc/src/sema/channels.rs` | Transfer a buffer with capacities zero and one and free it once after receive | Reject sender reuse, a borrowed payload that escapes and wrong channel direction |
+| 18 | Validate select evaluation, cancellation and losing send cases | `src/runtime/select.go` | `compiler/gownc/src/sema/select.rs` | Observe single evaluation per case and cleanup of every losing payload | Reject reuse after a possible move and detect a missed wakeup in a bounded stress test |
+| 19 | Track closure captures across workers and nested launches | `src/cmd/compile/internal/escape/escape.go` | `compiler/gownc/src/sema/tasks.rs` | Move an owned capture through two launches and join the worker | Reject any retained stack borrow, including an indirect capture through an interface |
+| 20 | Exercise scheduler fairness, blocking I/O and shutdown | `src/runtime/proc.go` | `compiler/gownc/src/llvm/scheduler/runtime.c` | Complete a channel and socket workload with one worker and several workers | Detect stalls with a timeout and verify all tasks release their stacks on failure |
+
+**Review after item 20**
+
+Demonstrate owned channel messages, cancellation, select and worker shutdown. Show rejection of an escaping reference. Run stress and memory checks with one and multiple workers.
+
+## Stage 6. Core library and I/O
+
+**Runtime, platforms and QA**
+
+| Item | Deliverable | Go source | Gown entry point | Acceptance | Failure or boundary |
+|---|---|---|---|---|---|
+| 21 | Align byte strings, rune iteration and Unicode tables with current Go | `src/unicode/tables.go` | `library/unicode/letter.gown` | Compare the pinned Unicode version and boundary corpus across text and byte views | Reject invalid text construction while preserving arbitrary input bytes |
+| 22 | Check slice growth, map updates and generic collection ownership | `src/runtime/slice.go` | `compiler/gownc/src/sema/owners.rs` | Grow and move a container of owners and compare allocation counts | Reject a stale element view after relocation and a second move from the same slot |
+| 23 | Port current whole-stream reads and the bounded copy contract | `src/io/io.go` | `library/io/copy.gown` | Exercise ReadAll, CopyN and ReadFull with final data plus EOF and a reader error | Reject aliasing and invalid counts, preserve partial output and the correct cause |
+| 24 | Review file, path and time behavior across native hosts | `src/os/file.go` | `library/os/file.gown` | Round-trip a binary file and compare path and deadline fixtures on each host | Report permission, truncated input and expired deadline failures without leaks |
+
+**Review after item 24**
+
+Process a binary input through a borrowed view, collection and file. Compare byte counts and errors on Windows, Ubuntu and macOS. Record intentional text and ownership differences.
+
+## Stage 7. Applications and tools
+
+**Runtime, architecture and QA**
+
+| Item | Deliverable | Go source | Gown entry point | Acceptance | Failure or boundary |
+|---|---|---|---|---|---|
+| 25 | Compare formatting, integer conversion and typed error handling | `src/internal/strconv/atoi.go` | `library/strconv/parse.gown` | Round-trip extreme integers and verify typed error causes through wrapping | Report overflow and invalid input without silently narrowing a value |
+| 26 | Port pinned JSON and MIME boundary fixes in the supported interfaces | `src/encoding/json/decode.go` | `library/encoding/json/json.gown` | Decode nested values and multipart fields with the pinned regression corpus | Reject malformed data, preserve owned inputs and roll back partial results |
+| 27 | Check network ownership, HTTP requests and cleanup under cancellation | `src/net/http/server.go` | `compiler/gownc/src/sema/http.rs` | Run a loopback request, stream a response and close every host resource | Reject a request borrow captured after return and exercise an aborted connection |
+| 28 | Make package resolution, build diagnostics and tests reproducible | `src/cmd/go/internal/load/pkg.go` | `cmd/gown/src/project/repository.rs` | Build and test the same pinned multi-package program from a clean installation | Reject a cycle or missing pin with the first source location and no partial output |
+
+**Review after item 28**
+
+Build and test a local multi-package application, parse data and serve it over loopback. Check the invalid inputs, cancellation and failed build outputs on each host.
+
+## Stage 8. Native integration and release
+
+**Architecture, platforms and QA**
+
+| Item | Deliverable | Go source | Gown entry point | Acceptance | Failure or boundary |
+|---|---|---|---|---|---|
+| 29 | Verify the C boundary and a C++ caller using C linkage on each desktop | `src/cmd/cgo/doc.go` | `tests/platform/bridge.c` | Build a native caller and exercise integer widths, struct layout and a callback at both optimization levels | Reject an unsupported ABI or a pointer that outlives its lender |
+| 30 | Measure memory, correctness and execution on representative workloads | `src/testing/benchmark.go` | `tests/memory.py` | Record environment, repeated samples, output parity, peak memory and release counts | Investigate leaks, sanitizer findings or incorrect output before accepting a timing |
+| 31 | Freeze the supported surface, migration notes and distribution candidate | `doc/go_spec.html` | `docs/compatibility.md` | Check both manuals, migration examples, native installs and old consumer fixtures | Reject broken offline links, untested claims, stale artifacts or mismatched versions |
+| 32 | Qualify one release commit, fast-forward main and verify the annotated tag | `src/cmd/dist/build.go` | `scripts/release.py` | Verify the three desktop and install jobs, archive qualification, remote main, tag and branch cleanup | Block stale or failed evidence, conflicting tags and deletion of any newer tip |
+
+**Review after item 32**
+
+Show a C and C++ caller, counters and benchmark inputs. Install the same revision on clean hosts, compare its manifests, then follow the verified publication procedure.
 
 ## Verify and advance
 
-- For every affected operation, record expected success, failure or boundary behavior and its source. For a static violation, require a clear cause, primary span and related ownership location from `check`, `emit-llvm`, `build` and `run`. Require no new output and leave existing files intact. Test dynamic guards separately.
-- Run [GitHub Actions](../.github/workflows/desktop.yml) on the final SHA. Require desktop and clean installation checks on Windows, Linux (Ubuntu) and macOS. Require regression, sanitizer and fuzz jobs on Ubuntu and macOS, plus archive verification for all three hosts. Check the relevant steps even if the workflow summary is green. A pending host stays pending.
-- Follow the [branch and tag procedure](../CONTRIBUTING.md#release-branches). For a normal release, fast-forward `main` to the tested revision. For an [older maintenance release](go-language-plan.md#maintenance-on-an-older-series), integrate the maintenance history separately and retain the newer line. Verify remote `main`, the exact annotated tag and the removal of the two matching branch copies.
-- Save the [release record](go-release-progress.md#record-for-each-release), then start the next official release immediately during active development. Honor a pause or scope limit. A documentation commit has no release tag.
+Use [the checkpoint rules](roadmap.md#hourly-report) for progress. The last item requires all earlier evidence, a matching final SHA and verified publication. Keep [archived comparisons](go-release-index.md) available for provenance. When newer Go releases arrive, evaluate their changes against the current pin and the supported Gown behavior. Keep one stable target throughout each verification cycle.

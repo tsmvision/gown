@@ -1,14 +1,16 @@
 # Reusing Go code in Gown
 
-This guide records the sources used in [Gown 1.0.0](release-plan.md#final-distribution) and the adaptation rules for [later releases](go-language-plan.md). Reuse applies to implementation, fixtures, tables, tests and tools. A reused test is evidence about that case only.
+Use [go1.27.5](go-language-plan.md#source-verification) for current work. The [manifest](../upstream/go1.27.5/source.json) identifies the exact tree and files. Retain original attribution for [Gown 1.0.0](release-plan.md#final-distribution) and earlier ports. Reuse applies to implementation, fixtures, tables, tests and tools. A reused test is evidence about that case only.
 
 Start from the Go implementation. Keep working algorithms and change their data flow to satisfy Gown's ownership, borrowing and low-level requirements. Go source compatibility is outside the goal. Gown has one language and one safety model. A runtime design that depends on implicit aliasing must be adapted before it can be used.
 
+## Current source identity
+
+The [pinned VERSION file](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/VERSION) includes build metadata on a second line. Gown stores the first line alone without a terminator in [VERSION](../VERSION). The [compiler driver](../cmd/gown/src/distribution.rs) embeds this value. The [release tools](../scripts/release_id.py) check the spelling and [source verification](../scripts/go_source.py) compares the exact ID with the tag, manifest and official tree. Keep the [license](../library/slices/LICENSE) and [patent grant](../library/slices/PATENTS) with every distribution.
+
 ## Release identity in go1.0.1
 
-Use the [unmodified VERSION file](../VERSION) from [golang/go at 2fffba7](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/VERSION). Preserve its seven bytes, including the lowercase prefix and absence of a line terminator. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS). Each archive retains both notices for this source and the existing notices for later ports.
-
-The upstream [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/dist/build.c) reads the distribution file first. [Gown](../cmd/gown/src/distribution.rs) embeds it at build time. [Release tooling](../scripts/release_id.py) reads the same bytes and fails on a malformed ID. The existing [index](go-release-index.md) restricts the ID to an actual release. There is no fallback to a VCS date, Cargo version or a locally generated number.
+This is historical provenance for the CLI. The earlier port took its seven-byte identifier from [golang/go at 2fffba7](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/VERSION). Preserve the original [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS) with that code. The original [findgoversion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/dist/build.c) reads the distribution file first.
 
 [runVersion](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/version.go) supplies the no-argument rule and output format in the [CLI](../cmd/gown/src/main.rs). Substitute the tool name and use the embedded value. Check both the normal command and an extra argument in the [desktop suite](../tests/desktop.py). Keep Gown's existing short options and validate the installation separately in [clean extraction tests](../tests/installed.py).
 
@@ -288,11 +290,11 @@ The [host cases](../tests/pass/go-filepath.gown) derive from [the tagged tables]
 
 ## Choose the source
 
-For each [release after 1.0.0](go-language-plan.md#release-workflow), the [matching Go tag](go-release-index.md) determines the source and the complete feature set. For example, use `golang/go` at `go1.1` to produce `tsmvision/gown` at `go1.1`. Read the [Go 1.1 notes](https://go.dev/doc/go1.1) and compare the source and tests with `go1.0.3`. For each [change](go-language-plan.md#adapting-a-source-change), locate the corresponding Gown code before editing. Keep a working port, adapt additions and fixes with their tests, and follow verified removals or replacements.
+Begin each [work item](go-implementation-plan.md) with its named source and related tests at the pinned commit. Read the [Go 1.27 release notes](https://go.dev/doc/go1.27) and [subsequent patch entries](https://go.dev/doc/devel/release#go1.27.0). Compare against existing Gown behavior. For example, item 03 compares the current [multi-reader](https://github.com/golang/go/blob/go1.27.5/src/io/multi.go) and its [EOF tests](https://github.com/golang/go/blob/go1.27.5/src/io/multi_test.go) with [Gown stream helpers](../library/io/copy.gown).
 
 When a Go file cannot be used directly, port the relevant algorithm and test cases. Write new code only for the parts that require a different implementation. Record the upstream path and symbol, the Gown destination and why ownership, borrowing, cleanup or the native boundary required each difference.
 
-The Go 1.27.5 references below document the origin of existing Gown code. The target version determines which features are public. Validate the [inherited baseline](go-language-plan.md#inherited-work) first. Track both the original port and the source for the requested version.
+The Go 1.27.5 references below document the origin of existing Gown code. Verify the [inherited behavior](go-language-plan.md#inherited-work) before claiming coverage. Track both the original port and its current comparison.
 
 Start with the narrowest working unit. Inspect its imports, generated inputs, initialization, target assumptions, memory model, build tags and license. Compare it with the smallest example required by Gown. Record the source path and commit before editing. Do not fetch from a moving branch during a build.
 

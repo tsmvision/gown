@@ -1,8 +1,10 @@
-# Go 1 inventory for go1.0.1
+# Historical Go 1 inventory for go1.0.1
 
-[Active release](go-release-progress.md) · [Implementation order](go-implementation-plan.md#establish-the-go1-baseline) · [First patch](go-releases/2012.md#go101)
+This earlier investigation is archived. Its review checklist and counts are historical. The [stable source pin](go-language-plan.md#source-verification) governs new work.
 
-The comparison starts with [Gown v1.0.0](https://github.com/tsmvision/gown/tree/ca03753518510f85020ad01f94372dd147bbca83), [Go 1](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) and [Go 1.0.1](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). This page records the initial differences and the tests that can close them. See the [release log](go-release-progress.md#go101-work-log) for subsequent progress. No row counts as verified functionality solely because an import or example exists.
+[Historical log](go1-port-log.md) · [Current plan](go-implementation-plan.md) · [Archived patch](go-releases/2012.md#go101)
+
+The comparison starts with [Gown v1.0.0](https://github.com/tsmvision/gown/tree/ca03753518510f85020ad01f94372dd147bbca83), [Go 1](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) and [Go 1.0.1](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). This page records the initial differences and the tests that can close them. See the [release log](go1-port-log.md#go101-work-log) for subsequent progress. No row counts as verified functionality solely because an import or example exists.
 
 ## Reproduce the inventory
 

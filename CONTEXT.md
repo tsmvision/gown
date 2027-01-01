@@ -19,15 +19,28 @@ The [release plan](docs/release-plan.md) is complete through [1.0.0](docs/releas
 
 ## After 1.0.0
 
-Read the [current checkpoint](docs/go-release-progress.md#current-checkpoint) first. The [per-release implementation plans](docs/go-implementation-plan.md) link each upstream change to its Gown work and acceptance cases. Keep the plan, active implementation and verified releases distinct.
+On 2026-12-31 the owner selected the latest stable Go release as the direct basis for Gown. The old 296-release sequence is retired. Preserve the useful unmerged work at [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31) and continue on `release/go1.27.5`. Read the [current checkpoint](docs/go-release-progress.md) first.
 
-Keep the existing releases through 1.0.0. For each [official Go release](docs/go-release-index.md) after that point, use its [exact identifier and feature set](docs/go-language-plan.md#version-policy). Copy the full Go tag for the Gown release name and annotated tag, including the prefix and all components as in `go1.1`, `go1.1.1` and `go1.21.0`. Start with the matching Go sources, release notes and tests. Carry forward unchanged functionality and adapt only the changes needed for that version and Gown's safety and native access rules. Check for both missing and premature features.
+### Owner requirements and checks
 
-The owner activated the [next series](docs/go-language-plan.md#release-workflow) on 2026-12-31. Verify every release on Windows, Linux (Ubuntu) and macOS with GitHub Actions. After verification, integration, tagging and branch cleanup, immediately continue to the next official release without waiting for another instruction.
+| Requirement | Where to verify it |
+|---|---|
+| Start from the latest stable Go implementation, release notes and tests. Keep the official release ID and record the source commit. | [Selection and update policy](docs/go-language-plan.md), [source manifest](upstream/go1.27.5/source.json) and [source verification](docs/testing.md#stable-go-source-verification) |
+| Keep familiar Go syntax, packages and concurrency. Adapt existing code where practical. Go source compatibility is outside the goal. | [Reuse record](docs/go-reuse.md), [compiler](docs/architecture.md), [concurrency](docs/concurrency.md) and [language specification](docs/language.md) |
+| Enforce Rust-style ownership and borrowing without GC or implicit copies. Fail compilation for provable safety violations with a cause, source location and no output. Keep C/C++-style memory, layout and native control explicit. | [Memory model](docs/memory-model.md), [native boundary](docs/platform-abi.md) and [acceptance cases](docs/go-implementation-plan.md) |
+| Divide the work into reviewable units. Show a demonstration, failing example and remaining limits after every four items. Keep working without waiting for routine approval. | [Eight stages and 32 work items](docs/go-implementation-plan.md) and [continuous workflow](AGENTS.md#continuous-roadmap-work) |
+| Test Windows, Linux and macOS through GitHub Actions. Exclude boards. Check the same revision, installations and archives before crediting completion. | [Desktop acceptance](docs/testing.md#desktop-acceptance), [workflow](.github/workflows/desktop.yml) and [evidence](docs/go-release-progress.md) |
+| Maintain English project documents and synchronized Markdown and single-page HTML manuals. No PDF is required. When requested documentation is complete, send a distinct graphical completion message in Korean. Show documentation and implementation separately. | [Markdown](docs/gown-one-page.md), [HTML](docs/gown-one-page.html) and [project checks](scripts/check-project.py) |
+| Report in Korean every active New York hour, including during checks. Show the stage, item, two progress bars, current task ETA with basis and confidence, release outlook and per-host evidence. | [Report format and calculation](docs/roadmap.md#hourly-report) and [tracked checkpoint](docs/go-release-progress.md#current-checkpoint) |
+| Use a release branch, commit and push checkpoints, verify the remote, then merge, tag and remove the matching completed branch after acceptance. | [Release procedure](CONTRIBUTING.md#release-branches) and [release evidence](docs/release-plan.md#release-evidence) |
+| Keep project work and generated files inside the repository. Use Git for repository metadata. Leave `.codex`, global settings and unrelated files untouched. | [Environment setup](CONTRIBUTING.md) and [working instructions](AGENTS.md) |
+| Save progress and pending work on `stop` or `pause`. Continue from the first open item on `resume`. | [Handoff procedure](docs/go-release-progress.md#resume-in-order) |
+
+The work list and verification procedure describe planned behavior. Only accepted evidence certifies implementation. Keep the Go source tag, Gown development branch, tested SHA and published Gown release distinct.
 
 ## Hourly reporting
 
-The owner requested an update at every New York hour, including during active edits, builds, pushes and hosted checks. Use the [hourly format](docs/roadmap.md#hourly-report) in Korean. Include the current release number and ordinal / total, a graphical percentage, the current task and the estimated completion times for the task and release. Report inherited Go 1 gaps separately from changes in the current tag. Base timing on comparable completed work. Keep the release date pending when evidence is insufficient. Record the last delivery and next deadline. On `stop` or `pause`, preserve the report state with the handoff. On `resume`, reconcile the clock, take the first unfinished step and continue reporting.
+Use the [hourly format](docs/roadmap.md#hourly-report) in Korean at each New York hour during active work, including builds, pushes and hosted checks. Report stage / 8, current work / 32, current item percentage, overall acceptance, estimated finish, basis and confidence, host results and any limits. On `stop` or `pause`, record the handoff. On `resume`, reconcile the clock and Git state and continue immediately.
 
 ## Continuing development
 

@@ -6,6 +6,7 @@ import subprocess
 from release_id import release_id
 
 HOSTS = ("windows-2025, python", "ubuntu-24.04, python3", "macos-26, python3")
+SOURCE = "Verify the source manifest and work items"
 NATIVE = "Build and test the compiler and native programs"
 PACKAGE = "Package the native toolchain"
 SAVE = "Save the installation bundle"
@@ -18,6 +19,8 @@ UNIX = "Run regression, AddressSanitizer and fuzz tests"
 def verified(jobs, sha):
     for host in HOSTS:
         checks = {NATIVE, PACKAGE, SAVE}
+        if host.startswith("ubuntu"):
+            checks.add(SOURCE)
         if not host.startswith("windows"):
             checks.add(UNIX)
         for stage, required in (("desktop", checks), ("install", {INSTALL})):

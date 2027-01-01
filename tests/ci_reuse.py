@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from verified_release import BUNDLE, QUALIFY, HOSTS, INSTALL, NATIVE, PACKAGE, SAVE, UNIX, release_run
+from verified_release import BUNDLE, QUALIFY, HOSTS, INSTALL, NATIVE, PACKAGE, SAVE, SOURCE, UNIX, release_run
 from release_id import check_release_branch, release_id
 
 SHA = "a" * 40
@@ -12,7 +12,8 @@ REPO = "example/gown"
 RUN = dict(head_sha=SHA, head_branch="release/0.23.0", event="push", conclusion="success",
            head_repository={"full_name": REPO}, id=1234)
 JOBS = [dict(name=f"desktop ({host})", head_sha=SHA, conclusion="success",
-             steps=[dict(name=NATIVE, conclusion="success"),
+             steps=[dict(name=SOURCE, conclusion="success" if host.startswith("ubuntu") else "skipped"),
+                    dict(name=NATIVE, conclusion="success"),
                     dict(name=PACKAGE, conclusion="success"), dict(name=SAVE, conclusion="success"),
                     dict(name=UNIX, conclusion="skipped" if host.startswith("windows") else "success")])
         for host in HOSTS]
