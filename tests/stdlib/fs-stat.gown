@@ -1,0 +1,41 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/stat_test.go and src/testing/fstest/testfs.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"strings"
+)
+
+//go:embed dir-data
+var files embed.FS
+
+func check(p string) {
+	info, err := fs.Stat(files, p)
+	link, other := fs.Lstat(files, p)
+	text, invalid := fs.ReadLink(files, p)
+	if err != nil || other != nil {
+		fmt.Println(errors.Is(err, fs.ErrNotExist), errors.Is(other, fs.ErrNotExist), errors.Is(invalid, fs.ErrInvalid), text)
+		return
+	}
+	mode := info.Mode()
+	kind := link.Mode()
+	fmt.Println(info.Name(), info.Size(), info.IsDir(), mode.String(), link.Name(), link.Size(), link.IsDir(), kind.String(), errors.Is(invalid, fs.ErrInvalid), text)
+}
+
+func main() {
+	parts := []string{"", ".", "..", "dir-data", "a", "a.b", "file.txt", "other.txt", "한글", "한글.txt", "/", "\\", "missing", "dir-data/a", "a/file.txt", "a/other.txt"}
+	for _, a := range parts {
+		check(strings.Clone(a))
+		for _, b := range parts {
+			prefix := strings.Clone(a) + "/" + strings.Clone(b)
+			check(strings.Clone(prefix))
+			for _, c := range parts { check(prefix + "/" + strings.Clone(c)) }
+		}
+	}
+}

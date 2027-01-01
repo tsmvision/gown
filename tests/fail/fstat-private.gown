@@ -1,0 +1,9 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	var files embed.FS
+	embed.statFile(files, 0, "x")
+}

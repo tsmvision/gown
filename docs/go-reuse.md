@@ -444,6 +444,14 @@ The [matcher](../compiler/gownc/src/embed.rs) adapts the star, question mark and
 
 The [native program](../tests/pass/go-embed-open.gown) adapts the offset checks from [embed_test.go](https://github.com/golang/go/blob/go1.27.5/src/embed/internal/embedtest/embed_test.go) and the directory checks from [testfs.go](https://github.com/golang/go/blob/go1.27.5/src/testing/fstest/testfs.go). [The additional comparison](standard-library.md#reproduce-the-embedded-handle-comparison) includes invalid seek origins and reads at the end of a file.
 
+## File metadata in go1.27.5
+
+[The Gown helpers](../src/io/fs/stat.gown) reuse the method calls from [stat.go](https://github.com/golang/go/blob/go1.27.5/src/io/fs/stat.go) and [readlink.go](https://github.com/golang/go/blob/go1.27.5/src/io/fs/readlink.go). Gown checks the borrowed provider's methods before lowering the call. Return a concrete FileInfo or owned link text with an error. The direct interfaces omit the Go method that returns a dynamic file handle.
+
+[The embedded provider](../src/embed/open.gown) supplies the three methods directly. Look up base names, lengths, directories and modes as in [embed.go](https://github.com/golang/go/blob/go1.27.5/src/embed/embed.go). This avoids constructing the owned file or directory snapshot that Gown's Open would return. The loader excludes links. Mirror Go's no-link behavior by using Stat for Lstat and returning ErrInvalid for ReadLink. The API currently returns the underlying cause directly. The full PathError object and runtime method selection for other file systems remain open.
+
+[Provider checks](../tests/pass/go-fs-stat.gown) adapt [stat_test.go](https://github.com/golang/go/blob/go1.27.5/src/io/fs/stat_test.go) and [testfs.go](https://github.com/golang/go/blob/go1.27.5/src/testing/fstest/testfs.go). See the [comparison](standard-library.md#reproduce-the-file-metadata-comparison), [license](../src/slices/LICENSE) and [patent grant](../src/slices/PATENTS).
+
 ## File system patterns in go1.27.5
 
 [Slash matching](https://github.com/golang/go/blob/go1.27.5/src/path/match.go) and [host matching](https://github.com/golang/go/blob/go1.27.5/src/path/filepath/match.go) both finish parsing a chunk after a mismatch. The [shared matcher](../src/path/match.gown) stops reading the borrowed name at that point. Only the slash implementation validates the remaining chunks. [The updated test](../tests/pass/go-path-match.gown) covers the original table and malformed suffixes from [match_test.go](https://github.com/golang/go/blob/go1.27.5/src/path/match_test.go).

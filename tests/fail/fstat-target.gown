@@ -1,0 +1,11 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	var files embed.FS
+	name, err := fs.ReadLink(files, ".")
+	moved := name
+	println(name)
+}

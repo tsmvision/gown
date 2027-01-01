@@ -1,0 +1,11 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	var files embed.FS
+	path := "ref"
+	saved := path
+	fs.Stat(files, path)
+}

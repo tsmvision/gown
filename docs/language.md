@@ -2057,6 +2057,33 @@ Pass `&mut f` to a parameter of type `&mut fs.File` or `&mut fs.ReadDirFile`. Us
 
 The direct helpers `fs.ReadFile(files, name)` and `fs.ReadDir(files, name)` borrow a provider implementing `fs.ReadFileFS` or `fs.ReadDirFS`, respectively. Each requires its corresponding read method. Providers offering only `Open` currently need explicit handle operations.
 
+## Querying file metadata
+
+Call `fs.Stat(files, name)` to follow a symbolic link to its target. Call `fs.Lstat(files, name)` to inspect the link itself. Both return an owned `fs.FileInfo` and an error. Use `fs.ReadLink(files, name)` for the destination text stored in a link. The result has its own storage and may be relative. Check the error before using a result.
+
+```gown
+package main
+
+import (
+    "embed"
+    "io/fs"
+)
+
+//go:embed message.txt
+var files embed.FS
+
+func main() {
+    info, err := fs.Stat(files, "message.txt")
+    if err != nil { println(err); return }
+    println(info.Name())
+    println(info.Size())
+}
+```
+
+With `hello` in the file this prints `message.txt` and `5` on separate lines. The provider and path are shared borrows. A provider for `fs.Stat` implements `fs.StatFS` with `Stat(name &string) (fs.FileInfo, error)`. A provider for `fs.Lstat` and `fs.ReadLink` implements `fs.ReadLinkFS` with `Lstat(name &string) (fs.FileInfo, error)` and `ReadLink(name &string) (string, error)`.
+
+The embedded provider exposes all three methods. Embedded inputs exclude symbolic links, so both metadata calls agree. Invalid paths and missing names yield `fs.ErrNotExist`. Reading a link from this provider yields an empty string and `fs.ErrInvalid`. A provider with only `Open` still needs an explicit handle, `Stat()` and `Close()`.
+
 ## Matching directory entries
 
 Use `fs.Glob(files, pattern)` to search an `embed.FS` or another `fs.ReadDirFS`. The function borrows both inputs and returns an owned `[]string` and an error. A provider supplies entries in name order. A successful call preserves that order within each directory, including when a pattern spans multiple levels.

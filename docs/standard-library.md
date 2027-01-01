@@ -57,9 +57,9 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [path and path/filepath](../src/path/match.gown) | [Match and ErrBadPattern](language.md#files-readers-and-deferred-cleanup) | Borrowed UTF-8 input. Slash paths validate every portion after a mismatch. Host paths finish checking the current portion. [Comparison cases](#reproduce-the-pattern-comparisons) cover both. |
 | [path/filepath](../src/path/filepath/local.gown) | [IsLocal and Localize](language.md#checking-local-paths) | Check borrowed names in alloc or std. Localize returns an owned host path. Symlink resolution and filesystem traversal are separate operations. |
 | [io](../src/io/copy.gown) | [ReadSeekCloser, ByteWriter, StringWriter and direct text writes](language.md#stream-writers-and-closable-readers) | The table contains the 22 public interfaces from io.go. An io.Writer projection exposes only Write. [NopCloser](language.md#readers-with-a-no-op-close) preserves a visible WriterTo. [OffsetWriter](language.md#writing-at-an-offset) borrows a WriterAt and exposes Write, WriteAt and Seek. [Discard](language.md#discarding-output) is a stateless writer. Pipe remains open. |
-| [embed](../src/embed/embed.gown) | [Package-level string, byte and FS bindings and FS.ReadFile](language.md#embedding-package-files) | Files, recursive directories, wildcards and `all:` in alloc or std. Static storage is shared. ReadFile returns an owner. [ReadDir](language.md#reading-embedded-directories) returns owned entries. [Open](language.md#opening-embedded-files) returns an owned snapshot with a cursor. |
+| [embed](../src/embed/embed.gown) | [Package-level string, byte and FS bindings and FS.ReadFile](language.md#embedding-package-files) | Files, recursive directories, wildcards and `all:` in alloc or std. Static storage is shared. ReadFile returns an owner. [ReadDir](language.md#reading-embedded-directories) returns owned entries. [Direct metadata lookup](language.md#querying-file-metadata) uses the immutable tables. [Open](language.md#opening-embedded-files) returns an owned snapshot with a cursor. |
 | [os](../src/os/env.gown) | [LookupEnv, Getenv, ExpandEnv, TempDir, user directories and path separators](language.md#environment-and-user-directories) | Return owned strings in std. Environment mutation, a custom Expand callback and the newer Windows GetTempPath2W selection remain open. |
-| [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. [FileInfo and DirEntry](language.md#reading-embedded-directories) support owned metadata, FileInfoToDirEntry and FormatDirEntry. [File, ReadDirFile, ReadFileFS, ReadDirFS, ReadFile and ReadDir](language.md#opening-embedded-files) cover borrowed dispatch. [Glob](language.md#matching-directory-entries) borrows ReadDirFS and returns owned paths. Literal lookups need a readable parent. Custom GlobFS dispatch, general Open fallback and walking remain open. |
+| [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. [FileInfo and DirEntry](language.md#reading-embedded-directories) support owned metadata, FileInfoToDirEntry and FormatDirEntry. [File, ReadDirFile, ReadFileFS, ReadDirFS, ReadFile and ReadDir](language.md#opening-embedded-files) cover borrowed dispatch. [Stat, Lstat and ReadLink](language.md#querying-file-metadata) require StatFS or ReadLinkFS. [Glob](language.md#matching-directory-entries) borrows ReadDirFS and returns owned paths. Literal lookups need a readable parent. Custom GlobFS dispatch, general Open fallback and walking remain open. |
 | [io/ioutil](../src/io/ioutil/ioutil.gown) | Go ioutil.go. ReadAll, ReadFile, WriteFile, [Discard](language.md#discarding-output) and [NopCloser](language.md#readers-with-a-no-op-close) | Reuse io and os. The reader is exclusive and file inputs are shared. ReadDir and temporary-file helpers remain open. |
 | [encoding/ascii85](../src/encoding/ascii85/stream.gown) | Go ascii85.go. NewEncoder and NewDecoder use the existing Encode, Decode and MaxEncodedLen operations. | The writer buffers up to three bytes and flushes on Close. Adapters borrow endpoints exclusively. A short write without an error returns io.ErrShortWrite. The decoder limits consecutive empty reads to 100. |
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
@@ -609,6 +609,31 @@ do
     "$base/io-writers-$level" > "$base/io-writers-$level.txt"
     cmp "$base/io-writers.expected" "$base/io-writers-$level.txt"
     wc -l "$base/io-writers-$level.txt"
+done
+```
+
+## Reproduce the file metadata comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison) and an empty working directory for the tree. [The same program](../tests/stdlib/fs-stat.gown) enumerates 16 choices in one, two and three components. This covers the root, regular files, directories, a Korean name, missing files and invalid paths. Compare the name, size, mode, directory bit, link target and error identity. All 4,368 lines matched Go at both optimization levels.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/stat
+mkdir -p "$base/dir-data/a" "$base/dir-data/한글"
+cp tests/pass/dir-data/a.b "$base/dir-data/"
+cp tests/pass/dir-data/a/*.txt "$base/dir-data/a/"
+cp tests/pass/dir-data/a.b "$base/dir-data/한글/한글.txt"
+cp tests/stdlib/fs-stat.gown "$base/stat.go"
+cp tests/stdlib/fs-stat.gown "$base/stat.gown"
+go run "$base/stat.go" > "$base/stat.expected"
+test "$(wc -l < "$base/stat.expected")" -eq 4368
+"$GOWN" emit-llvm "$base/stat.gown" > "$base/stat.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/stat.ll" -o "$base/stat-$level"
+    "$base/stat-$level" > "$base/stat-$level.txt"
+    cmp "$base/stat.expected" "$base/stat-$level.txt"
+    wc -l "$base/stat-$level.txt"
 done
 ```
 

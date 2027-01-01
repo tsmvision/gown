@@ -399,6 +399,14 @@ The [embedded handle program](../tests/pass/go-embed-open.gown) checks independe
 
 Run `cargo test -p gownc --test embedded` for loader isolation, static descriptors, text validation and diagnostics. The [example](../tests/pass/go-embedded.gown) compares independent reads against binary and Unicode inputs. The twelve `emb-*` cases check names, bounds, types and ownership through all four compiler actions. The [desktop suite](../tests/desktop.py) relocates an input after building, executes the standalone output, then checks missing input, binary text, nested modules, symbolic links on Unix, explicit mappings and package discovery. Failed builds must leave no executable.
 
+## File metadata checks
+
+Compare the [embedded and custom providers](../tests/pass/go-fs-stat.gown). Stat and Lstat must agree with an opened handle on the root, nested directories and regular files. Check ErrNotExist on malformed or missing paths and ErrInvalid when reading a link in an embedded tree. A custom provider returns a link, a different target and permission errors. Change the original path and target after the call to check independent ownership. Expect 169 acquisitions, 169 releases and zero resizes at O0 and O2. Compare the [4,368 path cases](standard-library.md#reproduce-the-file-metadata-comparison).
+
+The [metadata volume check](../tests/memory.py) embeds `payload.bin` at sizes 0 and 65,537. The returned size must match the payload. At both optimization levels require one 12-byte allocation for the name and terminator, one release and no resize in either build.
+
+[Compiler tests](../compiler/gownc/tests/fs_stat.rs) cover borrowed interfaces and profile selection. Check all twelve failures under check, emit-llvm, build and run. Reject a shared access during an exclusive loan, a write during a shared loan, moved operands and results, invalid types, missing methods, wrong signatures, private access and incorrect counts. Do not emit IR or a binary.
+
 ## Directory pattern checks
 
 [The glob program](../tests/pass/go-fs-glob.gown) checks literal files and directories, escaped names, classes, nested results in order, nonexistent paths, unreadable directories with partial entries, invalid children and the zero FS. Check both sides of the 10,000-separator limit. The first comparison found 414 missing errors for directory patterns with an escaped slash or a slash inside a class and an invalid prefix. Validate the pattern before rejecting the prefix. Compare [both matchers and Glob](standard-library.md#reproduce-the-pattern-comparisons) to the pinned Go sources at O0 and O2.
@@ -1055,6 +1063,8 @@ For every pair, the runner also compares `maps.Copy` against Python’s dictiona
 The [map snapshot example](../examples/map-clone.gown) exercises an empty map before and after deletion, a stored zero, a non-ASCII key, updates, a move and a discarded result. The allocation probe expects three acquisitions, three resizes and three releases. In the failure run the original map grows through two resizes before the first nonempty clone requests zeroed storage. Refusing that request traps without unwinding.
 
 The [mutation test](../compiler/gownc/tests/mutations.rs) compares both compiler entry points on 4,096 deterministic edits and four long expressions. This fixed set runs under `make test`.
+
+Run `env -u CARGO_MANIFEST_DIR make fuzz` on a Unix host after changing the source registry. The driver builds the library with rustc directly. All standard sources must still be available. [Run 271](https://github.com/tsmvision/gown/actions/runs/53200041969) exposed a dependency on Cargo build variables that normal workspace tests did not exercise.
 
 `make fuzz` builds the compiler library with LLVM SanitizerCoverage and links a [guard recorder](../tests/fuzz/guards.c) into a separate [driver](../tests/fuzz/driver.rs). It requires a rustc LLVM backend supporting the `sancov-module` pass and trace-pc-guard options. The default run starts with 256 single-file fixtures, seven accepted local import graphs and ten rejected graphs. It generates 512 mutations. Each mutation edits one file. Every fourth candidate beginning with the second alternates between a mapped dependency and its entry file. A candidate enters the working corpus when it reaches a previously unobserved guard. Every fourth mutation targets a value or operator in accepted source to exercise later compiler passes. Guard IDs are specific to a build. Hash table iteration and compiler versions can affect which candidates enter the corpus. Counts describe observed execution paths and do not measure the percentage of supported syntax.
 

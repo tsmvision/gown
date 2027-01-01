@@ -1,0 +1,9 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	var file embed.File
+	fs.Stat(file, ".")
+}

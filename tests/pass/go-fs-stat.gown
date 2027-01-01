@@ -1,0 +1,105 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/stat_test.go, src/testing/fstest/testfs.go
+// and src/embed/internal/embedtest/embed_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"embed"
+	"errors"
+	"io/fs"
+	"strings"
+)
+
+//go:embed dir-data
+var files embed.FS
+
+func expect(info &fs.FileInfo, name &string, size int64, dir bool) {
+	if info.Name() != name || info.Size() != size || info.IsDir() != dir { println("info") }
+	mode := info.Mode()
+	if dir {
+		if mode.String() != "dr-xr-xr-x" { println("directory") }
+	} else {
+		if mode.String() != "-r--r--r--" { println("file") }
+	}
+}
+
+func check(path, name &string, size int64, dir bool) {
+	info, err := fs.Stat(files, path)
+	link, problem := fs.Lstat(files, path)
+	if err != nil || problem != nil { println("stat"); return }
+	expect(info, name, size, dir)
+	expect(link, name, size, dir)
+	f, open := files.Open(path)
+	if open != nil { println("open"); return }
+	fromHandle, status := f.Stat()
+	f.Close()
+	if status != nil { println("handle"); return }
+	expect(fromHandle, name, size, dir)
+}
+
+type links struct { target string }
+
+func (s &links) Stat(name &string) (fs.FileInfo, error) {
+	if name == "ref" {
+		return fs.FileInfo{Base: strings.Clone(name), Bytes: 12, Bits: 302}, nil
+	}
+	var none fs.FileInfo
+	return none, fs.ErrPermission
+}
+
+func (s &links) Lstat(name &string) (fs.FileInfo, error) {
+	if name == "ref" {
+		return fs.FileInfo{Base: strings.Clone(name), Bytes: int64(len(s.target)), Bits: fs.ModeSymlink | 511}, nil
+	}
+	var none fs.FileInfo
+	return none, fs.ErrNotExist
+}
+
+func (s &links) ReadLink(name &string) (string, error) {
+	if name == "ref" { return strings.Clone(s.target), nil }
+	return "", fs.ErrInvalid
+}
+
+func resolve(s &fs.ReadLinkFS, name &string) string {
+	info, err := fs.Lstat(s, name)
+	if err != nil || info.IsDir() || info.Size() != 6 { println("symlink") }
+	mode := info.Mode()
+	if mode.Bits & fs.ModeSymlink == 0 { println("mode") }
+	target, status := fs.ReadLink(s, name)
+	if status != nil { println("readlink") }
+	return target
+}
+
+func main() {
+	check(".", ".", 0, true)
+	check("dir-data", "dir-data", 0, true)
+	check("dir-data/a", "a", 0, true)
+	check("dir-data/a.b", "a.b", 6, false)
+	check("dir-data/a/other.txt", "other.txt", 4, false)
+	var zero embed.FS
+	root, ok := fs.Stat(zero, ".")
+	if ok != nil || !root.IsDir() { println("zero root") }
+	bad := []string{"", "missing", "dir-data/.", "/dir-data/a", "dir-data/a/", "dir-data/a.b/child", "dir-data//a"}
+	for _, p := range bad {
+		_, a := fs.Stat(files, p)
+		_, b := fs.Lstat(files, p)
+		if !errors.Is(a, fs.ErrNotExist) || !errors.Is(b, fs.ErrNotExist) { println("missing") }
+	}
+	_, absent := fs.Stat(zero, "dir-data")
+	text, denied := fs.ReadLink(files, "dir-data/a.b")
+	if !errors.Is(absent, fs.ErrNotExist) || !errors.Is(denied, fs.ErrInvalid) || len(text) != 0 { println("invalid") }
+	s := links{target: "target"}
+	p := "ref"
+	value := resolve(s, p)
+	info, status := fs.Stat(s, p)
+	_, permission := fs.Stat(s, "denied")
+	_, missing := fs.Lstat(s, "gone")
+	_, invalid := fs.ReadLink(s, ".")
+	if !errors.Is(permission, fs.ErrPermission) || !errors.Is(missing, fs.ErrNotExist) || !errors.Is(invalid, fs.ErrInvalid) { println("errors") }
+	p = "changed"
+	s.target = "other"
+	mode := info.Mode()
+	if status != nil || info.Name() != "ref" || info.Size() != 12 || mode.Bits != 302 || value != "target" { println("owned") }
+	println("ok")
+}

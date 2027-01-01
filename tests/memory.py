@@ -67,6 +67,7 @@ CASES = [
     ("tests/pass/go-embed-dir.gown", "acquired=151 released=151 resized=2", False),
     ("tests/pass/go-embed-open.gown", "acquired=69 released=69 resized=0", False),
     ("tests/pass/go-fs-glob.gown", "acquired=494 released=494 resized=22", False),
+    ("tests/pass/go-fs-stat.gown", "acquired=169 released=169 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),
@@ -161,6 +162,37 @@ def instrument(ir):
     if any("@" + name + "(" in ir for name in ("free", "calloc", "realloc")):
         raise SystemExit("external allocation profile leaked system symbols")
     return ir.replace("@main()", "@gown_test()").replace("@llvm.trap()", "@count_trap()")
+
+
+def check_metadata_size(work):
+    # A metadata query owns the base name and does not copy the payload.
+    prog, ir, exe = [work / name for name in ("metadata.gown", "metadata.ll", "metadata")]
+    prog.write_text('''package main
+import (
+    "embed"
+    "io/fs"
+)
+//go:embed payload.bin
+var files embed.FS
+func main() {
+    info, err := fs.Stat(files, "payload.bin")
+    if err != nil { println(err); return }
+    println(info.Size())
+}
+''')
+    for size in (0, 65537):
+        (work / "payload.bin").write_bytes(b"x" * size)
+        module = subprocess.check_output([CLI, "emit-llvm", prog, "--allocator", "external"],
+                                         text=True, timeout=40)
+        ir.write_text(instrument(module))
+        for level in ("-O0", "-O2"):
+            subprocess.run([CLANG, level, "-DGOWN_TEST_VOLUME", "-Wno-override-module", ir,
+                            ROOT / "tests/memory.c", "-o", exe], check=True, timeout=60)
+            result = subprocess.check_output([exe], text=True, timeout=10)
+            expected = f"{size}\nrequested=12\nacquired=1 released=1 resized=0\n"
+            if result != expected:
+                raise SystemExit(f"embedded metadata {size} {level}: expected {expected!r}, got {result!r}")
+    print("Embedded metadata O0/O2: one 12-byte name for both 0 and 65537 bytes")
 
 
 def check_byte_search(work):
@@ -368,6 +400,7 @@ def run():
         path = Path(tmp)
         check_workers(path)
         check_parked_cleanup(path)
+        check_metadata_size(path)
         check_byte_search(path)
         check_slice_bounds(path)
         check_slice_edits(path)

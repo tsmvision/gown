@@ -19,6 +19,32 @@ func baseName(name &string) string {
 	return strings.Clone(name[start:])
 }
 
+// Go's fs.Stat fallback opens a handle. A Gown handle would copy all
+// bytes or directory entries, so read the same metadata from the table.
+func statFile(data &[][]byte, i int, name &string) fs.FileInfo {
+	return ownedInfo(baseName(name), byteCount(data[i]))
+}
+
+func (f &FS) Stat(name &string) (fs.FileInfo, error) {
+	if fs.ValidPath(name) {
+		i := lookup(f.names, name)
+		if i >= 0 { return statFile(f.data, i, name), nil }
+		if isDirectory(f.names, name) { return ownedInfo(baseName(name), -1), nil }
+	}
+	var empty fs.FileInfo
+	return empty, fs.ErrNotExist
+}
+
+// The embed loader excludes symbolic links. Mirror fs.Lstat and
+// fs.ReadLink for a file system with no link support.
+func (f &FS) Lstat(name &string) (fs.FileInfo, error) {
+	return f.Stat(name)
+}
+
+func (f &FS) ReadLink(name &string) (string, error) {
+	return "", fs.ErrInvalid
+}
+
 func (f &FS) Open(name &string) (File, error) {
 	var invalid File
 	if !fs.ValidPath(name) { return invalid, fs.ErrNotExist }

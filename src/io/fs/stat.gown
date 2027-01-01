@@ -1,0 +1,27 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/stat.go and readlink.go (Copyright 2023).
+// See src/slices/LICENSE and PATENTS.
+
+// Borrow the provider only for the call. Both metadata and link targets
+// have independent owners, including when a provider uses temporary state.
+type StatFS interface {
+	Stat(name &string) (FileInfo, error)
+}
+
+type ReadLinkFS interface {
+	ReadLink(name &string) (string, error)
+	Lstat(name &string) (FileInfo, error)
+}
+
+func Stat(fsys &StatFS, name &string) (FileInfo, error) {
+	return fsys.Stat(name)
+}
+
+func Lstat(fsys &ReadLinkFS, name &string) (FileInfo, error) {
+	return fsys.Lstat(name)
+}
+
+func ReadLink(fsys &ReadLinkFS, name &string) (string, error) {
+	return fsys.ReadLink(name)
+}

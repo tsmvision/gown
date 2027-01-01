@@ -148,6 +148,8 @@ A missing non-root path in an empty FS cannot have descendants. Return immediate
 
 An [open embedded file](../src/embed/open.gown) stores a copy of its bytes. A directory stores sorted names and sizes. The cursor belongs to the handle. An empty name marks the invalid zero value. The seek implementation checks both bounds before adding the offset, including large positive and negative deltas. A valid handle can be closed repeatedly. Scope cleanup releases the owned buffers. No host path is reopened.
 
+[Embedded metadata](../src/embed/open.gown) uses the same name lookup as Open. A regular file lends its byte descriptor to the size helper. A directory only needs a prefix lookup. Move the newly allocated base name into FileInfo. A directory entry or open handle that still needs its name supplies an explicit clone instead. Looking up the root of an empty FS succeeds. All other missing paths return ErrNotExist. The [borrowed interfaces](../src/io/fs/stat.gown) can also represent providers where Stat follows a link and Lstat reports the link itself.
+
 [Directory globbing](../src/io/fs/glob.gown) holds a shared provider and pattern for one call. It checks syntax before reading a directory. The iteration retains the current paths and builds the next level one directory at a time. Ignore entries returned together with a read error. Drop each listing after using it and release the previous level on replacement. The final slice owns every result. The 10,000-level check applies to separators following the first pattern operator, including escapes. Traversal never calls itself recursively.
 
 ## Environment lookup

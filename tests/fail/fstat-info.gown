@@ -1,0 +1,11 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	var files embed.FS
+	info, err := fs.Stat(files, ".")
+	entry := fs.FileInfoToDirEntry(info)
+	println(info.Size())
+}

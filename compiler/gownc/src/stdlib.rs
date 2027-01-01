@@ -40,28 +40,26 @@ impl StandardSource {
 
 type Entry = (&'static str, Option<&'static StandardSource>);
 
-// Keep the bytes parsed by both loaders identical to their source lists.
-// Only the catalog appends a final separator.
+// include_str! resolves relative to the invocation. The compiler-assisted
+// tables live in sema/, one level below this catalog. Keep both paths
+// relative so direct rustc builds and Cargo include the same sources.
 macro_rules! standard_source {
     ($($file:literal),+ $(,)?) => {
-        $crate::stdlib::standard_source!(@join ""; $($file),+)
+        $crate::stdlib::standard_source!(@join "../../../../src/", ""; $($file),+)
     };
-    (@text $file:literal) => {
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/", $file))
+    (@part $base:literal, $file:literal) => {
+        (concat!("src/", $file), include_str!(concat!($base, $file)).len())
     };
-    (@part $file:literal) => {
-        (concat!("src/", $file), $crate::stdlib::standard_source!(@text $file).len())
-    };
-    (@join $tail:literal; $first:literal $(, $rest:literal)*) => {{
+    (@join $base:literal, $tail:literal; $first:literal $(, $rest:literal)*) => {{
         const SOURCE: $crate::StandardSource = $crate::StandardSource {
             joined: concat!(
-                $crate::stdlib::standard_source!(@text $first),
-                $("\n", $crate::stdlib::standard_source!(@text $rest),)*
+                include_str!(concat!($base, $first)),
+                $("\n", include_str!(concat!($base, $rest)),)*
                 $tail
             ),
             parts: &[
-                $crate::stdlib::standard_source!(@part $first),
-                $($crate::stdlib::standard_source!(@part $rest)),*
+                $crate::stdlib::standard_source!(@part $base, $first),
+                $($crate::stdlib::standard_source!(@part $base, $rest)),*
             ],
         };
         &SOURCE
@@ -71,7 +69,7 @@ pub(crate) use standard_source;
 
 macro_rules! source {
     ($($file:literal),+ $(,)?) => {
-        Some(standard_source!(@join "\n"; $($file),+))
+        Some(standard_source!(@join "../../../src/", "\n"; $($file),+))
     };
 }
 
@@ -116,6 +114,7 @@ const PACKAGES: &[Entry] = &[
             "io/fs/fs.gown",
             "io/fs/readdir.gown",
             "io/fs/file.gown",
+            "io/fs/stat.gown",
             "io/fs/glob.gown",
             "internal/fs-path.gown"
         ),

@@ -75,11 +75,15 @@ func child(path &string, start int) (string, bool) {
 
 func byteCount(data &[]byte) int { return len(data) }
 
-func metadata(name &string, size int) fs.FileInfo {
+func ownedInfo(name string, size int) fs.FileInfo {
 	if size < 0 {
-		return fs.FileInfo{Base: strings.Clone(name), Bits: fs.ModeDir | 365}
+		return fs.FileInfo{Base: name, Bits: fs.ModeDir | 365}
 	}
-	return fs.FileInfo{Base: strings.Clone(name), Bytes: int64(size), Bits: 292}
+	return fs.FileInfo{Base: name, Bytes: int64(size), Bits: 292}
+}
+
+func metadata(name &string, size int) fs.FileInfo {
+	return ownedInfo(strings.Clone(name), size)
 }
 
 // The static table stores leaf paths only. Deduplicate children in the
