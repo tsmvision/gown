@@ -42,7 +42,7 @@ const PACKAGES: &[(&str, Option<&str>)] = &[
     ),
     ("html", None),
     ("io", None),
-    ("io/fs", source!("io/fs/fs.gown")),
+    ("io/fs", source!("io/fs/fs.gown", "internal/fs-path.gown")),
     ("io/ioutil", source!("io/ioutil/ioutil.gown")),
     ("iter", None),
     ("log", None),

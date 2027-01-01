@@ -1,0 +1,6 @@
+package main
+import "path/filepath"
+
+func main() {
+	filepath.dosDevice([]byte{0,0})
+}

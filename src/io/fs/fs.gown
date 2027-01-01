@@ -5,23 +5,8 @@ package fs
 
 import "strings"
 
-// ValidPath checks a borrowed UTF-8 path without cleaning it. The slash is
-// the only separator, even for a Windows host. A single dot names the root.
-func ValidPath(name &string) bool {
-	if name == "." { return true }
-	start := 0
-	for start < len(name) {
-		end := start
-		for end < len(name) && name[end] != 47 { end++ }
-		if end == start { return false }
-		if name[start] == 46 {
-			if end-start == 1 || end-start == 2 && name[start+1] == 46 { return false }
-		}
-		if end == len(name) { return true }
-		start = end+1
-	}
-	return false
-}
+// ValidPath shares the component scanner with filepath.Localize.
+func ValidPath(name &string) bool { return validPath(name) }
 
 // FileMode stores the Go uint32 layout. The public conversion fs.FileMode
 // wraps a word, and Bits exposes it for masks and host calls.

@@ -112,6 +112,10 @@ Step 06 adds [default logging](language.md#default-logging). A [shared program](
 
 Step 07 adds [io/fs](language.md#file-system-paths-and-modes) as path 55 of 180. [The comparison](standard-library.md#reproduce-the-file-mode-comparison) matched all 9,302 lines at both optimization levels. The compiler reports the original method call in argument count errors. Local checks passed 641 workspace tests, 48 native cases, 194 diagnostics, 28 sanitizer cases, seven rejections on all four actions, the manual program, the CLI and 55 imports. All 21 acquisitions were released per build. Continue with filepath.IsLocal and Localize, including host differences. File handles, walks and directory entries remain in scope.
 
+[Run 247](https://github.com/tsmvision/gown/actions/runs/53171956339) at `5158a76` passed all seven jobs, including the three desktops, installations and qualification. Run 248 has a new macOS attempt. [Run 251](https://github.com/tsmvision/gown/actions/runs/53175739438) at `07ec8c0` is checking io/fs.
+
+Step 07 adds [filepath.IsLocal and Localize](language.md#checking-local-paths) and shares the fs.ValidPath scanner. [The comparison](standard-library.md#reproduce-the-local-path-comparison) matched all 8,464 Unix cases at both levels. Local checks passed 644 workspace tests, 49 native cases, 199 diagnostics, 29 sanitizer cases, five rejections on all four actions, the manual program, the CLI and 55 imports. All 34 acquisitions were released per build. An x86-64 Windows object contained the device query and its import library directive. Native Windows execution is pending. Continue with io.ReadSeekCloser, ByteWriter, StringWriter and direct string writes.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

@@ -1,0 +1,7 @@
+package main
+import fp "path/filepath"
+
+func main() {
+	value := fp.Localize("safe")
+	println(value)
+}

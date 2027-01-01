@@ -258,6 +258,10 @@ impl Table {
                 "path/filepath" => concat!(
                     include_str!("../../../../src/path/filepath/path.gown"),
                     "\n",
+                    include_str!("../../../../src/path/filepath/local.gown"),
+                    "\n",
+                    include_str!("../../../../src/internal/fs-path.gown"),
+                    "\n",
                     include_str!("../../../../src/path/join.gown"),
                     "\n",
                     include_str!("../../../../src/path/match.gown"),
@@ -624,6 +628,9 @@ impl Table {
             if package == "fmt" && self.options.profile == Profile::Std {
                 package_scope.register("writeStdout", &[(Mode::Shared, BYTES)], &[Ty::INT]);
             }
+            if package == "filepath" {
+                package_scope.register("dosDevice", &[(Mode::Shared, BYTES)], &[Ty::INT]);
+            }
             if package == "log" {
                 package_scope.register("standardError", &[(Mode::Shared, BYTES)], &[Ty::INT]);
                 package_scope.register("defaultFlags", &[], &[Ty::INT]);
@@ -759,6 +766,9 @@ impl Table {
             }
             if package == "fmt" {
                 symbols.insert("writeStdout".into(), "internal.writeStdout".into());
+            }
+            if package == "filepath" {
+                symbols.insert("dosDevice".into(), "internal.dosDevice".into());
             }
             if package == "log" {
                 for name in [

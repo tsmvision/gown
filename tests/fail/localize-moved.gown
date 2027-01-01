@@ -1,0 +1,9 @@
+package main
+import "path/filepath"
+
+func main() {
+	path := "data"
+	other := path
+	filepath.Localize(path)
+	println(other)
+}

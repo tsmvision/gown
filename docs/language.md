@@ -490,6 +490,27 @@ In `alloc` or `std`, import `"fmt"` and pass signed integers. Each function retu
 
 Use `%b`, `%o`, `%d`, `%v`, `%x` or `%X`. The flags are `#`, `0`, `+`, `-` and space. An asterisk takes the next integer as the width or precision. Missing or extra arguments and invalid verbs produce diagnostic text in the result. A width or precision with magnitude above 1,000,000 produces `%!(BADWIDTH)` or `%!(BADPREC)` to bound padding. A wrong argument type fails during compilation. Mixed arguments in formatted calls, rune formatting and scanning remain open. See the [integer cases](../tests/pass/go-fmt.gown).
 
+## Checking local paths
+
+```gown
+package main
+
+import (
+    "fmt"
+    fp "path/filepath"
+)
+
+func main() {
+    fmt.Println(fp.IsLocal("a/../b"))
+    name, err := fp.Localize("assets/icons")
+    if err == nil { println(fp.ToSlash(name)) }
+}
+```
+
+This prints `true` and `assets/icons`. In `alloc` or `std`, both calls borrow a string. `IsLocal` checks a nonempty relative name and rejects any parent that would take it above the starting directory. It can accept redundant components. `Localize` first requires [a valid slash-separated path](#file-system-paths-and-modes), so `a/../b` fails. It returns an owned host path and `nil` on success or an empty string and an `invalid path` error on failure.
+
+On Windows, `IsLocal` treats both separators as native and rejects colons and reserved device names. `Localize` also rejects a literal backslash in the input. For a device name with a suffix the result follows the installed Windows version. Neither call opens a file or follows symbolic links. These lexical checks cannot establish where a symbolic link points.
+
 ## File system paths and modes
 
 ```gown

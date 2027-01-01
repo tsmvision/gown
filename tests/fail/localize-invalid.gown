@@ -1,0 +1,7 @@
+package main
+import "path/filepath"
+
+func main() {
+	raw := []byte{255}
+	filepath.IsLocal(raw)
+}

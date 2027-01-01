@@ -50,6 +50,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [hash/crc32](../src/hash/crc32/crc32.gown), [hash/crc64](../src/hash/crc64/crc64.gown) | Go reflected polynomial steps, Size, polynomial constants, MakeTable, Checksum, Update, New, and CRC-32 NewIEEE and ChecksumIEEE | A digest copies the polynomial and implements Hash32 or Hash64. Each lookup computes the required table entry. Hardware dispatch and shared global tables remain open. |
 | [hash/fnv](../src/hash/fnv/fnv.gown) | Go fnv.go. FNV-1 and FNV-1a in 32, 64 and 128 bits, all six constructors and streaming sums | The 128-bit state uses two unsigned fields and math/bits.Mul64. These are non-cryptographic checksums. |
 | [hash/maphash](../src/hash/maphash/maphash.gown) | Go maphash.go and [runtime_hash64.go](../src/hash/maphash/hash64.gown). MakeSeed, Bytes, String, Hash writes, Seed, SetSeed, Reset, Sum, Sum64, Size, BlockSize and Clone | Use the std profile. Hash exclusively borrows mutable state to initialize a seed. Clone returns an independent concrete owner. Generic comparable keys and Hasher, and integration with shared hash.Hash64 sums, remain open. |
+| [path/filepath](../src/path/filepath/local.gown) | [IsLocal and Localize](language.md#checking-local-paths) | Check borrowed names in alloc or std. Localize returns an owned host path. Symlink resolution and filesystem traversal are separate operations. |
 | [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. Filesystem interfaces, walking and directory entries remain open. |
 | [io/ioutil](../src/io/ioutil/ioutil.gown) | Go ioutil.go. ReadAll, ReadFile and WriteFile | Reuse io and os. The reader is exclusive and file inputs are shared. ReadDir, NopCloser and temporary-file helpers remain open. |
 | [encoding/ascii85](../src/encoding/ascii85/stream.gown) | Go ascii85.go. NewEncoder and NewDecoder use the existing Encode, Decode and MaxEncodedLen operations. | The writer buffers up to three bytes and flushes on Close. Adapters borrow endpoints exclusively. A short write without an error returns io.ErrShortWrite. The decoder limits consecutive empty reads to 100. |
@@ -263,6 +264,26 @@ do
     "$base/consumers-$level" > "$base/consumers-$level.txt"
     cmp "$base/consumers.expected" "$base/consumers-$level.txt"
     wc -l "$base/consumers-$level.txt"
+done
+```
+
+## Reproduce the local path comparison
+
+Using [the comparison setup](#reproduce-the-division-comparison), run the [same 8,464 cases](../tests/stdlib/local-path.gown) in both languages. The local Unix results matched for each optimization level. Include the [native device cases](../tests/pass/go-local-path.gown) for Windows.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+cp tests/stdlib/local-path.gown "$base/local-path.go"
+go run "$base/local-path.go" > "$base/local-path.expected"
+test "$(wc -l < "$base/local-path.expected")" -eq 8464
+"$GOWN" emit-llvm tests/stdlib/local-path.gown > "$base/local-path.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/local-path.ll" -o "$base/local-path-$level"
+    "$base/local-path-$level" > "$base/local-path-$level.txt"
+    cmp "$base/local-path.expected" "$base/local-path-$level.txt"
+    wc -l "$base/local-path-$level.txt"
 done
 ```
 

@@ -1,0 +1,111 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/path/filepath/path_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import fp "path/filepath"
+
+func local(path &string, want bool) {
+	if fp.IsLocal(path) != want { println("local"); println(path) }
+}
+
+func localized(path, want &string) {
+	name, err := fp.Localize(path)
+	if (err != nil) != (want == "") || name != fp.FromSlash(want) {
+		println("localized")
+		println(path)
+	}
+	if err == nil && !fp.IsLocal(name) { println("escape") }
+}
+
+func main() {
+	local("", false)
+	local(".", true)
+	local("..", false)
+	local("../a", false)
+	local("/", false)
+	local("/a", false)
+	local("/a/../..", false)
+	local("a", true)
+	local("a/../a", true)
+	local("a/", true)
+	local("a/.", true)
+	local("a/./b/./c", true)
+	local("a/../b:/../../c", false)
+	localized("", "")
+	localized(".", ".")
+	localized("..", "")
+	localized("a/..", "")
+	localized("/", "")
+	localized("/a", "")
+	localized("a/", "")
+	localized("a/./b", "")
+	localized("a", "a")
+	localized("a/b/c", "a/b/c")
+	local("a//b/../../c", true)
+	local("a/../../c", false)
+	localized("α/🙂/b", "α/🙂/b")
+	localized("x//y", "")
+	if fp.Separator == 92 {
+		local("NUL", false)
+		local("nul", false)
+		local("nul ", false)
+		local("nul.", false)
+		local("a/nul:", false)
+		local("a/nul : a", false)
+		local("com0", true)
+		local("com1", false)
+		local("com2", false)
+		local("com3", false)
+		local("com4", false)
+		local("com5", false)
+		local("com6", false)
+		local("com7", false)
+		local("com8", false)
+		local("com9", false)
+		local("com¹", false)
+		local("com²", false)
+		local("com³", false)
+		local("com¹ : a", false)
+		local("cOm1", false)
+		local("lpt1", false)
+		local("LPT1", false)
+		local("lpt³", false)
+		local("./nul", false)
+		local("\\", false)
+		local("\\a", false)
+		local("C:", false)
+		local("C:\\a", false)
+		local("..\\a", false)
+		local("a/../c:", false)
+		local("CONIN$", false)
+		local("conin$", false)
+		local("CONOUT$", false)
+		local("conout$", false)
+		local("dollar$", true)
+		localized("#a", "#a")
+		localized("c:", "")
+		localized("a\\b", "")
+		localized("a:b", "")
+		localized("a/b:c", "")
+		localized("NUL", "")
+		localized("a/NUL", "")
+		localized("./com1", "")
+		localized("a/nul/b", "")
+		local("αα/😀", true)
+		local("COM¹x", true)
+		local("com1/..", false)
+		local("x/..\\../b", false)
+	} else {
+		localized("#a", "#a")
+		localized("a\\b:c", "a\\b:c")
+		local("NUL", true)
+		localized("a/NUL", "a/NUL")
+	}
+	name := "prefix/a/b"
+	native, err := fp.Localize(name[7:])
+	name = "new"
+	if err != nil || native != fp.FromSlash("a/b") { println("copy") }
+	println("ok")
+}

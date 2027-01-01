@@ -324,23 +324,29 @@ pub(crate) fn lower(
         }
     }
     let ordered = order(root, &mut paths, options.profile, packages, loader)?;
-    // An application can declare a C write function when log is absent.
-    // With log linked, keep the host descriptor ABI unambiguous, including
-    // when a dependency was the package that imported log.
-    if ordered
-        .iter()
-        .any(|u| u.module.imports.iter().any(|imp| imp.path == "log"))
-    {
-        for f in ordered.iter().flat_map(|u| &u.module.functions) {
-            if f.linkage != Linkage::Internal && matches!(f.name.as_str(), "write" | "_write") {
-                return Err(f
-                    .at
-                    .error(
-                        "E301",
-                        format!("'{}' is reserved by the log writer", f.name),
-                    )
-                    .into());
+    // Reserve host entry points only for the packages that link them.
+    // Check dependencies as well as the top-level application's imports.
+    let imports = |path: &str| {
+        ordered
+            .iter()
+            .any(|u| u.module.imports.iter().any(|imp| imp.path == path))
+    };
+    let log = imports("log");
+    let file_devices = cfg!(windows) && imports("path/filepath");
+    for unit in &ordered {
+        for f in &unit.module.functions {
+            if f.linkage == Linkage::Internal {
+                continue;
             }
+            let owner = match f.name.as_str() {
+                "write" | "_write" if log => "the log writer",
+                "RtlIsDosDeviceName_U" if file_devices => "path/filepath",
+                _ => continue,
+            };
+            return Err(located(
+                unit.id.and_then(PackageId::source),
+                f.at.error("E301", format!("'{}' is reserved by {owner}", f.name)),
+            ));
         }
     }
     // Allocate one immutable width table before lowering. Its rows follow

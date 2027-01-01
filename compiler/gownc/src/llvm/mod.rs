@@ -1060,6 +1060,13 @@ done:
     if uses(Ty::Logger) || calls("log.New") {
         header.push_str(include_str!("logger.ll"));
     }
+    if calls("internal.dosDevice") {
+        header.push_str(if cfg!(windows) {
+            include_str!("filepath-windows.ll")
+        } else {
+            "define internal i64 @gown.internal.dosDevice(ptr %data) { ret i64 0 }\n"
+        });
+    }
     if calls("internal.standardError") {
         let (decl, write) = if cfg!(windows) {
             ("declare i32 @_write(i32, ptr, i32)", "%size = trunc i64 %len to i32\n  %count = call i32 @_write(i32 2, ptr %p, i32 %size)\n  %n = sext i32 %count to i64")

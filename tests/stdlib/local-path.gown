@@ -1,0 +1,32 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/path/filepath/path_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+)
+
+func check(path string) {
+	local, err := filepath.Localize(path)
+	fmt.Println(filepath.IsLocal(path), err == nil, local)
+	if err == nil && !filepath.IsLocal(local) { fmt.Println("failed") }
+}
+
+func main() {
+	parts := []string{"", ".", "..", "...", "x", "./d", "../a", "a:b", "NUL", "com¹", "dir\\b", "c:", "α", "😄", "a/", "/"}
+	for i := 0; i < len(parts); i++ {
+		check(strings.Clone(parts[i]))
+		for j := 0; j < len(parts); j++ {
+			s := strings.Clone(parts[i]) + "/" + strings.Clone(parts[j])
+			check(strings.Clone(s))
+			for k := 0; k < len(parts); k++ {
+				check(s + "/" + strings.Clone(parts[k]))
+				check(s + "\\" + strings.Clone(parts[k]))
+			}
+		}
+	}
+}
