@@ -1,9 +1,12 @@
 """Check stream bytes, access modes, error precedence and file ownership."""
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+
+from memory import instrument
 
 ROOT = Path(__file__).resolve().parents[1]
 CLANG = os.environ.get("GOWN_CLANG", "clang")
@@ -89,6 +92,35 @@ def failures(cli, work):
                 assert (work / file).read_bytes() == expected
 
 
+def roundtrip(cli, work):
+    source = ROOT / "tests/data/streams/roundtrip.gown"
+    ir = instrument(call(work, cli, "emit-llvm", source, "--allocator", "external"))
+    module = work / "roundtrip.ll"
+    ir = ir.replace("@fopen(", "@roundtrip_open(").replace("@fclose(", "@roundtrip_close(")
+    module.write_text(ir, encoding="utf-8")
+    flags = ["-Xlinker", "legacy_stdio_definitions.lib"] if EXT else []
+    payload = b"A\x00\xff\n" + bytes(range(256)) * 17
+    target = work / "output/stream output.bin"
+    for opt in ("-O0", "-O2"):
+        exe = work / ("roundtrip" + opt + EXT)
+        call(work, CLANG, opt, "-Wno-override-module", module, source.with_suffix(".c"),
+             ROOT / "tests/memory.c", "-o", exe, *flags)
+        for data, count, expected in ((payload, 0, "permission\n"),
+                                      (payload[:2], 1, "truncated\n2\n"),
+                                      (b"\0abc", 1, "expired\n"),
+                                      (payload, 2, f"{len(payload)}\n"),
+                                      (payload[:4], 2, "4\n")):
+            (work / "output/stream input.bin").write_bytes(data)
+            sentinel = b"unchanged" * 1000
+            target.write_bytes(sentinel)
+            got = call(work, exe, GOWN_EXPECT_OPEN=str(count))
+            status, counts = got.rstrip("\n").rsplit("\n", 1)
+            assert status + "\n" == expected, (opt, got)
+            totals = re.fullmatch(r"acquired=(\d+) released=(\d+) resized=\d+", counts)
+            assert totals and int(totals[1]) > 0 and totals[1] == totals[2], (opt, got)
+            assert target.read_bytes() == (data if count == 2 else sentinel), (opt, got)
+
+
 def rejection(cli, work):
     source = work / "invalid-write.gown"
     output = work / ("unexpected" + EXT)
@@ -123,6 +155,7 @@ def run(cli, work):
     area.mkdir()
     files(cli, area)
     open_errors(cli, area)
+    roundtrip(cli, area)
     failures(cli, area)
     rejection(cli, area)
     paths = ROOT / "tests/data/streams/path_test.gown"

@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 6 of 8. Core library and I/O. Verify the fourth and fifth demonstrations on cumulative commits. |
-| Current item | 23 of 32. Read an entire stream and preserve partial results for early errors. |
+| Current item | 24 of 32. Compare binary data, file lifetimes, native paths and deadline handling on all desktops. |
 | Accepted items | 15 of 32 (47%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15. The latest accepted revision is `32d245f`. |
-| First open checks | Verify items 16–23 on their cumulative commits and review native file, path and time behavior in item 24. |
+| First open checks | Check runs 202, 203, 206 and 207 and the binary file demonstration. Compare integer parsing and wrapped errors in item 25. |
 | Last report | 2026-12-31 23:00 New York. Next report at 00:00 on 2027-01-01 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -227,6 +227,11 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 
 - Ported the current `ReadAll` chunk strategy and the final-count rules for `CopyN`, `ReadAtLeast` and `ReadFull`. [Tests](testing.md#whole-stream-reads-and-exact-lengths) distinguish an exact transfer from premature EOF and other causes. Changed both manuals together.
 - The corrected Unicode and collection checks are in [run 206](https://github.com/tsmvision/gown/actions/runs/53085396758). Runs 204 and 205 used the earlier Latin-1 and Georgian expectations on all hosts.
+
+### 2026-12-31 · Item 24 · File, path and time integration
+
+- [The new desktop demonstration](testing.md#file-and-collection-demonstration) takes a binary header and payload through a borrowed collection view and a native file writer. It checks a missing permission, a two-byte header, an expired pre-read deadline and two successful truncating copies at both optimization levels.
+- [Run 206](https://github.com/tsmvision/gown/actions/runs/53085396758) passed Windows with forced relocation and corrected Unicode 17 masks. Ubuntu and macOS are still pending. The earlier failures through 201 had the receiver lint removed in 202.
 
 ## Resume in order
 

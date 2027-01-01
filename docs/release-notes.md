@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## File handling
+
+[The binary copy demonstration](testing.md#file-and-collection-demonstration) checks native path separators, byte-for-byte output, truncation, error paths and final descriptor counts. Its deadline belongs to the application. Regular files have no asynchronous deadline API.
+
 ## Stream results
 
 `io.ReadAll(&mut src)` returns owned bytes and preserves the valid prefix on a read error. `io.CopyN`, `io.ReadFull` and `io.ReadAtLeast` now succeed when the final transfer reaches its target even if the same operation returns an error. [Stream tests](testing.md#whole-stream-reads-and-exact-lengths) cover both buffer and general writer paths.

@@ -1,0 +1,53 @@
+package main
+
+import (
+    "errors"
+    "io"
+    "os"
+    "path/filepath"
+    "time"
+)
+
+// Borrow the elements through the write. The caller retains both owners.
+func writeParts(dst &mut io.Writer, pieces &[][]byte) (int, error) {
+    total := 0
+    for _, part := range pieces {
+        n, err := dst.Write(part)
+        total += n
+        if err != nil { return total, err }
+        if n != len(part) { return total, io.ErrShortWrite }
+    }
+    return total, nil
+}
+
+func main() {
+    path := filepath.Join("output", ".", "stream input.bin")
+    if filepath.ToSlash(path) != "output/stream input.bin" { println("path"); return }
+    file, err := os.Open(path)
+    if err != nil {
+        if os.IsPermission(err) { println("permission") } else { println(err) }
+        return
+    }
+    prefix := make([]byte, 4)
+    n, reason := io.ReadFull(&mut file, &mut prefix)
+    if reason != nil {
+        if errors.Is(reason, io.ErrUnexpectedEOF) { println("truncated"); println(n) } else { println(reason) }
+        return
+    }
+    // This is an application deadline checked before the body read.
+    now := time.Now()
+    deadline := now.Add(time.Hour)
+    if prefix[0] == 0 { deadline = time.Unix(0, 0) }
+    if !now.Before(deadline) { println("expired"); return }
+    body, problem := io.ReadAll(&mut file)
+    if problem != nil { println(problem); return }
+    parts := [][]byte{prefix, body}
+    target := filepath.Join("output", "stream output.bin")
+    out, createErr := os.Create(target)
+    if createErr != nil { println(createErr); return }
+    total, writeErr := writeParts(&mut out, parts)
+    closeErr := out.Close()
+    if writeErr != nil { println(writeErr); return }
+    if closeErr != nil { println(closeErr); return }
+    println(total)
+}
