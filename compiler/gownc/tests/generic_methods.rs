@@ -74,7 +74,10 @@ fn constraints_inference_and_permissions_fail_before_emission() {
     let interface = include_str!("../../../tests/fail/method-interface.gown");
     assert_eq!(reject(interface, "E102").span.line, 4);
     let borrowed = include_str!("../../../tests/fail/method-borrow.gown");
-    assert_eq!(reject(borrowed, "E203").span.line, 9);
+    let error = reject(borrowed, "E203");
+    assert_eq!((error.span.line, error.related[0].0.line), (9, 8));
+    let writable = borrowed.replace("shared := &b", "shared := &mut b");
+    emit_llvm(&writable).unwrap();
     reject(&borrowed.replace("Pick(42)", "Pick[int](42)"), "E203");
 }
 

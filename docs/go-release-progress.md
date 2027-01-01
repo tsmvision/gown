@@ -24,7 +24,7 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Stage | 4 of 8. Modern Go syntax and types. Recheck native access with the expanded sanitizer cases. |
 | Current item | 15 of 32. Check scalar type arguments on concrete methods and preserve receiver permissions. |
 | Accepted items | 8 of 32 (25%). Verified items 01, 02, 03, 04, 05, 06, 07, 08. The latest accepted revision is `3cb26ec`. |
-| First open checks | Check the cumulative native, scanner, literal and generic-method runs. Continue item 16 with the tagged call and interface rules. |
+| First open checks | Check the corrected receiver diagnostic on all three hosts and track the earlier pending runs. Continue item 16. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -158,6 +158,11 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - Use [the pinned method cases](go-reuse.md#generic-methods-on-concrete-records) to specialize per receiver. The [demonstration](testing.md#generic-method-dispatch) combines an embedded initializer and explicit, inferred and forwarded calls on a borrowed receiver. Only the receiver can gain an implicit exclusive borrow.
 - [Run 191 on macOS](https://github.com/tsmvision/gown/actions/runs/53079620238/job/164365982889) and [run 192](https://github.com/tsmvision/gown/actions/runs/53080038895) stopped at the old sanitizer case. The corrected [run 193](https://github.com/tsmvision/gown/actions/runs/53080296077) passed Ubuntu and Windows. Wait for macOS, installation and distribution evidence before accepting items 09–12.
 - [Run 194](https://github.com/tsmvision/gown/actions/runs/53080895649) passed the Windows desktop. [Run 195](https://github.com/tsmvision/gown/actions/runs/53081513670) is checking promoted keys. Local source and manual checks passed.
+
+### 2026-12-31 · Item 15 · Receiver test correction
+
+- All hosts in [run 196](https://github.com/tsmvision/gown/actions/runs/53082026259) diagnosed the unknown type `mutBox` in the negative fixture. Separate `mut` from `Box`. Keep `E203` as the required error on the call, check its reference to line 8 and compile an exclusive receiver as the positive control.
+- Ubuntu and Windows passed the desktop checks on [run 194](https://github.com/tsmvision/gown/actions/runs/53080895649). Native and scanner acceptance still needs the remaining hosted evidence.
 
 ## Resume in order
 
