@@ -57,8 +57,8 @@ CASES = [
     ("examples/deferred-cleanup.gown", "acquired=5 released=5 resized=0", False),
     ("tests/pass/close-paths.gown", "acquired=6 released=6 resized=0", False),
     ("examples/named-results.gown", "acquired=4 released=4 resized=0", False),
-    # WriteString grows from 1 to 3 to 7. The key allocates once.
-    ("examples/bytes.gown", "acquired=2 released=2 resized=2", False),
+    # A short first write reserves 64 bytes. The key allocates once.
+    ("examples/bytes.gown", "acquired=2 released=2 resized=0", False),
     ("examples/local/records.gown", "acquired=2 released=2 resized=0", False),
     ("tests/pass/drop-fields.gown", "acquired=5 released=5 resized=0", False),
     ("examples/file-record.gown", "acquired=7 released=7 resized=4", False),

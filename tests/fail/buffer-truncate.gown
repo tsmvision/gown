@@ -1,0 +1,10 @@
+package main
+
+import "bytes"
+
+func main() {
+	var b bytes.Buffer
+	b.WriteString("λ")
+	b.WriteByte(0)
+	b.Truncate(4)
+}

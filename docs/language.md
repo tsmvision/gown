@@ -619,7 +619,7 @@ The example prints `476f776e`. `hex.Dump(data)` returns an owned string with an 
 
 `hex.Decode` returns zero on failure. Odd lengths produce `hex.ErrLength` before any writes. A bad character leaves complete earlier pairs in the buffer. Use `var bad hex.InvalidByteError` and `errors.As(err, &mut bad)` to obtain the offending byte with `int(bad)`. `bad.Error()` returns an owned message with the original hexadecimal value and a quoted character when printable. `hex.DecodeString` returns an empty buffer on either error.
 
-For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err := d.Close()` in a separate scope or assign to an existing error to flush a partial row. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
+For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
 ## ASCII85 buffers
 
@@ -1498,7 +1498,7 @@ A `[]byte` destination also accepts a `string` source. For example, `copy(&mut d
 
 A function may return `&[]byte` or `&[]int` from exactly one borrowed input. For example, `func view(a &[]int) &[]int { return a[:] }` lends a read-only view. The caller cannot change, replace or move the original until the last use of that view, including uses through another call. Returning a view of a local or a by-value parameter fails with `E205`.
 
-Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `WriteString` appends the UTF-8 bytes of a text literal. `Bytes` borrows the contents and `Reset` clears the length while retaining capacity. Both mutating methods require exclusive access. Use `bytes.Clone` for an independent `[]byte`.
+Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `b.Len()` counts bytes. `n, err := b.Write(data)` borrows a byte slice and `b.WriteString(s)` borrows a string or literal. Both append the input and return the byte count and a nil error on success. `b.WriteByte(v)` appends an integer from 0 through 255 and returns an error value. `b.Bytes()` borrows the contents. `b.Truncate(n)` retains the first `n` bytes and `b.Reset()` empties the buffer. Both keep the allocated space. Mutation requires exclusive access. Known invalid truncations and byte values fail compilation with `E104` and `E105` respectively. Unknown values are checked at runtime. Use `bytes.Clone` for an independent `[]byte`.
 
 The [byte operations](../examples/bytes.gown) accept owners and views as shared inputs. The inputs can refer to the same storage. Comparisons and searches read them without allocating. Operations that produce an independent buffer allocate storage for the result.
 

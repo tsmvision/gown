@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify streaming hex output and writer loans on all three hosts. Add bytes.Buffer writer support, then compare the remaining go1 API and go1.0.1 patch inventory. |
+| First open checks | Check bytes.Buffer writes and io.Writer projection, finish hosted runs 156 onward, then adapt the remaining buffer operations. |
 
 ## go1.0.1 work log
 
@@ -462,6 +462,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - Port the pinned `dumper.Write` and `Close` row layout. Bind the adapter to its writer through the borrow checker. Reuse scanner lifetime analysis and keep the pending characters inline. The first I/O error stops output. Closing twice does not repeat the tail.
 - Run the [39 chunk sizes](../tests/pass/go-dumper.gown), writer failures and [a conflicting mutation](../tests/fail/dumper-loan.gown) through desktop checks. Keep `io.Writer` projection of the dumper and deferred close open.
 - At this checkpoint [run 156](https://github.com/tsmvision/gown/actions/runs/53064538297) passed all three desktop jobs and Windows and Ubuntu installation. macOS installation and archive qualification remain pending. Check runs 157–160 and this push separately.
+
+### 2026-12-31 · Byte buffer writing and bounded truncation
+
+- Use borrowed strings and byte slices for `WriteString` and `Write`. Reserve storage once, retain capacity across truncation and reset, and track the direct byte counts for compile-time bounds errors. Check dynamic lengths and `WriteByte` values on all three hosts.
+- Use both `bytes.Buffer` and the streaming hex dumper as checked `io.Writer` values. Re-run the upstream 39 strides with the buffer as the output. Check [views and byte counts](../compiler/gownc/tests/views.rs) and [the allocation count](../tests/memory.py).
+- [Run 157](https://github.com/tsmvision/gown/actions/runs/53064845232) passed all three desktop jobs. Check the pending macOS installations and archive qualification for runs 156–157, the hex package and report in runs 158–160, and [the streaming adapter](https://github.com/tsmvision/gown/actions/runs/53066848751) separately.
 
 ## Standing instructions
 

@@ -1,0 +1,75 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+
+// Adapted from go1.0.1 src/pkg/bytes/buffer_test.go and
+// src/pkg/encoding/hex/hex_test.go. See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"io"
+)
+
+func send(w &mut io.Writer, p &[]byte) {
+	n, err := w.Write(p)
+	if err != nil || n != len(p) { println("writer") }
+}
+
+func large() {
+	data := make([]byte, 1024)
+	for i := 0; i < len(data); i++ { data[i] = i%256 }
+	var b bytes.Buffer
+	for i := 0; i < 5; i++ {
+		n, err := b.Write(data)
+		if n != len(data) || err != nil { println("write") }
+	}
+	view := b.Bytes()
+	if b.Len() != 5120 || len(view) != 5120 { println("size") }
+	for i := 0; i < len(view); i++ {
+		if view[i] != i%256 { println("growth"); return }
+	}
+	b.Truncate(20)
+	if b.Len() != 20 || !bytes.Equal(b.Bytes(), data[:20]) { println("truncate") }
+	b.Reset()
+	send(&mut b, data)
+	if !bytes.Equal(b.Bytes(), data) { println("reuse") }
+}
+
+func dump() {
+	data := make([]byte, 40)
+	for i := 0; i < len(data); i++ { data[i] = i+30 }
+	want := hex.Dump(data)
+	out := make([]byte, len(want))
+	copy(&mut out, want)
+	for stride := 1; stride < len(data); stride++ {
+		var buf bytes.Buffer
+		d := hex.Dumper(&mut buf)
+		for start := 0; start < len(data); start += stride {
+			end := start+stride
+			if end > len(data) { end = len(data) }
+			send(&mut d, data[start:end])
+		}
+		if d.Close() != nil || !bytes.Equal(buf.Bytes(), out) { println("dump") }
+	}
+}
+
+func main() {
+	var b bytes.Buffer
+	if b.Len() != 0 { println("zero") }
+	var empty []byte
+	send(&mut b, empty)
+	text := "λ"
+	n, err := b.WriteString(text)
+	if n != 2 || err != nil || text != "λ" { println("string") }
+	if b.WriteByte(0) != nil || b.WriteByte(255) != nil { println("byte") }
+	b.WriteString("ok")
+	if !bytes.Equal(b.Bytes(), []byte{206, 187, 0, 255, 111, 107}) { println("contents") }
+	b.Truncate(0)
+	if len(b.Bytes()) != 0 { println("clear") }
+	large()
+	dump()
+	println("ok")
+}

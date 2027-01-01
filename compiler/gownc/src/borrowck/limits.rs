@@ -1954,6 +1954,42 @@ impl State {
         use Fact::{Buffer, Channel, ClosedChannel, Integer, NilChannel};
         let inst = &f.code[i];
         if let Action::Call(out, name, args) = &inst.op {
+            // The direct buffer methods have known effects. An arbitrary
+            // io.Writer call still invalidates all facts about its receiver.
+            if name.starts_with("bytes.Buffer.") {
+                if let Some(Argument::Borrow(recv, write, _)) = args.first() {
+                    let slot = extent_owner(f, recv.slot, loans);
+                    let (len, cap) = self.buffer(slot);
+                    if !*write && name == "bytes.Buffer.Len" {
+                        if let (Some(n), [(t, Ty::INT)]) = (len, out.as_slice()) {
+                            self.save_result(*t, Integer(n), i);
+                        }
+                        return;
+                    }
+                    if *write {
+                        let (size, capacity) = match (name.as_str(), args.get(1)) {
+                            ("bytes.Buffer.Reset", _) => (Some(0), cap),
+                            ("bytes.Buffer.Truncate", Some(Argument::Value(x, _, _))) => {
+                                (self.number(*x), cap)
+                            }
+                            ("bytes.Buffer.WriteByte", _) => {
+                                (len.and_then(|n| n.checked_add(1)), None)
+                            }
+                            ("bytes.Buffer.Write" | "bytes.Buffer.WriteString", Some(arg)) => {
+                                let add = self.dimensions(arg, f, loans).and_then(|d| d.1);
+                                if let (Some(n), Some((t, Ty::INT))) = (add, out.first()) {
+                                    self.save_result(*t, Integer(n), i);
+                                }
+                                (len.zip(add).and_then(|(n, m)| n.checked_add(m)), None)
+                            }
+                            _ => (None, None),
+                        };
+                        self.forget_extent(slot);
+                        self.locals.insert(slot, Fact::buffer(size, capacity));
+                        return;
+                    }
+                }
+            }
             if let ([(t, Ty::INT)], [Argument::Value(x, Ty::INT, _)]) =
                 (out.as_slice(), args.as_slice())
             {
@@ -2521,21 +2557,9 @@ impl State {
                         self.write_member(f, p, index, None);
                         continue;
                     }
-                    let s = p.slot;
-                    let (len, cap) = self.buffer(s);
                     // A mutable call can invalidate every fact about the argument.
-                    self.forget_extent(s);
-                    self.locals.remove(&s);
-                    match (name.as_str(), args.last()) {
-                        ("bytes.Buffer.Reset", _) => {
-                            self.locals.insert(s, Fact::buffer(Some(0), cap));
-                        }
-                        ("bytes.Buffer.WriteString", Some(Argument::Text(text))) => {
-                            let len = len.and_then(|n| n.checked_add(text.len() as i64));
-                            self.locals.insert(s, Fact::buffer(len, None));
-                        }
-                        _ => {}
-                    }
+                    self.forget_extent(p.slot);
+                    self.locals.remove(&p.slot);
                 }
                 return;
             }
@@ -2896,6 +2920,29 @@ impl State {
                             .error("E104", format!("{name} requires a nonempty input"))
                             .note(f.locals[slot].at, "the input buffer is declared here")
                             .help("provide at least one element before selecting an extremum"));
+                    }
+                }
+            }
+            Action::Call(_, ref name, ref args) if name == "bytes.Buffer.WriteByte" => {
+                if let Some(Argument::Value(x, Ty::INT, _)) = args.get(1) {
+                    check_byte(*x)?;
+                }
+            }
+            Action::Call(_, ref name, ref args) if name == "bytes.Buffer.Truncate" => {
+                if let [Argument::Borrow(recv, true, _), Argument::Value(x, Ty::INT, pos)] =
+                    args.as_slice()
+                {
+                    let slot = extent_owner(f, recv.slot, loans);
+                    let (len, cap) = self.buffer(slot);
+                    if let Some(n) = self.number(*x) {
+                        if n < 0 || matches!(len.or(cap), Some(limit) if n > limit) {
+                            return Err(pos
+                                .error("E104", format!("cannot truncate this buffer to {n} bytes"))
+                                .note(f.locals[slot].at, "the buffer is declared here")
+                                .help(
+                                    "use a byte count between zero and the current buffer length",
+                                ));
+                        }
                     }
                 }
             }

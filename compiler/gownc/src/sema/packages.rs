@@ -351,22 +351,27 @@ impl Table {
                     self.types.insert("bytes.Buffer".into(), Ty::ByteBuffer);
                     // Package metadata, including the receiver permissions,
                     // goes through the ordinary argument and result checker.
-                    for (name, mode, ret) in [
-                        (
-                            "Bytes",
-                            Mode::Shared,
-                            vec![Ty::View(ViewKind::Buffer(Element::Byte))],
-                        ),
-                        ("Reset", Mode::Unique, vec![]),
-                        ("WriteString", Mode::Unique, vec![]),
-                    ] {
-                        let mut args = vec![(mode, Ty::ByteBuffer)];
-                        if name == "WriteString" {
-                            args.push((Mode::Value, Ty::TextLiteral))
-                        }
-                        self.functions
-                            .insert(format!("bytes.Buffer.{name}"), Signature { args, ret });
-                    }
+                    let shared = (Mode::Shared, Ty::ByteBuffer);
+                    let write = (Mode::Unique, Ty::ByteBuffer);
+                    let integer = (Mode::Value, Ty::INT);
+                    self.register(
+                        "bytes.Buffer.Bytes",
+                        &[shared],
+                        &[Ty::View(ViewKind::Buffer(Element::Byte))],
+                    );
+                    self.register("bytes.Buffer.Len", &[shared], &[Ty::INT]);
+                    self.register("bytes.Buffer.Reset", &[write], &[]);
+                    self.register("bytes.Buffer.Truncate", &[write, integer], &[]);
+                    self.register("bytes.Buffer.WriteByte", &[write, integer], &[Ty::Error]);
+                    self.functions.insert(
+                        "bytes.Buffer.Write".into(),
+                        resources::write_signature(Ty::ByteBuffer),
+                    );
+                    self.register(
+                        "bytes.Buffer.WriteString",
+                        &[write, (Mode::Shared, Ty::String)],
+                        &[Ty::INT, Ty::Error],
+                    );
                     concat!(
                         include_str!("../../../../library/bytes/bytes.gown"),
                         "\n",

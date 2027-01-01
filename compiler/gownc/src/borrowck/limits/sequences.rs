@@ -715,7 +715,7 @@ impl State {
     }
 
     // Shared fields in the same record may have different lengths.
-    fn dimensions(
+    pub(super) fn dimensions(
         &self,
         arg: &Argument,
         f: &Function,

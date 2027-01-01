@@ -155,6 +155,7 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-buffer-write.gown": "ok\n",
     "tests/pass/go-dumper.gown": "ok\n",
     "tests/pass/go-hex.gown": (
         "encoding/hex: odd length hex string\n"
@@ -320,6 +321,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "time-unix": (6, "E102"),
         "time-parse": (6, "E102"),
         "os-permission": (6, "E102"),
+        "buffer-truncate": (9, "E104"),
         "dumper-loan": (11, "E201"),
         "hex-short": (8, "E104"),
         "byte-split-moved": (10, "E204"),
@@ -508,6 +510,8 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-buffer-write.gown":
+                assert "@gown.bytes.Buffer.Write(" in ir and "@gown.bytes.Buffer.Truncate(" in ir
             elif path == "tests/pass/go-dumper.gown":
                 assert "@gown.hex.Dumper(" in ir and "@gown.hex.dumper.Close(" in ir
             elif path == "tests/pass/go-hex.gown":

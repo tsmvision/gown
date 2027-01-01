@@ -94,3 +94,36 @@ fn returned_descriptors_are_caller_locals_and_retain_the_origin() {
         "E205",
     );
 }
+
+#[test]
+fn buffer_writes_track_lengths_and_require_an_exclusive_receiver() {
+    let example = include_str!("../../../tests/pass/go-buffer-write.gown");
+    let ir = emit_llvm(example).unwrap();
+    assert!(ir.contains("@gown.bytes.Buffer.Write("));
+    assert!(ir.contains("@gown.hex.dumper.Write("));
+    let bad = include_str!("../../../tests/fail/buffer-truncate.gown");
+    reject(bad, "E104");
+    assert_eq!(check(bad).unwrap_err().span.line, 9);
+    for (body, code) in [
+        ("b.WriteByte(-1)", "E105"),
+        ("b.WriteByte(256)", "E105"),
+        ("b.Truncate(-1)", "E104"),
+        ("b.Truncate(3)", "E104"),
+        ("b.Truncate(1); v:=b.Bytes(); println(v[1])", "E104"),
+        ("b.Write([]byte{1,2}); v:=b.Bytes(); println(v[4])", "E104"),
+        ("n,err:=b.WriteString(\"λ\"); b.Truncate(n+3)", "E104"),
+        ("v:=b.Bytes(); b.WriteByte(0); println(len(v))", "E201"),
+        ("b.Write(b.Bytes())", "E201"),
+        ("other:=b; b.WriteByte(0)", "E204"),
+        ("r:=&b; r.Truncate(1)", "E203"),
+    ] {
+        reject(&program(body), code);
+    }
+    for body in [
+        "b.Truncate(b.Len()); b.WriteByte(255)",
+        "v:=bytes.Clone(b.Bytes()); b.Write(v)",
+        "s:=\"λ\"; n,err:=b.WriteString(s); b.Truncate(n); println(s)",
+    ] {
+        emit_llvm(&program(body)).unwrap();
+    }
+}

@@ -145,9 +145,17 @@ impl Builder<'_> {
         }
         let spec = &self.table.interfaces[id];
         // Other bundled handles may have a private runtime ABI or a special
-        // cleanup protocol. Expose the native file read and write contracts.
+        // cleanup protocol. Check the declared signatures of native stream methods.
         if ty.record_id().is_none()
-            && !matches!(ty, Ty::Interface(_) | Ty::File | Ty::Conn | Ty::Listener)
+            && !matches!(
+                ty,
+                Ty::Interface(_)
+                    | Ty::File
+                    | Ty::Conn
+                    | Ty::Listener
+                    | Ty::ByteBuffer
+                    | Ty::HexDumper
+            )
         {
             return Err(at
                 .error(
