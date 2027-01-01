@@ -1,0 +1,30 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/path/match_test.go and src/path/filepath/match_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"path/filepath"
+	"strings"
+)
+
+func main() {
+	pieces := []string{"", "a", "z", "/", "*", "?", "[", "]", "[^", "-", "\\", "π", "猫", "[a-z]", "[^/]", "\\*", "*/", "[α-ω]"}
+	names := []string{"", ".", "a", "b", "z", "ab", "/", "a/b", "α", "π", "猫", "猫a", "x/π", "😄", "z😄猫", "\\", "*", "[", "]"}
+	for _, a := range pieces {
+		for _, b := range pieces {
+			for _, c := range pieces {
+				p := strings.Clone(a) + strings.Clone(b) + strings.Clone(c)
+				for _, n := range names {
+					ok, err := path.Match(p, n)
+					host, problem := filepath.Match(p, n)
+					fmt.Println(ok, errors.Is(err, path.ErrBadPattern), host, errors.Is(problem, filepath.ErrBadPattern))
+				}
+			}
+		}
+	}
+}

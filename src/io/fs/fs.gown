@@ -3,7 +3,10 @@
 // Adapted from go1.27.5 src/io/fs/fs.go. See src/slices/LICENSE and PATENTS.
 package fs
 
-import "strings"
+import (
+	"path"
+	"strings"
+)
 
 // ValidPath shares the component scanner with filepath.Localize.
 func ValidPath(name &string) bool { return validPath(name) }

@@ -54,11 +54,12 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [bufio](../src/bufio/split.gown) | [ScanBytes, ScanRunes, ScanLines and ScanWords](language.md#splitting-buffered-input), [Scanner.Split and MaxScanTokenSize](language.md#choosing-a-scanner-split-function) | Direct calls return owned bytes. Scanner.Bytes lends a token. [Scanner.Buffer](language.md#setting-the-scanner-buffer) consumes storage before the first scan. Arbitrary split callbacks remain open. |
 | [bufio.Reader](../src/bufio/reader.gown) | [NewReader, NewReaderSize, Size, Buffered, Read, ReadByte, UnreadByte, ReadRune, UnreadRune and Discard](language.md#buffering-input), [Peek, ReadSlice and ReadLine](language.md#borrowing-buffered-input), [ReadBytes, ReadString and WriteTo](language.md#keeping-and-transferring-buffered-input) | Each wrapper owns its read window. Borrowed views block invalidating reads. Owned bytes and text can outlive the reader. Reset and the destination ReaderFrom optimization remain open. |
 | [bufio.Writer](../src/bufio/writer.gown) | [NewWriter, NewWriterSize, Size, Available, Buffered, Write, WriteString, WriteByte, WriteRune, ReadFrom and Flush](language.md#buffering-output) | Each wrapper owns its buffer. The sink exposes Write. Optional sink delegation, Reset and AvailableBuffer remain open. |
+| [path and path/filepath](../src/path/match.gown) | [Match and ErrBadPattern](language.md#files-readers-and-deferred-cleanup) | Borrowed UTF-8 input. Slash paths validate every portion after a mismatch. Host paths finish checking the current portion. [Comparison cases](#reproduce-the-pattern-comparisons) cover both. |
 | [path/filepath](../src/path/filepath/local.gown) | [IsLocal and Localize](language.md#checking-local-paths) | Check borrowed names in alloc or std. Localize returns an owned host path. Symlink resolution and filesystem traversal are separate operations. |
 | [io](../src/io/copy.gown) | [ReadSeekCloser, ByteWriter, StringWriter and direct text writes](language.md#stream-writers-and-closable-readers) | The table contains the 22 public interfaces from io.go. An io.Writer projection exposes only Write. [NopCloser](language.md#readers-with-a-no-op-close) preserves a visible WriterTo. [OffsetWriter](language.md#writing-at-an-offset) borrows a WriterAt and exposes Write, WriteAt and Seek. [Discard](language.md#discarding-output) is a stateless writer. Pipe remains open. |
 | [embed](../src/embed/embed.gown) | [Package-level string, byte and FS bindings and FS.ReadFile](language.md#embedding-package-files) | Files, recursive directories, wildcards and `all:` in alloc or std. Static storage is shared. ReadFile returns an owner. [ReadDir](language.md#reading-embedded-directories) returns owned entries. [Open](language.md#opening-embedded-files) returns an owned snapshot with a cursor. |
 | [os](../src/os/env.gown) | [LookupEnv, Getenv, ExpandEnv, TempDir, user directories and path separators](language.md#environment-and-user-directories) | Return owned strings in std. Environment mutation, a custom Expand callback and the newer Windows GetTempPath2W selection remain open. |
-| [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. [FileInfo and DirEntry](language.md#reading-embedded-directories) support owned metadata, FileInfoToDirEntry and FormatDirEntry. [File, ReadDirFile, ReadFileFS, ReadDirFS, ReadFile and ReadDir](language.md#opening-embedded-files) cover borrowed dispatch. General Open fallback and walking remain open. |
+| [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. [FileInfo and DirEntry](language.md#reading-embedded-directories) support owned metadata, FileInfoToDirEntry and FormatDirEntry. [File, ReadDirFile, ReadFileFS, ReadDirFS, ReadFile and ReadDir](language.md#opening-embedded-files) cover borrowed dispatch. [Glob](language.md#matching-directory-entries) borrows ReadDirFS and returns owned paths. Literal lookups need a readable parent. Custom GlobFS dispatch, general Open fallback and walking remain open. |
 | [io/ioutil](../src/io/ioutil/ioutil.gown) | Go ioutil.go. ReadAll, ReadFile, WriteFile, [Discard](language.md#discarding-output) and [NopCloser](language.md#readers-with-a-no-op-close) | Reuse io and os. The reader is exclusive and file inputs are shared. ReadDir and temporary-file helpers remain open. |
 | [encoding/ascii85](../src/encoding/ascii85/stream.gown) | Go ascii85.go. NewEncoder and NewDecoder use the existing Encode, Decode and MaxEncodedLen operations. | The writer buffers up to three bytes and flushes on Close. Adapters borrow endpoints exclusively. A short write without an error returns io.ErrShortWrite. The decoder limits consecutive empty reads to 100. |
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
@@ -610,6 +611,51 @@ do
     wc -l "$base/io-writers-$level.txt"
 done
 ```
+
+## Reproduce the pattern comparisons
+
+Follow [the comparison setup](#reproduce-the-division-comparison). Run [the two matchers](../tests/stdlib/path-match.gown) on 18 choices in three positions and 19 names. Each line records the match and error identity for both slash and host paths. The two Unix builds matched Go on all 110,808 lines. Check [native Windows cases](../tests/pass/go-path-match.gown) on the Windows runner.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+cp tests/stdlib/path-match.gown "$base/path-match.go"
+go run "$base/path-match.go" > "$base/path-match.expected"
+test "$(wc -l < "$base/path-match.expected")" -eq 110808
+"$GOWN" emit-llvm tests/stdlib/path-match.gown > "$base/path-match.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/path-match.ll" -o "$base/path-match-$level"
+    "$base/path-match-$level" > "$base/path-match-$level.txt"
+    cmp "$base/path-match.expected" "$base/path-match-$level.txt"
+    wc -l "$base/path-match-$level.txt"
+done
+```
+
+[The directory comparison](../tests/stdlib/fs-glob.gown) uses 24 choices in one, two and three path components plus two depth boundaries. These inputs include a Korean file name, empty components, escapes, incomplete classes and nonexistent directories. All 14,426 lines matched the pinned Go program at both optimization levels. Each line checks the count, ordered paths, success and error identity. Start with an empty directory under `target` for this tree.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/glob
+mkdir -p "$base/dir-data/a" "$base/dir-data/한글"
+cp tests/pass/dir-data/a.b "$base/dir-data/"
+cp tests/pass/dir-data/a/*.txt "$base/dir-data/a/"
+cp tests/pass/dir-data/a.b "$base/dir-data/한글/한글.txt"
+cp tests/stdlib/fs-glob.gown "$base/glob.go"
+cp tests/stdlib/fs-glob.gown "$base/glob.gown"
+go run "$base/glob.go" > "$base/glob.expected"
+test "$(wc -l < "$base/glob.expected")" -eq 14426
+"$GOWN" emit-llvm "$base/glob.gown" > "$base/glob.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/glob.ll" -o "$base/glob-$level"
+    "$base/glob-$level" > "$base/glob-$level.txt"
+    cmp "$base/glob.expected" "$base/glob-$level.txt"
+    wc -l "$base/glob-$level.txt"
+done
+```
+
+A larger tree had seven immediate child names plus a deep branch. Each of the seven contained six directories with seven files apiece. The last branch contained 96 nested directories and one file. Both builds produced the same 17,019 bytes as Go across 16 queries over the 295 files, including hidden and Korean names.
 
 ## Reproduce the local path comparison
 

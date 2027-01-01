@@ -60,6 +60,7 @@ func Clean(name &string) string {
 }
 
 const pathSeparator = 47
+const checkPatternTail = 1
 
 func badPattern() error { return path.ErrBadPattern }
 

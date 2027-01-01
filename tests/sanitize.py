@@ -178,6 +178,7 @@ CASES = {
     "tests/pass/go-embedded.gown": "ok\n",
     "tests/pass/go-embed-dir.gown": "ok\n",
     "tests/pass/go-embed-open.gown": "ok\n",
+    "tests/pass/go-fs-glob.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

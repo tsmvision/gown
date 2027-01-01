@@ -148,6 +148,8 @@ A missing non-root path in an empty FS cannot have descendants. Return immediate
 
 An [open embedded file](../src/embed/open.gown) stores a copy of its bytes. A directory stores sorted names and sizes. The cursor belongs to the handle. An empty name marks the invalid zero value. The seek implementation checks both bounds before adding the offset, including large positive and negative deltas. A valid handle can be closed repeatedly. Scope cleanup releases the owned buffers. No host path is reopened.
 
+[Directory globbing](../src/io/fs/glob.gown) holds a shared provider and pattern for one call. It checks syntax before reading a directory. The iteration retains the current paths and builds the next level one directory at a time. Ignore entries returned together with a read error. Drop each listing after using it and release the previous level on replacement. The final slice owns every result. The 10,000-level check applies to separators following the first pattern operator, including escapes. Traversal never calls itself recursively.
+
 ## Environment lookup
 
 The [POSIX binding](../compiler/gownc/src/llvm/env-posix.ll) materializes a terminated copy of the exact key slice and copies the value before returning. The [Windows binding](../compiler/gownc/src/llvm/env-windows.ll) converts a key to UTF-16, queries the needed space, rejects an enlarged second result and returns UTF-8 bytes. The empty internal key requests GetTempPathW. Public lookup rejects an empty key. The [os package](../src/os/env.gown) validates text before returning an owner. Never retain a host pointer. No setter runs in these paths.

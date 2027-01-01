@@ -4,6 +4,8 @@
 //
 // Adapted from go1.0.1 src/pkg/path/{match_test,filepath/match_test}.go.
 // See upstream/go1.0.1/LICENSE and PATENTS.
+// Updated for go1.27.5 src/path/match_test.go and src/path/filepath/match_test.go.
+// See src/slices/LICENSE and PATENTS.
 package main
 
 import (
@@ -116,9 +118,28 @@ func main() {
 	test("[猫-猫]", "猫", true, false)
 	test("[", "a", false, true)
 	test("[\\", "a", false, true)
-	test("x[", "y", false, false)
-	test("[", "", false, false)
+	test("x[", "y", false, true)
+	test("[", "", false, true)
 	test("x*[z", "xx", false, true)
+	// go1.27.5 validates the entire current chunk, even with no name.
+	tagged("[^", "a", false, true)
+	tagged("[^bc", "a", false, true)
+	tagged("a[", "a", false, true)
+	tagged("a[", "ab", false, true)
+	tagged("a[", "x", false, true)
+	tagged("a/b[", "x", false, true)
+	test("x\\", "", false, true)
+	test("a*?*[]", "b", false, true)
+	test("nonexist/[]", "", false, true)
+	test("[x][^y]*[", "z", false, true)
+	test("?[a-b]", "", false, false)
+	test("a*\\", "b", false, true)
+	test("a*[", "b", false, true)
+	checkHost("a*[", "b", false, false)
+	checkHost("a*[", "a", false, true)
+	checkHost("a*[", "", false, false)
+	checkHost("x[", "y", false, true)
+	checkHost("[", "", false, true)
 	imitation := errors.New("syntax error in pattern")
 	if errors.Is(imitation, slash.ErrBadPattern) { println("identity") }
 	println("ok")

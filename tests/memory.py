@@ -66,6 +66,7 @@ CASES = [
     ("tests/pass/go-embedded.gown", "acquired=3 released=3 resized=0", False),
     ("tests/pass/go-embed-dir.gown", "acquired=151 released=151 resized=2", False),
     ("tests/pass/go-embed-open.gown", "acquired=69 released=69 resized=0", False),
+    ("tests/pass/go-fs-glob.gown", "acquired=494 released=494 resized=22", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),

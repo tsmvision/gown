@@ -1,0 +1,11 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	var files embed.FS
+	names, err := fs.Glob(files, "*")
+	moved := names
+	println(len(names))
+}

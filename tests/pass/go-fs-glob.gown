@@ -1,0 +1,77 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/glob_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"embed"
+	"errors"
+	"io/fs"
+	"path"
+	"strings"
+)
+
+//go:embed dir-data
+var files embed.FS
+
+func expect(f &fs.ReadDirFS, pattern, want &string) {
+	got, err := fs.Glob(f, pattern)
+	if err != nil || strings.Join(got, "|") != want { println("match"); println(pattern) }
+}
+
+func reject(pattern &string) {
+	got, err := fs.Glob(files, pattern)
+	if len(got) != 0 || !errors.Is(err, path.ErrBadPattern) { println("pattern") }
+}
+
+type tree struct { denied int }
+
+func (t &tree) ReadDir(name &string) ([]fs.DirEntry, error) {
+	var entries []fs.DirEntry
+	if name != "." { return entries, fs.ErrNotExist }
+	entries = append(entries, fs.FileInfoToDirEntry(fs.FileInfo{Base: "../bad"}))
+	entries = append(entries, fs.FileInfoToDirEntry(fs.FileInfo{Base: "a/b"}))
+	entries = append(entries, fs.FileInfoToDirEntry(fs.FileInfo{Base: "π.txt"}))
+	if t.denied != 0 { return entries, fs.ErrPermission }
+	return entries, nil
+}
+
+func main() {
+	expect(files, ".", ".")
+	expect(files, "*", "dir-data")
+	expect(files, "./*", "dir-data")
+	expect(files, "dir-data", "dir-data")
+	expect(files, "dir-data/a", "dir-data/a")
+	expect(files, "dir-data/a.b", "dir-data/a.b")
+	expect(files, "d?r-*/a*", "dir-data/a|dir-data/a.b")
+	expect(files, "dir-data/\\a.b", "dir-data/a.b")
+	expect(files, "*/*/*.txt", "dir-data/a/file.txt|dir-data/a/other.txt")
+	expect(files, "dir-data/[a-z]/f?le.*", "dir-data/a/file.txt")
+	expect(files, "dir-data/a/[^f]*", "dir-data/a/other.txt")
+	expect(files, "dir-data/a/", "")
+	expect(files, "dir-data//a*", "")
+	expect(files, "", "")
+	expect(files, "*/missing", "")
+	expect(files, "dir-data/a.b/*", "")
+	expect(files, "../*/no_match", "")
+	expect(files, "\\*", "")
+	reject("[]")
+	reject("nonexist/[]")
+	reject("no*/*/[")
+	reject("[/]")
+	reject("//[/]")
+	reject("../missing/\\/x")
+	reject("a\\/*")
+	reject("/*"+strings.Repeat("/", 10001))
+	expect(files, "*"+strings.Repeat("/", 10000), "")
+	var zero embed.FS
+	expect(zero, ".", ".")
+	expect(zero, "*", "")
+	var custom tree
+	expect(custom, "?.txt", "π.txt")
+	expect(custom, "*", "π.txt")
+	custom.denied = 1
+	expect(custom, "*", "")
+	expect(custom, "π.txt", "")
+	println("ok")
+}

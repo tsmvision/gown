@@ -1,0 +1,73 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/glob.go. See src/slices/LICENSE and PATENTS.
+
+// The direct ReadDirFS route retains only the current and next level.
+// ReadDir supplies sorted entries and errors skip the whole directory.
+func globLevel(fsys &ReadDirFS, dirs &[]string, part &string) []string {
+	var matches []string
+	for _, dir := range dirs {
+		entries, err := fsys.ReadDir(dir)
+		if err != nil { continue }
+		for _, entry := range entries {
+			name := entry.Name()
+			// An entry must describe a single child before it can be
+			// passed back to the provider as part of a longer path.
+			if name == "." || !ValidPath(name) || strings.IndexByte(name, 47) >= 0 { continue }
+			ok, _ := path.Match(part, name)
+			if ok {
+				matches = append(matches, path.Join(strings.Clone(dir), name))
+			}
+		}
+	}
+	return matches
+}
+
+// Glob borrows a directory provider and returns owned slash paths.
+// Check the pattern and its directory components before asking the
+// provider for any entries. A missing prefix cannot hide a syntax error.
+func Glob(fsys &ReadDirFS, pattern &string) ([]string, error) {
+	var empty []string
+	_, err := path.Match(pattern, "")
+	if err != nil { return empty, err }
+	meta := strings.IndexAny(pattern, "*?[\\")
+	start := 0
+	if meta < 0 {
+		if !ValidPath(pattern) { return empty, nil }
+		if pattern == "." {
+			_, problem := fsys.ReadDir(".")
+			if problem != nil { return empty, nil }
+			return []string{"."}, nil
+		}
+		start = strings.LastIndexByte(pattern, 47)+1
+	} else {
+		// Go limits recursive calls after the first metacharacter.
+		if strings.Count(pattern[meta:], "/") > 10000 { return empty, path.ErrBadPattern }
+		start = strings.LastIndexByte(pattern[:meta], 47)+1
+		// Splitting inside a character class or after a backslash can
+		// leave a bad directory pattern even if the full pattern parses.
+		component := start
+		for i := meta; i < len(pattern); i++ {
+			if pattern[i] != 47 { continue }
+			_, problem := path.Match(pattern[component:i], "")
+			if problem != nil { return empty, problem }
+			component = i+1
+		}
+	}
+	var dirs []string
+	if start == 0 {
+		dirs = append(dirs, ".")
+	} else {
+		prefix := pattern[:start-1]
+		if !ValidPath(prefix) { return empty, nil }
+		dirs = append(dirs, strings.Clone(prefix))
+	}
+	for {
+		end := start
+		for end < len(pattern) && pattern[end] != 47 { end++ }
+		dirs = globLevel(fsys, dirs, pattern[start:end])
+		if len(dirs) == 0 || end == len(pattern) { break }
+		start = end+1
+	}
+	return dirs, nil
+}

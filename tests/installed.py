@@ -136,6 +136,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-embedded.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-embed-dir.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-embed-open.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-fs-glob.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")

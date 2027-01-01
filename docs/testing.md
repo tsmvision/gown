@@ -315,7 +315,7 @@ The [native program](../examples/variadic.gown) prints `0`, `6`, `42`, `123`, `3
 
 ## Go 1.0.1 path matching
 
-Run [all 49 tagged cases and 15 additional patterns](../tests/pass/go-path-match.gown), including escaped characters, Unicode ranges, a four-byte character, repeated stars, slashes in classes, complete consumption and malformed suffixes. Expect `ok`. Verify a distinct error with the same text fails the identity test. [A moved pattern](../tests/fail/path-match-moved.gown) must report `E204` on line 8 without emitting code. Check [the same 49 tagged rows](../tests/pass/go-path-match.gown) for `filepath.Match` on Unix. On Windows follow the original driver by skipping the 11 escape patterns, cleaning the other 38 pairs and checking 7 additional raw backslash cases separately. Require distinct error identities across packages even at O2. The IR must define each sentinel once.
+Run [the 49 original tagged cases and the go1.27.5 updates](../tests/pass/go-path-match.gown), including escaped characters, Unicode ranges, a four-byte character, repeated stars, slashes in classes, complete consumption and malformed suffixes. Expect `ok`. Verify a distinct error with the same text fails the identity test. [A moved pattern](../tests/fail/path-match-moved.gown) must report `E204` on line 8 without emitting code. Check [the same 49 tagged rows](../tests/pass/go-path-match.gown) for `filepath.Match` on Unix. On Windows follow the original driver by skipping the 11 escape patterns, cleaning the other 38 pairs and checking 7 additional raw backslash cases separately. Require distinct error identities across packages even at O2. The IR must define each sentinel once.
 
 ## Go 1.0.1 host paths
 
@@ -398,6 +398,12 @@ The [directory program](../tests/pass/go-embed-dir.gown) checks root, zero FS, n
 The [embedded handle program](../tests/pass/go-embed-open.gown) checks independent positions, offsets, short reads, end-of-file rules, directory batches, direct helpers and the zero FS. Compare [both native builds](standard-library.md#reproduce-the-embedded-handle-comparison). Each has 69 acquisitions and 69 releases with no resizes. Run the [borrowed interface tests](../compiler/gownc/tests/embedded_open.rs) and all twelve `eopen-*` diagnostics on four actions. The new manual example should print 4 and 111 on separate lines.
 
 Run `cargo test -p gownc --test embedded` for loader isolation, static descriptors, text validation and diagnostics. The [example](../tests/pass/go-embedded.gown) compares independent reads against binary and Unicode inputs. The twelve `emb-*` cases check names, bounds, types and ownership through all four compiler actions. The [desktop suite](../tests/desktop.py) relocates an input after building, executes the standalone output, then checks missing input, binary text, nested modules, symbolic links on Unix, explicit mappings and package discovery. Failed builds must leave no executable.
+
+## Directory pattern checks
+
+[The glob program](../tests/pass/go-fs-glob.gown) checks literal files and directories, escaped names, classes, nested results in order, nonexistent paths, unreadable directories with partial entries, invalid children and the zero FS. Check both sides of the 10,000-separator limit. The first comparison found 414 missing errors for directory patterns with an escaped slash or a slash inside a class and an invalid prefix. Validate the pattern before rejecting the prefix. Compare [both matchers and Glob](standard-library.md#reproduce-the-pattern-comparisons) to the pinned Go sources at O0 and O2.
+
+Require `ok` with 494 acquisitions, 494 releases and 22 resizes in the native glob fixture at both levels. [Rust tests](../compiler/gownc/tests/fs_glob.rs) check profiles, aliases, argument borrows and result ownership. Require ten rejected examples to fail check, emit-llvm, build and run without IR or an executable. Include a moved provider, moved pattern, moved result, mutation during a loan, a wrong provider method, argument and result counts, type mismatches and the private helper.
 
 ## Stream interface checks
 

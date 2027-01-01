@@ -1,0 +1,11 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	var files embed.FS
+	pattern := "a*"
+	saved := pattern
+	fs.Glob(files, pattern)
+}

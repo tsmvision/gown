@@ -116,6 +116,7 @@ const PACKAGES: &[Entry] = &[
             "io/fs/fs.gown",
             "io/fs/readdir.gown",
             "io/fs/file.gown",
+            "io/fs/glob.gown",
             "internal/fs-path.gown"
         ),
     ),

@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 src/pkg/path/match.go and path/filepath/match.go.
-// See upstream/go1.0.1/LICENSE and PATENTS.
+// Adapted from go1.27.5 src/path/match.go and src/path/filepath/match.go.
+// See src/slices/LICENSE and PATENTS.
 
 // Return the start and end of the next non-star chunk. A star protected
 // by a backslash or inside a bracket expression belongs to the chunk.
@@ -60,34 +60,56 @@ func matchClass(pattern &string, pos, end, r int) (int, bool) {
 }
 
 // Return the next byte offset, -1 on mismatch or -2 on malformed syntax.
+// After a mismatch keep parsing this chunk without reading the name.
 func matchChunk(pattern, name &string, start, end, pos int) int {
+	failed := false
 	i := start
 	for i < end {
-		if pos == len(name) { return -1 }
+		if pos == len(name) { failed = true }
 		b := pattern[i]
 		if b == 91 {
-			r, next := textRune(name, pos)
+			r := 0
+			if !failed {
+				current, next := textRune(name, pos)
+				r = current
+				pos = next
+			}
 			stop, ok := matchClass(pattern, i+1, end, r)
 			if stop < 0 { return -2 }
-			if !ok { return -1 }
+			if !ok { failed = true }
 			i = stop
-			pos = next
 		} else if b == 63 {
-			if name[pos] == pathSeparator { return -1 }
-			_, after := textRune(name, pos)
-			pos = after
+			if !failed {
+				failed = name[pos] == pathSeparator
+				_, after := textRune(name, pos)
+				pos = after
+			}
 			i++
 		} else {
 			if b == 92 && pathSeparator != 92 {
 				i++
 				if i == end { return -2 }
 			}
-			if pattern[i] != name[pos] { return -1 }
-			pos++
+			if !failed {
+				failed = pattern[i] != name[pos]
+				pos++
+			}
 			i++
 		}
 	}
+	if failed { return -1 }
 	return pos
+}
+
+// Slash paths also validate the chunks after the first mismatch. The
+// host matcher finishes only the current chunk, even on a Unix host.
+func validTail(pattern &string, pos int) bool {
+	for pos < len(pattern) {
+		start, end := scanChunk(pattern, pos)
+		if matchChunk(pattern, "", start, end, 0) == -2 { return false }
+		pos = end
+	}
+	return true
 }
 
 // Match consumes the complete name. Use offsets so a retry never creates
@@ -112,7 +134,10 @@ func Match(pattern, name &string) (bool, error) {
 				pos = next
 				break
 			}
-			if !star || pos == len(name) || name[pos] == pathSeparator { return false, nil }
+			if !star || pos == len(name) || name[pos] == pathSeparator {
+				if checkPatternTail != 0 && !validTail(pattern, end) { return false, badPattern() }
+				return false, nil
+			}
 			pos++
 		}
 		i = end

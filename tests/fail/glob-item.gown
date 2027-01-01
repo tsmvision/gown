@@ -1,0 +1,10 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	var files embed.FS
+	names, err := fs.Glob(files, "*")
+	names = append(names, 1)
+}

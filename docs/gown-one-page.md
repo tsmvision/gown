@@ -2047,6 +2047,30 @@ Pass `&mut f` to a parameter of type `&mut fs.File` or `&mut fs.ReadDirFile`. Us
 
 The direct helpers `fs.ReadFile(files, name)` and `fs.ReadDir(files, name)` borrow a provider implementing `fs.ReadFileFS` or `fs.ReadDirFS`, respectively. Each requires its corresponding read method. Providers offering only `Open` currently need explicit handle operations.
 
+### Matching directory entries
+
+Use `fs.Glob(files, pattern)` to search an `embed.FS` or another `fs.ReadDirFS`. The function borrows both inputs and returns an owned `[]string` and an error. A provider supplies entries in name order. A successful call preserves that order within each directory, including when a pattern spans multiple levels.
+
+```gown
+package main
+
+import (
+    "embed"
+    "io/fs"
+)
+
+//go:embed message.txt
+var files embed.FS
+
+func main() {
+    paths, err := fs.Glob(files, "*.txt")
+    if err != nil { println(err); return }
+    for _, name := range paths { println(name) }
+}
+```
+
+This prints `message.txt`. Use slash paths on every host. Each star matches within one component. No match returns an empty slice. A directory read failure skips that directory and any partial entries. For a literal name this implementation looks in the parent directory, so it needs permission to list that directory. A malformed pattern or more than 10,000 separators after the first wildcard or escape returns `path.ErrBadPattern`. The current implementation uses `ReadDir` directly. Providers with only `Open` and custom `GlobFS` dispatch remain outside this subset.
+
 ### Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
@@ -2071,12 +2095,12 @@ Use `f, err := os.Open(path)` to open a binary file for reading. A failed open r
 
 Import `"path"` for lexical slash-separated paths on all three hosts. `path.Clean(name)` removes redundant separators and dot elements. It preserves leading unresolved `..` in relative paths. Only the root `/` keeps a trailing slash. `path.Join(elements ...string)` joins any number of elements, skips leading empty elements and cleans the result. With no nonempty element the result is empty. The variadic call takes ownership of its arguments, including in the former two-input form. Use `path.Join(dir, strings.Clone(file))` to keep `file` or `path.Join(parts...)` to move an existing slice. `path.Dir` and `path.Base` return owned strings, and `dir, file := path.Split(name)` copies both components including the last slash in `dir`. `path.Ext(name)` borrows the suffix starting at the last dot in the final component. `path.IsAbs(name)` tests for a leading slash. These functions treat backslashes and drive prefixes as ordinary characters and never resolve symbolic links.
 
-Use `ok, err := path.Match("src/*.gown", name)` to match the entire name. Both inputs are borrowed. A star matches zero or more characters and `?` matches one. Neither crosses `/`. Write `[a-z]` for a range, `[^a-z]` to exclude it and `"\\*"` for a literal star. An ordinary mismatch returns `false, nil`. Test `errors.Is(err, path.ErrBadPattern)` for a malformed pattern encountered during matching.
+Use `ok, err := path.Match("src/*.gown", name)` to match the entire name. Both inputs are borrowed. A star matches zero or more characters and `?` matches one. Neither crosses `/`. Write `[a-z]` for a range, `[^a-z]` to exclude it and `"\\*"` for a literal star. An ordinary mismatch returns `false, nil`. Test `errors.Is(err, path.ErrBadPattern)` for malformed syntax anywhere in the pattern. Even `path.Match("a*[", "b")` reports the unfinished class.
 
 Import `"path/filepath"` for [host path operations](../tests/pass/go-filepath.gown) in `alloc` or `std`. These calls work on text alone. The `Separator` and `ListSeparator` constants are integer byte values. Windows uses backslash and semicolon. Linux and macOS use slash and colon.
 
 - `filepath.HasPrefix(name, prefix)` checks a text prefix. Windows retries with both strings lowercased. All hosts preserve the original separators. A matching prefix alone does not establish that a path lies inside a directory.
-- `ok, err := filepath.Match(pattern, name)` borrows both inputs. Test `errors.Is(err, filepath.ErrBadPattern)` for a malformed pattern. Wildcards stop at the host separator. On Windows a backslash is a literal separator and escaping is disabled. The matcher does not normalize slash direction.
+- `ok, err := filepath.Match(pattern, name)` borrows both inputs. Check `errors.Is(err, filepath.ErrBadPattern)` for syntax errors. After a mismatch, the host matcher finishes checking the current portion between stars. It can skip a later portion, so `filepath.Match("a*[", "b")` returns `false, nil`. Wildcards stop at the host separator. On Windows a backslash is a literal separator and escaping is disabled. The matcher does not normalize slash direction.
 - `filepath.Clean(name)` removes redundant separators and dot elements. Only a root such as `/` or a Windows drive root keeps its trailing separator. Windows recognizes both slash forms and protects the server and share of a UNC volume. A bare drive such as `C:` cleans to `C:.`.
 - `filepath.VolumeName(name)` returns the drive or share on Windows and empty text on other hosts. `filepath.IsAbs(name)` requires a rooted path with a volume on Windows. `filepath.ToSlash(name)` and `filepath.FromSlash(name)` change individual separators without cleaning.
 - `filepath.Join(elements ...string)` takes ownership of its arguments like `path.Join` and cleans the joined name with host separators. Expanding `parts...` transfers the slice. `filepath.Base(name)` and `filepath.Dir(name)` return independent strings. `dir, file := filepath.Split(name)` keeps the last separator in `dir` and returns two owners. `filepath.Ext(name)` borrows the final extension. Keep `name` available through its last use.

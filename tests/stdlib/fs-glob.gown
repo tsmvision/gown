@@ -1,0 +1,37 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/glob_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"strings"
+)
+
+//go:embed dir-data
+var files embed.FS
+
+func check(pattern string) {
+	names, err := fs.Glob(files, pattern)
+	fmt.Println(len(names), strings.Join(names, "|"), err == nil, errors.Is(err, path.ErrBadPattern))
+}
+
+func main() {
+	pieces := []string{"", ".", "..", "dir-data", "dir-*", "a", "a.b", "a*", "*", "?", "[a-z]", "[^b]", "*.txt", "한글", "??.txt", "a/other.txt", "missing", "\\a", "\\", "[", "]", "[/]", "a\\/", "a//"}
+	for _, a := range pieces {
+		check(strings.Clone(a))
+		for _, b := range pieces {
+			p := strings.Clone(a) + "/" + strings.Clone(b)
+			check(strings.Clone(p))
+			for _, c := range pieces {
+				check(p + "/" + strings.Clone(c))
+			}
+		}
+	}
+	check("*" + strings.Repeat("/", 10000))
+	check("/*" + strings.Repeat("/", 10001))
+}

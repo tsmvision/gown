@@ -88,6 +88,7 @@ func Clean(name &string) string {
 }
 
 const pathSeparator = Separator
+const checkPatternTail = 0
 
 func badPattern() error { return filepath.ErrBadPattern }
 
