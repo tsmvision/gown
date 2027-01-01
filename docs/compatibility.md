@@ -25,7 +25,7 @@ Items in the [work list](go-implementation-plan.md) refer to the pinned [Go sour
 
 ### Deferred language features
 
-Generic methods and field selectors in composite literals have [pinned method](https://github.com/golang/go/blob/go1.27.5/src/internal/types/testdata/spec/methods.go) and [literal cases](https://github.com/golang/go/blob/go1.27.5/src/internal/types/testdata/spec/structLits.go). They await items 14 and 15. [Item 09](language.md#scoped-raw-access) allows immediate dereferencing of integer storage inside a local safety boundary. [Item 10](language.md#raw-byte-offsets) checks an aligned element inside fixed storage. [Item 11](language.md#native-layout-queries) compares native sizes and offsets with C. Allocator integration has separate checks in item 12. An existing generic function, a nested value or a C import alone demonstrates none of these new cases.
+Generic methods and field selectors in composite literals have [pinned method](https://github.com/golang/go/blob/go1.27.5/src/internal/types/testdata/spec/methods.go) and [literal cases](https://github.com/golang/go/blob/go1.27.5/src/internal/types/testdata/spec/structLits.go). [Item 14](../tests/pass/promoted.gown) tests promoted keys. [Item 15](../tests/pass/generic-method.gown) tests scalar type arguments on concrete methods. [Item 09](language.md#scoped-raw-access) allows immediate dereferencing of integer storage inside a local safety boundary. [Item 10](language.md#raw-byte-offsets) checks an aligned element inside fixed storage. [Item 11](language.md#native-layout-queries) compares native sizes and offsets with C. Allocator integration has separate checks in item 12. An existing generic function, a nested value or a C import alone demonstrates none of these new cases.
 
 ### Go 1.27 package changes
 
@@ -126,6 +126,8 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 | Decimal tokens (go1.27.5) | Decimal | [go-tokens](../tests/pass/go-tokens.gown) | [number-separator](../tests/fail/number-separator.gown) | E001 |
 | Promoted literal keys (go1.27.5) | Fields Item | [promoted](../tests/pass/promoted.gown) | [promoted-parent](../tests/fail/promoted-parent.gown) | E101 |
 | Promoted owner transfer (go1.27.5) | Item | [promoted](../tests/pass/promoted.gown) | [promoted-moved](../tests/fail/promoted-moved.gown) | E204 |
+| Generic methods (go1.27.5) | Function Constraint TypeArg | [generic-method](../tests/pass/generic-method.gown) | [method-constraint](../tests/fail/method-constraint.gown) | E102 |
+| Generic receiver loans (go1.27.5) | Mode Call | [generic-method](../tests/pass/generic-method.gown) | [method-borrow](../tests/fail/method-borrow.gown) | E203 |
 
 ## Package and CLI coverage
 

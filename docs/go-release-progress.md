@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 4 of 8. Modern Go syntax and types. Recheck native access with the expanded sanitizer cases. |
-| Current item | 14 of 32. Initialize embedded records in source order. |
+| Current item | 15 of 32. Check scalar type arguments on concrete methods and preserve receiver permissions. |
 | Accepted items | 8 of 32 (25%). Verified items 01, 02, 03, 04, 05, 06, 07, 08. The latest accepted revision is `3cb26ec`. |
-| First open checks | Recheck [the native tests](https://github.com/tsmvision/gown/actions/runs/53080296077), [scanner tests](https://github.com/tsmvision/gown/actions/runs/53080895649) and the promoted-key run. Continue with method type parameters on concrete receivers. |
+| First open checks | Check the cumulative native, scanner, literal and generic-method runs. Continue item 16 with the tagged call and interface rules. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -152,6 +152,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - The pinned [implementation and tests](go-reuse.md#promoted-keys-in-struct-literals) use a single name for a promoted key. An embedded type supplies the path. Preserve explicit named-field scope and package privacy.
 - The frontend records embedding, the type checker checks the shallowest paths and overlapping storage, and MIR keeps the lexical evaluation order. LLVM stores embedded scalars inline and skips them during owner cleanup. Check the [execution order and rejections](testing.md#promoted-keys-and-move-order) before acceptance.
 - [Run 191 on Ubuntu](https://github.com/tsmvision/gown/actions/runs/53079620238/job/164365982566) reached the same missing sanitizer coverage in `raw-word.gown`. Keep the original check enabled in the cumulative runs.
+
+### 2026-12-31 · Item 15 · Method type arguments
+
+- Use [the pinned method cases](go-reuse.md#generic-methods-on-concrete-records) to specialize per receiver. The [demonstration](testing.md#generic-method-dispatch) combines an embedded initializer and explicit, inferred and forwarded calls on a borrowed receiver. Only the receiver can gain an implicit exclusive borrow.
+- [Run 191 on macOS](https://github.com/tsmvision/gown/actions/runs/53079620238/job/164365982889) and [run 192](https://github.com/tsmvision/gown/actions/runs/53080038895) stopped at the old sanitizer case. The corrected [run 193](https://github.com/tsmvision/gown/actions/runs/53080296077) passed Ubuntu and Windows. Wait for macOS, installation and distribution evidence before accepting items 09–12.
+- [Run 194](https://github.com/tsmvision/gown/actions/runs/53080895649) passed the Windows desktop. [Run 195](https://github.com/tsmvision/gown/actions/runs/53081513670) is checking promoted keys. Local source and manual checks passed.
 
 ## Resume in order
 

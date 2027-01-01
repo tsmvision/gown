@@ -165,11 +165,14 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
             .collect(),
         generics: table
             .generics
-            .drain()
+            .iter()
             .filter(|(name, _)| public(name))
-            .map(|(name, generic)| (format!("{prefix}.{name}"), generic))
+            .map(|(name, generic)| (format!("{prefix}.{name}"), generic.clone()))
             .collect(),
     };
+    // Method symbols include a package-independent record ID. Keep their
+    // constraints alongside the signatures when the package scope changes.
+    table.generics.retain(|name, _| name.starts_with("method."));
     for f in functions {
         let visible = public(&f.name);
         rename(&mut f.name);

@@ -230,6 +230,7 @@ PASS = {
     "tests/pass/view-origin.gown": "42\n7\n5\n8\n",
     "tests/pass/raw-word.gown": "41\n42\n0\n42\n",
     "tests/pass/raw-offset.gown": "42\n2\n40\n",
+    "tests/pass/generic-method.gown": "42\n43\n44\n45\n46\n3\n",
     "tests/pass/go-tokens.gown": "1000\n1001\n26\n9\n",
     "tests/pass/native-layout.gown": "16\n4\n4\n12\n8\n2\n4\n42\n",
     "tests/pass/view-results.gown": "5240000\n42\n5\n3\n",
@@ -334,6 +335,10 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "native-alignment": (3, "E301"),
         "native-layout-private": (7, "E301"),
         "foreign-buffer": (4, "E301"),
+        "method-constraint": (8, "E102"),
+        "method-inference": (8, "E102"),
+        "method-interface": (4, "E102"),
+        "method-borrow": (9, "E203"),
         "promoted-duplicate": (7, "E101"),
         "promoted-parent": (7, "E101"),
         "promoted-moved": (9, "E204"),
@@ -713,7 +718,7 @@ def main():
             ll.write_text(ir,encoding="utf8")
             invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
             assert invoke(exe).stdout == stdout,path
-            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
+            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("tests/pass/generic-method.gown", "examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
                         "examples/floats.gown", "examples/decimal.gown", "tests/pass/go-decimals.gown", "tests/pass/go-formats.gown", "tests/pass/float-owner.gown"):
                 invoke(clang,"-O2","-Wno-override-module",ll,"-o",exe)
                 assert invoke(exe).stdout == stdout,path

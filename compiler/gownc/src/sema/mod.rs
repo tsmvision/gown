@@ -654,7 +654,7 @@ fn lower_declarations(
             continue;
         }
         let instance = receivers.remove(&f.name).or_else(|| {
-            f.name.split_once('.').and_then(|(base, ty)| {
+            f.name.rsplit_once('.').and_then(|(base, ty)| {
                 table
                     .generics
                     .get(base)
@@ -2629,7 +2629,7 @@ impl Builder<'_> {
     }
 
     fn forwarded_type(&self, parameter: &str) -> Option<&str> {
-        let (outer, ty) = self.out.name.split_once('.')?;
+        let (outer, ty) = self.out.name.rsplit_once('.')?;
         let generic = self.table.generics.get(outer)?;
         (generic.parameter == parameter).then_some(ty)
     }
@@ -2728,6 +2728,7 @@ impl Builder<'_> {
             None => None,
         };
         let mut method = false;
+        let mut imported_receiver = None;
         let mut finish_owner = None;
         let mut temporary_strings = Vec::new();
         let mut operands = vec![];
@@ -2797,9 +2798,25 @@ impl Builder<'_> {
                     });
                 }
             }
-            name = self
-                .table
-                .callable_method(self.out.locals[slot].ty, &name, at)?;
+            let local = &self.out.locals[slot];
+            let (base, argument) = name
+                .split_once('.')
+                .map_or((name.as_str(), None), |(base, kind)| (base, Some(kind)));
+            let symbol = self.table.callable_method(local.ty, base, at)?;
+            let generic = self.table.generics.contains_key(&symbol);
+            if generic {
+                imported_name = Some(format!("{n}.{base}"));
+                if matches!(local.ty.record_id(), Some(id) if id < self.table.record_base) {
+                    imported_receiver = Some(local.at);
+                }
+            }
+            name = match argument {
+                Some(kind) if generic => format!("{symbol}.{kind}"),
+                Some(_) => {
+                    return Err(at.error("E102", format!("method '{base}' has no type parameter")))
+                }
+                None => symbol,
+            };
             if self.table.cleanup_methods.contains_key(&name) {
                 let receiver = &self.out.locals[slot];
                 if receiver.mode != Mode::Value {
@@ -2896,7 +2913,10 @@ impl Builder<'_> {
             if args.len() <= index {
                 return Err(at.error(
                     "E102",
-                    format!("type inference needs argument {}", index + 1),
+                    format!(
+                        "type inference needs argument {}",
+                        index + 1 - usize::from(method)
+                    ),
                 ));
             }
             // Evaluate values and compute addresses once, in source order.
@@ -2913,7 +2933,8 @@ impl Builder<'_> {
                     let pos = arg.at;
                     Argument::Value(self.expected(arg, ty)?, ty, pos)
                 } else {
-                    self.borrow_argument(arg, mode, Some(ty), false)?.0
+                    self.borrow_argument(arg, mode, Some(ty), method && i == 0)?
+                        .0
                 });
             }
             let inferred = args.remove(0);
@@ -2946,7 +2967,10 @@ impl Builder<'_> {
                             "E102",
                             format!("'{kind}' violates the type constraint of '{base}'"),
                         )
-                        .note(generic.at, format!("allowed types are {allowed}"))
+                        .note(
+                            imported_receiver.unwrap_or(generic.at),
+                            format!("allowed types are {allowed}"),
+                        )
                         .help("use a value and type argument from the declared type set"));
                 }
             }
@@ -3052,6 +3076,7 @@ impl Builder<'_> {
             ));
         }
         let lends_text = sig.ret == [Ty::View(ViewKind::Text)] || sig.ret == [Ty::StringReader];
+        let receiver_pending = method && operands.is_empty();
         let rest = sig.args.into_iter().skip(operands.len());
         for (i, (arg, (mode, ty))) in args.into_iter().zip(rest).enumerate() {
             let arg = self.table.resolve_text(arg);
@@ -3175,7 +3200,8 @@ impl Builder<'_> {
                 operands.push(Argument::Borrow(Place::local(s), false, pos));
                 continue;
             }
-            let (operand, _) = self.borrow_argument(arg, mode, Some(ty), method && i == 0)?;
+            let (operand, _) =
+                self.borrow_argument(arg, mode, Some(ty), receiver_pending && i == 0)?;
             operands.push(operand);
         }
         // The bundled signatures use int because indexing also yields an

@@ -1,0 +1,7 @@
+package main
+
+type Picker interface {
+    Pick[T any](x T) T
+}
+
+func main() {}

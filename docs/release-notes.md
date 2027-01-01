@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Method type arguments
+
+A method on a concrete record may now declare a scalar type parameter. The [example](../tests/pass/generic-method.gown) uses inferred and explicit arguments, forwarding and a callback. The permission on the receiver is checked in both forms.
+
 ## Embedded field initializers
 
 `Envelope{Bytes: data}` can initialize an embedded `Payload` with a `Bytes` field. Each expression runs once in source order. The [nested example](../tests/pass/promoted.gown) combines a buffer move and scalar fields. Duplicate, overlapping, ambiguous and private keys fail at compile time.

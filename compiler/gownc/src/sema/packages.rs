@@ -703,11 +703,28 @@ impl Table {
                     format!("generic results must be {param}, int, uint32 or bool"),
                 ));
             }
-            if f.linkage != Linkage::Internal || f.receiver.is_some() {
+            if f.linkage != Linkage::Internal {
                 return Err(f
                     .at
-                    .error("E102", "only ordinary free functions can be generic"));
+                    .error("E102", "C functions cannot declare type parameters"));
             }
+            // Go 1.27.5 types2/call.go resolves the selector before inferring
+            // method arguments. Keep each receiver's domain separate, even
+            // when two methods and a free function share the same spelling.
+            let symbol = if let Some(recv) = &f.receiver {
+                let ty = self.resolve(&recv.ty, recv.at)?;
+                if !matches!(ty.record_id(), Some(id) if id >= self.record_base) {
+                    return Err(recv
+                        .at
+                        .error("E102", "a generic method requires a local concrete record"));
+                }
+                if self.field(ty, &f.name, f.at).is_ok() {
+                    return Err(f.at.error("E101", "method conflicts with a field"));
+                }
+                self.method(ty, &f.name, f.at)?
+            } else {
+                f.name.clone()
+            };
             if let Some(arg) = f
                 .args
                 .iter()
@@ -723,13 +740,16 @@ impl Table {
                 .iter()
                 .position(|p| matches!(&p.ty, Type::Named(n) if n == &param))
             {
-                let prefix = f.args[..i]
+                let mut prefix = f.args[..i]
                     .iter()
                     .map(|p| match &p.ty {
                         Type::Callback(sig) if sig.uses(&param) => Ok(None),
                         _ => self.parameter(p).map(Some),
                     })
                     .collect::<Result<Vec<_>>>()?;
+                if let Some(receiver) = &f.receiver {
+                    prefix.insert(0, Some(self.parameter(receiver)?));
+                }
                 Inference::Scalar {
                     prefix,
                     mode: f.args[i].mode,
@@ -740,7 +760,8 @@ impl Table {
                     .iter()
                     .enumerate()
                     .filter_map(|(i, arg)| {
-                        matches!(&arg.ty, Type::Callback(sig) if sig.uses(&param)).then_some(i)
+                        matches!(&arg.ty, Type::Callback(sig) if sig.uses(&param))
+                            .then_some(i + usize::from(f.receiver.is_some()))
                     })
                     .collect();
                 if sites.is_empty() {
@@ -757,12 +778,12 @@ impl Table {
                 Inference::Callbacks(sites)
             };
 
-            if f.name == "main"
-                || builtin(&f.name)
-                || self.types.contains_key(&f.name)
-                || self.constants.contains_key(&f.name)
-                || self.packages.contains_key(&f.name)
-                || self.generics.contains_key(&f.name)
+            if symbol == "main"
+                || builtin(&symbol)
+                || self.types.contains_key(&symbol)
+                || self.constants.contains_key(&symbol)
+                || self.packages.contains_key(&symbol)
+                || self.generics.contains_key(&symbol)
             {
                 return Err(f
                     .at
@@ -787,7 +808,7 @@ impl Table {
                 expanded.push(instance)
             }
             self.generics.insert(
-                f.name,
+                symbol,
                 Generic {
                     parameter: param,
                     inference,

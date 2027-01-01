@@ -1,0 +1,10 @@
+package main
+
+type Box struct { Calls int }
+func (b &mutBox) Pick[T int | uint32](x T) T { return x }
+
+func main() {
+    var b Box
+    shared := &b
+    println(shared.Pick(42))
+}

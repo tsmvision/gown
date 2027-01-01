@@ -1,0 +1,30 @@
+package main
+
+type Box struct { Calls int }
+type State struct { Box }
+
+func (b &Box) Pick[T int | uint32](x T) T {
+    return x
+}
+
+func (b &mut Box) Save[T int | uint32](x T) T {
+    b.Calls++
+    return b.Pick[T](x)
+}
+
+func (b &Box) Apply[T int | uint32](f func(T) T, x T) T {
+    return f(x)
+}
+
+func next(n int) int { return n + 1 }
+
+func main() {
+    state := State{Calls: 1}
+    b := &mut state.Box
+    println(b.Pick[int](42))
+    println(b.Pick(43))
+    println(b.Save(uint32(44)))
+    println(b.Save[int](45))
+    println(b.Apply(next, 45))
+    println(b.Calls)
+}

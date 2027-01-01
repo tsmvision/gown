@@ -2076,6 +2076,10 @@ The [generic caller](../examples/local/generic.gown) imports [values](../example
 
 ### Generic records and methods
 
+A concrete record method can declare one scalar type parameter of its own. The receiver type and permission are fixed before the compiler checks the method argument. `func (b &Box) Pick[T int | uint32](x T) T { return x }` accepts both `b.Pick[int](42)` and `b.Pick(42)`. They select the same instance. The [complete example](../tests/pass/generic-method.gown) also forwards `T` from another method, borrows a field exclusively and passes a typed callback.
+
+Use the same finite constraints as for generic functions. At least one ordinary argument or callback signature must mention the method parameter. A method on `Pair[A]` can introduce a distinct `B`. Interface methods have fixed signatures. The receiver is the only argument that receives an automatic exclusive borrow. Write `&mut` for other exclusive arguments unless passing an existing exclusive reference.
+
 Declare one type parameter after the record name. Use the parameter in fields and methods. Each method binds the receiver's parameter in brackets. Supply a concrete argument when declaring a variable or writing a keyed literal. Each permitted body must type-check even if a caller only uses one argument.
 
 ```gown

@@ -559,6 +559,11 @@ impl Parser {
             };
             let pos = self.peek().at;
             let method = self.name()?;
+            if self.is("[") {
+                return Err(self.peek().at.error("E102", "an interface method cannot declare type parameters")
+                    .note(pos, "interface method declared here")
+                    .help("declare the generic method on a concrete record and use a fixed signature here"));
+            }
             if let Some(first) = seen.insert(method.clone(), pos) {
                 return Err(pos
                     .error("E101", format!("duplicate interface method '{method}'"))
@@ -976,7 +981,16 @@ impl Parser {
         let at = self.peek().at;
         let name = self.name()?;
         let generic = if self.eat("[") {
+            let pos = self.peek().at;
             let name = self.name()?;
+            if matches!(&self.instance, Some((param, _)) if param == &name) {
+                return Err(pos
+                    .error(
+                        "E101",
+                        "method parameter repeats the receiver type parameter",
+                    )
+                    .help("use a different type parameter name for the method"));
+            }
             let mut terms = Vec::new();
             loop {
                 let at = self.peek().at;

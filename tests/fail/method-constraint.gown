@@ -1,0 +1,9 @@
+package main
+
+type Box struct { Calls int }
+func (b &Box) Pick[T int | uint32](x T) T { return x }
+
+func main() {
+    var b Box
+    println(b.Pick[bool](true))
+}

@@ -29,6 +29,10 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Generic method dispatch
+
+[The method suite](../compiler/gownc/tests/generic_methods.rs) checks one definition per receiver and type, identical explicit and inferred calls, callback inference, a separate type parameter on a specialized receiver and a package import. [The execution case](../tests/pass/generic-method.gown) prints `42 43 44 45 46 3` on separate lines. The final count includes two updates through the same borrowed field. Check the [four rejected forms](diagnostics.md#generic-method-calls) before invoking the backend.
+
 ## Promoted keys and move order
 
 [The literal suite](../compiler/gownc/tests/promoted.rs) checks shallower paths, conflicts in both orders, duplicate leaves, equal-depth ambiguity, shadowing, private fields across packages and a native layout. [The execution case](../tests/pass/promoted.gown) prints `1 2 3 4` in call order, then `1 42 4 2 3` from the assembled value, one number per line. Run at both optimization levels and under AddressSanitizer. Check the [three CLI failures](diagnostics.md#promoted-keys) on all desktops.
