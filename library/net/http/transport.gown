@@ -208,7 +208,11 @@ func send(c &mut net.Conn, code int, kind, body, location &string) {
     p = add(p,"HTTP/1.1 ")
     p = decimal(p,code)
     p = append(p,32)
-    if code == 431 {
+    if code == 200 {
+        // Borrow the fixed reason phrase instead of constructing an owned
+        // StatusText result just to copy its two bytes into the response.
+        p = add(p,"OK")
+    } else if code == 431 {
         p = add(p,"Request Header Fields Too Large")
     } else {
         text := reason(code)

@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 8 of 8. Native integration and release. Six demonstrations are complete. |
-| Current item | 31 of 32. Freeze the documented surface, exercise upgrades and verify distribution guards. |
+| Current item | 32 of 32. Verify release evidence and qualify the final distribution before publication. |
 | Accepted items | 24 of 32 (75%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24. The latest accepted revision is `96487f6`. |
-| First open checks | Track runs 209–214 and the frozen candidate. Confirm all item results before integrating item 32. |
+| First open checks | Confirm the phase counts and unchanged HTTP replies. Track runs 209–215 and exercise final archive verification. |
 | Last report | 2026-12-31 23:00 New York. Next report at 00:00 on 2027-01-01 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -276,6 +276,11 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - At 23:30 New York a separate sixth demonstration reported 24/32 (75%). The 4,356-byte copy preserved the input with both buffering strategies. The failure tests checked error identity, close counts and balanced memory.
 - The [matrix](compatibility.md#supported-behavior-in-go1275) now covers 20 positive and negative desktop pairs. The two manuals and [migration checks](migration.md#from-gown-100-to-go1275) identify go1.27.5. A local archive layout check followed links in 41 Markdown documents.
 - The [publisher](../scripts/release.py) accepts only the matching annotated tag on main and uses the same verified distribution. Tests rejected an old version, branches, foreign repository, lightweight or nested tags and wrong targets. Publication still awaits final qualification and remote verification.
+
+### 2026-12-31 · Final qualification · Follow up on workload measurements
+
+- The [candidate at 3fdf624](https://github.com/tsmvision/gown/actions/runs/53088943269) includes the publication guard and frozen interface. The remote main is still c087878 and the new Gown tag is unused.
+- The [Windows measurements](https://github.com/tsmvision/gown/actions/runs/53088264972/job/164393614164) isolated 64 extra allocations to 64 HTTP successes. The handler now uses a static shared string for the fixed reason phrase. The existing loopback tests compare exact replies and resource counts. Check the new measurement independently of the earlier candidate.
 
 ## Resume in order
 
