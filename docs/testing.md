@@ -128,6 +128,10 @@ Run `gown run tests/pass/go-sni.gown --package gown/internal/tls=library/crypto/
 
 This covers the [selection step](go-reuse.md#server-certificate-selection-in-go101). Keep actual server handshakes, chain and key use, status bytes on the wire and cleanup after failure open until a transport can run those cases.
 
+## Go 1.0.1 UTF-8
+
+Run [the native program](../tests/pass/go-utf8.gown) through both optimization levels, including 26 upstream byte encodings and each truncated prefix, empty input, mixed widths, first and last rune, invalid bytes, replacement and the historical 21-bit range. Cover all 13 public functions and four constants. Keep malformed and NUL inputs in byte slices. Check [the short destination](../tests/fail/utf8-short.gown) gives E104 on line 7 with no output even with spare capacity. [Compiler cases](../compiler/gownc/tests/imports.rs) cover every encoding width, negative inputs, aliases, unknown lengths and replacement at the high end.
+
 ## Go 1.0.1 Unicode case mapping
 
 [The native case fixture](../tests/pass/go-unicode.gown) runs all 71 rows of [caseTest](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/unicode/letter_test.go) and seven additional examples, including an odd range start, titlecase and an unmapped code point. Verify constant values, aliases and the private table in `core`. Reject [text as a code point](../tests/fail/unicode-string.gown) with E102 on line 6 before producing output. Compare all 258 ranges, covering 2,080 code points, with the upstream tree using `python3 -B scripts/go1_inventory.py`. Check upper, lower and title deltas independently of the host Unicode library.

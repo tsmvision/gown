@@ -2860,6 +2860,28 @@ impl State {
                     }
                 }
             }
+            Action::Call(_, ref name, ref args) if name == "utf8.EncodeRune" => {
+                if let [Argument::Borrow(dst, true, pos), Argument::Value(r, Ty::INT, _)] =
+                    args.as_slice()
+                {
+                    let slot = extent_owner(f, dst.slot, loans);
+                    let (len, cap) = self.buffer(slot);
+                    // The encoder substitutes U+FFFD outside the Unicode range.
+                    let minimum = match self.number(*r) {
+                        None | Some(0..=127) => 1,
+                        Some(128..=2047) => 2,
+                        Some(65536..=1114111) => 4,
+                        _ => 3,
+                    };
+                    if let Some(limit) = len.or(cap).filter(|&n| n < minimum) {
+                        return Err(pos.error("E104", format!(
+                            "utf8.EncodeRune requires at least {minimum} bytes, destination has {limit}"
+                        ))
+                        .note(f.locals[slot].at, "the destination is bound here")
+                        .help("provide utf8.UTFMax writable bytes for any code point"));
+                    }
+                }
+            }
             Action::Call(_, ref name, ref args)
                 if matches!(
                     name.as_str(),

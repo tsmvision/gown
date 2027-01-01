@@ -123,6 +123,11 @@ impl Table {
             let source = match path.as_str() {
                 "cmp" => include_str!("../../../../library/cmp/cmp.gown"),
                 "unicode" => include_str!("../../../../library/unicode/letter.gown"),
+                "unicode/utf8" => concat!(
+                    include_str!("../../../../library/unicode/utf8/utf8.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/text-rune.gown")
+                ),
                 "reflect" => {
                     self.require_alloc(at)?;
                     self.types.insert("reflect.Type".into(), Ty::ReflectType);
@@ -232,7 +237,9 @@ impl Table {
                     "\n",
                     include_str!("../../../../library/path/join.gown"),
                     "\n",
-                    include_str!("../../../../library/path/match.gown")
+                    include_str!("../../../../library/path/match.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/text-rune.gown")
                 ),
                 "encoding/asn1" => include_str!("../../../../library/encoding/asn1/asn1.gown"),
                 "encoding/pem" => concat!(
@@ -247,7 +254,9 @@ impl Table {
                     "\n",
                     include_str!("../../../../library/path/join.gown"),
                     "\n",
-                    include_str!("../../../../library/path/match.gown")
+                    include_str!("../../../../library/path/match.gown"),
+                    "\n",
+                    include_str!("../../../../library/internal/text-rune.gown")
                 ),
                 "html" => include_str!("../../../../library/html/escape.gown"),
                 "mime" => concat!(
@@ -468,7 +477,7 @@ impl Table {
                 package_scope.decimal_primitives();
             }
             let mut functions = lower_module(module, &mut package_scope)?;
-            if matches!(path.as_str(), "net/http" | "unicode") {
+            if matches!(path.as_str(), "net/http" | "unicode" | "unicode/utf8") {
                 for (name, constant) in &package_scope.constants {
                     if sources::public(name) {
                         self.constants.insert(

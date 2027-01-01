@@ -1,0 +1,25 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/unicode/utf8/utf8.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+// Gown strings contain valid UTF-8. Star retries can start at a
+// continuation byte, which the tagged decoder consumes as RuneError.
+func textRune(s &string, pos int) (int, int) {
+	b := s[pos]
+	if b < 128 { return b, pos+1 }
+	if b < 192 { return 65533, pos+1 }
+	width := 2
+	r := b & 31
+	if b >= 240 {
+		width = 4
+		r = b & 7
+	} else if b >= 224 {
+		width = 3
+		r = b & 15
+	}
+	for i := 1; i < width; i++ { r = r*64 + (s[pos+i] & 63) }
+	return r, pos+width
+}

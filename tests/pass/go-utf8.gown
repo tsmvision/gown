@@ -1,0 +1,122 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/unicode/utf8/utf8_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"unicode"
+	"unicode/utf8"
+)
+
+func pair(r int, p []byte) {
+	n := len(p)
+	if !utf8.FullRune(p) || !utf8.Valid(p) || utf8.RuneCount(p) != 1 { println("full") }
+	if utf8.RuneLen(r) != n || !utf8.RuneStart(p[0]) { println("width") }
+	out := make([]byte, n)
+	if utf8.EncodeRune(&mut out, r) != n || !bytes.Equal(out, p) { println("encode") }
+	first, w := utf8.DecodeRune(p)
+	last, k := utf8.DecodeLastRune(p)
+	if first != r || last != r || w != n || k != n { println("decode") }
+	for i := 0; i < n; i++ {
+		if utf8.FullRune(p[:i]) { println("prefix") }
+		got, width := utf8.DecodeRune(p[:i])
+		if got != utf8.RuneError { println("invalid") }
+		if i == 0 && width != 0 || i > 0 && width != 1 { println("short") }
+	}
+}
+
+func text(s &string, count, first, last int) {
+	if !utf8.ValidString(s) || utf8.FullRuneInString(s) != (count > 0) { println("text") }
+	if utf8.RuneCountInString(s) != count { println("count") }
+	r, w := utf8.DecodeRuneInString(s)
+	t, k := utf8.DecodeLastRuneInString(s)
+	if r != first || t != last { println("ends") }
+	if count == 0 {
+		if w != 0 || k != 0 { println("empty") }
+	} else {
+		if w != utf8.RuneLen(r) || k != utf8.RuneLen(t) { println("length") }
+	}
+	buf := make([]byte, len(s))
+	copy(&mut buf, s)
+	if !utf8.Valid(buf) || utf8.RuneCount(buf) != count { println("bytes") }
+	end, size := utf8.DecodeLastRune(buf)
+	if end != last || size != k { println("reverse") }
+}
+
+func invalid(p []byte, n int, full bool) {
+	if utf8.Valid(p) || utf8.RuneCount(p) != n || utf8.FullRune(p) != full { println("bad input") }
+}
+
+func main() {
+	if utf8.MaxRune != unicode.MaxRune || utf8.RuneError != unicode.ReplacementChar { println("constants") }
+	if utf8.UTFMax != 4 || utf8.RuneSelf != 128 { println("size") }
+	pair(0, []byte{0})
+	pair(1, []byte{1})
+	pair(126, []byte{126})
+	pair(127, []byte{127})
+	pair(128, []byte{194, 128})
+	pair(129, []byte{194, 129})
+	pair(191, []byte{194, 191})
+	pair(192, []byte{195, 128})
+	pair(193, []byte{195, 129})
+	pair(200, []byte{195, 136})
+	pair(208, []byte{195, 144})
+	pair(224, []byte{195, 160})
+	pair(240, []byte{195, 176})
+	pair(248, []byte{195, 184})
+	pair(255, []byte{195, 191})
+	pair(256, []byte{196, 128})
+	pair(2047, []byte{223, 191})
+	pair(2048, []byte{224, 160, 128})
+	pair(2049, []byte{224, 160, 129})
+	pair(65534, []byte{239, 191, 190})
+	pair(65535, []byte{239, 191, 191})
+	pair(65536, []byte{240, 144, 128, 128})
+	pair(65537, []byte{240, 144, 128, 129})
+	pair(1114110, []byte{244, 143, 191, 190})
+	pair(1114111, []byte{244, 143, 191, 191})
+	pair(65533, []byte{239, 191, 189})
+	text("", 0, 65533, 65533)
+	text("a", 1, 97, 97)
+	text("abc", 3, 97, 99)
+	text("abcd", 4, 97, 100)
+	text("Ж", 1, 1046, 1046)
+	text("ЖЖ", 2, 1046, 1046)
+	text("брэд-ЛГТМ", 9, 1073, 1052)
+	text("☺☻☹", 3, 9786, 9785)
+	text("a�b", 3, 97, 98)
+	text("日a本b語ç日ð本Ê語þ日¥本¼語i日©", 20, 26085, 169)
+	text("日a本b語ç日ð本Ê語þ日¥本¼語i日©日a本b語ç日ð本Ê語þ日¥本¼語i日©日a本b語ç日ð本Ê語þ日¥本¼語i日©", 60, 26085, 169)
+	text("1,2,3,4", 7, 49, 52)
+	text("🌙a𐐀", 3, 127769, 66560)
+	invalid([]byte{66, 250}, 2, true)
+	invalid([]byte{66, 250, 67}, 3, true)
+	invalid([]byte{226, 0}, 2, true)
+	invalid([]byte{226, 128}, 2, false)
+	invalid([]byte{128, 128, 128, 128}, 4, true)
+	invalid([]byte{192, 128}, 2, true)
+	invalid([]byte{224, 128, 128}, 3, true)
+	invalid([]byte{240, 128, 128, 128}, 4, true)
+	invalid([]byte{248, 128, 128, 128}, 4, true)
+	var empty []byte
+	if !utf8.Valid(empty) || utf8.FullRune(empty) { println("empty bytes") }
+	malformed := []byte{195, 169, 128, 128, 128, 128, 128}
+	r, n := utf8.DecodeLastRune(malformed)
+	if r != utf8.RuneError || n != 1 { println("tail") }
+	replacement := []byte{239, 191, 189}
+	out := make([]byte, 3)
+	if utf8.EncodeRune(&mut out, -1) != 3 || !bytes.Equal(out, replacement) { println("negative") }
+	if utf8.EncodeRune(&mut out, 1114112) != 3 || !bytes.Equal(out, replacement) { println("large") }
+	// These are historic byte-only results. Neither input can form Gown text.
+	surrogate := []byte{237, 160, 128}
+	if utf8.EncodeRune(&mut out, 55296) != 3 || !bytes.Equal(out, surrogate) { println("surrogate") }
+	large := []byte{247, 191, 191, 191}
+	value, width := utf8.DecodeRune(large)
+	if !utf8.Valid(surrogate) || !utf8.Valid(large) || value != 2097151 || width != 4 { println("range") }
+	if utf8.RuneLen(-1) != 1 || utf8.RuneLen(2097152) != -1 { println("rune length") }
+	println("ok")
+}

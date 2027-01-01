@@ -1,0 +1,8 @@
+package main
+
+import "unicode/utf8"
+
+func main() {
+	dest := make([]byte, 3, 4)
+	utf8.EncodeRune(&mut dest, 128049)
+}

@@ -1,0 +1,148 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/unicode/utf8/utf8.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package utf8
+
+const (
+	RuneError = 65533
+	RuneSelf = 128
+	MaxRune = 1114111
+	UTFMax = 4
+)
+
+func RuneStart(b int) bool { return b & 192 != 128 }
+
+// Preserve the original lead-byte and short-input order, including its
+// historical 21-bit range. This decoder never constructs a Gown string.
+func readRune(p &[]byte, pos int) (int, int, bool) {
+	if pos >= len(p) { return RuneError, 0, true }
+	b := p[pos]
+	if b < RuneSelf { return b, 1, false }
+	if b < 192 { return RuneError, 1, false }
+	width := 2
+	minimum := RuneSelf
+	r := b & 31
+	if b >= 240 {
+		width = 4
+		minimum = 65536
+		r = b & 7
+	} else if b >= 224 {
+		width = 3
+		minimum = 2048
+		r = b & 15
+	}
+	for i := 1; i < width; i++ {
+		if pos+i >= len(p) { return RuneError, 1, true }
+		c := p[pos+i]
+		if RuneStart(c) { return RuneError, 1, false }
+		r = r*64 + (c & 63)
+	}
+	if b >= 248 || r < minimum { return RuneError, 1, false }
+	return r, width, false
+}
+
+func FullRune(p &[]byte) bool {
+	_, _, short := readRune(p, 0)
+	return !short
+}
+
+func DecodeRune(p &[]byte) (int, int) {
+	r, width, _ := readRune(p, 0)
+	return r, width
+}
+
+func DecodeLastRune(p &[]byte) (int, int) {
+	end := len(p)
+	if end == 0 { return RuneError, 0 }
+	start := end-1
+	if p[start] < RuneSelf { return p[start], 1 }
+	// Limit the reverse scan even on long runs of invalid bytes.
+	for start > 0 && end-start < UTFMax && !RuneStart(p[start]) { start-- }
+	r, width, _ := readRune(p, start)
+	if start+width != end { return RuneError, 1 }
+	return r, width
+}
+
+func RuneLen(r int) int {
+	if r <= 127 { return 1 }
+	if r <= 2047 { return 2 }
+	if r <= 65535 { return 3 }
+	if r <= 2097151 { return 4 }
+	return -1
+}
+
+// Check the last store first so a short buffer cannot receive a prefix.
+func EncodeRune(p &mut []byte, r int) int {
+	if r < 0 || r > MaxRune { r = RuneError }
+	if r < RuneSelf {
+		p[0] = r
+		return 1
+	}
+	if r <= 2047 {
+		p[1] = 128 | (r & 63)
+		p[0] = 192 | (r >> 6)
+		return 2
+	}
+	if r <= 65535 {
+		p[2] = 128 | (r & 63)
+		p[1] = 128 | ((r >> 6) & 63)
+		p[0] = 224 | (r >> 12)
+		return 3
+	}
+	p[3] = 128 | (r & 63)
+	p[2] = 128 | ((r >> 6) & 63)
+	p[1] = 128 | ((r >> 12) & 63)
+	p[0] = 240 | (r >> 18)
+	return 4
+}
+
+func RuneCount(p &[]byte) int {
+	count := 0
+	for i := 0; i < len(p); {
+		_, width, _ := readRune(p, i)
+		i += width
+		count++
+	}
+	return count
+}
+
+func Valid(p &[]byte) bool {
+	for i := 0; i < len(p); {
+		if p[i] < RuneSelf {
+			i++
+		} else {
+			_, width, _ := readRune(p, i)
+			if width == 1 { return false }
+			i += width
+		}
+	}
+	return true
+}
+
+// String owners and their checked views already guarantee complete UTF-8.
+func ValidString(s &string) bool { return true }
+func FullRuneInString(s &string) bool { return len(s) != 0 }
+
+func DecodeRuneInString(s &string) (int, int) {
+	if len(s) == 0 { return RuneError, 0 }
+	return textRune(s, 0)
+}
+
+func DecodeLastRuneInString(s &string) (int, int) {
+	if len(s) == 0 { return RuneError, 0 }
+	i := len(s)-1
+	for i > 0 && !RuneStart(s[i]) { i-- }
+	r, next := textRune(s, i)
+	return r, next-i
+}
+
+func RuneCountInString(s &string) int {
+	n := 0
+	for i := 0; i < len(s); i++ {
+		if RuneStart(s[i]) { n++ }
+	}
+	return n
+}

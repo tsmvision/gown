@@ -772,3 +772,39 @@ func main() { n := u.To(u.LowerCase, 8490); a := u.ToUpper(n) }"#;
         emit_llvm(&private).unwrap_err()
     );
 }
+
+#[test]
+fn utf8_encoding_checks_the_writable_length_and_actual_encoding_width() {
+    let example = include_str!("../../../tests/pass/go-utf8.gown");
+    let ir = emit_llvm(example).unwrap();
+    assert!(ir.contains("@gown.utf8.DecodeRuneInString("));
+    let bad = include_str!("../../../tests/fail/utf8-short.gown");
+    rejects(bad, "E104");
+    assert_eq!(check(bad).unwrap_err().span.line, 7);
+    for (r, width) in [
+        (0, 1),
+        (127, 1),
+        (128, 2),
+        (2047, 2),
+        (2048, 3),
+        (65535, 3),
+        (65536, 4),
+        (1114111, 4),
+        (1114112, 3),
+        (-1, 3),
+    ] {
+        let program = bad
+            .replace("128049", &r.to_string())
+            .replace("3, 4", &format!("{width}, 4"));
+        check(&program).unwrap();
+        let short = program.replace(&format!("{width}, 4"), &format!("{}, 4", width - 1));
+        rejects(&short, "E104");
+    }
+    let alias = rename(bad, "unicode/utf8", "u");
+    rejects(&alias, "E104");
+    let unknown = r#"package main
+import "unicode/utf8"
+func encode(dst &mut []byte, r int) int { return utf8.EncodeRune(dst, r) }
+func main() { p := make([]byte, 4); println(encode(&mut p, 98)) }"#;
+    emit_llvm(unknown).unwrap();
+}

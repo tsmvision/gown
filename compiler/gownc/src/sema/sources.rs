@@ -98,6 +98,7 @@ fn bundled(path: &str) -> bool {
                 | "strconv"
                 | "strings"
                 | "unicode"
+                | "unicode/utf8"
         )
 }
 
