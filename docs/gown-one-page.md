@@ -2199,6 +2199,23 @@ A [writer](../examples/write-word.gown) such as `binary.BigEndian.PutUint32(&mut
 
 An [append](../examples/append-word.gown) such as `data = binary.LittleEndian.AppendUint64(data, word)` consumes the owner and returns the grown buffer. The value must fit the requested unsigned width. An outstanding loan prevents the transfer. The call preserves earlier bytes and may reallocate. Excessive known lengths fail with `E105`.
 
+For variable-length integers, `binary.PutUvarint(&mut buf, u)` and `binary.PutVarint(&mut buf, x)` write at the start of the initialized range and return the byte count. A 64-bit integer needs 1 to 10 bytes. `binary.MaxVarintLen16`, `binary.MaxVarintLen32` and `binary.MaxVarintLen64` are 3, 5 and 10. `AppendUvarint` and `AppendVarint` consume an owned prefix. `Uvarint` and `Varint` return the value and byte count. Zero count means incomplete input. A negative count reports overflow and its magnitude is the number of bytes inspected. `ReadUvarint` and `ReadVarint` take an exclusive `io.ByteReader` and return a value and an error. EOF before the first byte differs from an unexpected end after a continuation byte.
+
+```gown
+package main
+
+import "encoding/binary"
+
+func main() {
+    data := binary.AppendUvarint([]byte{}, 300)
+    value, n := binary.Uvarint(data)
+    println(value)
+    println(n)
+}
+```
+
+This prints `300` and `2`. A [short destination](../tests/fail/varint-short.gown) reports `E104` when the initialized length is provably insufficient. A [moved prefix](../tests/fail/varint-moved.gown) cannot be read again. The [native tests](../tests/pass/go-varint.gown) include signed limits, overflow and truncated input.
+
 Use `cmp.Compare(x, y)` to obtain `-1`, `0` or `1` when `x` is less than, equal to or greater than `y`. Use `cmp.Less(x, y)` for the Boolean test `x < y`. Both inputs must have the same integer type. The [comparison example](../examples/compare.gown) uses `order.Compare[uint32](4294967295, 4294967295)` and passes `order.Less` as a predicate. You can also pass `cmp.Compare` directly to `slices.SortFunc`.
 
 Use `import "strings"` to search borrowed strings. The [string search example](../examples/string-search.gown) finds `"abc"` at byte offsets 2 and 7 in `"λabcλabc"`. Both arguments accept literals, owners or shared references. The functions compare UTF-8 bytes exactly. They perform no case folding or normalization.

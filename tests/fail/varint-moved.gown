@@ -1,0 +1,10 @@
+package main
+
+import "encoding/binary"
+
+func main() {
+	var prefix []byte
+	data := binary.AppendUvarint(prefix, 300)
+	println(len(prefix))
+	println(len(data))
+}

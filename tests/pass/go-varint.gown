@@ -1,0 +1,84 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/binary/varint_test.go.
+// See src/encoding/binary/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"io"
+)
+
+func signed(x int64) {
+	buf := make([]byte, binary.MaxVarintLen64)
+	n := binary.PutVarint(&mut buf, x)
+	y, m := binary.Varint(buf[:n])
+	if x != y || n != m { println("signed") }
+	more := binary.AppendVarint([]byte{65}, x)
+	if more[0] != 65 || !bytes.Equal(more[1:], buf[:n]) { println("signed append") }
+	r := bytes.NewReader(buf)
+	back, err := binary.ReadVarint(&mut r)
+	if err != nil || x != back || r.Len() != len(buf)-n { println("signed reader") }
+}
+
+func unsigned(x uint64) {
+	buf := make([]byte, binary.MaxVarintLen64)
+	n := binary.PutUvarint(&mut buf, x)
+	y, m := binary.Uvarint(buf[:n])
+	if x != y || n != m { println("unsigned") }
+	more := binary.AppendUvarint([]byte{66}, x)
+	if more[0] != 66 || !bytes.Equal(more[1:], buf[:n]) { println("unsigned append") }
+	r := bytes.NewReader(buf)
+	back, err := binary.ReadUvarint(&mut r)
+	if err != nil || x != back || r.Len() != len(buf)-n { println("unsigned reader") }
+}
+
+func overflow(buf []byte, want int, partial uint64) {
+	x, n := binary.Uvarint(buf)
+	if x != 0 || n != want { println("overflow") }
+	r := bytes.NewReader(buf)
+	y, err := binary.ReadUvarint(&mut r)
+	if y != partial || err == nil || r.Len() != len(buf)-10 { println("overflow reader") }
+}
+
+func main() {
+	if binary.MaxVarintLen16 != 3 || binary.MaxVarintLen32 != 5 || binary.MaxVarintLen64 != 10 { println("constants") }
+	values := []int{0, 1, 2, 10, 20, 63, 64, 65, 127, 128, 129, 255, 256, 257, 9223372036854775807}
+	for _, v := range values {
+		signed(v)
+		signed(-v)
+		unsigned(uint64(v))
+	}
+	signed(-9223372036854775808)
+	unsigned(18446744073709551615)
+	var u uint64 = 7
+	for u != 0 {
+		unsigned(u)
+		u = u << 1
+	}
+	v := 7
+	for v != 0 {
+		signed(v)
+		signed(-v)
+		v = v << 1
+	}
+	want := []byte{172, 2}
+	got := binary.AppendUvarint([]byte{}, 300)
+	if !bytes.Equal(want, got) { println("wire") }
+	noncanonical := []byte{128, 0}
+	z, size := binary.Varint(noncanonical)
+	if z != 0 || size != 2 { println("zero") }
+	small := []byte{129, 128}
+	x, n := binary.Uvarint(small)
+	if x != 0 || n != 0 { println("truncated") }
+	r := bytes.NewReader(small)
+	y, err := binary.ReadUvarint(&mut r)
+	if y != 1 || !errors.Is(err, io.ErrUnexpectedEOF) { println("partial") }
+	empty, end := binary.ReadUvarint(&mut r)
+	if empty != 0 || !errors.Is(end, io.EOF) { println("empty") }
+	overflow([]byte{128,128,128,128,128,128,128,128,128,2}, -10, 0)
+	overflow([]byte{255,255,255,255,255,255,255,255,255,255,255}, -11, 18446744073709551615)
+	println("ok")
+}

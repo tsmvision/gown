@@ -8,6 +8,11 @@
 // extracted byte explicitly because Gown checks narrowing conversions.
 package binary
 
+import (
+	"errors"
+	"io"
+)
+
 func LittleEndianUint16(b &[]byte) uint16 {
 	return uint16(b[0]) | uint16(b[1])<<8
 }

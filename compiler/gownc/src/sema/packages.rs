@@ -341,9 +341,11 @@ impl Table {
                 "encoding/base64" => {
                     include_str!("../../../../src/encoding/base64/base64.gown")
                 }
-                "encoding/binary" => {
-                    include_str!("../../../../src/encoding/binary/binary.gown")
-                }
+                "encoding/binary" => concat!(
+                    include_str!("../../../../src/encoding/binary/binary.gown"),
+                    "\n",
+                    include_str!("../../../../src/encoding/binary/varint.gown")
+                ),
                 "encoding/json" => concat!(
                     include_str!("../../../../src/encoding/json/json.gown"),
                     "\n",
@@ -569,7 +571,13 @@ impl Table {
             let mut functions = lower_module(module, &mut package_scope)?;
             if matches!(
                 path.as_str(),
-                "net/http" | "bytes" | "unicode" | "unicode/utf8" | "math" | "math/bits"
+                "net/http"
+                    | "bytes"
+                    | "unicode"
+                    | "unicode/utf8"
+                    | "math"
+                    | "math/bits"
+                    | "encoding/binary"
             ) {
                 for (name, constant) in &package_scope.constants {
                     if sources::public(name) {

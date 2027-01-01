@@ -1,0 +1,29 @@
+// Compare native wire bytes and decoded values with the pinned Go version.
+package main
+
+import (
+	"encoding/binary"
+	"encoding/hex"
+)
+
+func main() {
+	x := uint64(1729)
+	for i := 0; i < 8192; i++ {
+		x = x * 6364136223846793005 + 1442695040888963407
+		word := x >> (i % 64)
+		signed := int64(word >> 1)
+		if i % 3 == 0 { signed = ^signed }
+		var prefix []byte
+		wire := binary.AppendUvarint(prefix, word)
+		u, n := binary.Uvarint(wire)
+		println(hex.EncodeToString(wire))
+		println(u)
+		println(n)
+		var start []byte
+		data := binary.AppendVarint(start, signed)
+		v, m := binary.Varint(data)
+		println(hex.EncodeToString(data))
+		println(v)
+		println(m)
+	}
+}

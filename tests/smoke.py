@@ -7,7 +7,13 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+ENCODING_PROGRAMS = {
+    "tests/pass/go-checksums.gown": "ok\n",
+    "tests/pass/go-encoding.gown": "ok\n",
+    "tests/pass/go-varint.gown": "ok\n",
+}
 INTERFACE_PROGRAMS = {
+    **ENCODING_PROGRAMS,
     "tests/pass/method-value.gown": "40\n42\n42\n43\n",
     "examples/interfaces.gown": "8\nGown\n9\n",
     "examples/streams.gown": "cursor\n2\ntail\n1\nlast byte\n198\n",
@@ -89,8 +95,6 @@ PASS = {
     "tests/pass/go-filepath.gown": "92\n59\nok\n" if os.name == "nt" else "47\n58\nok\n",
     "tests/pass/go-base32.gown": "illegal base32 data at input byte 8\nok\n",
     "tests/pass/go-bits-div.gown": "ok\n",
-    "tests/pass/go-checksums.gown": "ok\n",
-    "tests/pass/go-encoding.gown": "ok\n",
     "tests/pass/go-base64.gown": (
         "illegal base64 data at input byte 0\ninput: illegal base64 data at input byte 3\nok\n"
     ),
@@ -421,6 +425,8 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "hash-moved": (9, "E204"),
         "hash-shared": (8, "E201"),
         "encoding-shared": (6, "E203"),
+        "varint-short": (7, "E104"),
+        "varint-moved": (8, "E204"),
         "bits-zero": (6, "E107"),
         "bits-rem-zero": (6, "E107"),
         "bits-overflow": (6, "E106"),
@@ -546,6 +552,17 @@ def main():
                 assert "%iface.method" in ir
                 assert "alloca [" in ir
                 assert "@gown.method.interface." not in ir
+                if path in ENCODING_PROGRAMS:
+                    main = ir.split("define i32 @main()", 1)[1].split("\n}", 1)[0]
+                    assert "call void @buf.drop(" in main, path
+                    if path == "tests/pass/go-varint.gown":
+                        assert "@gown.binary.ReadUvarint(" in main
+                    else:
+                        assert "@gown.crc32.NewIEEE(" in main
+                        assert "@gown.fnv.New128a(" in main
+                        assert "call %buf @gown.binary.BigEndian.AppendUint64(" in ir
+                        if path == "tests/pass/go-encoding.gown":
+                            assert re.search(r"call %error @gown\.method\.\d+\.UnmarshalBinary\(", main)
             elif path in RECORD_PROGRAMS:
                 if path == "examples/generic-records.gown":
                     assert "call %buf @owners.clone.bytes(" in ir
@@ -722,9 +739,12 @@ def main():
                 assert "call void @chan.send(" in ir and "call void @chan.close(" in ir
                 assert "call i64 @chan.receive(" in ir
             elif path in ("examples/byte-order.gown", "examples/write-word.gown", "examples/append-word.gown"):
-                # Only main acquires storage. Unused append helpers also have cleanup blocks.
+                # The stream reader brings in io helpers with separate allocations.
+                # Fixed-width methods still use the caller's storage.
                 main = ir.split("define i32 @main()", 1)[1].split("\n}", 1)[0]
-                assert ir.count("call %buf @buf.make(") == 1
+                assert main.count("call %buf @buf.make(") == 1
+                methods = re.findall(r"^define [^\n]*@gown\.binary\.(?:Little|Big)Endian\..*?\n}", ir, re.M | re.S)
+                assert methods and all("call %buf @buf.make(" not in method for method in methods)
                 if path == "examples/append-word.gown":
                     for order in ("LittleEndian", "BigEndian"):
                         assert main.count(f"call %buf @gown.binary.{order}.AppendUint32(") == 1

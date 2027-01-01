@@ -2,6 +2,7 @@
 //! every dynamic access, including cases where the compiler lacks a fact.
 mod byte_buffer;
 mod sequences;
+mod varint;
 use super::interval::Upper;
 use super::*;
 use crate::{Diagnostic, Element, Op, Ty};
@@ -1994,7 +1995,9 @@ impl State {
         use Fact::{Buffer, Channel, ClosedChannel, Integer, NilChannel};
         let inst = &f.code[i];
         if let Action::Call(out, name, args) = &inst.op {
-            if self.byte_buffer(f, loans, i, name, args, out) {
+            if self.byte_buffer(f, loans, i, name, args, out)
+                || self.varint(f, loans, i, name, args, out)
+            {
                 return;
             }
             if let ([(t, Ty::INT)], [Argument::Value(x, Ty::INT, _)]) =
@@ -3137,6 +3140,24 @@ impl State {
                     }
                 }
             }
+            Action::Call(_, ref name, ref args) if varint::writer(name) => {
+                if let [Argument::Borrow(p, true, pos), Argument::Value(x, _, _)] = args.as_slice()
+                {
+                    let slot = extent_owner(f, p.slot, loans);
+                    let (len, cap) = self.buffer(slot);
+                    let size = self.varint_width(name, *x);
+                    if let Some(limit) = len.or(cap).filter(|&n| n < size) {
+                        let unit = if size == 1 { "byte" } else { "bytes" };
+                        let message = format!(
+                            "{name} needs at least {size} {unit}, destination has at most {limit}"
+                        );
+                        return Err(pos
+                            .error("E104", message)
+                            .note(f.locals[slot].at, "the destination is bound here")
+                            .help("allocate MaxVarintLen64 bytes or append to a growable buffer"));
+                    }
+                }
+            }
             Action::Call(_, ref name, ref args)
                 if ByteOrder::reader(name).is_some() || ByteOrder::writer(name).is_some() =>
             {
@@ -3350,6 +3371,13 @@ impl State {
                     check_byte(x)?;
                 }
                 self.check_growth(src, 1, at)?;
+            }
+            Action::Call(_, ref name, ref args) if varint::appender(name) => {
+                if let [Argument::Value(Operand::Temp(src), _, _), Argument::Value(x, _, _)] =
+                    args.as_slice()
+                {
+                    self.check_growth(*src, self.varint_width(name, *x), at)?;
+                }
             }
             Action::Call(_, ref name, ref args) if ByteOrder::appender(name).is_some() => {
                 if let Some(Argument::Value(Operand::Temp(src), _, _)) = args.first() {
@@ -3641,6 +3669,7 @@ pub(super) fn check(
     let track_sizes = f.code.iter().any(|inst| {
         if let Action::Call(_, name, args) = &inst.op {
             return ByteOrder::appender(name).is_some()
+                || varint::appender(name)
                 || results
                     .get(name)
                     .and_then(|b| b.interval(args, inst.at))

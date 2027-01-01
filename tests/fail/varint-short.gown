@@ -1,0 +1,8 @@
+package main
+
+import b "encoding/binary"
+
+func main() {
+	dst := make([]byte, 1, b.MaxVarintLen64)
+	b.PutVarint(&mut dst, -65)
+}
