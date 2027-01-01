@@ -1,0 +1,101 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// Adapted from go1.27.5 src/container/heap/heap.go.
+// See src/slices/LICENSE and PATENTS.
+// Expand sort.Interface here. The caller retains ownership of the elements.
+// An int can hold a value or the index of an independently owned item.
+package heap
+
+type Interface interface {
+	Len() int
+	Less(i, j int) bool
+	mut Swap(i, j int)
+	mut Push(x int)
+	mut Pop() int
+}
+
+// Init establishes the heap invariants required by the other routines in this package.
+// Init is idempotent with respect to the heap invariants
+// and may be called whenever the heap invariants may have been invalidated.
+// The complexity is O(n) where n = h.Len().
+func Init(h &mut Interface) {
+	// heapify
+	n := h.Len()
+	for i := n/2 - 1; i >= 0; i-- {
+		down(h, i, n)
+	}
+}
+
+// Push pushes the element x onto the heap.
+// The complexity is O(log n) where n = h.Len().
+func Push(h &mut Interface, x int) {
+	h.Push(x)
+	last := h.Len()-1
+	up(h, last)
+}
+
+// Pop removes and returns the minimum element (according to Less) from the heap.
+// The complexity is O(log n) where n = h.Len().
+// Pop is equivalent to [Remove](h, 0).
+func Pop(h &mut Interface) int {
+	n := h.Len() - 1
+	h.Swap(0, n)
+	down(h, 0, n)
+	return h.Pop()
+}
+
+// Remove removes and returns the element at index i from the heap.
+// The complexity is O(log n) where n = h.Len().
+func Remove(h &mut Interface, i int) int {
+	n := h.Len() - 1
+	if n != i {
+		h.Swap(i, n)
+		if !down(h, i, n) {
+			up(h, i)
+		}
+	}
+	return h.Pop()
+}
+
+// Fix re-establishes the heap ordering after the element at index i has changed its value.
+// Changing the value of the element at index i and then calling Fix is equivalent to,
+// but less expensive than, calling [Remove](h, i) followed by a Push of the new value.
+// The complexity is O(log n) where n = h.Len().
+func Fix(h &mut Interface, i int) {
+	n := h.Len()
+	if !down(h, i, n) {
+		up(h, i)
+	}
+}
+
+func up(h &mut Interface, j int) {
+	for j > 0 {
+		i := (j - 1) / 2 // parent
+		if !h.Less(j, i) {
+			break
+		}
+		h.Swap(i, j)
+		j = i
+	}
+}
+
+func down(h &mut Interface, i0, n int) bool {
+	i := i0
+	// Test the parent bound before calculating either child index.
+	for i < n/2 {
+		j1 := 2*i + 1
+		j := j1 // left child
+		j2 := j1 + 1
+		if j2 < n && h.Less(j2, j1) {
+			j = j2 // = 2*i + 2  // right child
+		}
+		if !h.Less(j, i) {
+			break
+		}
+		h.Swap(i, j)
+		i = j
+	}
+	return i > i0
+}

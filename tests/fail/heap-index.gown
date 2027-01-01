@@ -1,0 +1,9 @@
+package main
+
+import "container/heap"
+
+func change(h &mut heap.Interface) {
+	heap.Fix(h, -1)
+}
+
+func main() {}

@@ -20,11 +20,12 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 49 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 50 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [sort](../src/sort/sort.gown) | Go sort.go and search.go. Ints, IntsAreSorted, SearchInts, Search and Find | Ints exclusively borrows its slice. Searches share storage or call a named scalar function. Other slice types and the generic sorting interface remain open. |
+| [sort](../src/sort/sort.gown) | Go sort.go, search.go and [zsortinterface.go adaptations](../src/sort/interface.gown). Ints and Strings, sorted tests and searches, Search, Find, Interface, Sort, Stable and IsSorted | Comparisons share storage. Swap takes an exclusive receiver. String swaps move each descriptor. Float slices, reflection and Reverse remain open. |
+| [container/heap](../src/container/heap/heap.gown) | Go heap.go. Interface, Init, Push, Pop, Remove and Fix | Use an exclusive interface with integer items or indices. Accessing the owner during a loan fails. Arbitrary item types remain open. |
 | [unicode/utf16](../src/unicode/utf16/utf16.gown) | Go utf16.go. All seven functions, including malformed input replacement | Code units and runes use int. Encode and Decode borrow their inputs. AppendRune consumes its destination. Surrogate pairs and U+FFFD follow Go. |
 | [math/bits](../src/math/bits/bits.gown) | All 49 exported function names in Go bits.go. Counts, reversals, rotations, addition, subtraction, multiplication, division and remainders. [Adapted division cases](../tests/pass/go-bits-div.gown) | Desktop words use uint64. Known zero divisors and quotient overflow fail with E107 and E106 respectively. Dynamic errors trap. Remainder operations allow an overflowing quotient. No recoverable panics. |
 | [math](../src/math/math.gown) | Go scalar constants, IEEE conversions, classification, signs, extrema, rounding, Frexp, Ldexp, Modf and Nextafter | The typed internal ABI carries the same bits in both directions without pointer conversions. Transcendental functions remain open. |
@@ -146,6 +147,26 @@ do
     "$base/blockstream-$level" > "$base/blockstream-$level.txt"
     cmp "$base/blockstream.expected" "$base/blockstream-$level.txt"
     wc -l "$base/blockstream-$level.txt"
+done
+```
+
+## Reproduce the sorting and heap comparison
+
+The [ordering probe](../tests/stdlib/heap.gown) attaches the insertion index to each key. It compares the result of Sort, then reverses the order, performs a stable sort and exercises all five heap operations. The 27 sizes and five input shapes include empty, sorted, descending and duplicate-heavy cases. The comparison preserves the indices to detect changes in tie ordering. The two native runs matched Go 1.27.5 on 36,225 lines each. Only Stable promises to preserve ties. Use the project-local Go environment as above.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's|"sort"|"sort"; "fmt"|' -e 's/println(/fmt.Println(/g' -e 's/q \&mut Queue/q *Queue/g' -e 's/q \&Queue/q *Queue/g' -e 's/\&mut q\([,)]\)/\&q\1/g' -e 's/\&mut //g' -e 's/\&\[\]int/[]int/g' -e 's/Push(x int) {/Push(v any) { x := v.(int)/' -e 's/Pop() int {/Pop() any {/' tests/stdlib/heap.gown > "$base/heap.go"
+go run "$base/heap.go" > "$base/heap.expected"
+test "$(wc -l < "$base/heap.expected")" -eq 36225
+"$GOWN" emit-llvm tests/stdlib/heap.gown > "$base/heap.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/heap.ll" -o "$base/heap-$level"
+    "$base/heap-$level" > "$base/heap-$level.txt"
+    cmp "$base/heap.expected" "$base/heap-$level.txt"
+    wc -l "$base/heap-$level.txt"
 done
 ```
 

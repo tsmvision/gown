@@ -1,0 +1,11 @@
+package main
+
+import "sort"
+
+func change(names &mut []string) {
+	first := &names[0]
+	sort.Strings(names)
+	println(first)
+}
+
+func main() {}

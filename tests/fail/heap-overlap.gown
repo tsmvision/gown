@@ -1,0 +1,16 @@
+package main
+
+import "container/heap"
+
+type Heap struct { n int }
+
+func (h &Heap) Len() int { return h.n }
+func (h &Heap) Less(i, j int) bool { return false }
+func (h &mut Heap) Swap(i, j int) {}
+func (h &mut Heap) Push(value int) { h.n++ }
+func (h &mut Heap) Pop() int { h.n--; return 0 }
+
+func main() {
+	h := Heap{n: 1}
+	heap.Remove(&mut h, h.n-1)
+}

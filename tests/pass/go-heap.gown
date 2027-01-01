@@ -1,0 +1,106 @@
+// Copyright 2009, 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/container/heap/heap_test.go and
+// src/sort/sort_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"container/heap"
+	"sort"
+	"strings"
+)
+
+type Queue struct {
+	data []int
+	n int
+	unit int
+}
+
+func get(a &[]int, i int) int { return a[i] }
+func set(a &mut []int, i, value int) { a[i] = value }
+func swap(a &mut []int, i, j int) { a[i], a[j] = a[j], a[i] }
+
+func (q &Queue) Len() int { return q.n }
+func (q &Queue) Less(i, j int) bool { return get(q.data, i)/q.unit < get(q.data, j)/q.unit }
+func (q &mut Queue) Swap(i, j int) { swap(&mut q.data, i, j) }
+func (q &mut Queue) Push(x int) {
+	set(&mut q.data, q.n, x)
+	q.n++
+}
+func (q &mut Queue) Pop() int {
+	q.n--
+	return get(q.data, q.n)
+}
+
+func verify(q &Queue) {
+	for i := 1; i < q.n; i++ {
+		if q.Less(i, (i-1)/2) { println("heap order") }
+	}
+}
+
+func heapCases(n int) {
+	data := make([]int, n+3)
+	for i := 0; i < n; i++ { data[i] = (i*71+n)%23 }
+	q := Queue{data: data, n: n, unit: 1}
+	heap.Init(&mut q)
+	heap.Init(&mut q)
+	verify(q)
+	heap.Push(&mut q, -3)
+	heap.Push(&mut q, 43)
+	heap.Push(&mut q, -9)
+	verify(q)
+	if heap.Pop(&mut q) != -9 { println("minimum") }
+	set(&mut q.data, 0, 80)
+	heap.Fix(&mut q, 0)
+	verify(q)
+	last := q.n-1
+	set(&mut q.data, last, -42)
+	heap.Fix(&mut q, last)
+	if get(q.data, 0) != -42 { println("fix") }
+	for q.n > 1 {
+		index := q.n/3
+		want := get(q.data, index)
+		if heap.Remove(&mut q, index) != want { println("remove") }
+		verify(q)
+	}
+	heap.Pop(&mut q)
+	if q.n != 0 { println("empty") }
+}
+
+func order(n int) {
+	data := make([]int, n)
+	for i := 0; i < n; i++ { data[i] = (i*71+n)%11*2048+i }
+	q := Queue{data: data, n: n, unit: 2048}
+	sort.Stable(&mut q)
+	if !sort.IsSorted(q) { println("stable order") }
+	for i := 1; i < n; i++ {
+		if get(q.data, i) < get(q.data, i-1) { println("stability") }
+	}
+	for i := 0; i < n/2; i++ { q.Swap(i, n-i-1) }
+	sort.Sort(&mut q)
+	if !sort.IsSorted(q) { println("sorted") }
+}
+
+func names() {
+	var empty []string
+	sort.Strings(&mut empty)
+	if !sort.StringsAreSorted(empty) || sort.SearchStrings(empty, "x") != 0 { println("empty names") }
+	a := []string{"z", "β", "foo", "", "a", "foo", "c"}
+	if sort.StringsAreSorted(a) { println("unsorted") }
+	sort.Strings(&mut a)
+	if !sort.StringsAreSorted(a) { println("names") }
+	if sort.SearchStrings(a, "foo") != 3 || sort.SearchStrings(a, "zzz") != 6 { println("search") }
+	if sort.SearchStrings(a, "한") != 7 { println("high") }
+	if strings.Compare(a[0], "") != 0 || strings.Compare(a[6], "β") != 0 { println("bounds") }
+}
+
+func main() {
+	sizes := []int{0,1,2,3,4,5,11,12,13,19,20,21,39,40,41,49,50,51,79,80,81,250}
+	for _, n := range sizes {
+		order(n)
+		heapCases(n)
+	}
+	order(1025)
+	names()
+	println("ok")
+}

@@ -17,6 +17,7 @@ INTERFACE_PROGRAMS = {
     "tests/pass/go-hex-stream.gown": "ok\n",
     "tests/pass/go-ascii85-stream.gown": "ok\n",
     "tests/pass/go-block-stream.gown": "ok\n",
+    "tests/pass/go-heap.gown": "ok\n",
     "tests/pass/method-value.gown": "40\n42\n42\n43\n",
     "examples/interfaces.gown": "8\nGown\n9\n",
     "examples/streams.gown": "cursor\n2\ntail\n1\nlast byte\n198\n",
@@ -403,6 +404,10 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "maphash-shared": (6, "E203"),
         "maphash-moved": (10, "E204"),
         "maphash-seed": (7, "E105"),
+        "heap-shared": (6, "E203"),
+        "heap-overlap": (15, "E201"),
+        "heap-index": (6, "E104"),
+        "sort-text-loan": (7, "E201"),
         "hex-writer-loan": (12, "E201"),
         "ascii85-writer-loan": (12, "E201"),
         "hex-short": (8, "E104"),
@@ -574,6 +579,10 @@ def main():
                     if package == "ascii85":
                         assert "call %error @gown.ascii85.encoder.Close(" in body
                     assert "call void @buf.drop(" in body
+                if path == "tests/pass/go-heap.gown":
+                    for symbol in ["heap.Push", "heap.Remove", "heap.Fix", "sort.pdqsort", "sort.symMerge"]:
+                        assert f"@gown.{symbol}(" in ir
+                    assert "call void @owners.drop." in ir and "call void @buf.drop(" in ir
                 if path == "tests/pass/go-block-stream.gown":
                     body = ir.split("define internal void @gown.roundTrip(", 1)[1].split("\n}", 1)[0]
                     for package, count in [("base32", 2), ("base64", 4)]:

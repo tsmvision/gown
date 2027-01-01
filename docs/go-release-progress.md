@@ -40,6 +40,10 @@ Base32 and Base64 stream constructors now accept all six named encodings. The [G
 
 The development compiler now lists 49 paths with hash/maphash. The [reference comparison](standard-library.md#reproduce-the-map-hash-comparison) passed at both optimization levels. Eight instrumented programs, 15 native smoke programs and 29 rejection cases passed. Straddling a UTF-8 character at byte 128 previously trapped in the string slice operation. The port now copies the bytes directly and the test covers the boundary. The next collection unit includes sort.Interface and container/heap. Keep the outstanding generic hash interfaces on the API audit list.
 
+[Run 231](https://github.com/tsmvision/gown/actions/runs/53109929743) passed all seven required jobs at `1804e4d`. [Run 233](https://github.com/tsmvision/gown/actions/runs/53111901064) tests map hashing at `b2ef97e` after 587 local tests passed. Keep these results separate from the installed formula.
+
+Step 05 starts with sort.Interface, stable and ordinary sorting, string sorting and searches, and container/heap. Development imports now total 50. The [comparison with Go](standard-library.md#reproduce-the-sorting-and-heap-comparison) matched all 36,225 lines at each optimization level. Nine instrumented cases, 16 native smoke programs, 33 diagnostic cases and the manual example passed locally. Continue with the list and ring packages, then the remaining collection operations.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

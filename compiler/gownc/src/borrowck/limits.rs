@@ -2927,6 +2927,17 @@ impl State {
             Action::Slice(_, slot, lower, upper) => {
                 self.check_slice(f, extent_owner(f, slot, loans), lower, Some(upper))?;
             }
+            Action::Call(_, ref name, ref args)
+                if matches!(name.as_str(), "heap.Fix" | "heap.Remove") =>
+            {
+                if let [_, Argument::Value(index, _, pos)] = args.as_slice() {
+                    if matches!(self.number(*index), Some(i) if i < 0) {
+                        return Err(pos
+                            .error("E104", format!("{name} requires a nonnegative index"))
+                            .help("use an index below the current heap length"));
+                    }
+                }
+            }
             Action::Call(_, ref name, ref args) if name == "internal.maphash.checkSeed" => {
                 if let [Argument::Value(word, _, pos)] = args.as_slice() {
                     if self.number(*word) == Some(0) {

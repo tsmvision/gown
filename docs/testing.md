@@ -337,6 +337,10 @@ The [native tests](../tests/pass/go-block-stream.gown) check six encodings acros
 
 The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips, 2,048 spaces before a zero block, a corrupt final digit, a reader that never progresses, a short write, repeated close and a write after close. Both the [reader loan](../tests/fail/ascii85-reader-loan.gown) and [writer loan](../tests/fail/ascii85-writer-loan.gown) fail at line 12 with E201. Verify the fresh standalone installations, negative actions, interface calls, AddressSanitizer and the [Go block comparison](standard-library.md#reproduce-the-ascii85-stream-comparison).
 
+## Sorting and heap checks
+
+The [collection cases](../tests/pass/go-heap.gown) exercise all five heap operations, stable tie order, ordinary sorting, and string ownership and lower bounds. Require identical output at both optimization levels and run the same program under AddressSanitizer. The [compiler cases](../compiler/gownc/tests/sort_heap.rs) check package aliases, negative heap indices, reading during a mutation, modifying a shared heap and retaining an element across a string sort. See the [Go comparison](standard-library.md#reproduce-the-sorting-and-heap-comparison) for a larger run.
+
 ## Seeded map hashing
 
 Exercise the [map hash cases](../tests/pass/go-maphash.gown) in desktop, installation and sanitizer checks. Cover 29 lengths, nine input widths, byte and string writes, a UTF-8 character crossing a block boundary, moved prefixes and independent clones. The [compiler cases](../compiler/gownc/tests/maphash.rs) require E105 at the uninitialized seed, E203 for a write through a shared hash and E204 for a use after a move. Check that a later valid assignment before first use succeeds. Verify E302 for a profile without host entropy and reject access to the private provider. Reproduce the [integer comparison](standard-library.md#reproduce-the-map-hash-comparison) when updating the algorithm.

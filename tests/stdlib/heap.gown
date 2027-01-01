@@ -1,0 +1,63 @@
+package main
+
+import (
+	"container/heap"
+	"sort"
+)
+
+type Queue struct {
+	data []int
+	n int
+	unit int
+}
+
+func get(a &[]int, i int) int { return a[i] }
+func set(a &mut []int, i, value int) { a[i] = value }
+func swap(a &mut []int, i, j int) { a[i], a[j] = a[j], a[i] }
+
+func (q &Queue) Len() int { return q.n }
+func (q &Queue) Less(i, j int) bool { return get(q.data, i)/q.unit < get(q.data, j)/q.unit }
+func (q &mut Queue) Swap(i, j int) { swap(&mut q.data, i, j) }
+func (q &mut Queue) Push(x int) {
+	set(&mut q.data, q.n, x)
+	q.n++
+}
+func (q &mut Queue) Pop() int {
+	q.n--
+	return get(q.data, q.n)
+}
+
+func compare(n, shape int) {
+	data := make([]int, n+8)
+	for i := 0; i < n; i++ {
+		key := (i*83+n)%17
+		if shape == 1 { key = n-i }
+		if shape == 2 { key = i/3 }
+		if shape == 3 { key = 0 }
+		if shape == 4 { key = (i*i+n)%119 }
+		data[i] = key*2048+i
+	}
+	q := Queue{data: data, n: n, unit: 2048}
+	sort.Sort(&mut q)
+	for i := 0; i < n; i++ { println(get(q.data, i)) }
+	for i := 0; i < n/2; i++ { q.Swap(i,n-1-i) }
+	sort.Stable(&mut q)
+	for i := 0; i < n; i++ { println(get(q.data, i)) }
+	heap.Init(&mut q)
+	for i := 0; i < 8; i++ { heap.Push(&mut q, i*6144) }
+	for i := 0; i < 4; i++ {
+		pos := (q.n-1)/2
+		set(&mut q.data, pos, (i+1)*13017)
+		heap.Fix(&mut q, pos)
+		remove := q.n/3
+		println(heap.Remove(&mut q, remove))
+	}
+	for q.n > 0 { println(heap.Pop(&mut q)) }
+}
+
+func main() {
+	sizes := []int{0,1,2,3,4,5,8,11,12,13,19,20,21,24,39,40,41,49,50,51,63,64,65,97,128,513,1000}
+	for _, n := range sizes {
+		for shape := 0; shape < 5; shape++ { compare(n, shape) }
+	}
+}

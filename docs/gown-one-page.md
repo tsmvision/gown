@@ -752,6 +752,53 @@ This prints `891568578` and `0`. All ten constructors yield concrete values that
 
 Use the six interfaces in `encoding` for binary and text representations. `MarshalBinary()` and `MarshalText()` return a new `([]byte, error)`. `AppendBinary(dst []byte)` and `AppendText(dst []byte)` consume the prefix and return the updated buffer and an error. `UnmarshalBinary(data &[]byte)` and `UnmarshalText(data &[]byte)` take an exclusive receiver and return an error. A checksum supports all three binary operations. A failed restore preserves the state. For the exact signatures and saved bytes see [encoding](../src/encoding/encoding.gown) and [state tests](../tests/pass/go-encoding.gown).
 
+### Sorting and priority queues
+
+Use `sort.Sort(&mut data)` or `sort.Stable(&mut data)` for a record with shared `Len() int` and `Less(i, j int) bool` methods and an exclusive `Swap(i, j int)` method. The stable form preserves the relative order of equal items. `sort.IsSorted(data)` borrows the record for reading. For integer and string slices use `Ints` or `Strings` with an exclusive destination, `IntsAreSorted` or `StringsAreSorted` for inspection, and `SearchInts` or `SearchStrings` to find the first insertion point in sorted data.
+
+Import `"container/heap"` and add two exclusive methods to the record. `Push(x int)` appends a value, and `Pop() int` removes the final value. Call the **package** functions to maintain heap order. The example reserves room for one push.
+
+```gown
+package main
+
+import (
+	"container/heap"
+	"sort"
+)
+
+type Queue struct {
+	data []int
+	n int
+}
+
+func get(a &[]int, i int) int { return a[i] }
+func set(a &mut []int, i, value int) { a[i] = value }
+func swap(a &mut []int, i, j int) { a[i], a[j] = a[j], a[i] }
+
+func (q &Queue) Len() int { return q.n }
+func (q &Queue) Less(i, j int) bool { return get(q.data, i) < get(q.data, j) }
+func (q &mut Queue) Swap(i, j int) { swap(&mut q.data, i, j) }
+func (q &mut Queue) Push(x int) {
+	set(&mut q.data, q.n, x)
+	q.n++
+}
+func (q &mut Queue) Pop() int {
+	q.n--
+	return get(q.data, q.n)
+}
+
+func main() {
+	q := Queue{data: []int{4, 7, 2, 0}, n: 3}
+	heap.Init(&mut q)
+	heap.Push(&mut q, 1)
+	println(heap.Pop(&mut q))
+	sort.Sort(&mut q)
+	if sort.IsSorted(q) { println("sorted") }
+}
+```
+
+This prints `1` and `sorted`. Use `heap.Init` after bulk insertion. `heap.Push` inserts one value and `heap.Pop` removes the minimum from a nonempty heap. `heap.Remove(&mut q, i)` removes an existing element. After changing a priority, call `heap.Fix(&mut q, i)`. Compute the index before lending the queue. Known negative indices fail with `E104`. The implementation accepts integers, including indices into records owned separately. See the [sorting and heap cases](../tests/pass/go-heap.gown).
+
 ### Seeded map hashing
 
 Use `"hash/maphash"` in the `std` profile for hash tables. A seed is private to the process. Create one per table with `maphash.MakeSeed()` and share it with `maphash.Bytes(seed, data)`, `maphash.String(seed, text)` or `h.SetSeed(seed)`. A known zero seed fails with `E105`.
