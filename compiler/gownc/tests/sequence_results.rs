@@ -22,6 +22,45 @@ fn reject(src: &str, code: &str) {
 }
 
 #[test]
+fn transformed_lengths_are_checked_before_allocation_and_indexing() {
+    let wrap = include_str!("../../../tests/fail/repeat-overflow.gown");
+    reject(wrap, "E105");
+    let d = check(wrap).unwrap_err();
+    assert_eq!(d.span.line, 6);
+    assert!(d.message.contains("18446744073709551616"));
+    for body in [
+        r#"t := text.Repeat("λ", -1)"#,
+        "p := raw.Repeat(data, -1)",
+        "p := raw.Repeat(data[:1], 1152921504606846976)",
+        "p := raw.Repeat(data, 9223372036854775807)",
+        "large := make([]byte, 1152921504606846975); p := raw.Replace(data, data[:1], large, 1)",
+    ] {
+        reject(&program(body), "E105");
+    }
+    for (body, end) in [
+        (r#"t := text.Repeat("λ", 2)"#, 4),
+        ("t := raw.Repeat(pat[1:], 3)", 6),
+        (r#"t := text.Replace("aaaaa","aa","x",-1)"#, 3),
+        (r#"t := text.Replace("λ猫","","!",2)"#, 7),
+        ("t := raw.Replace(data,pat,data[:1],-1)", 3),
+        ("t := raw.Replace(data,pat,other,0)", 5),
+    ] {
+        reject(&program(&format!("{body}; println(t[{end}])")), "E104");
+        check(&program(&format!("{body}; println(t[{}])", end - 1))).unwrap();
+    }
+    reject(&program("p := raw.Repeat(other,0); println(p[0])"), "E104");
+    reject(
+        &program("m := data; p := raw.Replace(data,pat,m,1)"),
+        "E204",
+    );
+    check(&program("p := raw.Repeat(data, n); println(len(p))")).unwrap();
+    check(&program(
+        r#"t := text.Replace(dynamic,"a","xyz",n); println(len(t))"#,
+    ))
+    .unwrap();
+}
+
+#[test]
 fn results_are_byte_offsets_in_the_current_view() {
     for (expr, expected) in [
         ("text.Index(s, \"λxλ\")", 0),

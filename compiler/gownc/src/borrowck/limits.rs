@@ -1974,6 +1974,19 @@ impl State {
                     }
                 }
             }
+            if let [(t, ty @ (Ty::String | Ty::Buffer(Element::Byte)))] = out.as_slice() {
+                if let Some(size) = self.transform_size(name, args, inst.at, f, loans) {
+                    if (0..=i128::from(MAX_CAP)).contains(&size) {
+                        let len = size as i64;
+                        self.save_result(
+                            *t,
+                            Fact::buffer(Some(len), (*ty != Ty::String).then_some(len)),
+                            i,
+                        );
+                    }
+                    return;
+                }
+            }
             if matches!(name.as_str(), "internal.copyInt" | "internal.copyByte") {
                 let [(t, _)] = out.as_slice() else { unreachable!() };
                 let [Argument::Borrow(dst, true, _), source] = args.as_slice() else { unreachable!() };
@@ -2682,6 +2695,23 @@ impl State {
         // Even a discarded result must fit inside the borrowed input.
         // An exclusive callee might grow its receiver before returning.
         if let Action::Call(_, name, args) = &inst.op {
+            if let Some(size) = self.transform_size(name, args, at, f, loans) {
+                if !(0..=i128::from(MAX_CAP)).contains(&size) {
+                    let Some(Argument::Value(n, _, pos)) = args.last() else { unreachable!() };
+                    let help = if size < 0 {
+                        "use a nonnegative repeat count"
+                    } else {
+                        "reduce the count or the size of each copy"
+                    };
+                    let d = pos
+                        .error(
+                            "E105",
+                            format!("{name} result length {size} is outside 0..={MAX_CAP}"),
+                        )
+                        .help(help);
+                    return Err(self.explain(f, *n, d));
+                }
+            }
             if let Some(bounds) = results.get(name) {
                 for arg in args {
                     let Argument::Borrow(p, false, pos) = arg else { continue };

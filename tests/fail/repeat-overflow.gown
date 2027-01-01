@@ -1,0 +1,8 @@
+package main
+
+import "strings"
+
+func main() {
+	data := strings.Repeat("abcd", 4611686018427387904)
+	println(data)
+}

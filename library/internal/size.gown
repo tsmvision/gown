@@ -1,0 +1,16 @@
+// Keep the limit shared by the compiler and @buf.make. Invalid dynamic
+// sizes reach the checked allocator as -1, before any output is written.
+const maxBufferLength = 1152921504606846975
+
+func repeatSize(width, n int) int {
+	if width == 0 { return 0 }
+	if n < 0 || n > maxBufferLength/width { return -1 }
+	return n*width
+}
+
+func replaceSize(size, oldWidth, newWidth, n int) int {
+	// The non-overlapping match count bounds the total number removed.
+	kept := size - n*oldWidth
+	if newWidth > 0 && n > (maxBufferLength-kept)/newWidth { return -1 }
+	return kept + n*newWidth
+}

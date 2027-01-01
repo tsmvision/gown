@@ -1,0 +1,44 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/bytes/bytes.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+func Repeat(s &[]byte, count int) []byte {
+	if len(s) == 0 || count == 0 { return []byte{} }
+	data := make([]byte, repeatSize(len(s), count))
+	for pos := 0; pos < len(data); {
+		n := copy(&mut data[pos:], s)
+		pos += n
+	}
+	return data
+}
+
+func Replace(s, old, replacement &[]byte, n int) []byte {
+	if n == 0 || Equal(old, replacement) { return Clone(s) }
+	matches := Count(s, old)
+	if matches == 0 { return Clone(s) }
+	if n < 0 || n > matches { n = matches }
+	data := make([]byte, replaceSize(len(s), len(old), len(replacement), n))
+	written := 0
+	start := 0
+	for i := 0; i < n; i++ {
+		pos := start
+		if len(old) == 0 {
+			if i > 0 {
+				_, width := utf8.DecodeRune(s[start:])
+				pos += width
+			}
+		} else {
+			pos += Index(s[start:], old)
+		}
+		prefix := copy(&mut data[written:], s[start:pos])
+		written += prefix
+		inserted := copy(&mut data[written:], replacement)
+		written += inserted
+		start = pos+len(old)
+	}
+	copy(&mut data[written:], s[start:])
+	return data
+}

@@ -1,0 +1,87 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/strings/strings_test.go and
+// bytes/bytes_test.go. See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"strings"
+)
+
+func raw(s &string) []byte {
+	p := make([]byte, len(s))
+	copy(&mut p, s)
+	return p
+}
+
+func check(got string, data []byte, want &string) {
+	if got != want { println("text"); println(got); println(want) }
+	expected := raw(want)
+	if !bytes.Equal(data, expected) { println("bytes"); println(want) }
+}
+
+func repeat(s, want &string, count int) {
+	src := raw(s)
+	check(strings.Repeat(s, count), bytes.Repeat(src, count), want)
+}
+
+func replace(s, old, replacement &string, n int, want &string) {
+	src := raw(s)
+	find := raw(old)
+	add := raw(replacement)
+	check(strings.Replace(s, old, replacement, n), bytes.Replace(src, find, add, n), want)
+}
+
+func main() {
+	repeat("", "", 0)
+	repeat("", "", 1)
+	repeat("", "", 2)
+	repeat("-", "", 0)
+	repeat("-", "-", 1)
+	repeat("-", "----------", 10)
+	repeat("abc ", "abc abc abc ", 3)
+	replace("hello", "l", "L", 0, "hello")
+	replace("hello", "l", "L", -1, "heLLo")
+	replace("hello", "x", "X", -1, "hello")
+	replace("", "x", "X", -1, "")
+	replace("radar", "r", "<r>", -1, "<r>ada<r>")
+	replace("", "", "<>", -1, "<>")
+	replace("banana", "a", "<>", -1, "b<>n<>n<>")
+	replace("banana", "a", "<>", 1, "b<>nana")
+	replace("banana", "a", "<>", 1000, "b<>n<>n<>")
+	replace("banana", "an", "<>", -1, "b<><>a")
+	replace("banana", "ana", "<>", -1, "b<>na")
+	replace("banana", "", "<>", -1, "<>b<>a<>n<>a<>n<>a<>")
+	replace("banana", "", "<>", 10, "<>b<>a<>n<>a<>n<>a<>")
+	replace("banana", "", "<>", 6, "<>b<>a<>n<>a<>n<>a")
+	replace("banana", "", "<>", 5, "<>b<>a<>n<>a<>na")
+	replace("banana", "", "<>", 1, "<>banana")
+	replace("banana", "a", "a", -1, "banana")
+	replace("banana", "a", "a", 1, "banana")
+	replace("☺☻☹", "", "<>", -1, "<>☺<>☻<>☹<>")
+	repeat("世界🌙", "世界🌙世界🌙", 2)
+	repeat("", "", -1)
+	replace("aba", "a", "", -2, "b")
+	replace("é", "", "猫", 1, "猫é")
+	replace("λ猫", "", "🌙", -1, "🌙λ🌙猫🌙")
+	replace("abc", "abc", "", 1, "")
+	data := []byte{237, 160, 128, 0, 255}
+	zero := []byte{}
+	add := []byte{1}
+	expected := []byte{1, 237, 160, 128, 1, 0, 1, 255, 1}
+	inserted := bytes.Replace(data, zero, add, -1)
+	if !bytes.Equal(inserted, expected) { println("boundaries") }
+	original := bytes.Replace(data, add, zero, 0)
+	repeated := bytes.Repeat(data, 1)
+	data[0] = 0
+	if original[0] != 237 || repeated[0] != 237 { println("alias") }
+	text := "source"
+	kept := strings.Replace(text, "x", "y", -1)
+	reused := strings.Repeat(text, 1)
+	text = "updated"
+	if kept != "source" || reused != "source" { println("retained") }
+	println("ok")
+}

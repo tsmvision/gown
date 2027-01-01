@@ -714,6 +714,77 @@ impl State {
         }
     }
 
+    // Shared fields in the same record may have different lengths.
+    fn dimensions(
+        &self,
+        arg: &Argument,
+        f: &Function,
+        loans: &[Option<Loan>],
+    ) -> Option<(Option<Slot>, Option<i64>, Option<i64>)> {
+        match arg {
+            Argument::StaticString(text) => Some((None, Some(text.len() as i64), None)),
+            Argument::Borrow(p, false, _) if p.index.is_none() => {
+                let slot = extent_owner(f, p.slot, loans);
+                let (len, cap) = self.buffer(slot);
+                Some((Some(slot), len, cap))
+            }
+            _ => None,
+        }
+    }
+
+    // Compute in a wider type so a wrapped product cannot appear to fit.
+    // The result is an independent owner, even when no matches are replaced.
+    pub(super) fn transform_size(
+        &self,
+        name: &str,
+        args: &[Argument],
+        at: Span,
+        f: &Function,
+        loans: &[Option<Loan>],
+    ) -> Option<i128> {
+        let len = |arg| self.dimensions(arg, f, loans)?.1.map(i128::from);
+        match (name, args) {
+            ("strings.Repeat" | "bytes.Repeat", [src, Argument::Value(n, Ty::INT, _)]) => {
+                let count = self.number(*n);
+                if count == Some(0) || len(src) == Some(0) {
+                    return Some(0);
+                }
+                Some(len(src)? * i128::from(count?))
+            }
+            (
+                "strings.Replace" | "bytes.Replace",
+                [src, old, new, Argument::Value(n, Ty::INT, _)],
+            ) => {
+                let size = len(src)?;
+                let limit = self.number(*n);
+                if limit == Some(0) {
+                    return Some(size);
+                }
+                let count = if name == "strings.Replace" {
+                    "strings.Count"
+                } else {
+                    "bytes.Count"
+                };
+                let Fact::Integer(matches) = self.sequence_result(count, &args[..2], at, f, loans)? else { return None };
+                if matches == 0 {
+                    return Some(size);
+                }
+                let growth = len(new)? - len(old)?;
+                if growth == 0 {
+                    return Some(size);
+                }
+                let limit = limit?;
+                let used = if limit < 0 {
+                    matches
+                } else {
+                    limit.min(matches)
+                };
+                Some(size + i128::from(used) * growth)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn sequence_result(
         &self,
         name: &str,
@@ -787,21 +858,11 @@ impl State {
             }
         }
 
-        // Shared fields in the same record may have different lengths.
-        let dimensions = |arg: &Argument| match arg {
-            Argument::StaticString(text) => Some((None, Some(text.len() as i64), None)),
-            Argument::Borrow(p, false, _) if p.index.is_none() => {
-                let slot = extent_owner(f, p.slot, loans);
-                let (len, cap) = self.buffer(slot);
-                Some((Some(slot), len, cap))
-            }
-            _ => None,
-        };
-        let (pattern, size, _) = dimensions(part)?;
+        let (pattern, size, _) = self.dimensions(part, f, loans)?;
         if size == Some(0) && matches!(op, Index) {
             return Some(Fact::Integer(0));
         }
-        let (source, len, cap) = dimensions(data)?;
+        let (source, len, cap) = self.dimensions(data, f, loans)?;
         if size == Some(0) && matches!(op, LastIndex) {
             return Some(self.bound_fact(source?, false, at));
         }

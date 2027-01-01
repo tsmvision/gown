@@ -451,6 +451,8 @@ Search borrowed text by code point with `strings.IndexRune(s, r)` and `ContainsR
 
 Use `strings.FieldsFunc(s, test)` to split on matching characters and return independent nonempty fields. `strings.Trim(s, chars)`, `TrimLeft` and `TrimRight` strip a set of code points and return an owned string. `strings.TrimFunc(s, test)`, `TrimLeftFunc` and `TrimRightFunc` return shared views of the one text input. Keep its owner alive through the last use or take an explicit copy with `strings.Clone`.
 
+`strings.Repeat(s, count)` returns `count` copies of the borrowed text. `strings.Replace(s, old, replacement, n)` replaces up to `n` non-overlapping matches. A negative `n` replaces all matches. An empty pattern matches before each code point and at the end. For example, `strings.Replace("λ猫", "", ".", 2)` returns `".λ.猫"`. Each result has independent storage even if the contents stay the same.
+
 `parts := strings.Split(s, sep)` returns an owned `[]string`. `strings.SplitAfter(s, sep)` keeps each separator with the previous piece. Add a final limit to `SplitN` or `SplitAfterN`. A negative limit keeps all pieces, zero returns an empty list and a positive limit leaves the remaining text in the last piece. An empty separator splits at Unicode code points. `strings.Fields(s)` omits empty pieces and splits on runs of whitespace. `strings.Join(parts, sep)` borrows both arguments and returns independent text. Changing a piece leaves the input and any earlier join intact.
 
 Use `copy := strings.Clone(s)` to get a separate owner. The signature is `func Clone(text &string) string`. A literal, an owner or a shared reference can supply the input. A nonempty result owns a UTF-8 copy. An empty result needs no allocation. In the [clone example](../examples/string-clone.gown), replacing the original leaves the copy of `λ猫` intact with a length of five bytes.
@@ -1673,6 +1675,8 @@ Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `WriteString` a
 
 The [byte operations](../examples/bytes.gown) below take two shared `&[]byte` parameters. Either input may be an owner or a view. Both arguments can refer to the same storage. They read bytes without allocating or changing the inputs.
 
+- `bytes.Repeat(data, count)` copies a borrowed buffer. `bytes.Replace(data, old, replacement, n)` applies the same limit as `strings.Replace`. An empty pattern follows `utf8.DecodeRune` boundaries. Both return independent buffers.
+- Repeating a nonempty input requires a nonnegative count. An empty input produces an empty result for any repeat count. For both packages a known invalid result length fails with `E105`, including a product that would wrap. Known result lengths also feed `E104` index checks. Dynamic lengths are checked before allocation.
 - `bytes.Map(f, data)` takes a `func(int) int` and a shared buffer. It calls `f` once for each decoded code point and drops negative results. It encodes zero and surrogate values as bytes, and replaces values above `utf8.MaxRune` with `utf8.RuneError`. Each call returns a new byte buffer.
 - `bytes.ToUpper`, `bytes.ToLower`, `bytes.ToTitle` and `bytes.Title` borrow a byte sequence. They return independent buffers using the same case and word rules as their `strings` counterparts.
 - `bytes.Equal(a, b)` returns whether the lengths and contents match.

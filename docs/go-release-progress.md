@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Check the corrected UTF-8 fixture. Continue with checked result sizes for Repeat and Replace. |
+| First open checks | Check Repeat and Replace on all three hosts. Continue with the tagged byte searches, predicate callbacks and borrowed trims. |
 
 ## go1.0.1 work log
 
@@ -420,6 +420,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 ### 2026-12-31 · Shared empty-pattern fixture
 
 - [Ubuntu](https://github.com/tsmvision/gown/actions/runs/53063689607/job/164314512463) and [macOS](https://github.com/tsmvision/gown/actions/runs/53063689607/job/164314512510) rejected a second declaration of `empty` at line 108 with E101. Reuse the existing declaration in [the fixture](../tests/pass/go-utf8.gown). Keep all byte-count expectations.
+
+### 2026-12-31 · Checked repetition and replacement
+
+- [Repetition and replacement](go-reuse.md#repetition-and-replacement-in-go101) borrow the inputs and return independent results. Check known sizes before emission and guard dynamic products before allocation. [Tests](testing.md#go-101-repetition-and-replacement) cover 26 shared Go rows, dynamic traps, ownership and exact bounds.
+- [Run 152](https://github.com/tsmvision/gown/actions/runs/53063476196) passed the Windows desktop job after the diagnostic fix. [Run 154](https://github.com/tsmvision/gown/actions/runs/53063892889) checks the empty byte pattern correction. Confirm both and the pending macOS run for the Unicode predicates.
 
 ## Standing instructions
 
