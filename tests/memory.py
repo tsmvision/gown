@@ -94,7 +94,8 @@ CASES = [
     ("tests/pass/zero-int.gown", "acquired=2 released=2 resized=0", False),
     ("tests/pass/byte-values.gown", "acquired=3 released=3 resized=0", False),
     ("tests/pass/trim-bytes-update.gown", "acquired=3 released=3 resized=0", False),
-    ("examples/trim-bytes.gown", "acquired=3 released=3 resized=3", False),
+    # All three owners are allocated once, including the eight-byte buffer write.
+    ("examples/trim-bytes.gown", "acquired=3 released=3 resized=0", False),
     ("examples/trim-space.gown", "acquired=4 released=4 resized=0", False),
     ("examples/text-slices.gown", "acquired=3 released=3 resized=0", False),
     ("tests/pass/text-path.gown", "acquired=5 released=5 resized=0", False),
@@ -104,13 +105,15 @@ CASES = [
     ("tests/pass/clone-subranges.gown", "acquired=4 released=4 resized=0", False),
     ("examples/mutable-slices.gown", "acquired=2 released=2 resized=0", False),
     ("examples/subranges.gown", "acquired=4 released=4 resized=0", False),
-    ("examples/range.gown", "acquired=2 released=2 resized=2", False),
+    # Only append to the full integer slice resizes its allocation.
+    ("examples/range.gown", "acquired=2 released=2 resized=1", False),
     # One source and three body allocations each for break and return.
     ("tests/pass/range-cleanup.gown", "acquired=7 released=7 resized=0", False),
     ("examples/copy.gown", "acquired=4 released=4 resized=0", False),
     ("examples/buffers.gown", "acquired=1 released=1 resized=1", False),
     ("tests/pass/view-results.gown", "acquired=1 released=1 resized=0", False),
-    ("examples/views.gown", "acquired=2 released=2 resized=1", False),
+    # Reset keeps the small writer allocation for the second write.
+    ("examples/views.gown", "acquired=2 released=2 resized=0", False),
     ("tests/pass/cleanup.gown", "acquired=0 released=0 resized=0", ("GOWN_TEST_FAIL", "1")),
 ]
 

@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Check the ownership tests for temporary lengths. Continue the shared-input readers without weakening initialization rules. |
+| First open checks | Verify recomputed small buffer growth expectations and the corrected length tests. Continue the shared-input reader implementation. |
 
 ## go1.0.1 work log
 
@@ -514,6 +514,10 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 ### 2026-12-31 · Require initialized owners in length tests
 
 - [Ubuntu in run 170](https://github.com/tsmvision/gown/actions/runs/53069680550/job/164334007231) correctly returned `E209` for `make([]string, 1)`. Move that case to the rejection set. Accept an empty owner slice with spare capacity and an initialized one-element literal.
+
+### 2026-12-31 · Recheck every allocation fixture that writes a small buffer
+
+- [Ubuntu in run 169](https://github.com/tsmvision/gown/actions/runs/53069305144/job/164332822795) recorded three acquisitions, three releases and zero resizes in `trim-bytes.gown`. The previous expectation still counted three incremental growth steps. Check every affected fixture against the 64-byte first allocation. Keep the separate integer append resize in `range.gown`. Leave HTTP writer counts and every release requirement unchanged.
 
 ## Standing instructions
 
