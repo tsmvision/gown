@@ -453,6 +453,13 @@ impl Builder<'_> {
     fn callback(&self, arg: Expr, kind: Ty, explicit: Option<(String, Span)>) -> Result<Argument> {
         let at = arg.at;
         let mut source_name = None;
+        let imported = matches!(
+            &arg.kind,
+            Value::Read(Path {
+                part: Part::Field(_),
+                ..
+            })
+        );
         let name = match arg.kind {
             Value::Read(Path {
                 name: alias,
@@ -464,12 +471,11 @@ impl Builder<'_> {
                 };
                 let symbol = format!("{package}.{member}");
                 let exported = self.table.generics.contains_key(&symbol)
-                    || (package.starts_with("local.")
-                        && self.table.functions.contains_key(&symbol));
+                    || self.table.function_sites.contains_key(&symbol);
                 if !exported {
                     return Err(at
                         .error("E101", format!("no exported callback '{alias}.{member}'"))
-                        .help("pass an exported generic function or a public function from a mapped package"));
+                        .help("pass a public function with a matching signature from an imported package"));
                 }
                 source_name = Some(format!("{alias}.{member}"));
                 symbol
@@ -606,11 +612,7 @@ impl Builder<'_> {
                     signature.push(' ');
                     signature.push_str(&self.callback_result(&sig.ret));
                 }
-                let origin = if name.starts_with("local.") {
-                    "imported"
-                } else {
-                    "declared"
-                };
+                let origin = if imported { "imported" } else { "declared" };
                 error = error.note(site, format!("{origin} here as {signature}"));
             }
             return Err(error);

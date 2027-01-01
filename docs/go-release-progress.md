@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Check the mapped strings, callback signature rejection, Windows prefix behavior and server names. Review remaining tagged string search and trimming operations. |
+| First open checks | Rerun the string mapping and stable examples. Verify the aliased callback symbol, source location on a mismatch and rejection of hidden helpers before emission. |
 
 ## go1.0.1 work log
 
@@ -373,6 +373,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [ab4264c](https://github.com/tsmvision/gown/commit/ab4264cc73fe49e21416bf39822852e52c621a17) passed [run 140](https://github.com/tsmvision/gown/actions/runs/53059020399), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53059020399/job/164304400751). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53059020399/job/164299142227) and [installation](https://github.com/tsmvision/gown/actions/runs/53059020399/job/164304241791) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53059020399/job/164299142523) and [installation](https://github.com/tsmvision/gown/actions/runs/53059020399/job/164304241811) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53059020399/job/164299142553) and [installation](https://github.com/tsmvision/gown/actions/runs/53059020399/job/164304241797) passed. This is the standalone rerun of the moved-pattern case. The newer `0f6c1af` already verified the same change with string variadics.
 - Adapt [strings.Map and the three case wrappers](go-reuse.md#mapping-strings-in-go101). The added [case examples](testing.md#go-101-string-mapping) match the upstream case table, including the variable-width pairs. Return a separate owner for the identity mapping and preserve the Gown text invariant on callback output. Reuse lowercasing for the internal selected name and the Windows host prefix retry.
+
+### 2026-12-31 · Expose checked bundled functions to callbacks
+
+- [Run 145](https://github.com/tsmvision/gown/actions/runs/53060968026) reported E101 on `unicode.ToUpper` inside `strings.ToUpper`. The callback resolver previously admitted only mapped nongeneric functions or generics. Record the import sites of emitted public Gown definitions and use them to resolve package-qualified functions.
+- [Compiler cases](../compiler/gownc/tests/callbacks.rs) pass an aliased function, reject arity mismatch with an import note, and reject a constant, hidden reader and missing name. Compiler-only signatures remain unavailable as callback addresses.
 
 ## Standing instructions
 

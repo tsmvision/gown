@@ -574,6 +574,11 @@ impl Table {
                         }
                     }
                 }
+                // Only exported definitions have a callback target in the
+                // generated module. A compiler-only signature is insufficient.
+                if public {
+                    self.function_sites.insert(f.name.clone(), at);
+                }
                 if public || f.name == json::WORD {
                     let args = f.locals[..f.params]
                         .iter()

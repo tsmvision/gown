@@ -980,3 +980,27 @@ fn callback_inference_reports_ambiguity_and_conflicts_at_the_call() {
     ))
     .unwrap();
 }
+
+#[test]
+fn bundled_callbacks_respect_aliases_visibility_and_signatures() {
+    let src = r#"package main
+import code "unicode"
+func apply(f func(int) int) int { return f(75) }
+func main() { println(apply(code.ToLower)) }"#;
+    let ir = emit_llvm(src).unwrap();
+    assert!(ir.contains("ptr @gown.unicode.ToLower"));
+    let bad = src.replace("code.ToLower", "code.To");
+    let d = check(&bad).unwrap_err();
+    assert_eq!((d.code, d.span.line, d.related[0].0.line), ("E102", 4, 2));
+    assert!(d.message.contains("code.To"));
+    assert!(d.related[0]
+        .1
+        .contains("imported here as func(int, int) int"));
+    assert_eq!(emit_llvm(&bad).unwrap_err(), d);
+    for name in ["code.caseRange", "code.UpperCase", "code.missing"] {
+        let bad = src.replace("code.ToLower", name);
+        let d = check(&bad).unwrap_err();
+        assert_eq!(d.code, "E101");
+        assert_eq!(emit_llvm(&bad).unwrap_err(), d);
+    }
+}
