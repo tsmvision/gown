@@ -879,11 +879,15 @@ impl Builder<'_> {
     }
 
     pub(super) fn temporary_string(&mut self, value: Operand, at: Span) -> Place {
+        self.temporary_owner(value, Ty::String, at)
+    }
+
+    pub(super) fn temporary_owner(&mut self, value: Operand, ty: Ty, at: Span) -> Place {
         let s = self.out.locals.len();
         self.out.locals.push(Local {
             name: String::new(),
             at,
-            ty: Ty::String,
+            ty,
             mode: Mode::Value,
         });
         let p = Place::local(s);

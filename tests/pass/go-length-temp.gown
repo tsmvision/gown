@@ -1,0 +1,30 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+
+// Adapted from go1.0.1 test/const4.go, calls evaluated by len and cap.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import "bytes"
+
+func fresh(calls &mut int) []byte {
+	*calls++
+	return make([]byte, 2, 6)
+}
+
+func main() {
+	calls := 0
+	if len(fresh(&mut calls)) != 2 || calls != 1 { println("length") }
+	if cap(fresh(&mut calls)) != 6 || calls != 2 { println("capacity") }
+	if cap(make([]int, 2, 9)) != 9 { println("make") }
+	if len([]byte{1, 2, 3}) != 3 { println("literal") }
+	b := bytes.NewBufferString("λ")
+	for i := 0; i < 4; i++ {
+		if len(b.String()) != 2 || len(b.Bytes()) != 2 { println("text") }
+	}
+	b.Reset()
+	if len(b.Bytes()) != 0 { println("borrow") }
+	println("ok")
+}

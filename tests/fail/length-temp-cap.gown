@@ -1,0 +1,8 @@
+package main
+
+import "bytes"
+
+func main() {
+	b := bytes.NewBufferString("abc")
+	println(cap(b.String()))
+}

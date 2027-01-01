@@ -1527,7 +1527,7 @@ A [fixed array loop](../examples/range-arrays.gown) accepts an owner or a refere
 
 ### Owned buffers and views
 
-Use `[]int` for signed integers and `[]byte` for bytes. A buffer owns its allocation. `var a []int` and `[]int{}` start empty. `make([]int, n)` gives you `n` zeroes. `make([]int, n, c)` reserves capacity `c`. Use `len(a)` for the initialized length and `cap(a)` for capacity. Length and capacity must satisfy `0 <= n <= c`. Allocation failure traps.
+Use `[]int` for signed integers and `[]byte` for bytes. A buffer owns its allocation. `var a []int` and `[]int{}` start empty. `make([]int, n)` gives you `n` zeroes. `make([]int, n, c)` reserves capacity `c`. Use `len(a)` for the initialized length and `cap(a)` for capacity. Both operations evaluate a function call once. For example, `len(b.String())` measures an owned string and `cap(make([]byte, 2, 8))` gives 8. Gown releases a temporary owner after the measurement. Measuring a view such as `len(b.Bytes())` leaves its source with the caller. `cap` rejects strings and maps. Length and capacity must satisfy `0 <= n <= c`. Allocation failure traps.
 
 The compiler tracks known integers in local variables, fixed arrays and struct fields. For example, when `offsets := [2]uint32{0, 2}` and `data` has length 2, [`data[offsets[1]]`](../tests/fail/array-index.gown) fails with `E104`. Copying an array preserves an independent snapshot of its known elements. A write at an unknown index clears those facts for the affected array.
 

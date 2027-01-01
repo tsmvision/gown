@@ -111,6 +111,107 @@ impl Builder<'_> {
         Ok((source, kind, Some(result)))
     }
 
+    // Go's len and cap evaluate a call once, even when the result length
+    // is known. Only a fresh owner needs cleanup after the measurement.
+    pub(super) fn measure(
+        &mut self,
+        expr: Expr,
+        capacity: bool,
+        at: Span,
+    ) -> Result<(Operand, Ty)> {
+        if !capacity {
+            if let Some(text) = self.table.text(&expr) {
+                return Ok((Operand::Literal(text.len() as i64), Ty::INT));
+            }
+        }
+        let pos = expr.at;
+        let mut cleanup = None;
+        let slot = match expr.kind {
+            Value::Read(Path {
+                name,
+                part: Part::Whole,
+            }) => self.slot(&name, at)?,
+            Value::Read(
+                path @ Path {
+                    part: Part::Field(_),
+                    ..
+                },
+            ) => {
+                let p = self.place(path, pos, true)?;
+                let kind = self.out.ty(p);
+                if !matches!(kind, Ty::Buffer(_) | Ty::Owners(_, None) | Ty::String) {
+                    return Err(at.error("E102", "expected a string or slice field"));
+                }
+                self.inline_view(p, kind, None, Mode::Shared, pos)
+            }
+            Value::View(..) => self.view_slot(expr, at)?,
+            Value::Call(..)
+            | Value::Binary(Op::Add, ..)
+            | Value::Array(..)
+            | Value::Buffer(..)
+            | Value::Make(..)
+            | Value::NewOwners(..)
+            | Value::Owners(..)
+            | Value::MakeMap(..)
+            | Value::MakeChannel(..)
+            | Value::Receive(..) => {
+                let result = match expr.kind {
+                    Value::Call(recv, name, args) if !builtin(&name) || recv.is_some() => {
+                        self.call(recv, name, args, pos)?
+                    }
+                    _ => {
+                        let (value, ty) = self.value(expr)?;
+                        CallResult::Value(value, ty)
+                    }
+                };
+                match result {
+                    CallResult::View {
+                        source,
+                        kind,
+                        descriptor,
+                    } => self.inline_view(source, kind.ty(), Some(descriptor), Mode::Shared, pos),
+                    CallResult::Value(
+                        value,
+                        ty @ (Ty::String
+                        | Ty::Buffer(_)
+                        | Ty::Owners(..)
+                        | Ty::Map(_)
+                        | Ty::Channel(_)),
+                    ) => {
+                        let owner = self.temporary_owner(value, ty, at);
+                        cleanup = Some(owner);
+                        owner.slot
+                    }
+                    CallResult::Value(_, Ty::Array(n, _)) => {
+                        return Ok((Operand::Literal(n as i64), Ty::INT))
+                    }
+                    _ => {
+                        return Err(at.error(
+                            "E102",
+                            "expected a single array, slice, string, map or channel",
+                        ))
+                    }
+                }
+            }
+            _ => return Err(at.error("E102", "expected an array, buffer or view")),
+        };
+        let result = match self.out.locals[slot].ty {
+            Ty::Array(n, _) | Ty::Owners(_, Some(n)) => Operand::Literal(n as i64),
+            Ty::Map(_) if capacity => return Err(at.error("E102", "cap is undefined for maps")),
+            Ty::String if capacity => return Err(at.error("E102", "cap is undefined for strings")),
+            Ty::Owners(..) | Ty::Buffer(_) | Ty::Map(_) | Ty::String | Ty::Channel(_) => {
+                let t = self.temp();
+                self.emit(at, Action::Length(t, slot, capacity));
+                Operand::Temp(t)
+            }
+            _ => return Err(at.error("E102", "expected array or buffer")),
+        };
+        if let Some(owner) = cleanup {
+            self.emit(at, Action::Release(owner));
+        }
+        Ok((result, Ty::INT))
+    }
+
     // An inline view must participate in last-use analysis just like a named
     // reference. An anonymous local has no source-level name or cleanup duty.
     pub(super) fn view_slot(&mut self, expr: Expr, at: Span) -> Result<Slot> {

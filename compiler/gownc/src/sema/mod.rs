@@ -2448,52 +2448,10 @@ impl Builder<'_> {
             }
 
             Value::Call(None, op, args) if op == "len" || op == "cap" => {
-                let [expr]=args.as_slice() else{return Err(at.error("E102","expected one array or buffer name"))};
-                if op == "len" {
-                    if let Some(text) = self.table.text(expr) {
-                        return Ok((Operand::Literal(text.len() as i64), Ty::INT));
-                    }
+                if args.len() != 1 {
+                    return Err(at.error("E102", "expected one array or buffer name"));
                 }
-                let s = match &expr.kind {
-                    Value::Read(Path {
-                        name,
-                        part: Part::Whole,
-                    }) => self.slot(name, at)?,
-                    Value::Read(
-                        path @ Path {
-                            part: Part::Field(_),
-                            ..
-                        },
-                    ) => {
-                        let p = self.place(path.clone(), expr.at, true)?;
-                        let kind = self.out.ty(p);
-                        if !matches!(kind, Ty::Buffer(_) | Ty::Owners(_, None) | Ty::String) {
-                            return Err(at.error("E102", "expected a string or slice field"));
-                        }
-                        self.inline_view(p, kind, None, Mode::Shared, expr.at)
-                    }
-                    Value::Call(..) | Value::View(..) => {
-                        self.view_slot(args.into_iter().next().unwrap(), at)?
-                    }
-                    _ => return Err(at.error("E102", "expected an array, buffer or view")),
-                };
-                match self.out.locals[s].ty {
-                    Ty::Array(n, _) | Ty::Owners(_, Some(n)) => {
-                        (Operand::Literal(n as i64), Ty::INT)
-                    }
-                    Ty::Map(_) if op == "cap" => {
-                        return Err(at.error("E102", "cap is undefined for maps"))
-                    }
-                    Ty::String if op == "cap" => {
-                        return Err(at.error("E102", "cap is undefined for strings"))
-                    }
-                    Ty::Owners(..) | Ty::Buffer(_) | Ty::Map(_) | Ty::String | Ty::Channel(_) => {
-                        let t = self.temp();
-                        self.emit(at, Action::Length(t, s, op == "cap"));
-                        (Operand::Temp(t), Ty::INT)
-                    }
-                    _ => return Err(at.error("E102", "expected array or buffer")),
-                }
+                self.measure(args.into_iter().next().unwrap(), op == "cap", at)?
             }
 
             Value::Call(recv, name, args) => self.call(recv, name, args, at)?.value(at)?,

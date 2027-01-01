@@ -237,3 +237,41 @@ fn buffer_transfers_guard_both_receivers_and_share_error_identity() {
         reject(&program(body), code);
     }
 }
+
+#[test]
+fn length_measures_owners_once_without_extending_a_borrow() {
+    let example = include_str!("../../../tests/pass/go-length-temp.gown");
+    let ir = emit_llvm(example).unwrap();
+    assert_eq!(ir.matches("call %buf @gown.fresh(").count(), 2);
+    let bad = include_str!("../../../tests/fail/length-temp-cap.gown");
+    reject(bad, "E102");
+    assert!(check(bad)
+        .unwrap_err()
+        .message
+        .contains("cap is undefined for strings"));
+    for body in [
+        "s:=\"ab\"; println(len(s+\"c\")); println(s)",
+        "println(len(bytes.Clone(b.Bytes()))); b.Reset()",
+        "println(len(make(map[string]int)))",
+        "println(cap(make(chan int, 3)))",
+        "println(len(make([]string, 1)))",
+    ] {
+        emit_llvm(&program(body)).unwrap();
+    }
+    for (body, code) in [
+        ("println(len(b.ReadByte()))", "E102"),
+        ("println(len(b.Len()))", "E102"),
+        ("println(cap(make(map[string]int)))", "E102"),
+        ("other:=b; println(len(b.String()))", "E204"),
+        (
+            "v:=b.Bytes(); println(len(b.Next(1))); println(len(v))",
+            "E201",
+        ),
+        (
+            "data:=make([]byte,2); println(data[len(b.String())])",
+            "E104",
+        ),
+    ] {
+        reject(&program(body), code);
+    }
+}

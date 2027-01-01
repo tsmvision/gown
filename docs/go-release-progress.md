@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Check the repaired dynamic invalid-text case on the full buffer transfer implementation. Verify the cumulative lint result and continue the pinned Reader contracts. |
+| First open checks | Verify single-evaluation length and capacity calls, allocation counts, and ecf349d. Port the two read-only Go reader types with checked data lifetimes. |
 
 ## go1.0.1 work log
 
@@ -505,6 +505,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 ### 2026-12-31 · Test runtime text validation after binding the returned string
 
 - [Run 166](https://github.com/tsmvision/gown/actions/runs/53068828811) got past the missing decoder. The runtime test used `len` on the owned result of `b.String()` and stopped at `E102` on Ubuntu and macOS. Bind the result to a local so the executable reaches the invalid UTF-8 guard. Keep both the required compile-time failure and the runtime trap.
+
+### 2026-12-31 · Length and capacity on temporary results
+
+- Follow Go's single evaluation rule for function results and keep cleanup explicit for owned values. `len(b.String())` now measures the owned snapshot and releases it. `len(b.Bytes())` uses the original borrow. Run [the counter and cleanup fixture](../tests/pass/go-length-temp.gown), negative cases and nine allocation/release checks.
+- [Runs 166](https://github.com/tsmvision/gown/actions/runs/53068828811), [167](https://github.com/tsmvision/gown/actions/runs/53068957531) and [168](https://github.com/tsmvision/gown/actions/runs/53069247456) encountered the same `E102` in the dynamic invalid text test. [Run 169](https://github.com/tsmvision/gown/actions/runs/53069305144) passed the revised native fixture on Ubuntu. The cumulative forecast moved to 20:47–21:02 New York after the additional fix.
 
 ## Standing instructions
 
