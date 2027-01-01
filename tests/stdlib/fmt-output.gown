@@ -1,0 +1,45 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/fmt/fmt_test.go and print.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "fmt"
+
+type Sink struct { Calls int }
+
+func (w &mut Sink) Write(data &[]byte) (int, error) {
+	w.Calls++
+	show(data)
+	return len(data), nil
+}
+
+func show(raw &[]byte) {
+	println(len(raw))
+	for i := 0; i < len(raw); i++ { println(raw[i]) }
+}
+
+func caseOf(n int) {
+	var dst Sink
+	k, err := fmt.Fprintf(&mut dst, "[%#x:%04d:%.3o] %%", n, n, n)
+	if err != nil { println("failed") }
+	println(k)
+	amount, failure := fmt.Fprintln(&mut dst, "λ", n, n == 0, "λ")
+	if failure != nil { println("failed") }
+	println(amount)
+	println(dst.Calls)
+	b := []byte{255, 0, 42}
+	b = fmt.Append(b, n, n, "!", n, n < 0)
+	b = fmt.Appendf(b, "(%+d %b %v %X)", n, n, n, n)
+	b = fmt.Appendln(b, "v", n, n)
+	show(b)
+	fmt.Print(n, ":", n < 0, 3)
+	fmt.Printf(" [%*.*d]", 8, 4, n)
+	fmt.Println("!", n)
+}
+
+func main() {
+	caseOf(-9223372036854775808)
+	caseOf(9223372036854775807)
+	for i := -256; i <= 256; i++ { caseOf(i) }
+}

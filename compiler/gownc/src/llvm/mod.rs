@@ -676,12 +676,23 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
     }
     header.push_str("%error = type { ptr, ptr, i64 }\ndeclare void @llvm.trap()\n");
     header.push_str("%instant = type { i64, i64, i64, i64, i64, i64 }\n");
-    if fs.iter().flat_map(|f| &f.code).any(|i| {
-        matches!(
-            i.op,
-            Action::Print(..) | Action::PrintError(_) | Action::PrintString(_) | Action::Text(_)
-        )
-    }) {
+    let calls = |target: &str| {
+        fs.iter()
+            .flat_map(|f| &f.code)
+            .any(|i| matches!(&i.op,Action::Call(_,name,_) if name == target))
+    };
+    let stdout = calls("internal.writeStdout");
+    if stdout
+        || fs.iter().flat_map(|f| &f.code).any(|i| {
+            matches!(
+                i.op,
+                Action::Print(..)
+                    | Action::PrintError(_)
+                    | Action::PrintString(_)
+                    | Action::Text(_)
+            )
+        })
+    {
         header.push_str("declare i32 @printf(ptr, ...)\ndeclare i32 @puts(ptr)\n@.decimal = private constant [6 x i8] c\"%lld\\0A\\00\"\n@.unsigned = private constant [6 x i8] c\"%llu\\0A\\00\"\n");
     }
 
@@ -692,11 +703,6 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
     {
         header.push_str(float::FORMATS);
     }
-    let calls = |target: &str| {
-        fs.iter()
-            .flat_map(|f| &f.code)
-            .any(|i| matches!(&i.op,Action::Call(_,name,_) if name == target))
-    };
     let uses = |kind| {
         fs.iter()
             .any(|f| f.ret.contains(&kind) || f.locals.iter().any(|l| l.ty == kind))
@@ -1197,6 +1203,9 @@ done:
     }
     if uses(Ty::DecodeError) {
         header.push_str(include_str!("decode-error.ll"));
+    }
+    if stdout {
+        header.push_str(include_str!("stdout.ll"));
     }
     if calls("json.issue")
         || calls("errors.Is")

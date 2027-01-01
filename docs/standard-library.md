@@ -24,6 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [fmt](../src/fmt/format.gown) | [Sprint, Append, Fprint and Print families](language.md#choosing-an-output-destination), each with newline and integer format variants. Errorf retains one prefix. | Plain and newline calls can mix int, string and bool. Writers are exclusive. Standard output requires std. More argument types, formatted text and scanning remain open. |
 | [strconv](../src/strconv/quote.gown), [unicode/utf8](../src/unicode/utf8/utf8.gown) | [AppendInt, AppendUint, AppendFloat, AppendRune and all 18 exported quote.go functions](language.md#appending-numbers-and-quoting-text) | Buffer destinations move. All text results own valid UTF-8 without NUL. The decimal formatter supports e, f and g within documented precision limits. |
 | [errors](language.md#inspecting-error-causes) | [Go wrap.go](https://github.com/golang/go/blob/go1.27.5/src/errors/wrap.go). New, Is, As, Unwrap and AsType. [Typed inspection cases](../tests/pass/go-error-inspection.gown) | Copyable status with a single static prefix. Five concrete decoder types and the error target. A failed AsType produces a fresh zero value. Joined errors and user-defined matching remain open. |
 | [iter](../src/iter/iter.gown) | [Pull and Pull2](language.md#pulling-values-from-slices) for Values, All, Backward, [Chunk, maps, strings and bytes](language.md#pulling-entries-and-owned-pieces) | A local cursor borrows the source. Each successful step owns its output. Stored or custom yield functions and cross-task calls remain outside this subset. |
@@ -259,6 +260,26 @@ do
     "$base/consumers-$level" > "$base/consumers-$level.txt"
     cmp "$base/consumers.expected" "$base/consumers-$level.txt"
     wc -l "$base/consumers-$level.txt"
+done
+```
+
+## Reproduce the output comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). The [driver](../tests/stdlib/fmt-output.gown) prints the writer's bytes, counts and calls, appended output, mixed argument spacing and console text. Both signed endpoints and the interval from −256 to 256 matched all 48,139 lines at each level.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/\([[:space:]]\)println(/\1fmt.Println(/g' -e 's/\&\[\]byte/[]byte/g' -e 's/\&mut Sink/*Sink/' -e 's/\&mut dst/\&dst/g' tests/stdlib/fmt-output.gown > "$base/fmt-output.go"
+go run "$base/fmt-output.go" > "$base/fmt-output.expected"
+test "$(wc -l < "$base/fmt-output.expected")" -eq 48139
+"$GOWN" emit-llvm tests/stdlib/fmt-output.gown > "$base/fmt-output.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/fmt-output.ll" -o "$base/fmt-output-$level"
+    "$base/fmt-output-$level" > "$base/fmt-output-$level.txt"
+    cmp "$base/fmt-output.expected" "$base/fmt-output-$level.txt"
+    wc -l "$base/fmt-output-$level.txt"
 done
 ```
 

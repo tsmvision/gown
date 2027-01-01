@@ -209,6 +209,7 @@ PASS = {
     "tests/pass/go-error-inspection.gown": "ok\n",
     "tests/pass/go-append-numbers.gown": "ok\n",
     "tests/pass/go-quotes.gown": "ok\n",
+    "tests/pass/go-fmt-output.gown": "ok\n",
     "tests/pass/go-byte-split.gown": "ok\n",
     "tests/pass/go-byte-search.gown": "ok\n",
     "tests/pass/go-replace.gown": "ok\n",
@@ -537,6 +538,15 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "quote-unquote": (5, "E102"),
         "quote-utf": (7, "E204"),
         "quote-view": (6, "E205"),
+        "fmt-out-address": (6, "E203"),
+        "fmt-out-async": (5, "E205"),
+        "fmt-out-dest": (6, "E205"),
+        "fmt-out-loan": (7, "E201"),
+        "fmt-out-move": (7, "E204"),
+        "fmt-out-private": (6, "E101"),
+        "fmt-out-spread": (7, "E204"),
+        "fmt-out-type": (5, "E102"),
+        "fmt-out-writer": (6, "E102"),
         "list-alias": (8, "E201"),
         "list-moved": (10, "E204"),
         "list-shared": (6, "E203"),
@@ -869,6 +879,10 @@ def main():
             elif path == "tests/pass/go-quotes.gown":
                 assert "@gown.strconv.Unquote(" in ir and "@gown.strconv.QuotedPrefix(" in ir
                 assert "@gown.utf8.AppendRune(" in ir
+            elif path == "tests/pass/go-fmt-output.gown":
+                assert "@gown.fmt.Fprint(" in ir and "@gown.fmt.Appendf(" in ir
+                assert "@gown.internal.writeStdout(" in ir
+                assert ir.count("call i64 @gown.next(") == 2
             elif path == "tests/pass/go-byte-split.gown":
                 assert "@gown.bytes.SplitAfterN(" in ir and "@gown.bytes.Join(" in ir
             elif path == "tests/pass/go-byte-search.gown":
@@ -1010,7 +1024,7 @@ def main():
             ll.write_text(ir,encoding="utf8")
             invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
             assert invoke(exe).stdout == stdout,path
-            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("tests/pass/go-quotes.gown", "tests/pass/go-append-numbers.gown", "tests/pass/go-error-inspection.gown", "tests/pass/go-iter-entries.gown", "tests/pass/go-iter-pull.gown", "tests/pass/go-cmp-or.gown", "tests/pass/go-special-case.gown", "tests/pass/go-builder.gown", "tests/pass/go-cuts.gown", "tests/pass/generic-method.gown", "examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
+            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("tests/pass/go-fmt-output.gown", "tests/pass/go-quotes.gown", "tests/pass/go-append-numbers.gown", "tests/pass/go-error-inspection.gown", "tests/pass/go-iter-entries.gown", "tests/pass/go-iter-pull.gown", "tests/pass/go-cmp-or.gown", "tests/pass/go-special-case.gown", "tests/pass/go-builder.gown", "tests/pass/go-cuts.gown", "tests/pass/generic-method.gown", "examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
                         "examples/floats.gown", "examples/decimal.gown", "tests/pass/go-decimals.gown", "tests/pass/go-formats.gown", "tests/pass/float-owner.gown"):
                 invoke(clang,"-O2","-Wno-override-module",ll,"-o",exe)
                 assert invoke(exe).stdout == stdout,path

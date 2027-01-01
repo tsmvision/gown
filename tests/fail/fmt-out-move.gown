@@ -1,0 +1,8 @@
+package main
+import "fmt"
+
+func main() {
+	b := []byte{1}
+	out := fmt.Append(b, "x", true)
+	println(len(b))
+}

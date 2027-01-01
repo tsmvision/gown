@@ -4,6 +4,7 @@ mod cmp;
 mod constants;
 mod defer;
 mod errors;
+mod formatting;
 use defer::{CallSite, Deferred};
 mod http;
 mod interfaces;
@@ -2826,6 +2827,9 @@ impl Builder<'_> {
             }
             if package == "errors" && (name == "AsType" || name.starts_with("AsType.")) {
                 return self.error_as_type(&name, args, at, site);
+            }
+            if package == "fmt" && self.mixed_print(&name, &args) {
+                return self.print_arguments(&name, args, at, site);
             }
             if package == "iter" && matches!(name.as_str(), "Pull" | "Pull2") {
                 return Err(at

@@ -92,6 +92,10 @@ Run 244 passed Windows, with Ubuntu running and macOS queued. [Run 245](https://
 
 Step 06 adds [numeric appenders, UTF-8 rune appends and the 18 public quote.go functions](language.md#appending-numbers-and-quoting-text). Each optimization level matched 103,994 numeric lines and 272,674 quoting lines, including both Unicode decisions for all 1,114,112 code points. Local checks passed 627 workspace tests, 39 native cases, 153 diagnostics, 23 sanitizer cases, the manual sample, the 53-import probe and 13 negative cases across all four commands. The two allocator checks balanced 681 and 84 acquisitions. Keep remaining decimal modes, complex values and the distinction between arbitrary bytes and Gown text in the final audit. Continue with fmt output buffers, writers and the standard output stream.
 
+Run 242 passed all three native jobs and the Ubuntu and Windows installs. Its macOS install is queued. Run 244 is waiting on Ubuntu after cancellation of its queued macOS job. Run 245 passed Windows, and [run 246](https://github.com/tsmvision/gown/actions/runs/53170865585) at `3b354e7` has started on Windows and Ubuntu.
+
+Step 06 adds [fmt destination selection](language.md#choosing-an-output-destination) with checked integer, string and boolean arguments. [Output comparisons](standard-library.md#reproduce-the-output-comparison) matched 48,139 Go lines per optimization level. Locally, 630 workspace tests, 43 native cases, 162 diagnostics, 24 sanitizer cases, nine four-command rejections, the manual and all 53 imports passed. The allocator probe balanced 29 acquisitions with 24 resizes. Integer format verbs retain their existing limits. Continue with FlagSet names, initialization and typed numeric values.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

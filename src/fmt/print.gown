@@ -1,0 +1,31 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/fmt/print.go. See src/slices/LICENSE and PATENTS.
+
+func printOutput(out &[]byte) (int, error) {
+	if len(out) == 0 { return 0, nil }
+	n := writeStdout(out)
+	if n < 0 { return 0, errors.New("fmt: stdout write failed") }
+	if n != len(out) { return n, errors.New("fmt: short stdout write") }
+	return n, nil
+}
+
+func Printf(format &string, args ...int) (int, error) {
+	var out []byte
+	out = appendFormat(out, format, args)
+	return printOutput(out)
+}
+
+func Print(values ...int) (int, error) {
+	var out []byte
+	out = appendInts(out, values, false)
+	return printOutput(out)
+}
+
+func Println(values ...int) (int, error) {
+	var out []byte
+	out = appendInts(out, values, true)
+	return printOutput(out)
+}
+
+func endConsole(out []byte) (int, error) { return printOutput(out) }

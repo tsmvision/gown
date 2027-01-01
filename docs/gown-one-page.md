@@ -403,6 +403,35 @@ func main() {
 }
 ```
 
+### Choosing an output destination
+
+```gown
+package main
+
+import "fmt"
+
+func main() {
+    name := "items"
+    fmt.Println(name, 3, true)
+    bytes := []byte{35}
+    bytes = fmt.Appendf(bytes, "%04d", 7)
+    fmt.Println(name, len(bytes))
+}
+```
+
+The lines are `items 3 true` and `items 5`. Printing borrows `name`. Appending takes ownership of `bytes` and returns the replacement.
+
+| Destination | Plain | With newline | Integer format | Return |
+|---|---|---|---|---|
+| New text | Sprint | Sprintln | Sprintf | Owned string |
+| Existing byte buffer | Append | Appendln | Appendf | Updated byte owner |
+| Exclusive writer | Fprint | Fprintln | Fprintf | Byte count and error |
+| Standard output in std | Print | Println | Printf | Byte count and error |
+
+For plain and newline calls, direct arguments can mix `int`, `bool` and borrowed strings. Plain calls add a space between adjacent non-string arguments. Newline calls separate all arguments and add a final newline. The compiler evaluates each expression once. An expanded `[]int` moves as a unit. Calls using the mixed argument path must be synchronous.
+
+Use `n, err := fmt.Fprintf(&mut w, "%d", value)` with a writer that implements `Write(&[]byte) (int, error)`. One call passes the entire rendered byte slice. A partial count and error reach the caller unchanged. A negative count or a count above the slice length returns zero and an error. Append operations preserve any existing binary prefix. Standard output uses a fixed native format with a byte limit of 2,147,483,647 per call. A failed write reports an error.
+
 ### Integer formatting
 
 In `alloc` or `std`, import `"fmt"` and pass signed integers. Each function returns an owned UTF-8 string. `fmt.Sprint(10, -2)` returns `"10 -2"`. `fmt.Sprintln` appends a newline. `fmt.Sprintf(format, args...)` borrows the format and takes ownership of the expanded `[]int`. Individual integer arguments also work.
@@ -414,7 +443,7 @@ In `alloc` or `std`, import `"fmt"` and pass signed integers. Each function retu
 | `fmt.Sprintf("%*.*d", 8, 4, 42)` | `"    0042"` |
 | `fmt.Sprintf("%d%%", 45)` | `"45%"` |
 
-Use `%b`, `%o`, `%d`, `%v`, `%x` or `%X`. The flags are `#`, `0`, `+`, `-` and space. An asterisk takes the next integer as the width or precision. Missing or extra arguments and invalid verbs produce diagnostic text in the result. A width or precision with magnitude above 1,000,000 produces `%!(BADWIDTH)` or `%!(BADPREC)` to bound padding. A wrong argument type fails during compilation. Mixed types, rune formatting and scanning remain open. See the [integer cases](../tests/pass/go-fmt.gown).
+Use `%b`, `%o`, `%d`, `%v`, `%x` or `%X`. The flags are `#`, `0`, `+`, `-` and space. An asterisk takes the next integer as the width or precision. Missing or extra arguments and invalid verbs produce diagnostic text in the result. A width or precision with magnitude above 1,000,000 produces `%!(BADWIDTH)` or `%!(BADPREC)` to bound padding. A wrong argument type fails during compilation. Mixed arguments in formatted calls, rune formatting and scanning remain open. See the [integer cases](../tests/pass/go-fmt.gown).
 
 ### Strings and host files
 

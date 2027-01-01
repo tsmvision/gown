@@ -4,7 +4,13 @@
 //
 // Adapted from go1.0.1 src/pkg/fmt/format.go and print.go.
 // See upstream/go1.0.1/LICENSE and PATENTS.
+// Output operations adapt go1.27.5 src/fmt/print.go. See src/slices/LICENSE and PATENTS.
 package fmt
+
+import (
+	"errors"
+	"io"
+)
 
 const (
 	nByte = 65
@@ -122,8 +128,7 @@ func flag(c int) int {
 	return 0
 }
 
-func Sprintf(format &string, args ...int) string {
-	var out []byte
+func appendFormat(out []byte, format &string, args &[]int) []byte {
 	i := 0
 	pos := 0
 	for i < len(format) {
@@ -192,23 +197,91 @@ func Sprintf(format &string, args ...int) string {
 		}
 		out = append(out, 41)
 	}
-	return decodedText(out)
+	return out
 }
 
-func printInts(values &[]int, line bool) string {
-	var out []byte
+func appendInts(out []byte, values &[]int, line bool) []byte {
 	for i := 0; i < len(values); i++ {
 		if i > 0 { out = append(out, 32) }
 		out = integer(out, values[i], 100, 0, 0, -1)
 	}
 	if line { out = append(out, 10) }
-	return decodedText(out)
+	return out
 }
 
 func Sprint(values ...int) string {
-	return printInts(values, false)
+	var out []byte
+	out = appendInts(out, values, false)
+	return decodedText(out)
 }
 
 func Sprintln(values ...int) string {
-	return printInts(values, true)
+	var out []byte
+	out = appendInts(out, values, true)
+	return decodedText(out)
 }
+
+func Sprintf(format &string, args ...int) string {
+	var out []byte
+	out = appendFormat(out, format, args)
+	return decodedText(out)
+}
+
+func Appendf(dst []byte, format &string, args ...int) []byte {
+	return appendFormat(dst, format, args)
+}
+
+func Append(dst []byte, values ...int) []byte {
+	return appendInts(dst, values, false)
+}
+
+func Appendln(dst []byte, values ...int) []byte {
+	return appendInts(dst, values, true)
+}
+
+// The writer sees one complete slice. It cannot retain it after Write.
+func writeOutput(w &mut io.Writer, out &[]byte) (int, error) {
+	n, err := w.Write(out)
+	if n < 0 || n > len(out) { return 0, errors.New("fmt: invalid write result") }
+	return n, err
+}
+
+func Fprintf(w &mut io.Writer, format &string, args ...int) (int, error) {
+	var out []byte
+	out = appendFormat(out, format, args)
+	return writeOutput(w, out)
+}
+
+func Fprint(w &mut io.Writer, values ...int) (int, error) {
+	var out []byte
+	out = appendInts(out, values, false)
+	return writeOutput(w, out)
+}
+
+func Fprintln(w &mut io.Writer, values ...int) (int, error) {
+	var out []byte
+	out = appendInts(out, values, true)
+	return writeOutput(w, out)
+}
+
+// Nonuniform arguments use one fixed signature per checked type. No
+// interface boxing or retention of a borrowed string is needed.
+func putInt(out []byte, value int, separate bool) []byte {
+	if separate { out = append(out, 32) }
+	return integer(out, value, 100, 0, 0, -1)
+}
+
+func putBool(out []byte, value bool, separate bool) []byte {
+	if separate { out = append(out, 32) }
+	if value { return write(out, "true") }
+	return write(out, "false")
+}
+
+func putText(out []byte, text &string, separate bool) []byte {
+	if separate { out = append(out, 32) }
+	return write(out, text)
+}
+
+func endLine(out []byte) []byte { return append(out, 10) }
+func endText(out []byte) string { return decodedText(out) }
+func endWrite(w &mut io.Writer, out []byte) (int, error) { return writeOutput(w, out) }

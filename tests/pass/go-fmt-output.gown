@@ -1,0 +1,81 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/fmt/fmt_test.go and print.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	f "fmt"
+	"errors"
+)
+
+type Sink struct {
+	Calls int
+	Mode int
+	Data []byte
+}
+
+func (w &mut Sink) Write(p &[]byte) (int, error) {
+	w.Calls++
+	if w.Mode == 1 { return 1, errors.New("stop") }
+	if w.Mode == 2 { return len(p)+1, nil }
+	if w.Mode == 3 { return -1, nil }
+	out := make([]byte, len(p))
+	copy(&mut out, p)
+	w.Data = out
+	return len(p), nil
+}
+
+func verify(data &[]byte, text &string) {
+	if len(data) != len(text) { println("length"); return }
+	for i := 0; i < len(text); i++ { if data[i] != text[i] { println("bytes"); return } }
+}
+
+func next(p &mut int) int { *p = *p+1; return *p }
+func label() string { return "x" + "y" }
+
+func main() {
+	var w Sink
+	nums := []int{3, -9}
+	n, err := f.Fprintf(&mut w, "%04d:%d%%", nums...)
+	if n != 8 || err != nil || w.Calls != 1 { println("fprintf") }
+	verify(w.Data, "0003:-9%")
+	k, status := f.Fprint(&mut w, 123, 45)
+	if k != 6 || status != nil || w.Calls != 2 { println("fprint") }
+	verify(w.Data, "123 45")
+	a, z := f.Fprintln(&mut w, -7, 2)
+	if a != 5 || z != nil || w.Calls != 3 { println("fprintln") }
+	verify(w.Data, "-7 2\n")
+	text := "λ"
+	pos := 0
+	m, problem := f.Fprintln(&mut w, text, next(&mut pos), label(), next(&mut pos), true)
+	if problem != nil || m != 15 || w.Calls != 4 || pos != 2 { println("order"); println(m) }
+	verify(w.Data, "λ 1 xy 2 true\n")
+	short, shortErr := f.Fprint(&mut w, "π", false, 1)
+	if short != 9 || shortErr != nil || w.Calls != 5 { println("mixed") }
+	verify(w.Data, "πfalse 1")
+	if f.Sprint(3, 4, "=", false, 7) != "3 4=false 7" { println("space") }
+	if f.Sprintln(false, text, text) != "false λ λ\n" || text != "λ" { println("loan") }
+	w.Mode = 1
+	s, fail := f.Fprint(&mut w, "stop")
+	if s != 1 || fail == nil || w.Calls != 6 { println("failure") }
+	w.Mode = 2
+	tooMany, invalid := f.Fprintf(&mut w, "bad")
+	if tooMany != 0 || invalid == nil { println("overrun") }
+	w.Mode = 3
+	negative, negErr := f.Fprintln(&mut w, 2)
+	if negative != 0 || negErr == nil { println("negative") }
+	b := make([]byte, 0, 32)
+	b = f.Append(b, 1, 2)
+	b = f.Appendf(b, "[%#x]", 42)
+	b = f.Appendln(b, 3, -4)
+	b = f.Append(b, ":", 6, true)
+	b = f.Appendln(b, "ok", false)
+	verify(b, "1 2[0x2a]3 -4\n:6 trueok false\n")
+	if cap(b) != 32 { println("growth") }
+	total, empty := f.Print()
+	if total != 0 || empty != nil { println("empty") }
+	p, first := f.Printf("o")
+	last, second := f.Println("k")
+	if p != 1 || first != nil || last != 2 || second != nil { println("stdout") }
+}

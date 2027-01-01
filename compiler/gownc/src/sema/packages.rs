@@ -304,7 +304,15 @@ impl Table {
                     if self.options.profile == Profile::Core {
                         continue;
                     }
-                    include_str!("../../../../src/fmt/format.gown")
+                    if self.options.profile == Profile::Std {
+                        concat!(
+                            include_str!("../../../../src/fmt/format.gown"),
+                            "\n",
+                            include_str!("../../../../src/fmt/print.gown")
+                        )
+                    } else {
+                        include_str!("../../../../src/fmt/format.gown")
+                    }
                 }
                 "errors" => {
                     self.functions.insert(
@@ -602,6 +610,9 @@ impl Table {
             if package == "strconv" && self.options.profile == Profile::Std {
                 package_scope.decimal_primitives();
             }
+            if package == "fmt" && self.options.profile == Profile::Std {
+                package_scope.register("writeStdout", &[(Mode::Shared, BYTES)], &[Ty::INT]);
+            }
             if package == "slices" || package == "cmp" {
                 // Exchange moves text out of a slice in the sorter and cmp.Or.
                 package_scope
@@ -727,6 +738,9 @@ impl Table {
             }
             if package == "os" {
                 symbols.insert("openWrite".into(), "os.openWrite".into());
+            }
+            if package == "fmt" {
+                symbols.insert("writeStdout".into(), "internal.writeStdout".into());
             }
             if package == "strconv" {
                 for name in [

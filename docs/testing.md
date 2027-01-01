@@ -341,6 +341,10 @@ The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips
 
 The [entry program](../tests/pass/go-iter-entries.gown) covers map pairs, independent keys and values, views into temporary inputs, a successful empty part, early stop, string replacement and deletion, and chunk sizes up to the maximum integer. Check 29 balanced allocations and one resize. The [compiler tests](../compiler/gownc/tests/iter_entries.rs) verify final-use borrows, a single scanner step and invalid producer types. Run eight desktop rejections and the [order-independent comparison](standard-library.md#reproduce-the-entry-and-part-comparisons).
 
+## Output destination checks
+
+Run `cargo test -p gownc --test format_output --test formatting`. Check [writer, buffer and console output](../tests/pass/go-fmt-output.gown) at both optimization levels. Expect one writer call, left-to-right argument evaluation, preservation of the borrowed string and exact partial write reporting. The external allocator must pair 29 acquisitions and record 24 resizes. Check all nine `fmt-out-` failures on the four commands. Repeat [the Go comparison](standard-library.md#reproduce-the-output-comparison).
+
 ## Numeric append and quote checks
 
 Run `cargo test -p gownc --test strconv_append`. Check [number appends](../tests/pass/go-append-numbers.gown) and [quoting](../tests/pass/go-quotes.gown) on both optimization levels and through the installed driver. The external allocator should record 681 paired acquisitions and 301 resizes for the first, 84 pairs and 48 resizes for the second. Verify that the 13 `append-number-` and `quote-` programs fail through all four commands. Exercise invalid UTF-8 and NUL after unescaping, an independently retained prefix and tail, an invalid code point, spare capacity and negative rounding. Repeat the [Go checks](standard-library.md#reproduce-the-numeric-append-comparison).
