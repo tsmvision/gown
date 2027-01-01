@@ -12,7 +12,7 @@ These are the supported configurations. The workflow records the actual tools. F
 
 ## Homebrew on Apple silicon
 
-The public [Homebrew formula](https://github.com/tsmvision/homebrew-gown/blob/main/Formula/gown.rb) installs the verified `darwin-arm64` archive on macOS 26 and later. Use native arm64 Homebrew and Apple’s command line tools. The fully qualified name adds the [Gown tap](https://github.com/tsmvision/homebrew-gown) automatically. No GitHub sign-in is required.
+The public [Homebrew formula](https://github.com/tsmvision/homebrew-gown/blob/main/Formula/gown.rb) installs the verified `darwin-arm64` archive on macOS 26 and later. Use native arm64 Homebrew with Xcode or Apple’s Command Line Tools for the SDK and linker. If both are missing, run `xcode-select --install` to meet the [Homebrew requirements](https://docs.brew.sh/Installation). The fully qualified name adds the [Gown tap](https://github.com/tsmvision/homebrew-gown) automatically. No GitHub sign-in is required.
 
 ```sh
 brew install tsmvision/gown/gown
@@ -22,7 +22,9 @@ release="$(brew --prefix tsmvision/gown/gown)/libexec"
 gown run "$release/examples/counter.gown"
 ```
 
-Expect `gown version go1.27.5`, then `40` and `42` from the counter. The [formula test](https://github.com/tsmvision/homebrew-gown/actions/runs/53097438810) builds a native program, checks its result and verifies that using a moved buffer emits E204 without producing an executable. Homebrew checks the archive against its pinned SHA-256. The unsigned release stays together under `libexec`, including `manifest.json`, `library/gown.version`, notices and the offline manual at `docs/gown-one-page.html`.
+Expect `gown version go1.27.5`, then `40` and `42` from the counter. Homebrew checks the archive against its pinned SHA-256. The unsigned release stays together under `libexec`, including `manifest.json`, `library/gown.version`, notices and the offline manual at `docs/gown-one-page.html`.
+
+Starting with revision 2, Homebrew installs [LLVM](https://formulae.brew.sh/formula/llvm) and its required dependencies with Gown. For `build`, `run` and `test`, the launcher selects Clang at `$(brew --prefix llvm)/bin/clang` and discovers the SDK with `xcrun`. Existing nonempty `GOWN_CLANG` and `SDKROOT` settings take precedence. No shell edits or global compiler changes are required. The [formula test](https://github.com/tsmvision/homebrew-gown/actions/runs/53099406709) builds with a broken `clang` first on `PATH`, checks an explicit override and verifies that using a moved buffer emits E204 without producing an executable.
 
 The [tap name](https://docs.brew.sh/Taps) is `tsmvision/gown`. Use it with `brew tap`. The install command also needs the formula name, so use `brew install tsmvision/gown/gown` for a new setup. After trusting that formula, use `brew test gown` or `brew reinstall gown` when the short name is unique.
 

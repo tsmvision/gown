@@ -46,11 +46,11 @@ See [migrating to go1.27.5](docs/migration.md) for changes from earlier Gown ver
 
 ## Install a distribution
 
-On Apple silicon with macOS 26 or later and Apple’s command line tools, install the [Homebrew formula](docs/install.md#homebrew-on-apple-silicon) from the [public Gown tap](https://github.com/tsmvision/homebrew-gown).
+On Apple silicon with macOS 26 or later, use the [Homebrew formula](docs/install.md#homebrew-on-apple-silicon) from the [public Gown tap](https://github.com/tsmvision/homebrew-gown). Homebrew installs LLVM with Gown. Gown automatically selects its Clang and the macOS SDK from Xcode or Apple’s Command Line Tools.
 
 ```sh
 brew install tsmvision/gown/gown
-gown version
+gown -v
 ```
 
 Use the [host installation guide](docs/install.md) to verify the checksum and extract the archive for your host. Keep the previous version alongside the new one until the project builds and tests pass. The distributed compiler and the programs it builds run without Python.
