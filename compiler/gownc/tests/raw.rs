@@ -118,8 +118,8 @@ fn checked_offsets_are_byte_offsets_in_one_live_allocation() {
         );
     }
     let src = src
-        .replace("    unsafe {", "    keep := &words[1]\n    unsafe {")
-        .replace("println(words[0])", "println(*keep)");
+        .replace("    unsafe {\n", "    keep := &words[1]\n    unsafe {\n")
+        .replace("println(first(words))", "println(*keep)");
     reject(&src, "E201");
     emit_llvm(&src.replace("keep := &words[1]", "keep := &words[2]")).unwrap();
 }

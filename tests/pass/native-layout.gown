@@ -13,6 +13,10 @@ type Frame struct {
     Tail uint16
 }
 
+func update(frame &mut Frame) {
+    frame.Head = Header{Tag: 1, Code: 42}
+}
+
 func main() {
     var frame Frame
     println(unsafe.Sizeof(frame))
@@ -21,7 +25,7 @@ func main() {
     println(unsafe.Offsetof(frame.Tail))
     println(unsafe.Sizeof(frame.Head))
     println(unsafe.Alignof(frame.Tail))
-    frame.Head = Header{Tag: 1, Code: 42}
+    update(&mut frame)
     h := frame.Head
     println(unsafe.Offsetof(h.Code))
     println(h.Code)

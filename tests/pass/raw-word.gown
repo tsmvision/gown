@@ -7,6 +7,13 @@ func next(value uint32) uint32 {
     }
 }
 
+func publish(dst &mut uint32, value uint32) {
+    unsafe {
+        // The read and the synchronous write refer to different words.
+        *dst = *unsafe.Pointer(&value)
+    }
+}
+
 func main() {
     var word uint32 = 40
     unsafe {
@@ -14,8 +21,9 @@ func main() {
         *unsafe.Pointer(&mut word) = 41
         if word > 0 { println(*unsafe.Pointer(&word)) }
     }
-    println(next(word))
+    result := next(word)
+    println(result)
     println(next(4294967295))
-    word++
+    publish(&mut word, result)
     println(word)
 }

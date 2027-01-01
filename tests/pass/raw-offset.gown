@@ -1,5 +1,9 @@
 package main
 
+func first(items &[3]uint32) uint32 {
+    unsafe { return *unsafe.Pointer(&items) }
+}
+
 func main() {
     words := [3]uint32{40, 1, 2}
     unsafe {
@@ -7,5 +11,5 @@ func main() {
         println(*unsafe.Add(unsafe.Pointer(&words), 4))
         println(*unsafe.Add(unsafe.Pointer(&words), 8))
     }
-    println(words[0])
+    println(first(words))
 }

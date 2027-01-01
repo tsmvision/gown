@@ -21,10 +21,10 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Target | `go1.27.5` from [golang/go](https://github.com/golang/go/tree/f5502b774a978526436e7e00b1ddcdd37467d183). Development is active. |
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
-| Stage | 3 of 8. Low-level programming. Memory safety checks are still running. |
-| Current item | 12 of 32. Verify the allocator boundary and failure cleanup. |
-| Accepted items | 7 of 32 (22%). Verified items 01, 02, 03, 04, 05, 06, 07. The latest accepted revision is `06428b2`. |
-| First open checks | Confirm run 187 installations and qualification, then check the three native probes and failure cases in runs 189–192. Continue with the source scanner comparison in item 13. |
+| Stage | 4 of 8. Modern Go syntax and types. Recheck native access with the expanded sanitizer cases. |
+| Current item | 13 of 32. Compare tokenization, line endings and precedence with the pinned Go scanner. |
+| Accepted items | 8 of 32 (25%). Verified items 01, 02, 03, 04, 05, 06, 07, 08. The latest accepted revision is `3cb26ec`. |
+| First open checks | Repeat all native checks with the borrowed-address fixtures. Check the previous runs for any additional failures. Continue item 13. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -134,6 +134,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - Run 186 fully verifies item 07. The [cleanup run](https://github.com/tsmvision/gown/actions/runs/53077782196) passed all three desktop checks. Installations were running. In [run 191](https://github.com/tsmvision/gown/actions/runs/53079620238) Ubuntu completed the nested layout program and C probe.
 - Retain the [Go zero-size and allocation-size checks](go-reuse.md#allocation-and-failed-growth). The buffer append failure path now releases its consumed allocation through the same provider before trapping. It leaves unrelated owners alone. A faulty provider that frees old storage on resize failure violates the interface.
 - Use the [third demonstration](testing.md#native-memory-demonstration) to check the same native program on success and three allocation failures at both optimization levels. The provider observes original bytes before freeing them. The two word-order probes check zero, one, three or seven bytes. The literal map merge releases its failed destination buffer. E301 rejects an ownership transfer to a C function and E302 rejects core allocation.
+
+### 2026-12-31 · Item 08 verified and native sanitizer correction
+
+- [3cb26ec](https://github.com/tsmvision/gown/commit/3cb26ec88e2e5965edc9a6f9e7613550d707c610) passed [run 187](https://github.com/tsmvision/gown/actions/runs/53077782196), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164367206912). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164360127878) and [installation](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164367092666) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164360128127) and [installation](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164367092656) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164360128087) and [installation](https://github.com/tsmvision/gown/actions/runs/53077782196/job/164367092673) passed.
+- The second demonstration passed. Both optimization levels reported six acquisitions and six releases and the expected order on normal and early returns. A separate notification at 22:07 New York reported 8 of 32 complete.
+- The [Ubuntu job in run 189](https://github.com/tsmvision/gown/actions/runs/53078623335/job/164362799285) and [run 190](https://github.com/tsmvision/gown/actions/runs/53078915645/job/164363731157) reached the sanitizer suite after passing the diagnostic coverage test. A scalar-only local word produced no instrumented access. The three affected fixtures now traverse caller-provided storage. Keep the mandatory check for an actual AddressSanitizer report call in each module. Credit items 09–12 only on a fully successful revision.
 
 ## Resume in order
 

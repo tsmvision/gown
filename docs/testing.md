@@ -52,7 +52,7 @@ Run [raw-offset](../tests/pass/raw-offset.gown) and expect 42, 2, 40. The [deskt
 
 ## Scoped raw access checks
 
-[raw-word](../tests/pass/raw-word.gown) prints 41, 42, 0 and 42. The third value checks 32-bit wraparound. Require [E304 after leaving the block](../tests/fail/raw-outside.gown) at line 8 and [E304 in the nested function](../tests/fail/raw-nested.gown) at line 7. Compare checking, IR emission, building and running. [Compiler tests](../compiler/gownc/tests/raw.rs) verify the formatter, integer width, core profile, lifetime of block locals, nested permission and ordinary borrow conflicts. The compiler emits no IR or executable on rejection.
+[raw-word](../tests/pass/raw-word.gown) prints 41, 42, 0 and 42. The third value checks 32-bit wraparound. The final write in `publish` uses a caller-supplied address. The offset fixture reads a borrowed array and the layout fixture updates a borrowed record. AddressSanitizer must emit actual access checks in all three programs. A local scalar alone can be proven safe before instrumentation. Require [E304 after leaving the block](../tests/fail/raw-outside.gown) at line 8 and [E304 in the nested function](../tests/fail/raw-nested.gown) at line 7. Compare checking, IR emission, building and running. [Compiler tests](../compiler/gownc/tests/raw.rs) verify the formatter, integer width, core profile, lifetime of block locals, nested permission and ordinary borrow conflicts. The compiler emits no IR or executable on rejection.
 
 ## Memory safety demonstration
 
