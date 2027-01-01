@@ -33,6 +33,21 @@ def rows_of(source, marker, pattern):
 def sync(root, source, write=False):
     if 'const Version = "17.0.0"' not in source:
         raise ValueError("expected Unicode 17.0.0")
+    # Decode the independent Latin-1 masks used by the Go fast path.
+    bits = {"pC": 1, "pP": 2, "pN": 4, "pS": 8, "pZ": 16, "pLu": 32,
+            "pLl": 64, "pLo": 96, "pp": 128, "0": 0}
+    properties = rows_of(source, "var properties = [MaxLatin1 + 1]uint8{", r"(0x\w+): ([^,\n]+),")
+    expected = {}
+    for code, fields in properties:
+        mask = 0
+        for key in fields.split(" | "):
+            mask |= bits[key]
+        expected[int(code, 16)] = mask
+    program = (root / "tests/pass/go-unicode.gown").read_text(encoding="utf-8")
+    actual = [(c, int(b)) for a, z, b in re.findall(r"latin\((\d+), (\d+), (\d+)\)", program)
+              for c in range(int(a), int(z) + 1)]
+    if len(expected) != 256 or actual != sorted(expected.items()):
+        raise ValueError("Latin-1 property fixture differs from Go")
     refs = root / "compiler/gownc/src"
     rust = refs / "unicode.rs"
     llvm = refs / "llvm/unicode.ll"

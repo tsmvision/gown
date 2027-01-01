@@ -99,6 +99,7 @@
     "src/strconv/number.go": "acaed1c96ebf1bde92242e3b2d74fb18b6dfb7dd",
     "src/testing/benchmark.go": "9352e7380953f80d8429ec54bf40b3cbdaf8bceb",
     "src/testing/benchmark_test.go": "a21daf7d128227c47b10079d4588064c22487038",
+    "src/unicode/graphic.go": "aa62f2a4f91d37fdd3d1d118a8ffce9d8be2a157",
     "src/unicode/letter.go": "3959314c979361f03351df74bf047ee2c2f5ec14",
     "src/unicode/tables.go": "5e89043e66bf773bd230fe6b0bff3c08bbb8d14a",
     "src/unicode/utf8/utf8.go": "68283341d92ace8a383e4aaaffa70676f59ecd4a",

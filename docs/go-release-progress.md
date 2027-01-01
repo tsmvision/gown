@@ -24,7 +24,7 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Stage | 6 of 8. Core library and I/O. Verify the fourth and fifth demonstrations on cumulative commits. |
 | Current item | 22 of 32. Move a growing slice through a generic record, exchange elements and verify map updates. |
 | Accepted items | 15 of 32 (47%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15. The latest accepted revision is `32d245f`. |
-| First open checks | Check the cumulative desktop revisions since the receiver lint fix, then compare whole and bounded stream reads in item 23. |
+| First open checks | Verify Unicode and relocation together on the corrected revision. Port io.ReadAll next. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -208,6 +208,11 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 
 - Reviewed the existing Go 1.27.5 `nextslicecap` adaptation against [the pinned routine](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/slice.go#L326-L355). The [new desktop probe](testing.md#relocation-and-single-ownership) forces every growth to relocate. It checks four moves in the generic example and compares two larger workloads.
 - The compiler tests compare the loan and first move notes with both validation paths. Runs 198 and 199 failed on the earlier redundant expression. Ubuntu in run 200 reported the same lint before the fix in [run 202](https://github.com/tsmvision/gown/actions/runs/53084159473).
+
+### 2026-12-31 · Item 21 · Latin-1 and Georgian reference correction
+
+- [Run 204](https://github.com/tsmvision/gown/actions/runs/53085008250) reported stale expectations on Ubuntu and macOS. Go 1.27.5 classifies § and ¶ as punctuation, ª and º as uncased letters and lowercases U+1C90 to U+10D0. Check the combined letter bits from `graphic.go` and compare all 256 Latin-1 expectations with the upstream property array in the source job.
+- The runtime tables already matched Go. Updated the independent example and its static check. Run 205 predates this correction.
 
 ## Resume in order
 

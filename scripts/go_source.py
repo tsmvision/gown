@@ -50,6 +50,7 @@ COMPANIONS = (
     "src/runtime/slice_test.go",
     "src/strconv/number.go",
     "src/testing/benchmark_test.go",
+    "src/unicode/graphic.go",
     "src/unicode/letter.go",
     "src/unicode/utf8/utf8.go",
     "src/unicode/utf8/utf8_test.go",

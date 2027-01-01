@@ -3,7 +3,8 @@
 // license that can be found in the LICENSE file.
 //
 // Adapted from go1.0.1 src/pkg/unicode/letter_test.go, digit_test.go
-// and tables.go.
+// and go1.27.5 src/unicode/tables.go and graphic.go (Latin-1 properties).
+// See library/slices/LICENSE and PATENTS for the current Go data.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package main
 
@@ -24,8 +25,8 @@ func latin(lo, hi, bits int) {
 		if unicode.IsPunct(r) != ((bits & 2) != 0) { println("punct"); println(r) }
 		if unicode.IsNumber(r) != ((bits & 4) != 0) { println("number"); println(r) }
 		if unicode.IsSymbol(r) != ((bits & 8) != 0) { println("symbol"); println(r) }
-		if unicode.IsUpper(r) != ((bits & 32) != 0) { println("upper"); println(r) }
-		if unicode.IsLower(r) != ((bits & 64) != 0) { println("lower"); println(r) }
+		if unicode.IsUpper(r) != ((bits & 96) == 32) { println("upper"); println(r) }
+		if unicode.IsLower(r) != ((bits & 96) == 64) { println("lower"); println(r) }
 		if unicode.IsLetter(r) != ((bits & 96) != 0) { println("letter"); println(r) }
 		if unicode.IsPrint(r) != ((bits & 128) != 0) { println("print"); println(r) }
 		if unicode.IsGraphic(r) != ((bits & 144) != 0) { println("graphic"); println(r) }
@@ -63,8 +64,10 @@ func categories() {
 	latin(127, 159, 1)
 	latin(160, 160, 16)
 	latin(161, 161, 130)
-	latin(162, 169, 136)
-	latin(170, 170, 192)
+	latin(162, 166, 136)
+	latin(167, 167, 130)
+	latin(168, 169, 136)
+	latin(170, 170, 224)
 	latin(171, 171, 130)
 	latin(172, 172, 136)
 	latin(173, 173, 0)
@@ -72,11 +75,10 @@ func categories() {
 	latin(178, 179, 132)
 	latin(180, 180, 136)
 	latin(181, 181, 192)
-	latin(182, 182, 136)
-	latin(183, 183, 130)
+	latin(182, 183, 130)
 	latin(184, 184, 136)
 	latin(185, 185, 132)
-	latin(186, 186, 192)
+	latin(186, 186, 224)
 	latin(187, 187, 130)
 	latin(188, 190, 132)
 	latin(191, 191, 130)
@@ -362,7 +364,7 @@ func main() {
 	example(unicode.LowerCase, 313, 314)
 	example(unicode.UpperCase, 314, 313)
 	example(unicode.LowerCase, 7838, 223)
-	example(unicode.LowerCase, 7312, 7312)
+	example(unicode.LowerCase, 7312, 4304)
 	if unicode.MaxLatin1 != 255 || unicode.MaxASCII != 127 || unicode.UpperLower != 1114112 {
 		println("constant")
 	}
