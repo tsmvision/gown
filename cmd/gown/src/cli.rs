@@ -58,7 +58,7 @@ const COMMANDS: &[Command] = &[
     Command {
         name: "test", usage: "test [build/test flags] [package] [build/test flags]",
         short: "test packages",
-        long: "Test compiles and runs the selected tests. See 'gown help testflag'.",
+        long: "Test compiles and runs the selected tests.\nUse -v for individual test results. See 'gown help testflag'.",
     },
     Command {
         name: "version", usage: "version",
@@ -73,7 +73,7 @@ const TOPICS: &[(&str, &str, &str)] = &[
     ("packages", "package files and directories",
      "A package argument names one .gown file or a directory. The default directory is .\nUse 'gown list std' for built-in imports. A local gown.mod names the module and\nexact dependencies. No packages are downloaded."),
     ("testflag", "testing flags",
-     "The testing flags are:\n\n\t-run name\n\t\tRun the test with this exact name.\n\t-timeout duration\n\t\tSet the per-test time limit, for example 500ms or 30s."),
+     "The testing flags are:\n\n\t-run name\n\t\tRun the test with this exact name.\n\t-timeout duration\n\t\tSet the per-test time limit, for example 500ms or 30s.\n\t-v\n\t\tVerbose output: log all tests as they are run."),
 ];
 
 fn summary() -> String {
@@ -141,9 +141,14 @@ fn invalid_flag(flag: &str) -> String {
     format!("flag provided but not defined: -{name}")
 }
 
+pub(super) struct Invocation {
+    pub args: Vec<String>,
+    pub local_test: bool,
+}
+
 // Render informational commands before touching a project or its dependencies.
 // Normalize flags to the driver form while retaining the original input path.
-pub(super) fn arguments(args: Vec<String>) -> Result<Option<Vec<String>>, String> {
+pub(super) fn arguments(args: Vec<String>) -> Result<Option<Invocation>, String> {
     let mut iter = args.into_iter();
     let Some(name)=iter.next() else { return Err(summary()) };
     if name == "help" {
@@ -205,6 +210,7 @@ pub(super) fn arguments(args: Vec<String>) -> Result<Option<Vec<String>>, String
         let takes_value = match key {
             "h" | "help" => return Err(usage(cmd)),
             "check" if name == "fmt" => false,
+            "v" if name == "test" => false,
             "lib" if inspect => false,
             "debug" if matches!(cmd.name, "build" | "run" | "emit-llvm") => false,
             "o" if name == "build" => true,
@@ -240,7 +246,11 @@ pub(super) fn arguments(args: Vec<String>) -> Result<Option<Vec<String>>, String
     if name == "run" && path.is_none() {
         return Err(usage(cmd));
     }
+    let local_test = name == "test" && path.is_none();
     let mut ordered = vec![name, path.unwrap_or_else(|| ".".into())];
     ordered.extend(flags);
-    Ok(Some(ordered))
+    Ok(Some(Invocation {
+        args: ordered,
+        local_test,
+    }))
 }

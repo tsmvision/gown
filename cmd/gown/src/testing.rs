@@ -1,3 +1,6 @@
+// Copyright 2009, 2011 The Go Authors. All rights reserved.
+// Adapt the output modes from go1.27.5 src/cmd/go/internal/test/test.go
+// and src/testing/testing.go. See src/slices/LICENSE and PATENTS.
 //! Separate native processes keep timeouts and traps local to one case.
 use super::*;
 use std::time::{Duration, Instant};
@@ -13,65 +16,135 @@ pub(super) fn duration(s: &str) -> Result<Duration, String> {
     }
 }
 
-pub(super) fn run(
-    files: &Sources,
-    case: &gownc::TestCase,
-    ir: &str,
-    limit: Duration,
-) -> Result<bool, String> {
-    let err = |e: io::Error| format!("{}: {e}", case.name);
-    let temp = Scratch::new().map_err(err)?;
-    let exe = link(&temp, ir)?;
-    let log = temp.0.join("output");
-    let mut child = Command::new(exe)
-        .stdout(fs::File::create(&log).map_err(err)?)
-        .spawn()
-        .map_err(err)?;
-    let start = Instant::now();
-    let (file, _, at) = files.location(case.at);
-    let status = loop {
-        if let Some(status) = child.try_wait().map_err(err)? {
-            break status;
-        }
-        if start.elapsed() >= limit {
-            let _ = child.kill();
-            child.wait().map_err(err)?;
-            eprintln!(
-                "FAIL {} {file}:{}:{}: timed out after {}ms",
-                case.name,
-                at.line,
-                at.column,
-                limit.as_millis()
-            );
-            return Ok(false);
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    };
-    let text = fs::read_to_string(log).map_err(err)?.replace("\r\n", "\n");
-    let (messages, result) = text.rsplit_once("\nGOWN-RESULT\n").unwrap_or((&text, ""));
-    if !messages.is_empty() {
-        print!("{messages}")
+pub(super) fn package_name(path: &Path, root: Option<&PackageRoot>) -> String {
+    if !path.is_dir() {
+        return "command-line-arguments".into();
     }
-    if !status.success() {
-        eprintln!(
-            "FAIL {} {file}:{}:{}: {status}",
-            case.name, at.line, at.column
-        );
-        return Ok(false);
+    if let Some(module) = root.and_then(PackageRoot::module) {
+        return module.to_owned();
     }
-    let mut lines = result.lines().map(str::parse::<usize>);
-    let (Some(Ok(line)),Some(Ok(column)),None)=(lines.next(),lines.next(),lines.next())else{
-        return Err(format!("FAIL {} {file}:{}:{}: missing test result",case.name,at.line,at.column));
-    };
-    if line != 0 {
-        let (file, _, at) = files.location(gownc::Span { line, column });
-        eprintln!(
-            "FAIL {} {file}:{}:{}: assertion failed",
-            case.name, at.line, at.column
-        );
-        Ok(false)
-    } else {
-        println!("PASS {}", case.name);
-        Ok(true)
+    path.canonicalize()
+        .ok()
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .map_or_else(|| ".".into(), |p| p.to_string_lossy().into_owned())
+}
+
+pub(super) struct Report {
+    local: bool,
+    verbose: bool,
+    elapsed: Duration,
+    ran: bool,
+    failed: bool,
+}
+
+impl Report {
+    pub(super) fn new(local: bool, verbose: bool) -> Self {
+        Self {
+            local,
+            verbose,
+            elapsed: Duration::ZERO,
+            ran: false,
+            failed: false,
+        }
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        !self.ran
+    }
+
+    pub(super) fn run(
+        &mut self,
+        files: &Sources,
+        case: &gownc::TestCase,
+        ir: &str,
+        limit: Duration,
+    ) -> Result<(), String> {
+        let err = |e: io::Error| format!("{}: {e}", case.name);
+        let temp = Scratch::new().map_err(err)?;
+        let exe = link(&temp, ir)?;
+        let log = temp.0.join("output");
+        if self.verbose {
+            println!("=== RUN   {}", case.name);
+        }
+        self.ran = true;
+        let start = Instant::now();
+        let mut child = Command::new(exe)
+            .stdout(fs::File::create(&log).map_err(err)?)
+            .spawn()
+            .map_err(err)?;
+        let status = loop {
+            if let Some(status) = child.try_wait().map_err(err)? {
+                break Some(status);
+            }
+            if start.elapsed() >= limit {
+                let _ = child.kill();
+                child.wait().map_err(err)?;
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let elapsed = start.elapsed();
+        self.elapsed += elapsed;
+        let text = fs::read_to_string(log).map_err(err)?.replace("\r\n", "\n");
+        let (messages, result) = text.rsplit_once("\nGOWN-RESULT\n").unwrap_or((&text, ""));
+        let failure = match status {
+            None => Some((case.at, format!("timed out after {}ms", limit.as_millis()))),
+            Some(status) if !status.success() => Some((case.at, status.to_string())),
+            Some(_) => {
+                let mut lines = result.lines().map(str::parse::<usize>);
+                let (Some(Ok(line)),Some(Ok(column)),None)=(lines.next(),lines.next(),lines.next())else{
+                    return Err(format!("{}: missing test result",case.name));
+                };
+                (line != 0).then(|| (gownc::Span { line, column }, "assertion failed".to_owned()))
+            }
+        };
+        if self.local || self.verbose || failure.is_some() {
+            print!("{messages}");
+        }
+        let seconds = elapsed.as_secs_f64();
+        if let Some((position, reason)) = failure {
+            let (file, _, at) = files.location(position);
+            let diagnostic = format!("    {file}:{}:{}: {reason}", at.line, at.column);
+            if self.verbose {
+                println!("{diagnostic}");
+            }
+            println!("--- FAIL: {} ({seconds:.2}s)", case.name);
+            if !self.verbose {
+                println!("{diagnostic}");
+            }
+            self.failed = true;
+        } else if self.verbose {
+            println!("--- PASS: {} ({seconds:.2}s)", case.name);
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish(self, package: &str) -> u8 {
+        let seconds = self.elapsed.as_secs_f64();
+        if self.failed {
+            println!("FAIL");
+            if self.local {
+                println!("exit status 1");
+            }
+            println!("FAIL\t{package}\t{seconds:.3}s");
+            if !self.local {
+                println!("FAIL");
+            }
+            return 1;
+        }
+        if self.local || self.verbose {
+            if !self.ran {
+                println!("testing: warning: no tests to run");
+            }
+            println!("PASS");
+        }
+        let suffix = if !self.ran && !self.local {
+            " [no tests to run]"
+        } else {
+            ""
+        };
+        println!("ok  \t{package}\t{seconds:.3}s{suffix}");
+        0
     }
 }

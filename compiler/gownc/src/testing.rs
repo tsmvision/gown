@@ -80,17 +80,43 @@ pub fn emit_test(
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<String> {
+    let functions = lower_tests(files, Some(test), options, packages, loader)?;
+    Ok(llvm::module(&functions, options))
+}
+
+/// Even when a filter selects nothing, check the entire package before
+/// reporting success. This path must never emit or execute a test binary.
+pub fn check_tests(
+    files: &[&str],
+    options: Options,
+    packages: &[Package<'_>],
+    loader: Option<&mut dyn PackageLoader>,
+) -> PackageResult<()> {
+    lower_tests(files, None, options, packages, loader).map(|_| ())
+}
+
+fn lower_tests(
+    files: &[&str],
+    test: Option<&TestCase>,
+    options: Options,
+    packages: &[Package<'_>],
+    loader: Option<&mut dyn PackageLoader>,
+) -> PackageResult<Vec<mir::Function>> {
     validate_options(options)?;
     let mut module = frontend::parse_files(files, true)?;
-    let Some(arg)=alias(&module) else{return Err(test.at.error("E101","missing testing import").into())};
-    if !module
-        .functions
-        .iter()
-        .any(|f| f.name == test.name && f.at == test.at && is_test(&f.name))
-    {
-        return Err(test.at.error("E101", "unknown test").into());
-    }
-    let main=format!("package main\nfunc main() {{ var state {arg}.T; {}(&mut state); line, column := state.Result(); println(\"\\nGOWN-RESULT\"); println(line); println(column) }}",test.name);
+    let main = if let Some(test) = test {
+        let arg = alias(&module).ok_or_else(|| test.at.error("E101", "missing testing import"))?;
+        if !module
+            .functions
+            .iter()
+            .any(|f| f.name == test.name && f.at == test.at && is_test(&f.name))
+        {
+            return Err(test.at.error("E101", "unknown test").into());
+        }
+        format!("package main\nfunc main() {{ var state {arg}.T; {}(&mut state); line, column := state.Result(); println(\"\\nGOWN-RESULT\"); println(line); println(column) }}",test.name)
+    } else {
+        "package main\nfunc main() {}".to_owned()
+    };
     for f in &mut module.functions {
         if f.name == "main" && f.receiver.is_none() {
             if !f.args.is_empty()
@@ -114,6 +140,5 @@ pub fn emit_test(
         path: "testing",
         source: SOURCE,
     });
-    let functions = sema::lower(module, options, &mapped, loader)?;
-    Ok(llvm::module(&functions, options))
+    sema::lower(module, options, &mapped, loader)
 }

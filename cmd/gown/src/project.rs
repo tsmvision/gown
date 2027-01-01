@@ -165,6 +165,10 @@ pub(super) struct PackageRoot {
 }
 
 impl PackageRoot {
+    pub(super) fn module(&self) -> Option<&str> {
+        self.module.as_deref()
+    }
+
     pub(super) fn new(dir: &str) -> Result<Self, String> {
         let dir = PathBuf::from(dir);
         if !matches!(metadata(&dir)?,Some(t) if t.is_dir()) {

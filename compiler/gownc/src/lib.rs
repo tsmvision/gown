@@ -16,7 +16,7 @@ mod stdlib;
 pub use stdlib::standard_packages;
 mod testing;
 mod unicode;
-pub use testing::{emit_test, test_cases, TestCase};
+pub use testing::{check_tests, emit_test, test_cases, TestCase};
 
 use std::fmt;
 

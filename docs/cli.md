@@ -16,7 +16,7 @@ Use `gown <command> [arguments]`. Prefer single-dash flags before the input. Val
 | Check formatting | `gown fmt -check examples/hello.gown` |
 | List the [standard library](standard-library.md) | `gown list std` |
 | Run a program | `gown run examples/counter.gown` |
-| Run one test | `gown test -run TestQuote -timeout 30s examples/shop` |
+| Run one test with output | `gown test -v -run TestQuote -timeout 30s examples/shop` |
 | Identify the toolchain | `gown version` |
 
 ## Output and status
@@ -28,5 +28,30 @@ Use `gown <command> [arguments]`. Prefer single-dash flags before the input. Val
 - A successful `gown build` leaves both streams empty. Run the executable at the requested `-o` path or the default `build/<name>` path, with the host executable suffix. An existing output is protected.
 - A missing value for a flag such as `-package-root` is a usage error. Both dash spellings produce `flag needs an argument: -package-root`, command usage on standard error and status 2. A provided path that fails package validation has status 1.
 - A compilation failure has status 1. Preserve file, line, column, error code, reason and available notes. Keep diagnostics separate from generated output. A rejected input produces neither IR nor an executable.
+
+## Test output
+
+The [Go test driver](https://github.com/golang/go/blob/go1.27.5/src/cmd/go/internal/test/test.go) distinguishes a local directory from an explicit package list. Gown implements one package per invocation. Compare the following commands from the repository root.
+
+```sh
+gown test examples/checks
+gown test -v -run TestWorker examples/checks
+gown test -run Missing examples/checks
+```
+
+An explicit package prints a tab-separated summary, for example `ok  ` followed by `checks` and `0.113s`. Running `gown test` inside the package also prints captured output and a final `PASS` or `FAIL` before the summary. Use the module path from the local manifest, the directory name for a standalone directory and `command-line-arguments` for a file. Timings vary.
+
+With `-v`, the second example prints lines like these. Individual times use two decimals. The package time uses three.
+
+```text
+=== RUN   TestWorker
+--- PASS: TestWorker (0.06s)
+PASS
+ok  	checks	0.059s
+```
+
+The driver checks the entire package even if the filter matches nothing. A valid explicit package with an empty selection succeeds and appends `[no tests to run]`. A package with no test files gets a `?` summary ending in `[no test files]`. A failed case prints `--- FAIL:`, its location and the reason on standard output. Compiler diagnostics still go to standard error. Each test runs in isolation. Gown currently supports exact-name selection and a per-case timeout. Regular expression filters, cached test results and multiple packages are outside this implementation. The global `gown -v` remains an unknown flag.
+
+## Extending the CLI
 
 When implementing a command or flag, compare the argument order, accepted forms, whitespace, standard streams and exit status with the pinned Go command. Add acceptance and rejection tests and update both manuals. Document Gown-specific extensions, resource controls and unsupported Go operations. Remote module download and execution through a Go runtime are outside the current toolchain.

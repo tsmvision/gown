@@ -277,7 +277,7 @@ fn diagnose(
 
 fn execute() -> Result<u8, String> {
     distribution::check()?;
-    let args = match cli::arguments(env::args().skip(1).collect()) {
+    let cli::Invocation { args, local_test } = match cli::arguments(env::args().skip(1).collect()) {
         Ok(Some(args)) => args,
         Ok(None) => return Ok(0),
         Err(message) => {
@@ -302,6 +302,7 @@ fn execute() -> Result<u8, String> {
     let mut diagnostics = None;
     let mut debug = false;
     let mut timeout = None;
+    let mut verbose = false;
     let mut package_root = None;
     let mut versions = BTreeMap::new();
     let (cmd, filename, output) = match a.as_slice() {
@@ -314,6 +315,7 @@ fn execute() -> Result<u8, String> {
             let mut tasks = None;
             while let Some(&flag) = iter.next() {
                 match flag {
+                    "--v" if *cmd == "test" => verbose = true,
                     "--run" | "-run" if *cmd == "test" && filter.is_none() => {
                         filter = Some(*iter.next().ok_or("expected --run NAME")?);
                     }
@@ -488,13 +490,12 @@ fn execute() -> Result<u8, String> {
             .collect::<Vec<_>>();
         let cases =
             gownc::test_cases(&source, &selected).map_err(|d| diagnostic_files(&entry, d, json))?;
-        let mut found = 0;
-        let mut status = 0;
+        let package = testing::package_name(path, package_root.as_ref());
+        let mut report = testing::Report::new(local_test, verbose);
         for case in cases
             .iter()
             .filter(|test| filter.map_or(true, |n| test.name == n))
         {
-            found += 1;
             if let Some(root) = package_root.as_mut() {
                 root.files.clear();
             }
@@ -503,19 +504,25 @@ fn execute() -> Result<u8, String> {
                 .map(|r| r as &mut dyn gownc::PackageLoader);
             let ir = gownc::emit_test(&source, case, options, &packages, loader)
                 .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, true, json))?;
-            if !testing::run(
+            report.run(
                 &entry,
                 case,
                 &ir,
                 timeout.unwrap_or(std::time::Duration::from_secs(30)),
-            )? {
-                status = 1;
+            )?;
+        }
+        if report.is_empty() {
+            let loader = package_root
+                .as_mut()
+                .map(|r| r as &mut dyn gownc::PackageLoader);
+            gownc::check_tests(&source, options, &packages, loader)
+                .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, true, json))?;
+            if cases.is_empty() && !entry.0.iter().any(|(name, _)| name.ends_with("_test.gown")) {
+                println!("?   \t{package}\t[no test files]");
+                return Ok(0);
             }
         }
-        if found == 0 {
-            return Err(format!("{filename}: no matching tests"));
-        }
-        return Ok(status);
+        return Ok(report.finish(&package));
     }
     let loader = package_root
         .as_mut()

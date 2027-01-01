@@ -17,6 +17,18 @@ TARGETS = {("Windows", "amd64"): "windows-amd64", ("Linux", "x86_64"): "linux-am
            ("Darwin", "arm64"): "darwin-arm64"}
 
 
+def assert_test_pass(text, package, *, cases=(), local=False, empty=False):
+    """Compare the full transcript, permitting only the measured time to vary."""
+    pattern = "".join(re.escape(f"=== RUN   {name}\n{output}--- PASS: {name} (") +
+                      r"\d+\.\d{2}s\)\n" for name, output in cases)
+    if local or cases:
+        pattern += "PASS\n"
+    pattern += re.escape(f"ok  \t{package}\t") + r"\d+\.\d{3}s"
+    if empty:
+        pattern += re.escape(" [no tests to run]")
+    assert re.fullmatch(pattern + "\n", text), (package, text)
+
+
 def check_cli(gown, version, work):
     """Check the same command contract before packaging and after extraction."""
     def run(*args, status=0):
@@ -241,7 +253,8 @@ def check_shop(stable, gown):
         exe = root / ("quote" + EXT)
         call(gown, "build", root, "-o", exe)
         assert call(exe).stdout == expected
-        assert call(gown, "test", root).stdout == "10\n20\n21\n30\n31\nPASS TestQuote\n"
+        assert_test_pass(call(gown, "test", "-v", root).stdout, "demo/shop",
+                         cases=[("TestQuote", "10\n20\n21\n30\n31\n")])
     assert objects[0] == objects[1] and objects[0].count("call void @gown.local.1.init.") == 1
     before = exe.read_bytes()
     absent = root / ("unexpected" + EXT)
@@ -328,7 +341,7 @@ def verify():
     call(gown, "fmt", app, "--check", reject=True)
     call(gown, "fmt", app)
     call(gown, "fmt", app, "--check")
-    assert call(gown, "test", app).stdout == "PASS TestAnswer\n"
+    assert_test_pass(call(gown, "test", app).stdout, app.name)
     exe = WORK / ("answer" + EXT)
     call(gown, "build", app, "-o", exe)
     assert call(exe).stdout == "42\n"

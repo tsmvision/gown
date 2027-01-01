@@ -2004,7 +2004,7 @@ Declare `func init() { ... }` to run setup before `main`. The compiler visits im
 
 Run `gown fmt FILE` or `gown fmt DIR` to format the selected files in place. A directory includes its `_test.gown` sources. The formatter validates the entire package first. A syntax error leaves every file untouched. Formatting uses tabs for indentation, LF line endings and at most one intervening blank line. It preserves literal spellings, comments, explicit semicolons and the positions of significant line breaks. Imports retain their order. `gown fmt DIR --check` lists files that would change, exits with status 1 when changes are needed and writes nothing.
 
-Run `gown test DIR` to discover tests in `_test.gown` files. Passing a single file selects that file alone. Use `--run TestWorker` for one exact name and `--timeout 5s` to set a per-test deadline. The short forms `-run` and `-timeout` also work. The default is 30 seconds. Accept integral milliseconds or seconds from `1ms` to `3600s`. The limit applies to the native test process after compilation. Local module lookup, explicit mappings and `--tasks` work as for `run`.
+Run `gown test DIR` to discover tests in `_test.gown` files. Passing a single file selects that file alone. Use `gown test -v -run TestWorker -timeout 5s examples/checks` to see one test by exact name with a per-test deadline. The longer forms `--run` and `--timeout` also work. The default is 30 seconds. Accept integral milliseconds or seconds from `1ms` to `3600s`. The limit applies to the native test process after compilation. Local module lookup, explicit mappings and `--tasks` work as for `run`.
 
 ```text
 package checks
@@ -2026,7 +2026,7 @@ A test is a free function named `Test` or starting with `Test` followed by a cha
 | `t.Failed()` | Report whether an earlier call failed. |
 | `line, column := t.Result()` | Read the first failure position in the package line table. Both values are zero on success. |
 
-Each case runs in a fresh process with package initializers. A package's original `main` is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. The command exits with status 0 only when at least one test ran and all selected cases passed. Try `./target/debug/gown test examples/checks` for [channel and collection tests](../examples/checks/check_test.gown).
+Each case runs in a fresh process with package initializers. A package's original `main` is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. An explicit package prints an `ok` or `FAIL` summary with a duration. The [verbose mode](cli.md#test-output) shows each case. Running `gown test` without a package also prints captured output and the overall result. An empty selection succeeds only after the entire package passes compilation. Test failures and compiler errors exit with status 1. Try `./target/debug/gown test examples/checks` for [channel and collection tests](../examples/checks/check_test.gown).
 
 ### Local modules
 
@@ -2713,7 +2713,7 @@ gown emit-llvm [check flags] [-debug] [package]
 gown fmt [-check] [package]
 gown list std
 gown run [build flags] package
-gown test [-run name] [-timeout 30s] [package]
+gown test [-v] [-run name] [-timeout 30s] [package]
 gown version
 gown help buildflags
 gown help packages

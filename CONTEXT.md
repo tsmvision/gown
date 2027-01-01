@@ -7,6 +7,7 @@
 - The project is called Gown. Run all builds and checks from the repository root.
 - Follow the [Go command conventions](docs/cli.md) for every CLI command, including flag placement, usage, help formatting, standard streams and exit status. Use `gown version` for the release and host. Match Go’s unknown-flag behavior for top-level `-v`, `-V` and `--version`.
 - Maintain the [standard library](docs/standard-library.md) with the compiler under the same GitHub revision. Adapt the latest stable Go source and its tests. Ship the dependencies and register each port for ordinary imports.
+- After completing the current library, CLI and installation work, create [about twenty runnable projects](docs/example-projects.md) in the existing root `examples/` directory. Include REST endpoints, refer to official Go examples where available and document how to run and test every project.
 - Keep the syntax, names, package layout, call order and error handling familiar to Go developers. Use [existing Go code and tests](docs/go-reuse.md) as the starting point. Preserve working logic and adapt, add or remove code to satisfy Gown's rules. Source compatibility with Go is outside the goal.
 - Provide the [low-level control](docs/go-reuse.md#systems-programming) familiar to C and C++ developers over storage, integer widths, layout, alignment, binary data and native calls. Keep unsafe operations isolated.
 - Adopt Rust-style ownership and borrowing to manage memory without a garbage collector. Use LLVM where possible to reduce the amount of custom code generation.

@@ -1,16 +1,19 @@
 """Format without changing executable behavior and run ordinary Gown tests."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 
+from installed import assert_test_pass
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def call(cli, *args, reject=False):
+def call(cli, *args, reject=False, cwd=ROOT):
     command = [cli, *args]
-    p = subprocess.run(command, cwd=ROOT, capture_output=True, encoding="utf-8", timeout=60)
+    p = subprocess.run(command, cwd=cwd, capture_output=True, encoding="utf-8", timeout=60)
     if p.returncode != int(reject):
         raise AssertionError((command, p.returncode, p.stdout[:300], p.stderr))
     return p
@@ -70,25 +73,36 @@ def run(cli, work):
     formatting(cli, work)
     bad_signatures(cli, work)
     asn1 = ROOT / "src/encoding/asn1"
-    assert call(cli, "test", asn1).stdout == "PASS TestTagAndLength\n"
+    assert_test_pass(call(cli, "test", "-v", asn1).stdout, "asn1", cases=[("TestTagAndLength", "")])
     sample = ROOT / "examples/checks"
-    assert call(cli, "test", sample).stdout == "PASS TestWorker\nPASS TestCollection\n"
-    worker = call(cli, "test", sample / "check_test.gown", "--run", "TestWorker", "--tasks", "native")
-    assert worker.stdout == "PASS TestWorker\n"
-    assert "no matching tests" in call(cli, "test", sample, "-run", "Unknown", reject=True).stderr
+    assert_test_pass(call(cli, "test", sample).stdout, "checks")
+    assert_test_pass(call(cli, "test", cwd=sample).stdout, "checks", local=True)
+    assert_test_pass(call(cli, "test", "-v=false", ".", cwd=sample).stdout, "checks")
+    assert_test_pass(call(cli, "test", "-v", sample).stdout, "checks",
+                     cases=[("TestWorker", ""), ("TestCollection", "")])
+    worker = call(cli, "test", sample / "check_test.gown", "-v", "--run", "TestWorker", "--tasks", "native")
+    assert_test_pass(worker.stdout, "command-line-arguments", cases=[("TestWorker", "")])
+    assert_test_pass(call(cli, "test", sample, "-run", "Unknown").stdout, "checks", empty=True)
+    assert call(cli, "test", ROOT / "examples/hello.gown").stdout == "?   \tcommand-line-arguments\t[no test files]\n"
     bad = ROOT / "tests/data/testing/failures_test.gown"
     first = call(cli, "test", bad, "-run", "TestFirst", reject=True)
-    assert "also failed" in first.stdout and f"FAIL TestFirst {bad}:6:5:" in first.stderr, first
-    batch = call(cli, "test", bad, "--timeout", "500ms", reject=True)
-    assert "FAIL TestBlocked" in batch.stderr and "timed out after 500ms" in batch.stderr
-    assert "PASS TestLater" in batch.stdout and "Testskip" not in batch.stdout
+    assert not first.stderr and re.fullmatch(
+        r"also failed\n--- FAIL: TestFirst \(\d+\.\d{2}s\)\n" + re.escape(f"    {bad}:6:5: assertion failed\n")
+        + r"FAIL\nFAIL\tcommand-line-arguments\t\d+\.\d{3}s\nFAIL\n", first.stdout), first
+    batch = call(cli, "test", "-v", bad, "--timeout", "500ms", reject=True)
+    assert not batch.stderr and "--- FAIL: TestBlocked" in batch.stdout and "timed out after 500ms" in batch.stdout
+    assert "--- PASS: TestLater" in batch.stdout and "Testskip" not in batch.stdout
     # A package main is checked normally but the selected test is the entry.
     app = work / "app"
     app.mkdir()
     (app / "main.gown").write_text('package main\nfunc main(){println(999)}\nfunc answer() int{return 42}\n')
     (app / "app_test.gown").write_text('package main\nimport tlib "testing"\n'
         'func TestMainCode(t &mut tlib.T){t.Check(answer()==42)}\n')
-    assert call(cli, "test", app).stdout == "PASS TestMainCode\n"
+    assert_test_pass(call(cli, "test", "-v", app).stdout, "app", cases=[("TestMainCode", "")])
+    # An empty selection must never hide an ownership violation.
+    (app / "bad_test.gown").write_text('package main\nfunc unused(){a:=[]byte{1}; b:=a; println(a[0])}\n')
+    error = call(cli, "test", "-run=Missing", app, reject=True)
+    assert not error.stdout and "E204" in error.stderr, error
     print("Tools: stable formatting, unchanged output, worker and collection tests, selection, failure location and timeout")
 
 

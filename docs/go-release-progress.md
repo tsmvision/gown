@@ -4,6 +4,8 @@
 
 ## Standard library follow-up
 
+The [runnable example projects](example-projects.md) are queued after this work and its installation checks finish. Implementation is at 0/20. The existing root `examples/` directory stays in place. Start with the REST API project. Report the project count separately from the compiler release and the library steps.
+
 This is active work after the original 32 items. Start from main at `f97e4c0` on the fresh `release/go1.27.5` branch. The original compiler tag remains at `3704106`. The [standard library plan](standard-library.md) tracks the 180 public upstream paths. Follow the [command contract](cli.md) for every CLI change.
 
 The first candidate moves sources to `src`, adds a shared catalog and eight imports, and tests Go help and version behavior. Local checks include a comparison of the Go and Gown examples. Require all three desktop jobs, their standalone installations and archive qualification before marking these changes verified. The next work covers missing numeric and encoding APIs, collection operations, and the remaining library groups. Record the exact compiler revision used by the tap and keep the prior published archive unchanged.
@@ -13,6 +15,8 @@ The first candidate moves sources to `src`, adds a shared catalog and eight impo
 [Run 224](https://github.com/tsmvision/gown/actions/runs/53103179013) exposed a Windows CRT warning on the scheduler's environment lookup. Use the MSVC copy of the variable and free it after validation. Keep the silent-build assertion. [The first tap trial](https://github.com/tsmvision/homebrew-gown/actions/runs/53103314267) passed on Apple silicon. Refresh its pin for the corrected source and repeat the install check. Step 04 now includes both standard Base32 alphabets with typed errors and compile-time buffer checks. Further numeric, checksum and encoding APIs remain open.
 
 The Ubuntu and macOS regressions in run 224 also found two old expectations for flags with no value. The [package tests](../tests/local_packages.py) now cover all 24 combinations of four commands, three package flags and two spellings. The full local package suite passed. [Run 225](https://github.com/tsmvision/gown/actions/runs/53103787132) still has the old expectations. [Its tap trial](https://github.com/tsmvision/homebrew-gown/actions/runs/53103825325) passed including Base32. The subsequent candidate adds the missing math/bits divisions, tested against Go with [a reproducible comparison](standard-library.md#reproduce-the-division-comparison). Verify both repositories at the updated source before delivery.
+
+[Run 226](https://github.com/tsmvision/gown/actions/runs/53104463219) tests the package flags and math/bits changes at `25eb268`. [Its Homebrew installation](https://github.com/tsmvision/homebrew-gown/actions/runs/53104489666) passed. The next revision also tracks the [test output modes](cli.md#test-output) for local directories, explicit packages, individual files, empty selections and verbose output. The local tooling, modules and streams suites passed. Keep the testing changes with the source revision used for the next Homebrew check.
 
 ## Documentation completed
 

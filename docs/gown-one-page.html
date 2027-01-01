@@ -1781,7 +1781,7 @@ println(*v)
 </div>
 <div class="topic" id="formatting-and-testing"><h3><span class="num">54</span>Formatting and testing</h3>
 <p>Run <code>gown fmt FILE</code> or <code>gown fmt DIR</code> to format the selected files in place. A directory includes its <code>_test.gown</code> sources. The formatter validates the entire package first. A syntax error leaves every file untouched. Formatting uses tabs for indentation, LF line endings and at most one intervening blank line. It preserves literal spellings, comments, explicit semicolons and the positions of significant line breaks. Imports retain their order. <code>gown fmt DIR --check</code> lists files that would change, exits with status 1 when changes are needed and writes nothing.</p>
-<p>Run <code>gown test DIR</code> to discover tests in <code>_test.gown</code> files. Passing a single file selects that file alone. Use <code>--run TestWorker</code> for one exact name and <code>--timeout 5s</code> to set a per-test deadline. The short forms <code>-run</code> and <code>-timeout</code> also work. The default is 30 seconds. Accept integral milliseconds or seconds from <code>1ms</code> to <code>3600s</code>. The limit applies to the native test process after compilation. Local module lookup, explicit mappings and <code>--tasks</code> work as for <code>run</code>.</p>
+<p>Run <code>gown test DIR</code> to discover tests in <code>_test.gown</code> files. Passing a single file selects that file alone. Use <code>gown test -v -run TestWorker -timeout 5s examples/checks</code> to see one test by exact name with a per-test deadline. The longer forms <code>--run</code> and <code>--timeout</code> also work. The default is 30 seconds. Accept integral milliseconds or seconds from <code>1ms</code> to <code>3600s</code>. The limit applies to the native test process after compilation. Local module lookup, explicit mappings and <code>--tasks</code> work as for <code>run</code>.</p>
 <figure class="example"><figcaption class="bar">Reference<button type="button" hidden data-copy="ex57">Copy</button></figcaption><pre><code id="ex57">package checks
 
 import &quot;testing&quot;
@@ -1797,7 +1797,7 @@ func TestAnswer(t &amp;mut testing.T) {
 | <code>t.Fail()</code> | Record a failure without printing a message. |
 | <code>t.Failed()</code> | Report whether an earlier call failed. |
 | <code>line, column := t.Result()</code> | Read the first failure position in the package line table. Both values are zero on success. |</p>
-<p>Each case runs in a fresh process with package initializers. A package&#x27;s original <code>main</code> is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. The command exits with status 0 only when at least one test ran and all selected cases passed. Try <code>./target/debug/gown test examples/checks</code> for <a href="../examples/checks/check_test.gown">channel and collection tests</a>.</p>
+<p>Each case runs in a fresh process with package initializers. A package&#x27;s original <code>main</code> is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. An explicit package prints an <code>ok</code> or <code>FAIL</code> summary with a duration. The [verbose mode](cli.md#test-output) shows each case. Running <code>gown test</code> without a package also prints captured output and the overall result. An empty selection succeeds only after the entire package passes compilation. Test failures and compiler errors exit with status 1. Try <code>./target/debug/gown test examples/checks</code> for <a href="../examples/checks/check_test.gown">channel and collection tests</a>.</p>
 </div>
 <div class="topic" id="local-modules"><h3><span class="num">55</span>Local modules</h3>
 <p>A <a href="../examples/shop/gown.mod">gown.mod</a> in the entry directory or beside the entry file enables offline module lookup. An explicit <code>--package-root DIR</code> selects <code>DIR</code> and its own manifest instead. The loader does not search parent directories.</p>
@@ -2274,7 +2274,7 @@ gown emit-llvm [check flags] [-debug] [package]
 gown fmt [-check] [package]
 gown list std
 gown run [build flags] package
-gown test [-run name] [-timeout 30s] [package]
+gown test [-v] [-run name] [-timeout 30s] [package]
 gown version
 gown help buildflags
 gown help packages

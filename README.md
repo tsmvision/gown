@@ -98,7 +98,7 @@ The [local package example](examples/local/main.gown) prints `42`. The `check`, 
 
 The [shop example](examples/shop/gown.mod) combines two entry files, a local package and a pinned dependency. Run `./target/debug/gown run examples/shop` to print the initialization order followed by `42`. Pass a directory to include the other source files in the package. See [package and manifest rules](docs/language.md#local-modules).
 
-Use `./target/debug/gown fmt examples/shop --check` to preview formatting changes. Run `./target/debug/gown test examples/checks` to exercise a worker and a collection as [Gown tests](examples/checks/check_test.gown). See [formatting and testing](docs/language.md#formatting-and-testing) for test selection and time limits.
+Use `./target/debug/gown fmt -check examples/shop` to preview formatting changes. Run `./target/debug/gown test examples/checks` to exercise a worker and a collection as [Gown tests](examples/checks/check_test.gown). Add `-v` after `test` for [per-test results](docs/cli.md#test-output). See [formatting and testing](docs/language.md#formatting-and-testing) for test selection and time limits.
 
 [Binary file output](examples/copy-file.gown) uses `io.Copy`, an owned `os.File` and explicit close results. The [stream suite](tests/streams.py) runs this example in a temporary directory to avoid overwriting existing files. The [multi-reader example](tests/pass/go-multi.gown) checks that a final byte arrives once, even when its reader reports EOF in the same call.
 

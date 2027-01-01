@@ -7,6 +7,7 @@ import sys
 import tempfile
 
 from memory import instrument
+from installed import assert_test_pass
 
 ROOT = Path(__file__).resolve().parents[1]
 CLANG = os.environ.get("GOWN_CLANG", "clang")
@@ -159,7 +160,8 @@ def run(cli, work):
     failures(cli, area)
     rejection(cli, area)
     paths = ROOT / "tests/data/streams/path_test.gown"
-    assert call(area, cli, "test", paths) == "PASS TestPaths\n"
+    assert_test_pass(call(area, cli, "test", "-v", paths), "command-line-arguments",
+                     cases=[("TestPaths", "")])
     print("Streams: 3 byte-exact copies, path tests, 7 rejections, open and write errors, 3 closes per trial at O0/O2")
 
 

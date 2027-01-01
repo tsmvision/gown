@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 
+from installed import assert_test_pass
+
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "examples/shop"
 OUTPUT = "10\n20\n21\n30\n31\n42\n"
@@ -203,7 +205,9 @@ def run(cli, work):
         output = work / (f"shop {i}" + (".exe" if os.name == "nt" else ""))
         invoke(cli, "build", root, "-o", output)
         assert invoke(output).stdout == OUTPUT
-    assert invoke(cli, "test", roots[1]).stdout == "10\n20\n21\n30\n31\nPASS TestQuote\n"
+    assert_test_pass(invoke(cli, "test", "-v", roots[1]).stdout, "demo/shop",
+                     cases=[("TestQuote", "10\n20\n21\n30\n31\n")])
+    assert_test_pass(invoke(cli, "test", roots[1]).stdout, "demo/shop")
     errors = failures(cli, work)
     print(f"Modules: two checkouts, identical IR, 2 native run/build pairs, {errors} rejections on four commands")
 
