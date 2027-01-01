@@ -45,18 +45,62 @@ fn change(state: &mut Holes, s: Slot, n: usize, i: usize, missing: bool) {
     }
 }
 
-pub(super) fn check(f: &Function, access: &[Vec<(Place, bool)>]) -> Result<()> {
+// Trace one reaching move only on a failing read. Keeping a source location
+// per element at every instruction would discard the compact bitset advantage.
+fn move_site(
+    f: &Function,
+    next: &[Vec<usize>],
+    reachable: &[bool],
+    read: usize,
+    slot: Slot,
+    index: usize,
+) -> Option<usize> {
+    let matches = |p: Place| {
+        p.slot == slot && matches!(p.index, Some(Operand::Literal(n)) if n as usize == index)
+    };
+    let mut queue = VecDeque::new();
+    for (pc, inst) in f.code.iter().enumerate() {
+        if reachable[pc] && matches!(inst.op, Action::TakeOwner(_, p) if matches(p)) {
+            for &dst in &next[pc] {
+                queue.push_back((dst, pc));
+            }
+        }
+    }
+    let mut visited = vec![false; f.code.len()];
+    while let Some((pc, origin)) = queue.pop_front() {
+        if pc == read {
+            return Some(origin);
+        }
+        if visited[pc] {
+            continue;
+        }
+        visited[pc] = true;
+        match f.code[pc].op {
+            Action::Vacant(s, ..) if s == slot => continue,
+            Action::Store(p, _) if (p.slot == slot && p.index.is_none()) || matches(p) => continue,
+            Action::TakeOwner(_, p) if matches(p) => continue,
+            _ => queue.extend(next[pc].iter().map(|&dst| (dst, origin))),
+        }
+    }
+    None
+}
+
+pub(super) fn first_error(
+    f: &Function,
+    access: &[Vec<(Place, bool)>],
+) -> Option<(usize, crate::Diagnostic)> {
     if !f
         .code
         .iter()
         .any(|i| matches!(i.op, Action::Vacant(..) | Action::TakeOwner(..)))
     {
-        return Ok(());
+        return None;
     }
     let next = f.successors();
     let mut before = vec![Holes::new(); f.code.len()];
     let mut seen = vec![false; f.code.len()];
     let mut queue = VecDeque::from([0]);
+    seen[0] = true;
     while let Some(pc) = queue.pop_front() {
         let mut out = before[pc].clone();
         match f.code[pc].op {
@@ -115,18 +159,29 @@ pub(super) fn check(f: &Function, access: &[Vec<(Place, bool)>]) -> Result<()> {
                 word * 64 + mask.trailing_zeros() as usize
             };
             let local = &f.locals[place.slot];
-            return Err(inst
-                .at
-                .error(
-                    "E209",
-                    format!(
-                        "element '{}[{i}]' may be uninitialized or moved",
-                        local.name
-                    ),
-                )
+            let mut issue = inst.at.error(
+                "E209",
+                format!(
+                    "element '{}[{i}]' may be uninitialized or moved",
+                    local.name
+                ),
+            );
+            if let Some(site) = move_site(f, &next, &seen, pc, place.slot, i) {
+                let when = if site >= pc {
+                    " on a previous loop iteration"
+                } else {
+                    ""
+                };
+                issue = issue.note(
+                    f.code[site].at,
+                    format!("ownership of '{}[{i}]' moves here{when}", local.name),
+                );
+            }
+            issue = issue
                 .note(local.at, "fixed owner array declared here")
-                .help("initialize this element on every path before reading or borrowing it"));
+                .help("initialize this element on every path before reading or borrowing it");
+            return Some((pc, issue));
         }
     }
-    Ok(())
+    None
 }

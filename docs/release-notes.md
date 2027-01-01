@@ -43,6 +43,8 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - `io.MultiReader` advances past a reader that returns data and EOF together. The last input returns its bytes with EOF. Intermediate bytes are returned with nil. Wrapped errors and invalid counts leave the input available for retry.
 
+- `E209` now identifies a reachable move that left a fixed array element vacant. When both a whole owner and an element are unavailable, the first invalid access in the compiler's instruction order is reported first.
+
 ## Inherited behavior under review
 
 Gown adapts Go implementations and syntax to explicit ownership, checked borrowing and native code generation. The compiler rejects conflicting loans, invalid moves and other proven errors before writing an executable. Native applications use deterministic cleanup without a garbage collector.

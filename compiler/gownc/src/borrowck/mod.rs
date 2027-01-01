@@ -289,8 +289,15 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
             });
         }
     }
-    moves::check(f, &access)?;
-    initialized::check(f, &access)?;
+    // Whole-owner moves and vacant elements are separate dataflow problems.
+    // Report the first invalid access in MIR order regardless of which found it.
+    if let Some((_, error)) = moves::first_error(f, &access)
+        .into_iter()
+        .chain(initialized::first_error(f, &access))
+        .min_by_key(|(pc, _)| *pc)
+    {
+        return Err(error);
+    }
     let live = liveness(f, &access, &loans);
     // Registrations occur only in the outer block and dominate all later
     // accesses. A mutable reference to an entire record permits replacement.

@@ -101,6 +101,14 @@ The [initialization analysis](../compiler/gownc/src/borrowck/initialized.rs) mar
 
 A slice has no holes in its live prefix. A live element borrow conflicts with growth and with removal, which shifts later elements. [Range lowering](../compiler/gownc/src/sema/range.rs) gives the element a shared reborrow and keeps the source live along back edges. `slices.Take` transfers the removed value to its caller and clears the trailing storage. A replacement evaluates the new value before releasing the old one. A fresh cloned element owns every nonempty payload independently.
 
+### Tracing a vacant element
+
+In the [branch example](../tests/pass/owner-paths.gown) both branches put an owned buffer in `slots[0]`. The negative branch consumes it and returns. Each loop iteration moves the value out, changes one byte and puts the value back before the next iteration. All paths reaching the final read have an initialized element. For inputs −1, 0, 1 and 2 the outputs are 17, 17, 42 and 43.
+
+In the [failing program](../tests/fail/owner-path.gown) the branch removes the buffer on line 9. The read on line 12 can therefore fail. E209 points to the read, a move that can reach it and the declaration on line 6. Initialization on another branch cannot restore this slot. Reassign it on the path that moved it or return from that path.
+
+Whole-owner moves and vacant elements have separate dataflow analyses. Compare the two first invalid uses by instruction order in MIR. On a failed element read only, trace the same array and literal index forward from reachable takes, stopping on definite replacement, declaration or return. A possible dynamic write cannot prove restoration. Identify an earlier loop iteration when the path comes back to the same instruction. [Regression tests](../compiler/gownc/tests/owners.rs) check both diagnostic orders and exclude moves followed by a refill or return.
+
 ## Owned maps
 
 A map owns its table, runtime string keys and noncopyable values. Writes move those keys and values. A repeated key releases the previous pair. A lookup and `range` lend owners with a shared loan rooted at the entire map. The compiler keeps an entry's length separate from the map count. An attempted [insertion](../tests/fail/map-entry.gown) or [removal](../tests/fail/map-take.gown) before the last use fails with `E201`. Changing a [borrowed value](../tests/fail/map-value.gown) fails with `E202`. Reusing a [transferred key](../tests/fail/map-key-moved.gown) fails with `E204`.

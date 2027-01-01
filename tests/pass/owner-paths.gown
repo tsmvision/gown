@@ -1,0 +1,30 @@
+package main
+
+func first(value &[]byte) int { return value[0] }
+
+func choose(n int) int {
+    var slots [1][]byte
+    if n > 0 {
+        slots[0] = []byte{41}
+    } else {
+        slots[0] = []byte{17}
+    }
+    if n < 0 {
+        early := slots[0]
+        return first(early)
+    }
+    for n > 0 {
+        item := slots[0]
+        item[0]++
+        slots[0] = item
+        n--
+    }
+    return first(slots[0])
+}
+
+func main() {
+    println(choose(-1))
+    println(choose(0))
+    println(choose(1))
+    println(choose(2))
+}

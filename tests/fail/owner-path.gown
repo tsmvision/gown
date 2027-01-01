@@ -1,0 +1,15 @@
+package main
+
+func first(value &[]byte) int { return value[0] }
+
+func choose(take bool) int {
+    var slots [1][]byte
+    slots[0] = []byte{42}
+    if take {
+        item := slots[0]
+        println(first(item))
+    }
+    return first(slots[0])
+}
+
+func main() { println(choose(true)) }

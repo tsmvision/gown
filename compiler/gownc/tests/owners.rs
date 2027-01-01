@@ -71,6 +71,53 @@ fn a_fixed_slot_must_be_ready_on_every_path() {
 }
 
 #[test]
+fn vacant_elements_report_only_a_move_that_reaches_the_read() {
+    emit_llvm(include_str!("../../../tests/pass/owner-paths.gown")).unwrap();
+    let source = include_str!("../../../tests/fail/owner-path.gown");
+    let error = check(source).unwrap_err();
+    assert_eq!((error.code, error.span.line), ("E209", 12));
+    assert_eq!(error.related[0].0.line, 9);
+    assert!(error.related[0].1.contains("slots[0]"));
+    assert_eq!(error.related[1].0.line, 6);
+    assert_eq!(emit_llvm(source).unwrap_err(), error);
+
+    let src =
+        sample("rows := [1]Row{makeRow()}\nfor n > 0 {\n x := rows[0]\n printRow(x)\n n--\n}");
+    let issue = check(&src).unwrap_err();
+    assert_eq!((issue.code, issue.span.line), ("E209", 9));
+    assert_eq!(issue.related[0].0.line, 9);
+    assert!(issue.related[0].1.contains("previous loop iteration"));
+    assert_eq!(emit_llvm(&src).unwrap_err(), issue);
+
+    // The move cannot reach the failing read through a return or a refill.
+    for end in ["return", "rows[0] = x"] {
+        let src = sample(&format!(
+            "var rows [1]Row\nif n > 0 {{ rows[0] = makeRow(); x := rows[0]; printRow(x); {end} }}\nprintRow(rows[0])"
+        ));
+        let issue = check(&src).unwrap_err();
+        assert_eq!((issue.code, issue.span.line), ("E209", 9));
+        assert_eq!(issue.related.len(), 1);
+        assert_eq!(issue.related[0].0.line, 7);
+        assert_eq!(emit_llvm(&src).unwrap_err(), issue);
+    }
+}
+
+#[test]
+fn initialization_and_moves_report_the_first_invalid_access() {
+    for (body, code) in [
+        ("printRow(rows[0])\nprintRow(x)", "E209"),
+        ("printRow(x)\nprintRow(rows[0])", "E204"),
+    ] {
+        let src = sample(&format!(
+            "var rows [1]Row\nx := makeRow()\ny := x\n{body}\nprintRow(y)"
+        ));
+        let issue = check(&src).unwrap_err();
+        assert_eq!((issue.code, issue.span.line), (code, 10));
+        assert_eq!(emit_llvm(&src).unwrap_err(), issue);
+    }
+}
+
+#[test]
 fn accesses_preserve_move_and_loan_boundaries() {
     for body in [
         "rows:=[]Row{makeRow()}; p:=&rows[0]; rows=append(rows,makeRow()); printRow(p)",

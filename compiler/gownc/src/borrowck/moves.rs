@@ -2,9 +2,12 @@
 use super::*;
 use std::collections::{BTreeMap, VecDeque};
 
-pub(super) fn check(f: &Function, access: &[Vec<(Place, bool)>]) -> Result<()> {
+pub(super) fn first_error(
+    f: &Function,
+    access: &[Vec<(Place, bool)>],
+) -> Option<(usize, crate::Diagnostic)> {
     if !f.code.iter().any(|i| matches!(i.op, Action::Move(..))) {
-        return Ok(());
+        return None;
     }
     let next = f.successors();
     // Keep one reachable move site per owner for the diagnostic, even at a join.
@@ -65,7 +68,7 @@ pub(super) fn check(f: &Function, access: &[Vec<(Place, bool)>]) -> Result<()> {
                     crate::Ty::Owners(..) => "collection",
                     _ => "buffer",
                 };
-                return Err(inst
+                let issue = inst
                     .at
                     .error("E204", format!("use of moved {kind} '{name}'"))
                     .note(
@@ -74,9 +77,10 @@ pub(super) fn check(f: &Function, access: &[Vec<(Place, bool)>]) -> Result<()> {
                     )
                     .help(format!(
                         "borrow '{name}' for reading or reinitialize it on every path before use"
-                    )));
+                    ));
+                return Some((i, issue));
             }
         }
     }
-    Ok(())
+    None
 }

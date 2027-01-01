@@ -21,6 +21,10 @@ Use the [development matrix](compatibility.md#current-development-comparison) to
 
 The [source checker](../scripts/go_source.py) reads the exact API file from the Go tree and reproduces the package line counts saved in the [manifest](../upstream/go1.27.5/source.json). The support check requires every package to appear exactly once. This only accounts for API records. Require the actual native and install jobs before accepting the demonstration.
 
+## Branch and loop ownership checks
+
+The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `43` on separate lines. Run it through the desktop build, the O0 and O2 owner checks and the sanitizer. The [rejection](../tests/fail/owner-path.gown) expects E209 on line 12 with no IR or executable. The [compiler tests](../compiler/gownc/tests/owners.rs) compare validation with IR emission for the move on line 9, a previous loop iteration, a branch that returned, a replenished slot and two programs with opposite E204 and E209 ordering.
+
 ## Integer and packet checks
 
 Run the [width checks](../compiler/gownc/tests/widths.rs) and [word tests](../compiler/gownc/tests/byte_order.rs) with the rest of the compiler suite. The [desktop driver](../tests/desktop.py) checks five traps for dynamic shifts and conversions, plus invalid constant, short-view and known-variable diagnostics across all four CLI commands. The [smoke checks](../tests/smoke.py) compare the bit, width and packet examples at O0 and O2. The packet uses [upstream byte vectors](go-reuse.md#integer-operations) for both byte orders. The arithmetic example creates one byte buffer. Check that allocation separately from examples requiring no heap.

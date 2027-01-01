@@ -9,10 +9,10 @@
 | Target | `go1.27.5` from [golang/go](https://github.com/golang/go/tree/f5502b774a978526436e7e00b1ddcdd37467d183). Development is active. |
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
-| Stage | 1 of 8. Baseline and first port. |
-| Current item | 04 of 32. Verify the behavior matrix and prepare the stage 1 demonstration. The first three items are under hosted verification. |
+| Stage | 2 of 8. Memory safety. Independent implementation can continue during earlier verification. |
+| Current item | 05 of 32. Trace fixed-element moves and order competing ownership errors. The stage 1 review is pending hosted evidence. |
 | Accepted items | 0 of 32. Prior branch results have separate evidence. |
-| First open checks | Track the native, installation and qualification jobs for the four work items. Record the first stage demonstration against the final passing SHA. Continue the control-flow checks in item 05 while independent jobs run. |
+| First open checks | Check [run 183](https://github.com/tsmvision/gown/actions/runs/53075863399) for the first comparison, then verify the new diagnostic on three native hosts. Review overlapping views and field loans in item 06. |
 | Last report at transition | 21:00 New York on 2026-12-31. The old denominator was retired after this report. The next report is due at 22:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -53,6 +53,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - [c873dd6](https://github.com/tsmvision/gown/commit/c873dd6c40be0345039b70e1aa8fd4ca7608e25d) started [run 182](https://github.com/tsmvision/gown/actions/runs/53075518188). Check that the bounded reader fixture prints `ok` and the conflicting loan fails at line 9. The Windows desktop job on [run 180](https://github.com/tsmvision/gown/actions/runs/53074894148/job/164350794619) passed. It covers only the first item.
 - The [comparison](compatibility.md#current-development-comparison) covers 12 behavior pairs. Each positive program is in the desktop run and build suite. Each negative case has a tested source line and diagnostic. The [upstream API inventory](https://github.com/golang/go/blob/go1.27.5/api/go1.27.txt) has 317 rows covering 24 distinct packages. Verify every package's disposition separately from Gown runtime coverage.
 - The [matrix checker](../tests/support_matrix.py) accepted the supported and adapted cases, then rejected seven altered inputs. An import or a file absent from the desktop suite cannot establish support. Pending demonstrations include installed channel output, the E204 location and final-byte behavior on each host. No percentage is inferred from the API count.
+
+### 2026-12-31 · Item 05 · Initialization on paths
+
+- The support matrix reached the remote at [8132a31](https://github.com/tsmvision/gown/commit/8132a31ebf8500d21e123dd5626baab7433552ff). Its [Ubuntu source and matrix step](https://github.com/tsmvision/gown/actions/runs/53075863399/job/164353977109) passed. The complete job matrix is still open.
+- Compared [assignment processing](go-reuse.md#assignment-and-initialization) with Gown's control-flow checks. The earlier compiler always ran E204 before E209 and only reported the declaration of a vacant element. A separate trace on a failed read can now identify a move that reaches the read. Return and definite replacement terminate that path.
+- The [positive fixture](../tests/pass/owner-paths.gown) exercises both arms, early return and zero, one and two iterations. [The failing fixture](../tests/fail/owner-path.gown) needs E209 on line 12, a move on line 9 and the declaration on line 6. Check the [two error orders](../compiler/gownc/tests/owners.rs), no IR or executable and optimized cleanup before accepting.
 
 ## Resume in order
 

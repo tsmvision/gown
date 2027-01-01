@@ -42,6 +42,7 @@ OWNER_PROGRAMS = {
     "tests/pass/go-clone.gown": "1\n2\n3\n1\n2\n3\n3\n2\n2\n0\n0\n",
     "tests/pass/owner-growth.gown": "256\n512\n832\n1232\nx\n832\n",
     "tests/pass/owner-replace.gown": "",
+    "tests/pass/owner-paths.gown": "17\n17\n42\n43\n",
     "tests/pass/owner-queue.gown": "10\nbody\n1\n2\n",
 }
 PASS = {
@@ -311,7 +312,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "map-take": (10, "E201"),
         "map-value": (7, "E202"),
         "map-bounds": (7, "E104"),
-        "owner-loan": (6, "E201"), "owner-hole": (8, "E209"),
+        "owner-loan": (6, "E201"), "owner-hole": (8, "E209"), "owner-path": (12, "E209"),
         "owner-field": (7, "E205"), "owner-take": (9, "E104"),
         "fractional-int": (4, "E102"), "float-mask": (5, "E102"),
         "packet-short": (7, "E104"),
