@@ -365,6 +365,8 @@ impl Table {
                     "\n",
                     include_str!("../../../../library/strings/split.gown"),
                     "\n",
+                    include_str!("../../../../library/strings/case.gown"),
+                    "\n",
                     include_str!("../../../../library/internal/space.gown")
                 ),
                 "strconv" if self.options.profile == Profile::Std => concat!(

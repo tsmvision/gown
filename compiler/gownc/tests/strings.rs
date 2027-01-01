@@ -130,3 +130,22 @@ fn splitting_and_joining_keep_independent_text_owners() {
     assert_eq!((d.code, d.span.line), ("E204", 8));
     assert_eq!(emit_llvm(moved).unwrap_err(), d);
 }
+
+#[test]
+fn case_conversion_borrows_the_input_and_checks_transform_signatures() {
+    let app = include_str!("../../../tests/pass/go-case.gown");
+    let ir = emit_llvm(app).unwrap();
+    for op in ["Map", "ToLower", "ToUpper", "ToTitle"] {
+        assert!(ir.contains(&format!("@gown.strings.{op}(")));
+    }
+    let bad = include_str!("../../../tests/fail/map-case-type.gown");
+    let d = check(bad).unwrap_err();
+    assert_eq!((d.code, d.span.line), ("E102", 8));
+    assert_eq!(emit_llvm(bad).unwrap_err(), d);
+    let moved = r#"package main
+import "strings"
+func main() { s := "a"; t := s; a := strings.ToLower(s) }"#;
+    let d = check(moved).unwrap_err();
+    assert_eq!(d.code, "E204");
+    assert_eq!(emit_llvm(moved).unwrap_err(), d);
+}

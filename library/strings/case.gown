@@ -1,0 +1,41 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/strings/strings.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+// Evaluate mapping exactly once per code point. Delay the byte buffer
+// until the first change, then copy the untouched prefix in one step.
+func Map(mapping func(int) int, s &string) string {
+	var data []byte
+	written := 0
+	for i := 0; i < len(s); {
+		source, width := utf8.DecodeRuneInString(s[i:])
+		r := mapping(source)
+		if r == 0 || r > unicode.MaxRune || r >= 55296 && r <= 57343 {
+			r = unicode.ReplacementChar
+		}
+		if len(data) == 0 && r != source {
+			data = make([]byte, len(s))
+			written = copy(&mut data, s[:i])
+		}
+		if len(data) != 0 && r >= 0 {
+			if utf8.RuneLen(r) > len(data)-written {
+				next := make([]byte, len(data)*2+utf8.UTFMax)
+				copy(&mut next, data[:written])
+				data = next
+			}
+			n := utf8.EncodeRune(&mut data[written:], r)
+			written += n
+		}
+		i += width
+	}
+	// A returned owner remains usable after the caller releases its input.
+	if len(data) == 0 { return Clone(s) }
+	return decodedText(data[:written])
+}
+
+func ToUpper(s &string) string { return Map(unicode.ToUpper, s) }
+func ToLower(s &string) string { return Map(unicode.ToLower, s) }
+func ToTitle(s &string) string { return Map(unicode.ToTitle, s) }

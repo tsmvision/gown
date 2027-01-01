@@ -1,0 +1,10 @@
+package main
+
+import "strings"
+
+func predicate(r int) bool { return r > 0 }
+
+func main() {
+	value := strings.Map(predicate, "b")
+	println(value)
+}

@@ -477,6 +477,8 @@ func main() {
 
 This prints `4` and `aλb`. The view uses the original storage until its last use. Replacing or moving `text` earlier gives `E201`. A literal argument such as `view("abc")` has static storage. Bind a call that produces an owned string to a local before lending it. An escaping local or a view of an owned temporary gives `E205`.
 
+`strings.ToUpper(s)`, `strings.ToLower(s)` and `strings.ToTitle(s)` map every code point to its Unicode 6.0.0 simple case. The title operation applies to each character. Use `strings.Map(f, s)` with `func f(r int) int` for a custom transform. A negative result drops the character. Zero, a surrogate or a value above `unicode.MaxRune` becomes the replacement character so the result remains NUL-free UTF-8. The input is borrowed. Even an unchanged [result](../tests/pass/go-case.gown) has an independent owner.
+
 `parts := strings.Split(s, sep)` returns an owned `[]string`. `strings.SplitAfter(s, sep)` keeps each separator with the previous piece. Add a final limit to `SplitN` or `SplitAfterN`. A negative limit keeps all pieces, zero returns an empty list and a positive limit leaves the remaining text in the last piece. An empty separator splits at Unicode code points. `strings.Fields(s)` omits empty pieces and splits on runs of whitespace. `strings.Join(parts, sep)` borrows both arguments and returns independent text. Changing a piece leaves the input and any earlier join intact.
 
 Use `copy := strings.Clone(s)` to get a separate owner. The signature is `func Clone(text &string) string`. A literal, an owner or a shared reference can supply the input. A nonempty result owns a UTF-8 copy. An empty result needs no allocation. In the [clone example](../examples/string-clone.gown), replacing the original leaves the copy of `λ猫` intact with a length of five bytes.
@@ -785,6 +787,7 @@ Use `ok, err := path.Match("src/*.gown", name)` to match the entire name. Both i
 
 Import `"path/filepath"` for [host path operations](../tests/pass/go-filepath.gown) in `alloc` or `std`. These calls work on text alone. The `Separator` and `ListSeparator` constants are integer byte values. Windows uses backslash and semicolon. Linux and macOS use slash and colon.
 
+- `filepath.HasPrefix(name, prefix)` checks a text prefix. Windows retries with both strings lowercased. All hosts preserve the original separators. A matching prefix alone does not establish that a path lies inside a directory.
 - `ok, err := filepath.Match(pattern, name)` borrows both inputs. Test `errors.Is(err, filepath.ErrBadPattern)` for a malformed pattern. Wildcards stop at the host separator. On Windows a backslash is a literal separator and escaping is disabled. The matcher does not normalize slash direction.
 - `filepath.Clean(name)` removes redundant separators and dot elements. Only a root such as `/` or a Windows drive root keeps its trailing separator. Windows recognizes both slash forms and protects the server and share of a UNC volume. A bare drive such as `C:` cleans to `C:.`.
 - `filepath.VolumeName(name)` returns the drive or share on Windows and empty text on other hosts. `filepath.IsAbs(name)` requires a rooted path with a volume on Windows. `filepath.ToSlash(name)` and `filepath.FromSlash(name)` change individual separators without cleaning.

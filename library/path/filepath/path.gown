@@ -10,6 +10,7 @@ package filepath
 import (
 	"path"
 	"errors"
+	"strings"
 )
 
 func slash(b int) bool {
@@ -34,6 +35,16 @@ func volumeLen(name &string) int {
 func VolumeName(name &string) string {
 	n := volumeLen(name)
 	return cloneText(name[:n])
+}
+
+// The tagged Windows helper retries after simple lowercasing both
+// inputs. Neither host cleans or canonicalizes separators here.
+func HasPrefix(name, prefix &string) bool {
+	if strings.HasPrefix(name, prefix) { return true }
+	if Separator != 92 { return false }
+	lower := strings.ToLower(name)
+	key := strings.ToLower(prefix)
+	return strings.HasPrefix(lower, key)
 }
 
 func IsAbs(name &string) bool {

@@ -1,0 +1,91 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/strings/strings_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+	"path/filepath"
+)
+
+func check(got, want &string) {
+	if got != want { println("mapped"); println(got); println(want) }
+}
+
+func upper(s, want &string) {
+	out := strings.ToUpper(s)
+	check(out, want)
+	check(strings.ToUpper(out), out)
+	if utf8.RuneCountInString(s) != utf8.RuneCountInString(out) { println("upper count") }
+}
+
+func lower(s, want &string) {
+	out := strings.ToLower(s)
+	check(out, want)
+	check(strings.ToLower(out), out)
+	if utf8.RuneCountInString(s) != utf8.RuneCountInString(out) { println("lower count") }
+}
+
+func rotate(r int) int {
+	if r >= 97 && r <= 122 { return 97+(r-97+13)%26 }
+	if r >= 65 && r <= 90 { return 65+(r-65+13)%26 }
+	return r
+}
+
+func keepLetters(r int) int {
+	if r >= 65 && r <= 90 || r >= 97 && r <= 122 { return r }
+	return -1
+}
+
+func normalize(r int) int {
+	if r == 97 { return 0 }
+	if r == 98 { return 55296 }
+	if r == 99 { return 1114112 }
+	return r
+}
+
+func maximum(r int) int { return unicode.MaxRune }
+func minimum(r int) int { return 97 }
+func identity(r int) int { return r }
+
+func main() {
+	upper("", "")
+	upper("abc", "ABC")
+	upper("AbC123", "ABC123")
+	upper("azAZ09_", "AZAZ09_")
+	upper("ɐɐɐɐɐ", "ⱯⱯⱯⱯⱯ")
+	lower("", "")
+	lower("abc", "abc")
+	lower("AbC123", "abc123")
+	lower("azAZ09_", "azaz09_")
+	lower("ⱭⱭⱭⱭⱭ", "ɑɑɑɑɑ")
+	lower("XKİΣ猫𐐀", "xkiσ猫𐐨")
+	upper("ſⱡǆé", "SⱠǄÉ")
+	check(strings.ToTitle("ǆabc Ǆǅ"), "ǅABC ǅǅ")
+	check(strings.Map(unicode.ToTitle, "ǆabc"), "ǅABC")
+	large := strings.Map(maximum, "aaaaaaaaaa")
+	if len(large) != 40 || utf8.RuneCountInString(large) != 10 { println("growth") }
+	first, size := utf8.DecodeRuneInString(large)
+	if first != unicode.MaxRune || size != 4 { println("width") }
+	check(strings.Map(minimum, large), "aaaaaaaaaa")
+	check(strings.Map(rotate, "a to zed"), "n gb mrq")
+	check(strings.Map(rotate, strings.Map(rotate, "a to zed")), "a to zed")
+	check(strings.Map(keepLetters, "Hello, 세계"), "Hello")
+	check(strings.Map(keepLetters, "123"), "")
+	check(strings.Map(normalize, "Aabc🌙"), "A���🌙")
+	source := "kept text"
+	out := strings.Map(identity, source)
+	source = "replacement"
+	check(out, "kept text")
+	check(source, "replacement")
+	if !filepath.HasPrefix("abc", "") || !filepath.HasPrefix("abc", "ab") { println("prefix") }
+	if filepath.HasPrefix("a\\b", "a/") || filepath.HasPrefix("a", "abc") { println("separator") }
+	if filepath.HasPrefix("ABC", "ab") != (filepath.Separator == 92) { println("ascii") }
+	if filepath.HasPrefix("Kelvin", "ke") != (filepath.Separator == 92) { println("unicode") }
+	println("ok")
+}

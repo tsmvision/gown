@@ -1,5 +1,10 @@
 package strings
 
+import (
+	"unicode"
+	"unicode/utf8"
+)
+
 // Clone copies nonempty UTF-8 text into independent storage.
 func Clone(text &string) string {
 	if len(text) == 0 {
