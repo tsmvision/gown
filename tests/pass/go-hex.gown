@@ -28,7 +28,7 @@ func pair(text &string, src []byte) {
 	if problem != nil || !bytes.Equal(result, src) { println("string decode") }
 }
 
-func badByte(value int) {
+func badByte(value int, want &string) {
 	data := []byte{52, 49, 48, 48}
 	data[3] = value
 	dst := []byte{0, 99}
@@ -38,6 +38,8 @@ func badByte(value int) {
 	wrapped := fmt.Errorf("read: %w", err)
 	var bad hex.InvalidByteError
 	if !errors.As(wrapped, &mut bad) || int(bad) != value { println("invalid byte") }
+	message := bad.Error()
+	if message != want { println("error method"); println(message) }
 	if errors.Is(wrapped, hex.ErrLength) { println("wrong cause") }
 	var other base64.CorruptInputError
 	if errors.As(wrapped, &mut other) { println("unrelated") }
@@ -62,10 +64,10 @@ func main() {
 	var empty []byte
 	count, early := hex.Decode(&mut empty, invalid)
 	if count != 0 || !errors.Is(early, hex.ErrLength) { println("odd priority") }
-	badByte(103)
-	badByte(1)
-	badByte(0)
-	badByte(255)
+	badByte(103, "encoding/hex: invalid byte: U+0067 'g'")
+	badByte(1, "encoding/hex: invalid byte: U+0001")
+	badByte(0, "encoding/hex: invalid byte: U+0000")
+	badByte(255, "encoding/hex: invalid byte: U+00FF 'ÿ'")
 	partial, bad := hex.DecodeString("410g")
 	var rejected hex.InvalidByteError
 	if len(partial) != 0 || !errors.As(bad, &mut rejected) || int(rejected) != 103 { println("discard") }

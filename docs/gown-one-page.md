@@ -616,7 +616,7 @@ func main() {
 
 The example prints `476f776e`. `hex.Dump(data)` returns an owned string with an eight-digit hexadecimal offset, two groups of eight bytes and an ASCII column on each line.
 
-`hex.Decode` returns zero on failure. Odd lengths produce `hex.ErrLength` before any writes. A bad character leaves complete earlier pairs in the buffer. Use `var bad hex.InvalidByteError` and `errors.As(err, &mut bad)` to obtain the offending byte with `int(bad)`. `hex.DecodeString` returns an empty buffer on either error. The streaming `Dumper` remains open.
+`hex.Decode` returns zero on failure. Odd lengths produce `hex.ErrLength` before any writes. A bad character leaves complete earlier pairs in the buffer. Use `var bad hex.InvalidByteError` and `errors.As(err, &mut bad)` to obtain the offending byte with `int(bad)`. `bad.Error()` returns an owned message with the original hexadecimal value and a quoted character when printable. `hex.DecodeString` returns an empty buffer on either error. The streaming `Dumper` remains open.
 
 ### ASCII85 buffers
 

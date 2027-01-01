@@ -198,6 +198,7 @@ impl Table {
             Ty::Listener => Some("net.Listener"),
             Ty::Instant => Some("time.Time"),
             Ty::DecodeError => Some("json.DecodeError"),
+            Ty::CorruptInput(crate::Codec::Hex) => Some("hex.InvalidByteError"),
             Ty::Database => Some("sql.DB"),
             Ty::SqlResult => Some("sql.Result"),
             Ty::Context => Some("context.Context"),

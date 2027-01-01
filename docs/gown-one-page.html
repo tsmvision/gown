@@ -778,7 +778,7 @@ func main() {
 	if err == nil { println(hex.EncodeToString(data)) }
 }</code></pre></figure>
 <p>The example prints <code>476f776e</code>. <code>hex.Dump(data)</code> returns an owned string with an eight-digit hexadecimal offset, two groups of eight bytes and an ASCII column on each line.</p>
-<p><code>hex.Decode</code> returns zero on failure. Odd lengths produce <code>hex.ErrLength</code> before any writes. A bad character leaves complete earlier pairs in the buffer. Use <code>var bad hex.InvalidByteError</code> and <code>errors.As(err, &amp;mut bad)</code> to obtain the offending byte with <code>int(bad)</code>. <code>hex.DecodeString</code> returns an empty buffer on either error. The streaming <code>Dumper</code> remains open.</p>
+<p><code>hex.Decode</code> returns zero on failure. Odd lengths produce <code>hex.ErrLength</code> before any writes. A bad character leaves complete earlier pairs in the buffer. Use <code>var bad hex.InvalidByteError</code> and <code>errors.As(err, &amp;mut bad)</code> to obtain the offending byte with <code>int(bad)</code>. <code>bad.Error()</code> returns an owned message with the original hexadecimal value and a quoted character when printable. <code>hex.DecodeString</code> returns an empty buffer on either error. The streaming <code>Dumper</code> remains open.</p>
 </div>
 <div class="topic" id="ascii85-buffers"><h3><span class="num">14</span>ASCII85 buffers</h3>
 <p>Import <code>&quot;encoding/ascii85&quot;</code> in the <code>alloc</code> or <code>std</code> profile. Both operations take an exclusive destination and borrow the input. The <a href="../tests/pass/go-ascii85.gown">buffer examples</a> include consecutive zero blocks, short tails and whitespace.</p>

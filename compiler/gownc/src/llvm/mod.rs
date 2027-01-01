@@ -1061,7 +1061,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
                     r#"%hex = icmp eq ptr %cause, {cause}
   br i1 %hex, label %invalidByte, label %positioned
 invalidByte:
-  call void @hex.print(ptr %context, ptr %cause, i64 %offset)
+  call void @hex.print(ptr %context, i64 %offset)
   ret void
 positioned:"#
                 ),

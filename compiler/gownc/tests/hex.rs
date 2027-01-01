@@ -23,6 +23,7 @@ fn hex_uses_the_first_invalid_pair_and_the_exclusive_destination() {
     let ir = emit_llvm(example).unwrap();
     assert!(ir.contains("@gown.hex.Decode("));
     assert!(ir.contains("@gown.errors.As.hex("));
+    assert!(ir.contains("@gown.hex.InvalidByteError.Error("));
     let renamed = example
         .replace("\"encoding/hex\"", "x \"encoding/hex\"")
         .replace("hex.", "x.");
@@ -52,6 +53,8 @@ fn hex_uses_the_first_invalid_pair_and_the_exclusive_destination() {
         ("h.Decode(&mut d,d)", "E201"),
         ("moved:=s; h.Encode(&mut d,s)", "E204"),
         ("h.corrupt(0)", "E101"),
+        ("h.invalidByteMessage(0)", "E101"),
+        ("var bad h.InvalidByteError; bad.Error(1)", "E102"),
         ("h.oddLength()", "E101"),
         ("var bad h.InvalidByteError; errors.As(nil,bad)", "E203"),
     ] {

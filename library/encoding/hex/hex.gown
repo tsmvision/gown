@@ -89,3 +89,37 @@ func Dump(data &[]byte) string {
 	}
 	return decodedText(out)
 }
+
+// Render the go1.0.1 %#U format for the original byte, including the
+// printable Latin-1 rule used by strconv.IsPrint at that release.
+func errorDigit(n int) int {
+	if n < 10 { return 48+n }
+	return 55+n
+}
+
+func invalidByteMessage(b InvalidByteError) string {
+	v := int(b)
+	prefix := "encoding/hex: invalid byte: U+00"
+	quoted := v >= 32 && v <= 126 || v >= 161 && v != 173
+	n := len(prefix)+2
+	if quoted {
+		n += 4
+		if v > 127 { n++ }
+	}
+	data := make([]byte, n)
+	i := copy(&mut data, prefix)
+	data[i] = errorDigit(v >> 4)
+	data[i+1] = errorDigit(v & 15)
+	if quoted {
+		data[i+2] = 32
+		data[i+3] = 39
+		if v <= 127 {
+			data[i+4] = v
+		} else {
+			data[i+4] = 192 | (v >> 6)
+			data[i+5] = 128 | (v & 63)
+		}
+		data[n-1] = 39
+	}
+	return decodedText(data)
+}

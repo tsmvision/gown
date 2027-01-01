@@ -218,7 +218,7 @@ The [native fixture](../tests/pass/go-base64.gown) covers the 36 tagged cases, t
 
 ## Go 1.0.1 hexadecimal conversion
 
-[Native tests](../tests/pass/go-hex.gown) cover the seven conversion pairs, three invalid inputs and the 40-byte dump layout from [hex_test.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/hex/hex_test.go). Round-trip all 256 byte values and check mixed case, retained prefix, dropped string output, NUL, Latin-1, distinct causes and wrapping. Require E104 at line 8 for [a short destination](../tests/fail/hex-short.gown). [Compiler tests](../compiler/gownc/tests/hex.rs) distinguish known completed pairs from odd, invalid and unknown input. Check aliases, hidden constructors and conflicting or moved buffers.
+[Native tests](../tests/pass/go-hex.gown) cover the seven conversion pairs, three invalid inputs and the 40-byte dump layout from [hex_test.go](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/encoding/hex/hex_test.go). Round-trip all 256 byte values and check mixed case, retained prefix, dropped string output, NUL, Latin-1, distinct causes and wrapping. Compare the owned `Error()` result and direct output for each invalid byte. Require E104 at line 8 for [a short destination](../tests/fail/hex-short.gown). [Compiler tests](../compiler/gownc/tests/hex.rs) distinguish known completed pairs from odd, invalid and unknown input. Check aliases, hidden constructors and conflicting or moved buffers.
 
 ## Go 1.0.1 ASCII85
 

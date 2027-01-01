@@ -471,6 +471,12 @@ impl Table {
                 }
             }
             // Only the corresponding decoder can create a typed input error.
+            if codec == Some(crate::Codec::Hex) {
+                package_scope.types.insert(
+                    "InvalidByteError".into(),
+                    Ty::CorruptInput(crate::Codec::Hex),
+                );
+            }
             if codec.is_some() {
                 package_scope.functions.insert(
                     "corrupt".into(),
@@ -552,6 +558,7 @@ impl Table {
             for f in &functions {
                 let target = match (package, f.name.as_str()) {
                     ("json", "unmarshalWord") => json::WORD.into(),
+                    ("hex", "invalidByteMessage") => "hex.InvalidByteError.Error".into(),
                     ("time", name) => match name.strip_prefix("Time") {
                         Some(method) => format!("time.Time.{method}"),
                         None => format!("time.{name}"),
@@ -630,7 +637,7 @@ impl Table {
                 if public {
                     self.function_sites.insert(f.name.clone(), at);
                 }
-                if public || f.name == json::WORD {
+                if public || f.name == json::WORD || f.name == "hex.InvalidByteError.Error" {
                     let args = f.locals[..f.params]
                         .iter()
                         .map(|p| (p.mode, p.ty))
