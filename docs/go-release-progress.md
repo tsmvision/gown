@@ -64,6 +64,10 @@ The retried macOS installation on run 235 passed and the run completed all seven
 
 Step 05 adds [ten string and byte producers](language.md#lines-splits-and-fields). At 09:04 EST all 603 workspace tests, 30 selected smoke cases, 76 diagnostics, 14 sanitizer cases and the manual program had passed locally. Nine invalid programs failed on four CLI actions. All 76 allocations were released. The [comparison](standard-library.md#reproduce-the-string-and-byte-iteration-comparison) first matched 145,132 lines and then 153,434 at each optimization level after adding Hangul to the malformed input matrix. The initial report overstated the first corpus and was corrected in chat. Continue with cutting, trimming, containment and UTF-8 repair. The 52-path development total is unchanged.
 
+Run 238 at `b7c45a4` passed all seven jobs after retrying the queued macOS installation. [Run 239](https://github.com/tsmvision/gown/actions/runs/53149154236) on `545455f` was still running on all three desktops at 09:13 EST.
+
+Step 05 adds [20 cut, affix, replacement and search functions](language.md#cutting-strings-and-bytes) across two packages. The [Go comparison](standard-library.md#reproduce-the-string-and-byte-cut-comparison) matched 216,784 lines at each optimization level. All 606 workspace tests, 31 selected smoke cases, 85 diagnostics, 15 sanitizer programs, installation probes and the manual program passed locally. The nine new errors failed on four actions without producing output artifacts. The allocator released all 68 allocations at each optimization level. The development and installed catalogs remain at 52 and 45 paths. Continue with strings.Builder and strings.NewReplacer, then the remaining case and iterator operations.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

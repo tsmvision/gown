@@ -402,6 +402,8 @@ impl Table {
                         "\n",
                         include_str!("../../../../src/bytes/iter.gown"),
                         "\n",
+                        include_str!("../../../../src/bytes/cut.gown"),
+                        "\n",
                         include_str!("../../../../src/internal/size.gown"),
                         "\n",
                         include_str!("../../../../src/internal/word.gown"),
@@ -433,6 +435,8 @@ impl Table {
                         include_str!("../../../../src/strings/search.gown"),
                         "\n",
                         include_str!("../../../../src/strings/iter.gown"),
+                        "\n",
+                        include_str!("../../../../src/strings/cut.gown"),
                         "\n",
                         include_str!("../../../../src/internal/space.gown")
                     )

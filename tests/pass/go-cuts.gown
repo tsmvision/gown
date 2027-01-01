@@ -1,0 +1,80 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strings/strings_test.go and src/bytes/bytes_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"strings"
+	"bytes"
+)
+
+func raw(s &string) []byte {
+	data := make([]byte, len(s))
+	copy(&mut data, s)
+	return data
+}
+
+func check(data &[]byte, want &string) {
+	expected := raw(want)
+	if !bytes.Equal(data, expected) { println("bytes"); println(want) }
+}
+
+func cut(s, sep, left, right, head, tail &string, found bool) {
+	a, b, ok := strings.Cut(s, sep)
+	c, d, last := strings.CutLast(s, sep)
+	if a != left || b != right || c != head || d != tail || ok != found || last != found { println("text cut") }
+	input := raw(s)
+	key := raw(sep)
+	p, q, hit := bytes.Cut(input, key)
+	u, v, end := bytes.CutLast(input, key)
+	if len(input) > 0 { input[0] = 0 }
+	if hit != found || end != found { println("byte flag") }
+	check(p, left)
+	check(q, right)
+	check(u, head)
+	check(v, tail)
+}
+
+func cat(r int) bool { return r == 29483 }
+
+func main() {
+	cut("a::β::c", "::", "a", "β::c", "a::β", "c", true)
+	cut("aaa", "aa", "", "a", "a", "", true)
+	cut("abc", "x", "abc", "", "abc", "", false)
+	cut("한글", "", "", "한글", "한글", "", true)
+	cut("", "", "", "", "", "", true)
+	cut("", "x", "", "", "", "", false)
+	s := "ab猫ab"
+	after, prefix := strings.CutPrefix(s, "ab")
+	before, suffix := strings.CutSuffix(s, "ab")
+	if !prefix || !suffix || after != "猫ab" || before != "ab猫" { println("affix") }
+	if strings.TrimPrefix(s, "a") != "b猫ab" || strings.TrimSuffix(s, "b") != "ab猫a" { println("trim") }
+	if strings.TrimSuffix(s, "a") != s || strings.TrimPrefix(s, "") != s { println("miss") }
+	if strings.ReplaceAll(s, "ab", ".") != ".猫." || strings.ReplaceAll("λ", "", "-") != "-λ-" { println("replace") }
+	if strings.ToValidUTF8(s, "?") != s || !strings.ContainsFunc(s, cat) { println("runes") }
+	data := raw(s)
+	key := raw("ab")
+	t, tOK := bytes.CutPrefix(data, key)
+	h, hOK := bytes.CutSuffix(data, key)
+	if !tOK || !hOK { println("flags") }
+	trimmed := bytes.TrimPrefix(data, key)
+	stripped := bytes.TrimSuffix(data, key)
+	dot := raw(".")
+	replaced := bytes.ReplaceAll(data, key, dot)
+	if !bytes.ContainsAny(data, "x猫") || !bytes.ContainsRune(data, 29483) || !bytes.ContainsFunc(data, cat) { println("contains") }
+	data[0] = 90
+	check(t, "猫ab")
+	check(h, "ab猫")
+	check(trimmed, "猫ab")
+	check(stripped, "ab猫")
+	check(replaced, ".猫.")
+	bad := []byte{255,128,65,192,128,239,191,189,255,255,66,226,130}
+	fixed := bytes.ToValidUTF8(bad, dot)
+	check(fixed, ".A.�.B.")
+	var empty []byte
+	dropped := bytes.ToValidUTF8(bad, empty)
+	check(dropped, "A�B")
+	if !bytes.ContainsRune(bad, 65533) || !bytes.ContainsAny(bad, "�") { println("malformed") }
+	println("ok")
+}

@@ -1,0 +1,80 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bytes/bytes.go.
+// See src/slices/LICENSE and PATENTS.
+
+func ContainsFunc(s &[]byte, test func(int) bool) bool {
+	return IndexFunc(s, test) >= 0
+}
+
+func ReplaceAll(s, old, replacement &[]byte) []byte {
+	return Replace(s, old, replacement, -1)
+}
+
+// A Gown call cannot return two views into one of two borrowed inputs.
+// Both returned pieces own their storage, even when the separator is absent.
+func cutAt(s &[]byte, width, i int) ([]byte, []byte, bool) {
+	if i < 0 {
+		var empty []byte
+		return Clone(s), empty, false
+	}
+	return Clone(s[:i]), Clone(s[i+width:]), true
+}
+
+func Cut(s, sep &[]byte) ([]byte, []byte, bool) {
+	return cutAt(s, len(sep), Index(s, sep))
+}
+
+func CutLast(s, sep &[]byte) ([]byte, []byte, bool) {
+	return cutAt(s, len(sep), LastIndex(s, sep))
+}
+
+func CutPrefix(s, prefix &[]byte) ([]byte, bool) {
+	if !HasPrefix(s, prefix) { return Clone(s), false }
+	return Clone(s[len(prefix):]), true
+}
+
+func CutSuffix(s, suffix &[]byte) ([]byte, bool) {
+	if !HasSuffix(s, suffix) { return Clone(s), false }
+	return Clone(s[:len(s)-len(suffix)]), true
+}
+
+func TrimPrefix(s, prefix &[]byte) []byte {
+	after, _ := CutPrefix(s, prefix)
+	return after
+}
+
+func TrimSuffix(s, suffix &[]byte) []byte {
+	before, _ := CutSuffix(s, suffix)
+	return before
+}
+
+func ContainsAny(s &[]byte, chars &string) bool { return IndexAny(s, chars) >= 0 }
+func ContainsRune(s &[]byte, r int) bool { return IndexRune(s, r) >= 0 }
+
+// Emit one replacement per maximal run of malformed bytes. A correctly
+// encoded U+FFFD has width three and ends an invalid run.
+func ToValidUTF8(s, replacement &[]byte) []byte {
+	result := make([]byte, 0, len(s))
+	invalid := false
+	for i := 0; i < len(s); {
+		if s[i] < 128 {
+			result = append(result, s[i])
+			i++
+			invalid = false
+			continue
+		}
+		_, width := utf8.DecodeRune(s[i:])
+		if width == 1 {
+			if !invalid {
+				for _, b := range replacement { result = append(result, b) }
+			}
+			invalid = true
+		} else {
+			for j := i; j < i+width; j++ { result = append(result, s[j]) }
+			invalid = false
+		}
+		i += width
+	}
+	return result
+}

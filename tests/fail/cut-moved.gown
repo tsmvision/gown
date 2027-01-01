@@ -1,0 +1,8 @@
+package main
+import "bytes"
+
+func main() {
+	data := []byte{1,2,3}
+	other := data
+	bytes.Cut(data, other)
+}

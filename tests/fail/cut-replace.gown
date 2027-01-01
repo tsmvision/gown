@@ -1,0 +1,7 @@
+package main
+import "strings"
+
+func main() {
+	changed := strings.ReplaceAll("aax", "a", "")
+	println(changed[1])
+}

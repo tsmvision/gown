@@ -1,0 +1,9 @@
+package main
+import "bytes"
+
+func main() {
+	data := []byte{1,2,3}
+	r := &data
+	data[0] = 0
+	bytes.CutLast(r, data)
+}

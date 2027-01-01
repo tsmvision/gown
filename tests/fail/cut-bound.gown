@@ -1,0 +1,7 @@
+package main
+import "strings"
+
+func main() {
+	_, tail, _ := strings.Cut("a::b", "::")
+	println(tail[1])
+}

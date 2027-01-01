@@ -24,6 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [strings](../src/strings/cut.gown) and [bytes](../src/bytes/cut.gown) cuts | [Cut and CutLast, prefix and suffix operations, ReplaceAll, ContainsFunc and ToValidUTF8](language.md#cutting-strings-and-bytes). Bytes also supports ContainsAny and ContainsRune. | Results own their storage. Bytes can contain malformed UTF-8. Text always passes validation. |
 | [strings](../src/strings/iter.gown) and [bytes](../src/bytes/iter.gown) sequences | Lines, SplitSeq, SplitAfterSeq, FieldsSeq and FieldsFuncSeq | Immediate range loops borrow each piece. Collect and AppendSeq retain independent pieces. Sorted also accepts string pieces. Stored function iterators remain open. |
 | [maps](../compiler/gownc/src/sema/maps.rs) | Maps by integer or string key with integer values. Clone, Copy, Equal, EqualFunc, DeleteFunc, Insert and Collect. All, Keys and Values use the [range implementation](../compiler/gownc/src/sema/range.rs) for all supported map types | Insert and Collect take an immediate All sequence. Filtering lends text keys. Copy and Clone own dynamic keys independently. Arbitrary stored sequences remain open. |
 | [slices](../src/slices/edit.gown) | Go slices.go. Insert, Replace, Delete, DeleteFunc, Compact, CompactFunc, Grow, Clip, Concat and Repeat for integer slices | Editing returns the moved owner. Concat accepts any number of owned integer slices. Repeat borrows. Growth beyond capacity reserves the requested space exactly. All, Backward and Values work as direct range sources. Chunk lends clipped integer and byte slices. [Collection and sorting](language.md#collecting-and-sorting-a-sequence) accept single-value projections. Natural sorting supports integers, strings and bytes. Comparators accept integers. Generic edits and stored iterators remain open. |
@@ -252,6 +253,26 @@ do
     "$base/consumers-$level" > "$base/consumers-$level.txt"
     cmp "$base/consumers.expected" "$base/consumers-$level.txt"
     wc -l "$base/consumers-$level.txt"
+done
+```
+
+## Reproduce the string and byte cut comparison
+
+The [program](../tests/stdlib/cuts.gown) compares first and last matches, affixes, containment, substitution and malformed UTF-8 repair. It includes overlapping and empty matches and every subrange of 23 bytes with valid and invalid runes. Both optimization levels matched 216,784 lines on Apple silicon. Use the project-local Go environment above.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/"strings"/"strings"; "fmt"/' -e 's/println(/fmt.Println(/g' -e 's/\&string/string/g' -e 's/\&\[\]byte/[]byte/g' -e 's/\&mut //g' -e 's/r int)/r rune)/' tests/stdlib/cuts.gown > "$base/cuts.go"
+go run "$base/cuts.go" > "$base/cuts.expected"
+test "$(wc -l < "$base/cuts.expected")" -eq 216784
+"$GOWN" emit-llvm tests/stdlib/cuts.gown > "$base/cuts.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/cuts.ll" -o "$base/cuts-$level"
+    "$base/cuts-$level" > "$base/cuts-$level.txt"
+    cmp "$base/cuts.expected" "$base/cuts-$level.txt"
+    wc -l "$base/cuts-$level.txt"
 done
 ```
 

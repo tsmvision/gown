@@ -1,0 +1,10 @@
+package main
+import "bytes"
+
+func main() {
+	data := make([]byte, 1152921504606846975)
+	old := []byte{0}
+	replacement := []byte{1,2}
+	changed := bytes.ReplaceAll(data, old, replacement)
+	println(len(changed))
+}

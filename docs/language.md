@@ -797,6 +797,35 @@ func main() {
 }
 ```
 
+## Cutting strings and bytes
+
+`strings` and `bytes` share these operations. Inputs are shared borrows. A returned string or byte slice owns its storage, including an unchanged input on a miss. You can reuse or edit the original byte slice after the call.
+
+| Operation | Result |
+|---|---|
+| `Cut(s, sep)`, `CutLast(s, sep)` | Return the parts before and after the first or last match and a boolean. A miss returns the whole input, an empty part and false. An empty separator matches at the start or end respectively. |
+| `CutPrefix(s, prefix)`, `CutSuffix(s, suffix)` | Remove one matching affix and report whether it matched. Empty affixes match. |
+| `TrimPrefix(s, prefix)`, `TrimSuffix(s, suffix)` | Return just the remaining part. |
+| `ReplaceAll(s, old, replacement)` | Replace non-overlapping matches. Empty patterns match before the first code point and after each code point. |
+| `ContainsFunc(s, test)` | Stop at the first rune accepted by `func(int) bool`. |
+| `ToValidUTF8(s, replacement)` | Replace each maximal run of malformed bytes once. A well-formed U+FFFD ends a run. Gown strings already contain valid UTF-8. |
+
+`bytes.ContainsAny(data, chars)` takes a byte slice and a string. `bytes.ContainsRune(data, r)` searches for one integer code point. Malformed bytes decode as U+FFFD. The compiler checks known result lengths and rejects proven overflow or out-of-range indexing. Unknown bounds are checked at run time.
+
+```gown
+package main
+
+import "strings"
+
+func main() {
+    dir, file, ok := strings.CutLast("src/text/main.gown", "/")
+    if ok {
+        println(dir)
+        println(strings.TrimSuffix(file, ".gown"))
+    }
+}
+```
+
 ## Lines, splits and fields
 
 Both `strings` and `bytes` support the following single-value sequences. Each loop borrows its input and separator once. Each step lends a read-only string or byte slice. Byte views have capacity equal to their length. A `break` stops the scan without calling the predicate on later fields.

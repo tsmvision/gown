@@ -200,6 +200,7 @@ PASS = {
         "encoding/hex: invalid byte: U+00FF 'ÿ'\n"
         "ok\n"
     ),
+    "tests/pass/go-cuts.gown": "ok\n",
     "tests/pass/go-byte-split.gown": "ok\n",
     "tests/pass/go-byte-search.gown": "ok\n",
     "tests/pass/go-replace.gown": "ok\n",
@@ -451,6 +452,15 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "part-source": (7, "E201"),
         "part-type": (6, "E102"),
         "part-write": (7, "E202"),
+        "cut-bound": (6, "E104"),
+        "cut-last": (8, "E104"),
+        "cut-loan": (7, "E201"),
+        "cut-moved": (7, "E204"),
+        "cut-overflow": (8, "E105"),
+        "cut-prefix": (6, "E104"),
+        "cut-replace": (6, "E104"),
+        "cut-suffix": (8, "E104"),
+        "cut-test": (5, "E102"),
         "list-alias": (8, "E201"),
         "list-moved": (10, "E204"),
         "list-shared": (6, "E203"),
@@ -742,6 +752,11 @@ def main():
                 assert "@gown.hex.Dumper(" in ir and "@gown.hex.dumper.Close(" in ir
             elif path == "tests/pass/go-hex.gown":
                 assert "@gown.hex.Decode(" in ir and "@gown.hex.Dump(" in ir
+            elif path == "tests/pass/go-cuts.gown":
+                for package in ("strings", "bytes"):
+                    for func in ("CutLast", "CutSuffix", "ToValidUTF8", "ReplaceAll"):
+                        assert f"@gown.{package}.{func}(" in ir
+                assert "call void @buf.drop(" in ir
             elif path == "tests/pass/go-byte-split.gown":
                 assert "@gown.bytes.SplitAfterN(" in ir and "@gown.bytes.Join(" in ir
             elif path == "tests/pass/go-byte-search.gown":
@@ -883,7 +898,7 @@ def main():
             ll.write_text(ir,encoding="utf8")
             invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
             assert invoke(exe).stdout == stdout,path
-            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("tests/pass/generic-method.gown", "examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
+            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("tests/pass/go-cuts.gown", "tests/pass/generic-method.gown", "examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
                         "examples/floats.gown", "examples/decimal.gown", "tests/pass/go-decimals.gown", "tests/pass/go-formats.gown", "tests/pass/float-owner.gown"):
                 invoke(clang,"-O2","-Wno-override-module",ll,"-o",exe)
                 assert invoke(exe).stdout == stdout,path

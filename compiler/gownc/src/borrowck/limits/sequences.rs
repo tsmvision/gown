@@ -743,46 +743,48 @@ impl State {
         loans: &[Option<Loan>],
     ) -> Option<i128> {
         let len = |arg| self.dimensions(arg, f, loans)?.1.map(i128::from);
-        match (name, args) {
+        let (src, old, new, limit) = match (name, args) {
             ("strings.Repeat" | "bytes.Repeat", [src, Argument::Value(n, Ty::INT, _)]) => {
                 let count = self.number(*n);
                 if count == Some(0) || len(src) == Some(0) {
                     return Some(0);
                 }
-                Some(len(src)? * i128::from(count?))
+                return Some(len(src)? * i128::from(count?));
             }
+            ("strings.ToValidUTF8", [src, _]) => return len(src),
             (
                 "strings.Replace" | "bytes.Replace",
                 [src, old, new, Argument::Value(n, Ty::INT, _)],
-            ) => {
-                let size = len(src)?;
-                let limit = self.number(*n);
-                if limit == Some(0) {
-                    return Some(size);
-                }
-                let count = if name == "strings.Replace" {
-                    "strings.Count"
-                } else {
-                    "bytes.Count"
-                };
-                let Fact::Integer(matches) = self.sequence_result(count, &args[..2], at, f, loans)? else { return None };
-                if matches == 0 {
-                    return Some(size);
-                }
-                let growth = len(new)? - len(old)?;
-                if growth == 0 {
-                    return Some(size);
-                }
-                let limit = limit?;
-                let used = if limit < 0 {
-                    matches
-                } else {
-                    limit.min(matches)
-                };
-                Some(size + i128::from(used) * growth)
+            ) => (src, old, new, self.number(*n)),
+            ("strings.ReplaceAll" | "bytes.ReplaceAll", [src, old, new]) => {
+                (src, old, new, Some(-1))
             }
-            _ => None,
+            _ => return None,
+        };
+        let size = len(src)?;
+        if limit == Some(0) {
+            return Some(size);
         }
+        let count = if name.starts_with("strings.") {
+            "strings.Count"
+        } else {
+            "bytes.Count"
+        };
+        let Fact::Integer(matches) = self.sequence_result(count, &args[..2], at, f, loans)? else { return None };
+        if matches == 0 {
+            return Some(size);
+        }
+        let growth = len(new)? - len(old)?;
+        if growth == 0 {
+            return Some(size);
+        }
+        let limit = limit?;
+        let used = if limit < 0 {
+            matches
+        } else {
+            limit.min(matches)
+        };
+        Some(size + i128::from(used) * growth)
     }
 
     pub(super) fn sequence_result(

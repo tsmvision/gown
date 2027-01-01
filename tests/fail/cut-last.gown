@@ -1,0 +1,9 @@
+package main
+import "bytes"
+
+func main() {
+	buf := []byte{1,2,1,2}
+	sep := []byte{1}
+	_, tail, _ := bytes.CutLast(buf, sep)
+	println(tail[1])
+}

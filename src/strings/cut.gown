@@ -1,0 +1,53 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strings/strings.go.
+// See src/slices/LICENSE and PATENTS.
+
+func ContainsFunc(s &string, test func(int) bool) bool {
+	return IndexFunc(s, test) >= 0
+}
+
+func ReplaceAll(s, old, replacement &string) string {
+	return Replace(s, old, replacement, -1)
+}
+
+// A Gown call cannot return two views into one of two borrowed inputs.
+// Both returned pieces own their storage, even when the separator is absent.
+func cutAt(s &string, width, i int) (string, string, bool) {
+	if i < 0 {
+		var empty string
+		return Clone(s), empty, false
+	}
+	return Clone(s[:i]), Clone(s[i+width:]), true
+}
+
+func Cut(s, sep &string) (string, string, bool) {
+	return cutAt(s, len(sep), Index(s, sep))
+}
+
+func CutLast(s, sep &string) (string, string, bool) {
+	return cutAt(s, len(sep), LastIndex(s, sep))
+}
+
+func CutPrefix(s, prefix &string) (string, bool) {
+	if !HasPrefix(s, prefix) { return Clone(s), false }
+	return Clone(s[len(prefix):]), true
+}
+
+func CutSuffix(s, suffix &string) (string, bool) {
+	if !HasSuffix(s, suffix) { return Clone(s), false }
+	return Clone(s[:len(s)-len(suffix)]), true
+}
+
+func TrimPrefix(s, prefix &string) string {
+	after, _ := CutPrefix(s, prefix)
+	return after
+}
+
+func TrimSuffix(s, suffix &string) string {
+	before, _ := CutSuffix(s, suffix)
+	return before
+}
+
+// Every Gown string has already passed UTF-8 validation.
+func ToValidUTF8(s, replacement &string) string { return Clone(s) }

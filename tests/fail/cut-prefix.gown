@@ -1,0 +1,7 @@
+package main
+import "strings"
+
+func main() {
+	tail, _ := strings.CutPrefix("ab", "ab")
+	println(tail[0])
+}

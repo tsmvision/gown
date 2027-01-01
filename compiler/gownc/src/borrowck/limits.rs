@@ -1,6 +1,7 @@
 //! Reject accesses proven invalid before emitting IR. The runtime still checks
 //! every dynamic access, including cases where the compiler lacks a fact.
 mod byte_buffer;
+mod cut;
 mod sequences;
 mod slice_edits;
 mod varint;
@@ -1997,6 +1998,7 @@ impl State {
         let inst = &f.code[i];
         if let Action::Call(out, name, args) = &inst.op {
             if self.byte_buffer(f, loans, i, name, args, out)
+                || self.cut(f, loans, i, name, args, out)
                 || self.varint(f, loans, i, name, args, out)
             {
                 return;
@@ -2765,7 +2767,10 @@ impl State {
             }
             if let Some(size) = self.transform_size(name, args, at, f, loans) {
                 if !(0..=i128::from(MAX_CAP)).contains(&size) {
-                    let Some(Argument::Value(n, _, pos)) = args.last() else { unreachable!() };
+                    let (count, pos) = match args.last() {
+                        Some(Argument::Value(n, _, pos)) => (Some(*n), *pos),
+                        _ => (None, at),
+                    };
                     let help = if size < 0 {
                         "use a nonnegative repeat count"
                     } else {
@@ -2777,7 +2782,10 @@ impl State {
                             format!("{name} result length {size} is outside 0..={MAX_CAP}"),
                         )
                         .help(help);
-                    return Err(self.explain(f, *n, d));
+                    return Err(match count {
+                        Some(n) => self.explain(f, n, d),
+                        None => d,
+                    });
                 }
             }
             if let Some(bounds) = results.get(name) {

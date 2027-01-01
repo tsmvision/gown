@@ -1,0 +1,108 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/strings/strings_test.go and src/bytes/bytes_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"strings"
+)
+
+func split(r int) bool { return r == 44 || r == 58 || r == 65533 }
+func raw(s &string) []byte {
+	data := make([]byte, len(s))
+	copy(&mut data, s)
+	return data
+}
+
+func text(s &string) {
+	println(len(s))
+	for i := 0; i < len(s); i++ { println(s[i]) }
+}
+
+func buf(s &[]byte) {
+	println(len(s))
+	for i := 0; i < len(s); i++ { println(s[i]) }
+}
+
+func flag(b bool) {
+	if b { println(1) } else { println(0) }
+}
+
+func binary(data, sep &[]byte) {
+	a, b, ok := bytes.Cut(data, sep)
+	c, d, last := bytes.CutLast(data, sep)
+	e, prefix := bytes.CutPrefix(data, sep)
+	f, suffix := bytes.CutSuffix(data, sep)
+	buf(a)
+	buf(b)
+	flag(ok)
+	buf(c)
+	buf(d)
+	flag(last)
+	buf(e)
+	flag(prefix)
+	buf(f)
+	flag(suffix)
+	withoutPrefix := bytes.TrimPrefix(data, sep)
+	withoutSuffix := bytes.TrimSuffix(data, sep)
+	buf(withoutPrefix)
+	buf(withoutSuffix)
+	flag(bytes.ContainsAny(data, "猫�"))
+	flag(bytes.ContainsRune(data, 65533))
+	flag(bytes.ContainsFunc(data, split))
+	valid := bytes.ToValidUTF8(data, sep)
+	replacement := raw("✗")
+	replaced := bytes.ReplaceAll(data, sep, replacement)
+	buf(valid)
+	buf(replaced)
+}
+
+func check(s, sep &string) {
+	a, b, ok := strings.Cut(s, sep)
+	c, d, last := strings.CutLast(s, sep)
+	e, prefix := strings.CutPrefix(s, sep)
+	f, suffix := strings.CutSuffix(s, sep)
+	text(a)
+	text(b)
+	flag(ok)
+	text(c)
+	text(d)
+	flag(last)
+	text(e)
+	flag(prefix)
+	text(f)
+	flag(suffix)
+	withoutPrefix := strings.TrimPrefix(s, sep)
+	withoutSuffix := strings.TrimSuffix(s, sep)
+	text(withoutPrefix)
+	text(withoutSuffix)
+	flag(strings.ContainsFunc(s, split))
+	valid := strings.ToValidUTF8(s, sep)
+	replaced := strings.ReplaceAll(s, sep, "✗")
+	text(valid)
+	text(replaced)
+	data := raw(s)
+	key := raw(sep)
+	binary(data, key)
+}
+
+func main() {
+	for n := 0; n < 12; n++ {
+		s := strings.Repeat("::,é:::猫　\r\n,α\tβ\n::", n)
+		check(s, "")
+		check(s, "::")
+		check(s, "猫")
+		check(s, ",")
+		check(s, "absent")
+	}
+	data := []byte{128,255,10,226,130,172,226,130,10,192,128,32,0,244,144,128,234,176,128,239,191,189,128}
+	for i := 0; i <= len(data); i++ {
+		for j := i; j <= len(data); j++ {
+			binary(data[i:j], data[:0])
+			binary(data[i:j], data[2:3])
+			binary(data[i:j], data[3:6])
+		}
+	}
+}

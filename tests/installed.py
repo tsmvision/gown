@@ -92,6 +92,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-map-iterations.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-slice-consumers.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-part-sequences.gown") == "97\n44\nok\n"
+    assert run("run", root / "tests/pass/go-cuts.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")

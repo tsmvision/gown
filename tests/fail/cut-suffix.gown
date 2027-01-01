@@ -1,0 +1,9 @@
+package main
+import "bytes"
+
+func main() {
+	buf := []byte{1,2}
+	sep := []byte{2}
+	head := bytes.TrimSuffix(buf, sep)
+	println(head[1])
+}
