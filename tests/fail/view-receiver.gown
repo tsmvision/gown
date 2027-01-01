@@ -1,0 +1,21 @@
+package main
+
+type Source interface {
+    Payload() &[]byte
+}
+
+type Packet struct { Data []byte; Counts []int }
+func (p &Packet) Payload() &[]byte { return p.Data }
+func counts(p &Packet) &[]int { return p.Counts }
+func relay(s &Source) &[]byte { return s.Payload() }
+func forward(s &Source) &[]byte {
+    view := relay(s)
+    return view[1:]
+}
+
+func bad() &[]byte {
+    local := Packet{Data:[]byte{3, 4}, Counts:[]int{5}}
+    return forward(local)
+}
+
+func main() {}

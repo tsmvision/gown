@@ -52,6 +52,27 @@ impl CallResult {
     }
 }
 
+// Resolve ambiguous signatures before lowering callers. A call may appear
+// before the function body and the caller cannot choose an origin for it.
+pub(super) fn check_origins(f: &frontend::Function) -> Result<()> {
+    let mut inputs = f.args.iter().filter(|p| p.mode != Mode::Value);
+    if let (Some(first), Some(second)) = (inputs.next(), inputs.next()) {
+        return Err(f
+            .at
+            .error("E205", "a returned view needs exactly one borrowed input")
+            .note(
+                first.at,
+                format!("borrowed input '{}' declared here", first.name),
+            )
+            .note(
+                second.at,
+                format!("another borrowed input '{}' declared here", second.name),
+            )
+            .help("borrow from a single input or return an owned value"));
+    }
+    Ok(())
+}
+
 impl Builder<'_> {
     // A literal lent through a call has a static descriptor. It never
     // needs release and cannot be used to evade the input-origin rule.
@@ -336,14 +357,18 @@ impl Builder<'_> {
                 name,
                 part: Part::Whole,
             }) => self.slot(&name, at)?,
-            Value::Read(Path {
-                part: Part::Field(_),
-                ..
-            }) if kind == ViewKind::Text => {
-                let p = self
-                    .string_place(&expr)
-                    .ok_or_else(|| expr.at.error("E103", "expected a string field"))?;
-                self.inline_view(p, Ty::String, None, Mode::Shared, expr.at)
+            Value::Read(
+                path @ Path {
+                    part: Part::Field(_),
+                    ..
+                },
+            ) => {
+                let p = self.place(path, expr.at, true)?;
+                let ty = self.out.ty(p);
+                if ty != kind.ty() {
+                    return Err(expr.at.error("E103", "borrowed result field type mismatch"));
+                }
+                self.inline_view(p, ty, None, Mode::Shared, expr.at)
             }
             Value::View(..) | Value::Call(..) => self.view_slot(expr, at)?,
             _ => return Err(at.error("E205", "return a view of one borrowed input")),

@@ -225,6 +225,7 @@ PASS = {
     "tests/pass/map-keys.gown": "0\n-10\n2\n999\n0\n10\n0\n",
     "tests/pass/uint32.gown": "4294967295\n0\n42\n4294967295\n",
     "tests/pass/field-view.gown": "3\n2\n42\n1\n",
+    "tests/pass/view-origin.gown": "42\n7\n5\n8\n",
     "tests/pass/view-results.gown": "5240000\n42\n5\n3\n",
     "examples/views.gown": "2\n111\n1\n",
     "examples/packages.gown": "2\n5\n7\n",
@@ -314,6 +315,8 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "map-value": (7, "E202"),
         "map-bounds": (7, "E104"),
         "field-view-conflict": (17, "E201"),
+        "view-ambiguous": (10, "E205"),
+        "view-receiver": (18, "E205"),
         "owner-loan": (6, "E201"), "owner-hole": (8, "E209"), "owner-path": (12, "E209"),
         "owner-field": (7, "E205"), "owner-take": (9, "E104"),
         "fractional-int": (4, "E102"), "float-mask": (5, "E102"),
@@ -681,7 +684,7 @@ def main():
                             "examples/maps.gown", "tests/pass/map-join.gown", "tests/pass/map-min.gown", "tests/pass/map-end.gown", "tests/pass/map-partial.gown", "tests/pass/map-bounds.gown", "examples/map-predicate.gown", "examples/map-copy.gown", "examples/map-equal.gown", "examples/map-clone.gown", "tests/pass/map-keys.gown",
                             "tests/pass/clone-subranges.gown", "examples/mutable-slices.gown", "tests/pass/returned-bounds.gown", "examples/subranges.gown", "examples/range.gown", "tests/pass/range-cleanup.gown",
                             "examples/packages.gown", "examples/buffers.gown", "examples/copy.gown", "examples/copy-string.gown",
-                            "tests/pass/field-view.gown", "tests/pass/view-results.gown", "examples/views.gown", "tests/pass/cleanup.gown"):
+                            "tests/pass/field-view.gown", "tests/pass/view-origin.gown", "tests/pass/view-results.gown", "examples/views.gown", "tests/pass/cleanup.gown"):
                 assert "@calloc" not in ir and "@malloc" not in ir, path
             assert invoke(cli,"run",path,*args).stdout == stdout, path
             ll,exe = root/f"{i}.ll",root/f"{i}-native"

@@ -12,6 +12,10 @@ Read the pinned [address and assignment analysis](https://github.com/golang/go/b
 
 Go's [expression analysis](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/escape/expr.go#L68-L100) follows selectors, indexes and slices back to their source. Gown uses that distinction for a [nested view](memory-model.md#nested-views-of-a-field). The returned offset belongs to a buffer. Keep its enclosing record field when checking overlap. Preserve the separate [view extent](../compiler/gownc/src/borrowck/view_bounds.rs) used for bounds and lifetime checks.
 
+## Borrowed result flow
+
+[Go's escape analysis](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/escape/call.go#L59-L69) connects callee results to the calling expression. [Gown's view lowering](../compiler/gownc/src/sema/views.rs) follows result bindings in reverse to the one borrowed parameter. A view cannot extend the owner's lifetime by moving it to the heap. This is a Gown implementation of the origin check. No Go source text is copied here.
+
 ## Current source identity
 
 The [pinned VERSION file](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/VERSION) includes build metadata on a second line. Gown stores the first line alone without a terminator in [VERSION](../VERSION). The [compiler driver](../cmd/gown/src/distribution.rs) embeds this value. The [release tools](../scripts/release_id.py) check the spelling and [source verification](../scripts/go_source.py) compares the exact ID with the tag, manifest and official tree. Keep the [license](../library/slices/LICENSE) and [patent grant](../library/slices/PATENTS) with every distribution.

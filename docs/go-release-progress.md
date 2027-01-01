@@ -2,6 +2,18 @@
 
 [Work list](go-implementation-plan.md) · [Stable-source policy](go-language-plan.md) · [Reporting](roadmap.md#hourly-report) · [Prior work log](go1-port-log.md)
 
+## Documentation completed
+
+The change of direction is documented and checked. The plan was pushed at [11a9435](https://github.com/tsmvision/gown/commit/11a9435fb2296d468ee04a6dbc5280ece7fcf1fe) and the [support comparison](compatibility.md#current-development-comparison) at [8132a31](https://github.com/tsmvision/gown/commit/8132a31ebf8500d21e123dd5626baab7433552ff). [Ubuntu verified the source and work list](https://github.com/tsmvision/gown/actions/runs/53075863399/job/164353977109). The first completion update was part of routine progress. A separate notification was sent at 21:35 New York on 2026-12-31.
+
+```text
+Owner requirements     ██████████  10/10
+Work items specified   ██████████  32/32
+Review points defined  ██████████    8/8
+```
+
+These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). See the current checkpoint for implementation and hosted acceptance.
+
 ## Current checkpoint
 
 | Field | Value |
@@ -10,9 +22,9 @@
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 2 of 8. Memory safety. Independent implementation can continue during earlier verification. |
-| Current item | 06 of 32. Preserve the lending field through nested borrows. Items 01–05 await complete hosted evidence. |
+| Current item | 07 of 32. Preserve borrowed result origins through functions and interface calls. |
 | Accepted items | 0 of 32. Prior branch results have separate evidence. |
-| First open checks | Check the first error and move site in run 184 and the field cases in the new push. Continue with returned views through functions and interfaces in item 07. |
+| First open checks | Check run 180 for the macOS installation and later runs for the rest of the desktop results. Continue with item 08 on cleanup. |
 | Last report at transition | 21:00 New York on 2026-12-31. The old denominator was retired after this report. The next report is due at 22:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -65,6 +77,13 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - [35519f9](https://github.com/tsmvision/gown/commit/35519f9ee32b0fa803bf936e5d259f7ec6e5513e) started [run 184](https://github.com/tsmvision/gown/actions/runs/53076254153) for item 05.
 - Compared the [pinned selector and slice rules](go-reuse.md#selector-and-slice-origins). Resolving a child view previously discarded the record field along with the relative index. Retain the field for overlap checks, continue treating two slices of a single standalone buffer conservatively and keep runtime bounds separate.
 - Expected desktop output is 3, 2, 42 and 1 for the [valid case](../tests/pass/field-view.gown). Require [E201 on line 17](../tests/fail/field-view-conflict.gown) with the loan start and final read on lines 16 and 18. The [compiler tests](../compiler/gownc/tests/subranges.rs) also cover append and whole-record replacement. Both manuals now describe the rule.
+
+### 2026-12-31 · Item 07 · Borrowed result origins
+
+- [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31) passed [run 179](https://github.com/tsmvision/gown/actions/runs/53073121262), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53073121262/job/164357830051). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53073121262/job/164345013774) and [installation](https://github.com/tsmvision/gown/actions/runs/53073121262/job/164352097324) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53073121262/job/164345014026) and [installation](https://github.com/tsmvision/gown/actions/runs/53073121262/job/164352097363) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53073121262/job/164345013981) and [installation](https://github.com/tsmvision/gown/actions/runs/53073121262/job/164352097383) passed. This verifies the earlier branch at the fork point. It adds no credit to the new work list.
+- The [field-view run](https://github.com/tsmvision/gown/actions/runs/53076625264) passed Windows desktop checks. Ubuntu and macOS were still running at this checkpoint.
+- Adapt [call result flow](go-reuse.md#borrowed-result-flow) to require one surviving borrowed input. Return a buffer field without copying it, follow the owner through interface dispatch and a subslice, and prevent a field offset from being mistaken for a buffer offset. A whole-record argument stays protected until the last use.
+- The [new tests](testing.md#borrowed-result-tests) cover both element types, caller-before-declaration diagnostics, writes during a loan, and an escape through a local receiver. Compare checking and emission, then verify the CLI leaves no artifact. Keep both manuals synchronized.
 
 ## Resume in order
 

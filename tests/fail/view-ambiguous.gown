@@ -1,0 +1,13 @@
+package main
+
+func main() {
+    a := []byte{1}
+    b := []byte{2}
+    part := choose(a, b, true)
+    println(part[0])
+}
+
+func choose(left &[]byte, right &[]byte, useLeft bool) &[]byte {
+    if useLeft { return left }
+    return right
+}

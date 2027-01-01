@@ -25,6 +25,10 @@ help: finish using the borrow before accessing the owner, or use disjoint storag
 
 The [branch example](../tests/fail/owner-path.gown) fails with `E209` on [line 12](../tests/fail/owner-path.gown#L12). The compiler marks the move on line 9 and the declaration on line 6. When the same take can run twice in a loop, the message identifies the previous iteration. A path that returns or definitely replaces the element cannot be the cause of a later missing value. [Restore the slot](../tests/pass/owner-paths.gown) on every continuing path before reading it again.
 
+## Borrowed result origins
+
+[E205 on the declaration](../tests/fail/view-ambiguous.gown) identifies the first two borrowed parameters when the signature has no unique origin. A caller earlier in the file gets the same diagnostic. For an interface method, the receiver already supplies the origin and a note identifies the extra input. [E205 on a return](../tests/fail/view-receiver.gown) points back to the local owner that would be released. Return an owned value or tie the view to one surviving parameter.
+
 ## Locations and priority
 
 The CLI reports `file:line:column: code: message`. [Span](../compiler/gownc/src/lib.rs) counts lines and UTF-8 byte columns from one. A tab occupies one byte. A three-byte character advances the column by three. The compiler reports one error per invocation.

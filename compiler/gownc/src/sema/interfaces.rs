@@ -94,12 +94,16 @@ impl Table {
                     .map(|r| self.resolve(r, m.at))
                     .collect::<Result<Vec<_>>>()?;
                 if sig.borrowed {
-                    if args[1..].iter().any(|(mode, _)| *mode != Mode::Value) {
+                    if let Some(input) = sig.args.iter().find(|p| p.mode != Mode::Value) {
                         return Err(m
                             .at
                             .error(
                                 "E205",
                                 "a borrowed interface result must come from the receiver alone",
+                            )
+                            .note(
+                                input.at,
+                                format!("'{}' would be a second borrowed input", input.name),
                             )
                             .help("return an owner or remove other borrowed inputs"));
                     }

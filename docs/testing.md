@@ -29,6 +29,10 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Borrowed result tests
+
+Run [view-origin](../tests/pass/view-origin.gown) through the native desktop suite. Expect 42, 7, 5 and 8 on separate lines, including both updates after the last read. Require E205 at line 10 of [view-ambiguous](../tests/fail/view-ambiguous.gown) with notes naming both parameters and at line 18 of [view-receiver](../tests/fail/view-receiver.gown) with the owner on line 17. The [compiler tests](../compiler/gownc/tests/views.rs) compare checking with LLVM emission and exercise writes while the loan is live. The desktop suite checks that failure leaves no executable.
+
 ## Integer and packet checks
 
 Run the [width checks](../compiler/gownc/tests/widths.rs) and [word tests](../compiler/gownc/tests/byte_order.rs) with the rest of the compiler suite. The [desktop driver](../tests/desktop.py) checks five traps for dynamic shifts and conversions, plus invalid constant, short-view and known-variable diagnostics across all four CLI commands. The [smoke checks](../tests/smoke.py) compare the bit, width and packet examples at O0 and O2. The packet uses [upstream byte vectors](go-reuse.md#integer-operations) for both byte orders. The arithmetic example creates one byte buffer. Check that allocation separately from examples requiring no heap.

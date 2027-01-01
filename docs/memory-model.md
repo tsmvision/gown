@@ -290,6 +290,12 @@ A returned subrange can be relative to an owned field. When resolving a child vi
 
 The [overlap check](../compiler/gownc/src/borrowck/mod.rs) treats unknown element indices conservatively. A subrange of a standalone buffer still borrows that buffer. [Tests](../compiler/gownc/tests/subranges.rs) cover append and element mutation during a nested borrow and append after the final use.
 
+## Returned record fields
+
+A read-only result can refer to a byte or integer buffer field of a borrowed record. Validate the result type and trace each binding back through helper calls and interface dispatch to one borrowed parameter. The runtime descriptor selects the bytes or integers. Its element offsets cannot stand for field positions in the enclosing record.
+
+When the caller supplies the whole record, the returned view protects that argument until the last use. Passing a single field to a helper protects only that field. Neither a local record nor a record passed by value can lend its storage beyond the call. See [a forwarded view](../tests/pass/view-origin.gown) and [an escaping local](../tests/fail/view-receiver.gown).
+
 ## Interface loans
 
 A borrowed interface never owns the record. Conversion creates a loan of the original place. Passing a wider interface where a narrower one is required keeps this origin. The [view test](../tests/fail/interface-view.gown) rejects a mutation at line 10 and points to the borrow at line 9 and use at line 11. [Returning a local label](../tests/fail/interface-escape.gown) would release the owner while its bytes remain borrowed. Passing the same receiver as both an exclusive interface and a separate argument also [fails](../tests/fail/interface-overlap.gown).

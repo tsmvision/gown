@@ -277,3 +277,56 @@ fn length_measures_owners_once_without_extending_a_borrow() {
         reject(&program(body), code);
     }
 }
+
+#[test]
+fn borrowed_fields_survive_interface_dispatch_and_slicing() {
+    let src = include_str!("../../../tests/pass/view-origin.gown");
+    check(src).unwrap();
+    emit_llvm(src).unwrap();
+    reject(
+        &src.replace(
+            "println(result[0])",
+            "packet.Data = []byte{0}\n    println(result[0])",
+        ),
+        "E201",
+    );
+    reject(
+        &src.replace(
+            "println(totals[1])",
+            "saved := totals[0:1]\n    packet.Counts = []int{1}\n    println(saved[0])",
+        ),
+        "E201",
+    );
+    reject(
+        &src.replace("counts(p &Packet) &[]int", "counts(p &Packet) &[]byte"),
+        "E103",
+    );
+    reject(
+        &format!("{src}\nfunc bad(p Packet) &[]byte {{ return p.Data }}"),
+        "E205",
+    );
+}
+
+#[test]
+fn result_origins_are_reported_even_when_the_caller_comes_first() {
+    let src = include_str!("../../../tests/fail/view-ambiguous.gown");
+    let err = check(src).unwrap_err();
+    assert_eq!(err, emit_llvm(src).unwrap_err());
+    assert_eq!((err.code, err.span.line), ("E205", 10));
+    assert!(err.related[0].1.contains("left"));
+    assert!(err.related[1].1.contains("right"));
+    assert!(err.help.is_some());
+
+    let src = include_str!("../../../tests/fail/view-receiver.gown");
+    let err = check(src).unwrap_err();
+    assert_eq!(err, emit_llvm(src).unwrap_err());
+    assert_eq!((err.code, err.span.line), ("E205", 18));
+    assert_eq!(err.related[0].0.line, 17);
+    assert!(err.message.contains("local"));
+
+    let src = "package main\ntype Source interface { Read(extra &[]byte) &[]byte }\nfunc main() {}";
+    let err = check(src).unwrap_err();
+    assert_eq!(err, emit_llvm(src).unwrap_err());
+    assert_eq!(err.code, "E205");
+    assert!(err.related[0].1.contains("extra"));
+}

@@ -219,7 +219,9 @@ fn result(f: &Function, known: &Results) -> ViewBounds {
                 let source = args
                     .iter()
                     .find_map(|arg| match arg {
-                        Argument::Borrow(p, ..) => Some(slots[p.slot]),
+                        // A field can hold a buffer of any length. Its index
+                        // within that buffer is never a record field number.
+                        Argument::Borrow(p, ..) if p.index.is_none() => Some(slots[p.slot]),
                         _ => None,
                     })
                     .unwrap_or_default();
@@ -235,6 +237,7 @@ fn result(f: &Function, known: &Results) -> ViewBounds {
             Action::Bind(dst, src, result) => {
                 slots[*dst] = match result {
                     Some(t) => views.get(t).copied().unwrap_or_default(),
+                    None if src.index.is_some() => ViewBounds::default(),
                     None => slots[src.slot],
                 };
             }

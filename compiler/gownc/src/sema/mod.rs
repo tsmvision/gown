@@ -606,6 +606,9 @@ fn lower_declarations(
         if f.linkage != Linkage::Internal {
             table.check_c_signature(f, &args, &ret)?;
         } else if f.name != "main" {
+            if f.borrowed {
+                views::check_origins(f)?;
+            }
             table.workers.insert(f.name.clone());
         }
         if matches!(f.args.last(), Some(p) if p.variadic) {
