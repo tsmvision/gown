@@ -26,8 +26,9 @@ read:
   %slot = call ptr @map.cell(ptr %base, i64 %i, i64 COUNT_STRIDE)
   %k = load %buf, ptr %slot, align 8
   %tag = extractvalue %buf %k, 2
-  %literal = icmp eq i64 %tag, -1
-  br i1 %literal, label %put, label %copy
+  ; Static byte keys and inline integers have no allocation to duplicate.
+  %inline = icmp slt i64 %tag, 0
+  br i1 %inline, label %put, label %copy
 copy:
   %own = call %buf @gown.internal.decodedText(ptr %slot)
   br label %put

@@ -1,7 +1,86 @@
 //! Range evaluates the source once, then lends it to the loop condition.
+// Copyright 2024 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/maps/iter.go and src/slices/iter.go.
+// See src/slices/LICENSE and PATENTS.
 use super::*;
 
+#[derive(Clone, Copy)]
+enum Projection {
+    Pairs,
+    Keys,
+    Values,
+    Backward,
+    Chunks(Operand, Element),
+}
+
 impl Builder<'_> {
+    // Fuse the iterator with its immediate consumer. The only loan is the
+    // original range source. Break and continue use the ordinary loop edges.
+    fn range_sequence(&mut self, source: Expr, arity: usize) -> Result<(Slot, Projection)> {
+        let at = source.at;
+        let Value::Call(Some(Receiver::Name(alias)), name, args) = &source.kind else {
+            return Ok((self.range_source(source)?, Projection::Pairs));
+        };
+        let package = self.table.package(alias);
+        let projection = match (package, name.as_str()) {
+            (Some("maps" | "slices"), "All") => Projection::Pairs,
+            (Some("maps" | "slices"), "Values") => Projection::Values,
+            (Some("maps"), "Keys") => Projection::Keys,
+            (Some("slices"), "Backward") => Projection::Backward,
+            (Some("slices"), "Chunk") => {
+                if arity > 1 {
+                    return Err(at.error("E102", "slices.Chunk yields one borrowed slice"));
+                }
+                let [data, size] = args.as_slice() else {
+                    return Err(at.error("E102", "slices.Chunk expects a slice and a positive size"));
+                };
+                let view = self.range_source(data.clone())?;
+                let Ty::Buffer(element) = self.out.locals[view].ty else {
+                    return Err(data.at.error("E102", "slices.Chunk expects an integer or byte slice"));
+                };
+                let step = self.expected(size.clone(), Ty::INT)?;
+                // Check even if the range is empty or the body ignores its argument.
+                self.emit(
+                    size.at,
+                    Action::Call(
+                        vec![],
+                        "internal.checkChunk".into(),
+                        vec![Argument::Value(step, Ty::INT, size.at)],
+                    ),
+                );
+                return Ok((view, Projection::Chunks(step, element)));
+            }
+            _ => return Ok((self.range_source(source)?, Projection::Pairs)),
+        };
+        if arity > 1 && matches!(projection, Projection::Keys | Projection::Values) {
+            return Err(at
+                .error(
+                    "E102",
+                    format!("{alias}.{name} yields only one value per iteration"),
+                )
+                .help("bind one variable or use All to iterate over pairs"));
+        }
+        let [arg] = args.as_slice() else {
+            return Err(at.error("E102", format!("{alias}.{name} expects one argument")));
+        };
+        let map = package == Some("maps");
+        let view = self.range_source(arg.clone())?;
+        let ty = self.out.locals[view].ty;
+        let valid = if map {
+            matches!(ty, Ty::Map(_))
+        } else {
+            matches!(ty, Ty::Buffer(_) | Ty::Owners(_, None))
+        };
+        if !valid {
+            let wanted = if map { "a map" } else { "a slice" };
+            return Err(arg
+                .at
+                .error("E102", format!("{alias}.{name} expects {wanted}")));
+        }
+        Ok((view, projection))
+    }
+
     fn range_source(&mut self, expr: Expr) -> Result<Slot> {
         let at = expr.at;
         match expr.kind {
@@ -59,7 +138,7 @@ impl Builder<'_> {
                 return self.channel_range(at, names, source, body);
             }
         }
-        let view = self.range_source(source)?;
+        let (view, projection) = self.range_sequence(source, names.len())?;
         // The user's index is a copy. Reassigning it must not skip an element.
         let cursor = Place::local(self.out.locals.len());
         self.out.locals.push(Local {
@@ -72,18 +151,53 @@ impl Builder<'_> {
         let (test, run, post, end) = (self.label(), self.label(), self.label(), self.label());
         self.emit(at, Action::Jump(test));
         self.emit(at, Action::Label(test));
-        let index = self.load(cursor, at);
+        let position = self.load(cursor, at);
         let len = self.temp();
         // This use keeps the view live along every back edge, including
         // continue and loops which only request indices.
         self.emit(at, Action::Length(len, view, false));
-        let more = self.compute(at, Op::Lt, index, Operand::Temp(len), Ty::INT);
+        let more = self.compute(at, Op::Lt, position, Operand::Temp(len), Ty::INT);
         self.emit(at, Action::Branch(more, run, end));
         self.emit(at, Action::Label(run));
+        let index = if matches!(projection, Projection::Backward) {
+            let remaining = self.compute(at, Op::Sub, Operand::Temp(len), position, Ty::INT);
+            self.compute(at, Op::Sub, remaining, Operand::Literal(1), Ty::INT)
+        } else {
+            position
+        };
         for (i, (pos, name)) in names.into_iter().enumerate() {
             if name == "_" {
                 continue;
             }
+            if let Projection::Chunks(step, element) = projection {
+                let t = self.temp();
+                let width = match element {
+                    Element::Byte => 1,
+                    Element::Int => 8,
+                };
+                let source = Place::local(view);
+                self.emit(
+                    pos,
+                    Action::Call(
+                        vec![(t, Ty::View(ViewKind::Buffer(element)))],
+                        "internal.chunkView".into(),
+                        vec![
+                            Argument::Borrow(source, false, pos),
+                            Argument::Value(index, Ty::INT, pos),
+                            Argument::Value(step, Ty::INT, pos),
+                            Argument::Value(Operand::Literal(width), Ty::INT, pos),
+                        ],
+                    ),
+                );
+                let dst = self.declare(name, Ty::Buffer(element), Mode::Shared, pos)?;
+                self.emit(pos, Action::Bind(dst, source, Some(t)));
+                continue;
+            }
+            let i = if matches!(projection, Projection::Values) {
+                1
+            } else {
+                i
+            };
             let (value, ty) = if let Ty::Map(m) = self.out.locals[view].ty {
                 let ty = if i == 0 { m.key.ty() } else { m.item.ty() };
                 let t = self.temp();
@@ -115,7 +229,12 @@ impl Builder<'_> {
         }
         self.controls.pop();
         self.emit(at, Action::Label(post));
-        let next = self.compute(at, Op::Add, index, Operand::Literal(1), Ty::INT);
+        // A step larger than the entire slice can run only at position zero.
+        let step = match projection {
+            Projection::Chunks(n, _) => n,
+            _ => Operand::Literal(1),
+        };
+        let next = self.compute(at, Op::Add, position, step, Ty::INT);
         self.emit(at, Action::Store(cursor, next));
         self.emit(at, Action::Jump(test));
         self.emit(at, Action::Label(end));

@@ -1,0 +1,9 @@
+package main
+import "slices"
+
+func main() {
+	x := []int{1,2,3}
+	for i, v := range slices.Backward(x) {
+		x[i] = v
+	}
+}

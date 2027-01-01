@@ -454,6 +454,52 @@ impl Builder<'_> {
     }
 
     fn callback(&self, arg: Expr, kind: Ty, explicit: Option<(String, Span)>) -> Result<Argument> {
+        let callback_signature;
+        let (expected, message) = match kind {
+            Ty::Callback(callback) => {
+                callback_signature = callback.to_string();
+                (Signature::from(callback), callback_signature.as_str())
+            }
+            Ty::ExecDriver => (
+                Signature {
+                    args: vec![
+                        (Mode::Shared, Ty::String),
+                        (Mode::Shared, Ty::Buffer(Element::Int)),
+                    ],
+                    ret: vec![Ty::INT, Ty::INT, Ty::Error],
+                },
+                "func(query &string, args &[]int) (int64, int64, error)",
+            ),
+            Ty::Driver => (
+                Signature {
+                    args: vec![
+                        (Mode::Shared, Ty::Context),
+                        (Mode::Shared, Ty::String),
+                        (Mode::Value, Ty::INT),
+                    ],
+                    ret: vec![Ty::String, Ty::Error],
+                },
+                "func(ctx &context.Context, query &string, id int64) (string, error)",
+            ),
+            Ty::Handler => (
+                Signature {
+                    args: vec![(Mode::Unique, Ty::Writer), (Mode::Unique, Ty::Request)],
+                    ret: vec![],
+                },
+                "func(w &mut http.ResponseWriter, r &mut http.Request)",
+            ),
+            _ => unreachable!(),
+        };
+        self.static_callback(arg, expected, message, explicit)
+    }
+
+    pub(super) fn static_callback(
+        &self,
+        arg: Expr,
+        expected: Signature,
+        message: &str,
+        explicit: Option<(String, Span)>,
+    ) -> Result<Argument> {
         let at = arg.at;
         let mut source_name = None;
         let imported = matches!(
@@ -503,42 +549,6 @@ impl Builder<'_> {
                 .error("E102", "the main entry point cannot serve as a callback")
                 .help("declare a separate function with the same parameter list"));
         }
-        let callback_signature;
-        let (expected, message) = match kind {
-            Ty::Callback(callback) => {
-                callback_signature = callback.to_string();
-                (Signature::from(callback), callback_signature.as_str())
-            }
-            Ty::ExecDriver => (
-                Signature {
-                    args: vec![
-                        (Mode::Shared, Ty::String),
-                        (Mode::Shared, Ty::Buffer(Element::Int)),
-                    ],
-                    ret: vec![Ty::INT, Ty::INT, Ty::Error],
-                },
-                "func(query &string, args &[]int) (int64, int64, error)",
-            ),
-            Ty::Driver => (
-                Signature {
-                    args: vec![
-                        (Mode::Shared, Ty::Context),
-                        (Mode::Shared, Ty::String),
-                        (Mode::Value, Ty::INT),
-                    ],
-                    ret: vec![Ty::String, Ty::Error],
-                },
-                "func(ctx &context.Context, query &string, id int64) (string, error)",
-            ),
-            Ty::Handler => (
-                Signature {
-                    args: vec![(Mode::Unique, Ty::Writer), (Mode::Unique, Ty::Request)],
-                    ret: vec![],
-                },
-                "func(w &mut http.ResponseWriter, r &mut http.Request)",
-            ),
-            _ => unreachable!(),
-        };
         let display = source_name.as_deref().unwrap_or(&name);
         let mismatch = |spelling: &str| {
             at.error(

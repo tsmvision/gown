@@ -31,6 +31,7 @@ CASES = [
     ("examples/owners.gown", "acquired=43 released=43 resized=4", False),
     ("examples/nested.gown", "acquired=10 released=10 resized=0", False),
     ("tests/pass/go-clone.gown", "acquired=8 released=8 resized=0", False),
+    ("tests/pass/go-map-iterations.gown", "acquired=166 released=166 resized=21", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),
@@ -187,14 +188,16 @@ def check_slice_edits(work):
     path, ir, exe = [work / name for name in ("edit.gown", "edit.ll", "edit")]
     cases = ("Insert(s, external_bound(-1))", "Delete(s, 0, external_bound(3))",
              "Replace(s, external_bound(2), 1)", "Grow(s, external_bound(-1))",
-             "Repeat(s, external_bound(-1))", "Repeat(s, external_bound(576460752303423488))")
+             "Repeat(s, external_bound(-1))", "Repeat(s, external_bound(576460752303423488))",
+             "Chunk(s, external_bound(0))")
     for call in cases:
+        statement = f"for range slices.{call} {{}}" if call.startswith("Chunk") else f"slices.{call}"
         path.write_text(f"""package main
 import "slices"
 extern "C" {{ func external_bound(n int) int }}
 func main() {{
     s := make([]int, 2, 8)
-    slices.{call}
+    {statement}
 }}
 """)
         source = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],

@@ -337,6 +337,12 @@ The [native tests](../tests/pass/go-block-stream.gown) check six encodings acros
 
 The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips, 2,048 spaces before a zero block, a corrupt final digit, a reader that never progresses, a short write, repeated close and a write after close. Both the [reader loan](../tests/fail/ascii85-reader-loan.gown) and [writer loan](../tests/fail/ascii85-writer-loan.gown) fail at line 12 with E201. Verify the fresh standalone installations, negative actions, interface calls, AddressSanitizer and the [Go block comparison](standard-library.md#reproduce-the-ascii85-stream-comparison).
 
+## Map and slice iteration checks
+
+The [native example](../tests/pass/go-map-iterations.gown) filters integer and string maps, copies dynamic keys and checks independent storage, projected values, nested elements, reverse indices, early exit, empty sources, oversized steps and clipped chunks. Expect 166 acquisitions, 166 releases and 21 resizes at each optimization level with the external allocator. Test a zero size from an external function before entering the loop.
+
+The [compiler tests](../compiler/gownc/tests/iterations.rs) require the same diagnostics with and without LLVM generation for wrong signatures, type or arity errors, conflicting loans, moved owners and invalid sizes. The desktop suite checks eleven rejection programs with all four CLI actions. Use the [independent Go comparison](standard-library.md#reproduce-the-iteration-comparison) to avoid relying on map traversal order.
+
 ## Slice edit checks
 
 The [native fixture](../tests/pass/go-slice-edits.gown) covers editing with and without room to grow, empty inputs, adjacent comparisons, reuse after Clip and both forms of variadic numeric slice calls. [Compiler tests](../compiler/gownc/tests/slice_edits.rs) check result sizes, transfers, invalid indices, invalid counts, private operations and variadic formatting. The ten rejection fixtures must give the same diagnostic from check, emit-llvm, build and run without creating IR or a binary.

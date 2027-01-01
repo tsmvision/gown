@@ -1,0 +1,7 @@
+package main
+import "slices"
+
+func main() {
+	var x []int
+	for part := range slices.Chunk(x, 0) { println(len(part)) }
+}

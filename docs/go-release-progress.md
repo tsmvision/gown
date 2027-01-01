@@ -52,6 +52,10 @@ The list and ring changes bring the development catalog to 52. All 591 workspace
 
 Step 05 now includes [ten integer slice operations](language.md#editing-integer-slices) and numeric slices as variadic arguments. The [comparison](standard-library.md#reproduce-the-slice-edit-comparison) matched Go on all 126,875 lines at each native optimization level. Local results include 594 workspace tests, 19 smoke programs, 48 diagnostic cases, 11 sanitizer cases and the manual example. The fixture released all 37 allocations. Six dynamic failures trapped before result allocation. All four CLI actions rejected each of ten invalid programs. The development catalog stays at 52 paths. Continue with map operations and iteration, then the remaining byte and string work.
 
+The macOS job on run 235 was cancelled while queued. Ubuntu and Windows passed. The macOS retry started at 07:37 EST. [Run 236](https://github.com/tsmvision/gown/actions/runs/53138775410) checks the slice edits at `c22df7c`. Windows passed the desktop job. Ubuntu and macOS were running regressions when the next checks started.
+
+Step 05 adds [immediate iteration](language.md#iterating-over-slices-and-maps), map filtering and integer-key copy, comparison, collection and insertion. [The Go comparison](standard-library.md#reproduce-the-iteration-comparison) matched 83,324 lines at each optimization level. The local suite passed 597 workspace tests, 26 native smoke cases, 59 diagnostic cases, 12 sanitizer cases and the standalone manual example. Eleven invalid programs failed across four CLI actions. All 166 allocations were released. The catalog remains at 52. Continue with slice consumers of map and slice sequences, then string and byte operations.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

@@ -14,6 +14,7 @@ pub(super) fn grouped(fs: &[Function]) -> bool {
                     !matches!(key, MapKey::Literal(_))
                 }
                 Action::MapTake(..) | Action::MapIter(..) => true,
+                Action::Call(_, name, _) if name == "maps.DeleteFunc" => true,
                 Action::Discard(_, t @ Ty::Map(_)) => *t != Ty::COUNTS,
                 _ => false,
             })
@@ -37,7 +38,15 @@ fn stride(m: Map) -> String {
 }
 
 pub(super) fn library(result: &str) -> String {
-    include_str!("map_api.ll")
+    let mut source = String::from(include_str!("map_api.ll"));
+    for (suffix, key) in [("", "ptr %cell"), ("Int", "i64 %word")] {
+        source.push_str(
+            &include_str!("map-delete.ll")
+                .replace("KEY_SUFFIX", suffix)
+                .replace("KEY_VALUE", key),
+        );
+    }
+    source
         .replace("COUNT_STRIDE", &stride(Map::COUNTS))
         .replace("PREDICATE_RESULT", result)
 }

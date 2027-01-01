@@ -46,6 +46,7 @@ MAP_PROGRAMS = {
     "tests/pass/map-growth.gown": "64\n0\n62\n2052\n0\n64\n",
     "tests/pass/map-numeric.gown": "256\n271\ny\n1\n7\n1\n",
     "tests/pass/map-owned-key.gown": "2\n9\n10\n42\n",
+    "tests/pass/go-map-iterations.gown": "ok\n",
     "tests/pass/go-map-copy.gown": "1\n5\n4\n",
     "tests/pass/map-records.gown": "2\nname\n3\n0\n1\n",
 }
@@ -420,6 +421,17 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "slice-edit-moved": (6, "E204"),
         "slice-edit-spread": (7, "E204"),
         "slice-edit-loan": (7, "E201"),
+        "map-iter-alias": (6, "E201"),
+        "map-iter-arity": (6, "E102"),
+        "map-iter-loan": (7, "E201"),
+        "map-iter-moved": (7, "E204"),
+        "map-iter-predicate": (6, "E102"),
+        "map-iter-shared": (6, "E203"),
+        "map-iter-types": (7, "E102"),
+        "slice-iter-back": (7, "E201"),
+        "slice-iter-loan": (7, "E201"),
+        "slice-iter-write": (7, "E202"),
+        "slice-iter-zero": (6, "E105"),
         "list-alias": (8, "E201"),
         "list-moved": (10, "E204"),
         "list-shared": (6, "E203"),
@@ -637,6 +649,10 @@ def main():
             elif path in MAP_PROGRAMS:
                 assert "call i64 @map.match(" in ir and "call ptr @map.put(" in ir
                 assert "call void @map.drop." in ir
+                if path == "tests/pass/go-map-iterations.gown":
+                    for name in ("maps.DeleteFunc", "maps.DeleteFuncInt", "maps.Copy", "internal.checkChunk"):
+                        assert f"call void @gown.{name}(" in ir
+                    assert "call %buf @gown.internal.chunkView(" in ir
             elif path in OWNER_PROGRAMS:
                 assert "call void @owners.drop." in ir
                 if path == "tests/pass/go-slice-edits.gown":

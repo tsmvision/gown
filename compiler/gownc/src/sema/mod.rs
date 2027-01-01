@@ -2799,6 +2799,13 @@ impl Builder<'_> {
             if package == "maps" && name == "Take" {
                 return self.take_entry(args, at, site);
             }
+            if package == "maps" && name == "DeleteFunc" {
+                return self.delete_matching(args, at, site);
+            }
+            if package == "maps" && matches!(name.as_str(), "Collect" | "Insert") {
+                self.all_entries(&mut args, &name, at)?;
+                name = if name == "Collect" { "Clone" } else { "Copy" }.into();
+            }
             let symbol = format!("{package}.{name}");
             if package.starts_with("local.") || package == "cmp" {
                 let (base, explicit) = name
@@ -3059,7 +3066,11 @@ impl Builder<'_> {
         let sig = if let Some(sig) = adapter {
             sig
         } else if let Some(sig) = self.table.functions.get(&name) {
-            sig.clone()
+            if name.starts_with("maps.") {
+                self.map_signature(sig.clone(), &args)
+            } else {
+                sig.clone()
+            }
         } else if name == "copy"
             && !self.vars.contains_key(&name)
             && !self.table.types.contains_key(&name)

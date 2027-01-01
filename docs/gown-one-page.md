@@ -752,6 +752,41 @@ This prints `891568578` and `0`. All ten constructors yield concrete values that
 
 Use the six interfaces in `encoding` for binary and text representations. `MarshalBinary()` and `MarshalText()` return a new `([]byte, error)`. `AppendBinary(dst []byte)` and `AppendText(dst []byte)` consume the prefix and return the updated buffer and an error. `UnmarshalBinary(data &[]byte)` and `UnmarshalText(data &[]byte)` take an exclusive receiver and return an error. A checksum supports all three binary operations. A failed restore preserves the state. For the exact signatures and saved bytes see [encoding](../src/encoding/encoding.gown) and [state tests](../tests/pass/go-encoding.gown).
 
+### Iterating over slices and maps
+
+Use these producers directly in a `range` loop. A sequence borrows its source for the loop. Its elements follow normal range ownership rules. A scalar is copied and a string, buffer or other owned element is lent for reading. The sequence cannot be stored or returned as a function value.
+
+| Expression | Values yielded |
+|---|---|
+| `slices.All(a)` | Index and element in order |
+| `slices.Backward(a)` | Original index and element from the end toward zero |
+| `slices.Values(a)` | Element only |
+| `slices.Chunk(a, n)` | Shared integer or byte slice of at most `n` elements. Its capacity equals its length. Empty input yields no chunks. |
+| `maps.All(m)` | Key and value in unspecified order |
+| `maps.Keys(m)`, `maps.Values(m)` | Key only or value only, in unspecified order |
+
+A pair allows a single binding for its first value. A single-value sequence rejects a second binding. Each source and chunk size is evaluated once. A known nonpositive size fails with `E105`. A dynamic invalid size traps before iteration, even for empty input. You can use `break` or `continue` normally.
+
+```gown
+package main
+import (
+    "maps"
+    "slices"
+)
+
+func main() {
+    var counts map[int]int
+    data := []int{4,2,4,1}
+    for v := range slices.Values(data) { counts[v]++ }
+    saved := maps.Collect(maps.All(counts))
+    maps.DeleteFunc(&mut counts, func(k, v int) bool { return v < 2 })
+    println(counts[4])
+    maps.Insert(&mut counts, maps.All(saved))
+    println(len(counts))
+    for part := range slices.Chunk(data, 3) { println(len(part)) }
+}
+```
+
 ### Editing integer slices
 
 The editing functions take ownership of an `[]int` and return its new owner. Assign the result back to the same name to keep using it. End any borrow of the old slice before the call. To keep the original, pass `slices.Clone(original)` explicitly.
@@ -2139,7 +2174,7 @@ func main() {
 }
 ```
 
-Known keys, counts and entry lengths can prove bounds and arithmetic errors at compile time. A lookup whose key depends on input still has a runtime presence flag. `maps.Clone`, `maps.Copy`, `maps.Equal` and `maps.EqualFunc` currently accept `map[string]int`.
+Known keys, counts and entry lengths can prove bounds and arithmetic errors at compile time. A lookup whose key depends on input still has a runtime presence flag. `maps.Clone`, `maps.Copy`, `maps.Equal` and `maps.EqualFunc` accept `map[string]int` and `map[int]int`.
 
 Import `"maps"` and use `saved := maps.Clone(m)` to copy a `map[string]int`. The call borrows `m` for reading. Both maps remain writable and changes to either leave the other unchanged. Cloning an empty map requires no allocation. The package requires `alloc` or `std`.
 
@@ -2148,6 +2183,10 @@ Import `"maps"` and use `saved := maps.Clone(m)` to copy a `map[string]int`. The
 `maps.EqualFunc(a, b, eq)` uses `eq func(int, int) bool` for matching keys. Different lengths fail immediately. For each key in `a`, a missing key in `b` returns `false` without invoking `eq` for that key. Otherwise the predicate receives the left value first and the right value second. The first false result ends the comparison. Both maps are borrowed for reading. The predicate runs synchronously and key order is unspecified.
 
 `maps.Copy(&mut dst, src)` adds or replaces every entry from `src` in `dst`. Keys found only in `dst` keep their values. The function returns no result. It needs exclusive access to `dst` and shared access to `src`, so the two maps must be distinct.
+
+For `map[int]int` and `map[string]int`, `maps.Collect(maps.All(src))` creates a separate map. `maps.Insert(&mut dst, maps.All(src))` overwrites matching keys while preserving other entries. These two operations currently require a direct `maps.All` source of the same map type. They preserve the same access rules as Clone and Copy.
+
+`maps.DeleteFunc(&mut m, remove)` visits each entry once and deletes matches. Use a predicate of type `func(int, int) bool` with integer keys. For strings, pass a function declared as `func remove(key &string, value int) bool` or an equivalent noncapturing literal. The predicate borrows the key only for its call. A normal write during a `range` loop over the map still fails with `E201`.
 
 ```gown
 package main

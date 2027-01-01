@@ -1,0 +1,59 @@
+// Copyright 2021 The Go Authors. All rights reserved.
+// Copyright 2024 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/maps/maps_test.go, maps/iter_test.go and
+// slices/iter_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"maps"
+	"slices"
+	"strconv"
+)
+
+func skip(k, v int) bool { return k % 5 == 0 || v % 3 == 0 }
+func drop(key &string, v int) bool { return len(key) == 2 || v % 5 == 0 }
+
+func main() {
+	for n := 0; n < 100; n++ {
+		x := make([]int, n, n+4)
+		m := make(map[int]int)
+		text := make(map[string]int)
+		for i := 0; i < n; i++ {
+			x[i] = i*7-13
+			m[i-30] = x[i]
+			text[strconv.Itoa(i)] = x[i]
+		}
+		before := maps.Collect(maps.All(m))
+		maps.DeleteFunc(&mut m, skip)
+		maps.DeleteFunc(&mut text, drop)
+		keys := 0
+		sum := 0
+		both := 0
+		for k := range maps.Keys(m) { keys += k }
+		for v := range maps.Values(m) { sum += v }
+		for k, v := range maps.All(m) { both += k*v }
+		println(keys)
+		println(sum)
+		println(both)
+		for i := 0; i < n; i++ {
+			println(m[i-30])
+			key := strconv.Itoa(i)
+			println(text[key])
+		}
+		maps.Insert(&mut m, maps.All(before))
+		if !maps.Equal(m, before) { println("restore failed") }
+		for i, v := range slices.Backward(x) {
+			println(i)
+			println(v)
+		}
+		for step := 1; step <= 12; step++ {
+			for part := range slices.Chunk(x, step) {
+				println(len(part))
+				println(cap(part))
+				println(part[0])
+				println(part[len(part)-1])
+			}
+		}
+	}
+}

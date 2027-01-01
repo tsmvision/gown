@@ -1,0 +1,10 @@
+package main
+import "slices"
+
+func main() {
+	x := []int{1,2,3}
+	for part := range slices.Chunk(x, 2) {
+		x[0] = 7
+		println(part[0])
+	}
+}

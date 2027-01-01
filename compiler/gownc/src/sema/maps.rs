@@ -2,23 +2,26 @@
 use super::*;
 use crate::maps::{Key, Map};
 
+fn integer_predicate() -> Ty {
+    let mut parameters = [None; crate::Callback::MAX_INPUTS];
+    parameters[..2].fill(Some(crate::Scalar::Integer(Integer::Int)));
+    Ty::Callback(crate::Callback {
+        parameters,
+        output: Some(crate::Scalar::Bool),
+    })
+}
+
 impl Table {
     pub(super) fn map_signatures(&mut self) {
         let shared = (Mode::Shared, Ty::COUNTS);
         let unique = (Mode::Unique, Ty::COUNTS);
-        let mut parameters = [None; crate::Callback::MAX_INPUTS];
-        parameters[..2].fill(Some(crate::Scalar::Integer(Integer::Int)));
-        let predicate = Ty::Callback(crate::Callback {
-            parameters,
-            output: Some(crate::Scalar::Bool),
-        });
         for (name, args, ret) in [
             ("Clone", vec![shared], vec![Ty::COUNTS]),
             ("Copy", vec![unique, shared], vec![]),
             ("Equal", vec![shared, shared], vec![Ty::Bool]),
             (
                 "EqualFunc",
-                vec![shared, shared, (Mode::Value, predicate)],
+                vec![shared, shared, (Mode::Value, integer_predicate())],
                 vec![Ty::Bool],
             ),
         ] {
@@ -29,6 +32,104 @@ impl Table {
 }
 
 impl Builder<'_> {
+    // The grouped map representation stores every scalar key in a tagged
+    // descriptor. The copy and comparison loops share the integer value layout.
+    pub(super) fn map_signature(&self, mut sig: Signature, args: &[Expr]) -> Signature {
+        let Some(ty) = args.first().and_then(|arg| self.argument_type(arg)) else { return sig };
+        if matches!(ty, Ty::Map(m) if m.item.ty() == Ty::INT && m.key.ty() == Ty::INT) {
+            for param in sig.args.iter_mut().map(|(_, ty)| ty).chain(&mut sig.ret) {
+                if *param == Ty::COUNTS {
+                    *param = ty;
+                }
+            }
+        }
+        sig
+    }
+
+    // Go 1.27.5 maps/iter.go. An immediately consumed All sequence can
+    // use the same ownership and key duplication rules as Clone or Copy.
+    pub(super) fn all_entries(&self, args: &mut [Expr], name: &str, at: Span) -> Result<()> {
+        let count = if name == "Collect" { 1 } else { 2 };
+        let err = || {
+            at.error(
+                "E102",
+                format!("maps.{name} expects a maps.All(source) sequence"),
+            )
+            .help("use maps.Collect(maps.All(src)) or maps.Insert(&mut dst, maps.All(src))")
+        };
+        if args.len() != count {
+            return Err(err());
+        }
+        let last = &mut args[count - 1];
+        let Value::Call(Some(Receiver::Name(alias)), op, inputs) = &mut last.kind else {
+            return Err(err());
+        };
+        if self.table.package(alias) != Some("maps") || op != "All" || inputs.len() != 1 {
+            return Err(err());
+        }
+        *last = inputs.pop().unwrap();
+        Ok(())
+    }
+
+    pub(super) fn delete_matching(
+        &mut self,
+        args: Vec<Expr>,
+        at: Span,
+        site: CallSite,
+    ) -> Result<CallResult> {
+        if !matches!(site, CallSite::Direct) {
+            return Err(at.error("E205", "maps.DeleteFunc requires a synchronous call"));
+        }
+        let [input, predicate]: [Expr; 2] = args.try_into().map_err(|_| {
+            at.error(
+                "E102",
+                "maps.DeleteFunc expects a writable map and a predicate",
+            )
+        })?;
+        let (map, ty) = self.borrow_argument(input, Mode::Unique, None, false)?;
+        let (name, callback) = match ty {
+            Ty::COUNTS => {
+                if let Value::Read(Path {
+                    name,
+                    part: Part::Whole,
+                }) = &predicate.kind
+                {
+                    if self.vars.contains_key(name) {
+                        return Err(predicate.at.error(
+                            "E102",
+                            "expected a function taking a borrowed key and an integer",
+                        ));
+                    }
+                }
+                let sig = Signature {
+                    args: vec![(Mode::Shared, Ty::String), (Mode::Value, Ty::INT)],
+                    ret: vec![Ty::Bool],
+                };
+                (
+                    "maps.DeleteFunc",
+                    self.static_callback(
+                        predicate,
+                        sig,
+                        "func(key &string, value int) bool",
+                        None,
+                    )?,
+                )
+            }
+            Ty::Map(m) if m.key.ty() == Ty::INT && m.item.ty() == Ty::INT => (
+                "maps.DeleteFuncInt",
+                self.callback_argument(predicate, integer_predicate())?,
+            ),
+            _ => {
+                return Err(at.error(
+                    "E102",
+                    "maps.DeleteFunc expects map[string]int or map[int]int",
+                ))
+            }
+        };
+        self.emit(at, Action::Call(vec![], name.into(), vec![map, callback]));
+        Ok(CallResult::Void)
+    }
+
     fn map_write(&self, slot: Slot, at: Span) -> Result<()> {
         let local = &self.out.locals[slot];
         if local.mode == Mode::Shared {

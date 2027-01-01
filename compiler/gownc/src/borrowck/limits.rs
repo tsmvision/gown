@@ -2750,6 +2750,19 @@ impl State {
         // An exclusive callee might grow its receiver before returning.
         if let Action::Call(_, name, args) = &inst.op {
             self.slice_edit(name, args, f, loans, at)?;
+            if name == "internal.checkChunk" {
+                if let [Argument::Value(step, _, pos)] = args.as_slice() {
+                    if let Some(n) = self.number(*step).filter(|&n| n < 1) {
+                        let error = pos
+                            .error(
+                                "E105",
+                                format!("slices.Chunk requires a positive size, got {n}"),
+                            )
+                            .help("use a chunk size of at least one");
+                        return Err(self.explain(f, *step, error));
+                    }
+                }
+            }
             if let Some(size) = self.transform_size(name, args, at, f, loans) {
                 if !(0..=i128::from(MAX_CAP)).contains(&size) {
                     let Some(Argument::Value(n, _, pos)) = args.last() else { unreachable!() };

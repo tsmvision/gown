@@ -911,12 +911,17 @@ done:
             header.push_str(include_str!("no-clock.ll"));
         }
     }
-    if fs
-        .iter()
-        .flat_map(|f| &f.code)
-        .any(|i| matches!(i.op, Action::Slice(..)))
+    let chunks = calls("internal.checkChunk");
+    if chunks
+        || fs
+            .iter()
+            .flat_map(|f| &f.code)
+            .any(|i| matches!(i.op, Action::Slice(..)))
     {
         header.push_str(include_str!("slice.ll"));
+        if chunks {
+            header.push_str(include_str!("slice-chunk.ll"));
+        }
         if strings {
             header.push_str(include_str!("text_slice.ll"));
         }

@@ -1,0 +1,93 @@
+// Copyright 2021 The Go Authors. All rights reserved.
+// Copyright 2024 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/maps/maps_test.go, maps/iter_test.go and
+// slices/iter_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	m "maps"
+	s "slices"
+	"strconv"
+)
+
+func discard(key &string, v int) bool { return key == "remove" || v < 0 }
+
+func filter(data &mut map[int]int, pred func(int, int) bool) {
+	m.DeleteFunc(data, pred)
+}
+
+func main() {
+	var table map[string]int
+	m.DeleteFunc(&mut table, discard)
+	table["remove"] = 10
+	table["keep"] = 1
+	table["extra"] = -1
+	for i := 2; i <= 40; i++ { table[strconv.Itoa(i)] = i }
+	old := m.Collect(m.All(table))
+	m.DeleteFunc(&mut table, discard)
+	if len(table) != 40 || len(old) != 42 { println("filtered") }
+	var total int
+	for key, value := range m.All(table) {
+		if table[key] != value { println("pair") }
+		total += value
+	}
+	if total != 820 { println("values") }
+	for key := range m.Keys(table) { total -= table[key] }
+	if total != 0 { println("keys") }
+	for value := range m.Values(table) { total += value }
+	if total != 820 { println("sum") }
+	other := make(map[string]int)
+	other["keep"] = 0
+	other["spare"] = 99
+	m.Insert(&mut other, m.All(table))
+	if other["keep"] != 1 || other["spare"] != 99 { println("merge") }
+	m.DeleteFunc(&mut other, func(k &string, x int) bool { return x != 99 })
+	if len(other) != 1 || len(table) != 40 { println("independent") }
+
+	var numbers map[int]int
+	for i := 0; i < 257; i++ { numbers[i] = i+1 }
+	copy := m.Collect(m.All(numbers))
+	if !m.Equal(numbers, copy) { println("numeric clone") }
+	filter(&mut numbers, func(k, v int) bool { return k % 3 == 0 && v == k+1 })
+	if len(numbers) != 171 { println("numeric") }
+	for key := range m.Keys(numbers) {
+		if key % 3 == 0 { println("deleted") }
+	}
+	m.Insert(&mut numbers, m.All(copy))
+	if !m.EqualFunc(numbers, copy, func(a, b int) bool { return a == b }) { println("numeric insert") }
+
+	x := []int{10,11,12,13}
+	for index, v := range s.All(x) {
+		if index + 10 != v { println("all") }
+	}
+	next := 13
+	for index, value := range s.Backward(x) {
+		if index != next-10 || value != next { println("backward") }
+		index = 100
+		next--
+		if value == 12 { continue }
+		if value == 11 { break }
+	}
+	if next != 10 { println("break") }
+	for v := range s.Values(x[1:3]) { next += v }
+	if next != 33 { println("slice") }
+	parts := [][]int{[]int{2}, []int{1}}
+	for i, part := range s.Backward(parts) {
+		if part[0] + i != 2 { println("nested") }
+	}
+	var empty []byte
+	for range s.Backward(empty) { println("empty") }
+	for range s.Chunk(empty, 1) { println("empty chunk") }
+	start := 0
+	for part := range s.Chunk(x, 3) {
+		if cap(part) != len(part) || part[0] != 10+start { println("chunk") }
+		start += len(part)
+	}
+	if start != 4 { println("tail") }
+	buf := []byte{0,6,7,8}
+	for part := range s.Chunk(buf[1:3], 9223372036854775807) {
+		if len(part) != 2 || cap(part) != 2 || part[1] != 7 { println("wide") }
+	}
+	println("ok")
+}
