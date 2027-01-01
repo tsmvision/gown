@@ -1,0 +1,31 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/os/env_test.go and os_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	host "os"
+	fp "path/filepath"
+)
+
+func empty(key &string) {
+	v, ok := host.LookupEnv(key)
+	if v != "" || ok || host.Getenv(key) != "" { println("unexpected") }
+}
+
+func main() {
+	empty("")
+	empty("A=B")
+	empty("GOWN_TEST_NOT_PRESENT_D15CB838")
+	s := "start$+middle$^end$"
+	if host.ExpandEnv(s) != s || host.ExpandEnv("$}") != "$}" { println("punctuation") }
+	if host.ExpandEnv("${}") != "" || host.ExpandEnv("${") != "" { println("syntax") }
+	if host.ExpandEnv("a${GOWN_TEST_NOT_PRESENT_D15CB838}b") != "ab" { println("missing") }
+	if host.ExpandEnv("π$GOWN_TEST_NOT_PRESENT_D15CB838☃") != "π☃" { println("rune") }
+	if host.ExpandEnv("${unclosed") != "unclosed" { println("brace") }
+	if !host.IsPathSeparator(47) || host.IsPathSeparator(58) || !host.IsPathSeparator(host.PathSeparator) { println("slash") }
+	if host.IsPathSeparator(92) != (fp.Separator == 92) { println("backslash") }
+	if host.PathSeparator != fp.Separator || host.PathListSeparator != fp.ListSeparator { println("path") }
+	println("ok")
+}

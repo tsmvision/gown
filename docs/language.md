@@ -1909,6 +1909,38 @@ This prints `97`, `2`, `4` and `rest`. Both delimiter operations take an integer
 
 The reader implements `io.WriterTo`. A direct `io.Copy(&mut dst, &mut r)` uses this method. When the source exposes a matching WriteTo at construction, the reader can forward the remaining transfer to it. A source passed as `&mut io.Reader` exposes only Read.
 
+## Environment and user directories
+
+```gown
+package main
+
+import (
+    "fmt"
+    "os"
+)
+
+func main() {
+    key := "GOWN_OPTION"
+    value, ok := os.LookupEnv(key)
+    if ok && value != os.Getenv(key) { return }
+    println(os.ExpandEnv("cost $+tax"))
+    fmt.Println(os.IsPathSeparator(os.PathSeparator))
+}
+```
+
+This prints `cost $+tax` and `true` on each desktop host. Import `os` in the std profile. Keys and expansion inputs are shared. Keep the owned results after changing or dropping the original input.
+
+| Call | Meaning |
+|---|---|
+| `LookupEnv(key)` | Return a string and a presence flag. A present empty value has a true flag. Empty keys, keys containing an equals sign, missing keys and values that cannot form Gown text yield empty text and false |
+| `Getenv(key)` | Return just the value. Both absent and empty values yield empty text |
+| `ExpandEnv(s)` | Replace `$NAME` and `${NAME}` once. Unknown names contribute empty text. A single digit or shell special character is one name. Preserve a lone dollar |
+| `TempDir()` | Return the Windows temporary path or the Unix TMPDIR value with a fallback of `/tmp` |
+| `UserHomeDir()`, `UserCacheDir()`, `UserConfigDir()` | Return a directory name and an error. No directory is created or opened |
+| `PathSeparator`, `PathListSeparator`, `IsPathSeparator(c)` | The two host separators and a predicate taking an integer byte. Windows accepts slash and backslash |
+
+Windows uses USERPROFILE, LocalAppData and AppData. macOS uses HOME, with `/Library/Caches` and `/Library/Application Support` for the other two directories. Linux uses HOME, XDG_CACHE_HOME and XDG_CONFIG_HOME. An empty XDG value falls back to `.cache` or `.config` under HOME. A relative XDG value returns an error.
+
 ## Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.

@@ -2236,8 +2236,8 @@ impl Builder<'_> {
             Value::Read(Path {
                 name,
                 part: Part::Field(field),
-            }) if self.table.package(&name) == Some("os")
-                || (self.table.package(&name) == Some("fs") && field.starts_with("Err")) =>
+            }) if matches!(self.table.package(&name), Some("os" | "fs"))
+                && field.starts_with("Err") =>
             {
                 let cause = FileError::named(&field).ok_or_else(|| {
                     at.error("E101", format!("unknown file status '{name}.{field}'"))
@@ -3654,7 +3654,8 @@ impl Builder<'_> {
         if byte_writer
             || matches!(
                 name.as_str(),
-                "bufio.Writer.WriteByte"
+                "os.IsPathSeparator"
+                    | "bufio.Writer.WriteByte"
                     | "bufio.Reader.ReadSlice"
                     | "bufio.Reader.ReadBytes"
                     | "bufio.Reader.ReadString"

@@ -1,0 +1,7 @@
+package main
+import "os"
+
+func main() {
+	key := "GOWN_NAME"
+	os.Getenv(&mut key)
+}

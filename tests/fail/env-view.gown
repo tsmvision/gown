@@ -1,0 +1,9 @@
+package main
+import "os"
+
+func main() {
+	s := os.Getenv("GOWN_NAME")
+	part := s[:]
+	s = ""
+	println(len(part))
+}

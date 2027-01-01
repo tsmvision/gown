@@ -56,6 +56,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [bufio.Writer](../src/bufio/writer.gown) | [NewWriter, NewWriterSize, Size, Available, Buffered, Write, WriteString, WriteByte, WriteRune, ReadFrom and Flush](language.md#buffering-output) | Each wrapper owns its buffer. The sink exposes Write. Optional sink delegation, Reset and AvailableBuffer remain open. |
 | [path/filepath](../src/path/filepath/local.gown) | [IsLocal and Localize](language.md#checking-local-paths) | Check borrowed names in alloc or std. Localize returns an owned host path. Symlink resolution and filesystem traversal are separate operations. |
 | [io](../src/io/copy.gown) | [ReadSeekCloser, ByteWriter, StringWriter and direct text writes](language.md#stream-writers-and-closable-readers) | The table contains the 22 public interfaces from io.go. An io.Writer projection exposes only Write. [NopCloser](language.md#readers-with-a-no-op-close) preserves a visible WriterTo. [OffsetWriter](language.md#writing-at-an-offset) borrows a WriterAt and exposes Write, WriteAt and Seek. [Discard](language.md#discarding-output) is a stateless writer. Pipe remains open. |
+| [os](../src/os/env.gown) | [LookupEnv, Getenv, ExpandEnv, TempDir, user directories and path separators](language.md#environment-and-user-directories) | Return owned strings in std. Environment mutation, a custom Expand callback and the newer Windows GetTempPath2W selection remain open. |
 | [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. Filesystem interfaces, walking and directory entries remain open. |
 | [io/ioutil](../src/io/ioutil/ioutil.gown) | Go ioutil.go. ReadAll, ReadFile, WriteFile, [Discard](language.md#discarding-output) and [NopCloser](language.md#readers-with-a-no-op-close) | Reuse io and os. The reader is exclusive and file inputs are shared. ReadDir and temporary-file helpers remain open. |
 | [encoding/ascii85](../src/encoding/ascii85/stream.gown) | Go ascii85.go. NewEncoder and NewDecoder use the existing Encode, Decode and MaxEncodedLen operations. | The writer buffers up to three bytes and flushes on Close. Adapters borrow endpoints exclusively. A short write without an error returns io.ErrShortWrite. The decoder limits consecutive empty reads to 100. |
@@ -489,6 +490,29 @@ do
     "$base/reader-owned-$level" > "$base/reader-owned-$level.txt"
     cmp "$base/reader-owned.expected" "$base/reader-owned-$level.txt"
     wc -l "$base/reader-owned-$level.txt"
+done
+```
+
+## Reproduce the environment comparison
+
+Use a POSIX shell and the pinned toolchain. Compare the 12 lines from [the environment probe](../tests/stdlib/environment.gown) with Go, including present empty and absent keys, a Unicode key and value, brace handling, and host paths. Use the same HOME and TMPDIR in each child. The [desktop tests](../tests/desktop.py) check Windows separately.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+unset GOWN_ABSENT
+export GOWN_KEY=world GOWN_EMPTY="" XDG_CACHE_HOME="$PWD/$base/cache" XDG_CONFIG_HOME="$PWD/$base/config"
+sed 's/\&string/string/g' tests/stdlib/environment.gown > "$base/environment.go"
+go build -o "$base/environment-go" "$base/environment.go"
+env GOWN_이름=값 "$base/environment-go" > "$base/environment.expected"
+test "$(wc -l < "$base/environment.expected")" -eq 12
+"$GOWN" emit-llvm tests/stdlib/environment.gown > "$base/environment.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/environment.ll" -o "$base/environment-$level"
+    env GOWN_이름=값 "$base/environment-$level" > "$base/environment-$level.txt"
+    cmp "$base/environment.expected" "$base/environment-$level.txt"
+    wc -l "$base/environment-$level.txt"
 done
 ```
 

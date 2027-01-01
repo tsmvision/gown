@@ -333,6 +333,7 @@ pub(crate) fn lower(
     };
     let log = imports("log");
     let file_devices = cfg!(windows) && imports("path/filepath");
+    let environment = imports("os");
     for unit in &ordered {
         for f in &unit.module.functions {
             if f.linkage == Linkage::Internal {
@@ -341,6 +342,15 @@ pub(crate) fn lower(
             let owner = match f.name.as_str() {
                 "write" | "_write" if log => "the log writer",
                 "RtlIsDosDeviceName_U" if file_devices => "path/filepath",
+                "getenv" | "strlen" if environment && !cfg!(windows) => "os",
+                "WideCharToMultiByte"
+                | "MultiByteToWideChar"
+                | "GetEnvironmentVariableW"
+                | "GetTempPathW"
+                    if environment && cfg!(windows) =>
+                {
+                    "os"
+                }
                 _ => continue,
             };
             return Err(located(

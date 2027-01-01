@@ -275,7 +275,13 @@ impl Table {
                             ret: vec![Ty::Buffer(Element::Byte), Ty::Error],
                         },
                     );
-                    include_str!("../../../../src/os/file.gown")
+                    concat!(
+                        include_str!("../../../../src/os/file.gown"),
+                        "\n",
+                        include_str!("../../../../src/os/env.gown"),
+                        "\n",
+                        include_str!("../../../../src/internal/utf8.gown")
+                    )
                 }
                 "path/filepath" => concat!(
                     include_str!("../../../../src/path/filepath/path.gown"),
@@ -570,16 +576,21 @@ impl Table {
                 package_scope.register("compose", &[word; 6], &[Ty::Instant]);
                 package_scope.register("parts", &[(Mode::Shared, Ty::Instant)], &[Ty::INT; 6]);
             }
-            if package == "filepath" {
+            if matches!(package, "filepath" | "os") {
                 let (separator, list) = if cfg!(windows) { (92, 59) } else { (47, 58) };
-                for (name, value) in [("Separator", separator), ("ListSeparator", list)] {
+                let names = if package == "os" {
+                    ["PathSeparator", "PathListSeparator"]
+                } else {
+                    ["Separator", "ListSeparator"]
+                };
+                for (name, value) in names.into_iter().zip([separator, list]) {
                     let constant = constants::Constant {
                         value,
                         ty: Ty::INT,
                         at,
                     };
                     package_scope.constants.insert(name.into(), constant);
-                    self.constants.insert(format!("filepath.{name}"), constant);
+                    self.constants.insert(format!("{package}.{name}"), constant);
                 }
             }
             // Only the corresponding decoder can create a typed input error.
@@ -606,7 +617,7 @@ impl Table {
             const BYTES: Ty = Ty::Buffer(Element::Byte);
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
-                "base32" | "base64" | "bufio" | "bytes" | "hex" | "fmt" | "pem" | "time" => {
+                "base32" | "base64" | "bufio" | "bytes" | "hex" | "fmt" | "os" | "pem" | "time" => {
                     &[("decodedText", BYTES)]
                 }
                 "html" | "url" | "mime" | "strconv" | "strings" => {
@@ -631,6 +642,15 @@ impl Table {
             }
             if package == "os" {
                 package_scope.packages.insert("os".into(), "os".into());
+                package_scope.constants.insert(
+                    "appleHost".into(),
+                    constants::Constant {
+                        value: if cfg!(target_os = "macos") { 1 } else { 0 },
+                        ty: Ty::INT,
+                        at,
+                    },
+                );
+                package_scope.register("rawEnv", &[(Mode::Shared, Ty::String)], &[BYTES, Ty::Bool]);
                 package_scope.file_signatures();
                 package_scope.functions.insert(
                     "openWrite".into(),
@@ -790,6 +810,7 @@ impl Table {
             }
             if package == "os" {
                 symbols.insert("openWrite".into(), "os.openWrite".into());
+                symbols.insert("rawEnv".into(), "internal.rawEnv".into());
             }
             if package == "fmt" {
                 symbols.insert("writeStdout".into(), "internal.writeStdout".into());

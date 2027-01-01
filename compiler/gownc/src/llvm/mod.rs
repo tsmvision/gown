@@ -1098,6 +1098,13 @@ done:
     if uses(Ty::Logger) || calls("log.New") {
         header.push_str(include_str!("logger.ll"));
     }
+    if calls("internal.rawEnv") {
+        header.push_str(if cfg!(windows) {
+            include_str!("env-windows.ll")
+        } else {
+            include_str!("env-posix.ll")
+        });
+    }
     if calls("internal.dosDevice") {
         header.push_str(if cfg!(windows) {
             include_str!("filepath-windows.ll")
