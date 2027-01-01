@@ -237,7 +237,57 @@ fn detached(
     .help("use a synchronous call")
 }
 
+// A scanner cannot move. Walk the incoming paths from each configuration
+// site until the local is initialized. This includes loop back edges and
+// allows independent scanners, fresh loop locals and disjoint branches.
+fn check_scanner_setup(f: &Function) -> Result<()> {
+    let mut predecessors = None;
+    for (site, inst) in f.code.iter().enumerate() {
+        let Action::Call(_, name, args) = &inst.op else { continue };
+        if name != "bufio.Scanner.Split" {
+            continue;
+        }
+        let Some(Argument::Borrow(receiver, _, _)) = args.first() else { continue };
+        let incoming = predecessors.get_or_insert_with(|| {
+            let mut prev = vec![Vec::new(); f.code.len()];
+            for (i, edges) in f.successors().iter().enumerate() {
+                for &j in edges {
+                    prev[j].push(i);
+                }
+            }
+            prev
+        });
+        let mut seen = vec![false; f.code.len()];
+        let mut stack = incoming[site].clone();
+        while let Some(i) = stack.pop() {
+            if std::mem::replace(&mut seen[i], true) {
+                continue;
+            }
+            let prior = &f.code[i];
+            match &prior.op {
+                Action::StreamBorrow(slot, ..) if *slot == receiver.slot => continue,
+                Action::Call(_, method, params)
+                    if method == "bufio.Scanner.Scan"
+                        && matches!(params.first(), Some(Argument::Borrow(p, _, _)) if p.slot == receiver.slot) =>
+                {
+                    return Err(inst
+                        .at
+                        .error(
+                            "E205",
+                            "cannot change the split function after scanning has started",
+                        )
+                        .note(prior.at, "Scan can run before this call")
+                        .help("call Split before the first Scan"));
+                }
+                _ => stack.extend_from_slice(&incoming[i]),
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> {
+    check_scanner_setup(f)?;
     let mut loans = vec![None; f.locals.len()];
     let mut access = Vec::new();
     let mut subranges = BTreeMap::new();
@@ -404,9 +454,9 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                         && !loan.unique
                     {
                         let scanner = &f.locals[p.slot].name;
-                        return Err(inst.at.error("E201", format!("'{scanner}.Scan()' would invalidate the current line borrowed{by}"))
-                            .note(loan.start, "the current line is borrowed here")
-                            .note(end, "this use still needs that line")
+                        return Err(inst.at.error("E201", format!("'{scanner}.Scan()' would invalidate the current token borrowed{by}"))
+                            .note(loan.start, "the current token is borrowed here")
+                            .note(end, "this use still needs that token")
                             .help("finish using the bytes before scanning again or keep an owned copy with Text()"));
                     }
                     let action = match inst.op {

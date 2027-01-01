@@ -357,6 +357,10 @@ Use [the native cases](../tests/pass/go-discard.gown) to check binary data, coun
 
 [The native driver](../tests/pass/go-split-funcs.gown) exercises CRLF, empty lines, final CR, mixed whitespace, incomplete and invalid UTF-8 and raw byte ownership. [Compiler tests](../compiler/gownc/tests/split_funcs.rs) check imports in alloc, mixed source and token lifetimes and private helpers. [The comparison](standard-library.md#reproduce-the-buffered-split-comparison) prints all returned bytes, counts, advances and error presence. Calling ScanBytes or ScanRunes with an empty, unfinished block is outside the Go scanner callback contract. Gown returns zero advance safely.
 
+## Scanner selection checks
+
+[Run the four modes](../tests/pass/go-scanner-split.gown) with an aliased import, a terminal error arriving with data, invalid UTF-8, NUL, Unicode separators, impossible read counts and 101 consecutive empty reads. The reader must stop after the final byte. The same fixture acquires and releases 33 allocations and resizes seven times. The [compiler checks](../compiler/gownc/tests/scanner_split.rs) distinguish fresh loop locals and exclusive branches from changes reachable after a scan. Run the [differential check](standard-library.md#reproduce-the-scanner-selection-comparison) and the two invalid text cases in the desktop harness.
+
 ## Stream interface checks
 
 [The writer fixture](../tests/pass/go-io-writers.gown) projects ReadSeekCloser to ReadSeeker, dispatches through ByteWriter and StringWriter and distinguishes direct text from byte writes. [The compiler tests](../compiler/gownc/tests/io_writers.rs) require the dynamic byte guard before indirect dispatch. They reject out-of-range constants, missing methods, incompatible receivers, shared writers and moved text. A concrete writer with a consuming WriteString still uses Write. The [comparison](standard-library.md#reproduce-the-stream-writer-comparison) cycles through all byte values.

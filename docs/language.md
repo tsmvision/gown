@@ -1682,6 +1682,33 @@ This prints `3` and `65`. Each split function takes a shared byte slice and an e
 | `ScanLines` | One line without LF and an optional preceding CR. A final line can lack LF. An unfinished line waits for more input |
 | `ScanWords` | Skip leading Unicode whitespace. Return the next word and consume its first following separator. When waiting for more input, advance only past leading whitespace |
 
+## Choosing a scanner split function
+
+```gown
+package main
+
+import (
+    "bufio"
+    "strings"
+)
+
+func main() {
+    r := strings.NewReader("red  blue")
+    s := bufio.NewScanner(&mut r)
+    s.Split(bufio.ScanWords)
+    for s.Scan() {
+        println(s.Text())
+    }
+    if s.Err() != nil { println(s.Err()) }
+}
+```
+
+This prints `red` and `blue` on separate lines. The default is `ScanLines`. Call `Split` with any of the four [split functions](#splitting-buffered-input) before the first `Scan`. The last selection wins. The compiler rejects a change that can follow a scan on the same instance, including on a later loop iteration (`E205`). Arbitrary callbacks and integers are unavailable (`E102`).
+
+Use `Bytes` for binary tokens. It borrows the current token. End the borrow before calling `Scan` again. Use `Text` to keep an independent string. Converting invalid UTF-8 or NUL to text traps, including a single byte of a multibyte character. Line mode reports invalid text through `Err`. Rune mode replaces each malformed byte with U+FFFD.
+
+The default buffer limit is `bufio.MaxScanTokenSize` (65,536 bytes). Leave room for the delimiter. If a full buffer needs another read, `Scan` returns false and `Err` reports a token too long. Check the error before using partial input. An explicit retry can return the buffered prefix once while retaining the error.
+
 ## Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.

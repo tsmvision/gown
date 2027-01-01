@@ -229,6 +229,8 @@ impl Table {
                         "\n",
                         include_str!("../../../../src/bufio/split.gown"),
                         "\n",
+                        include_str!("../../../../src/bufio/stream.gown"),
+                        "\n",
                         include_str!("../../../../src/internal/space.gown"),
                         "\n",
                         include_str!("../../../../src/internal/utf8.gown")
@@ -698,6 +700,7 @@ impl Table {
             if matches!(
                 path.as_str(),
                 "net/http"
+                    | "bufio"
                     | "io"
                     | "log"
                     | "bytes"

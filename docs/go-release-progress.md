@@ -136,6 +136,10 @@ Step 07 adds [Discard](language.md#discarding-output) under io and io/ioutil. Us
 
 Step 07 adds [four split functions](language.md#splitting-buffered-input). [The comparison](standard-library.md#reproduce-the-buffered-split-comparison) matched 32,410 lines at both levels. Local checks passed 659 workspace tests, 56 native programs, 240 diagnostics, 34 sanitizer cases, six rejections on all four actions, the manual program, the CLI and 55 imports. Both builds released all 11 acquisitions. Continue with Scanner.Split and the token size limit.
 
+[Run 257](https://github.com/tsmvision/gown/actions/runs/53181858384) at `f0b85f3` passed the Windows desktop job. Ubuntu and macOS are running. Run 249 remains the latest fully verified checkpoint.
+
+Step 07 adds [Scanner.Split](language.md#choosing-a-scanner-split-function) and MaxScanTokenSize. The first Go comparison exposed six different results when retrying a full buffer. Preserve that final token and its error. [All 20,599 lines](standard-library.md#reproduce-the-scanner-selection-comparison) matched at both levels after the fix. A smoke check that read the previous IR during the rebuild was rerun against the final compiler. Local checks passed 662 workspace tests, 57 native programs, 248 diagnostics, 35 sanitizer cases, eight rejections on all four actions, two text guards, the manual program, the CLI and 55 imports. Both builds released all 33 acquisitions. Continue with Scanner.Buffer, read-ahead and storage reuse.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

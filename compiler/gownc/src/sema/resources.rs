@@ -240,6 +240,11 @@ impl Table {
     }
 
     pub(super) fn scanner_signatures(&mut self) {
+        self.register(
+            "bufio.Scanner.Split",
+            &[(Mode::Unique, Ty::Scanner), (Mode::Value, Ty::INT)],
+            &[],
+        );
         self.functions.insert(
             "bufio.NewScanner".into(),
             Signature {

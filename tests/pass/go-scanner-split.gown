@@ -1,0 +1,76 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/scan_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	scan "bufio"
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+)
+
+type Tail struct { Pos int; Mode int }
+
+func (r &mut Tail) Read(p &mut []byte) (int, error) {
+	r.Pos++
+	if r.Mode == 1 { return 2, nil }
+	if r.Mode == 2 { return 0, nil }
+	if r.Pos == 1 { p[0] = 226; return 1, nil }
+	if r.Pos == 2 { p[0] = 128; return 1, nil }
+	p[0] = 65
+	return 1, io.ErrUnexpectedEOF
+}
+
+func runes() {
+	var src Tail
+	s := scan.NewScanner(&mut src)
+	s.Split(scan.ScanRunes)
+	for i := 0; i < 2; i++ {
+		if !s.Scan() { println("lost"); return }
+		next := s.Bytes()
+		if len(next) != 3 || next[0] != 239 || next[2] != 189 { println("bad rune") }
+	}
+	if !s.Scan() { println("lost final"); return }
+	text := s.Text()
+	if text != "A" || s.Scan() || !errors.Is(s.Err(), io.ErrUnexpectedEOF) { println("tail") }
+	if src.Pos != 3 { println("extra read") }
+}
+
+func words() {
+	r := strings.NewReader("  one　two 三 ")
+	s := scan.NewScanner(&mut r)
+	s.Split(scan.ScanLines)
+	s.Split(scan.ScanWords)
+	if !s.Scan() { println("start"); return }
+	first := s.Text()
+	if !s.Scan() || s.Text() != "two" { println("two") }
+	if !s.Scan() || s.Text() != "三" { println("three") }
+	if first != "one" || s.Scan() || s.Err() != nil { println("words") }
+}
+
+func main() {
+	if scan.MaxScanTokenSize != 65536 { println("limit") }
+	runes()
+	words()
+	raw := []byte{0, 255, 97}
+	r := bytes.NewReader(raw)
+	s := scan.NewScanner(&mut r)
+	s.Split(scan.ScanBytes)
+	for i := 0; i < len(raw); i++ {
+		if !s.Scan() { println("byte"); return }
+		part := s.Bytes()
+		if len(part) != 1 || part[0] != raw[i] { println("raw") }
+	}
+	if s.Scan() || s.Scan() || s.Err() != nil { println("eof") }
+	for mode := 1; mode <= 2; mode++ {
+		var src Tail
+		src.Mode = mode
+		probe := scan.NewScanner(&mut src)
+		probe.Split(scan.ScanWords)
+		if probe.Scan() || probe.Err() == nil { println("reader") }
+		if mode == 2 && src.Pos != 101 { println("idle") }
+	}
+	println("ok")
+}

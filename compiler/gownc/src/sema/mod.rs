@@ -3067,6 +3067,35 @@ impl Builder<'_> {
                 },
             )
         }
+        // Only the actual bufio selectors carry split behavior. Never accept
+        // user-supplied mode numbers or fields on a shadowing local.
+        if name == "bufio.Scanner.Split" && args.len() == 2 {
+            let mode = match &args[1].kind {
+                Value::Read(Path {
+                    name: alias,
+                    part: Part::Field(member),
+                }) if self.table.package(alias) == Some("bufio")
+                    && !self.vars.contains_key(alias) =>
+                {
+                    match member.as_str() {
+                        "ScanLines" => Some(0),
+                        "ScanBytes" => Some(1),
+                        "ScanRunes" => Some(2),
+                        "ScanWords" => Some(3),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            args[1].kind = Value::Int(mode.ok_or_else(|| {
+                args[1]
+                    .at
+                    .error("E102", "Scanner.Split expects a bufio split function")
+                    .help(
+                        "pass bufio.ScanLines, bufio.ScanBytes, bufio.ScanRunes or bufio.ScanWords",
+                    )
+            })?);
+        }
         // Resolve Go's two predefined case tables to their checked rune
         // methods. They cannot be forged by passing a number or a callback.
         if let Some((

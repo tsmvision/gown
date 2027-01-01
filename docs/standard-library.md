@@ -50,7 +50,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [hash/crc32](../src/hash/crc32/crc32.gown), [hash/crc64](../src/hash/crc64/crc64.gown) | Go reflected polynomial steps, Size, polynomial constants, MakeTable, Checksum, Update, New, and CRC-32 NewIEEE and ChecksumIEEE | A digest copies the polynomial and implements Hash32 or Hash64. Each lookup computes the required table entry. Hardware dispatch and shared global tables remain open. |
 | [hash/fnv](../src/hash/fnv/fnv.gown) | Go fnv.go. FNV-1 and FNV-1a in 32, 64 and 128 bits, all six constructors and streaming sums | The 128-bit state uses two unsigned fields and math/bits.Mul64. These are non-cryptographic checksums. |
 | [hash/maphash](../src/hash/maphash/maphash.gown) | Go maphash.go and [runtime_hash64.go](../src/hash/maphash/hash64.gown). MakeSeed, Bytes, String, Hash writes, Seed, SetSeed, Reset, Sum, Sum64, Size, BlockSize and Clone | Use the std profile. Hash exclusively borrows mutable state to initialize a seed. Clone returns an independent concrete owner. Generic comparable keys and Hasher, and integration with shared hash.Hash64 sums, remain open. |
-| [bufio](../src/bufio/split.gown) | [ScanBytes, ScanRunes, ScanLines and ScanWords](language.md#splitting-buffered-input) | Direct calls borrow input and return owned byte tokens. The existing scanner reads lines. Split selection, buffered readers and writers remain open. |
+| [bufio](../src/bufio/split.gown) | [ScanBytes, ScanRunes, ScanLines and ScanWords](language.md#splitting-buffered-input), [Scanner.Split and MaxScanTokenSize](language.md#choosing-a-scanner-split-function) | Direct calls return owned bytes. Scanner.Bytes lends a token. A custom buffer, arbitrary split callbacks, buffered readers and writers remain open. |
 | [path/filepath](../src/path/filepath/local.gown) | [IsLocal and Localize](language.md#checking-local-paths) | Check borrowed names in alloc or std. Localize returns an owned host path. Symlink resolution and filesystem traversal are separate operations. |
 | [io](../src/io/copy.gown) | [ReadSeekCloser, ByteWriter, StringWriter and direct text writes](language.md#stream-writers-and-closable-readers) | The table contains the 22 public interfaces from io.go. An io.Writer projection exposes only Write. [NopCloser](language.md#readers-with-a-no-op-close) preserves a visible WriterTo. [OffsetWriter](language.md#writing-at-an-offset) borrows a WriterAt and exposes Write, WriteAt and Seek. [Discard](language.md#discarding-output) is a stateless writer. Pipe remains open. |
 | [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. Filesystem interfaces, walking and directory entries remain open. |
@@ -346,6 +346,26 @@ do
     "$base/split-funcs-$level" > "$base/split-funcs-$level.txt"
     cmp "$base/split-funcs.expected" "$base/split-funcs-$level.txt"
     wc -l "$base/split-funcs-$level.txt"
+done
+```
+
+## Reproduce the scanner selection comparison
+
+The [streaming cases](../tests/stdlib/scanner-split.gown) cover every interval of a binary sample in byte, rune and word modes, line endings, and length limits on both sides of 65,536. Compare whether a retry succeeds and which bytes it returns. The 20,599 lines include the error state after the final scan. Only the shared slice spelling and reader argument change for Go.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/\&\[\]byte/[]byte/g' -e 's/\&mut r/r/' tests/stdlib/scanner-split.gown > "$base/scanner-split.go"
+go run "$base/scanner-split.go" > "$base/scanner-split.expected"
+test "$(wc -l < "$base/scanner-split.expected")" -eq 20599
+"$GOWN" emit-llvm tests/stdlib/scanner-split.gown > "$base/scanner-split.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/scanner-split.ll" -o "$base/scanner-split-$level"
+    "$base/scanner-split-$level" > "$base/scanner-split-$level.txt"
+    cmp "$base/scanner-split.expected" "$base/scanner-split-$level.txt"
+    wc -l "$base/scanner-split-$level.txt"
 done
 ```
 
