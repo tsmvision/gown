@@ -2354,7 +2354,21 @@ unsafe {
 }
 ```
 
-This prints `42`. Each raw access must refer to live, aligned storage of the declared type. The compiler derives the address from that owner and checks read and write permissions, conflicting uses and moves. The pointer cannot be saved, passed or returned. A nested function needs its own block. Ordinary references such as `p := &word` remain available outside the block. See [the complete example](../tests/pass/raw-word.gown) and [the rejected access](../tests/fail/raw-outside.gown).
+This prints `42`. Each raw access must refer to live, aligned storage of the declared type. The compiler derives the address from that owner and checks read and write permissions, conflicting uses and moves. A pointer can also serve as a direct argument to a matching synchronous C import. It cannot be saved, deferred or returned. A nested function needs its own block. Ordinary references such as `p := &word` remain available outside the block. See [the complete example](../tests/pass/raw-word.gown) and [the rejected access](../tests/fail/raw-outside.gown).
+
+### Raw byte offsets
+
+Use `unsafe.Add(unsafe.Pointer(&mut words), 4)` to select the second `uint32` of a fixed integer array. A zero offset selects the first element. A scalar has only offset zero. An array can be local or borrowed. A shared array only permits reads. Use an ordinary index when the offset depends on a runtime value.
+
+```go
+words := [3]uint32{40, 1, 2}
+unsafe {
+    *unsafe.Add(unsafe.Pointer(&mut words), 4) = 42
+    println(*unsafe.Add(unsafe.Pointer(&words), 4))
+}
+```
+
+The offset is a nonnegative byte literal. The selected element must be aligned and entirely inside the original storage. For [a synchronous native call](../tests/platform/raw_words.gown), match the declared integer type and mode. The C implementation must return before the borrow ends and may neither retain nor release the address. Gown rejects null pointers, misaligned offsets, access beyond the last element and conflicting arguments before emission.
 
 ### Libraries and C calls
 
@@ -2573,7 +2587,8 @@ Stmt       = Simple | "var" Name Type [ "=" Expr ] | "return" [ Expr { "," Expr 
            | UnsafeBlock | If | Switch | Select | For | "break" | "continue" | "defer" Call
            | "go" ( Call [ "." Name Arguments ] | "func" Signature Block Arguments ) .
 UnsafeBlock = "unsafe" Block .
-RawAddress = "unsafe" "." "Pointer" "(" "&" [ "mut" ] Name ")" .
+RawAddress = Pointer | "unsafe" "." "Add" "(" Pointer "," Decimal ")" .
+Pointer    = "unsafe" "." "Pointer" "(" "&" [ "mut" ] Name ")" .
 If         = "if" [ HeaderInit ";" ] Expr Block [ "else" ( If | Block ) ] .
 HeaderInit     = ( Name | Binding "," Binding { "," Binding } ) ":=" Expr .
 Select     = "select" "{" { CommClause } "}" .
@@ -2610,7 +2625,8 @@ Prefix     = ( "-" | "!" | "^" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" ( Name
 Call       = Name [ "." Name ] [ "[" TypeArg "]" ] Arguments
            | Name "." Name "." Name Arguments .
 TypeArg    = Scalar | Name .
-Arguments  = "(" [ Expr { "," Expr } [ "..." ] ] ")" .
+Arguments  = "(" [ Argument { "," Argument } [ "..." ] ] ")" .
+Argument   = Expr | RawAddress .
 Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
 ```

@@ -369,6 +369,7 @@ pub(crate) fn lower(
         table.local_imports.clear();
         table.function_sites.clear();
         table.workers.clear();
+        table.c_imports.clear();
         table.variadic.clear();
         table
             .functions

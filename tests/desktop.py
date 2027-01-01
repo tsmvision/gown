@@ -19,11 +19,11 @@ from service import run as check_service
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
-FIXTURES = ("raw-word", "cleanup-order", "view-origin", "field-view", "go-multi", "go-section", "go-io-readers", "go-io", "go-readers", "go-length-temp", "go-buffer-transfer", "go-buffer-text", "go-buffer-read", "go-buffer-write", "go-dumper", "go-hex", "go-byte-split", "go-byte-search", "go-replace", "go-fold", "go-string-search", "go-case", "go-utf8", "go-unicode", "go-path-join", "go-path-match", "go-sni", "go-split", "go-flags", "go-parse-values", "go-file-server", "go-content-type", "go-http-redirect", "go-http-status", "go-string-ops", "go-reflect", "string-results", "go-template", "go-assign", "go-multipart", "go-os-errors", "go-time-format", "go-calendar", "go-time", "go-time-layouts", "sql-exec", "go-asn1", "go-pem", "go-mime", "go-fmt", "go-filepath", "results", "go-base64", "go-ascii85", "go-escape", "go-copy-buffer", "go-queue", "map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
+FIXTURES = ("raw-offset", "raw-word", "cleanup-order", "view-origin", "field-view", "go-multi", "go-section", "go-io-readers", "go-io", "go-readers", "go-length-temp", "go-buffer-transfer", "go-buffer-text", "go-buffer-read", "go-buffer-write", "go-dumper", "go-hex", "go-byte-split", "go-byte-search", "go-replace", "go-fold", "go-string-search", "go-case", "go-utf8", "go-unicode", "go-path-join", "go-path-match", "go-sni", "go-split", "go-flags", "go-parse-values", "go-file-server", "go-content-type", "go-http-redirect", "go-http-status", "go-string-ops", "go-reflect", "string-results", "go-template", "go-assign", "go-multipart", "go-os-errors", "go-time-format", "go-calendar", "go-time", "go-time-layouts", "sql-exec", "go-asn1", "go-pem", "go-mime", "go-fmt", "go-filepath", "results", "go-base64", "go-ascii85", "go-escape", "go-copy-buffer", "go-queue", "map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
             "go-decimals", "go-formats", "go-clone", "owner-growth", "owner-replace", "owner-paths", "owner-queue")
 PROGRAMS = ("variadic", "interfaces", "streams", "queue", "generic-records", "names", "owners", "nested", "floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
             "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer", "wait-group", "closure")
-ERRORS = ("raw-outside", "raw-nested", "cleanup-twice", "cleanup-after", "view-ambiguous", "view-receiver", "field-view-conflict", "interface-missing", "interface-mut", "interface-result", "interface-view", "interface-escape", "interface-mode", "interface-overlap", "interface-detached",
+ERRORS = ("raw-null", "raw-misaligned", "raw-range", "raw-escape", "raw-outside", "raw-nested", "cleanup-twice", "cleanup-after", "view-ambiguous", "view-receiver", "field-view-conflict", "interface-missing", "interface-mut", "interface-result", "interface-view", "interface-escape", "interface-mode", "interface-overlap", "interface-detached",
           "queue-loan", "queue-args", "queue-moved", "queue-receiver", "record-compare", "record-args", "exchange-loan",
           "map-entry", "map-key-moved", "map-range", "map-take", "map-value", "map-bounds",
           "owner-loan", "owner-hole", "owner-path", "owner-field", "owner-take", "fractional-int", "float-mask", "packet-short", "negative-shift", "byte-width", "signed-width", "moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
@@ -106,6 +106,21 @@ def check_header(work):
             expect(action, (result.stderr, result.stdout), (expected.stderr, ""))
             assert not (work / "rejected").exists()
     print("Headers: C11, C++17, 4 rejections, offsets 0/8/16, 2 callbacks, 1 allocation and 1 release at O0/O2")
+
+
+def check_raw_words(work):
+    source = ROOT / "tests/platform/raw_words.gown"
+    clang = os.getenv("GOWN_CLANG", "clang")
+    (work / "raw_words.h").write_text(invoke(CLI, "emit-header", source, "--lib").stdout,
+                                      encoding="utf-8")
+    module = work / "raw_words.ll"
+    module.write_text(invoke(CLI, "emit-llvm", source, "--lib").stdout, encoding="utf-8")
+    for opt in ("-O0", "-O2"):
+        exe = work / ("raw-words" + opt + EXT)
+        invoke(clang, "-std=c11", opt, "-Wno-override-module", "-I", work,
+               source.with_suffix(".c"), module, "-o", exe, cwd=work)
+        expect(opt, invoke(exe, cwd=work).stdout, "checked offsets 0 4 8\n")
+    print("Raw addressing: C and Gown agreed on offsets 0, 4 and 8 at O0/O2")
 
 
 def check_developer_tools(work):
@@ -463,6 +478,7 @@ def main():
         check_tcp(CLI, work)
         check_service(CLI, work)
         check_header(work)
+        check_raw_words(work)
         check_developer_tools(work)
         compare_workloads(work)
         check_workers(work)

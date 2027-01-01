@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 3 of 8. Low-level programming. Memory safety checks are still running. |
-| Current item | 09 of 32. Limit raw access to a scoped operation on live integer storage. |
-| Accepted items | 4 of 32 (13%). Verified items 01, 02, 03, 04. The latest accepted revision is `8132a31`. |
-| First open checks | Repeat the full suite for item 09 with matching diagnostic tables. Continue the item 10 implementation for typed C access. |
+| Current item | 10 of 32. Check byte offsets and round-trip an array through C. |
+| Accepted items | 5 of 32 (16%). Verified items 01, 02, 03, 04, 05. The latest accepted revision is `35519f9`. |
+| First open checks | Review run 189 for E304 and the new address checks on the next push. Continue with size, alignment and field offsets for native layouts. |
 | Last report at transition | 21:00 New York on 2026-12-31. The old denominator was retired after this report. The next report is due at 22:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -105,6 +105,13 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 
 - [Run 188](https://github.com/tsmvision/gown/actions/runs/53078315458) stopped on Windows, Ubuntu and macOS at the diagnostic coverage assertion. The compiler added E304. The manual error index and executable compatibility rows omitted the new code. No acceptance credit was given.
 - Added the new block and raw-address productions to both grammars, paired the working program with the unscoped rejection and extended the preflight checker to compare all three code lists. In-memory removal of E304 from each user-facing list makes the preflight fail. The corrected lists agree.
+
+### 2026-12-31 · Item 10 · Checked offsets at the C boundary
+
+- [35519f9](https://github.com/tsmvision/gown/commit/35519f9ee32b0fa803bf936e5d259f7ec6e5513e) passed [run 184](https://github.com/tsmvision/gown/actions/runs/53076254153), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53076254153/job/164362631902). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53076254153/job/164355206407) and [installation](https://github.com/tsmvision/gown/actions/runs/53076254153/job/164362495055) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53076254153/job/164355205942) and [installation](https://github.com/tsmvision/gown/actions/runs/53076254153/job/164362495040) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53076254153/job/164355206293) and [installation](https://github.com/tsmvision/gown/actions/runs/53076254153/job/164362495019) passed.
+- Run 184 verifies item 05. The [corrected diagnostic coverage](https://github.com/tsmvision/gown/actions/runs/53078623335) is being tested separately from this change.
+- Adapt [Go conversion and Add](go-reuse.md#checked-address-conversion) by retaining the base slot and checking a literal byte offset before projecting an element. No address integer, unchecked conversion or escape is available. Reset imported C symbols for each package. Check each raw argument against a synchronous C signature and retain it for ordinary alias analysis.
+- The [native checks](testing.md#native-pointer-checks) use a generated C header, a three-word array and one callback in each build. Test offsets 0, 4 and 8 at both optimization levels. Reject null storage, a misplaced byte, a past-end address and retention. In Rust also test incompatible signatures, shared writes, deferral, repeated addresses and a large displacement. The caller must uphold the [foreign contract](platform-abi.md#checked-element-addresses).
 
 ## Resume in order
 

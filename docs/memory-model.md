@@ -249,7 +249,7 @@ A call to [`strings.Clone`](../examples/string-clone.gown) borrows its source un
 
 ## Scoped pointer obligations
 
-An [immediate dereference](language.md#scoped-raw-access) borrows one integer from its original variable. The variable supplies provenance, alignment, size and lifetime. Keep its address inside the expression and exclude overlapping access during a write. The checker rejects conflicting loans in both directions. The access cannot convert an owner to a pointer-sized integer, reinterpret its layout, free the storage or extend a lifetime. The operation provides neither synchronization nor volatile I/O.
+An [immediate dereference](language.md#scoped-raw-access) or [direct native argument](platform-abi.md#checked-element-addresses) borrows one integer from its original variable or fixed array. The variable supplies provenance, alignment, size and lifetime. Keep its address inside the expression and exclude overlapping access during a write. The checker rejects conflicting loans in both directions. The access cannot convert an owner to a pointer-sized integer, reinterpret its layout, free the storage or extend a lifetime. The operation provides neither synchronization nor volatile I/O.
 
 ## Cleanup after a partial move
 

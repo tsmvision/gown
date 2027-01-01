@@ -29,6 +29,10 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Native pointer checks
+
+Run [raw-offset](../tests/pass/raw-offset.gown) and expect 42, 2, 40. The [desktop suite](../tests/desktop.py) generates a C header and LLVM module for [raw_words](../tests/platform/raw_words.gown), then links the [C probe](../tests/platform/raw_words.c) at `-O0` and `-O2`. Verify original addresses and alignment, exactly one callback, unchanged source value and matching updated words. Reject [null](../tests/fail/raw-null.gown), [misaligned](../tests/fail/raw-misaligned.gown) and [one-past-end](../tests/fail/raw-range.gown) access with E304 at line 6. Reject [retention](../tests/fail/raw-escape.gown) with E205 at line 6. Confirm no IR or executable survives rejection.
+
 ## Scoped raw access checks
 
 [raw-word](../tests/pass/raw-word.gown) prints 41, 42, 0 and 42. The third value checks 32-bit wraparound. Require [E304 after leaving the block](../tests/fail/raw-outside.gown) at line 8 and [E304 in the nested function](../tests/fail/raw-nested.gown) at line 7. Compare checking, IR emission, building and running. [Compiler tests](../compiler/gownc/tests/raw.rs) verify the formatter, integer width, core profile, lifetime of block locals, nested permission and ordinary borrow conflicts. The compiler emits no IR or executable on rejection.

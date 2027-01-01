@@ -72,6 +72,12 @@ clang -O2 -Wno-override-module tests/platform/bridge.c target/tmp/bridge.ll -o t
 target/tmp/bridge
 ```
 
+### Checked element addresses
+
+The [Gown bridge](../tests/platform/raw_words.gown) takes an exclusive borrow of three aligned `uint32` elements. C supplies that [live array](../tests/platform/raw_words.c) and calls the export through a generated header. Gown calls `host_add` with the first element shared and the second exclusive. It copies the updated value to the last element. Both sides must use the same integer widths. A foreign caller must supply a complete aligned allocation, leave the exclusive region alone during the call and never retain, free or reuse the borrowed argument outside its permission.
+
+The compiler checks a raw address against an imported C parameter at a direct call. It rejects a type or mode mismatch, deferral, repeated writable access to the same element and an offset outside the original array. It cannot validate the foreign implementation's lifetime behavior.
+
 ### Fixed array pointers
 
 Borrow a nonempty fixed integer array through a pointer to the entire array. The declared length is part of the type. Only the pointer crosses the ABI. Match the width, length, lifetime and access mode in both declarations.

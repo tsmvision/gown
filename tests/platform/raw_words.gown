@@ -1,0 +1,14 @@
+package words
+
+extern "C" {
+    func host_add(src &uint32, dst &mut uint32)
+}
+
+export "C" func gown_words(words &mut [3]uint32) uint32 {
+    unsafe {
+        // The host lends three aligned words. host_add keeps neither address.
+        host_add(unsafe.Pointer(&words), unsafe.Add(unsafe.Pointer(&mut words), 4))
+        *unsafe.Add(unsafe.Pointer(&mut words), 8) = *unsafe.Add(unsafe.Pointer(&words), 4)
+        return *unsafe.Add(unsafe.Pointer(&words), 8)
+    }
+}

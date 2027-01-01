@@ -1,0 +1,8 @@
+package main
+
+func main() {
+    words := [3]uint32{40, 1, 2}
+    unsafe {
+        p := unsafe.Add(unsafe.Pointer(&words), 4)
+    }
+}

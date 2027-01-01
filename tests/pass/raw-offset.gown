@@ -1,0 +1,11 @@
+package main
+
+func main() {
+    words := [3]uint32{40, 1, 2}
+    unsafe {
+        *unsafe.Add(unsafe.Pointer(&mut words), 4) = 42
+        println(*unsafe.Add(unsafe.Pointer(&words), 4))
+        println(*unsafe.Add(unsafe.Pointer(&words), 8))
+    }
+    println(words[0])
+}

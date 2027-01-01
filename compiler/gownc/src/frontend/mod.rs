@@ -158,7 +158,7 @@ pub(crate) struct Path {
 #[derive(Clone)]
 pub(crate) enum Part {
     Whole,
-    Raw { write: bool },
+    Raw { write: bool, offset: u64 },
     Deref,
     Field(String),
     Index(Box<Expr>),
@@ -1899,9 +1899,9 @@ impl Parser {
         })
     }
 
-    // Gown keeps the origin visible. Only an immediate dereference can
-    // consume a raw address. No pointer value enters the expression tree.
-    fn raw_access(&mut self, at: Span) -> Result<Value> {
+    // Keep the storage name and a literal byte displacement together.
+    // The address is usable only for an access or a checked foreign call.
+    fn raw_access(&mut self, at: Span, deref: bool) -> Result<Value> {
         if !self.in_unsafe {
             return Err(at
                 .error(
@@ -1911,16 +1911,46 @@ impl Parser {
                 .help("use an ordinary borrow or enclose this operation in unsafe { ... }"));
         }
         self.expect(".")?;
+        let add = self.eat("Add");
+        if add {
+            self.expect("(")?;
+            self.expect("unsafe")?;
+            self.expect(".")?;
+        }
         self.expect("Pointer")?;
         self.expect("(")?;
+        if self.is("nil") || self.is("0") {
+            return Err(self
+                .peek()
+                .at
+                .error("E304", "a null pointer has no storage")
+                .help("use the address of a live integer or a nonempty array"));
+        }
         self.expect("&")?;
         let write = self.eat("mut");
         let name = self.name()?;
         self.expect(")")?;
-        Ok(Value::Read(Path {
+        let offset = if add {
+            self.expect(",")?;
+            let site = self.peek().at;
+            let Kind::Int(bytes) = self.take().kind else {
+                return Err(site.error("E304", "unsafe.Add requires a nonnegative literal byte offset")
+                    .help("use ordinary indexed access for a computed position"));
+            };
+            self.expect(")")?;
+            bytes
+        } else {
+            0
+        };
+        let path = Path {
             name,
-            part: Part::Raw { write },
-        }))
+            part: Part::Raw { write, offset },
+        };
+        Ok(if deref {
+            Value::Read(path)
+        } else {
+            Value::Address(path, write)
+        })
     }
 
     fn prefix(&mut self, depth: usize) -> Result<Value> {
@@ -1939,7 +1969,7 @@ impl Parser {
             }
         } else if self.eat("*") {
             if self.eat("unsafe") {
-                return self.raw_access(at);
+                return self.raw_access(at, true);
             }
             Value::Read(Path {
                 name: self.name()?,
@@ -2002,9 +2032,10 @@ impl Parser {
                     Ok(Value::FloatCast(k, Box::new(value)))
                 }
                 n if Integer::named(n).is_some() => self.prefix(depth),
-                "unsafe" => Err(at
-                    .error("E205", "a raw address cannot be stored, passed or returned")
-                    .help("dereference the address immediately inside an unsafe block")),
+                "unsafe" => {
+                    self.take();
+                    self.raw_access(at, false)
+                }
                 "make" => self.allocation(at, depth),
                 "struct" => {
                     self.type_name()?;

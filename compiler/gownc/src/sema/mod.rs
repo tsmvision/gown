@@ -70,6 +70,7 @@ struct Table {
     json_output_slot: Option<Slot>,
     fields: std::rc::Rc<Vec<HashMap<String, usize>>>,
     c_records: HashSet<usize>,
+    c_imports: HashSet<String>,
     record_fields: RecordFields,
     cleanup_methods: HashMap<String, Span>,
     functions: HashMap<String, Signature>,
@@ -605,6 +606,9 @@ fn lower_declarations(
             .collect::<Result<Vec<_>>>()?;
         if f.linkage != Linkage::Internal {
             table.check_c_signature(f, &args, &ret)?;
+            if f.linkage == Linkage::Import {
+                table.c_imports.insert(f.name.clone());
+            }
         } else if f.name != "main" {
             if f.borrowed {
                 views::check_origins(f)?;
@@ -1612,7 +1616,7 @@ impl Builder<'_> {
             .map(|p| Argument::Borrow(p, false, e.at))
     }
     fn writable(&mut self, path: Path, at: Span) -> Result<Place> {
-        if matches!(path.part, Part::Raw { write: false }) {
+        if matches!(path.part, Part::Raw { write: false, .. }) {
             return Err(at
                 .error("E202", "a raw write requires exclusive access")
                 .help("use &mut on the original storage if no other borrow is live"));
@@ -1658,24 +1662,18 @@ impl Builder<'_> {
         let index = match path.part {
             Part::Whole if borrow || local.mode == Mode::Value => None,
             Part::Deref if !borrow && local.mode != Mode::Value => None,
-            Part::Raw { write } => {
+            Part::Raw { write, offset } => {
                 if borrow {
                     return Err(at
                         .error("E205", "a raw access cannot lend a reference")
                         .help("borrow the original variable directly"));
                 }
-                if !local.ty.is_integer() || local.mode != Mode::Value {
-                    return Err(at
-                        .error("E304", "raw access requires an owned integer variable")
-                        .note(local.at, "storage declared here")
-                        .help("use the original integer owner or an ordinary reference"));
-                }
-                // The descriptor is a checked pointer to exactly this
-                // storage. Keep the loan live through the load or store.
+                let p = self.raw_place(slot, write, offset, at)?;
                 let mode = if write { Mode::Unique } else { Mode::Shared };
-                let view = self.inline_view(Place::local(slot), local.ty, None, mode, at);
+                let view = self.inline_view(p, self.out.ty(p), None, mode, at);
                 return Ok(Place::local(view));
             }
+
             Part::Field(field) => Some(Operand::Literal(
                 self.table.field(local.ty, &field, at)? as i64
             )),
@@ -3059,6 +3057,35 @@ impl Builder<'_> {
         let rest = sig.args.into_iter().skip(operands.len());
         for (i, (arg, (mode, ty))) in args.into_iter().zip(rest).enumerate() {
             let arg = self.table.resolve_text(arg);
+            if let Value::Address(
+                Path {
+                    name: owner,
+                    part: Part::Raw { write, offset },
+                },
+                _,
+            ) = &arg.kind
+            {
+                if !matches!(site, CallSite::Direct) || !self.table.c_imports.contains(&name) {
+                    return Err(arg
+                        .at
+                        .error("E205", "a raw address requires a direct C import")
+                        .help(
+                            "use an ordinary borrow for Gown calls and never defer a raw address",
+                        ));
+                }
+                let slot = self.slot(owner, arg.at)?;
+                let p = self.raw_place(slot, *write, *offset, arg.at)?;
+                if mode == Mode::Value || ty != self.out.ty(p) || *write != (mode == Mode::Unique) {
+                    return Err(arg
+                        .at
+                        .error("E301", "raw address does not match the C parameter")
+                        .help(
+                            "match the exact integer type and declared read or write permission",
+                        ));
+                }
+                operands.push(Argument::Borrow(p, *write, arg.at));
+                continue;
+            }
             if name == "sql.DB.Exec" && mode == Mode::Value && ty == Ty::Buffer(Element::Int) {
                 let pos = arg.at;
                 let mut failure = Operand::Nil;

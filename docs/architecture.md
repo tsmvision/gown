@@ -291,7 +291,7 @@ A [file mount](../compiler/gownc/src/llvm/http-files.ll) uses the same handler A
 
 ## Scoped pointer lowering
 
-The parser represents an `unsafe` block as a statement with a lexical body and raw access as a path rooted at its storage. Function literals reset permission on entry and restore the surrounding permission on return. Type specialization and capture analysis visit each body. The [lowering pass](../compiler/gownc/src/sema/mod.rs) creates a temporary shared or exclusive `Bind` for the exact integer type. Normal MIR loads and stores keep the loan live through the access. The compiler's Rust code retains `#![forbid(unsafe_code)]`.
+The parser represents an `unsafe` block as a statement with a lexical body and raw access as a path rooted at its storage. Function literals reset permission on entry and restore the surrounding permission on return. Type specialization and capture analysis visit each body. The [lowering pass](../compiler/gownc/src/sema/mod.rs) creates a temporary shared or exclusive `Bind` for the exact integer type. Normal MIR loads and stores keep the loan live through the access. For [a native argument](platform-abi.md#checked-element-addresses), validate the C declaration and retain the base slot and element in the call's borrow operands. The borrow checker can still compare all addresses in one call. The compiler's Rust code retains `#![forbid(unsafe_code)]`.
 
 ## Native declarations
 

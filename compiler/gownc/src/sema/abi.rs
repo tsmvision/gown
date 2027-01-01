@@ -100,3 +100,69 @@ impl Table {
         Ok(())
     }
 }
+
+impl Builder<'_> {
+    // Resolve to the exact original storage before borrow checking. A
+    // projection into an array must stay within the same allocation.
+    pub(super) fn raw_place(
+        &self,
+        slot: Slot,
+        write: bool,
+        offset: u64,
+        at: Span,
+    ) -> Result<Place> {
+        let local = &self.out.locals[slot];
+        let (n, kind) = match local.ty {
+            Ty::Number(kind) if local.mode == Mode::Value => (1, kind),
+            Ty::Array(n, kind) => (n, kind),
+            _ => {
+                return Err(at
+                    .error(
+                        "E304",
+                        "raw access requires an owned integer or a fixed integer array",
+                    )
+                    .note(local.at, "storage declared here")
+                    .help("use the original storage or an ordinary reference"))
+            }
+        };
+        if write && local.mode == Mode::Shared {
+            return Err(at
+                .error(
+                    "E203",
+                    "raw address cannot grant write permission on a shared array",
+                )
+                .note(local.at, "shared array declared here")
+                .help("read through a shared pointer or borrow the array exclusively"));
+        }
+        let width = u64::from(kind.bits() / 8);
+        // Divide before comparing. Neither a huge byte offset nor a
+        // one-past-the-end address can overflow an addition into range.
+        if offset % width != 0 {
+            return Err(at
+                .error(
+                    "E304",
+                    format!("byte offset {offset} is not aligned to {width} bytes"),
+                )
+                .note(local.at, format!("elements have type '{}'", kind.name()))
+                .help(format!("use a multiple of {width} within the same storage")));
+        }
+        let index = offset / width;
+        if index >= n as u64 {
+            return Err(at
+                .error(
+                    "E304",
+                    format!(
+                        "byte offset {offset} is outside the storage of '{}'",
+                        local.name
+                    ),
+                )
+                .note(local.at, format!("element count {n}, byte width {width}"))
+                .help("select a complete element inside the original allocation"));
+        }
+        Ok(if matches!(local.ty, Ty::Array(..)) {
+            Place::element(slot, Operand::Literal(index as i64))
+        } else {
+            Place::local(slot)
+        })
+    }
+}
