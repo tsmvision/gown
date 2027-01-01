@@ -322,7 +322,7 @@ impl Table {
             &[String],
         );
         self.register(
-            "io.WriteString",
+            "http.writeString",
             &[(Unique, Writer), (Shared, String)],
             &[Ty::INT, Error],
         );

@@ -406,3 +406,9 @@ failed:
   call void @bytes.seek(ptr %owner, i64 %pos, i64 0)
   ret { i64, %error } %result
 }
+
+; io.Copy evaluates its destination first, including the WriterTo fast path.
+define internal { i64, %error } @gown.bytes.copyViaWriteTo(ptr %dst, ptr %src) {
+  %result = call { i64, %error } @gown.bytes.Buffer.WriteTo(ptr %src, ptr %dst)
+  ret { i64, %error } %result
+}

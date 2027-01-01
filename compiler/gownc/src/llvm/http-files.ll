@@ -21,7 +21,7 @@ define internal void @http.fileHandler(ptr %writer, ptr %request) {
   call void @gown.http.ResponseWriter.WriteHeader(ptr %writer, i64 %status)
   %text = alloca %buf, align 8
   store %buf %body, ptr %text, align 8
-  call { i64, %error } @gown.io.WriteString(ptr %writer, ptr %text)
+  call { i64, %error } @gown.http.writeString(ptr %writer, ptr %text)
   call void @buf.drop(%buf %body)
   ret void
 }

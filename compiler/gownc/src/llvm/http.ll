@@ -106,7 +106,7 @@ done:
   ret void
 }
 
-define internal { i64, %error } @gown.io.WriteString(ptr %writer, ptr %text) {
+define internal { i64, %error } @gown.http.writeString(ptr %writer, ptr %text) {
 entry:
   call void @gown.http.ResponseWriter.WriteHeader(ptr %writer, i64 200)
   %field = getelementptr %http.writer, ptr %writer, i32 0, i32 2
@@ -164,7 +164,7 @@ write:
   call void @gown.http.ResponseWriter.WriteHeader(ptr %writer, i64 %code)
   %text = alloca %buf, align 8
   store %buf %note, ptr %text, align 8
-  call { i64, %error } @gown.io.WriteString(ptr %writer, ptr %text)
+  call { i64, %error } @gown.http.writeString(ptr %writer, ptr %text)
   call void @buf.drop(%buf %note)
   ret void
 }

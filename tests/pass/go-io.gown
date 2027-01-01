@@ -1,0 +1,137 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+
+// Adapted from go1.0.1 src/pkg/io/io_test.go, testReadAtLeast and TestCopy*.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+    "bytes"
+    "errors"
+    "io"
+    "strings"
+)
+
+func reads(r &mut io.Reader) {
+    buf := make([]byte, 2)
+    n, first := io.ReadAtLeast(r, &mut buf, 2)
+    if n != 2 || first != nil || buf[0] != 48 || buf[1] != 49 { println("first") }
+    m, second := io.ReadAtLeast(r, &mut buf, 4)
+    if m != 0 || !errors.Is(second, io.ErrShortBuffer) { println("buffer") }
+    k, third := io.ReadAtLeast(r, &mut buf, 1)
+    if k != 2 || third != nil || buf[0] != 50 || buf[1] != 51 { println("minimum") }
+    z, last := io.ReadFull(r, &mut buf)
+    if z != 0 || !errors.Is(last, io.EOF) { println("end") }
+}
+
+type Step struct { Mode int; Calls int }
+func (s &mut Step) Read(p &mut []byte) (int, error) {
+    s.Calls++
+    if s.Mode == 1 { return 0, nil }
+    if s.Mode == 2 { return len(p)+1, nil }
+    if s.Mode == 3 { return -1, nil }
+    if s.Calls > 4 { return 0, io.EOF }
+    p[0] = 47 + s.Calls
+    if s.Mode == 4 { return 1, io.ErrClosedPipe }
+    if s.Calls == 4 { return 1, io.EOF }
+    return 1, nil
+}
+
+func boundaries() {
+    var s Step
+    var empty []byte
+    a, issue := io.ReadFull(&mut s, &mut empty)
+    if a != 0 || issue != nil || s.Calls != 0 { println("empty") }
+    buf := make([]byte, 4)
+    b, problem := io.ReadFull(&mut s, &mut buf)
+    if b != 4 || problem != nil || s.Calls != 4 || buf[3] != 51 { println("final byte") }
+    for i := 1; i <= 4; i++ {
+        s.Mode = i
+        s.Calls = 0
+        n, err := io.ReadAtLeast(&mut s, &mut buf, 1)
+        if err == nil { println("missing error") }
+        if i == 1 && s.Calls != 100 { println("idle") }
+        if i < 4 && n != 0 { println("invalid count") }
+        if i == 4 && (n != 1 || !errors.Is(err, io.ErrClosedPipe)) { println("cause") }
+    }
+    lone := strings.NewReader("4")
+    m, partial := io.ReadFull(&mut lone, &mut buf)
+    if m != 1 || !errors.Is(partial, io.ErrUnexpectedEOF) || buf[0] != 52 { println("partial") }
+}
+
+type Sink struct { Mode int; Calls int; Total int }
+func (w &mut Sink) Write(p &[]byte) (int, error) {
+    w.Calls++
+    if w.Mode == 1 { return 1, nil }
+    if w.Mode == 2 { return 1, io.ErrClosedPipe }
+    if w.Mode == 3 { return len(p)+1, nil }
+    w.Total += len(p)
+    return len(p), nil
+}
+
+func bounded(w &mut io.Writer) {
+    r := strings.NewReader("foo")
+    z, zero := io.CopyN(w, &mut r, 0)
+    if z != 0 || zero != nil || r.Len() != 3 { println("zero") }
+    n, err := io.CopyN(w, &mut r, 3)
+    if n != 3 || err != nil || r.Len() != 0 { println("exact") }
+    t := strings.NewReader("foo")
+    m, end := io.CopyN(w, &mut t, 4)
+    if m != 3 || !errors.Is(end, io.EOF) { println("early") }
+}
+
+func writes() {
+    var buf bytes.Buffer
+    bounded(&mut buf)
+    if buf.String() != "foofoo" { println("writer") }
+    buf.Reset()
+    src := bytes.NewBufferString("hello, world.")
+    n, err := io.CopyN(&mut buf, &mut src, 5)
+    if n != 5 || err != nil || buf.String() != "hello" || src.String() != ", world." { println("limit") }
+    m, cause := io.Copy(&mut buf, &mut src)
+    if m != 8 || cause != nil || buf.String() != "hello, world." { println("read from") }
+    text := "λ🙂"
+    k, first := io.WriteString(&mut buf, text)
+    if k != 6 || first != nil || buf.Len() != 19 || len(text) != 6 { println("bytes") }
+    var w Sink
+    bounded(&mut w)
+    count, second := io.WriteString(&mut w, text)
+    if count != 6 || second != nil || w.Calls != 3 || w.Total != 12 { println("string") }
+    w.Mode = 1
+    b := bytes.NewBufferString("abc")
+    q, short := io.Copy(&mut w, &mut b)
+    if q != 1 || !errors.Is(short, io.ErrShortWrite) || b.String() != "bc" { println("suffix") }
+    w.Mode = 2
+    p, failure := io.CopyN(&mut w, &mut b, 2)
+    if p != 1 || !errors.Is(failure, io.ErrClosedPipe) { println("write error") }
+    w.Mode = 3
+    c, invalid := io.WriteString(&mut w, text)
+    if c != 0 || invalid == nil { println("overflow") }
+}
+
+func chunks() {
+    raw := make([]byte, 32770)
+    raw[32768] = 65
+    raw[32769] = 66
+    r := bytes.NewReader(raw)
+    var out bytes.Buffer
+    n, err := io.CopyN(&mut out, &mut r, 32769)
+    if n != 32769 || err != nil || r.Len() != 1 || out.Len() != n { println("chunks"); return }
+    view := out.Bytes()
+    if view[32768] != 65 { println("boundary") }
+    v, problem := r.ReadByte()
+    if v != 66 || problem != nil { println("overread") }
+}
+
+func main() {
+    b := bytes.NewBufferString("0123")
+    reads(&mut b)
+    r := strings.NewReader("0123")
+    reads(&mut r)
+    boundaries()
+    writes()
+    chunks()
+    println("ok")
+}

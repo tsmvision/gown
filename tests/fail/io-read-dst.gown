@@ -1,0 +1,8 @@
+package main
+
+import ("io"; "strings")
+func main() {
+    r := strings.NewReader("a")
+    buf := make([]byte, 1)
+    io.ReadFull(&mut r, buf)
+}

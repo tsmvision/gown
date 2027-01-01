@@ -4,6 +4,9 @@
 //
 // Adapted from Go 1.27.5 src/io/io.go, copyBuffer.
 // See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+//
+// ReadAtLeast, ReadFull, WriteString, Copy and CopyN adapt go1.0.1
+// src/pkg/io/io.go. See upstream/go1.0.1/LICENSE and PATENTS.
 package io
 
 import "errors"
@@ -18,11 +21,31 @@ func Copy(dst &mut io.Writer, src &mut io.Reader) (int, error) {
 // Write the final bytes even if the read also returned an error.
 func CopyBuffer(dst &mut io.Writer, src &mut io.Reader, buf &mut []byte) (int, error) {
     if len(buf) == 0 { return 0, errors.New("empty copy buffer") }
+    n, err := copyStream(dst, src, buf, 0, false)
+    return n, err
+}
+
+// Limit the slice passed to Read so no extra byte leaves the source.
+func CopyN(dst &mut io.Writer, src &mut io.Reader, count int) (int, error) {
+    if count <= 0 { return 0, nil }
+    length := 32 * 1024
+    if count < length { length = count }
+    buf := make([]byte, length)
+    n, err := copyStream(dst, src, &mut buf, count, true)
+    return n, err
+}
+
+func copyStream(dst &mut io.Writer, src &mut io.Reader, buf &mut []byte, limit int, bounded bool) (int, error) {
     written := 0
     idle := 0
     for {
-        nr, er := src.Read(buf)
-        if nr < 0 || nr > len(buf) { return written, errors.New("invalid read result") }
+        length := len(buf)
+        if bounded {
+            if written == limit { break }
+            if limit-written < length { length = limit-written }
+        }
+        nr, er := src.Read(&mut buf[:length])
+        if nr < 0 || nr > length { return written, errors.New("invalid read result") }
         if nr > 0 {
             idle = 0
             nw, ew := dst.Write(buf[:nr])
@@ -37,10 +60,51 @@ func CopyBuffer(dst &mut io.Writer, src &mut io.Reader, buf &mut []byte) (int, e
             idle++
         }
         if er != nil {
-            if errors.Is(er, io.EOF) { break }
+            if !bounded && errors.Is(er, io.EOF) { break }
             return written, er
         }
         if idle == 100 { return written, errors.New("reader made no progress") }
     }
     return written, nil
+}
+
+// A final read may supply both data and an error. Only EOF changes meaning.
+func ReadAtLeast(r &mut io.Reader, buf &mut []byte, minimum int) (int, error) {
+    if len(buf) < minimum { return 0, io.ErrShortBuffer }
+    n := 0
+    idle := 0
+    for n < minimum {
+        nn, err := r.Read(&mut buf[n:])
+        if nn < 0 || nn > len(buf)-n { return n, errors.New("invalid read result") }
+        n += nn
+        if err != nil {
+            if errors.Is(err, io.EOF) {
+                if n >= minimum { return n, nil }
+                if n > 0 { return n, io.ErrUnexpectedEOF }
+            }
+            return n, err
+        }
+        if nn == 0 {
+            idle++
+            if idle == 100 { return n, errors.New("reader made no progress") }
+        } else {
+            idle = 0
+        }
+    }
+    return n, nil
+}
+
+func ReadFull(r &mut io.Reader, buf &mut []byte) (int, error) {
+    length := len(buf)
+    n, err := ReadAtLeast(r, buf, length)
+    return n, err
+}
+
+// Writers without a dedicated text path receive one complete byte slice.
+func WriteString(w &mut io.Writer, text &string) (int, error) {
+    data := make([]byte, len(text))
+    copy(&mut data, text)
+    n, err := w.Write(data)
+    if n < 0 || n > len(data) { return 0, errors.New("invalid write result") }
+    return n, err
 }

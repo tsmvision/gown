@@ -2781,6 +2781,27 @@ impl Builder<'_> {
                 },
             )
         }
+        // Inspect static endpoint types before evaluating arguments. Go 1.0.1
+        // tries ReaderFrom before WriterTo. Keep dst before src even for WriteTo.
+        if args.len() == 2 {
+            let op = match name.as_str() {
+                "io.WriteString" => match self.argument_type(&args[0]) {
+                    Some(Ty::Writer) => Some("http.writeString"),
+                    Some(Ty::ByteBuffer) => Some("bytes.Buffer.WriteString"),
+                    _ => None,
+                },
+                "io.Copy" if self.argument_type(&args[0]) == Some(Ty::ByteBuffer) => {
+                    Some("bytes.Buffer.ReadFrom")
+                }
+                "io.Copy" if self.argument_type(&args[1]) == Some(Ty::ByteBuffer) => {
+                    Some("bytes.copyViaWriteTo")
+                }
+                _ => None,
+            };
+            if let Some(op) = op {
+                name = op.into();
+            }
+        }
         if name == "http.ServeMux.Handle" {
             args = http::file_mount(self.table, args, at)?;
         }
