@@ -25,7 +25,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
 | [maps](../compiler/gownc/src/sema/maps.rs) | Maps by integer or string key with integer values. Clone, Copy, Equal, EqualFunc, DeleteFunc, Insert and Collect. All, Keys and Values use the [range implementation](../compiler/gownc/src/sema/range.rs) for all supported map types | Insert and Collect take an immediate All sequence. Filtering lends text keys. Copy and Clone own dynamic keys independently. Arbitrary stored sequences remain open. |
-| [slices](../src/slices/edit.gown) | Go slices.go. Insert, Replace, Delete, DeleteFunc, Compact, CompactFunc, Grow, Clip, Concat and Repeat for integer slices | Editing returns the moved owner. Concat accepts any number of owned integer slices. Repeat borrows. Growth beyond capacity reserves the requested space exactly. All, Backward and Values work as direct range sources. Chunk lends clipped integer and byte slices. Generic edits and stored iterators remain open. |
+| [slices](../src/slices/edit.gown) | Go slices.go. Insert, Replace, Delete, DeleteFunc, Compact, CompactFunc, Grow, Clip, Concat and Repeat for integer slices | Editing returns the moved owner. Concat accepts any number of owned integer slices. Repeat borrows. Growth beyond capacity reserves the requested space exactly. All, Backward and Values work as direct range sources. Chunk lends clipped integer and byte slices. [Collection and sorting](language.md#collecting-and-sorting-a-sequence) accept single-value projections. Natural sorting supports integers, strings and bytes. Comparators accept integers. Generic edits and stored iterators remain open. |
 | [sort](../src/sort/sort.gown) | Go sort.go, search.go and [zsortinterface.go adaptations](../src/sort/interface.gown). Ints and Strings, sorted tests and searches, Search, Find, Interface, Sort, Stable and IsSorted | Comparisons share storage. Swap takes an exclusive receiver. String swaps move each descriptor. Float slices, reflection and Reverse remain open. |
 | [container/heap](../src/container/heap/heap.gown) | Go heap.go. Interface, Init, Push, Pop, Remove and Fix | Use an exclusive interface with integer items or indices. Accessing the owner during a loan fails. Arbitrary item types remain open. |
 | [container/list](../src/container/list/list.gown) | Go list.go. New, Init, Len, Front, Back, Next, Prev, insertions, removals, moves and copying another list | The owner holds integer elements. Handle methods take the list to check identity and generation. Value and Remove return an integer and a success flag. Self-copy fails with E201. |
@@ -231,6 +231,26 @@ do
     "$base/iterations-$level" > "$base/iterations-$level.txt"
     cmp "$base/iterations.expected" "$base/iterations-$level.txt"
     wc -l "$base/iterations-$level.txt"
+done
+```
+
+## Reproduce the sequence consumer comparison
+
+The [comparison program](../tests/stdlib/consumers.gown) checks 128 input lengths. It collects integers, appends to a prefix and sorts integers, bytes, text keys and values. Equal ranks exercise stable order. Sort map output before comparison. Both optimization levels matched all 65,024 Go output lines. Use the project-local Go environment above.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/"slices"/"slices"; "fmt"/' -e 's/println(/fmt.Println(/g' tests/stdlib/consumers.gown > "$base/consumers.go"
+go run "$base/consumers.go" > "$base/consumers.expected"
+test "$(wc -l < "$base/consumers.expected")" -eq 65024
+"$GOWN" emit-llvm tests/stdlib/consumers.gown > "$base/consumers.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/consumers.ll" -o "$base/consumers-$level"
+    "$base/consumers-$level" > "$base/consumers-$level.txt"
+    cmp "$base/consumers.expected" "$base/consumers-$level.txt"
+    wc -l "$base/consumers-$level.txt"
 done
 ```
 

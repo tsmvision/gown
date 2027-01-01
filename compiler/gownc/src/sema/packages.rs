@@ -450,7 +450,9 @@ impl Table {
                 "slices" => concat!(
                     include_str!("../../../../src/slices/slices.gown"),
                     "\n",
-                    include_str!("../../../../src/slices/edit.gown")
+                    include_str!("../../../../src/slices/edit.gown"),
+                    "\n",
+                    include_str!("../../../../src/slices/iter.gown")
                 ),
                 "math" => include_str!("../../../../src/math/math.gown"),
                 "math/bits" => include_str!("../../../../src/math/bits/bits.gown"),
@@ -574,6 +576,10 @@ impl Table {
                 package_scope.decimal_primitives();
             }
             if package == "slices" {
+                // Enable the same checked Exchange intrinsic inside the text sorter.
+                package_scope
+                    .packages
+                    .insert("slices".into(), "slices".into());
                 let ints = Ty::Buffer(Element::Int);
                 package_scope.register(
                     "finishInts",

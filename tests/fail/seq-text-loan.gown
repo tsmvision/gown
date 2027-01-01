@@ -1,0 +1,10 @@
+package main
+import "slices"
+
+func main() {
+	labels := []string{"b", "a"}
+	for item := range slices.Values(labels) {
+		slices.Sort(&mut labels)
+		println(item)
+	}
+}

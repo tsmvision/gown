@@ -1,0 +1,7 @@
+package main
+import "slices"
+
+func main() {
+	a := []int{1,2}
+	slices.AppendSeq(a, slices.Values(a))
+}

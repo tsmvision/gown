@@ -2790,6 +2790,37 @@ impl Builder<'_> {
             if package == "slices" && name == "Exchange" {
                 return self.exchange(args, at, site);
             }
+            if package == "slices" && name == "Sort" && args.len() == 1 {
+                let source_type = match &args[0].kind {
+                    Value::View(owner, ..) => self.vars.get(owner).map(|s| self.out.locals[*s].ty),
+                    _ => self.argument_type(&args[0]),
+                };
+                let sort = match source_type {
+                    Some(Ty::Buffer(Element::Byte)) => Some("slices.sortBytes"),
+                    Some(Ty::Owners(crate::OwnedItem::Text, None)) => Some("slices.sortText"),
+                    _ => None,
+                };
+                if let Some(sort) = sort {
+                    if !matches!(site, CallSite::Direct) {
+                        return Err(at.error(
+                            "E205",
+                            "sorting byte or string slices requires a synchronous call",
+                        ));
+                    }
+                    let (target, _) =
+                        self.borrow_argument(args.remove(0), Mode::Unique, None, false)?;
+                    self.emit(at, Action::Call(vec![], sort.into(), vec![target]));
+                    return Ok(CallResult::Void);
+                }
+            }
+            if package == "slices"
+                && matches!(
+                    name.as_str(),
+                    "AppendSeq" | "Collect" | "Sorted" | "SortedFunc" | "SortedStableFunc"
+                )
+            {
+                return self.collect_sequence(&name, args, at, site);
+            }
             if package == "slices"
                 && (name == "Take" || name == "Clone")
                 && self.owner_source(&args).is_some()

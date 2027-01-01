@@ -1,0 +1,7 @@
+package main
+import ("slices"; "maps")
+
+func main() {
+	var m map[int]int
+	slices.Collect(maps.All(m))
+}

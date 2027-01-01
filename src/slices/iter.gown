@@ -1,0 +1,57 @@
+// Copyright 2009, 2010 The Go Authors. All rights reserved.
+// Copyright 2024 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/slices/iter.go and src/sort/sort.go.
+// See src/slices/LICENSE and PATENTS.
+
+// These in-place operations also sort the fresh result of Sorted.
+func lessText(a, b &string) bool {
+	for i := 0; i < len(a); i++ {
+		if i == len(b) || a[i] > b[i] { return false }
+		if a[i] < b[i] { return true }
+	}
+	return len(a) < len(b)
+}
+
+// Exchange transfers each string descriptor without copying its text.
+func swapText(a &mut []string, i, j int) {
+	if i == j { return }
+	var empty string
+	first := slices.Exchange(a, i, empty)
+	second := slices.Exchange(a, j, first)
+	slices.Exchange(a, i, second)
+}
+
+func siftText(a &mut []string, start, n int) {
+	root := start
+	for root < n/2 {
+		child := root*2+1
+		if child+1 < n && lessText(a[child], a[child+1]) { child++ }
+		if !lessText(a[root], a[child]) { return }
+		swapText(a, root, child)
+		root = child
+	}
+}
+
+func sortText(a &mut []string) {
+	n := len(a)
+	for i := n/2; i > 0; i-- { siftText(a, i-1, n) }
+	for end := n-1; end > 0; end-- {
+		swapText(a, 0, end)
+		siftText(a, 0, end)
+	}
+}
+
+// The 256 possible byte values allow a fixed-size count table.
+func sortBytes(data &mut []byte) {
+	var counts [256]int
+	for _, v := range data { counts[v]++ }
+	pos := 0
+	for v := 0; v < 256; v++ {
+		for counts[v] > 0 {
+			data[pos] = v
+			pos++
+			counts[v]--
+		}
+	}
+}

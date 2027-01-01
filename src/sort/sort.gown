@@ -39,34 +39,7 @@ func SearchInts(a &[]int, x int) int {
 }
 
 // The Go string slice specialization compares bytes in lexical order.
-// Exchange transfers each string descriptor without copying its text.
-func swapText(a &mut []string, i, j int) {
-	if i == j { return }
-	var empty string
-	first := slices.Exchange(a, i, empty)
-	second := slices.Exchange(a, j, first)
-	slices.Exchange(a, i, second)
-}
-
-func siftText(a &mut []string, start, n int) {
-	root := start
-	for root < n/2 {
-		child := root*2+1
-		if child+1 < n && strings.Compare(a[child], a[child+1]) < 0 { child++ }
-		if strings.Compare(a[root], a[child]) >= 0 { return }
-		swapText(a, root, child)
-		root = child
-	}
-}
-
-func Strings(a &mut []string) {
-	n := len(a)
-	for i := n/2; i > 0; i-- { siftText(a, i-1, n) }
-	for end := n-1; end > 0; end-- {
-		swapText(a, 0, end)
-		siftText(a, 0, end)
-	}
-}
+func Strings(a &mut []string) { slices.Sort(a) }
 
 func StringsAreSorted(a &[]string) bool {
 	for i := 1; i < len(a); i++ {

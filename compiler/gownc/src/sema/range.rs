@@ -14,6 +14,18 @@ enum Projection {
     Chunks(Operand, Element),
 }
 
+struct RangeState {
+    cursor: Place,
+    test: Label,
+    post: Label,
+    end: Label,
+    position: Operand,
+    index: Operand,
+    projection: Projection,
+}
+
+mod collect;
+
 impl Builder<'_> {
     // Fuse the iterator with its immediate consumer. The only loan is the
     // original range source. Break and continue use the ordinary loop edges.
@@ -139,32 +151,10 @@ impl Builder<'_> {
             }
         }
         let (view, projection) = self.range_sequence(source, names.len())?;
-        // The user's index is a copy. Reassigning it must not skip an element.
-        let cursor = Place::local(self.out.locals.len());
-        self.out.locals.push(Local {
-            at,
-            name: String::new(),
-            ty: Ty::INT,
-            mode: Mode::Value,
-        });
-        self.emit(at, Action::Zero(cursor.slot));
-        let (test, run, post, end) = (self.label(), self.label(), self.label(), self.label());
-        self.emit(at, Action::Jump(test));
-        self.emit(at, Action::Label(test));
-        let position = self.load(cursor, at);
-        let len = self.temp();
-        // This use keeps the view live along every back edge, including
-        // continue and loops which only request indices.
-        self.emit(at, Action::Length(len, view, false));
-        let more = self.compute(at, Op::Lt, position, Operand::Temp(len), Ty::INT);
-        self.emit(at, Action::Branch(more, run, end));
-        self.emit(at, Action::Label(run));
-        let index = if matches!(projection, Projection::Backward) {
-            let remaining = self.compute(at, Op::Sub, Operand::Temp(len), position, Ty::INT);
-            self.compute(at, Op::Sub, remaining, Operand::Literal(1), Ty::INT)
-        } else {
-            position
-        };
+        let loop_state = self.start_range(at, view, projection);
+        let RangeState {
+            index, post, end, ..
+        } = loop_state;
         for (i, (pos, name)) in names.into_iter().enumerate() {
             if name == "_" {
                 continue;
@@ -228,6 +218,59 @@ impl Builder<'_> {
             self.emit(at, Action::Jump(post))
         }
         self.controls.pop();
+        self.end_range(at, loop_state);
+        self.vars.retain(|_, s| *s < start);
+        Ok(())
+    }
+
+    fn start_range(&mut self, at: Span, view: Slot, projection: Projection) -> RangeState {
+        // The user's index is a copy. Reassigning it must not skip an element.
+        let cursor = Place::local(self.out.locals.len());
+        self.out.locals.push(Local {
+            at,
+            name: String::new(),
+            ty: Ty::INT,
+            mode: Mode::Value,
+        });
+        self.emit(at, Action::Zero(cursor.slot));
+        let (test, run, post, end) = (self.label(), self.label(), self.label(), self.label());
+        self.emit(at, Action::Jump(test));
+        self.emit(at, Action::Label(test));
+        let position = self.load(cursor, at);
+        let len = self.temp();
+        // This use keeps the view live along every back edge, including
+        // continue and loops which only request indices.
+        self.emit(at, Action::Length(len, view, false));
+        let more = self.compute(at, Op::Lt, position, Operand::Temp(len), Ty::INT);
+        self.emit(at, Action::Branch(more, run, end));
+        self.emit(at, Action::Label(run));
+        let index = if matches!(projection, Projection::Backward) {
+            let remaining = self.compute(at, Op::Sub, Operand::Temp(len), position, Ty::INT);
+            self.compute(at, Op::Sub, remaining, Operand::Literal(1), Ty::INT)
+        } else {
+            position
+        };
+        RangeState {
+            cursor,
+            test,
+            post,
+            end,
+            position,
+            index,
+            projection,
+        }
+    }
+
+    fn end_range(&mut self, at: Span, state: RangeState) {
+        let RangeState {
+            cursor,
+            test,
+            post,
+            end,
+            position,
+            projection,
+            ..
+        } = state;
         self.emit(at, Action::Label(post));
         // A step larger than the entire slice can run only at position zero.
         let step = match projection {
@@ -238,7 +281,5 @@ impl Builder<'_> {
         self.emit(at, Action::Store(cursor, next));
         self.emit(at, Action::Jump(test));
         self.emit(at, Action::Label(end));
-        self.vars.retain(|_, s| *s < start);
-        Ok(())
     }
 }

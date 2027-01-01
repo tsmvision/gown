@@ -1,0 +1,68 @@
+// Copyright 2024 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/slices/iter_test.go and src/maps/iter_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	s "slices"
+	m "maps"
+	"strconv"
+)
+
+func same(a, b &string) bool { return a == b }
+func reverse(a, b int) int { return b - a }
+func tens(a, b int) int { return a/10 - b/10 }
+
+func main() {
+	data := []int{22,12,11,23,21}
+	all := s.Collect(s.Values(data[1:]))
+	b := s.Sorted(s.Values(data))
+	c := s.SortedFunc(s.Values(data), reverse)
+	d := s.SortedStableFunc(s.Values(data), tens)
+	data[2] = 0
+	if len(all) != 4 || all[1] != 11 { println("shared") }
+	if !s.IsSorted(b) || b[0] != 11 || b[4] != 23 { println("sort") }
+	if c[0] != 23 || c[4] != 11 { println("reverse") }
+	if d[0] != 12 || d[1] != 11 || d[2] != 22 || d[3] != 23 || d[4] != 21 { println("stable") }
+	grown := make([]int, 1, 8)
+	grown = s.AppendSeq(grown, s.Values(all))
+	if len(grown) != 5 || cap(grown) != 8 || grown[4] != 21 { println("prefix") }
+	var empty []int
+	grown = s.AppendSeq(grown, s.Values(empty))
+	if len(grown) != 5 || cap(grown) != 8 { println("empty") }
+
+	table := make(map[string]int)
+	table["a"] = 7
+	table["β"] = -1
+	table["aa"] = 3
+	table[strconv.Itoa(10)] = 5
+	keys := s.Sorted(m.Keys(table))
+	values := s.Sorted(m.Values(table))
+	snapshot := s.Collect(m.Keys(table))
+	m.DeleteFunc(&mut table, func(k &string, v int) bool { return true })
+	s.Sort(&mut snapshot)
+	if len(table) != 0 || !same(keys[0], "10") || !same(keys[1], "a") || !same(keys[2], "aa") || !same(keys[3], "β") { println("keys") }
+	if !same(snapshot[0], "10") || values[0] != -1 || values[3] != 7 { println("snapshot") }
+	more := s.AppendSeq([]string{"first"}, s.Values(keys))
+	if len(more) != 5 || !same(more[0], "first") || !same(more[1], "10") { println("text") }
+
+	var names map[int]string
+	names[10] = "z"
+	names[2] = "y"
+	index := s.Sorted(m.Keys(names))
+	labels := s.Sorted(m.Values(names))
+	delete(names, 2)
+	if index[0] != 2 || !same(labels[0], "y") || !same(labels[1], "z") { println("strings") }
+
+	raw := []byte{255,0,1,0,128}
+	ordered := s.Sorted(s.Values(raw))
+	prefix := s.AppendSeq([]byte{9}, s.Values(raw[2:]))
+	if ordered[0] != 0 || ordered[1] != 0 || ordered[4] != 255 || raw[0] != 255 { println("bytes") }
+	if len(prefix) != 4 || prefix[1] != 1 || prefix[3] != 128 { println("suffix") }
+	s.Sort(&mut raw[1:4])
+	if raw[0] != 255 || raw[3] != 1 || raw[4] != 128 { println("byte view") }
+	s.Sort(&mut raw)
+	if raw[3] != 128 || raw[4] != 255 { println("in place") }
+	println("ok")
+}

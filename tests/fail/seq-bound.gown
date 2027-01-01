@@ -1,0 +1,8 @@
+package main
+import "slices"
+
+func main() {
+	xs := []int{4}
+	ys := slices.Collect(slices.Values(xs))
+	println(ys[1])
+}

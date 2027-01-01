@@ -32,6 +32,7 @@ CASES = [
     ("examples/nested.gown", "acquired=10 released=10 resized=0", False),
     ("tests/pass/go-clone.gown", "acquired=8 released=8 resized=0", False),
     ("tests/pass/go-map-iterations.gown", "acquired=166 released=166 resized=21", False),
+    ("tests/pass/go-slice-consumers.gown", "acquired=36 released=36 resized=5", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),

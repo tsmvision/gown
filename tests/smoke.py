@@ -47,6 +47,7 @@ MAP_PROGRAMS = {
     "tests/pass/map-numeric.gown": "256\n271\ny\n1\n7\n1\n",
     "tests/pass/map-owned-key.gown": "2\n9\n10\n42\n",
     "tests/pass/go-map-iterations.gown": "ok\n",
+    "tests/pass/go-slice-consumers.gown": "ok\n",
     "tests/pass/go-map-copy.gown": "1\n5\n4\n",
     "tests/pass/map-records.gown": "2\nname\n3\n0\n1\n",
 }
@@ -432,6 +433,14 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "slice-iter-loan": (7, "E201"),
         "slice-iter-write": (7, "E202"),
         "slice-iter-zero": (6, "E105"),
+        "seq-bound": (7, "E104"),
+        "seq-callback": (6, "E102"),
+        "seq-keys": (7, "E204"),
+        "seq-moved": (8, "E204"),
+        "seq-pair": (6, "E102"),
+        "seq-self": (6, "E204"),
+        "seq-text-loan": (7, "E201"),
+        "seq-type": (7, "E102"),
         "list-alias": (8, "E201"),
         "list-moved": (10, "E204"),
         "list-shared": (6, "E203"),
@@ -649,6 +658,10 @@ def main():
             elif path in MAP_PROGRAMS:
                 assert "call i64 @map.match(" in ir and "call ptr @map.put(" in ir
                 assert "call void @map.drop." in ir
+                if path == "tests/pass/go-slice-consumers.gown":
+                    for name in ("Sort", "SortFunc", "SortStableFunc", "sortText", "sortBytes"):
+                        assert f"call void @gown.slices.{name}(" in ir
+                    assert "call %buf @gown.internal.decodedText(" in ir
                 if path == "tests/pass/go-map-iterations.gown":
                     for name in ("maps.DeleteFunc", "maps.DeleteFuncInt", "maps.Copy", "internal.checkChunk"):
                         assert f"call void @gown.{name}(" in ir

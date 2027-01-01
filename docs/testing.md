@@ -337,6 +337,10 @@ The [native tests](../tests/pass/go-block-stream.gown) check six encodings acros
 
 The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips, 2,048 spaces before a zero block, a corrupt final digit, a reader that never progresses, a short write, repeated close and a write after close. Both the [reader loan](../tests/fail/ascii85-reader-loan.gown) and [writer loan](../tests/fail/ascii85-writer-loan.gown) fail at line 12 with E201. Verify the fresh standalone installations, negative actions, interface calls, AddressSanitizer and the [Go block comparison](standard-library.md#reproduce-the-ascii85-stream-comparison).
 
+## Sequence consumer checks
+
+The [native test](../tests/pass/go-slice-consumers.gown) checks all five consumers, alias imports, independent dynamic text keys after deletion, string values, stable ties, byte subranges and preserved spare capacity. The external allocator reports 36 acquisitions, 36 releases and five resizes at both optimization levels. [Compiler tests](../compiler/gownc/tests/sequence_consumers.rs) also cover forwarded comparators, a returned input view evaluated once, result bounds and rejection before LLVM emission. The [Go probe](standard-library.md#reproduce-the-sequence-consumer-comparison) checks output at two optimization levels.
+
 ## Map and slice iteration checks
 
 The [native example](../tests/pass/go-map-iterations.gown) filters integer and string maps, copies dynamic keys and checks independent storage, projected values, nested elements, reverse indices, early exit, empty sources, oversized steps and clipped chunks. Expect 166 acquisitions, 166 releases and 21 resizes at each optimization level with the external allocator. Test a zero size from an external function before entering the loop.

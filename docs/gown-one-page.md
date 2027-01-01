@@ -787,6 +787,39 @@ func main() {
 }
 ```
 
+### Collecting and sorting a sequence
+
+Pass `slices.Values(a)`, `maps.Keys(m)` or `maps.Values(m)` directly to a consumer. A slice can supply integers, bytes or strings. A map can supply integer or string entries. Collecting materializes an independent result. Strings in the new slice own their text, so later writes to the source cannot invalidate them.
+
+```gown
+package main
+import (
+    "maps"
+    "slices"
+)
+
+func main() {
+    var counts map[string]int
+    counts["tea"] = 4
+    counts["coffee"] = 2
+    names := slices.Sorted(maps.Keys(counts))
+    delete(counts, "tea")
+    for _, name := range names { println(name) }
+
+    scores := []int{3,1,2}
+    first := []int{9}
+    first = slices.AppendSeq(first, slices.Values(scores))
+    println(first[1])
+    values := slices.Collect(maps.Values(counts))
+    println(values[0])
+}
+```
+
+- `slices.Collect(seq)` preserves the order in which elements are yielded. Map order is unspecified.
+- `slices.AppendSeq(dst, seq)` consumes the destination and returns its new owner. The sequence must match its element type. Use an independent source so the call never borrows the moved destination.
+- `slices.Sorted(seq)` returns a new sorted slice. For direct in-place sorting use `slices.Sort(&mut data)` on integers, bytes or strings. String order compares UTF-8 bytes.
+- `slices.SortedFunc(seq, compare)` and `slices.SortedStableFunc(seq, compare)` accept integer elements and a `func(int, int) int`. A negative result places the first element before the second. The stable variant preserves the relative order of equal elements.
+
 ### Editing integer slices
 
 The editing functions take ownership of an `[]int` and return its new owner. Assign the result back to the same name to keep using it. End any borrow of the old slice before the call. To keep the original, pass `slices.Clone(original)` explicitly.
@@ -2461,7 +2494,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. Run `gown list std` for the complete list of ordinary imports. The [standard library](standard-library.md) includes `encoding/base32`, `sort`, `math`, `math/bits`, `unicode/utf16`, `hash`, `hash/adler32`, `hash/crc32`, `hash/crc64`, `hash/fnv` and `io/ioutil`. Existing packages include `unicode`, `unicode/utf8`, `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85`, `encoding/base64` and `encoding/hex` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. Run `gown list std` for the complete list of ordinary imports. The [standard library](standard-library.md) includes `encoding/base32`, `sort`, `math`, `math/bits`, `unicode/utf16`, `hash`, `hash/adler32`, `hash/crc32`, `hash/crc64`, `hash/fnv` and `io/ioutil`. Existing packages include `unicode`, `unicode/utf8`, `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85`, `encoding/base64` and `encoding/hex` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int`, `[]byte` or `[]string` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 

@@ -1,0 +1,8 @@
+package main
+import ("slices"; "maps")
+
+func main() {
+	var x map[string]int
+	y := x
+	slices.Sorted(maps.Keys(x))
+}

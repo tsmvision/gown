@@ -376,6 +376,12 @@ Go's [Base32](https://github.com/golang/go/blob/go1.27.5/src/encoding/base32/bas
 
 The [binary implementation](../src/encoding/binary/varint.gown) and [boundary cases](../tests/pass/go-varint.gown) adapt [varint.go](https://github.com/golang/go/blob/go1.27.5/src/encoding/binary/varint.go) and [varint_test.go](https://github.com/golang/go/blob/go1.27.5/src/encoding/binary/varint_test.go). Complement a negative word before converting to unsigned so the signed minimum is representable. A shared slice decoder may inspect the eleventh byte to report overflow. The exclusive stream reader stops at ten bytes. It rejects an out-of-range integer from a Gown ByteReader. The [compiler](../compiler/gownc/src/borrowck/limits/varint.rs) tracks initialized lengths and known bytes through writes, reads and appends.
 
+## Sequence consumers in go1.27.5
+
+The [Go implementation](https://github.com/golang/go/blob/go1.27.5/src/slices/iter.go) supplies AppendSeq, Collect, Sorted, SortedFunc and SortedStableFunc. The [compiler](../compiler/gownc/src/sema/range/collect.rs) consumes the same projections as a range loop. Collect can allocate once because the supported source lengths are known at run time. AppendSeq takes the destination before borrowing its source and appends in order. A collected string receives its own allocation while its original map entry or slice element stays borrowed.
+
+The [Gown sorting specializations](../src/slices/iter.gown) use the existing string heap ordering from [sort](../src/sort/sort.gown) and a fixed count table for the byte domain. A descriptor swap transfers text without duplicating it. Both public sorting paths share these functions. Compare against the [pinned iteration tests](https://github.com/golang/go/blob/go1.27.5/src/slices/iter_test.go) and the [independent output comparison](standard-library.md#reproduce-the-sequence-consumer-comparison).
+
 ## Map predicates and immediate iteration in go1.27.5
 
 [Go maps/iter.go](https://github.com/golang/go/blob/go1.27.5/src/maps/iter.go) and [slices/iter.go](https://github.com/golang/go/blob/go1.27.5/src/slices/iter.go) supply projection, direction, stopping and clipping rules. [Range lowering](../compiler/gownc/src/sema/range.rs) lends the original source and uses ordinary loop edges for termination, break and continue. [Chunk views](../compiler/gownc/src/llvm/slice-chunk.ll) clamp the last range before adding the offset. The returned capacity is the number of exposed elements.

@@ -1,0 +1,7 @@
+package main
+import "slices"
+
+func main() {
+	var xs []int
+	slices.SortedStableFunc(slices.Values(xs), func(x, y int) bool { return x == y })
+}
