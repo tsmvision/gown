@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Embedded field initializers
+
+`Envelope{Bytes: data}` can initialize an embedded `Payload` with a `Bytes` field. Each expression runs once in source order. The [nested example](../tests/pass/promoted.gown) combines a buffer move and scalar fields. Duplicate, overlapping, ambiguous and private keys fail at compile time.
+
 ## Decimal literals and line endings
 
 Use underscores between decimal digits. A newline after a declaration keyword or `&mut` can continue the same [statement](../tests/pass/go-tokens.gown). A misplaced separator or a line break after a function signature reports its original position.

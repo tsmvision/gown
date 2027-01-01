@@ -1,0 +1,46 @@
+package main
+
+type Payload struct {
+    Start int
+    Bytes []byte
+    End int
+}
+
+type Body struct { Payload }
+type Stamp struct { Value int }
+type Header struct { Stamp }
+type Envelope struct {
+    Body
+    Code int
+    Header
+}
+
+func mark(n int) int {
+    println(n)
+    return n
+}
+
+func first(data &[]byte) int { return data[0] }
+func inspect(p &Payload) {
+    println(p.Start)
+    println(first(p.Bytes))
+    println(p.End)
+}
+func show(b &Body) { inspect(b.Payload) }
+func value(h &Header) int {
+    s := h.Stamp
+    return s.Value
+}
+
+func main() {
+    data := []byte{42}
+    packet := Envelope{
+        Start: mark(1), Code: mark(2), Bytes: data,
+        Value: mark(3), End: mark(4),
+    }
+    rows := []Envelope{packet}
+    r := &rows[0]
+    show(r.Body)
+    println(r.Code)
+    println(value(r.Header))
+}

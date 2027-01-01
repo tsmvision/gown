@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 4 of 8. Modern Go syntax and types. Recheck native access with the expanded sanitizer cases. |
-| Current item | 13 of 32. Compare tokenization, line endings and precedence with the pinned Go scanner. |
+| Current item | 14 of 32. Initialize embedded records in source order. |
 | Accepted items | 8 of 32 (25%). Verified items 01, 02, 03, 04, 05, 06, 07, 08. The latest accepted revision is `3cb26ec`. |
-| First open checks | Check [run 193](https://github.com/tsmvision/gown/actions/runs/53080296077) and the scanner cases. Review the tagged struct literal tests for item 14. |
+| First open checks | Recheck [the native tests](https://github.com/tsmvision/gown/actions/runs/53080296077), [scanner tests](https://github.com/tsmvision/gown/actions/runs/53080895649) and the promoted-key run. Continue with method type parameters on concrete receivers. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -146,6 +146,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - Windows passed on runs 189 and 190. Both Ubuntu and macOS failed the sanitizer check on those revisions. The borrowed-address correction is on [3742bc1](https://github.com/tsmvision/gown/commit/3742bc1b0d5db82828584448c3e039b49537baad).
 - Adapt [the pinned scanner rules](go-reuse.md#decimal-digits-and-statement-boundaries) and register `scanner_test.go` as a source companion. Source identity, the new decimal production, the synchronized manuals and the support matrix passed local checks.
 - Run [the scanner demonstration](testing.md#scanner-and-parser-checks) with the new line-ending, separator and borrow cases on all three hosts. Check failure locations before accepting the item.
+
+### 2026-12-31 · Item 14 · Promoted keys and owner transfers
+
+- The pinned [implementation and tests](go-reuse.md#promoted-keys-in-struct-literals) use a single name for a promoted key. An embedded type supplies the path. Preserve explicit named-field scope and package privacy.
+- The frontend records embedding, the type checker checks the shallowest paths and overlapping storage, and MIR keeps the lexical evaluation order. LLVM stores embedded scalars inline and skips them during owner cleanup. Check the [execution order and rejections](testing.md#promoted-keys-and-move-order) before acceptance.
+- [Run 191 on Ubuntu](https://github.com/tsmvision/gown/actions/runs/53079620238/job/164365982566) reached the same missing sanitizer coverage in `raw-word.gown`. Keep the original check enabled in the cumulative runs.
 
 ## Resume in order
 

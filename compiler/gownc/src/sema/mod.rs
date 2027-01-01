@@ -6,6 +6,7 @@ use defer::{CallSite, Deferred};
 mod http;
 mod interfaces;
 mod json;
+mod literals;
 mod maps;
 mod owners;
 mod packages;
@@ -281,6 +282,8 @@ fn record_widths<'a>(records: impl IntoIterator<Item = &'a frontend::Record>) ->
                     }),
                     integers,
                     descriptors,
+                    embedded: vec![],
+                    owned: false,
                     nested: vec![],
                     depth: 0,
                     words: 0,
@@ -358,11 +361,15 @@ fn lower_declarations(
                         )
                         .help("keep an owned record in the field and borrow it at the call"));
                 }
-                let Some(&child @ Ty::OwnedRecord(child_id, layout)) = table.types.get(n) else {
-                    return Err(field.at.error("E102",format!("expected an earlier record with owned data for field '{}'",field.name))
-                        .help("declare the child type first and avoid recursive storage"));
+                let child = match table.types.get(n).copied() {
+                    Some(t @ Ty::OwnedRecord(..)) => t,
+                    Some(t @ Ty::Record(index, _)) if field.embedded && table.record_fields[index].native.is_none() => t,
+                    _ => return Err(field.at.error("E102", format!("invalid nested type for field '{}'", field.name))
+                        .help("declare the child first, embed a plain record or use a named owning record")),
                 };
-                if layout.files != 0 || layout.custom_drop {
+                let child_id = child.record_id().unwrap();
+                if matches!(child, Ty::OwnedRecord(_, layout) if layout.files != 0 || layout.custom_drop)
+                {
                     return Err(field.at.error(
                         "E102",
                         "nested records cannot contain files or custom cleanup",
@@ -370,7 +377,7 @@ fn lower_declarations(
                 }
                 let info = &table.record_fields[child_id];
                 depth = depth.max(info.depth + 1);
-                words += info.words;
+                words += info.words.max(1);
                 if depth > 32 || words > 8192 {
                     return Err(field.at.error(
                         "E102",
@@ -384,6 +391,26 @@ fn lower_declarations(
         info.words = words;
         info.depth = depth;
         info.nested = children;
+        let mut ordered = r.fields.iter().collect::<Vec<_>>();
+        if !r.repr_c {
+            ordered.sort_by_key(|f| match f.kind {
+                FieldKind::Integer(_) => 0,
+                FieldKind::String | FieldKind::Buffer(_) => 1,
+                FieldKind::File(_) => 2,
+                FieldKind::Nested(_) | FieldKind::Collection(_) => 3,
+            });
+        }
+        info.embedded = ordered
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.embedded)
+            .map(|(index, f)| (index, sources::public(&f.name)))
+            .collect();
+        info.owned = info.native.is_none()
+            && (!info.descriptors.is_empty()
+                || files != 0
+                || info.nested.iter().any(|t| t.needs_release())
+                || r.cleanup.is_some());
         let info = &table.record_fields[id];
         let nested = info.nested.len();
         let widths = &info.integers;
@@ -391,10 +418,14 @@ fn lower_declarations(
         let integers = widths.len();
         let ty = if let Some(c) = &info.native {
             Ty::Record(id, c.widest)
-        } else if descriptors == 0 && files == 0 && nested == 0 && r.cleanup.is_none() {
+        } else if !info.owned {
             let widest = widths
                 .iter()
                 .copied()
+                .chain(info.nested.iter().filter_map(|t| match t {
+                    Ty::Record(_, w) => Some(*w),
+                    _ => None,
+                }))
                 .max_by_key(|k| k.bits())
                 .unwrap_or(Integer::Int);
             Ty::Record(id, widest)
@@ -423,15 +454,6 @@ fn lower_declarations(
         let mut fields = HashMap::new();
         // Only owned layouts group fields by the storage they require.
         let mut keys = HashSet::new();
-        let mut ordered = r.fields.iter().collect::<Vec<_>>();
-        if !r.repr_c {
-            ordered.sort_by_key(|f| match f.kind {
-                FieldKind::Integer(_) => 0,
-                FieldKind::String | FieldKind::Buffer(_) => 1,
-                FieldKind::File(_) => 2,
-                FieldKind::Nested(_) | FieldKind::Collection(_) => 3,
-            });
-        }
         for (idx, field) in ordered.into_iter().enumerate() {
             if fields.insert(field.name.clone(), idx).is_some() {
                 return Err(field.at.error("E101", "duplicate field name"));
@@ -2366,16 +2388,7 @@ impl Builder<'_> {
                         at.error("E102", "a struct literal requires a declared struct type")
                     );
                 }
-                let mut fields = vec![];
-                let mut seen = HashSet::new();
-                for (name, pos, item) in items {
-                    let idx = self.table.field(ty, &name, pos)?;
-                    if !seen.insert(idx) {
-                        return Err(pos.error("E101", "duplicate initializer"));
-                    }
-                    fields.push((idx, item));
-                }
-                self.literal(ty, fields, at)?
+                self.record_literal(ty, items, at)?
             }
             Value::Array(size, kind, items) => {
                 let n = self.table.dimension(&size)?;
@@ -2516,27 +2529,13 @@ impl Builder<'_> {
         })
     }
     fn literal(&mut self, ty: Ty, fields: Vec<(usize, Expr)>, at: Span) -> Result<(Operand, Ty)> {
-        // The temporary has no source name. Each execution initializes it afresh.
-        let s = self.out.locals.len();
-        self.out.locals.push(Local {
-            at,
-            name: String::new(),
-            ty,
-            mode: Mode::Value,
-        });
-        self.emit(at, Action::Zero(s));
+        let s = self.begin_literal(ty, at);
         for (index, e) in fields {
             let p = Place::element(s, Operand::Literal(index as i64));
             let v = self.expected(e, self.out.ty(p))?;
             self.emit(at, Action::Store(p, v));
         }
-        if ty.needs_release() {
-            let t = self.temp();
-            self.emit(at, Action::Move(t, s));
-            Ok((Operand::Temp(t), ty))
-        } else {
-            Ok((self.load(Place::local(s), at), ty))
-        }
+        Ok((self.finish_literal(s, at), ty))
     }
     fn call(
         &mut self,

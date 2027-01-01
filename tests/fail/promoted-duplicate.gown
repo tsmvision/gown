@@ -1,0 +1,8 @@
+package main
+
+type Payload struct { Bytes []byte }
+type Envelope struct { Payload }
+
+func main() {
+    item := Envelope{Bytes: []byte{1}, Bytes: []byte{2}}
+}

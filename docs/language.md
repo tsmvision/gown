@@ -64,7 +64,7 @@ Results    = "(" Type "," Type { "," Type } ")"
 ResultDecl = Names Type .
 Record     = [ Annotation [ ";" ] ] "type" Name [ "[" Name Domain "]" ] "struct" "{" [ Fields { ";" Fields } [ ";" ] ] "}" .
 Annotation = "@" ( "repr" "(" "C" ")" | "drop" "(" Name ")" ) .
-Fields     = Names ( ( Integer | "string" ) [ Tag ] | Buffer | Name | Name "." "File" ) .
+Fields     = Names ( ( Integer | "string" ) [ Tag ] | Buffer | Name | Name "." "File" ) | Name [ Tag ] .
 Domain     = Term { "|" Term } .
 Term       = Concrete | "copyable" | "comparable" | "owned" | "any" .
 Concrete   = Integer | "string" | "[" "]" ( "byte" | "uint8" | Signed ) .
@@ -394,6 +394,10 @@ For a [multiple-result initializer](../examples/if-results.gown), use `if v, ok 
 An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause, any input offset and the latest prefix. `errors.Is` compares the causes and their offsets. `println(err)` prints the prefix, cause and any input offset, or `<nil>` for success. Wrapping `nil` preserves `nil`.
 
 `int64` and `int` name the same signed type. A struct field can hold any integer, `string`, `[]byte`, `[]int`, a slice of strings or buffers, an earlier owning record or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and nonempty. Use letters and decimal digits from Unicode 6.0.0 or any of the characters in `!#$%&()*+-./:<=>?@[]^_{|}~`. For example, `json:"text/html%"` and `json:"色は匂へど"` are valid. Spaces, commas, quotes and backslashes produce `E002` at the tag. A duplicate key produces `E101`. A vertical bar belongs to the key and remains in the field path of a decoding error. Untagged fields use their exact names.
+
+Embed an earlier record by writing just its type name. In `type Envelope struct { Payload }`, the field has the name `Payload`. If `Payload` declares `Bytes []byte`, then `Envelope{Bytes: data}` constructs the same value as `Envelope{Payload: Payload{Bytes: data}}`. The first form uses a promoted key. A direct field wins. Otherwise the shallowest unique embedded field wins. Use explicit inner literals for ties. Named fields such as `Body Payload` keep their own scope.
+
+[Initializer expressions](../tests/pass/promoted.gown) run in source order, including moves. Omitted fields keep their zero values. A key cannot overlap an earlier key or specify both a parent and a child. Imported keys must be public along the entire embedding path. Read the result through the embedded name, for example `p := &envelope.Payload`. This rule applies to literal keys. It does not promote methods or change JSON keys. Embed a plain scalar record or an earlier owning record without files or custom cleanup. Native records can embed earlier `@repr(C)` records.
 
 A struct with an owning field or an `@drop` annotation moves as a unit. Use `println(p.Name)`, `len(p.Name)`, `p.Name == "Jo"` or `r := &p.Name` to read a field. Replacing a field releases its previous value. Moving an individual owning field fails with `E205`. See the [owned record example](../tests/pass/owned-record.gown).
 

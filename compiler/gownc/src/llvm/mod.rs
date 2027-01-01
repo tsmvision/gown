@@ -635,7 +635,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
     let mut nested_helpers = String::new();
     for (id, table) in records {
         let info = &table[id];
-        if !info.nested.is_empty() {
+        if info.owned && !info.nested.is_empty() {
             let fields = info
                 .nested
                 .iter()
@@ -644,6 +644,9 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
                 .join(", ");
             writeln!(nested_helpers,"%nested.{id} = type {{ {fields} }}\ndefine internal void @nested.drop.{id}(%nested.{id} %owner) {{\nentry:").unwrap();
             for (i, &child) in info.nested.iter().enumerate().rev() {
+                if !child.needs_release() {
+                    continue;
+                }
                 let v = format!("%child{i}");
                 writeln!(
                     nested_helpers,
@@ -656,7 +659,13 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
         }
         let members = match &info.native {
             Some(c) => c.members.iter().copied().map(ty).collect::<Vec<_>>(),
-            None => info.integers.iter().map(|w| ty(w.ty())).collect(),
+            None => {
+                let mut members = info.integers.iter().map(|w| ty(w.ty())).collect::<Vec<_>>();
+                if !info.owned {
+                    members.extend(info.nested.iter().copied().map(ty));
+                }
+                members
+            }
         }
         .join(", ");
         writeln!(header, "%record.{id} = type {{ {members} }}").unwrap();

@@ -124,6 +124,8 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 | Raw byte offsets (go1.27.5) | Argument Pointer | [raw-offset](../tests/pass/raw-offset.gown) | [raw-misaligned](../tests/fail/raw-misaligned.gown) | E304 |
 | Native layout (go1.27.5) | LayoutQuery | [native-layout](../tests/pass/native-layout.gown) | [native-layout-private](../tests/fail/native-layout-private.gown) | E301 |
 | Decimal tokens (go1.27.5) | Decimal | [go-tokens](../tests/pass/go-tokens.gown) | [number-separator](../tests/fail/number-separator.gown) | E001 |
+| Promoted literal keys (go1.27.5) | Fields Item | [promoted](../tests/pass/promoted.gown) | [promoted-parent](../tests/fail/promoted-parent.gown) | E101 |
+| Promoted owner transfer (go1.27.5) | Item | [promoted](../tests/pass/promoted.gown) | [promoted-moved](../tests/fail/promoted-moved.gown) | E204 |
 
 ## Package and CLI coverage
 

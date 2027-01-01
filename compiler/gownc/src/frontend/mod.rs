@@ -55,6 +55,7 @@ pub(crate) struct Field {
     pub(crate) name: String,
     pub(crate) at: Span,
     pub(crate) kind: FieldKind,
+    pub(crate) embedded: bool,
     pub(crate) key: String,
 }
 // Keep the original input positions until the enclosing generic has been
@@ -639,7 +640,12 @@ impl Parser {
                     .note(at, "this struct could outlive the borrowed value")
                     .help("store an owned value and borrow the field when needed"));
             }
-            let kind = if let Some(arg) = self.parameter() {
+            // An unqualified type without a field name embeds that record.
+            let embedded = names.len() == 1
+                && (self.is(";") || self.is("}") || matches!(self.peek().kind, Kind::Tag(_)));
+            let kind = if embedded {
+                FieldKind::Nested(names[0].0.clone())
+            } else if let Some(arg) = self.parameter() {
                 match arg {
                     Type::Named(name) if name == "string" => FieldKind::String,
                     Type::Named(name) => FieldKind::Integer(Integer::named(&name).unwrap()),
@@ -711,6 +717,7 @@ impl Parser {
                     name,
                     at,
                     kind: kind.clone(),
+                    embedded,
                     key,
                 });
             }

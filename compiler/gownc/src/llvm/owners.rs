@@ -59,6 +59,7 @@ fn descriptors(info: &[RecordInfo], kind: Ty, path: &str, fields: &mut Vec<(Stri
                 descriptors(info, k, &format!("{path}, 3, {i}"), fields);
             }
         }
+        Ty::Record(..) => (), // Embedded scalar records copy with the parent.
         _ => unreachable!("only clonable owners are collection elements"),
     }
 }

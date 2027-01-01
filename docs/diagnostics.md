@@ -29,6 +29,10 @@ The [branch example](../tests/fail/owner-path.gown) fails with `E209` on [line 1
 
 E301 identifies an unsupported layout at the field or annotation. A nested record must have a complete, earlier `@repr(C)` declaration. Use natural alignment. A query on a private record or an offset query without a field also fails with E301. A missing field is E101.
 
+## Promoted keys
+
+`E101` at the second key points back to the first claim on the storage. Remove the [duplicate key](../tests/fail/promoted-duplicate.gown) or put the inner initializer [inside the parent](../tests/fail/promoted-parent.gown). If two branches offer the same key at the same depth, use the enclosing record names. An unexported field in an imported package remains private. [Reading an owner after transfer](../tests/fail/promoted-moved.gown) produces `E204` at line 9. Read the field through its new owner instead.
+
 ## Numeric separators and newlines
 
 [Two consecutive underscores](../tests/fail/number-separator.gown) fail with `E001` at 4:14, where the first separator lacks a following digit. Remove one underscore. A [line break before the body](../tests/fail/signature-newline.gown) ends the function signature with an implicit semicolon. `E002` identifies 3:12, points back to the closing parenthesis at 3:11 and suggests keeping the opening brace on that line.

@@ -255,6 +255,10 @@ A buffer passed to `append` transfers its descriptor. If growth fails, the alloc
 
 An [immediate dereference](language.md#scoped-raw-access) or [direct native argument](platform-abi.md#checked-element-addresses) borrows one integer from its original variable or fixed array. The variable supplies provenance, alignment, size and lifetime. Keep its address inside the expression and exclude overlapping access during a write. The checker rejects conflicting loans in both directions. The access cannot convert an owner to a pointer-sized integer, reinterpret its layout, free the storage or extend a lifetime. The operation provides neither synchronization nor volatile I/O.
 
+## Initializing embedded records
+
+A promoted key identifies one field within an embedded value. The checker reserves each path before evaluating any values. It initializes a zeroed temporary per required child, processes values in their written order and transfers complete children from deepest to shallowest. Disjoint keys can share a parent. Overlapping paths fail before code generation. A scalar child copies with its parent. An owned child has a single release path. [The execution case](../tests/pass/promoted.gown) interleaves writes across three levels, moves a buffer and then transfers the enclosing value into a collection.
+
 ## Cleanup after a partial move
 
 In [cleanup-order](../tests/pass/cleanup-order.gown) a fixed collection owns two byte buffers. The first element moves into a deferred call. The other stays in the collection. A successful return closes job 3 while evaluating the return expression. An early error instead leaves job 3 for automatic cleanup. Both paths execute the deferred calls in reverse registration order. Each consumes the selected element, closes job 2, inspects job 1 and closes job 1. The remaining element and the collection are released once. The explicit close consumes its receiver on both success and error.

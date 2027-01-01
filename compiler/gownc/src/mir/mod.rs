@@ -85,11 +85,33 @@ pub(crate) struct RecordInfo {
     pub(crate) native: Option<CLayout>,
     // Retain names only for records with a declared native layout.
     pub(crate) c_names: Option<std::rc::Rc<(String, Vec<String>)>>,
+    // Storage index and export status of each embedded child.
+    pub(crate) embedded: Vec<(usize, bool)>,
+    pub(crate) owned: bool,
     pub(crate) nested: Vec<Ty>,
     pub(crate) depth: usize,
     pub(crate) words: usize,
     pub(crate) integers: Vec<Integer>,
     pub(crate) descriptors: Vec<Ty>,
+}
+impl RecordInfo {
+    pub(crate) fn member(&self, parent: Ty, index: usize) -> Ty {
+        match parent {
+            Ty::Record(..) => match &self.native {
+                Some(c) => c.members[index],
+                None if index < self.integers.len() => self.integers[index].ty(),
+                None => self.nested[index - self.integers.len()],
+            },
+            Ty::OwnedRecord(_, layout) => match layout.field(index) {
+                (0, member) => self.integers[member].ty(),
+                (1, member) => self.descriptors[member],
+                (2, _) => Ty::File,
+                (3, member) => self.nested[member],
+                _ => unreachable!(),
+            },
+            _ => unreachable!(),
+        }
+    }
 }
 pub(crate) type RecordFields = std::rc::Rc<Vec<RecordInfo>>;
 
@@ -108,21 +130,8 @@ impl Function {
     pub(crate) fn ty(&self, place: Place) -> Ty {
         match (self.locals[place.slot].ty, place.index) {
             (ty, None) => ty,
-            (Ty::Record(id, _), Some(Operand::Literal(i))) => {
-                let info = &self.record_fields[id];
-                match &info.native {
-                    Some(c) => c.members[i as usize],
-                    None => info.integers[i as usize].ty(),
-                }
-            }
-            (Ty::OwnedRecord(id, layout), Some(Operand::Literal(i))) => {
-                match layout.field(i as usize) {
-                    (0, member) => self.record_fields[id].integers[member].ty(),
-                    (1, member) => self.record_fields[id].descriptors[member],
-                    (2, _) => Ty::File,
-                    (3, member) => self.record_fields[id].nested[member],
-                    _ => unreachable!(),
-                }
+            (ty @ (Ty::Record(id, _) | Ty::OwnedRecord(id, _)), Some(Operand::Literal(i))) => {
+                self.record_fields[id].member(ty, i as usize)
             }
             (Ty::Array(_, kind), _) => kind.ty(),
             (Ty::Owners(k, _), _) => k.ty(),

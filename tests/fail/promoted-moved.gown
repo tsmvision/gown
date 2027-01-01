@@ -1,0 +1,10 @@
+package main
+
+type Payload struct { Bytes []byte }
+type Envelope struct { Payload }
+
+func main() {
+    data := []byte{42}
+    item := Envelope{Bytes: data}
+    println(len(data))
+}

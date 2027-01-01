@@ -37,6 +37,7 @@ MAP_PROGRAMS = {
     "tests/pass/map-records.gown": "2\nname\n3\n0\n1\n",
 }
 OWNER_PROGRAMS = {
+    "tests/pass/promoted.gown": "1\n2\n3\n4\n1\n42\n4\n2\n3\n",
     "examples/owners.gown": "42\n77\n8\n3\n111\n42\n",
     "examples/nested.gown": "one\n1\n2\ntwo\n3\n0\ntwo\n3\n0\n",
     "tests/pass/go-clone.gown": "1\n2\n3\n1\n2\n3\n3\n2\n2\n0\n0\n",
@@ -333,6 +334,9 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "native-alignment": (3, "E301"),
         "native-layout-private": (7, "E301"),
         "foreign-buffer": (4, "E301"),
+        "promoted-duplicate": (7, "E101"),
+        "promoted-parent": (7, "E101"),
+        "promoted-moved": (9, "E204"),
         "number-separator": (4, "E001"),
         "signature-newline": (3, "E002"),
         "owner-loan": (6, "E201"), "owner-hole": (8, "E209"), "owner-path": (12, "E209"),

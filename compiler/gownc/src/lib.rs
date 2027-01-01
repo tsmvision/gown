@@ -258,6 +258,7 @@ impl Message {
             Self::Buffer(_) | Self::String => 3,
             Self::Record(id, _) => match &fields[id].native {
                 Some(c) if c.depth > 0 => (c.size + 7) / 8,
+                _ if !fields[id].nested.is_empty() => fields[id].words,
                 _ => fields[id].integers.len(),
             },
             Self::OwnedRecord(_, layout) => {
