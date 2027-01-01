@@ -83,11 +83,65 @@ def check_embedded_files(work):
         source.write_text(original.replace("message.txt", "link"), encoding="utf-8")
         reject("E101")
 
+    data = pkg / "data"
+    (data / "nested").mkdir(parents=True)
+    for name in ("a.txt", "b.txt", "nested/π.txt", ".private", "_meta", "nested/.private"):
+        (data / name).write_bytes(b"yes")
+    empty = pkg / "empty"
+    empty.mkdir()
+    (empty / "_ignored").write_bytes(b"hidden")
+    for pattern, code in (
+        ("data/*.txt", "E102"), ("data", "E102"), ("empty", "E101"),
+        ("data/*.bin", "E101"), ("data/[a-]", "E101"), ("all:../*.txt", "E101"),
+        ("inner/*", "E101"), ("all:", "E101"), ("c:/abs", "E101"), ("NUL.txt", "E101"),
+    ):
+        source.write_text(original.replace("message.txt", pattern), encoding="utf-8")
+        reject(code)
+    source.write_text(original.replace("message.txt", "data/n*/[α-ω].txt"), encoding="utf-8")
+    expect("single glob match", invoke(CLI, "run", "main.gown", cwd=pkg).stdout, "yes\n")
+    source.write_text('''package main
+import "embed"
+//go:embed data
+var plain embed.FS
+//go:embed data/*
+var direct embed.FS
+//go:embed all:data
+var allFiles embed.FS
+func has(f &embed.FS, path &string) int {
+    _, err := f.ReadFile(path)
+    if err == nil { return 1 }
+    return 0
+}
+func main() {
+    println(has(plain, "data/nested/π.txt"))
+    println(has(plain, "data/.private"))
+    println(has(plain, "data/_meta"))
+    println(has(direct, "data/.private"))
+    println(has(direct, "data/nested/.private"))
+    println(has(allFiles, "data/nested/.private"))
+    println(has(allFiles, "data/_meta"))
+    println(has(allFiles, "data/inner/payload"))
+    println(has(allFiles, "data/link"))
+}
+''', encoding="utf-8")
+    expected = "1\n0\n0\n1\n0\n1\n1\n0\n0\n"
+    expect("embedded selection", invoke(CLI, "run", source).stdout, expected)
+    nest.rename(data / "inner")
+    if os.name != "nt":
+        (data / "link").symlink_to(asset)
+    # A recursive walk skips the nested module and symlink. An explicit
+    # selection of either would reject the whole declaration.
+    text = source.read_text(encoding="utf-8")
+    source.write_text(text.replace("data/*", "data/.*"), encoding="utf-8")
+    expect("embedded boundaries", invoke(CLI, "run", source).stdout, expected)
+    source.write_text(text, encoding="utf-8")
+    reject("E101")
+
     dep = work / "deps" / "bundle"
     dep.mkdir(parents=True)
     (dep / "message.txt").write_bytes(b"imported")
     helper = dep / "bundle.gown"
-    helper.write_text('package bundle\nimport _ "embed"\n//go:embed message.txt\n'
+    helper.write_text('package bundle\nimport _ "embed"\n//go:embed m*.txt\n'
                       'var msg string\nfunc Print() { println(msg) }\n')
     source.write_text('package main\nimport "bundle"\nfunc main() { bundle.Print() }\n')
     for options in (("--package-root", work / "deps"), ("--package", f"bundle={helper}")):

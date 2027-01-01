@@ -884,6 +884,8 @@ def main():
     clang = os.getenv("GOWN_CLANG","clang")
     with tempfile.TemporaryDirectory(prefix="gown tests ") as tmp:
         root=Path(tmp)
+        # The embed examples resolve this input beside the extracted source.
+        (root / "message.txt").write_bytes(b"hello")
         # Draft snippets use go. Library examples need no main function.
         for doc in ["README.md", "docs/gown-one-page.md", "docs/language.md"]:
             for kind, program in re.findall(r"```(gown|library)\n(.*?)```", (ROOT/doc).read_text(), re.S):

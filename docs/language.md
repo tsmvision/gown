@@ -1972,7 +1972,16 @@ Place a file named `message.txt` containing the five bytes `hello` beside the so
 
 Import `"embed"` in the declaring file. For text or bytes alone, `import _ "embed"` also works. The directive must precede a package-level declaration. Separate names with whitespace, quote a name containing spaces or repeat the directive. For example, `//go:embed "a note.txt" data/raw.bin` selects two files for an FS. Paths are relative to the declaring package and use forward slashes.
 
-Embedded bindings are read-only shared values in the declaring package. A function can accept `&embed.FS`. Use alloc or std. Name regular files explicitly. The loader rejects absolute paths, empty or dot components, parent traversal, symbolic links and entry into a nested module. Glob patterns and directory selection remain open.
+Embedded bindings are read-only shared values in the declaring package. A function can accept `&embed.FS`. Use alloc or std. Every pattern must select at least one regular file. A string or byte binding takes exactly one pattern matching one file. An FS combines the sorted matches and keeps each file once.
+
+| Pattern | Files selected |
+|---|---|
+| `data` | Files under the directory, skipping names beginning with a dot or underscore at each level |
+| `data/*` | All immediate matches including `data/.config`. A matched directory uses the usual recursive exclusions |
+| `all:data` | Include dot and underscore names throughout the directory |
+| `data/[a-z]?.txt` | Match a lowercase ASCII letter and one Unicode character before the suffix. Use `[^0-9]` to exclude digits |
+
+A star matches zero or more characters within one path component. A question mark matches one character. Neither crosses a slash. Use forward slashes even on Windows. Backslash escapes, absolute paths, empty or dot components, parent traversal, reserved device names and repository metadata directories are invalid. Explicitly selecting symbolic links or crossing a nested `gown.mod` fails. Recursive walks skip both.
 
 ## Files, readers and deferred cleanup
 

@@ -11,8 +11,8 @@ import (
 	"io/fs"
 )
 
-//go:embed "embed-data/a note.txt" embed-data/raw.bin
-//go:embed embed-data/raw.bin
+//go:embed embed-data
+//go:embed "embed-data/a note.txt" embed-data/r?w.[ab]in
 var files bundle.FS
 
 //go:embed embed-data/raw.bin

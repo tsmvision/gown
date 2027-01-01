@@ -82,7 +82,9 @@ All commands validate the same typed MIR. [Returned views](../compiler/gownc/src
 
 ### Embedded package files
 
-[Directive parsing](../compiler/gownc/src/frontend/embed.rs) records file names without reading them. Only the [package loader](../cmd/gown/src/project.rs) resolves actual files. The library API requires a provider and never falls back to a process working directory. The [dependency walk](../compiler/gownc/src/sema/sources.rs) loads bindings for reachable modules before lowering. A missing file fails even when its variable is unused.
+[Directive parsing](../compiler/gownc/src/frontend/embed.rs) compiles [patterns](../compiler/gownc/src/embed.rs) without reading files. Only the [package loader](../cmd/gown/src/project.rs) resolves actual files. The library API requires a provider and never falls back to a process working directory. The [dependency walk](../compiler/gownc/src/sema/sources.rs) loads bindings for reachable modules before lowering. A missing file fails even when its variable is unused.
+
+The driver expands patterns in the [declaring package](../cmd/gown/src/project/embedded.rs). It walks components and directories iteratively. A literal component needs no directory listing. Providers implement `PackageLoader::match_assets` for directories and wildcards. The default handles literal files. Before requesting bytes, the compiler checks every returned path against its pattern, combines matches in lexical order, removes duplicates and checks the binding cardinality. A failed selection cannot emit partial IR.
 
 Each binding has a shared slot and one `Embedded` instruction pointing to immutable data. The checker knows the fixed byte length for string and byte declarations. LLVM emits one private descriptor per binding across functions. [embed.FS](../src/embed/embed.gown) uses two sorted, parallel arrays of buffer descriptors. The first holds path text and the second holds bytes. The record's nested fields refer to these arrays. The caller receives owned bytes from ReadFile.
 

@@ -201,8 +201,33 @@ fn assets(
         let provider = loader
             .as_deref_mut()
             .ok_or_else(|| at.error("E101", "no embedded file provider"))?;
-        let mut files = Vec::new();
-        for name in std::mem::take(&mut binding.paths) {
+        let mut names = std::collections::BTreeSet::new();
+        for pattern in std::mem::take(&mut binding.paths) {
+            let path = &pattern.text;
+            let matches = provider
+                .match_assets(package, &pattern)
+                .map_err(|e| at.error("E101", format!("cannot embed '{path}': {e}")))?;
+            if matches.is_empty() {
+                return Err(at.error("E101", format!("no files match embedded pattern '{path}'")));
+            }
+            for name in matches {
+                if !pattern.accepts(&name) {
+                    return Err(at.error(
+                        "E101",
+                        format!("invalid file '{name}' for embedded pattern '{path}'"),
+                    ));
+                }
+                names.insert(name);
+            }
+        }
+        if binding.kind != Kind::Files && names.len() != 1 {
+            return Err(at.error(
+                "E102",
+                "embedded strings and byte slices require one matching file",
+            ));
+        }
+        let mut files = Vec::with_capacity(names.len());
+        for name in names {
             let bytes = provider
                 .load_asset(package, &name)
                 .map_err(|e| at.error("E101", format!("cannot embed '{name}': {e}")))?;

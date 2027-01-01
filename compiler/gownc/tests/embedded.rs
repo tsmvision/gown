@@ -7,6 +7,22 @@ impl PackageLoader for Assets {
         Err("unexpected package".into())
     }
 
+    fn match_assets(
+        &mut self,
+        package: Option<&str>,
+        pattern: &gownc::embed::Pattern,
+    ) -> Result<Vec<String>, String> {
+        assert_eq!(package, None);
+        match pattern.literal() {
+            Some("embed-data") => Ok(vec![
+                "embed-data/raw.bin".into(),
+                "embed-data/a note.txt".into(),
+            ]),
+            Some(path) => Ok(vec![path.to_owned()]),
+            None => Ok(vec!["embed-data/raw.bin".into()]),
+        }
+    }
+
     fn load_asset(&mut self, package: Option<&str>, name: &str) -> Result<Vec<u8>, String> {
         assert_eq!(package, None);
         match name {
@@ -114,4 +130,47 @@ fn blank_embed_import_requires_valid_text_and_a_provider() {
             .code,
         "E101"
     );
+}
+
+#[test]
+fn check_resolved_names_before_loading_any_bytes() {
+    struct Index(&'static [&'static str]);
+    impl PackageLoader for Index {
+        fn load(&mut self, _: &str) -> Result<&str, String> {
+            panic!("unexpected package")
+        }
+
+        fn match_assets(
+            &mut self,
+            _: Option<&str>,
+            _: &gownc::embed::Pattern,
+        ) -> Result<Vec<String>, String> {
+            Ok(self.0.iter().map(|s| s.to_string()).collect())
+        }
+
+        fn load_asset(&mut self, _: Option<&str>, _: &str) -> Result<Vec<u8>, String> {
+            panic!("attempted read after invalid selection")
+        }
+    }
+    let src =
+        "package main\nimport _ \"embed\"\n//go:embed a/*.txt\nvar text string\nfunc main() {}";
+    for (mut provider, code) in [
+        (Index(&[]), "E101"),
+        (Index(&["a/../secret.txt"]), "E101"),
+        (Index(&["a/b.txt", "a/.git/data.txt"]), "E101"),
+        (Index(&["wrong/b.txt"]), "E101"),
+        (Index(&["a/NUL.txt"]), "E101"),
+        (Index(&["a/one.txt", "a/two.txt"]), "E102"),
+    ] {
+        let error =
+            check_with_loader(src, Options::default(), &[], Some(&mut provider)).unwrap_err();
+        assert_eq!(
+            (error.diagnostic.span.line, error.diagnostic.code),
+            (3, code)
+        );
+        assert_eq!(
+            emit_llvm_with_loader(src, Options::default(), &[], Some(&mut provider)).unwrap_err(),
+            error
+        );
+    }
 }

@@ -8,13 +8,27 @@
 // (Copyright 2018 The Go Authors). See compiler/gownc/src/llvm/scheduler
 // for the identical LICENSE and PATENTS.
 use super::*;
+mod embedded;
 mod repository;
 
 pub(super) struct Sources(pub(super) Vec<(String, String)>);
 
+fn is_link(info: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // Include directory junctions and other reparse points.
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        if info.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    info.file_type().is_symlink()
+}
+
 fn metadata(path: &Path) -> Result<Option<fs::FileType>, String> {
     match fs::symlink_metadata(path) {
-        Ok(info) if info.file_type().is_symlink() => Err(format!(
+        Ok(info) if is_link(&info) => Err(format!(
             "{}: symbolic links are not allowed",
             path.display()
         )),
@@ -341,6 +355,29 @@ pub(super) struct Loader<'a> {
     pub root: Option<&'a mut PackageRoot>,
 }
 
+impl Loader<'_> {
+    fn asset_dir(&self, package: Option<&str>) -> Result<PathBuf, String> {
+        let mut base = match package {
+            None => self.entry.to_owned(),
+            Some(path) => match self.explicit.iter().find(|(p, _, _)| *p == path) {
+                Some((_, file, _)) => PathBuf::from(file),
+                None => self
+                    .root
+                    .as_deref()
+                    .ok_or("missing package root")?
+                    .file(path)?,
+            },
+        };
+        if !base.is_dir() {
+            base.pop();
+        }
+        if base.as_os_str().is_empty() {
+            base.push(".");
+        }
+        Ok(base)
+    }
+}
+
 impl gownc::PackageLoader for Loader<'_> {
     fn load(&mut self, name: &str) -> Result<&str, String> {
         self.root
@@ -356,21 +393,16 @@ impl gownc::PackageLoader for Loader<'_> {
             .load_files(name)
     }
 
+    fn match_assets(
+        &mut self,
+        package: Option<&str>,
+        pattern: &gownc::embed::Pattern,
+    ) -> Result<Vec<String>, String> {
+        embedded::expand(&self.asset_dir(package)?, pattern)
+    }
+
     fn load_asset(&mut self, package: Option<&str>, name: &str) -> Result<Vec<u8>, String> {
-        let mut base = match package {
-            None => self.entry.to_owned(),
-            Some(path) => match self.explicit.iter().find(|(p, _, _)| *p == path) {
-                Some((_, file, _)) => PathBuf::from(file),
-                None => self
-                    .root
-                    .as_deref()
-                    .ok_or("missing package root")?
-                    .file(path)?,
-            },
-        };
-        if !base.is_dir() {
-            base.pop();
-        }
+        let mut base = self.asset_dir(package)?;
         let mut parts = name.split('/').peekable();
         while let Some(part) = parts.next() {
             if !matches!(

@@ -1919,7 +1919,14 @@ func main() {
 | <code>var raw []byte</code> | One binary file. Read the bytes directly or use <code>bytes.Clone(raw)</code> for a mutable copy |
 | <code>var files embed.FS</code> | One or more files. <code>files.ReadFile(name)</code> returns an independent byte slice and an error. Invalid or missing names return <code>fs.ErrNotExist</code>. A zero FS is empty |</p>
 <p>Import <code>&quot;embed&quot;</code> in the declaring file. For text or bytes alone, <code>import _ &quot;embed&quot;</code> also works. The directive must precede a package-level declaration. Separate names with whitespace, quote a name containing spaces or repeat the directive. For example, <code>//go:embed &quot;a note.txt&quot; data/raw.bin</code> selects two files for an FS. Paths are relative to the declaring package and use forward slashes.</p>
-<p>Embedded bindings are read-only shared values in the declaring package. A function can accept <code>&amp;embed.FS</code>. Use alloc or std. Name regular files explicitly. The loader rejects absolute paths, empty or dot components, parent traversal, symbolic links and entry into a nested module. Glob patterns and directory selection remain open.</p>
+<p>Embedded bindings are read-only shared values in the declaring package. A function can accept <code>&amp;embed.FS</code>. Use alloc or std. Every pattern must select at least one regular file. A string or byte binding takes exactly one pattern matching one file. An FS combines the sorted matches and keeps each file once.</p>
+<p>| Pattern | Files selected |
+|---|---|
+| <code>data</code> | Files under the directory, skipping names beginning with a dot or underscore at each level |
+| <code>data/*</code> | All immediate matches including <code>data/.config</code>. A matched directory uses the usual recursive exclusions |
+| <code>all:data</code> | Include dot and underscore names throughout the directory |
+| <code>data/[a-z]?.txt</code> | Match a lowercase ASCII letter and one Unicode character before the suffix. Use <code>[^0-9]</code> to exclude digits |</p>
+<p>A star matches zero or more characters within one path component. A question mark matches one character. Neither crosses a slash. Use forward slashes even on Windows. Backslash escapes, absolute paths, empty or dot components, parent traversal, reserved device names and repository metadata directories are invalid. Explicitly selecting symbolic links or crossing a nested <code>gown.mod</code> fails. Recursive walks skip both.</p>
 </div>
 <div class="topic" id="files-readers-and-deferred-cleanup"><h3><span class="num">60</span>Files, readers and deferred cleanup</h3>
 <p>Use <code>f, err := os.Open(path)</code> to open a binary file for reading. A failed open returns an inactive <code>os.File</code> and an error. The caller owns a successful file. Passing it by value transfers ownership. <code>f.Close()</code> consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.</p>

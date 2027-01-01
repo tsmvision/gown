@@ -56,7 +56,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [bufio.Writer](../src/bufio/writer.gown) | [NewWriter, NewWriterSize, Size, Available, Buffered, Write, WriteString, WriteByte, WriteRune, ReadFrom and Flush](language.md#buffering-output) | Each wrapper owns its buffer. The sink exposes Write. Optional sink delegation, Reset and AvailableBuffer remain open. |
 | [path/filepath](../src/path/filepath/local.gown) | [IsLocal and Localize](language.md#checking-local-paths) | Check borrowed names in alloc or std. Localize returns an owned host path. Symlink resolution and filesystem traversal are separate operations. |
 | [io](../src/io/copy.gown) | [ReadSeekCloser, ByteWriter, StringWriter and direct text writes](language.md#stream-writers-and-closable-readers) | The table contains the 22 public interfaces from io.go. An io.Writer projection exposes only Write. [NopCloser](language.md#readers-with-a-no-op-close) preserves a visible WriterTo. [OffsetWriter](language.md#writing-at-an-offset) borrows a WriterAt and exposes Write, WriteAt and Seek. [Discard](language.md#discarding-output) is a stateless writer. Pipe remains open. |
-| [embed](../src/embed/embed.gown) | [Package-level string, byte and FS bindings and FS.ReadFile](language.md#embedding-package-files) | Named files in alloc or std. Static storage is shared. ReadFile returns an owner. Directory walks, globs, Open and ReadDir remain open. |
+| [embed](../src/embed/embed.gown) | [Package-level string, byte and FS bindings and FS.ReadFile](language.md#embedding-package-files) | Files, recursive directories, wildcards and `all:` in alloc or std. Static storage is shared. ReadFile returns an owner. Open and ReadDir remain open. |
 | [os](../src/os/env.gown) | [LookupEnv, Getenv, ExpandEnv, TempDir, user directories and path separators](language.md#environment-and-user-directories) | Return owned strings in std. Environment mutation, a custom Expand callback and the newer Windows GetTempPath2W selection remain open. |
 | [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. Filesystem interfaces, walking and directory entries remain open. |
 | [io/ioutil](../src/io/ioutil/ioutil.gown) | Go ioutil.go. ReadAll, ReadFile, WriteFile, [Discard](language.md#discarding-output) and [NopCloser](language.md#readers-with-a-no-op-close) | Reuse io and os. The reader is exclusive and file inputs are shared. ReadDir and temporary-file helpers remain open. |
@@ -519,7 +519,9 @@ done
 
 ## Reproduce the embedded file comparison
 
-Use the pinned Go environment. The [program](../tests/pass/go-embedded.gown) should print only `ok`. Copy the fixture files into the isolated source directory and route the Go reference output to standard output.
+The matcher comparison used each sequence of one to four tokens from `a`, `b`, `π`, `?`, `*`, `[bπ]`, `[^a]` and `[a-π]`. For each of the 4,680 patterns, generate every one to four character name over `a`, `b` and `π`. Compare the [compiler matcher](../compiler/gownc/src/embed.rs) with Go `path.Match`. All 561,600 decisions agreed on this set. The [desktop tests](../tests/desktop.py) check directory traversal and the distinction between a matched name and a recursive descendant separately.
+
+Use the pinned Go environment. The [program](../tests/pass/go-embedded.gown) should print only `ok`. Its directory, quoted name and wildcard select overlapping files. The checked table contains exactly two entries. Copy the fixture files into the isolated source directory and route the Go reference output to standard output.
 
 ```sh
 test "$(go env GOVERSION)" = go1.27.5

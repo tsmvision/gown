@@ -1,6 +1,7 @@
 //! Gown's source compiler. Every public code generation path checks loans first.
 #![forbid(unsafe_code)]
 mod borrowck;
+pub mod embed;
 mod float;
 mod frontend;
 use float::Float;
@@ -560,6 +561,20 @@ pub fn is_local_package_path(path: &str) -> bool {
 /// Each reachable, valid local path is requested at most once per compilation.
 /// Keep successful loads in request order to resolve diagnostic indices.
 pub trait PackageLoader {
+    /// Expand a checked pattern into slash-separated names under the
+    /// declaring package. Providers without a directory index still support
+    /// literal files. The compiler validates and deduplicates the result.
+    fn match_assets(
+        &mut self,
+        _package: Option<&str>,
+        pattern: &embed::Pattern,
+    ) -> std::result::Result<Vec<String>, String> {
+        match pattern.literal() {
+            Some(path) => Ok(vec![path.to_owned()]),
+            None => Err("embedded file provider does not support wildcards".into()),
+        }
+    }
+
     /// Read a validated slash-separated file relative to the declaring
     /// package. None denotes the entry package. In-memory builds have no
     /// implicit access to files on the compiler's host.

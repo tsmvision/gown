@@ -174,6 +174,10 @@ Step 07 introduces the 56th ordinary import, [embed](language.md#embedding-packa
 
 Step 07 fixes [driver output](cli.md#output-and-status) during package discovery. A pipe closed before list std, help or version now yields shell status 141 on Unix with no panic. Go on this host received SIGPIPE and Gown returned the same shell status after normal cleanup. A closed IR pipe also passed. Local checks passed six driver tests, all ten command contracts, 56 imports, formatter and test runner checks and the archive input selection for embed. Continue with directory and wildcard patterns in embed.
 
+[Run 266](https://github.com/tsmvision/gown/actions/runs/53192534915) at `140b6c8` is checking CLI output. Run 265 passed the Windows desktop suite. Ubuntu and macOS were still running. The latest fully verified revision remains `73d936f`.
+
+Step 07 adds directory selection, character classes, wildcards and `all:` in [embed](language.md#embedding-package-files). Go and Gown agreed on [561,600 component matches](standard-library.md#reproduce-the-embedded-file-comparison), three directory programs and the optimized and unoptimized binary example. The compiler checks provider results before loading bytes. The first smoke run exposed a missing message.txt beside extracted manual snippets. After adding that input, 67 native programs at both levels, 336 diagnostics and output protection passed. Other local checks passed 692 workspace tests, 43 sanitizer cases, 56 imports, six compiler selection tests, directory failures across four actions and all three acquire/release pairs at each level. Next, support directory entries and owned metadata for embedded files.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

@@ -4,6 +4,7 @@
 // See src/slices/LICENSE and PATENTS.
 
 use super::{Parser, Result, Span};
+use crate::embed::Pattern;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -18,15 +19,15 @@ pub(crate) struct Binding {
     pub at: Span,
     pub name: String,
     pub kind: Kind,
-    pub paths: Vec<String>,
+    pub paths: Vec<Pattern>,
     pub data: Option<Rc<Files>>,
 }
 
 pub(crate) struct Files(pub Vec<(String, Vec<u8>)>);
 
-type Spec = (Span, Vec<String>);
+type Spec = (Span, Vec<Pattern>);
 
-fn names(mut s: &str, at: Span) -> Result<Vec<String>> {
+fn names(mut s: &str, at: Span) -> Result<Vec<Pattern>> {
     let mut result = Vec::new();
     while !s.trim_start().is_empty() {
         s = s.trim_start();
@@ -42,20 +43,11 @@ fn names(mut s: &str, at: Span) -> Result<Vec<String>> {
         if !rest.is_empty() && !rest.starts_with(char::is_whitespace) {
             return Err(at.error("E002", "separate embedded file names with whitespace"));
         }
-        if path.contains(['\\', ':', '?', '*', '[', ']', '"', '`', '\0'])
-            || path.split('/').any(|c| {
-                matches!(c, "" | "." | "..")
-                    || c.ends_with([' ', '.'])
-                    || [".git", ".hg", ".svn", ".bzr", ".codex", ".agents"]
-                        .iter()
-                        .any(|dir| c.eq_ignore_ascii_case(dir))
-            })
-        {
-            return Err(at
-                .error("E101", format!("invalid embedded file name '{path}'"))
-                .help("name a regular file inside the package using forward slashes"));
-        }
-        result.push(path.to_owned());
+        let pattern = Pattern::parse(path).ok_or_else(|| {
+            at.error("E101", format!("invalid embedded file pattern '{path}'"))
+                .help("use a package-relative pattern with forward slashes")
+        })?;
+        result.push(pattern);
         s = rest;
     }
     if result.is_empty() {
@@ -129,8 +121,8 @@ pub(super) fn declaration(
     if kind != Kind::Files && paths.len() != 1 {
         return Err(at.error("E102", "embedded strings and byte slices require one file"));
     }
-    paths.sort();
-    paths.dedup();
+    paths.sort_by(|a, b| a.text.cmp(&b.text));
+    paths.dedup_by(|a, b| a.text == b.text);
     Ok(Binding {
         at,
         name,

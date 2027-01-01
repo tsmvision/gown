@@ -391,6 +391,8 @@ Run `cargo test -p gownc --test environment`. Check the [portable example](../te
 
 ## Embedded file checks
 
+Test the [pattern matcher](../compiler/gownc/src/embed.rs) with `cargo test -p gownc --lib embed::`. Compare the file sets selected by `data`, `data/*` and `all:data`. Require one Unicode match, directory exclusions, correct lookup from a bare source filename and equivalent reads through explicit and discovered packages. Missing matches, empty directories, malformed classes, nested modules and excess text matches must fail all four compiler actions. Place `message.txt` containing exactly `hello` beside extracted manual snippets before compiling them.
+
 Run `cargo test -p gownc --test embedded` for loader isolation, static descriptors, text validation and diagnostics. The [example](../tests/pass/go-embedded.gown) compares independent reads against binary and Unicode inputs. The twelve `emb-*` cases check names, bounds, types and ownership through all four compiler actions. The [desktop suite](../tests/desktop.py) relocates an input after building, executes the standalone output, then checks missing input, binary text, nested modules, symbolic links on Unix, explicit mappings and package discovery. Failed builds must leave no executable.
 
 ## Stream interface checks
