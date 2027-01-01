@@ -1,5 +1,6 @@
 mod abi;
 mod channels;
+mod cmp;
 mod constants;
 mod defer;
 use defer::{CallSite, Deferred};
@@ -2757,7 +2758,8 @@ impl Builder<'_> {
                 // particular, a type name cannot replace a method receiver.
                 let display = format!("{alias}.{member}.{name}");
                 let package = self.table.package(&alias).unwrap_or_default();
-                if !matches!(package, "binary" | "base32" | "base64")
+                if !matches!(package, "binary" | "base32" | "base64" | "unicode")
+                    || self.vars.contains_key(&alias)
                     || !self
                         .table
                         .functions
@@ -2792,6 +2794,9 @@ impl Builder<'_> {
             }
             if package == "slices" && name == "Exchange" {
                 return self.exchange(args, at, site);
+            }
+            if package == "cmp" && (name == "Or" || name.starts_with("Or.")) {
+                return self.compare_or(&name, args, at, site);
             }
             if package == "slices" && name == "Sort" && args.len() == 1 {
                 let source_type = match &args[0].kind {
@@ -2930,6 +2935,39 @@ impl Builder<'_> {
                     }),
                 },
             )
+        }
+        // Resolve Go's two predefined case tables to their checked rune
+        // methods. They cannot be forged by passing a number or a callback.
+        if let Some((
+            "strings" | "bytes",
+            op @ ("ToUpperSpecial" | "ToLowerSpecial" | "ToTitleSpecial"),
+        )) = name.split_once('.')
+        {
+            if args.len() == 2 {
+                let method = op.strip_suffix("Special").unwrap();
+                let arg = &mut args[0];
+                match &mut arg.kind {
+                    Value::Read(Path {
+                        name: alias,
+                        part: Part::Field(table),
+                    }) if self.table.package(alias) == Some("unicode")
+                        && !self.vars.contains_key(alias)
+                        && matches!(table.as_str(), "TurkishCase" | "AzeriCase") =>
+                    {
+                        table.push('.');
+                        table.push_str(method);
+                    }
+                    _ => {
+                        return Err(arg
+                            .at
+                            .error(
+                                "E102",
+                                format!("'{name}' expects a Unicode special case table"),
+                            )
+                            .help("pass unicode.TurkishCase or unicode.AzeriCase"))
+                    }
+                }
+            }
         }
         if matches!(
             name.as_str(),

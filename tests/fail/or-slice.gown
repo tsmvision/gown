@@ -1,0 +1,7 @@
+package main
+import "cmp"
+
+func main() {
+	v := []byte{0,1}
+	cmp.Or(v...)
+}

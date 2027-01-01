@@ -1,0 +1,6 @@
+package main
+import "cmp"
+
+func main() {
+	cmp.Or()
+}

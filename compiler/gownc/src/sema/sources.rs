@@ -472,5 +472,6 @@ pub(crate) fn lower(
         borrowck::check(&f, &view_bounds).map_err(|e| located(None, e))?;
         result.push(f);
     }
+    cmp::retain_reducers(&mut result);
     Ok(result)
 }

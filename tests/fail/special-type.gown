@@ -1,0 +1,7 @@
+package main
+import ("strings"; "unicode")
+
+func main() {
+	var x []byte
+	strings.ToUpperSpecial(unicode.TurkishCase, x)
+}

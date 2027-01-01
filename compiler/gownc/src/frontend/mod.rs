@@ -1836,12 +1836,24 @@ impl Parser {
     ) -> Result<Value> {
         self.expect("[")?;
         let token = self.take();
-        let kind = self.type_argument(&token).ok_or_else(|| {
-            token.at.error(
-                "E002",
-                "expected a scalar type or the current function's type parameter",
-            )
-        })?;
+        // A direct call may need the string type to select an empty result
+        // (cmp.Or[string]()). First-class callbacks still require scalars.
+        let kind = self
+            .type_argument(&token)
+            .or_else(|| {
+                (matches!(&token.kind, Kind::Id(s) if s == "string")
+                    && matches!(
+                        self.tokens.get(self.idx + 1).map(|t| &t.kind),
+                        Some(Kind::Sym("("))
+                    ))
+                .then_some("string")
+            })
+            .ok_or_else(|| {
+                token.at.error(
+                    "E002",
+                    "expected a scalar type or the current function's type parameter",
+                )
+            })?;
         self.expect("]")?;
         if !self.eat("(") {
             let path = match recv {

@@ -202,6 +202,8 @@ PASS = {
     ),
     "tests/pass/go-cuts.gown": "ok\n",
     "tests/pass/go-builder.gown": "ok\n",
+    "tests/pass/go-special-case.gown": "ok\n",
+    "tests/pass/go-cmp-or.gown": "ok\n",
     "tests/pass/go-byte-split.gown": "ok\n",
     "tests/pass/go-byte-search.gown": "ok\n",
     "tests/pass/go-replace.gown": "ok\n",
@@ -474,6 +476,20 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "replacer-moved": (7, "E204"),
         "replacer-spread": (6, "E102"),
         "replacer-writer": (7, "E203"),
+        "special-callback": (5, "E102"),
+        "special-fake": (5, "E101"),
+        "special-moved": (7, "E204"),
+        "special-rune": (5, "E102"),
+        "special-shadow": (5, "E101"),
+        "special-table": (5, "E102"),
+        "special-type": (6, "E102"),
+        "or-duplicate": (6, "E204"),
+        "or-empty": (5, "E102"),
+        "or-explicit": (6, "E102"),
+        "or-mixed": (5, "E102"),
+        "or-moved": (7, "E204"),
+        "or-slice": (6, "E102"),
+        "or-spread": (6, "E102"),
         "list-alias": (8, "E201"),
         "list-moved": (10, "E204"),
         "list-shared": (6, "E203"),
@@ -776,6 +792,16 @@ def main():
                 assert "@gown.internal.checkSlice(" in ir
                 assert "@gown.internal.decodedText(" in ir
                 assert "call void @buf.drop(" in ir
+            elif path == "tests/pass/go-special-case.gown":
+                for pkg in ("strings", "bytes"):
+                    for method in ("ToUpper", "ToLower", "ToTitle"):
+                        assert f"@gown.{pkg}.{method}Special(ptr @gown.unicode." in ir
+                assert "@gown.unicode.TurkishCase.ToLower" in ir
+                assert "@gown.unicode.AzeriCase.ToTitle" in ir
+            elif path == "tests/pass/go-cmp-or.gown":
+                for helper in ("orInt", "orUint32", "orBool", "orText", "orInts", "orTexts", "zeroText"):
+                    assert f"@gown.cmp.{helper}(" in ir
+                assert "call void @buf.drop(" in ir
             elif path == "tests/pass/go-byte-split.gown":
                 assert "@gown.bytes.SplitAfterN(" in ir and "@gown.bytes.Join(" in ir
             elif path == "tests/pass/go-byte-search.gown":
@@ -917,7 +943,7 @@ def main():
             ll.write_text(ir,encoding="utf8")
             invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
             assert invoke(exe).stdout == stdout,path
-            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("tests/pass/go-builder.gown", "tests/pass/go-cuts.gown", "tests/pass/generic-method.gown", "examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
+            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("tests/pass/go-cmp-or.gown", "tests/pass/go-special-case.gown", "tests/pass/go-builder.gown", "tests/pass/go-cuts.gown", "tests/pass/generic-method.gown", "examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
                         "examples/floats.gown", "examples/decimal.gown", "tests/pass/go-decimals.gown", "tests/pass/go-formats.gown", "tests/pass/float-owner.gown"):
                 invoke(clang,"-O2","-Wno-override-module",ll,"-o",exe)
                 assert invoke(exe).stdout == stdout,path

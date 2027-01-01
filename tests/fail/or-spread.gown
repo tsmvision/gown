@@ -1,0 +1,7 @@
+package main
+import "cmp"
+
+func main() {
+	v := []int{0,1}
+	cmp.Or(0, v...)
+}

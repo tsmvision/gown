@@ -1,0 +1,28 @@
+// Copyright 2023 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/cmp/cmp.go. See src/slices/LICENSE and PATENTS.
+
+func orText(a, b string) string {
+	if len(a) != 0 { return a }
+	return b
+}
+
+func zeroText() string { return "" }
+
+func orInts(values []int) int {
+	for _, value := range values {
+		if value != 0 { return value }
+	}
+	return 0
+}
+
+func orTexts(values []string) string {
+	for i := 0; i < len(values); i++ {
+		item := &values[i]
+		if len(item) != 0 {
+			var empty string
+			return slices.Exchange(&mut values, i, empty)
+		}
+	}
+	return ""
+}

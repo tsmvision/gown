@@ -1,0 +1,25 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/unicode/casetables.go and letter.go.
+// See src/slices/LICENSE and PATENTS.
+
+// The four overrides apply before ordinary case conversion. In particular,
+// uppercase U+0130 and lowercase U+0131 stay unchanged in their own case.
+func turkic(kind, r int) int {
+	if kind == LowerCase {
+		if r == 73 || r == 305 { return 305 }
+		if r == 105 || r == 304 { return 105 }
+	} else {
+		if r == 73 || r == 305 { return 73 }
+		if r == 105 || r == 304 { return 304 }
+	}
+	return To(kind, r)
+}
+
+func TurkishCaseToUpper(r int) int { return turkic(UpperCase, r) }
+func TurkishCaseToLower(r int) int { return turkic(LowerCase, r) }
+func TurkishCaseToTitle(r int) int { return turkic(TitleCase, r) }
+
+func AzeriCaseToUpper(r int) int { return TurkishCaseToUpper(r) }
+func AzeriCaseToLower(r int) int { return TurkishCaseToLower(r) }
+func AzeriCaseToTitle(r int) int { return TurkishCaseToTitle(r) }

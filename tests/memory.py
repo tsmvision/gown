@@ -36,6 +36,8 @@ CASES = [
     ("tests/pass/go-part-sequences.gown", "acquired=76 released=76 resized=19", False),
     ("tests/pass/go-cuts.gown", "acquired=68 released=68 resized=0", False),
     ("tests/pass/go-builder.gown", "acquired=144 released=144 resized=0", False),
+    ("tests/pass/go-special-case.gown", "acquired=24 released=24 resized=0", False),
+    ("tests/pass/go-cmp-or.gown", "acquired=10 released=10 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),

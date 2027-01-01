@@ -1,0 +1,44 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/unicode/letter_test.go and src/strings/strings_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	u "unicode"
+	"strings"
+	"bytes"
+)
+
+func raw(s &string) []byte {
+	data := make([]byte, len(s))
+	copy(&mut data, s)
+	return data
+}
+
+func main() {
+	lower := "abcçdefgğhıijklmnoöprsştuüvyz"
+	upper := "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"
+	if strings.ToUpperSpecial(u.TurkishCase, lower) != upper { println("upper") }
+	if strings.ToLowerSpecial(u.AzeriCase, upper) != lower { println("lower") }
+	if strings.ToTitleSpecial(u.AzeriCase, lower) != upper { println("title") }
+	if strings.ToLowerSpecial(u.TurkishCase, "Iİiı") != "ıiiı" { println("dot") }
+	if strings.ToUpperSpecial(u.AzeriCase, "Iİiı") != "IİİI" { println("upper dot") }
+	if strings.ToTitleSpecial(u.TurkishCase, "ǆiı") != "ǅİI" { println("title digraph") }
+	if u.TurkishCase.ToLower(73) != 305 || u.TurkishCase.ToUpper(105) != 304 || u.TurkishCase.ToTitle(304) != 304 { println("turkish") }
+	if u.AzeriCase.ToLower(305) != 305 || u.AzeriCase.ToUpper(305) != 73 || u.AzeriCase.ToTitle(105) != 304 { println("azeri") }
+	if u.ToUpper(105) != 73 || u.ToLower(73) != 105 { println("default") }
+	source := raw(lower)
+	want := raw(upper)
+	a := bytes.ToUpperSpecial(u.AzeriCase, source)
+	b := bytes.ToLowerSpecial(u.TurkishCase, want)
+	c := bytes.ToTitleSpecial(u.TurkishCase, source)
+	if !bytes.Equal(b, source) { println("bytes lower") }
+	source[0] = 0
+	if !bytes.Equal(a, want) || !bytes.Equal(c, want) { println("owners") }
+	bad := []byte{73,255,105}
+	valid := bytes.ToLowerSpecial(u.AzeriCase, bad)
+	expected := raw("ı�i")
+	if !bytes.Equal(valid, expected) { println("invalid") }
+	println("ok")
+}

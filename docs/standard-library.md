@@ -24,6 +24,8 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [unicode special casing](../src/unicode/casetables.gown) | TurkishCase and AzeriCase methods, plus ToUpperSpecial, ToLowerSpecial and ToTitleSpecial in strings and bytes | Direct predefined tables only. Scalar methods are allocation-free. Both sequence versions return owners. User-defined case tables remain open. |
+| [cmp](../src/cmp/cmp.gown) | Compare and Less for int and uint32. [Or](../src/cmp/or.gown) also accepts bool and string, plus an expanded integer or text slice. | Or evaluates all arguments once and moves owning inputs. Other comparable types and first-class generic values remain open. |
 | [strings.Builder](../src/strings/builder.gown) and [Replacer](../src/strings/replacer.gown) | [Builder writes, Len, Cap, Grow, Reset, String and NewReplacer with Replace and WriteString](language.md#string-builders-and-replacers) | Builders move and return independent text. Replacers consume pairs, prioritize argument order and scan empty keys at UTF-8 boundaries. The Go trie and byte fast paths remain open. |
 | [strings](../src/strings/cut.gown) and [bytes](../src/bytes/cut.gown) cuts | [Cut and CutLast, prefix and suffix operations, ReplaceAll, ContainsFunc and ToValidUTF8](language.md#cutting-strings-and-bytes). Bytes also supports ContainsAny and ContainsRune. | Results own their storage. Bytes can contain malformed UTF-8. Text always passes validation. |
 | [strings](../src/strings/iter.gown) and [bytes](../src/bytes/iter.gown) sequences | Lines, SplitSeq, SplitAfterSeq, FieldsSeq and FieldsFuncSeq | Immediate range loops borrow each piece. Collect and AppendSeq retain independent pieces. Sorted also accepts string pieces. Stored function iterators remain open. |
@@ -254,6 +256,42 @@ do
     "$base/consumers-$level" > "$base/consumers-$level.txt"
     cmp "$base/consumers.expected" "$base/consumers-$level.txt"
     wc -l "$base/consumers-$level.txt"
+done
+```
+
+## Reproduce the special case and comparison checks
+
+The [case probe](../tests/stdlib/special-case.gown) visits every code point plus −1 and 1,114,112. It compares the two tables and prints changed or out-of-range results. It also tests repeated Unicode text and all subranges of 20 bytes with malformed encodings and a NUL. The [Or probe](../tests/stdlib/cmp-or.gown) compares individual values and slices for 2,197 triples, with integers, strings, booleans and typed empty calls. Both native optimization levels matched 20,898 case lines and 10,987 choice lines. Use the project-local Go environment above.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/"strings"/"strings"; "fmt"/' -e 's/println(/fmt.Println(/g' -e 's/\&string/string/g' -e 's/\&\[\]byte/[]byte/g' -e 's/\&mut //g' -e 's/r int)/r rune)/' -e 's/scalar(i)/scalar(rune(i))/' tests/stdlib/special-case.gown > "$base/special-case.go"
+go run "$base/special-case.go" > "$base/special-case.expected"
+test "$(wc -l < "$base/special-case.expected")" -eq 20898
+"$GOWN" emit-llvm tests/stdlib/special-case.gown > "$base/special-case.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/special-case.ll" -o "$base/special-case-$level"
+    "$base/special-case-$level" > "$base/special-case-$level.txt"
+    cmp "$base/special-case.expected" "$base/special-case-$level.txt"
+    wc -l "$base/special-case-$level.txt"
+done
+```
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/import "cmp"/import ("cmp"; "fmt")/' -e 's/println(/fmt.Println(/g' tests/stdlib/cmp-or.gown > "$base/cmp-or.go"
+go run "$base/cmp-or.go" > "$base/cmp-or.expected"
+test "$(wc -l < "$base/cmp-or.expected")" -eq 10987
+"$GOWN" emit-llvm tests/stdlib/cmp-or.gown > "$base/cmp-or.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/cmp-or.ll" -o "$base/cmp-or-$level"
+    "$base/cmp-or-$level" > "$base/cmp-or-$level.txt"
+    cmp "$base/cmp-or.expected" "$base/cmp-or-$level.txt"
+    wc -l "$base/cmp-or-$level.txt"
 done
 ```
 

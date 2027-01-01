@@ -46,6 +46,13 @@ func mapText(mapping func(int) int, s &string, words bool) string {
 func ToUpper(s &string) string { return Map(unicode.ToUpper, s) }
 func ToLower(s &string) string { return Map(unicode.ToLower, s) }
 func ToTitle(s &string) string { return Map(unicode.ToTitle, s) }
+
+// Adapted from go1.27.5 src/strings/strings.go. See src/slices/LICENSE and PATENTS.
+// The caller's special case table selects the method before mapping.
+func ToUpperSpecial(mapping func(int) int, s &string) string { return Map(mapping, s) }
+func ToLowerSpecial(mapping func(int) int, s &string) string { return Map(mapping, s) }
+func ToTitleSpecial(mapping func(int) int, s &string) string { return Map(mapping, s) }
+
 func Title(s &string) string { return mapText(unicode.ToTitle, s, true) }
 
 func EqualFold(s, t &string) bool {

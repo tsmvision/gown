@@ -1,0 +1,6 @@
+package main
+import "unicode"
+
+func main() {
+	unicode.OtherCase.ToUpper(73)
+}

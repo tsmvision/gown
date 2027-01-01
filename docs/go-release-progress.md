@@ -72,6 +72,10 @@ Run 239 at `545455f` and [run 240](https://github.com/tsmvision/gown/actions/run
 
 Step 05 adds [strings.Builder and strings.Replacer](language.md#string-builders-and-replacers). Local verification finished by 11:28 EST. It exceeded the original 11:25 estimate. All 609 workspace tests, 32 selected smoke programs, 97 diagnostics, 16 sanitizer programs, the standalone manual program and installation probes passed. Twelve negative programs failed on all four actions. The [Go comparison](standard-library.md#reproduce-the-builder-and-replacer-comparison) matched 17,101 lines and all 144 acquisitions were released at both optimization levels. The development and installed counts remain 52 and 45 paths respectively. Continue with Turkish and Azeri special case mappings, then the remaining comparison and iterator operations.
 
+[Run 241](https://github.com/tsmvision/gown/actions/runs/53166005438) on `6eb1f59` had passed Windows desktop at 11:38 EST. Ubuntu regressions were running and macOS was queued. The last fully verified revision remained `f3c1691`.
+
+Step 05 adds [the Turkish and Azeri case tables and cmp.Or](language.md#special-case-conversion-and-zero-values). Both optimization levels matched [20,898 case lines and 10,987 choice lines](standard-library.md#reproduce-the-special-case-and-comparison-checks). All 615 workspace tests, 34 selected smoke cases, 111 diagnostic cases, 18 sanitizer programs, installation probes and the manual program passed locally. Fourteen invalid programs failed on four actions. All 24 and 10 acquisitions were released. The catalog remains at 52 paths with 45 installed. Next add iter.Pull and Pull2 with checked cursor lifetimes and update the installed import probe.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

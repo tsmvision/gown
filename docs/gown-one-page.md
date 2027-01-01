@@ -787,6 +787,29 @@ func main() {
 }
 ```
 
+### Special case conversion and zero values
+
+`unicode.TurkishCase` and `unicode.AzeriCase` provide `ToUpper(r)`, `ToLower(r)` and `ToTitle(r)` on integer code points. They preserve dotted and dotless I and use the regular Unicode mapping elsewhere. Pass either table directly to `ToLowerSpecial(table, s)`, `ToUpperSpecial(table, s)` or `ToTitleSpecial(table, s)` in `strings` or `bytes`. Each call borrows its input and returns an independent result. Invalid UTF-8 bytes decode as U+FFFD. Custom tables and stored table values are outside this subset.
+
+`cmp.Or(a, b, ...)` evaluates all arguments once in order and returns the first nonzero value, or the zero value if none qualifies. Use one type throughout a call. Supported types are `int` (also `int64`), `uint32`, `bool` and `string`. The zero values are 0, false and empty text. Give an explicit type when there are no arguments, as in `cmp.Or[string]()`. Expanding `values...` moves an entire `[]int` or `[]string`. String arguments move as well. Use `strings.Clone` to retain a copy. Scalar choices work in core. This operation requires a synchronous call.
+
+```gown
+package main
+
+import (
+    "cmp"
+    "strings"
+    "unicode"
+)
+
+func main() {
+    label := strings.ToUpperSpecial(unicode.TurkishCase, "izmir")
+    println(cmp.Or("", label, "unknown"))
+    numbers := []int{0, 7, 12}
+    println(cmp.Or(numbers...))
+}
+```
+
 ### String builders and replacers
 
 A zero `strings.Builder` is ready to write. `Len()` and `Cap()` count bytes. `Grow(n)` reserves room for at least `n` additional bytes. `Reset()` releases storage. A move transfers ownership and invalidates the old name. `String()` returns an independent, validated snapshot that survives later writes and resets. The current contents must form complete, NUL-free UTF-8 at that point.

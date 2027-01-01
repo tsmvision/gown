@@ -121,9 +121,16 @@ impl Table {
                 }
             }
             let source = match path.as_str() {
+                "cmp" if self.options.profile != Profile::Core => concat!(
+                    include_str!("../../../../src/cmp/cmp.gown"),
+                    "\n",
+                    include_str!("../../../../src/cmp/or.gown")
+                ),
                 "cmp" => include_str!("../../../../src/cmp/cmp.gown"),
                 "unicode" => concat!(
                     include_str!("../../../../src/unicode/letter.gown"),
+                    "\n",
+                    include_str!("../../../../src/unicode/casetables.gown"),
                     "\n",
                     include_str!("../../../../src/unicode/graphic.gown")
                 ),
@@ -583,11 +590,13 @@ impl Table {
             if package == "strconv" && self.options.profile == Profile::Std {
                 package_scope.decimal_primitives();
             }
-            if package == "slices" {
-                // Enable the same checked Exchange intrinsic inside the text sorter.
+            if package == "slices" || package == "cmp" {
+                // Exchange moves text out of a slice in the sorter and cmp.Or.
                 package_scope
                     .packages
                     .insert("slices".into(), "slices".into());
+            }
+            if package == "slices" {
                 let ints = Ty::Buffer(Element::Int);
                 package_scope.register(
                     "finishInts",
@@ -658,6 +667,12 @@ impl Table {
             for f in &functions {
                 let target = match (package, f.name.as_str()) {
                     ("json", "unmarshalWord") => json::WORD.into(),
+                    ("unicode", name) => match name.split_once("CaseTo") {
+                        Some((locale @ ("Turkish" | "Azeri"), method)) => {
+                            format!("unicode.{locale}Case.To{method}")
+                        }
+                        _ => format!("unicode.{name}"),
+                    },
                     ("hex", "invalidByteMessage") => "hex.InvalidByteError.Error".into(),
                     ("time", name) => match name.strip_prefix("Time") {
                         Some(method) => format!("time.Time.{method}"),

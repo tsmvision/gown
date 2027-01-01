@@ -38,4 +38,11 @@ func mapBytes(mapping func(int) int, s &[]byte, words bool) []byte {
 func ToUpper(s &[]byte) []byte { return Map(unicode.ToUpper, s) }
 func ToLower(s &[]byte) []byte { return Map(unicode.ToLower, s) }
 func ToTitle(s &[]byte) []byte { return Map(unicode.ToTitle, s) }
+
+// Adapted from go1.27.5 src/bytes/bytes.go. See src/slices/LICENSE and PATENTS.
+// The caller's special case table selects the method before mapping.
+func ToUpperSpecial(mapping func(int) int, s &[]byte) []byte { return Map(mapping, s) }
+func ToLowerSpecial(mapping func(int) int, s &[]byte) []byte { return Map(mapping, s) }
+func ToTitleSpecial(mapping func(int) int, s &[]byte) []byte { return Map(mapping, s) }
+
 func Title(s &[]byte) []byte { return mapBytes(unicode.ToTitle, s, true) }

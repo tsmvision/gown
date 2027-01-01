@@ -1,0 +1,6 @@
+package main
+import ("strings"; "unicode")
+
+func main() {
+	strings.ToTitleSpecial(unicode.ToTitle, "abc")
+}

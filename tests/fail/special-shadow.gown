@@ -1,0 +1,7 @@
+package main
+import ("strings"; u "unicode")
+
+func main() {
+	u := 1
+	strings.ToLowerSpecial(u.AzeriCase, "x")
+}

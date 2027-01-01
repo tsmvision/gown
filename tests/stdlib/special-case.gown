@@ -1,0 +1,56 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/unicode/letter_test.go and src/strings/strings_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"strings"
+	"bytes"
+	"unicode"
+)
+
+func show(data &[]byte) {
+	println(len(data))
+	for i := 0; i < len(data); i++ { println(data[i]) }
+}
+
+func showText(s &string) {
+	println(strings.ToUpperSpecial(unicode.TurkishCase, s))
+	println(strings.ToTitleSpecial(unicode.AzeriCase, s))
+	println(strings.ToLowerSpecial(unicode.TurkishCase, s))
+}
+
+func check(input &[]byte) {
+	u := bytes.ToUpperSpecial(unicode.AzeriCase, input)
+	t := bytes.ToTitleSpecial(unicode.TurkishCase, input)
+	l := bytes.ToLowerSpecial(unicode.AzeriCase, input)
+	show(u)
+	show(t)
+	show(l)
+}
+
+func scalar(r int) {
+	u := unicode.TurkishCase.ToUpper(r)
+	l := unicode.TurkishCase.ToLower(r)
+	t := unicode.TurkishCase.ToTitle(r)
+	if u != unicode.AzeriCase.ToUpper(r) || l != unicode.AzeriCase.ToLower(r) || t != unicode.AzeriCase.ToTitle(r) { println("failed") }
+	if u != r || l != r || t != r || r < 0 || r > 1114111 {
+		println(r)
+		println(u)
+		println(l)
+		println(t)
+	}
+}
+
+func main() {
+	for i := -1; i <= 1114112; i++ { scalar(i) }
+	for i := 0; i < 13; i++ {
+		s := strings.Repeat("IİiıǅǆǄß猫ΣσςAÁ", i)
+		showText(s)
+	}
+	input := []byte{73,196,176,105,196,177,192,128,255,199,133,226,130,0,65,90,97,122,195,159}
+	for i := 0; i <= len(input); i++ {
+		for j := i; j <= len(input); j++ { check(input[i:j]) }
+	}
+}

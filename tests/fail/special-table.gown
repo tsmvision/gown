@@ -1,0 +1,6 @@
+package main
+import "strings"
+
+func main() {
+	strings.ToUpperSpecial(1, "a")
+}

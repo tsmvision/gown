@@ -1,0 +1,8 @@
+package main
+import "cmp"
+
+func main() {
+	v := []string{"a","b"}
+	picked := cmp.Or(v...)
+	println(len(v))
+}

@@ -337,6 +337,10 @@ The [native tests](../tests/pass/go-block-stream.gown) check six encodings acros
 
 The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips, 2,048 spaces before a zero block, a corrupt final digit, a reader that never progresses, a short write, repeated close and a write after close. Both the [reader loan](../tests/fail/ascii85-reader-loan.gown) and [writer loan](../tests/fail/ascii85-writer-loan.gown) fail at line 12 with E201. Verify the fresh standalone installations, negative actions, interface calls, AddressSanitizer and the [Go block comparison](standard-library.md#reproduce-the-ascii85-stream-comparison).
 
+## Special case and first nonzero checks
+
+The [case program](../tests/pass/go-special-case.gown) checks the Turkish alphabet, the four I variants, title case digraphs, invalid bytes, aliases and the ordinary fallback. The [Or program](../tests/pass/go-cmp-or.gown) covers typed empty calls, a moved string slice and three effectful arguments. Expect 24 and 10 balanced allocations respectively. The [special case](../compiler/gownc/tests/special_case.rs) and [Or tests](../compiler/gownc/tests/cmp_or.rs) verify scalar operation without the allocator. Run the 14 bad programs on all four actions and [both Go probes](standard-library.md#reproduce-the-special-case-and-comparison-checks).
+
 ## Builder and replacer checks
 
 The [native program](../tests/pass/go-builder.gown) writes a split UTF-8 rune, moves a live builder and keeps two snapshots through Reset. It exercises pair priority, empty keys, prefix overlap, reuse, Unicode, short writes, invalid counts and partial errors. Both builds should balance 144 allocations without resizing. The [compiler tests](../compiler/gownc/tests/string_builder.rs) import through an alias and an indirect dependency and verify that local record methods do not inherit the bundled checks. Run the 12 desktop rejections on four actions and the [Go comparison](standard-library.md#reproduce-the-builder-and-replacer-comparison).

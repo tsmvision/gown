@@ -1,3 +1,6 @@
+// Copyright 2023 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/cmp/cmp.go. See src/slices/LICENSE and PATENTS.
 package cmp
 
 func Less[T int | uint32](x, y T) bool {
@@ -10,3 +13,14 @@ func Compare[T int | uint32](x, y T) int {
 	if Less[T](y, x) { return 1 }
 	return 0
 }
+
+// Reduce evaluated arguments without allocating a variadic slice in core.
+func orInt(a, b int) int {
+	if a != 0 { return a }
+	return b
+}
+func orUint32(a, b uint32) uint32 {
+	if a != 0 { return a }
+	return b
+}
+func orBool(a, b bool) bool { return a || b }

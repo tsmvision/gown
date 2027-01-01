@@ -1,0 +1,8 @@
+package main
+import ("bytes"; "unicode")
+
+func main() {
+	data := []byte{73}
+	copy := data
+	bytes.ToLowerSpecial(unicode.TurkishCase, data)
+}
