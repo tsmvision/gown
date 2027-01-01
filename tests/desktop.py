@@ -19,11 +19,11 @@ from service import run as check_service
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ".exe" if os.name == "nt" else ""
 CLI = ROOT / "target" / "debug" / f"gown{EXT}"
-FIXTURES = ("joined-capture", "select-evaluation", "channel-buffered", "method-value", "generic-method", "promoted", "go-tokens", "native-layout", "raw-offset", "raw-word", "cleanup-order", "view-origin", "field-view", "go-multi", "go-section", "go-io-readers", "go-io", "go-readers", "go-length-temp", "go-buffer-transfer", "go-buffer-text", "go-buffer-read", "go-buffer-write", "go-dumper", "go-hex", "go-byte-split", "go-byte-search", "go-replace", "go-fold", "go-string-search", "go-case", "go-utf8", "go-unicode", "go-path-join", "go-path-match", "go-sni", "go-split", "go-flags", "go-parse-values", "go-file-server", "go-content-type", "go-http-redirect", "go-http-status", "go-string-ops", "go-reflect", "string-results", "go-template", "go-assign", "go-multipart", "go-os-errors", "go-time-format", "go-calendar", "go-time", "go-time-layouts", "sql-exec", "go-asn1", "go-pem", "go-mime", "go-fmt", "go-filepath", "results", "go-base64", "go-ascii85", "go-escape", "go-copy-buffer", "go-queue", "map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
+FIXTURES = ("owner-relocate", "joined-capture", "select-evaluation", "channel-buffered", "method-value", "generic-method", "promoted", "go-tokens", "native-layout", "raw-offset", "raw-word", "cleanup-order", "view-origin", "field-view", "go-multi", "go-section", "go-io-readers", "go-io", "go-readers", "go-length-temp", "go-buffer-transfer", "go-buffer-text", "go-buffer-read", "go-buffer-write", "go-dumper", "go-hex", "go-byte-split", "go-byte-search", "go-replace", "go-fold", "go-string-search", "go-case", "go-utf8", "go-unicode", "go-path-join", "go-path-match", "go-sni", "go-split", "go-flags", "go-parse-values", "go-file-server", "go-content-type", "go-http-redirect", "go-http-status", "go-string-ops", "go-reflect", "string-results", "go-template", "go-assign", "go-multipart", "go-os-errors", "go-time-format", "go-calendar", "go-time", "go-time-layouts", "sql-exec", "go-asn1", "go-pem", "go-mime", "go-fmt", "go-filepath", "results", "go-base64", "go-ascii85", "go-escape", "go-copy-buffer", "go-queue", "map-growth", "map-numeric", "map-owned-key", "go-map-copy", "map-records",
             "go-decimals", "go-formats", "go-clone", "owner-growth", "owner-replace", "owner-paths", "owner-queue")
 PROGRAMS = ("variadic", "interfaces", "streams", "queue", "generic-records", "names", "owners", "nested", "floats", "decimal", "packets", "bits", "widths", "hello", "counter", "borrowing", "buffers", "append-word", "string-clone",
             "json", "read-file", "channels", "worker", "channel-transfer", "select", "cancel", "defer", "wait-group", "closure")
-ERRORS = ("capture-interface", "capture-method", "channel-borrowed", "method-retained", "method-projection", "method-escape", "method-constraint", "method-inference", "method-interface", "method-borrow", "promoted-duplicate", "promoted-parent", "promoted-moved", "number-separator", "signature-newline", "foreign-buffer", "native-alignment", "native-layout-private", "raw-null", "raw-misaligned", "raw-range", "raw-escape", "raw-outside", "raw-nested", "cleanup-twice", "cleanup-after", "view-ambiguous", "view-receiver", "field-view-conflict", "interface-missing", "interface-mut", "interface-result", "interface-view", "interface-escape", "interface-mode", "interface-overlap", "interface-detached",
+ERRORS = ("owner-twice", "capture-interface", "capture-method", "channel-borrowed", "method-retained", "method-projection", "method-escape", "method-constraint", "method-inference", "method-interface", "method-borrow", "promoted-duplicate", "promoted-parent", "promoted-moved", "number-separator", "signature-newline", "foreign-buffer", "native-alignment", "native-layout-private", "raw-null", "raw-misaligned", "raw-range", "raw-escape", "raw-outside", "raw-nested", "cleanup-twice", "cleanup-after", "view-ambiguous", "view-receiver", "field-view-conflict", "interface-missing", "interface-mut", "interface-result", "interface-view", "interface-escape", "interface-mode", "interface-overlap", "interface-detached",
           "queue-loan", "queue-args", "queue-moved", "queue-receiver", "record-compare", "record-args", "exchange-loan",
           "map-entry", "map-key-moved", "map-range", "map-take", "map-value", "map-bounds",
           "owner-loan", "owner-hole", "owner-path", "owner-field", "owner-take", "fractional-int", "float-mask", "packet-short", "negative-shift", "byte-width", "signed-width", "moved", "view", "escape", "bounds", "binary-append-loan", "append-length-limit",
@@ -265,6 +265,24 @@ def compare_workloads(work):
                                 text=True, env=dict(os.environ, GOWN_WORKERS="1", GOWN_FAIL_STAGE=str(stage)))
         assert result.returncode == 77 and result.stderr == f"allocation failure stage {stage}\n", result
     print("Stress: 4096 events, 200000 integers, 64 requests, 64 cancellations, 3 failure stages")
+
+
+def check_relocation(work):
+    from memory import instrument
+
+    flags = ["-Xlinker", "legacy_stdio_definitions.lib"] if EXT else []
+    for name, count, moves in (("owner-relocate", 13, 4), ("owner-growth", 834, 11),
+                               ("map-growth", 68, 4)):
+        path = f"tests/pass/{name}.gown"
+        ir = invoke(CLI, "emit-llvm", path, "--allocator", "external").stdout
+        module = work / f"relocate-{name}.ll"
+        module.write_text(instrument(ir), encoding="utf-8")
+        for opt in ("-O0", "-O2"):
+            exe = module.with_suffix(EXT or ".bin")
+            invoke(os.getenv("GOWN_CLANG", "clang"), opt, "-DGOWN_TEST_RELOCATE",
+                   "-Wno-override-module", module, ROOT / "tests/memory.c", "-o", exe, *flags)
+            expect(f"{name} forced relocation {opt}", invoke(exe, cwd=work).stdout,
+                   PASS[path] + f"acquired={count} released={count} resized={moves}\n")
 
 
 def check_channel_owners(work):
@@ -546,6 +564,7 @@ def main():
         check_developer_tools(work)
         compare_workloads(work)
         check_workers(work)
+        check_relocation(work)
         check_channel_owners(work)
         check_errors(work)
         check_integer_traps(work)

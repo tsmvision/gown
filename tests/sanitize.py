@@ -32,6 +32,7 @@ CASES = {
     "examples/owners.gown": "42\n77\n8\n3\n111\n42\n",
     "examples/nested.gown": "one\n1\n2\ntwo\n3\n0\ntwo\n3\n0\n",
     "tests/pass/go-clone.gown": "1\n2\n3\n1\n2\n3\n3\n2\n2\n0\n0\n",
+    "tests/pass/owner-relocate.gown": "16\n43\n0\n76\n",
     "tests/pass/owner-growth.gown": "256\n512\n832\n1232\nx\n832\n",
     "tests/pass/owner-replace.gown": "",
     "tests/pass/owner-paths.gown": "17\n17\n42\n43\n",

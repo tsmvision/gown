@@ -93,6 +93,10 @@ The [move analysis](../compiler/gownc/src/borrowck/moves.rs) tracks possibly mov
 
 Returning several values evaluates each expression in order. Returning the same owner twice is a move error. Normal exits release only owners left in the function. The caller takes ownership of each returned buffer or map and releases any discarded owners. [Result tests](../compiler/gownc/tests/results.rs) and [allocation probes](../tests/memory.py) cover successful returns, error returns and ignored results.
 
+## Moving collection storage
+
+[Growing a slice of owners](../tests/pass/owner-relocate.gown) relocates its live descriptors. A view into the old storage must end before the append. Moving a slice into a generic record preserves the entire initialized prefix. `slices.Exchange` transfers the prior payload, a map replacement releases the displaced owner, and `maps.Take` returns ownership to the caller. The [allocation check](testing.md#relocation-and-single-ownership) forces a new address on every growth. A second move from the same fixed slot requires reinitialization.
+
 ## Owner elements
 
 A [record](language.md#collections-of-owners) holds string and buffer descriptors in declaration order within their storage class. Field types determine permitted access. A buffer with arbitrary bytes cannot be used as a string. Nested records are stored inline. Drain nested fields in reverse order before the enclosing descriptors. Move an owner as a unit. Use a borrow for individual fields.

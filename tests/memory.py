@@ -7,7 +7,6 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CLANG = os.getenv("GOWN_CLANG", "clang")
-CLI = Path(sys.argv[1]).resolve()
 PACKAGE_FLAGS = {
     "examples/streams.gown": ["--package-root", "examples/local"],
     "examples/queue.gown": ["--package-root", "examples/local"],
@@ -32,6 +31,7 @@ CASES = [
     ("examples/owners.gown", "acquired=43 released=43 resized=4", False),
     ("examples/nested.gown", "acquired=10 released=10 resized=0", False),
     ("tests/pass/go-clone.gown", "acquired=8 released=8 resized=0", False),
+    ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),
     ("tests/pass/owner-replace.gown", "acquired=3 released=3 resized=0", False),
     ("tests/pass/owner-replace.gown", "acquired=2 released=0 resized=0", ("GOWN_TEST_FAIL_REPLACE", "1")),
@@ -335,4 +335,5 @@ def run():
 
 
 if __name__ == "__main__":
+    CLI = Path(sys.argv[1]).resolve()
     run()

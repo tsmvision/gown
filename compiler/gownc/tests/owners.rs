@@ -48,6 +48,31 @@ fn initialized_prefix_and_independent_clones() {
 }
 
 #[test]
+fn relocation_invalidates_views_and_consumption_marks_the_slot() {
+    let accepted = include_str!("../../../tests/pass/owner-relocate.gown");
+    check(accepted).unwrap();
+    let ir = emit_llvm(accepted).unwrap();
+    assert!(ir.contains("call %buf @owners.extend(") && ir.contains("call ptr @map.put("));
+    for (source, code, line) in [
+        (
+            include_str!("../../../tests/fail/owner-loan.gown"),
+            "E201",
+            6,
+        ),
+        (
+            include_str!("../../../tests/fail/owner-twice.gown"),
+            "E209",
+            8,
+        ),
+    ] {
+        let issue = check(source).unwrap_err();
+        assert_eq!((issue.code, issue.span.line), (code, line));
+        assert_eq!(issue.related[0].0.line, if code == "E201" { 5 } else { 6 });
+        assert_eq!(issue, emit_llvm(source).unwrap_err());
+    }
+}
+
+#[test]
 fn a_fixed_slot_must_be_ready_on_every_path() {
     for body in [
         "var rows [2]Row; rows[0] = makeRow(); printRow(rows[1])",

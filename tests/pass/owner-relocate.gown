@@ -1,0 +1,32 @@
+package main
+
+import (
+    "maps"
+    "slices"
+)
+
+type Batch[T string | []byte] struct {
+    Items []T
+}
+
+func first(b &[]byte) int { return b[0] }
+
+func main() {
+    var rows [][]byte
+    for i := 0; i < 9; i++ {
+        rows = append(rows, []byte{i})
+    }
+    println(cap(rows))
+    batch := Batch[[]byte]{Items: rows}
+    data := &mut batch.Items
+    old := slices.Exchange(data, 2, []byte{42})
+    jobs := make(map[int][]byte)
+    jobs[7] = old
+    jobs[7] = []byte{43}
+    taken, ok := maps.Take(&mut jobs, 7)
+    if ok { println(first(taken)) }
+    println(len(jobs))
+    sum := 0
+    for _, item := range data { sum += first(item) }
+    println(sum)
+}

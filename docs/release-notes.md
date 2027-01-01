@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Moving owner collections
+
+The [relocation tests](testing.md#relocation-and-single-ownership) force growing slices and maps to change their addresses. They compare output and release counts, and check the source notes for a stale view and a repeated move.
+
 ## Unicode and text migration
 
 The compiler and library use Unicode 17.0.0 from Go 1.27.5. U+180E now stays in trimmed text. U+1C90 is a letter and U+1885 is a mark. [UTF-8 boundaries](language.md) reject surrogate encodings and scalars above U+10FFFF. Code that consumes arbitrary bytes can keep the original bytes with `ReadBytes`. `ReadString` reports malformed input and NUL. For an invalid scalar `utf8.ValidRune` returns false, `RuneLen` returns -1 and `EncodeRune` writes U+FFFD.

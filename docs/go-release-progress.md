@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 6 of 8. Core library and I/O. Verify the fourth and fifth demonstrations on cumulative commits. |
-| Current item | 21 of 32. Match Unicode 17, decode a corpus through both views and reject invalid text. |
+| Current item | 22 of 32. Move a growing slice through a generic record, exchange elements and verify map updates. |
 | Accepted items | 15 of 32 (47%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15. The latest accepted revision is `32d245f`. |
-| First open checks | Verify the cumulative runs for items 16–21. Exercise relocation and owner counts in item 22. |
+| First open checks | Check the cumulative desktop revisions since the receiver lint fix, then compare whole and bounded stream reads in item 23. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -203,6 +203,11 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - [32d245f](https://github.com/tsmvision/gown/commit/32d245f21110554a615e0947dddbcc68b811773c) passed [run 197](https://github.com/tsmvision/gown/actions/runs/53082220775), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164381153537). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164374418059) and [installation](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164380859955) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164374417877) and [installation](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164380859971) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164374418055) and [installation](https://github.com/tsmvision/gown/actions/runs/53082220775/job/164380859954) passed.
 - Compared 1,892 category triples, 336 case ranges and 94 special folds against the pinned Go 1.27.5 tables. The [generation check](go-reuse.md#unicode-17-and-utf-8-in-go1275) validates Unicode 17.0.0 and all 25 spaces. Text, bytes, MIME, PEM and compile-time bounds now agree about U+180E.
 - [Boundary tests](../tests/pass/go-utf8.gown) decode every string and byte suffix, reject surrogate and out-of-range prefixes and preserve arbitrary input with [ReadBytes](../tests/pass/go-buffer-text.gown). The archived inventory reads its frozen revision.
+
+### 2026-12-31 · Item 22 · Relocating owner collections
+
+- Reviewed the existing Go 1.27.5 `nextslicecap` adaptation against [the pinned routine](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/slice.go#L326-L355). The [new desktop probe](testing.md#relocation-and-single-ownership) forces every growth to relocate. It checks four moves in the generic example and compares two larger workloads.
+- The compiler tests compare the loan and first move notes with both validation paths. Runs 198 and 199 failed on the earlier redundant expression. Ubuntu in run 200 reported the same lint before the fix in [run 202](https://github.com/tsmvision/gown/actions/runs/53084159473).
 
 ## Resume in order
 

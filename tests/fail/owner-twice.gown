@@ -1,0 +1,10 @@
+package main
+
+func main() {
+    var slots [1][]byte
+    slots[0] = []byte{42}
+    moved := slots[0]
+    println(moved[0])
+    again := slots[0]
+    println(again[0])
+}

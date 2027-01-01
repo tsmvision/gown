@@ -7,6 +7,29 @@
 
 static int acquired, released, resized;
 
+#ifdef GOWN_TEST_RELOCATE
+#include <stddef.h>
+
+// Each logical allocation keeps its byte count. Allocate the successor
+// while the old storage is still live, even for a one-element increase.
+typedef union { max_align_t alignment; size_t bytes; } Header;
+
+static void *relocate(void *old, size_t bytes) {
+    assert(bytes && bytes <= SIZE_MAX - sizeof(Header));
+    Header *next = calloc(1, sizeof(Header) + bytes);
+    assert(next);
+    next->bytes = bytes;
+    if (old) {
+        Header *previous = (Header *)old - 1;
+        assert(bytes >= previous->bytes);
+        memcpy(next + 1, old, previous->bytes);
+        memset(old, 0xa5, previous->bytes);
+        free(previous);
+    }
+    return next + 1;
+}
+#endif
+
 /* Mirror the one-word Item and its buffer in owner-replace.gown.
    Inspect the bytes only in the injected failure process. */
 struct old_item { int64_t id; uint8_t *data; int64_t len, cap; };
@@ -31,7 +54,12 @@ void *gown_alloc_zeroed(uint64_t n, uint64_t width) {
         replacement_failed = 1;
         return NULL;
     }
+#ifdef GOWN_TEST_RELOCATE
+    assert(width && n <= SIZE_MAX / width);
+    void *p = relocate(NULL, n * width);
+#else
     void *p = calloc(n, width);
+#endif
     if (getenv("GOWN_TEST_FAIL_REPLACE")) {
         if (!acquired) {
             assert(n == 1 && width == sizeof(struct old_item));
@@ -63,7 +91,11 @@ void *gown_resize(void *old, uint64_t size) {
         return NULL;
     }
     int fresh = old == NULL;
+#ifdef GOWN_TEST_RELOCATE
+    void *p = relocate(old, size);
+#else
     void *p = realloc(old, size);
+#endif
     if (p) {
 #ifdef GOWN_TEST_TRAP_GROWTH
         watched = p;
@@ -86,7 +118,11 @@ void gown_release(void *p) {
     watched = NULL;
 #endif
     released++;
+#ifdef GOWN_TEST_RELOCATE
+    free((Header *)p - 1);
+#else
     free(p);
+#endif
 }
 
 static void report(void) {

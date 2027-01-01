@@ -103,6 +103,18 @@ Run [view-origin](../tests/pass/view-origin.gown) through the native desktop sui
 
 Run the [width checks](../compiler/gownc/tests/widths.rs) and [word tests](../compiler/gownc/tests/byte_order.rs) with the rest of the compiler suite. The [desktop driver](../tests/desktop.py) checks five traps for dynamic shifts and conversions, plus invalid constant, short-view and known-variable diagnostics across all four CLI commands. The [smoke checks](../tests/smoke.py) compare the bit, width and packet examples at O0 and O2. The packet uses [upstream byte vectors](go-reuse.md#integer-operations) for both byte orders. The arithmetic example creates one byte buffer. Check that allocation separately from examples requiring no heap.
 
+## Relocation and single ownership
+
+The [desktop test](../tests/desktop.py) runs the [same allocator](../tests/memory.c) with `GOWN_TEST_RELOCATE` at O0 and O2. It allocates the successor while the original storage is live, copies the old bytes and frees the original. A resize counts as one logical move. Verify the output as well as the counts.
+
+| Input | Logical allocations | Releases | Moves |
+|---|---:|---:|---:|
+| [Generic batch and map](../tests/pass/owner-relocate.gown) | 13 | 13 | 4 |
+| [833 names](../tests/pass/owner-growth.gown) | 834 | 834 | 11 |
+| [Map splits and updates](../tests/pass/map-growth.gown) | 68 | 68 | 4 |
+
+The first program reports capacity 16, removed payload 43, map size 0 and sum 76. Compare the ordinary allocator counts on Unix. Check an [element view across append](../tests/fail/owner-loan.gown) for E201 at line 6 with the loan at 5. Check a [second move](../tests/fail/owner-twice.gown) for E209 at line 8 with the prior move at 6. Both failures must prevent code generation.
+
 ## Owner collection checks
 
 Check [initialization and ownership](../compiler/gownc/tests/owners.rs) before code emission. All three systems run the growth, clone, replacement and nested record programs. Reject [moving a single field](../tests/fail/owner-field.gown), [borrowing across append](../tests/fail/owner-loan.gown), [reading a vacant slot](../tests/fail/owner-hole.gown) and [taking beyond the new end](../tests/fail/owner-take.gown) across all four commands.
