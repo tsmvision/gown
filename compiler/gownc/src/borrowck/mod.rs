@@ -63,7 +63,7 @@ fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
         }
         Action::Load(_, s) | Action::RangeLoad(_, s) => vec![(*s, false)],
         Action::Store(s, _) => vec![(*s, true)],
-        Action::Call(_, _, args) | Action::Detached(_, args) => args
+        Action::Call(_, _, args) | Action::Invoke(_, _, args) | Action::Detached(_, args) => args
             .iter()
             .filter_map(|a| match a {
                 Argument::Borrow(place, write, _) => Some((*place, *write)),
@@ -419,7 +419,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
         }
         let mut pending = Vec::new();
         let mut arguments = match &inst.op {
-            Action::Call(_, _, args) => args.as_slice(),
+            Action::Call(_, _, args) | Action::Invoke(_, _, args) => args.as_slice(),
             _ => &[],
         }
         .iter()

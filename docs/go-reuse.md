@@ -452,6 +452,12 @@ The [native program](../tests/pass/go-embed-open.gown) adapts the offset checks 
 
 [Provider checks](../tests/pass/go-fs-stat.gown) adapt [stat_test.go](https://github.com/golang/go/blob/go1.27.5/src/io/fs/stat_test.go) and [testfs.go](https://github.com/golang/go/blob/go1.27.5/src/testing/fstest/testfs.go). See the [comparison](standard-library.md#reproduce-the-file-metadata-comparison), [license](../src/slices/LICENSE) and [patent grant](../src/slices/PATENTS).
 
+## Directory walks in go1.27.5
+
+[Go walk.go](https://github.com/golang/go/blob/go1.27.5/src/io/fs/walk.go) supplies the preorder recursion, directory retry callback, error identities and skip rules in [Gown walk.gown](../src/io/fs/walk.gown). The [Go tests](https://github.com/golang/go/blob/go1.27.5/src/io/fs/walk_test.go) inform the [tree and error checks](../tests/pass/go-fs-walk.gown) and [differential trace](../tests/stdlib/fs-walk.gown). Keep the [license](../src/slices/LICENSE) and [patent grant](../src/slices/PATENTS) with these ports.
+
+Gown uses a borrowed pair of direct provider methods. The caller lends the path and entry for one synchronous visit. A failed root lookup passes a zero entry because a borrowed DirEntry needs backing storage. The caller checks the error first. The walker discards invalid children before joining paths. The compiler checks the resolved entry type, receiver loan and call lifetime. The provider supplies lexical order and decides how to follow the initial Stat.
+
 ## File system patterns in go1.27.5
 
 [Slash matching](https://github.com/golang/go/blob/go1.27.5/src/path/match.go) and [host matching](https://github.com/golang/go/blob/go1.27.5/src/path/filepath/match.go) both finish parsing a chunk after a mismatch. The [shared matcher](../src/path/match.gown) stops reading the borrowed name at that point. Only the slash implementation validates the remaining chunks. [The updated test](../tests/pass/go-path-match.gown) covers the original table and malformed suffixes from [match_test.go](https://github.com/golang/go/blob/go1.27.5/src/path/match_test.go).

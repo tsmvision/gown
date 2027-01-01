@@ -1549,16 +1549,17 @@ positioned:"#
                 Action::FloatNeg(t,x,k)=>format!("%t{t} = xor i{} {}, {}",k.bits(),value(x),k.negative(0)),
                 Action::ShiftCount(t,x)=>format!("%high.count{t} = icmp ult i64 {v}, 64\n  %t{t} = select i1 %high.count{t}, i64 {v}, i64 64",v=value(x)),
                 Action::Invoke(dst, slot, args) => {
-                    let Ty::Callback(callback) = f.locals[*slot].ty else {unreachable!()};
-                    let params = callback.inputs().zip(args).enumerate()
-                        .map(|(index, (input, arg))| {
-                            if input.ty() == Ty::Bool {
-                                abi.argument(&mut out, id, index, arg)
-                            } else {
-                                format!("{} {}", ty(input.ty()), value(arg))
-                            }
+                    let mut conversions = String::new();
+                    let params = args.iter().enumerate()
+                        .map(|(index, arg)| match arg {
+                            Argument::Value(value, Ty::Bool, _) => abi.argument(&mut conversions, id, index, value),
+                            Argument::Value(v, kind, _) => format!("{} {}", ty(*kind), value(v)),
+                            Argument::Borrow(place, ..) => format!("ptr {}", ptr(*place)),
+                            Argument::StaticString(text) => format!("ptr {}", static_text(&mut header, text, &mut text_seq)),
+                            _ => unreachable!("checked callback argument"),
                         })
                         .collect::<Vec<_>>().join(", ");
+                    out.push_str(&conversions);
                     match dst {
                         Some((t, Ty::Bool)) => abi.call(*t, &format!("{}({params})",addr[*slot])),
                         Some((t, kind)) => format!("%t{t} = call {} {}({params})", ty(*kind), addr[*slot]),

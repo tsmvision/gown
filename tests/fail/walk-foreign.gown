@@ -1,0 +1,10 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+extern "C" {
+	func visitExternal(fn fs.WalkDirFunc)
+}
+func main() {
+}

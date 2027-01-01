@@ -1,0 +1,13 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {}
+func run(fn fs.WalkDirFunc) {
+	var d fs.DirEntry
+	path := "."
+	alias := &mut path
+	fn(path, d, nil)
+	println(alias)
+}

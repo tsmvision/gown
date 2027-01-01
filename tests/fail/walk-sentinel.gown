@@ -1,0 +1,8 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	fs.SkipDir = fs.SkipAll
+}

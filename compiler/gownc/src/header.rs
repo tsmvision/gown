@@ -56,9 +56,12 @@ fn argument(f: &Function, i: usize) -> String {
         ""
     };
     match arg.ty {
-        Ty::Callback(cb) => {
-            let out = cb.output.map_or_else(|| "void".to_owned(), scalar);
-            let args = parameters(cb.inputs().map(scalar));
+        Ty::Callback(crate::Callback::Scalar {
+            parameters: inputs,
+            output,
+        }) => {
+            let out = output.map_or_else(|| "void".to_owned(), scalar);
+            let args = parameters(inputs.into_iter().flatten().map(scalar));
             format!("{out} (*{name})({args})")
         }
         Ty::Array(n, t) => format!("{prefix}{} (*{name})[{n}]", integer(t)),

@@ -464,6 +464,10 @@ pub(crate) fn lower(
         // indexed by an already resolved nominal identity survive a file.
         table.record_base = table.fields.len();
         table.packages.clear();
+        table.bundled_fs = id == Some(PackageId::Bundled("fs"));
+        if table.bundled_fs {
+            table.packages.insert("fs".into(), "fs".into());
+        }
         table.text_constants.clear();
         table.embeds.clear();
         table.testing = None;
@@ -542,7 +546,8 @@ pub(crate) fn lower(
                 &[Ty::String],
             );
         }
-        let mut functions = lower_declarations(module, &mut table, &bundled).map_err(report)?;
+        let mut functions =
+            lower_declarations(module, &mut table, &bundled, &result).map_err(report)?;
         for mut f in bundled {
             f.source = None;
             if linked.insert(f.name.clone()) {
@@ -576,10 +581,9 @@ pub(crate) fn lower(
             }
         }
         borrowck::collect_subranges(&functions, &mut view_bounds);
-        for f in &functions {
-            borrowck::check(f, &view_bounds).map_err(report)?;
-        }
         for f in &mut functions {
+            f.standard = f.standard.or(standard);
+            borrowck::check(f, &view_bounds).map_err(report_for(id, f.standard))?;
             if id.is_some() || f.name.starts_with("json.") {
                 f.source = None;
             }

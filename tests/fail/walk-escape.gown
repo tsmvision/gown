@@ -1,0 +1,10 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {}
+func save(p &string, d &fs.DirEntry, err error) error {
+	copy := *d
+	return err
+}

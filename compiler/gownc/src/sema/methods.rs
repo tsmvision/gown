@@ -182,7 +182,12 @@ impl Adapters {
         format!("bound.{index}")
     }
 
-    pub(super) fn lower(mut self, table: &Table, functions: &mut Vec<Function>) -> Result<()> {
+    pub(super) fn lower(
+        mut self,
+        table: &Table,
+        functions: &mut Vec<Function>,
+        dependencies: &[Function],
+    ) -> Result<()> {
         if self.requests.is_empty() {
             return Ok(());
         }
@@ -195,11 +200,24 @@ impl Adapters {
         let mut index = 0;
         while index < self.requests.len() {
             let (target, methods, at) = self.requests[index].clone();
-            let Some(&body) = bodies.get(&target) else {
+            // A borrowed visitor can be forwarded through the bundled walker.
+            // Its qualified MIR is available here, including recursive calls.
+            // Keep foreign pointers and unrelated dependencies out of this path.
+            let body = bodies.get(&target).map(|&i| &functions[i]).or_else(|| {
+                dependencies.iter().find(|f| {
+                    f.name == target
+                        && f.standard.is_some()
+                        && f.linkage == Linkage::Internal
+                        && methods.iter().all(|&(i, _)| {
+                            matches!(f.locals[i].ty, Ty::Callback(crate::Callback::WalkDir(..)))
+                        })
+                })
+            });
+            let Some(body) = body else {
                 return Err(at.error("E205", "a bound callback requires a local Gown function body")
                     .help("call the method directly or use a local synchronous callback"));
             };
-            let mut f = functions[body].clone();
+            let mut f = body.clone();
             f.name = format!("bound.{index}");
             for (slot, symbol) in &methods {
                 let local = &mut f.locals[*slot];
@@ -215,11 +233,7 @@ impl Adapters {
                             signature.args[0].0 == Mode::Unique,
                             inst.at,
                         )];
-                        values.extend(
-                            args.iter()
-                                .zip(&signature.args[1..])
-                                .map(|(&operand, &(_, ty))| Argument::Value(operand, ty, inst.at)),
-                        );
+                        values.append(args);
                         inst.op =
                             Action::Call(result.iter().copied().collect(), method.clone(), values);
                     }

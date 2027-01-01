@@ -84,11 +84,18 @@ fn permission(m: Mode) -> &'static str {
         Mode::Value => "by value",
     }
 }
-fn contracts<'a>(out: &mut String, args: impl Iterator<Item = &'a Param>, borrowed: bool) {
+fn contracts<'a>(
+    out: &mut String,
+    args: impl Iterator<Item = &'a Param>,
+    borrowed: bool,
+    visitor: Option<&str>,
+) {
     for p in args {
         let mode = if p.variadic {
             "variadic, owns the argument slice"
-        } else if matches!(p.ty, Type::Callback(_)) {
+        } else if matches!(p.ty, Type::Callback(_))
+            || matches!(&p.ty, Type::Named(n) if Some(n.as_str()) == visitor)
+        {
             "synchronous callback"
         } else {
             permission(p.mode)
@@ -102,6 +109,11 @@ fn contracts<'a>(out: &mut String, args: impl Iterator<Item = &'a Param>, borrow
 
 pub(crate) fn public_api(module: Module, sources: &[&str]) -> Result<String> {
     let spelling = Spelling::new(sources)?;
+    let visitor = module
+        .imports
+        .iter()
+        .find(|i| i.path == "io/fs")
+        .map(|i| format!("{}.WalkDirFunc", i.alias.as_deref().unwrap_or("fs")));
     let mut declarations = BTreeMap::new();
     let mut visited = HashSet::new();
     for c in module.constants.iter().filter(|c| visible(&c.name)) {
@@ -148,7 +160,7 @@ pub(crate) fn public_api(module: Module, sources: &[&str]) -> Result<String> {
             if m.signature.borrowed {
                 s.push_str("    result borrows from receiver\n");
             }
-            contracts(&mut s, m.signature.args.iter(), false);
+            contracts(&mut s, m.signature.args.iter(), false, visitor.as_deref());
         }
         s.push_str("}\n");
         declarations.insert((it.at.line, it.at.column), s);
@@ -180,7 +192,12 @@ pub(crate) fn public_api(module: Module, sources: &[&str]) -> Result<String> {
             s.push_str("export \"C\" ");
         }
         writeln!(s, "{}", spelling.signature(first)).unwrap();
-        contracts(&mut s, f.receiver.iter().chain(&f.args), f.borrowed);
+        contracts(
+            &mut s,
+            f.receiver.iter().chain(&f.args),
+            f.borrowed,
+            visitor.as_deref(),
+        );
         declarations.insert((f.at.line, f.at.column), s);
     }
     let mut out = format!("package {}\n", module.package);

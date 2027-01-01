@@ -1,0 +1,14 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+type Sink struct { Count int }
+func (s &mut Sink) visit(p &string, d &fs.DirEntry, err error) error { s.Count++; return err }
+func main() {
+	var files embed.FS
+	var sink Sink
+	visit := sink.visit
+	sink.Count++
+	fs.WalkDir(files, ".", visit)
+}

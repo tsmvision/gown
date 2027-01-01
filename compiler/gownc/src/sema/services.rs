@@ -42,7 +42,7 @@ impl frontend::CallbackType {
             .result
             .as_deref()
             .map(|name| scalar(name).expect("callback results have already been specialized"));
-        Ok(Ty::Callback(Callback { parameters, output }))
+        Ok(Ty::Callback(Callback::Scalar { parameters, output }))
     }
 }
 
@@ -333,6 +333,17 @@ impl Table {
         );
     }
 
+    // A local package with the same basename cannot supply this type.
+    pub(super) fn walk_callback(&self, name: &str) -> Option<Ty> {
+        let record = match name {
+            "WalkDirFunc" if self.bundled_fs => "DirEntry",
+            "fs.WalkDirFunc" => "fs.DirEntry",
+            _ => return None,
+        };
+        let &Ty::OwnedRecord(id, layout) = self.types.get(record)? else { return None };
+        Some(Ty::Callback(crate::Callback::WalkDir(id, layout)))
+    }
+
     pub(super) fn parameter(&self, p: &frontend::Param) -> Result<(Mode, Ty)> {
         if matches!(p.ty, Type::Channel(..)) && p.mode != Mode::Value {
             return Err(p.at.error(
@@ -348,6 +359,14 @@ impl Table {
         }
         if let Type::Named(n) = &p.ty {
             let qualified = self.qualified(n, p.at)?;
+            if let Some(ty) = self.walk_callback(&qualified) {
+                if p.mode != Mode::Value {
+                    return Err(p
+                        .at
+                        .error("E102", "pass fs.WalkDirFunc as a callback parameter"));
+                }
+                return Ok((Mode::Value, ty));
+            }
             if let Some(&ty @ (Ty::BufferedReader | Ty::BufferedWriter)) =
                 self.types.get(qualified.as_ref())
             {
@@ -400,12 +419,23 @@ impl Table {
 
 impl From<crate::Callback> for Signature {
     fn from(callback: crate::Callback) -> Self {
-        Self {
-            args: callback
-                .inputs()
-                .map(|input| (Mode::Value, input.ty()))
-                .collect(),
-            ret: callback.output.into_iter().map(crate::Scalar::ty).collect(),
+        match callback {
+            crate::Callback::Scalar { parameters, output } => Self {
+                args: parameters
+                    .into_iter()
+                    .flatten()
+                    .map(|input| (Mode::Value, input.ty()))
+                    .collect(),
+                ret: output.into_iter().map(crate::Scalar::ty).collect(),
+            },
+            crate::Callback::WalkDir(id, layout) => Self {
+                args: vec![
+                    (Mode::Shared, Ty::String),
+                    (Mode::Shared, Ty::OwnedRecord(id, layout)),
+                    (Mode::Value, Ty::Error),
+                ],
+                ret: vec![Ty::Error],
+            },
         }
     }
 }
@@ -812,7 +842,8 @@ impl Builder<'_> {
     ) -> Result<CallResult> {
         let local = &self.out.locals[slot];
         let Ty::Callback(callback) = local.ty else { unreachable!() };
-        let count = callback.inputs().count();
+        let signature = Signature::from(callback);
+        let count = signature.args.len();
         if args.len() != count {
             let noun = if count == 1 { "argument" } else { "arguments" };
             return Err(at
@@ -828,8 +859,17 @@ impl Builder<'_> {
         }
         // Materialize each argument exactly once, in source order.
         let mut operands = Vec::with_capacity(count);
-        for (arg, input) in args.into_iter().zip(callback.inputs()) {
-            operands.push(self.expected(arg, input.ty())?);
+        let mut temporary_strings = Vec::new();
+        for (arg, (mode, ty)) in args.into_iter().zip(signature.args) {
+            let pos = arg.at;
+            let operand = if mode == Mode::Value {
+                Argument::Value(self.expected(arg, ty)?, ty, pos)
+            } else if (mode, ty) == (Mode::Shared, Ty::String) {
+                self.text_parameter(arg, false, false, &mut temporary_strings)?
+            } else {
+                self.borrow_argument(arg, mode, Some(ty), false)?.0
+            };
+            operands.push(operand);
         }
         if let Some(start) = detached {
             let name = self.out.locals[slot].name.clone();
@@ -839,8 +879,11 @@ impl Builder<'_> {
             );
             return Ok(CallResult::Void);
         }
-        let dst = callback.output.map(|kind| (self.temp(), kind.ty()));
+        let dst = signature.ret.first().map(|&ty| (self.temp(), ty));
         self.emit(at, Action::Invoke(dst, slot, operands));
+        for p in temporary_strings.into_iter().rev() {
+            self.emit(at, Action::Release(p));
+        }
         Ok(match dst {
             Some((t, ty)) => CallResult::Value(Operand::Temp(t), ty),
             None => CallResult::Void,

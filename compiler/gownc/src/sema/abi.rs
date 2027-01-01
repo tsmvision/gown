@@ -91,6 +91,11 @@ impl Table {
             ));
         }
         for (param, &(mode, ty)) in f.args.iter().zip(args) {
+            if matches!(ty, Ty::Callback(crate::Callback::WalkDir(..))) {
+                return Err(param
+                    .at
+                    .error("E301", "fs.WalkDirFunc requires a synchronous Gown call"));
+            }
             if matches!(ty, Ty::Callback(_)) {
                 continue;
             }

@@ -407,6 +407,12 @@ The [metadata volume check](../tests/memory.py) embeds `payload.bin` at sizes 0 
 
 [Compiler tests](../compiler/gownc/tests/fs_stat.rs) cover borrowed interfaces and profile selection. Check all twelve failures under check, emit-llvm, build and run. Reject a shared access during an exclusive loan, a write during a shared loan, moved operands and results, invalid types, missing methods, wrong signatures, private access and incorrect counts. Do not emit IR or a binary.
 
+## Directory walk checks
+
+Compare [the Go and Gown event sequences](standard-library.md#reproduce-the-directory-walk-comparison). The [walk fixture](../tests/pass/go-fs-walk.gown) checks root errors, file and directory skips, early termination, ordinary errors with identical text, partial reads, invalid names, a child link, a bound receiver, a text slice and two temporary paths. Expect `ok` with 145 acquisitions, 145 releases and five resizes at O0 and O2. Run the [visitor tests](../compiler/gownc/tests/fs_walk.rs) and all fifteen `walk-*` cases. Require agreement on the source position and diagnostic in check, emit-llvm, build and run with no IR or executable on failure.
+
+The [depth test](../tests/stdlib/fs-walk-depth.gown) doubles the descent from one to 128 levels and injects a partial read with a permission error. Continue, skip the directory, stop the walk or propagate the error. Each mode checks the number of visits including the second callback. The memory harness requires `ok`, 13,922 acquisitions, 13,922 releases and 1,020 resizes at both optimization levels.
+
 ## Directory pattern checks
 
 [The glob program](../tests/pass/go-fs-glob.gown) checks literal files and directories, escaped names, classes, nested results in order, nonexistent paths, unreadable directories with partial entries, invalid children and the zero FS. Check both sides of the 10,000-separator limit. The first comparison found 414 missing errors for directory patterns with an escaped slash or a slash inside a class and an invalid prefix. Validate the pattern before rejecting the prefix. Compare [both matchers and Glob](standard-library.md#reproduce-the-pattern-comparisons) to the pinned Go sources at O0 and O2.

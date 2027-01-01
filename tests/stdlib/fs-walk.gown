@@ -1,0 +1,48 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/walk_test.go and src/io/fs/walk.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+)
+
+//go:embed dir-data
+var files embed.FS
+
+func trace(p &string, d &fs.DirEntry, err error) error {
+	if err != nil {
+		fmt.Println(p, errors.Is(err, fs.ErrNotExist))
+		return err
+	}
+	info, status := d.Info()
+	fmt.Println(p, d.Name(), d.IsDir(), info.Size(), status == nil)
+	return nil
+}
+
+func prune(p &string, d &fs.DirEntry, err error) error {
+	trace(p, d, err)
+	if err != nil || d.Name() == "a" || d.Name() == "x" { return fs.SkipDir }
+	return nil
+}
+
+func stop(p &string, d &fs.DirEntry, err error) error {
+	trace(p, d, err)
+	if err != nil || d.Name() == "z" || d.Name() == "other.txt" { return fs.SkipAll }
+	if d.Name() == "한글.txt" { return fs.ErrPermission }
+	return nil
+}
+
+func main() {
+	roots := []string{".", "dir-data", "dir-data/a", "dir-data/a/file.txt", "dir-data/a.b", "dir-data/한글", "dir-data/d", "dir-data/d/z", "dir-data/d/x", "missing", "", "dir-data/.", "/dir-data", "dir-data/..", "dir-data//d"}
+	for _, root := range roots {
+		a := fs.WalkDir(files, root, trace)
+		b := fs.WalkDir(files, root, prune)
+		c := fs.WalkDir(files, root, stop)
+		fmt.Println(a == nil, errors.Is(a, fs.ErrNotExist), b == nil, c == nil, c == fs.ErrPermission)
+	}
+}

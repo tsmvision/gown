@@ -2074,6 +2074,36 @@ With `hello` in the file this prints `message.txt` and `5` on separate lines. Th
 
 The embedded provider exposes all three methods. Embedded inputs exclude symbolic links, so both metadata calls agree. Invalid paths and missing names yield `fs.ErrNotExist`. Reading a link from this provider yields an empty string and `fs.ErrInvalid`. A provider with only `Open` still needs an explicit handle, `Stat()` and `Close()`.
 
+### Walking a directory tree
+
+Call `fs.WalkDir(files, root, visit)` with an `embed.FS` or another `fs.WalkDirFS` that supplies both `Stat` and `ReadDir`. The walk visits the root first and then each subtree in lexical order. Use slash paths on all hosts.
+
+```gown
+package main
+
+import (
+    "embed"
+    "io/fs"
+)
+
+//go:embed message.txt
+var files embed.FS
+
+func visit(name &string, entry &fs.DirEntry, err error) error {
+    if err != nil { return err }
+    if !entry.IsDir() { println(name) }
+    return nil
+}
+
+func main() {
+    if fs.WalkDir(files, ".", visit) != nil { println("walk failed") }
+}
+```
+
+This prints `message.txt`. A helper can forward the visitor as `fn fs.WalkDirFunc`. It borrows both inputs until the callback returns. Use `entry.Name()` or `entry.Info()` for an independent snapshot. A noncapturing function literal or a bound Gown method also works. The compiler rejects moving the entry out of its borrow, retaining the callback, passing it across a C boundary or launching it in a task.
+
+Check the error first. A failed root lookup supplies a zero `fs.DirEntry`. A failed directory read calls the visitor again with the same entry and the read error. Return `nil` to process any partial results. Return `fs.SkipDir` on a directory to skip its children or on a file to skip the rest of its siblings. Return `fs.SkipAll` to finish successfully. Any other error ends the walk and reaches the caller. The provider must supply sorted single-component children. Invalid child names are ignored.
+
 ### Matching directory entries
 
 Use `fs.Glob(files, pattern)` to search an `embed.FS` or another `fs.ReadDirFS`. The function borrows both inputs and returns an owned `[]string` and an error. A provider supplies entries in name order. A successful call preserves that order within each directory, including when a pattern spans multiple levels.

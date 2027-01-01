@@ -315,30 +315,33 @@ impl Scalar {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Callback {
-    parameters: [Option<Scalar>; Callback::MAX_INPUTS],
-    output: Option<Scalar>,
+pub(crate) enum Callback {
+    Scalar {
+        parameters: [Option<Scalar>; Callback::MAX_INPUTS],
+        output: Option<Scalar>,
+    },
+    // Retain the graph-wide identity and layout of the borrowed fs.DirEntry.
+    WalkDir(usize, RecordLayout),
 }
 
 impl Callback {
     const MAX_INPUTS: usize = 8;
-
-    fn inputs(self) -> impl Iterator<Item = Scalar> {
-        self.parameters.into_iter().flatten()
-    }
 }
 
 impl fmt::Display for Callback {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self::Scalar { parameters, output } = self else {
+            return f.write_str("func(&string, &fs.DirEntry, error) error");
+        };
         f.write_str("func(")?;
-        for (i, input) in self.inputs().enumerate() {
+        for (i, input) in parameters.iter().flatten().enumerate() {
             if i > 0 {
                 f.write_str(", ")?;
             }
             f.write_str(input.name())?;
         }
         f.write_str(")")?;
-        if let Some(out) = self.output {
+        if let Some(out) = output {
             write!(f, " {}", out.name())?;
         }
         Ok(())

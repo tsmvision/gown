@@ -5,7 +5,7 @@ use crate::maps::{Key, Map};
 fn integer_predicate() -> Ty {
     let mut parameters = [None; crate::Callback::MAX_INPUTS];
     parameters[..2].fill(Some(crate::Scalar::Integer(Integer::Int)));
-    Ty::Callback(crate::Callback {
+    Ty::Callback(crate::Callback::Scalar {
         parameters,
         output: Some(crate::Scalar::Bool),
     })

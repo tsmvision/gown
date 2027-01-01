@@ -72,6 +72,7 @@ struct Table {
     interfaces: Vec<interfaces::Spec>,
     interface_base: usize,
     testing: Option<Ty>,
+    bundled_fs: bool,
     // Only for a generated decoder whose call site requires a whole owner.
     json_output_slot: Option<Slot>,
     fields: std::rc::Rc<Vec<HashMap<String, usize>>>,
@@ -98,6 +99,10 @@ impl Table {
     fn resolve(&self, spec: &Type, at: Span) -> Result<Ty> {
         match spec {
             Type::Callback(sig) => sig.resolve(),
+            Type::Named(n) if (n == "WalkDirFunc" || n.ends_with(".WalkDirFunc"))
+                && self.walk_callback(&self.qualified(n, at)?).is_some() => {
+                Err(at.error("E205", "fs.WalkDirFunc is only valid as a synchronous callback parameter"))
+            }
             Type::Signal => Ok(Ty::Signal),
             Type::Named(n) if Float::named(n).is_some() => Ok(Ty::Float(Float::named(n).unwrap())),
             Type::Named(n) if Integer::named(n).is_some() => Ok(Integer::named(n).unwrap().ty()),
@@ -312,7 +317,7 @@ fn lower_standard(
         )
         .map_err(report)?;
     table.record_fields = record_widths(module.records.iter().map(|r| (None, r)));
-    let mut functions = lower_declarations(module, table, &result).map_err(report)?;
+    let mut functions = lower_declarations(module, table, &result, &[]).map_err(report)?;
     for function in &mut functions {
         function.standard = Some(source);
     }
@@ -364,6 +369,7 @@ fn lower_declarations(
     module: frontend::Module,
     table: &mut Table,
     bundled: &[Function],
+    dependencies: &[Function],
 ) -> Result<Vec<Function>> {
     let options = table.options;
     let mut result = Vec::new();
@@ -757,7 +763,7 @@ fn lower_declarations(
         );
     }
     result.extend(tasks.generated);
-    tasks.adapters.lower(table, &mut result)?;
+    tasks.adapters.lower(table, &mut result, dependencies)?;
     if json {
         json::decoders(table, &module.records, bundled, &mut result)?;
     }
@@ -1801,6 +1807,49 @@ impl Builder<'_> {
             }
         };
         Ok(Argument::Borrow(p, false, pos))
+    }
+
+    // Direct calls and synchronous visitors lend the same kinds of text.
+    // Only an owning expression adds a release after the call.
+    fn text_parameter(
+        &mut self,
+        arg: Expr,
+        lends_text: bool,
+        receiver: bool,
+        temporary_strings: &mut Vec<Place>,
+    ) -> Result<Argument> {
+        let pos = arg.at;
+        let result = match arg.kind {
+            Value::Text(text) if lends_text => {
+                return Ok(Argument::Borrow(self.static_text(text, pos), false, pos));
+            }
+            Value::Text(text) => return Ok(Argument::StaticString(text)),
+            Value::Call(recv, name, args) => self.call(recv, name, args, pos)?,
+            Value::Binary(Op::Add, ..) => {
+                let (value, ty) = self.value(arg)?;
+                CallResult::Value(value, ty)
+            }
+            Value::View(..) => {
+                let s = self.view_slot(arg, pos)?;
+                if self.out.locals[s].ty != Ty::String {
+                    return Err(pos.error("E102", "borrowed type does not match parameter"));
+                }
+                return Ok(Argument::Borrow(Place::local(s), false, pos));
+            }
+            _ => {
+                return Ok(self
+                    .borrow_argument(arg, Mode::Shared, Some(Ty::String), receiver)?
+                    .0)
+            }
+        };
+        let nested = self.call_argument(result, pos, lends_text, temporary_strings)?;
+        if let Argument::Value(_, actual, _) = nested {
+            return Err(pos.error(
+                "E102",
+                format!("expected 'string', got '{}'", self.type_name(actual)),
+            ));
+        }
+        Ok(nested)
     }
 
     fn string_arg(&self, e: &Expr) -> Option<Argument> {
@@ -3616,34 +3665,13 @@ impl Builder<'_> {
                 continue;
             }
             if (mode, ty) == (Mode::Shared, Ty::String) {
-                if let Value::Text(text) = arg.kind {
-                    if lends_text {
-                        let p = self.static_text(text, arg.at);
-                        operands.push(Argument::Borrow(p, false, arg.at));
-                    } else {
-                        operands.push(Argument::StaticString(text));
-                    }
-                    continue;
-                }
-                if matches!(arg.kind, Value::Call(..) | Value::Binary(Op::Add, ..)) {
-                    let pos = arg.at;
-                    let result = if let Value::Call(recv, callee, nested) = arg.kind {
-                        self.call(recv, callee, nested, pos)?
-                    } else {
-                        let (v, ty) = self.value(arg)?;
-                        CallResult::Value(v, ty)
-                    };
-                    let nested =
-                        self.call_argument(result, pos, lends_text, &mut temporary_strings)?;
-                    if let Argument::Value(_, actual, _) = nested {
-                        return Err(pos.error(
-                            "E102",
-                            format!("expected 'string', got '{}'", self.type_name(actual)),
-                        ));
-                    }
-                    operands.push(nested);
-                    continue;
-                }
+                operands.push(self.text_parameter(
+                    arg,
+                    lends_text,
+                    receiver_pending && i == 0,
+                    &mut temporary_strings,
+                )?);
+                continue;
             }
             if ty == Ty::TextLiteral {
                 let Value::Text(text)=arg.kind else{return Err(arg.at.error("E102","expected a text literal"))};

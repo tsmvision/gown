@@ -1,0 +1,49 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/walk.go. See src/slices/LICENSE and PATENTS.
+
+// Borrow both direct methods. Each ReadDir result owns its sorted entries.
+type WalkDirFS interface {
+	Stat(name &string) (FileInfo, error)
+	ReadDir(name &string) ([]DirEntry, error)
+}
+
+func walkDir(fsys &WalkDirFS, name &string, entry &DirEntry, fn WalkDirFunc) error {
+	status := fn(name, entry, nil)
+	if status != nil || !entry.IsDir() {
+		if status == fs.SkipDir && entry.IsDir() { return nil }
+		return status
+	}
+
+	entries, err := fsys.ReadDir(name)
+	if err != nil {
+		// A visitor can still choose to inspect partial results.
+		status = fn(name, entry, err)
+		if status == fs.SkipDir { return nil }
+		if status != nil { return status }
+	}
+	for _, item := range entries {
+		base := item.Name()
+		if base == "." || !ValidPath(base) || strings.IndexByte(base, 47) >= 0 { continue }
+		child := path.Join(strings.Clone(name), base)
+		problem := walkDir(fsys, child, item, fn)
+		if problem == fs.SkipDir { break }
+		if problem != nil { return problem }
+	}
+	return nil
+}
+
+// WalkDir visits the root first. A failed Stat supplies a zero entry and
+// the original error. Visitors borrow the path and entry only until return.
+func WalkDir(fsys &WalkDirFS, root &string, fn WalkDirFunc) error {
+	info, err := fsys.Stat(root)
+	if err != nil {
+		var missing DirEntry
+		err = fn(root, missing, err)
+	} else {
+		entry := FileInfoToDirEntry(info)
+		err = walkDir(fsys, root, entry, fn)
+	}
+	if err == fs.SkipDir || err == fs.SkipAll { return nil }
+	return err
+}

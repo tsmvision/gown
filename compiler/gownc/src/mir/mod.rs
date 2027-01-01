@@ -47,6 +47,9 @@ pub(crate) const PACKAGE_ERRORS: &[(&str, &str, &str)] = &[
         "bufio.Scanner: Read returned impossible count",
     ),
     ("bufio", "ErrFinalToken", "final token"),
+    // go1.27.5 src/io/fs/walk.go.
+    ("fs", "SkipDir", "skip this directory"),
+    ("fs", "SkipAll", "skip everything and stop the walk"),
     ("bytes", "ErrTooLarge", "bytes.Buffer: too large"),
     ("strconv", "ErrRange", "value out of range"),
     ("strconv", "ErrSyntax", "invalid syntax"),
@@ -296,7 +299,7 @@ pub(crate) enum Action {
     FloatNeg(Temp, Operand, crate::Float),
     Call(Vec<(Temp, Ty)>, String, Vec<Argument>),
     // A callback parameter is immutable and lives only for this call.
-    Invoke(Option<(Temp, Ty)>, Slot, Vec<Operand>),
+    Invoke(Option<(Temp, Ty)>, Slot, Vec<Argument>),
     // The detached boundary applies only to the outer call. Argument
     // expressions finish synchronously before a task could be scheduled.
     Detached(String, Vec<Argument>),

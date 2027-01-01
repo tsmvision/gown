@@ -96,6 +96,12 @@ The driver expands patterns in the [declaring package](../cmd/gown/src/project/e
 
 Each binding has a shared slot and one `Embedded` instruction pointing to immutable data. The checker knows the fixed byte length for string and byte declarations. LLVM emits one private descriptor per binding across functions. [embed.FS](../src/embed/embed.gown) uses two sorted, parallel arrays of buffer descriptors. The first holds path text and the second holds bytes. The record's nested fields refer to these arrays. The caller receives owned bytes from ReadFile.
 
+### Borrowed directory visitors
+
+[WalkDirFunc](../compiler/gownc/src/sema/services.rs) binds the resolved identity and layout of the bundled DirEntry. A local package with the same short name cannot supply it. A named declaration, a noncapturing literal or a forwarded parameter must match two shared inputs and one error value, with one error result. The type is available only for synchronous Gown callback parameters.
+
+The [invocation](../compiler/gownc/src/mir/mod.rs) carries the same typed arguments as a direct call. The borrow checker includes both reads in liveness and conflict detection. The [method adapter](../compiler/gownc/src/sema/methods.rs) can specialize the checked bundled walker for a borrowed receiver. It reuses the specialization in recursive calls and preserves the original library source on the copied body. LLVM passes pointers to the two borrowed descriptors and the error by value. C signatures reject this callback.
+
 ## MIR representation
 
 Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result type, parameter count, `locals` and `code`. The first `params` locals are parameters. Every instruction has a source location `at` and an action `op`. `Function::successors` identifies the next instructions across branches, loops and returns.
@@ -110,7 +116,7 @@ Each [MIR function](../compiler/gownc/src/mir/mod.rs) carries its name, result t
 | `Load(t, p)`, `Store(p, x)` | Read or write through a place | Resolve references and preserve permissions |
 | `Bind(dst, src, result)` | Borrow a source place with an optional buffer descriptor or header pointer | Trace the borrow to the source owner and preserve the result bounds |
 | `Compute(t, op, a, b, ty)`, `Convert`, `ShiftCount` | Arithmetic, conversion or comparison | Preserve width and signedness. Normalize Boolean results and guard shifts before LLVM operations. |
-| `Invoke(dst, slot, args)` | Call an immutable function pointer directly from its parameter slot | Evaluate up to eight scalar arguments in order. Omit the destination for a call with no result. |
+| `Invoke(dst, slot, args)` | Call an immutable function pointer directly from its parameter slot | Evaluate up to eight scalar arguments or the three typed WalkDirFunc arguments in order. Keep temporary text alive through the call. Omit the destination for a call with no result. |
 | `Detached(name, args)` | Preserve arguments of a launch that cannot transfer safely | Trace each borrow to its source. Reject escaping borrows with `E207` before reporting other unsupported launches with `E303`. |
 | `Launch(name, values)` | Transfer evaluated arguments to a named worker in `std` | Qualify local package targets and generate a typed entry point per worker. Release unused results on return. |
 | `Call(dst, name, args)` | Invoke a function and bind each result to a typed temporary | Distinguish computed values from call-only `Borrow(place, write)` arguments |
@@ -132,7 +138,7 @@ File and record reservations share a reverse-order list of owner slots. Each `Re
 
 A direct call to a fallible `@drop` method lowers to a shared `Call`, a checked `Move` of the owner and `ReleaseFields`. The final action uses the same file and string release order as automatic cleanup. The move clears the active bit, so a later scope exit skips the method. LLVM uses the declared return type in the automatic wrapper and discards any returned error.
 
-[Bound methods](../compiler/gownc/src/sema/methods.rs) reuse `Bind` for a borrowed receiver and `Store` for a value receiver. Callback calls with a bound receiver select a local body by its callee and bound method identities. The compiler replaces the affected callback parameters with receiver borrows and rewrites their `Invoke` operations as method calls before borrow checking. A work list propagates substitutions through forwarding calls. Each body is checked with the original receiver permissions. External callback pointers retain their existing ABI.
+[Bound methods](../compiler/gownc/src/sema/methods.rs) reuse `Bind` for a borrowed receiver and `Store` for a value receiver. An invocation with a bound receiver selects a local body or a bundled walker by its callee and bound method identities. The compiler replaces the affected callback parameters with receiver borrows and rewrites their `Invoke` operations as method calls before borrow checking. A work list propagates substitutions through forwarding calls. Each body is checked with the original receiver permissions. External callback pointers retain their existing ABI.
 
 Gown callbacks use `CallbackScalar` for each input and the optional result. Integer values retain their width. A predicate produces `Ty::Bool` in MIR. [Boolean lowering](../compiler/gownc/src/llvm/bool_abi.rs) keeps local values and multiple-result members in `i64`. C Boolean inputs and results cross the boundary as `i1`. When a function address is used as a callback, its direct and indirect callers share the same `i1` convention for Boolean arguments and results. The callee extends each incoming flag to the local representation. This lets a Gown helper invoke an imported C predicate. The map comparator follows the same rule. Each caller extends the result before evaluating Gown expressions.
 

@@ -68,6 +68,8 @@ CASES = [
     ("tests/pass/go-embed-open.gown", "acquired=69 released=69 resized=0", False),
     ("tests/pass/go-fs-glob.gown", "acquired=494 released=494 resized=22", False),
     ("tests/pass/go-fs-stat.gown", "acquired=169 released=169 resized=0", False),
+    ("tests/stdlib/fs-walk-depth.gown", "acquired=13922 released=13922 resized=1020", False),
+    ("tests/pass/go-fs-walk.gown", "acquired=145 released=145 resized=5", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),
@@ -420,6 +422,8 @@ def run():
                     key, value = fail
                     env[key] = value
                 p = subprocess.run([exe], capture_output=True, text=True, env=env, timeout=10)
+                if file == "tests/stdlib/fs-walk-depth.gown" and p.stdout.splitlines() != ["ok", counts]:
+                    raise SystemExit(f"{file} {opt}: wrong traversal, termination or count, got {p}")
                 if file == "tests/pass/cleanup-order.gown":
                     trace = ["3", "42", "2", "11", "1", "<nil>", "42", "2", "11", "1", "3", "early"]
                     if p.stdout.splitlines() != [*trace, counts]:

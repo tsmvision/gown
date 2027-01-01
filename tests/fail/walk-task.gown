@@ -1,0 +1,10 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {}
+func run(fn fs.WalkDirFunc) {
+	var d fs.DirEntry
+	go fn(".", d, nil)
+}

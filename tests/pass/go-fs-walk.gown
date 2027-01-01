@@ -1,0 +1,106 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/walk_test.go and src/io/fs/walk.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"embed"
+	"errors"
+	"io/fs"
+	"strings"
+)
+
+//go:embed dir-data
+var files embed.FS
+
+func visit(name &string, entry &fs.DirEntry, err error) error {
+	if err != nil { return err }
+	info, status := entry.Info()
+	if status != nil || entry.Name() != info.Name() { println("entry") }
+	if name == "dir-data/a/file.txt" { return fs.SkipDir }
+	if name == "dir-data/a/other.txt" { println("sibling") }
+	if name == "dir-data/a.b" { return fs.ErrClosed }
+	return nil
+}
+
+func walk(fsys &fs.WalkDirFS, root &string, fn fs.WalkDirFunc) error {
+	return fs.WalkDir(fsys, root, fn)
+}
+
+type tree struct { guard int }
+
+func (t &tree) Stat(name &string) (fs.FileInfo, error) {
+	if name == "." { return fs.FileInfo{Base: ".", Bits: fs.ModeDir}, nil }
+	var zero fs.FileInfo
+	return zero, fs.ErrNotExist
+}
+
+func (t &tree) ReadDir(name &string) ([]fs.DirEntry, error) {
+	var entries []fs.DirEntry
+	if name != "." || t.guard != 0 { println("read") }
+	entries = append(entries, fs.FileInfoToDirEntry(fs.FileInfo{Base: "."}))
+	entries = append(entries, fs.FileInfoToDirEntry(fs.FileInfo{Base: "../escape"}))
+	entries = append(entries, fs.FileInfoToDirEntry(fs.FileInfo{Base: "a/b"}))
+	entries = append(entries, fs.FileInfoToDirEntry(fs.FileInfo{Base: "leaf", Bits: fs.ModeSymlink}))
+	return entries, fs.ErrPermission
+}
+
+type trace struct { events string }
+
+func (t &mut trace) mark(p &string, d &fs.DirEntry, err error) error {
+	t.events = strings.Clone(t.events) + strings.Clone(p)
+	if err != nil {
+		if err != fs.ErrPermission || !d.IsDir() { println("permission") }
+		t.events = strings.Clone(t.events) + "!"
+	}
+	return nil
+}
+
+func partial() {
+	var t tree
+	var record trace
+	mark := record.mark
+	err := walk(t, ".", mark)
+	if err != nil || record.events != "..!leaf" { println("partial") }
+	t.guard = 1
+	ignored := fs.WalkDir(t, ".", func(p &string, d &fs.DirEntry, err error) error { return fs.SkipDir })
+	if ignored != nil { println("skipped") }
+}
+
+func missing(p &string, d &fs.DirEntry, err error) error {
+	if p != "missing" || !errors.Is(err, fs.ErrNotExist) || d.Name() != "" || d.IsDir() { println("missing") }
+	return fs.SkipAll
+}
+
+func sameText(p &string, d &fs.DirEntry, err error) error {
+	return errors.New("skip this directory")
+}
+
+func literal(fn fs.WalkDirFunc) error {
+	var zero fs.DirEntry
+	path := "/missing"
+	fn(path[1:], zero, fs.ErrNotExist)
+	fn(strings.Clone(path[1:]), zero, fs.ErrNotExist)
+	fn("mis" + "sing", zero, fs.ErrNotExist)
+	path = "changed"
+	return fn("missing", zero, fs.ErrNotExist)
+}
+
+func main() {
+	status := walk(files, "dir-data", visit)
+	if status != fs.ErrClosed { println("file skip") }
+	stopped := fs.WalkDir(files, ".", func(p &string, d &fs.DirEntry, err error) error {
+		if p == "dir-data/a" { return fs.SkipDir }
+		if p == "dir-data/a.b" { return fs.SkipAll }
+		if !d.IsDir() { println("ignored skip") }
+		return err
+	})
+	if stopped != nil { println("stop") }
+	if fs.WalkDir(files, "missing", missing) != nil || literal(missing) != fs.SkipAll { println("filtered") }
+	if fs.WalkDir(files, "dir-data/a/file.txt", visit) != nil { println("root skip") }
+	ordinary := fs.WalkDir(files, ".", sameText)
+	if ordinary == nil || errors.Is(ordinary, fs.SkipDir) { println("identity") }
+	partial()
+	println("ok")
+}
