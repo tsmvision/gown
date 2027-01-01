@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify byte searches and view lifetimes. Continue with Fields, Split and Join over owned byte buffers. |
+| First open checks | Check byte splitting, reconstruction and ownership. Continue the inherited package inventory with encoding/hex and its short output, invalid byte and odd input cases. |
 
 ## go1.0.1 work log
 
@@ -430,6 +430,11 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [Byte predicates and rune conversion](go-reuse.md#searching-and-trimming-bytes-in-go101) preserve the tagged byte offsets, including malformed input. [The fixture](testing.md#go-101-byte-predicates) covers 78 original cases. Require E201 on a live input write and E202 on a write through the returned view.
 - [Run 152](https://github.com/tsmvision/gown/actions/runs/53063476196) now has Windows and Ubuntu desktop successes. macOS and final installation checks remain pending. Track [the decoder correction](https://github.com/tsmvision/gown/actions/runs/53063892889) and [the result length checks](https://github.com/tsmvision/gown/actions/runs/53064179695) separately.
+
+### 2026-12-31 · Splitting and joining byte buffers
+
+- [Split, Fields and Join](go-reuse.md#splitting-and-joining-bytes-in-go101) preserve byte boundaries while giving each piece independent storage. The shared size checks protect the string and byte joins. [Tests](testing.md#go-101-byte-splitting-and-joining) include 41 tagged rows and an E204 case for joining a moved collection.
+- Windows passed the desktop jobs for [the decoder correction](https://github.com/tsmvision/gown/actions/runs/53063892889/job/164315167751) and [repetition and replacement](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164316098997). Keep the other hosts and installation checks open for each revision.
 
 ## Standing instructions
 

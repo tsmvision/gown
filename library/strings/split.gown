@@ -75,8 +75,8 @@ func putText(dst &mut []byte, start int, text &string) int {
 func Join(parts &[]string, sep &string) string {
 	if len(parts) == 0 { return "" }
 	if len(parts) == 1 { return Clone(parts[0]) }
-	n := len(sep) * (len(parts)-1)
-	for _, s := range parts { n += len(s) }
+	n := repeatSize(len(sep), len(parts)-1)
+	for _, s := range parts { n = joinedSize(n, len(s)) }
 	data := make([]byte, n)
 	pos := 0
 	for i, part := range parts {

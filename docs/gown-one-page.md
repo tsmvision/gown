@@ -1673,7 +1673,11 @@ A function may return `&[]byte` or `&[]int` from exactly one borrowed input. For
 
 Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `WriteString` appends the UTF-8 bytes of a text literal. `Bytes` borrows the contents and `Reset` clears the length while retaining capacity. Both mutating methods require exclusive access. Use `bytes.Clone` for an independent `[]byte`.
 
-The [byte operations](../examples/bytes.gown) below take two shared `&[]byte` parameters. Either input may be an owner or a view. Both arguments can refer to the same storage. They read bytes without allocating or changing the inputs.
+The [byte operations](../examples/bytes.gown) accept owners and views as shared inputs. The inputs can refer to the same storage. Comparisons and searches read them without allocating. Operations that produce an independent buffer allocate storage for the result.
+
+- `bytes.Split(data, sep)` returns `[][]byte`. Each part owns its bytes. `SplitAfter` keeps the separator on the previous part. `SplitN(data, sep, n)` and `SplitAfterN` return at most `n` parts, keeping the unsplit tail in the last part. Zero returns no parts and a negative limit allows all matches. An empty separator splits at the tagged decoder's boundaries.
+- `bytes.Fields(data)` splits on Unicode white space. `bytes.FieldsFunc(data, test)` calls a `func(int) bool` for each decoded code point. Both omit empty fields and return `[][]byte`.
+- `bytes.Join(parts, sep)` reads a shared `[][]byte` and a shared `[]byte` separator. It returns an independent `[]byte`, including for a single part. Both byte and text joins check the combined length before allocating.
 
 - `bytes.Repeat(data, count)` copies a borrowed buffer. `bytes.Replace(data, old, replacement, n)` applies the same limit as `strings.Replace`. An empty pattern follows `utf8.DecodeRune` boundaries. Both return independent buffers.
 - Repeating a nonempty input requires a nonnegative count. An empty input produces an empty result for any repeat count. For both packages a known invalid result length fails with `E105`, including a product that would wrap. Known result lengths also feed `E104` index checks. Dynamic lengths are checked before allocation.

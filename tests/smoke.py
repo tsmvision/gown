@@ -155,6 +155,7 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-byte-split.gown": "ok\n",
     "tests/pass/go-byte-search.gown": "ok\n",
     "tests/pass/go-replace.gown": "ok\n",
     "tests/pass/go-fold.gown": "ok\n",
@@ -310,6 +311,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "time-unix": (6, "E102"),
         "time-parse": (6, "E102"),
         "os-permission": (6, "E102"),
+        "byte-split-moved": (10, "E204"),
         "byte-trim-loan": (11, "E201"),
         "repeat-overflow": (6, "E105"),
         "fold-moved": (8, "E204"),
@@ -495,6 +497,8 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-byte-split.gown":
+                assert "@gown.bytes.SplitAfterN(" in ir and "@gown.bytes.Join(" in ir
             elif path == "tests/pass/go-byte-search.gown":
                 assert "@gown.bytes.TrimFunc(" in ir and "@gown.bytes.Runes(" in ir
             elif path == "tests/pass/go-replace.gown":

@@ -14,3 +14,8 @@ func replaceSize(size, oldWidth, newWidth, n int) int {
 	if newWidth > 0 && n > (maxBufferLength-kept)/newWidth { return -1 }
 	return kept + n*newWidth
 }
+
+func joinedSize(total, width int) int {
+	if total < 0 || width > maxBufferLength-total { return -1 }
+	return total+width
+}

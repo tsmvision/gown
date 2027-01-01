@@ -1,0 +1,12 @@
+package main
+
+import "bytes"
+
+func main() {
+	data := []byte{97, 44, 98}
+	sep := []byte{44}
+	parts := bytes.Split(data, sep)
+	moved := parts
+	out := bytes.Join(parts, sep)
+	println(len(out))
+}

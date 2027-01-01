@@ -1,0 +1,91 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/bytes/bytes.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+// The tagged decoder sets byte boundaries even for malformed input.
+// Each piece owns its storage, including the unsplit tail.
+func explode(s &[]byte, n int) [][]byte {
+	var parts [][]byte
+	start := 0
+	for start < len(s) {
+		if n > 0 && len(parts) == n-1 {
+			parts = append(parts, Clone(s[start:]))
+			break
+		}
+		_, width := utf8.DecodeRune(s[start:])
+		end := start+width
+		parts = append(parts, Clone(s[start:end]))
+		start = end
+	}
+	return parts
+}
+
+func genSplit(s, sep &[]byte, save, n int) [][]byte {
+	if n == 0 { var empty [][]byte; return empty }
+	if len(sep) == 0 { return explode(s, n) }
+	// Bound capacity by actual matches even with a very large limit.
+	count := Count(s, sep)+1
+	if n > 0 && n < count { count = n }
+	parts := make([][]byte, 0, count)
+	start := 0
+	i := 0
+	for i <= len(s)-len(sep) && len(parts)+1 < count {
+		if s[i] == sep[0] && matchesAt(s, sep, i) {
+			parts = append(parts, Clone(s[start:i+save]))
+			start = i+len(sep)
+			i = start
+		} else {
+			i++
+		}
+	}
+	return append(parts, Clone(s[start:]))
+}
+
+func Split(s, sep &[]byte) [][]byte { return genSplit(s, sep, 0, -1) }
+func SplitN(s, sep &[]byte, n int) [][]byte { return genSplit(s, sep, 0, n) }
+func SplitAfter(s, sep &[]byte) [][]byte { return genSplit(s, sep, len(sep), -1) }
+func SplitAfterN(s, sep &[]byte, n int) [][]byte { return genSplit(s, sep, len(sep), n) }
+
+func Fields(s &[]byte) [][]byte { return FieldsFunc(s, unicode.IsSpace) }
+
+// Keep the field boundaries from the Go scanner. Appending an owned
+// field avoids a separate counting pass over the predicate.
+func FieldsFunc(s &[]byte, test func(int) bool) [][]byte {
+	var fields [][]byte
+	start := -1
+	for i := 0; i < len(s); {
+		r, width := utf8.DecodeRune(s[i:])
+		if test(r) {
+			if start >= 0 {
+				fields = append(fields, Clone(s[start:i]))
+				start = -1
+			}
+		} else if start < 0 {
+			start = i
+		}
+		i += width
+	}
+	if start >= 0 { fields = append(fields, Clone(s[start:])) }
+	return fields
+}
+
+func Join(parts &[][]byte, sep &[]byte) []byte {
+	if len(parts) == 0 { return []byte{} }
+	if len(parts) == 1 { return Clone(parts[0]) }
+	n := repeatSize(len(sep), len(parts)-1)
+	for _, s := range parts { n = joinedSize(n, len(s)) }
+	data := make([]byte, n)
+	pos := 0
+	for i, part := range parts {
+		if i != 0 {
+			added := copy(&mut data[pos:], sep)
+			pos += added
+		}
+		written := copy(&mut data[pos:], part)
+		pos += written
+	}
+	return data
+}

@@ -367,6 +367,8 @@ impl Table {
                         "\n",
                         include_str!("../../../../library/bytes/search.gown"),
                         "\n",
+                        include_str!("../../../../library/bytes/split.gown"),
+                        "\n",
                         include_str!("../../../../library/internal/size.gown"),
                         "\n",
                         include_str!("../../../../library/internal/word.gown"),

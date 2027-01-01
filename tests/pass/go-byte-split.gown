@@ -1,0 +1,140 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/bytes/bytes_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"unicode"
+)
+
+func raw(s &string) []byte {
+	data := make([]byte, len(s))
+	copy(&mut data, s)
+	return data
+}
+
+func expect(parts &[][]byte, count int, joined &string) {
+	sep := []byte{124}
+	out := bytes.Join(parts, sep)
+	want := raw(joined)
+	if len(parts) != count || !bytes.Equal(out, want) { println("parts"); println(joined) }
+}
+
+func split(s, sep &string, n, count int, want &string) {
+	data := raw(s)
+	key := raw(sep)
+	parts := bytes.SplitN(data, key, n)
+	expect(parts, count, want)
+	joined := bytes.Join(parts, key)
+	if n != 0 && !bytes.Equal(joined, data) { println("split") }
+	if n < 0 {
+		all := bytes.Split(data, key)
+		expect(all, count, want)
+	}
+}
+
+func after(s, sep &string, n, count int, want &string) {
+	data := raw(s)
+	key := raw(sep)
+	parts := bytes.SplitAfterN(data, key, n)
+	expect(parts, count, want)
+	var empty []byte
+	joined := bytes.Join(parts, empty)
+	if n != 0 && !bytes.Equal(joined, data) { println("after") }
+	if n < 0 {
+		all := bytes.SplitAfter(data, key)
+		expect(all, count, want)
+	}
+}
+
+func fields(s &string, count int, want &string) {
+	data := raw(s)
+	parts := bytes.Fields(data)
+	expect(parts, count, want)
+	custom := bytes.FieldsFunc(data, unicode.IsSpace)
+	expect(custom, count, want)
+}
+
+func isX(r int) bool { return r == 88 }
+
+func customFields(s &string, count int, want &string) {
+	data := raw(s)
+	parts := bytes.FieldsFunc(data, isX)
+	expect(parts, count, want)
+}
+
+func main() {
+	customFields("", 0, "")
+	customFields("XX", 0, "")
+	customFields("XXhiXXX", 1, "hi")
+	customFields("aXXbXXXcX", 3, "a|b|c")
+	split("abcd", "a", 0, 0, "")
+	split("abcd", "a", -1, 2, "|bcd")
+	split("abcd", "z", -1, 1, "abcd")
+	split("abcd", "", -1, 4, "a|b|c|d")
+	split("1,2,3,4", ",", -1, 4, "1|2|3|4")
+	split("1....2....3....4", "...", -1, 4, "1|.2|.3|.4")
+	split("☺☻☹", "☹", -1, 2, "☺☻|")
+	split("☺☻☹", "~", -1, 1, "☺☻☹")
+	split("☺☻☹", "", -1, 3, "☺|☻|☹")
+	split("1 2 3 4", " ", 3, 3, "1|2|3 4")
+	split("1 2", " ", 3, 2, "1|2")
+	split("123", "", 2, 2, "1|23")
+	split("123", "", 17, 3, "1|2|3")
+	after("abcd", "a", -1, 2, "a|bcd")
+	after("abcd", "z", -1, 1, "abcd")
+	after("abcd", "", -1, 4, "a|b|c|d")
+	after("1,2,3,4", ",", -1, 4, "1,|2,|3,|4")
+	after("1....2....3....4", "...", -1, 4, "1...|.2...|.3...|.4")
+	after("☺☻☹", "☹", -1, 2, "☺☻☹|")
+	after("☺☻☹", "~", -1, 1, "☺☻☹")
+	after("☺☻☹", "", -1, 3, "☺|☻|☹")
+	after("1 2 3 4", " ", 3, 3, "1 |2 |3 4")
+	after("1 2 3", " ", 3, 3, "1 |2 |3")
+	after("1 2", " ", 3, 2, "1 |2")
+	after("123", "", 2, 2, "1|23")
+	after("123", "", 17, 3, "1|2|3")
+	fields("", 0, "")
+	fields(" ", 0, "")
+	fields(" \t ", 0, "")
+	fields("  abc  ", 1, "abc")
+	fields("1 2 3 4", 4, "1|2|3|4")
+	fields("1  2  3  4", 4, "1|2|3|4")
+	fields("1\t\t2\t\t3\t4", 4, "1|2|3|4")
+	fields("1 2 3 4", 4, "1|2|3|4")
+	fields("   ", 0, "")
+	fields("\n™\t™\n", 2, "™|™")
+	fields("☺☻☹", 1, "☺☻☹")
+	split("", "", -1, 0, "")
+	split("abcd", "", 4, 4, "a|b|c|d")
+	split("☺☻☹", "", 3, 3, "☺|☻|☹")
+	split("abcd", "", 2, 2, "a|bcd")
+	split("", ",", -1, 1, "")
+	split("猫🌙a", "", 2, 2, "猫|🌙a")
+	split("a,,", ",", 9223372036854775807, 3, "a||")
+	after("a,b,c", ",", 0, 0, "")
+	after("a,b,c", ",", 1, 1, "a,b,c")
+	fields("a᠎b", 2, "a|b")
+	digits := raw("12a๐๒b1")
+	values := bytes.FieldsFunc(digits, unicode.IsDigit)
+	expect(values, 2, "a|b")
+	data := []byte{0, 237, 160, 128, 255, 247, 191, 191, 191}
+	var empty []byte
+	pieces := bytes.Split(data, empty)
+	joined := bytes.Join(pieces, empty)
+	if len(pieces) != 4 || !bytes.Equal(joined, data) { println("decoder") }
+	data[0] = 90
+	reconstructed := bytes.Join(pieces, empty)
+	if reconstructed[0] != 0 { println("input alias") }
+	pieces[0] = []byte{42}
+	if joined[0] != 0 { println("output alias") }
+	tail := bytes.SplitN(data, empty, 1)
+	one := bytes.Join(tail, empty)
+	tail[0] = []byte{1}
+	if one[0] != 90 { println("single owner") }
+	println("ok")
+}
