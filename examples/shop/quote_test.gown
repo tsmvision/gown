@@ -1,0 +1,41 @@
+package main
+
+import (
+    "context"
+    "io"
+    "net"
+    "net/http"
+    "strconv"
+    "testing"
+    "time"
+)
+
+func serveQuotes(s http.Server, l net.Listener, done chan<- int) {
+    err := s.Serve(l)
+    if err != nil { done <- 0; return }
+    done <- 1
+}
+
+func TestQuote(t &mut testing.T) {
+    mux := http.NewServeMux()
+    mux.HandleFunc("GET /quote/{extra}", func(w &mut http.ResponseWriter, r &mut http.Request) {
+        text := r.PathValue("extra")
+        extra, err := strconv.Atoi(text)
+        if err != nil { return }
+        result := strconv.Itoa(total() + extra)
+        io.WriteString(w, result)
+    })
+    server := http.NewServer(mux)
+    l, err := net.Listen("tcp", "127.0.0.1:0")
+    if err != nil { t.Error("listen"); return }
+    addr := l.Addr()
+    done := make(chan int)
+    go serveQuotes(server, l, done)
+    status, _, body, failed := http.Get(addr, "/quote/16")
+    t.Check(failed == nil && status == 200 && body == "42")
+    ctx, cancel := context.WithTimeout(context.Background(), 10 * time.Second)
+    defer cancel()
+    if server.Shutdown(ctx) != nil { t.Error("shutdown"); return }
+    t.Check(<-done == 1)
+    t.Check(server.Active() == 0)
+}

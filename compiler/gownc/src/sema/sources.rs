@@ -1,3 +1,10 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// The cycle trace adapts go1.27.5 src/cmd/go/internal/load/pkg.go,
+// ImportStack.Pkgs and PackageError.Error. See ../llvm/scheduler/LICENSE and PATENTS.
+
 //! Resolve mapped and provider-supplied packages without accessing the filesystem.
 use super::*;
 use crate::{borrowck, Package, PackageDiagnostic, PackageLoader, PackageResult};
@@ -262,8 +269,19 @@ fn order(
                     continue;
                 }
                 if active.contains(&id) {
-                    return Err(located(parent, import.at.error("E101", format!("import cycle through '{path}'"))
-                        .help("remove this dependency or move shared functions into a separate package")));
+                    // Every active frame has just advanced past the import
+                    // leading to the next frame, including the closing edge.
+                    let at = import.at;
+                    let chain = stack
+                        .iter()
+                        .map(|frame| frame.module.imports[frame.next - 1].path.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" -> ");
+                    return Err(located(
+                        parent,
+                        at.error("E101", format!("import cycle through {chain}"))
+                            .help("remove this dependency or move shared functions into a separate package"),
+                    ));
                 }
             }
             let (id, files) = if let Some(PackageId::Local(index)) = known {

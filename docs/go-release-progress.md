@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 7 of 8. Applications and tools. Track the outstanding hosted demonstrations separately. |
-| Current item | 27 of 32. Reject escaped HTTP requests and verify interrupted responses. |
+| Current item | 28 of 32. Reproduce a pinned package build and a loopback test after installation. |
 | Accepted items | 20 of 32 (63%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20. The latest accepted revision is `cb1ce09`. |
-| First open checks | Check runs 206–210 and item 27. Start clean installation and package resolution for item 28. |
+| First open checks | Check runs 206–211 and both installation paths in item 28. Continue with native C and C++ callers in item 29. |
 | Last report | 2026-12-31 23:00 New York. Next report at 00:00 on 2027-01-01 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -251,6 +251,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - The transport distinguishes premature EOF from successful completion. The loopback peer drains the request, sends two of five promised bytes and either finishes or closes. Check the owned result and all 42 closes with 20 workers, cancellation and zero live allocations at O0 and O2.
 - An escaping request now identifies the HTTP request by name at the task launch. Check E207, the binding and capture notes, the remedy and absence of output on four commands.
 - The pinned Go comparison now includes the transport tests, transfer parser, request and response sources. The 82 source identities, manual check and static release checks passed. Hosted results remain pending.
+
+### 2026-12-31 · Item 28 · Pinned applications after installation
+
+- Adapted the pinned Go import stack to show the first closing edge and full dependency path in E101. The active stack already contains each edge, so successful resolution does no extra traversal.
+- The packaged shop test serves a quote over loopback using the pinned supplier. Compare IR and output across two clean paths, test a missing requirement and a dependency cycle on five commands, verify failed builds preserve the previous binary and recover identical IR after repair.
+- Static checks passed. Run 206 passed all desktops and two installations. Each review still requires its full set of jobs.
 
 ## Resume in order
 

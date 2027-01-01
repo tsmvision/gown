@@ -124,6 +124,51 @@ def consumers(stable):
     print("Consumers: generic library, worker pool, file converter, HTTP, C bridge and channel transfer, 0 source edits")
 
 
+def check_shop(stable, gown):
+    """Build an offline module at two paths using only the installed archive."""
+    roots = [WORK / "shop one", WORK / "another checkout" / "shop"]
+    objects = []
+    expected = "10\n20\n21\n30\n31\n42\n"
+    for root in roots:
+        shutil.copytree(stable / "examples/shop", root)
+        # A competing unversioned file must never override the exact requirement.
+        (root / "vendor/price.gown").write_bytes(b"\xff")
+        objects.append(call(gown, "emit-llvm", root).stdout)
+        exe = root / ("quote" + EXT)
+        call(gown, "build", root, "-o", exe)
+        assert call(exe).stdout == expected
+        assert call(gown, "test", root).stdout == "10\n20\n21\n30\n31\nPASS TestQuote\n"
+    assert objects[0] == objects[1] and objects[0].count("call void @gown.local.1.init.") == 1
+    before = exe.read_bytes()
+    absent = root / ("unexpected" + EXT)
+
+    def reject(location, reason):
+        errors = []
+        for action in ("check", "emit-llvm", "build", "run", "test"):
+            flags = ("-o", absent) if action == "build" else ()
+            p = call(gown, action, root, *flags, reject=True, GOWN_CLANG=str(WORK / "absent clang"))
+            assert not p.stdout and not absent.exists(), p
+            assert f"{location}: E101:" in p.stderr and reason in p.stderr, p
+            errors.append(p.stderr)
+        assert len(set(errors)) == 1, errors
+        p = call(gown, "build", root, "-o", exe, reject=True)
+        assert p.stderr == errors[0] and not p.stdout
+        assert exe.read_bytes() == before and call(exe).stdout == expected
+
+    manifest = root / "gown.mod"
+    original = manifest.read_bytes()
+    manifest.write_bytes(b"module demo/shop\n")
+    reject(f"{root / 'order/cart.gown'}:3:8", "missing exact requirement for 'vendor/price'")
+    manifest.write_bytes(original)
+    price = root / "vendor/price@v2.3.4/b.gown"
+    source = price.read_bytes()
+    price.write_bytes(b'package price\nimport "demo/shop/order"\n')
+    reject(f"{price}:2:8", "demo/shop/order -> vendor/price -> demo/shop/order")
+    price.write_bytes(source)
+    assert call(gown, "emit-llvm", root).stdout == objects[0]
+    print("Installed shop passed in two paths with one dependency initialization and no failed output")
+
+
 def verify():
     assert not (DIST.parent / "Cargo.toml").exists()
     WORK.mkdir()
@@ -178,6 +223,7 @@ def verify():
     exe = WORK / ("answer" + EXT)
     call(gown, "build", app, "-o", exe)
     assert call(exe).stdout == "42\n"
+    check_shop(stable, gown)
     consumers(stable)
     print("Verified archive", archive.name, sha, manifest["revision"])
 

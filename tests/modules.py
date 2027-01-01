@@ -107,6 +107,8 @@ def failures(cli, work):
         error = fail(message)
         if "moved :=" in body:
             assert "E204" in error and f"note: {method}:4:" in error
+        if message == "cycle":
+            assert f"{method}:2:8: E101: import cycle through demo/shop/order -> demo/shop/order" in error, error
         if "wrong" in body:
             assert f"note: {order / 'cart.gown'}:1:" in error
     method.write_bytes(b"package order\n\xff")
@@ -201,6 +203,7 @@ def run(cli, work):
         output = work / (f"shop {i}" + (".exe" if os.name == "nt" else ""))
         invoke(cli, "build", root, "-o", output)
         assert invoke(output).stdout == OUTPUT
+    assert invoke(cli, "test", roots[1]).stdout == "10\n20\n21\n30\n31\nPASS TestQuote\n"
     errors = failures(cli, work)
     print(f"Modules: two checkouts, identical IR, 2 native run/build pairs, {errors} rejections on four commands")
 

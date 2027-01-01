@@ -368,6 +368,10 @@ The [tagged tests](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a11
 
 The [ORETURN check](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/gc/typecheck.c#L1460) and [ascompatte](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/gc/walk.c#L1422) in the 2009 Go compiler treat a sole multi-result call as an ordered result list. The [Gown checker](../compiler/gownc/src/sema/mod.rs) uses its existing call lowering and typed result temporaries. Each result must match exactly. Cleanup releases only the surrounding locals. The [compiler tests](../compiler/gownc/tests/results.rs) and [owner fixture](../tests/pass/results.gown) cover transfers and mismatches. See [LICENSE](../upstream/go1.0.1/LICENSE) and [PATENTS](../upstream/go1.0.1/PATENTS).
 
+## Import cycles in go1.27.5
+
+Adapt [PackageError.Error and ImportStack.Pkgs](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/go/internal/load/pkg.go#L463-L492) to [Gown’s iterative traversal](../compiler/gownc/src/sema/sources.rs). Read the selected import in each active frame only when reporting a cycle. Keep the first closing edge as the primary source location. The package loader resolves exact requirements locally before consulting any unversioned snapshot. Check the [installed module](testing.md#reproducible-local-modules) without a checkout or network fetch.
+
 ## Repository snapshots in go1.0.1
 
 The [Go selectTag loop](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/get.go#L340) ignores the installed version and searches for `go1`. Its [active case](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/tag_test.go#L89) includes 35 candidate labels. Earlier numeric, weekly and release comparisons are commented out in the source. The [dynamic lookup](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/cmd/go/vcs.go#L422) checks for a slash and a dot in the leading hostname before contacting a server.
