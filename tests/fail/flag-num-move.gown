@@ -1,0 +1,9 @@
+package main
+import "flag"
+
+func main() {
+	var f flag.FlagSet
+	values := []string{"-n", "7"}
+	f.Parse(values)
+	println(len(values))
+}

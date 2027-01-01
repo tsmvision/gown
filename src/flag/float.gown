@@ -1,0 +1,24 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/flag/flag.go. See src/slices/LICENSE and PATENTS.
+
+const floatKind = 5
+type Float64Value struct { name string }
+
+func (f &mut FlagSet) Float64(name &string, value float64, usage &string) Float64Value {
+	f.declare(name, strconv.FormatFloat(value, 103, -1, 64), usage, floatKind)
+	return Float64Value{name: strings.Clone(name)}
+}
+
+func (p &Float64Value) Get(f &FlagSet) (float64, error) {
+	s, err := f.read(p.name, floatKind)
+	if err != nil { return 0.0, err }
+	return strconv.ParseFloat(s, 64)
+}
+
+func normalizeText(kind int, value &string) (string, error) {
+	if kind == stringKind { return strings.Clone(value), nil }
+	n, err := strconv.ParseFloat(value, 64)
+	if err != nil { return "", err }
+	return strconv.FormatFloat(n, 103, -1, 64), nil
+}

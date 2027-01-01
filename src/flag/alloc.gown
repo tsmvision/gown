@@ -1,0 +1,6 @@
+// Alloc builds have no host decimal parser. String is the only remaining
+// kind after the integer and boolean branches in FlagSet.Set.
+func normalizeText(kind int, value &string) (string, error) {
+	if kind != stringKind { return "", errors.New("flag: invalid declaration") }
+	return strings.Clone(value), nil
+}

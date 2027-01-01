@@ -96,6 +96,10 @@ Run 242 passed all three native jobs and the Ubuntu and Windows installs. Its ma
 
 Step 06 adds [fmt destination selection](language.md#choosing-an-output-destination) with checked integer, string and boolean arguments. [Output comparisons](standard-library.md#reproduce-the-output-comparison) matched 48,139 Go lines per optimization level. Locally, 630 workspace tests, 43 native cases, 162 diagnostics, 24 sanitizer cases, nine four-command rejections, the manual and all 53 imports passed. The allocator probe balanced 29 acquisitions with 24 resizes. Integer format verbs retain their existing limits. Continue with FlagSet names, initialization and typed numeric values.
 
+Runs 241 and 242 passed three desktop jobs each. macOS installation is queued on both. GitHub accepted the retry of run 244's unstarted macOS job at 12:20 EST. Run 243 passed all 200 sanitizer cases but hit the job limit during fuzzing. GitHub accepted its macOS retry at 12:22. The next push allows 45 minutes per desktop job, keeping the full matrix, all commands and per-case limits. [Run 247](https://github.com/tsmvision/gown/actions/runs/53171956339) at `5158a76` is active on all three hosts.
+
+Step 06 adds [numeric flags](language.md#numeric-flags-and-initialization). [The comparison](standard-library.md#reproduce-the-flagset-comparison) matched 2,620 Go lines per level. Locally 632 workspace tests, 45 native programs, 170 diagnostics, 25 sanitizer cases, seven four-command rejection checks, all 53 imports and the manual passed. The allocator recorded 156 acquisitions and releases with 21 resizes. Continue with log.New, exclusive writers, prefixes, timestamp flags and output errors.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

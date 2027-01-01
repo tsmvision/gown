@@ -14,16 +14,22 @@ import (
 	"strings"
 )
 
-const ContinueOnError = 0
+const (
+	ContinueOnError = 0
+	ExitOnError = 1
+	PanicOnError = 2
+)
 const (
 	intKind = 1
 	boolKind = 2
 	stringKind = 3
+	uintKind = 4
 )
 
 // Descriptors keep independent names. Reading a value borrows the set
 // again, so registering or parsing flags never invalidates a saved pointer.
 type IntValue struct { name string }
+type UintValue struct { name string }
 type BoolValue struct { name string }
 type StringValue struct { name string }
 
@@ -36,6 +42,7 @@ type Flag struct {
 
 type FlagSet struct {
 	name string
+	handling int
 	names []string
 	help []string
 	defaults []string
@@ -51,8 +58,7 @@ type FlagSet struct {
 
 func NewFlagSet(name &string, handling int) FlagSet {
 	var f FlagSet
-	f.name = strings.Clone(name)
-	if handling != ContinueOnError { f.invalid = 1 }
+	f.Init(name, handling)
 	return f
 }
 
@@ -123,7 +129,7 @@ func (f &FlagSet) Lookup(name &string) (Flag, bool) {
 
 func (f &FlagSet) read(name &string, kind int) (string, error) {
 	i := find(f.names, name)
-	if i < 0 || kindAt(f.kinds, i) != kind || f.invalid != 0 {
+	if i < 0 || kindAt(f.kinds, i) != kind || f.invalid != 0 || f.handling != ContinueOnError {
 		return "", errors.New("flag: invalid declaration")
 	}
 	return textAt(f.values, i), nil
@@ -146,7 +152,7 @@ func (p &StringValue) Get(f &FlagSet) (string, error) {
 }
 
 func (f &mut FlagSet) Set(name, value &string) error {
-	if f.invalid != 0 { return errors.New("flag: invalid declaration") }
+	if f.invalid != 0 || f.handling != ContinueOnError { return errors.New("flag: invalid declaration") }
 	i := find(f.names, name)
 	if i < 0 { return errors.New("flag provided but not defined") }
 	kind := kindAt(f.kinds, i)
@@ -155,12 +161,18 @@ func (f &mut FlagSet) Set(name, value &string) error {
 		n, err := strconv.ParseInt(value, 0, 64)
 		if err != nil { return err }
 		text = fmt.Sprintf("%d", n)
+	} else if kind == uintKind {
+		n, err := strconv.ParseUint(value, 0, 64)
+		if err != nil { return err }
+		text = strconv.FormatUint(n, 10)
 	} else if kind == boolKind {
 		b, err := strconv.ParseBool(value)
 		if err != nil { return err }
 		text = strconv.FormatBool(b)
 	} else {
-		text = strings.Clone(value)
+		normalized, err := normalizeText(kind, value)
+		if err != nil { return err }
+		text = normalized
 	}
 	update(&mut f.values, i, text)
 	newFlag := mark(&mut f.seen, i)
@@ -191,7 +203,7 @@ func (f &mut FlagSet) Parse(arguments []string) error {
 	f.parsed = 1
 	f.start = 0
 	f.args = arguments
-	if f.invalid != 0 { return errors.New("flag: invalid declaration") }
+	if f.invalid != 0 || f.handling != ContinueOnError { return errors.New("flag: invalid declaration") }
 	for f.start < len(f.args) {
 		s := textAt(f.args, f.start)
 		if len(s) < 2 || s[0] != 45 { return nil }
@@ -224,4 +236,34 @@ func (f &mut FlagSet) Parse(arguments []string) error {
 		if err != nil { return err }
 	}
 	return nil
+}
+
+// Adapted from go1.27.5 src/flag/flag.go. See src/slices/LICENSE and PATENTS.
+func (f &mut FlagSet) Init(name &string, handling int) {
+	f.name = strings.Clone(name)
+	f.handling = handling
+}
+
+func (f &FlagSet) Name() string { return strings.Clone(f.name) }
+func (f &FlagSet) ErrorHandling() int { return f.handling }
+
+// Both desktop integer widths are 64 bits. Values live in the set and the
+// descriptor owns its lookup key, including after a reallocation or Init.
+func (f &mut FlagSet) Int64(name &string, value int64, usage &string) IntValue {
+	return f.Int(name, value, usage)
+}
+
+func (f &mut FlagSet) Uint(name &string, value uint64, usage &string) UintValue {
+	f.declare(name, strconv.FormatUint(value, 10), usage, uintKind)
+	return UintValue{name: strings.Clone(name)}
+}
+
+func (f &mut FlagSet) Uint64(name &string, value uint64, usage &string) UintValue {
+	return f.Uint(name, value, usage)
+}
+
+func (p &UintValue) Get(f &FlagSet) (uint64, error) {
+	s, err := f.read(p.name, uintKind)
+	if err != nil { return 0, err }
+	return strconv.ParseUint(s, 10, 64)
 }

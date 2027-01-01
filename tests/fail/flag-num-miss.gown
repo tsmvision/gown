@@ -1,0 +1,8 @@
+package main
+import "flag"
+
+func main() {
+	var f flag.FlagSet
+	n := f.Uint64("u", 1, "")
+	_, err := n.Get(1)
+}

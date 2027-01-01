@@ -102,6 +102,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-append-numbers.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-quotes.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-fmt-output.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-flag-numbers.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")

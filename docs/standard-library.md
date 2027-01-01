@@ -24,6 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [flag](../src/flag/flag.gown) | [FlagSet initialization and numeric declarations](language.md#numeric-flags-and-initialization), Bool, String, Lookup, Set, Parse and argument accessors | Owned descriptors, ContinueOnError, int64 and desktop uint64 in alloc and std. [Float64](../src/flag/float.gown) requires std. Global arguments, callbacks, usage generation and automatic exit remain open. |
 | [fmt](../src/fmt/format.gown) | [Sprint, Append, Fprint and Print families](language.md#choosing-an-output-destination), each with newline and integer format variants. Errorf retains one prefix. | Plain and newline calls can mix int, string and bool. Writers are exclusive. Standard output requires std. More argument types, formatted text and scanning remain open. |
 | [strconv](../src/strconv/quote.gown), [unicode/utf8](../src/unicode/utf8/utf8.gown) | [AppendInt, AppendUint, AppendFloat, AppendRune and all 18 exported quote.go functions](language.md#appending-numbers-and-quoting-text) | Buffer destinations move. All text results own valid UTF-8 without NUL. The decimal formatter supports e, f and g within documented precision limits. |
 | [errors](language.md#inspecting-error-causes) | [Go wrap.go](https://github.com/golang/go/blob/go1.27.5/src/errors/wrap.go). New, Is, As, Unwrap and AsType. [Typed inspection cases](../tests/pass/go-error-inspection.gown) | Copyable status with a single static prefix. Five concrete decoder types and the error target. A failed AsType produces a fresh zero value. Joined errors and user-defined matching remain open. |
@@ -260,6 +261,26 @@ do
     "$base/consumers-$level" > "$base/consumers-$level.txt"
     cmp "$base/consumers.expected" "$base/consumers-$level.txt"
     wc -l "$base/consumers-$level.txt"
+done
+```
+
+## Reproduce the FlagSet comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). The [driver](../tests/stdlib/flag-numbers.gown) compares 524 typed declarations, including negative zero, extreme integers, bases, infinity, NaN and a subnormal float. Both native builds match 2,620 Go lines. Failed updates and the caller's control over process exit are tested [separately](../tests/pass/go-flag-numbers.gown).
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/"flag"/"flag"; "fmt"/' -e 's/println(/fmt.Println(/g' -e 's/\&string/string/g' -e 's/entry, _ :=/entry :=/' -e 's/entry.Value)/entry.Value.String())/' -e 's/FormatInt(n,/FormatInt(int64(n),/g' tests/stdlib/flag-numbers.gown > "$base/flag-numbers.go"
+go run "$base/flag-numbers.go" > "$base/flag-numbers.expected"
+test "$(wc -l < "$base/flag-numbers.expected")" -eq 2620
+"$GOWN" emit-llvm tests/stdlib/flag-numbers.gown > "$base/flag-numbers.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/flag-numbers.ll" -o "$base/flag-numbers-$level"
+    "$base/flag-numbers-$level" > "$base/flag-numbers-$level.txt"
+    cmp "$base/flag-numbers.expected" "$base/flag-numbers-$level.txt"
+    wc -l "$base/flag-numbers-$level.txt"
 done
 ```
 

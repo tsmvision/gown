@@ -341,6 +341,10 @@ The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips
 
 The [entry program](../tests/pass/go-iter-entries.gown) covers map pairs, independent keys and values, views into temporary inputs, a successful empty part, early stop, string replacement and deletion, and chunk sizes up to the maximum integer. Check 29 balanced allocations and one resize. The [compiler tests](../compiler/gownc/tests/iter_entries.rs) verify final-use borrows, a single scanner step and invalid producer types. Run eight desktop rejections and the [order-independent comparison](standard-library.md#reproduce-the-entry-and-part-comparisons).
 
+## Numeric FlagSet checks
+
+Run `cargo test -p gownc --test flag_numeric`, [the native case](../tests/pass/go-flag-numbers.gown) and the [comparison](standard-library.md#reproduce-the-flagset-comparison). Keep declarations across Init, verify snapshots and typed reads, reject incompatible numeric values, and leave failed updates uncommitted. Verify 156 paired allocations and 21 resizes at both optimization levels. All seven `flag-num-` fixtures must fail before output on all four commands. Verify alloc builds exclude the host decimal functions and Float64.
+
 ## Output destination checks
 
 Run `cargo test -p gownc --test format_output --test formatting`. Check [writer, buffer and console output](../tests/pass/go-fmt-output.gown) at both optimization levels. Expect one writer call, left-to-right argument evaluation, preservation of the borrowed string and exact partial write reporting. The external allocator must pair 29 acquisitions and record 24 resizes. Check all nine `fmt-out-` failures on the four commands. Repeat [the Go comparison](standard-library.md#reproduce-the-output-comparison).
@@ -483,6 +487,8 @@ The original [closure](../examples/closure.gown) still requires five allocations
 [Compiler cases](../compiler/gownc/tests/json_records.rs) exercise Unicode range endpoints, a hole in a strided range, letters added after Unicode 6.0, non-decimal numerals, reserved characters and duplicate tags. Check the tag's first byte on line 2 at column 23 and the same diagnostic from both compiler entry points. In [structured tests](../tests/structured.py), build the [tagged record](../tests/data/json/tagkeys.gown) at O0 and O2. Decode literal and escaped names, compare encoded bytes and require the complete typed path and original value for missing or invalid fields.
 
 ## Desktop acceptance
+
+The desktop job allows 45 minutes for the complete suite. On [run 243](https://github.com/tsmvision/gown/actions/runs/53168128800), macOS passed all 200 sanitizer cases and started fuzzing with about 75 seconds left in the original 30-minute window. Keep every verification step and each per-case timeout. A cancelled job remains unverified until its retry succeeds.
 
 The [scheduler checks](scheduler.md#acceptance) replay 15 programs with one and three workers. Use [a waiting foreign function](../tests/scheduler/blocking.gown) to test independent task progress at O0 and O2. Run the [Go relay](scheduler.md#upstream-channel-chain) with 10,000 links on two workers. Measure the [common workload](../tests/scheduler/load.gown) in both modes at 64 tasks. The 10,000-task pooled run requires 10,000 registered waits, three process threads including main, each ID exactly once and zero remaining task records after reclamation. Keep raw times, peak resident bytes and process thread counts in the hosted log.
 

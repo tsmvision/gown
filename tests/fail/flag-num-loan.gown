@@ -1,0 +1,9 @@
+package main
+import "flag"
+
+func main() {
+	var f flag.FlagSet
+	read := &f
+	f.Init("later", 0)
+	println(read.Name())
+}

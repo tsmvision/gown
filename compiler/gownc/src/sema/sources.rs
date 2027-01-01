@@ -227,7 +227,9 @@ fn order(
             let (id, files) = if let Some(PackageId::Local(index)) = known {
                 // Every dynamically loaded package is already active or visited.
                 (PackageId::Local(index), vec![packages[index].source])
-            } else if let Some((import_path, Some(source))) = crate::stdlib::lookup(path) {
+            } else if let Some((import_path, Some(source))) =
+                crate::stdlib::source_for(path, profile)
+            {
                 if path == "hash/maphash" && profile != Profile::Std {
                     return Err(located(
                         parent,

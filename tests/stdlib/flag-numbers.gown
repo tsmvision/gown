@@ -1,0 +1,43 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/flag/flag.go and flag_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"flag"
+	"strconv"
+)
+
+func compare(kind int, value &string) {
+	f := flag.NewFlagSet("original", flag.ContinueOnError)
+	if kind == 0 { f.Int64("key", -13, "signed") }
+	if kind == 1 { f.Uint("key", 7, "unsigned") }
+	if kind == 2 { f.Uint64("key", 1234, "wide") }
+	if kind == 3 { f.Float64("key", 1.25, "decimal") }
+	f.Init("new", flag.ContinueOnError)
+	println(f.Name())
+	println(int(f.ErrorHandling()))
+	if f.Set("key", value) != nil { println("failed"); return }
+	entry, _ := f.Lookup("key")
+	println(entry.DefValue)
+	println(entry.Value)
+	println(f.NFlag())
+}
+
+func main() {
+	for n := 0; n <= 128; n++ {
+		compare(0, "-0x"+strconv.FormatInt(n, 16))
+		compare(1, "0o"+strconv.FormatInt(n, 8))
+		compare(2, "0b"+strconv.FormatInt(n, 2))
+		compare(3, strconv.FormatInt(n, 10)+".125e-2")
+	}
+	compare(0, "-9223372036854775808")
+	compare(0, "9223372036854775807")
+	compare(1, "18446744073709551615")
+	compare(2, "0xffff_ffff_ffff_ffff")
+	compare(3, "-0.0")
+	compare(3, "1e-308")
+	compare(3, "NaN")
+	compare(3, "+Inf")
+}

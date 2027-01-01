@@ -1,0 +1,50 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/flag/flag.go and flag_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import f "flag"
+
+func main() {
+	var fs f.FlagSet
+	if fs.Name() != "" || fs.ErrorHandling() != f.ContinueOnError { println("zero") }
+	fs.Init("server", f.ContinueOnError)
+	name := fs.Name()
+	i := fs.Int64("signed", -7, "integer")
+	u := fs.Uint("limit", 42, "unsigned")
+	large := fs.Uint64("size", 18446744073709551615, "large")
+	ratio := fs.Float64("ratio", 1.25, "fraction")
+	state, found := fs.Lookup("size")
+	if !found || state.DefValue != "18446744073709551615" { println("default") }
+	fs.Init("worker", f.ContinueOnError)
+	if name != "server" || fs.Name() != "worker" { println("name") }
+	err := fs.Parse([]string{"--signed=-0x80", "-limit", "077", "-size=0b1_011", "-ratio", "1.5e-2", "tail"})
+	if err != nil || fs.NFlag() != 4 || fs.Arg(0) != "tail" { println("parse") }
+	n, ei := i.Get(fs)
+	m, eu := u.Get(fs)
+	b, eb := large.Get(fs)
+	x, ex := ratio.Get(fs)
+	if n != -128 || m != 63 || b != 11 || x != 0.015 { println("values") }
+	if ei != nil || eu != nil || eb != nil || ex != nil { println("read") }
+	if fs.Set("size", "-1") == nil || fs.Set("limit", "18446744073709551616") == nil { println("overflow") }
+	if fs.Set("ratio", "not-a-number") == nil || fs.Set("ratio", "1e999") == nil { println("float") }
+	current, _ := fs.Lookup("ratio")
+	if current.Value != "0.015" || current.DefValue != "1.25" { println("normalize") }
+	preserved, _ := fs.Lookup("size")
+	if preserved.Value != "11" || fs.NFlag() != 4 { println("overwrite") }
+	if fs.Set("ratio", "-2.5000") != nil { println("update") }
+	again, _ := ratio.Get(fs)
+	if again != -2.5 || fs.NFlag() != 4 { println("duplicate") }
+	var other f.FlagSet
+	other.String("size", "11", "")
+	_, wrong := large.Get(other)
+	if wrong == nil { println("wrong kind") }
+	other.Init("bad", f.ExitOnError)
+	if other.ErrorHandling() != f.ExitOnError || other.Parse([]string{}) == nil { println("exit") }
+	other.Init("panic", f.PanicOnError)
+	if other.Parse([]string{}) == nil { println("panic") }
+	other.Init("retry", f.ContinueOnError)
+	if other.Parse([]string{"-size", "accepted"}) != nil { println("retry") }
+	println("ok")
+}

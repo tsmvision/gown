@@ -1,0 +1,8 @@
+package main
+import "flag"
+
+func main() {
+	var f flag.FlagSet
+	n := -1
+	f.Uint("u", n, "")
+}

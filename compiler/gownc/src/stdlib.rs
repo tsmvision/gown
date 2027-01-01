@@ -29,7 +29,7 @@ const PACKAGES: &[(&str, Option<&str>)] = &[
     ("encoding/json", None),
     ("encoding/pem", None),
     ("errors", None),
-    ("flag", source!("flag/flag.gown")),
+    ("flag", source!("flag/flag.gown", "flag/float.gown")),
     ("fmt", None),
     ("hash", source!("hash/hash.gown")),
     ("hash/adler32", source!("hash/adler32/adler32.gown")),
@@ -100,6 +100,17 @@ pub fn standard_packages() -> impl Iterator<Item = &'static str> {
 pub(crate) fn lookup(path: &str) -> Option<(&'static str, Option<&'static str>)> {
     let i = PACKAGES.binary_search_by_key(&path, |entry| entry.0).ok()?;
     Some(PACKAGES[i])
+}
+
+// The host decimal parser and formatter are available only in std.
+pub(crate) fn source_for(
+    path: &str,
+    profile: crate::Profile,
+) -> Option<(&'static str, Option<&'static str>)> {
+    if path == "flag" && profile == crate::Profile::Alloc {
+        return Some(("flag", source!("flag/flag.gown", "flag/alloc.gown")));
+    }
+    lookup(path)
 }
 
 #[cfg(test)]

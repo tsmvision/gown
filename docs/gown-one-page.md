@@ -1392,6 +1392,27 @@ This prints `42` and `report`. `Parse` takes ownership of the argument slice, wh
 
 `Set(name, value)` validates before replacing a value. `item, ok := flags.Lookup(name)` returns a snapshot with `Name`, `Usage`, `DefValue` and `Value` strings. Invalid declarations, including duplicate names, make subsequent parsing and setting fail. Handle missing values, unknown flags, help requests and invalid conversions through the returned error. Automatic command-line acquisition, global flag variables, process exit and generated usage output remain open.
 
+#### Numeric flags and initialization
+
+```gown
+package main
+
+import "flag"
+
+func main() {
+    var options flag.FlagSet
+    options.Init("serve", flag.ContinueOnError)
+    limit := options.Uint64("limit", 0, "request limit")
+    if options.Parse([]string{"-limit=0xff"}) != nil { return }
+    n, err := limit.Get(options)
+    if err == nil { println(n) }
+}
+```
+
+This prints `255`. In `alloc` and `std`, `Int64` shares the signed 64-bit descriptor with `Int`. `Uint` and `Uint64` accept and return `uint64` on desktop hosts. Text inputs use base zero, including binary, octal and hexadecimal prefixes. In `std`, `Float64` accepts the decimal forms supported by `strconv.ParseFloat`. A number's lookup snapshot contains its normalized spelling. A failed conversion preserves the previous value and distinct flag count.
+
+`Name()` returns an owned copy and `ErrorHandling()` returns the selected policy. Calling `Init` changes those two settings while retaining the declarations and their values. Use `flag.ContinueOnError` for parsing. The identifiers `ExitOnError` and `PanicOnError` can be inspected. They cause parsing and setting to return an error because this implementation leaves termination to the caller.
+
 ### Scalar reflection
 
 Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns a copyable, opaque `reflect.Type`. Compare it with another type or with `nil`. Both `reflect.TypeOf(nil)` and the initial value of `var t reflect.Type` are nil. Zero numbers, `false` and the empty string have non-nil types.
