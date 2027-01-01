@@ -65,12 +65,16 @@ def check_cli(gown, version, work):
     print("Verified all command help, usage, streams, exit codes and", len(paths), "standard imports")
 
 
+DEFAULT_LOG = ("api: request=42 true\napi: status 100%\napi: ok 2 false\n"
+               "api: 4 5\napi: 9 8\nπ two\nlines\n\n")
+
+
 def check_standard_library(gown, root, work):
     """Run the same native probe from the checkout and each standalone archive."""
-    def run(*args, reject=False):
+    def run(*args, reject=False, stderr=""):
         result = subprocess.run([gown, *args], cwd=work, capture_output=True, encoding="utf-8", timeout=60)
         assert result.returncode == int(reject), (args, result)
-        assert not (result.stdout if reject else result.stderr), (args, result)
+        assert (result.stdout if reject else result.stderr) == stderr, (args, result)
         return result.stderr if reject else result.stdout
 
     source = root / "examples/stdlib.gown"
@@ -104,6 +108,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-fmt-output.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-flag-numbers.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-logger.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-default-log.gown", stderr=DEFAULT_LOG) == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")

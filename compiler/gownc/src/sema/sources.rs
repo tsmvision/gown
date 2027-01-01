@@ -320,6 +320,25 @@ pub(crate) fn lower(
         }
     }
     let ordered = order(root, &mut paths, options.profile, packages, loader)?;
+    // An application can declare a C write function when log is absent.
+    // With log linked, keep the host descriptor ABI unambiguous, including
+    // when a dependency was the package that imported log.
+    if ordered
+        .iter()
+        .any(|u| u.module.imports.iter().any(|imp| imp.path == "log"))
+    {
+        for f in ordered.iter().flat_map(|u| &u.module.functions) {
+            if f.linkage != Linkage::Internal && matches!(f.name.as_str(), "write" | "_write") {
+                return Err(f
+                    .at
+                    .error(
+                        "E301",
+                        format!("'{}' is reserved by the log writer", f.name),
+                    )
+                    .into());
+            }
+        }
+    }
     // Allocate one immutable width table before lowering. Its rows follow
     // dependency order and are shared by all MIR bodies, including adapters.
     let mut table = Table {

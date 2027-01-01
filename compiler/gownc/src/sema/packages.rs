@@ -127,7 +127,11 @@ impl Table {
                         return Err(at.error("E302", "log requires the std profile"));
                     }
                     self.logger_signatures();
-                    include_str!("../../../../src/log/log.gown")
+                    concat!(
+                        include_str!("../../../../src/log/log.gown"),
+                        "\n",
+                        include_str!("../../../../src/log/default.gown")
+                    )
                 }
                 "cmp" if self.options.profile != Profile::Core => concat!(
                     include_str!("../../../../src/cmp/cmp.gown"),
@@ -620,6 +624,12 @@ impl Table {
             if package == "fmt" && self.options.profile == Profile::Std {
                 package_scope.register("writeStdout", &[(Mode::Shared, BYTES)], &[Ty::INT]);
             }
+            if package == "log" {
+                package_scope.register("standardError", &[(Mode::Shared, BYTES)], &[Ty::INT]);
+                package_scope.register("defaultFlags", &[], &[Ty::INT]);
+                package_scope.register("setDefaultFlags", &[(Mode::Value, Ty::INT)], &[]);
+                package_scope.register("defaultPrefix", &[], &[Ty::String]);
+            }
             if package == "slices" || package == "cmp" {
                 // Exchange moves text out of a slice in the sorter and cmp.Or.
                 package_scope
@@ -749,6 +759,16 @@ impl Table {
             }
             if package == "fmt" {
                 symbols.insert("writeStdout".into(), "internal.writeStdout".into());
+            }
+            if package == "log" {
+                for name in [
+                    "standardError",
+                    "defaultFlags",
+                    "setDefaultFlags",
+                    "defaultPrefix",
+                ] {
+                    symbols.insert(name.into(), format!("internal.{name}"));
+                }
             }
             if package == "strconv" {
                 for name in [

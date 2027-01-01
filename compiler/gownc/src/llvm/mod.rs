@@ -1060,6 +1060,21 @@ done:
     if uses(Ty::Logger) || calls("log.New") {
         header.push_str(include_str!("logger.ll"));
     }
+    if calls("internal.standardError") {
+        let (decl, write) = if cfg!(windows) {
+            ("declare i32 @_write(i32, ptr, i32)", "%size = trunc i64 %len to i32\n  %count = call i32 @_write(i32 2, ptr %p, i32 %size)\n  %n = sext i32 %count to i64")
+        } else {
+            (
+                "declare i64 @write(i32, ptr, i64)",
+                "%n = call i64 @write(i32 2, ptr %p, i64 %len)",
+            )
+        };
+        header.push_str(
+            &include_str!("log-default.ll")
+                .replace("WRITE_DECL", decl)
+                .replace("WRITE_CALL", write),
+        );
+    }
     if uses(Ty::HexDumper) || calls("hex.Dumper") {
         header.push_str(include_str!("hex-dumper.ll"));
     }

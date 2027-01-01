@@ -24,7 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. Source file lookup, global logging, redirection and termination helpers remain open. |
+| [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. [Default logging](language.md#default-logging) uses stderr and a literal prefix. Source file lookup, redirection and termination helpers remain open. |
 | [flag](../src/flag/flag.gown) | [FlagSet initialization and numeric declarations](language.md#numeric-flags-and-initialization), Bool, String, Lookup, Set, Parse and argument accessors | Owned descriptors, ContinueOnError, int64 and desktop uint64 in alloc and std. [Float64](../src/flag/float.gown) requires std. Global arguments, callbacks, usage generation and automatic exit remain open. |
 | [fmt](../src/fmt/format.gown) | [Sprint, Append, Fprint and Print families](language.md#choosing-an-output-destination), each with newline and integer format variants. Errorf retains one prefix. | Plain and newline calls can mix int, string and bool. Writers are exclusive. Standard output requires std. More argument types, formatted text and scanning remain open. |
 | [strconv](../src/strconv/quote.gown), [unicode/utf8](../src/unicode/utf8/utf8.gown) | [AppendInt, AppendUint, AppendFloat, AppendRune and all 18 exported quote.go functions](language.md#appending-numbers-and-quoting-text) | Buffer destinations move. All text results own valid UTF-8 without NUL. The decimal formatter supports e, f and g within documented precision limits. |
@@ -262,6 +262,28 @@ do
     "$base/consumers-$level" > "$base/consumers-$level.txt"
     cmp "$base/consumers.expected" "$base/consumers-$level.txt"
     wc -l "$base/consumers-$level.txt"
+done
+```
+
+## Reproduce the default logger comparison
+
+With [the comparison setup](#reproduce-the-division-comparison), run [one driver](../tests/stdlib/default-log.gown) unchanged in both languages. Each build matched all 511 lines of standard output and 2,555 lines of standard error, including empty and Unicode prefixes, mixed arguments, trailing newlines and multiline messages.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+cp tests/stdlib/default-log.gown "$base/default-log.go"
+go run "$base/default-log.go" > "$base/default-log.expected" 2> "$base/default-log.err"
+test "$(wc -l < "$base/default-log.expected")" -eq 511
+"$GOWN" emit-llvm tests/stdlib/default-log.gown > "$base/default-log.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/default-log.ll" -o "$base/default-log-$level"
+    "$base/default-log-$level" > "$base/default-log-$level.txt" 2> "$base/default-log-$level.err"
+    cmp "$base/default-log.expected" "$base/default-log-$level.txt"
+    cmp "$base/default-log.err" "$base/default-log-$level.err"
+    wc -l "$base/default-log-$level.err"
+    wc -l "$base/default-log-$level.txt"
 done
 ```
 

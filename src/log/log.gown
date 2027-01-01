@@ -46,13 +46,18 @@ func formatHeader(prefix &string, flags int) []byte {
 	return out
 }
 
+func line(prefix &string, flags int, text &string) []byte {
+	data := formatHeader(prefix, flags)
+	data = add(data, text)
+	if len(data) == 0 || data[len(data)-1] != 10 { data = append(data, 10) }
+	return data
+}
+
 func output(w &mut io.Writer, prefix &string, flags, depth int, text &string) error {
 	if flags & (Lshortfile | Llongfile) != 0 {
 		return errors.New("log: source file lookup is unavailable")
 	}
-	data := formatHeader(prefix, flags)
-	data = add(data, text)
-	if len(data) == 0 || data[len(data)-1] != 10 { data = append(data, 10) }
+	data := line(prefix, flags, text)
 	n, err := w.Write(data)
 	if n < 0 || n > len(data) { return errors.New("log: invalid write result") }
 	return err

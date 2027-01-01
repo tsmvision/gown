@@ -7,7 +7,7 @@ use super::*;
 impl Builder<'_> {
     pub(super) fn logger_print(
         &mut self,
-        receiver: String,
+        receiver: Option<String>,
         name: &str,
         mut args: Vec<Expr>,
         at: Span,
@@ -16,14 +16,21 @@ impl Builder<'_> {
         if !matches!(site, CallSite::Direct) {
             return Err(at.error("E205", "logging requires a synchronous writer"));
         }
-        let recv = Expr {
-            at,
-            kind: Value::Read(Path {
-                name: receiver,
-                part: Part::Whole,
-            }),
+        let mut params = Vec::new();
+        let symbol = if let Some(name) = receiver {
+            let recv = Expr {
+                at,
+                kind: Value::Read(Path {
+                    name,
+                    part: Part::Whole,
+                }),
+            };
+            let (logger, _) = self.borrow_argument(recv, Mode::Unique, Some(Ty::Logger), true)?;
+            params.push(logger);
+            "log.Logger.Output"
+        } else {
+            "log.Output"
         };
-        let (logger, _) = self.borrow_argument(recv, Mode::Unique, Some(Ty::Logger), true)?;
         let render = if name == "Print" {
             "Sprint"
         } else {
@@ -56,30 +63,26 @@ impl Builder<'_> {
         };
         let message = self.temporary_string(value, at);
         let status = self.temp();
+        params.push(Argument::Value(Operand::Literal(2), Ty::INT, at));
+        params.push(Argument::Borrow(message, false, at));
         self.emit(
             at,
-            Action::Call(
-                vec![(status, Ty::Error)],
-                "log.Logger.Output".into(),
-                vec![
-                    logger,
-                    Argument::Value(Operand::Literal(2), Ty::INT, at),
-                    Argument::Borrow(message, false, at),
-                ],
-            ),
+            Action::Call(vec![(status, Ty::Error)], symbol.into(), params),
         );
         self.emit(at, Action::Release(message));
         Ok(CallResult::Void)
     }
 
-    pub(super) fn mixed_print(&self, name: &str, args: &[Expr]) -> bool {
+    pub(super) fn mixed_print(&self, package: &str, name: &str, args: &[Expr]) -> bool {
         let fixed = match name {
             "Append" | "Appendln" | "Fprint" | "Fprintln" => 1,
             "Sprint" | "Sprintln" | "Print" | "Println" => 0,
             _ => return false,
         };
         // Leave expanded integer slices on the normal variadic path.
-        self.table.functions.contains_key(&format!("fmt.{name}"))
+        self.table
+            .functions
+            .contains_key(&format!("{package}.{name}"))
             && !matches!(args.last().map(|e| &e.kind), Some(Value::Spread(_)))
             && args.iter().skip(fixed).any(|e| {
                 self.text_candidate(e)

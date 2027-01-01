@@ -341,6 +341,10 @@ The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips
 
 The [entry program](../tests/pass/go-iter-entries.gown) covers map pairs, independent keys and values, views into temporary inputs, a successful empty part, early stop, string replacement and deletion, and chunk sizes up to the maximum integer. Check 29 balanced allocations and one resize. The [compiler tests](../compiler/gownc/tests/iter_entries.rs) verify final-use borrows, a single scanner step and invalid producer types. Run eight desktop rejections and the [order-independent comparison](standard-library.md#reproduce-the-entry-and-part-comparisons).
 
+## Default logger checks
+
+Run [go-default-log](../tests/pass/go-default-log.gown) both through the CLI and as a native program. Compare stdout and stderr separately, including the final blank line. Check initial flags, Unicode prefixes, retained copies, mixed arguments, spreads, embedded newlines and rejected source options. The [compiler tests](../compiler/gownc/tests/default_log.rs) check six invalid programs, prefix storage and conditional C symbol reservations. The [Go comparison](standard-library.md#reproduce-the-default-logger-comparison) exercises both streams at two optimization levels.
+
 ## Logger checks
 
 Run `cargo test -p gownc --test logger --test format_output`, [the logger fixture](../tests/pass/go-logger.gown) and the [comparison](standard-library.md#reproduce-the-logger-comparison). Test all 11 `logger-` rejections before output. Verify one write per complete message, UTC microseconds, prefix replacement, error propagation, release after early return, discarded construction and access to the writer after the last use. At each optimization level the allocator should record 61 acquisitions and releases plus 44 resizes. Verify the package is listed, reserved and excluded from core and alloc.

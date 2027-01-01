@@ -199,6 +199,7 @@ impl Table {
     }
 
     pub(super) fn logger_signatures(&mut self) {
+        self.register("log.SetPrefix", &[(Mode::Value, Ty::TextLiteral)], &[]);
         let integer = (Mode::Value, Ty::INT);
         let prefix = (Mode::Value, Ty::String);
         let text = (Mode::Shared, Ty::String);

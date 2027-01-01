@@ -2841,7 +2841,13 @@ impl Builder<'_> {
             if package == "errors" && (name == "AsType" || name.starts_with("AsType.")) {
                 return self.error_as_type(&name, args, at, site);
             }
-            if package == "fmt" && self.mixed_print(&name, &args) {
+            if package == "log"
+                && matches!(name.as_str(), "Print" | "Println")
+                && self.mixed_print("log", &name, &args)
+            {
+                return self.logger_print(None, &name, args, at, site);
+            }
+            if package == "fmt" && self.mixed_print("fmt", &name, &args) {
                 return self.print_arguments("fmt", &name, args, at, site);
             }
             if package == "iter" && matches!(name.as_str(), "Pull" | "Pull2") {
@@ -2926,7 +2932,7 @@ impl Builder<'_> {
             if self.out.locals[slot].ty == Ty::Logger
                 && matches!(name.as_str(), "Print" | "Println")
             {
-                return self.logger_print(n, &name, args, at, site);
+                return self.logger_print(Some(n), &name, args, at, site);
             }
             if self.table.testing == Some(self.out.locals[slot].ty)
                 && matches!(name.as_str(), "Check" | "Fail" | "Error")
@@ -3393,6 +3399,10 @@ impl Builder<'_> {
             }
             if ty == Ty::TextLiteral {
                 let Value::Text(text)=arg.kind else{return Err(arg.at.error("E102","expected a text literal"))};
+                if name == "log.SetPrefix" {
+                    operands.push(Argument::StaticString(text));
+                    continue;
+                }
                 let text = if name == "fmt.Errorf" {
                     text.strip_suffix("%w")
                         .filter(|prefix| !prefix.contains('%'))

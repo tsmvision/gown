@@ -1,0 +1,7 @@
+package main
+import "log"
+
+func main() {
+	b := []byte{34}
+	log.standardError(b)
+}

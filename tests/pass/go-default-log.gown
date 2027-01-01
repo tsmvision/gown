@@ -1,0 +1,30 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/log/log_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"log"
+	"fmt"
+)
+
+func main() {
+	if log.Flags() != log.LstdFlags || log.Prefix() != "" { println("defaults") }
+	log.SetFlags(0)
+	log.SetPrefix("api: ")
+	first := log.Prefix()
+	log.Print("request=", 42, true)
+	log.Printf("status %d%%\n", 100)
+	log.Println("ok", 2, false)
+	log.Println([]int{4, 5}...)
+	log.Print(9, 8)
+	log.SetFlags(log.Lmsgprefix | log.LUTC)
+	log.SetPrefix("π ")
+	if log.Flags() != 96 || first != "api: " || log.Prefix() != "π " { println("metadata") }
+	if log.Output(2, "two\nlines") != nil { println("output") }
+	log.SetPrefix("")
+	log.Println()
+	log.SetFlags(log.Llongfile)
+	if log.Output(2, "not written") == nil { println("location") }
+	fmt.Println("ok")
+}

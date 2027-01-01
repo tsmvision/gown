@@ -816,6 +816,27 @@ func main() {
 }
 ```
 
+### Default logging
+
+```gown
+package main
+
+import "log"
+
+func main() {
+    log.SetFlags(0)
+    log.SetPrefix("api: ")
+    log.Println("ok", 200)
+    println("ok")
+}
+```
+
+This writes `api: ok 200` to standard error and `ok` to standard output. In `std`, the package functions `log.Print`, `log.Println`, `log.Printf` and `log.Output` use the process default logger. Its initial prefix is empty and its flags are `log.LstdFlags`. The formatting rules and flag options match the [writer methods](#logging-to-a-writer).
+
+Use a string literal with `log.SetPrefix` so the process retains only immutable program data. `log.Prefix()` returns a separate string. `log.Flags()` and `log.SetFlags(bits)` access the current options. Prefix and flags are updated independently. Use a local logger for a dynamic prefix or a different destination.
+
+Only `log.Output(depth, text)` returns errors. It rejects file lookup flags, records longer than 2,147,483,647 bytes including the header and newline, and failed or short writes. Each record uses one write. Ordering between concurrent writers is unspecified.
+
 ### Logging to a writer
 
 ```gown

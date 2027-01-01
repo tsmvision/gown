@@ -1,0 +1,9 @@
+package main
+import "log"
+extern "C" {
+	func write(x int) int
+}
+
+func main() {
+	log.Print(1)
+}

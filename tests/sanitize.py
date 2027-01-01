@@ -159,6 +159,7 @@ CASES = {
     "tests/pass/go-fmt-output.gown": "ok\n",
     "tests/pass/go-flag-numbers.gown": "ok\n",
     "tests/pass/go-logger.gown": "ok\n",
+    "tests/pass/go-default-log.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

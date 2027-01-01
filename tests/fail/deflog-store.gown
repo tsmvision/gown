@@ -1,0 +1,8 @@
+package main
+import "log"
+
+func main() {
+	args := []int{7, 8}
+	log.Println(args...)
+	println(len(args))
+}
