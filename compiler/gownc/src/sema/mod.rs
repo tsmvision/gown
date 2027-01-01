@@ -2821,6 +2821,7 @@ impl Builder<'_> {
             None => None,
         };
         let mut method = false;
+        let mut byte_writer = false;
         let mut imported_receiver = None;
         let mut finish_owner = None;
         let mut temporary_strings = Vec::new();
@@ -2959,6 +2960,9 @@ impl Builder<'_> {
                 .split_once('.')
                 .map_or((name.as_str(), None), |(base, kind)| (base, Some(kind)));
             let symbol = self.table.callable_method(local.ty, base, at)?;
+            if let Ty::Interface(id) = local.ty {
+                byte_writer = self.table.interfaces[id].name == "io.ByteWriter";
+            }
             let generic = self.table.generics.contains_key(&symbol);
             if generic || symbol.starts_with("method.") {
                 imported_name = Some(format!("{n}.{base}"));
@@ -3064,6 +3068,14 @@ impl Builder<'_> {
         // Inspect static endpoint types before evaluating arguments. Go 1.0.1
         // tries ReaderFrom before WriterTo. Keep dst before src even for WriteTo.
         if args.len() == 2 {
+            if name == "io.WriteString" {
+                if let Some(symbol) = self
+                    .argument_type(&args[0])
+                    .and_then(|ty| self.table.direct_string_writer(ty, at))
+                {
+                    name = symbol;
+                }
+            }
             let op = match name.as_str() {
                 "io.WriteString" => match self.argument_type(&args[0]) {
                     Some(Ty::Writer) => Some("http.writeString"),
@@ -3446,8 +3458,8 @@ impl Builder<'_> {
             name = self.method_adapter(name, &operands, method, &site, at)?;
         }
         // The bundled signatures use int because indexing also yields an
-        // int. Check the needle once, even when the input is empty.
-        if ByteSearch::resolve(&name).is_some() {
+        // int. Check the byte before searching or invoking a writer.
+        if byte_writer || ByteSearch::resolve(&name).is_some() {
             if let Some(Argument::Value(needle, Ty::INT, pos)) = operands.last() {
                 self.emit(*pos, Action::CheckByte(*needle));
             }

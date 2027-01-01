@@ -1,0 +1,76 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/io.go and io_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	stream "io"
+	"strings"
+)
+
+type Trace struct { Bytes int; Text int; Pos int; Closed int }
+
+func (w &mut Trace) Write(p &[]byte) (int, error) {
+	w.Bytes += len(p)
+	return len(p), nil
+}
+
+func (w &mut Trace) WriteString(s &string) (int, error) {
+	w.Text += len(s)
+	return len(s), nil
+}
+
+func (r &mut Trace) Close() error { r.Closed++; return nil }
+
+func (r &mut Trace) Read(p &mut []byte) (int, error) {
+	if len(p) == 0 { return 0, nil }
+	p[0] = r.Pos
+	r.Pos++
+	return 1, nil
+}
+
+func (r &mut Trace) Seek(offset, whence int) (int, error) {
+	r.Pos = offset
+	return r.Pos, nil
+}
+
+func first(r &mut stream.ReadSeeker) {
+	offset, problem := r.Seek(65, 0)
+	data := make([]byte, 1)
+	n, err := r.Read(&mut data)
+	if offset != 65 || problem != nil || n != 1 || err != nil || data[0] != 65 { println("read") }
+}
+
+func use(r &mut stream.ReadSeekCloser) {
+	first(r)
+	if r.Close() != nil { println("close") }
+}
+
+func single(w &mut stream.ByteWriter, n int) {
+	if w.WriteByte(n) != nil { println("byte") }
+}
+
+func send(w &mut stream.StringWriter, s &string) {
+	n, err := w.WriteString(s)
+	if n != len(s) || err != nil { println("text") }
+}
+
+func main() {
+	var t Trace
+	n, err := stream.WriteString(&mut t, "api")
+	if n != 3 || err != nil || t.Text != 3 || t.Bytes != 0 { println("direct") }
+	send(&mut t, "λ")
+	if t.Text != 5 { println("string") }
+	use(&mut t)
+	if t.Pos != 66 || t.Closed != 1 { println("state") }
+	var buf bytes.Buffer
+	single(&mut buf, 65)
+	send(&mut buf, "BC")
+	if buf.String() != "ABC" { println("buffer") }
+	var b strings.Builder
+	single(&mut b, 90)
+	send(&mut b, "λ")
+	if b.String() != "Zλ" { println("builder") }
+	println("ok")
+}

@@ -116,6 +116,10 @@ Step 07 adds [io/fs](language.md#file-system-paths-and-modes) as path 55 of 180.
 
 Step 07 adds [filepath.IsLocal and Localize](language.md#checking-local-paths) and shares the fs.ValidPath scanner. [The comparison](standard-library.md#reproduce-the-local-path-comparison) matched all 8,464 Unix cases at both levels. Local checks passed 644 workspace tests, 49 native cases, 199 diagnostics, 29 sanitizer cases, five rejections on all four actions, the manual program, the CLI and 55 imports. All 34 acquisitions were released per build. An x86-64 Windows object contained the device query and its import library directive. Native Windows execution is pending. Continue with io.ReadSeekCloser, ByteWriter, StringWriter and direct string writes.
 
+[Run 252](https://github.com/tsmvision/gown/actions/runs/53176410291) at `093f248` is checking host path localization. Run 247 remains the latest full pass.
+
+Step 07 adds [ReadSeekCloser, ByteWriter and StringWriter](language.md#stream-writers-and-closable-readers). The table now covers the 22 interfaces defined in io.go. All 1,280 lines of the [writer comparison](standard-library.md#reproduce-the-stream-writer-comparison) matched at both levels. Local checks passed 647 workspace tests, 52 native cases, 206 diagnostics, 30 sanitizer cases, seven rejections on all four actions, the manual program, the CLI and 55 imports. Each build released all six acquisitions. The builder regression now releases 143 instead of 144 because the direct string call avoids a temporary. Preserve the documented io.Writer projection limit. Continue with the io and io/ioutil NopCloser constructors and optional WriterTo forwarding.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

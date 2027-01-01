@@ -1,0 +1,9 @@
+package main
+import "io"
+type Sink struct { X int }
+func (s &mut Sink) WriteString(p &string) (int, error) { return len(p), nil }
+
+func main() {
+	var w Sink
+	io.WriteString(&mut w, "data")
+}

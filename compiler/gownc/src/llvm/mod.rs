@@ -779,7 +779,10 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
                 || f.code.iter().any(|i| {
                     matches!(
                         i.op,
-                        Action::Make(..) | Action::ByteLiteral(..) | Action::Append(..)
+                        Action::Make(..)
+                            | Action::ByteLiteral(..)
+                            | Action::Append(..)
+                            | Action::CheckByte(_)
                     ) || matches!(i.op, Action::Discard(_, kind) if kind.needs_alloc())
                 })
         })

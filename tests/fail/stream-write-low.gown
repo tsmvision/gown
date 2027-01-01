@@ -1,0 +1,7 @@
+package main
+import "io"
+func put(w &mut io.ByteWriter) { n := -1; w.WriteByte(n) }
+
+func main() {
+	println(0)
+}

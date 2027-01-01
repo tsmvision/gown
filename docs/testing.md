@@ -341,6 +341,10 @@ The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips
 
 The [entry program](../tests/pass/go-iter-entries.gown) covers map pairs, independent keys and values, views into temporary inputs, a successful empty part, early stop, string replacement and deletion, and chunk sizes up to the maximum integer. Check 29 balanced allocations and one resize. The [compiler tests](../compiler/gownc/tests/iter_entries.rs) verify final-use borrows, a single scanner step and invalid producer types. Run eight desktop rejections and the [order-independent comparison](standard-library.md#reproduce-the-entry-and-part-comparisons).
 
+## Stream interface checks
+
+[The writer fixture](../tests/pass/go-io-writers.gown) projects ReadSeekCloser to ReadSeeker, dispatches through ByteWriter and StringWriter and distinguishes direct text from byte writes. [The compiler tests](../compiler/gownc/tests/io_writers.rs) require the dynamic byte guard before indirect dispatch. They reject out-of-range constants, missing methods, incompatible receivers, shared writers and moved text. A concrete writer with a consuming WriteString still uses Write. The [comparison](standard-library.md#reproduce-the-stream-writer-comparison) cycles through all byte values.
+
 ## Local path checks
 
 [The host driver](../tests/pass/go-local-path.gown) selects Unix or Windows cases by `filepath.Separator`. Check parent traversal, reserved device names, non-ASCII components, invalid path syntax, a borrowed suffix and independent ownership of the localized result. Gown rejects invalid UTF-8 and NUL before these functions receive a string. [The compiler checks](../compiler/gownc/tests/local_path.rs) verify the profiles, private calls, host symbol selection and the absence of file opens. Use [the comparison](standard-library.md#reproduce-the-local-path-comparison) on the same host for both tools. A cross-compiled object only checks the Windows binding. Count Windows execution through the hosted job.

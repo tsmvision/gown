@@ -1,0 +1,13 @@
+package main
+import (
+	"io"
+	"strings"
+)
+
+func main() {
+	var b strings.Builder
+	s := "hi"
+	next := s
+	io.WriteString(&mut b, s)
+	println(next)
+}

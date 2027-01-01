@@ -1,0 +1,48 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/io.go and io_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+)
+
+type Trace struct { Count int; Text int }
+
+func (w &mut Trace) Write(p &[]byte) (int, error) {
+	w.Count += len(p)
+	return len(p), nil
+}
+
+func (w &mut Trace) WriteString(s &string) (int, error) {
+	w.Text += len(s)
+	return len(s), nil
+}
+
+func put(w &mut io.ByteWriter, n int) {
+	if w.WriteByte(n) != nil { fmt.Println("failed") }
+}
+
+func send(w &mut io.StringWriter, s &string) {
+	n, err := w.WriteString(s)
+	fmt.Println(n, err == nil)
+}
+
+func main() {
+	var trace Trace
+	var buf bytes.Buffer
+	for i := 0; i < 256; i++ {
+		put(&mut buf, i)
+		c, err := buf.ReadByte()
+		fmt.Println(int(c), err == nil, buf.Len())
+		text := fmt.Sprintf("λ-%04d", i)
+		send(&mut trace, text)
+		n, problem := io.WriteString(&mut trace, text)
+		fmt.Println(n, problem == nil, trace.Text, trace.Count)
+		send(&mut buf, text)
+		fmt.Println(buf.String())
+		buf.Reset()
+	}
+}

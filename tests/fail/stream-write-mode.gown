@@ -1,0 +1,10 @@
+package main
+import "io"
+type Sink struct { X int }
+func (s &Sink) WriteByte(b int) error { return nil }
+func use(w &mut io.ByteWriter) {}
+
+func main() {
+	var w Sink
+	use(&mut w)
+}

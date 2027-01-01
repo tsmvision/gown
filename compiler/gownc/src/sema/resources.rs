@@ -340,7 +340,7 @@ impl Table {
     }
 }
 
-// Public method sets from go1.0.1 src/pkg/io/io.go. The first three IDs
+// Public method sets from go1.27.5 src/io/io.go. The first three IDs
 // are used by library signatures across packages. Each list is sorted for
 // method lookup and for projection into smaller borrowed interfaces.
 pub(super) const IO_INTERFACES: &[(&str, &[&str])] = &[
@@ -363,6 +363,9 @@ pub(super) const IO_INTERFACES: &[(&str, &[&str])] = &[
     ("io.ByteScanner", &["ReadByte", "UnreadByte"]),
     ("io.RuneReader", &["ReadRune"]),
     ("io.RuneScanner", &["ReadRune", "UnreadRune"]),
+    ("io.ReadSeekCloser", &["Close", "Read", "Seek"]),
+    ("io.ByteWriter", &["WriteByte"]),
+    ("io.StringWriter", &["WriteString"]),
 ];
 
 pub(super) fn io_method(ty: Ty, method: &str) -> Signature {
@@ -385,6 +388,11 @@ pub(super) fn io_method(ty: Ty, method: &str) -> Signature {
             sig.args.push(integer);
         }
         "ReadByte" => {}
+        "WriteByte" => {
+            sig.args.push(integer);
+            sig.ret = vec![Ty::Error];
+        }
+        "WriteString" => sig.args.push((Mode::Shared, Ty::String)),
         "ReadRune" => sig.ret = vec![Ty::INT, Ty::INT, Ty::Error],
         "Close" | "UnreadByte" | "UnreadRune" => sig.ret = vec![Ty::Error],
         "Seek" => sig.args.extend([integer, integer]),
@@ -393,6 +401,22 @@ pub(super) fn io_method(ty: Ty, method: &str) -> Signature {
         _ => unreachable!("unknown io method {method}"),
     }
     sig
+}
+
+impl Table {
+    // Go's io.WriteString first requires a Writer. A concrete receiver
+    // may bypass the byte copy only when both method signatures match.
+    pub(super) fn direct_string_writer(&self, ty: Ty, at: Span) -> Option<String> {
+        ty.record_id()?;
+        let matches = |name| {
+            let symbol = self.method(ty, name, at).ok()?;
+            let found = self.functions.get(&symbol)?;
+            (found == &io_method(ty, name) && !self.cleanup_methods.contains_key(&symbol))
+                .then_some(symbol)
+        };
+        matches("Write")?;
+        matches("WriteString")
+    }
 }
 
 pub(super) fn read_signature(ty: Ty) -> Signature {

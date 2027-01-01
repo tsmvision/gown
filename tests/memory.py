@@ -35,7 +35,8 @@ CASES = [
     ("tests/pass/go-slice-consumers.gown", "acquired=36 released=36 resized=5", False),
     ("tests/pass/go-part-sequences.gown", "acquired=76 released=76 resized=19", False),
     ("tests/pass/go-cuts.gown", "acquired=68 released=68 resized=0", False),
-    ("tests/pass/go-builder.gown", "acquired=144 released=144 resized=0", False),
+    # io.WriteString dispatches to Builder.WriteString without staging bytes.
+    ("tests/pass/go-builder.gown", "acquired=143 released=143 resized=0", False),
     ("tests/pass/go-special-case.gown", "acquired=24 released=24 resized=0", False),
     ("tests/pass/go-cmp-or.gown", "acquired=10 released=10 resized=0", False),
     ("tests/pass/go-iter-pull.gown", "acquired=3 released=3 resized=0", False),
@@ -49,6 +50,7 @@ CASES = [
     ("tests/pass/go-default-log.gown", "acquired=31 released=31 resized=34", False),
     ("tests/pass/go-fs.gown", "acquired=21 released=21 resized=0", False),
     ("tests/pass/go-local-path.gown", "acquired=34 released=34 resized=0", False),
+    ("tests/pass/go-io-writers.gown", "acquired=6 released=6 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),

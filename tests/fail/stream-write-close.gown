@@ -1,0 +1,11 @@
+package main
+import (
+	"io"
+	"strings"
+)
+func closeIt(w &mut io.ReadSeekCloser) {}
+
+func main() {
+	s := strings.NewReader("abc")
+	closeIt(&mut s)
+}

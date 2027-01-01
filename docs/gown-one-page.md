@@ -1545,6 +1545,32 @@ func main() {
 
 The three lines are `A+B &amp; C`, `A%2BB+%26+C` and `A+B & C`.
 
+### Stream writers and closable readers
+
+```gown
+package main
+
+import (
+    "bytes"
+    "io"
+)
+
+func send(dst &mut io.StringWriter, s &string) {
+    n, err := dst.WriteString(s)
+    if err == nil { println(n) }
+}
+
+func main() {
+    var dst bytes.Buffer
+    send(&mut dst, "λ")
+    println(dst.String())
+}
+```
+
+This prints `2` and `λ`. `io.StringWriter` borrows its receiver exclusively and accepts shared text. Its result counts bytes. `io.ByteWriter` requires `WriteByte(c int) error`. Gown checks the byte range 0 through 255 before dispatch. A known invalid argument fails with `E105`.
+
+A parameter `r &mut io.ReadSeekCloser` provides `Read`, `Seek` and `Close`. It can supply a smaller interface such as `io.ReadSeeker` by borrowing the same receiver. A consuming cleanup method cannot supply a borrowed `Close`.
+
 ### Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
@@ -1557,7 +1583,7 @@ Use `f, err := os.Open(path)` to open a binary file for reading. A failed open r
 
 `n, err := io.ReadAtLeast(&mut src, &mut buf, minimum)` reads until it has at least the requested number of bytes. It may use the full length of the slice. An insufficient destination gives `io.ErrShortBuffer` before any read. `io.ReadFull(&mut src, &mut buf)` requests exactly the slice length. Empty requests succeed immediately. An early end gives `io.EOF` before the first byte or `io.ErrUnexpectedEOF` after a partial read. A final read that meets the minimum clears any accompanying error.
 
-`n, err := io.WriteString(&mut dst, text)` borrows the text. A byte buffer or HTTP response writer accepts it directly. Other writers receive one byte slice. `io.CopyN(&mut dst, &mut src, count)` copies up to the requested count and leaves the unread suffix in the source. A nonpositive count leaves both streams untouched. Reaching the requested count clears the final error. A shorter copy reports the original cause or `io.EOF` on early input exhaustion. The [stream examples](../tests/pass/go-io.gown) show how to handle partial results.
+`n, err := io.WriteString(&mut dst, text)` borrows the text. A byte buffer, an HTTP response writer or a concrete record implementing both io.Writer and io.StringWriter accepts it directly. Other writers, including a borrow already narrowed to io.Writer, receive one byte slice. `io.CopyN(&mut dst, &mut src, count)` copies up to the requested count and leaves the unread suffix in the source. A nonpositive count leaves both streams untouched. Reaching the requested count clears the final error. A shorter copy reports the original cause or `io.EOF` on early input exhaustion. The [stream examples](../tests/pass/go-io.gown) show how to handle partial results.
 
 `r := io.MultiReader(&mut a, &mut b, &mut c)` reads the inputs in order. An empty list returns EOF. An input that reports `io.EOF` is never read again. If it supplies bytes at the same time, the call returns those bytes with `nil` when another input remains and with `io.EOF` on the last input. An empty EOF advances immediately. Other errors, including wrapped EOF, keep the current input available for retry. `w := io.MultiWriter(&mut x, &mut y)` writes to each output in order. It stops at the first error or short write. An empty list accepts the full byte count. Both constructors take any number of individual exclusive arguments. [Nested streams](../tests/pass/go-multi.gown) retain every endpoint through the last use.
 
