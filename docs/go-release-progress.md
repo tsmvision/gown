@@ -108,6 +108,10 @@ Step 06 adds [local loggers](language.md#logging-to-a-writer) as development pat
 
 Step 06 adds [default logging](language.md#default-logging). A [shared program](standard-library.md#reproduce-the-default-logger-comparison) matched 511 stdout and 2,555 stderr lines at each optimization level. Local checks passed 638 workspace tests, 47 native cases, 187 diagnostics, 27 sanitizer cases, six rejections on all four compiler actions, both manual streams, the CLI and all 54 imports. The external allocator released all 31 acquisitions per build. Use literal default prefixes and keep the limits on file lookup, redirection and termination visible in the final audit. Begin step 07 with io/fs path validation and file mode semantics.
 
+[Run 250](https://github.com/tsmvision/gown/actions/runs/53175069923) at `3b1f3f6` covers the default logger and independent output streams. Its desktop jobs have not all finished.
+
+Step 07 adds [io/fs](language.md#file-system-paths-and-modes) as path 55 of 180. [The comparison](standard-library.md#reproduce-the-file-mode-comparison) matched all 9,302 lines at both optimization levels. The compiler reports the original method call in argument count errors. Local checks passed 641 workspace tests, 48 native cases, 194 diagnostics, 28 sanitizer cases, seven rejections on all four actions, the manual program, the CLI and 55 imports. All 21 acquisitions were released per build. Continue with filepath.IsLocal and Localize, including host differences. File handles, walks and directory entries remain in scope.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

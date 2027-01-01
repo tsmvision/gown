@@ -445,6 +445,25 @@ In `alloc` or `std`, import `"fmt"` and pass signed integers. Each function retu
 
 Use `%b`, `%o`, `%d`, `%v`, `%x` or `%X`. The flags are `#`, `0`, `+`, `-` and space. An asterisk takes the next integer as the width or precision. Missing or extra arguments and invalid verbs produce diagnostic text in the result. A width or precision with magnitude above 1,000,000 produces `%!(BADWIDTH)` or `%!(BADPREC)` to bound padding. A wrong argument type fails during compilation. Mixed arguments in formatted calls, rune formatting and scanning remain open. See the [integer cases](../tests/pass/go-fmt.gown).
 
+### File system paths and modes
+
+```gown
+package main
+
+import "io/fs"
+
+func main() {
+    if fs.ValidPath("assets/icons") {
+        dir := fs.FileMode(fs.ModeDir | 493)
+        println(dir.String())
+    }
+}
+```
+
+This prints `drwxr-xr-x`. In `alloc` and `std`, `fs.ValidPath(name)` borrows a string. It accepts `.` for the root and rejects empty components, `.` and `..` inside a path. Only `/` separates components, including on Windows. A colon or backslash is ordinary text. A valid name can still be unsuitable for the host filesystem. Gown strings already exclude NUL and invalid UTF-8.
+
+`fs.FileMode(bits)` wraps a `uint32`. Use `m.Bits` for the raw word. `IsDir()` tests `ModeDir`. `IsRegular()` checks that no `ModeType` bit is set. `Perm()` and `Type()` return modes with only the `ModePerm` or `ModeType` bits. `String()` returns an independent string with the flags in Go order followed by nine permission characters. The example uses decimal 493 for octal 755.
+
 ### Strings and host files
 
 Import `"unicode/utf8"` in `alloc` or `std`. The [UTF-8 examples](../tests/pass/go-utf8.gown) use integer code points and borrowed inputs.

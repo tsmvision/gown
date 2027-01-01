@@ -47,6 +47,7 @@ CASES = [
     ("tests/pass/go-flag-numbers.gown", "acquired=156 released=156 resized=21", False),
     ("tests/pass/go-logger.gown", "acquired=61 released=61 resized=44", False),
     ("tests/pass/go-default-log.gown", "acquired=31 released=31 resized=34", False),
+    ("tests/pass/go-fs.gown", "acquired=21 released=21 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),

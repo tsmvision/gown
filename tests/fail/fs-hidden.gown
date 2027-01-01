@@ -1,0 +1,6 @@
+package main
+import "io/fs"
+
+func main() {
+	fs.fileMode(1)
+}

@@ -1,0 +1,57 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/fs_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import fs "io/fs"
+
+func verify(name &string, want bool) {
+	if fs.ValidPath(name) != want { println("bad path"); println(name) }
+}
+
+func main() {
+	verify(".", true)
+	verify("x", true)
+	verify("x/y", true)
+	verify("", false)
+	verify("..", false)
+	verify("/", false)
+	verify("x/", false)
+	verify("/x", false)
+	verify("x/y/", false)
+	verify("/x/y", false)
+	verify("./", false)
+	verify("./x", false)
+	verify("x/.", false)
+	verify("x/./y", false)
+	verify("../", false)
+	verify("../x", false)
+	verify("x/..", false)
+	verify("x/../y", false)
+	verify("x//y", false)
+	verify("x\\", true)
+	verify("x\\y", true)
+	verify("x:y", true)
+	verify("\\x", true)
+	verify("한글/λ/é", true)
+	verify("a/.../.x/x..", true)
+	text := "root/dir/file"
+	verify(text[5:], true)
+	if len(text) != 13 { println("owner") }
+	var zero fs.FileMode
+	if zero.String() != "----------" || !zero.IsRegular() { println("zero") }
+	dir := fs.FileMode(fs.ModeDir | fs.ModeSticky | 493)
+	if !dir.IsDir() || dir.IsRegular() || dir.String() != "dtrwxr-xr-x" { println("dir") }
+	perm := dir.Perm()
+	kind := dir.Type()
+	if perm.Bits != 493 || kind.Bits != fs.ModeDir { println("masks") }
+	if perm.String() != "-rwxr-xr-x" || !perm.IsRegular() { println("perm") }
+	flags := fs.FileMode(fs.ModeSetuid | fs.ModeSetgid | fs.ModeAppend | fs.ModeSticky)
+	if flags.String() != "augt---------" || !flags.IsRegular() { println("special") }
+	all := fs.FileMode(4294967295)
+	if all.String() != "dalTLDpSugct?rwxrwxrwx" { println("all") }
+	types := all.Type()
+	access := all.Perm()
+	if types.Bits != fs.ModeType || access.Bits != fs.ModePerm { println("all bits") }
+	println("ok")
+}

@@ -79,7 +79,11 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
         .map(|f| f.name.clone())
         .collect();
     let rename = |name: &mut String| {
-        if names.contains(name) {
+        // In io/fs, expose a checked uint32 conversion with the same
+        // spelling as the type. Keep the two names distinct inside fs.
+        if prefix == "fs" && name == "fileMode" {
+            *name = "fs.FileMode".into();
+        } else if names.contains(name) {
             *name = format!("{prefix}.{name}");
         } else if prefix == "strings" && name == "builderText" {
             *name = "internal.decodedText".into();
@@ -127,7 +131,7 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
     // constraints alongside the signatures when the package scope changes.
     table.generics.retain(|name, _| name.starts_with("method."));
     for f in functions {
-        let visible = public(&f.name);
+        let visible = public(&f.name) || (prefix == "fs" && f.name == "fileMode");
         rename(&mut f.name);
         if visible {
             exports.functions.push((

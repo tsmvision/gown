@@ -1,0 +1,72 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/fs.go. See src/slices/LICENSE and PATENTS.
+package fs
+
+import "strings"
+
+// ValidPath checks a borrowed UTF-8 path without cleaning it. The slash is
+// the only separator, even for a Windows host. A single dot names the root.
+func ValidPath(name &string) bool {
+	if name == "." { return true }
+	start := 0
+	for start < len(name) {
+		end := start
+		for end < len(name) && name[end] != 47 { end++ }
+		if end == start { return false }
+		if name[start] == 46 {
+			if end-start == 1 || end-start == 2 && name[start+1] == 46 { return false }
+		}
+		if end == len(name) { return true }
+		start = end+1
+	}
+	return false
+}
+
+// FileMode stores the Go uint32 layout. The public conversion fs.FileMode
+// wraps a word, and Bits exposes it for masks and host calls.
+type FileMode struct { Bits uint32 }
+
+func fileMode(bits uint32) FileMode { return FileMode{Bits: bits} }
+
+const (
+	ModeDir = uint32(1) << 31
+	ModeAppend = uint32(1) << 30
+	ModeExclusive = uint32(1) << 29
+	ModeTemporary = uint32(1) << 28
+	ModeSymlink = uint32(1) << 27
+	ModeDevice = uint32(1) << 26
+	ModeNamedPipe = uint32(1) << 25
+	ModeSocket = uint32(1) << 24
+	ModeSetuid = uint32(1) << 23
+	ModeSetgid = uint32(1) << 22
+	ModeCharDevice = uint32(1) << 21
+	ModeSticky = uint32(1) << 20
+	ModeIrregular = uint32(1) << 19
+	ModeType = ModeDir | ModeSymlink | ModeNamedPipe | ModeSocket | ModeDevice | ModeCharDevice | ModeIrregular
+	ModePerm = uint32(511)
+)
+
+func (m &FileMode) IsDir() bool { return m.Bits & ModeDir != 0 }
+func (m &FileMode) IsRegular() bool { return m.Bits & ModeType == 0 }
+func (m &FileMode) Perm() FileMode { return fileMode(m.Bits & ModePerm) }
+func (m &FileMode) Type() FileMode { return fileMode(m.Bits & ModeType) }
+
+func (m &FileMode) String() string {
+	flags := "dalTLDpSugct?"
+	access := "rwxrwxrwx"
+	var out strings.Builder
+	out.Grow(22)
+	for i := 0; i < len(flags); i++ {
+		if m.Bits & (uint32(1) << (31-i)) != 0 { out.WriteByte(flags[i]) }
+	}
+	if out.Len() == 0 { out.WriteByte(45) }
+	for i := 0; i < len(access); i++ {
+		if m.Bits & (uint32(1) << (8-i)) != 0 {
+			out.WriteByte(access[i])
+		} else {
+			out.WriteByte(45)
+		}
+	}
+	return out.String()
+}

@@ -1,0 +1,6 @@
+package main
+import path "io/fs"
+
+func main() {
+	path.FileMode("dir")
+}

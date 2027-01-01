@@ -1,0 +1,31 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/fs_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"fmt"
+	"io/fs"
+	"strings"
+)
+
+func main() {
+	parts := []string{"", ".", "..", "a", "...", "a.b", "c:", "x\\y", "한글", "/"}
+	for i := 0; i < len(parts); i++ {
+		fmt.Println(fs.ValidPath(parts[i]))
+		for j := 0; j < len(parts); j++ {
+			s := strings.Clone(parts[i]) + "/" + strings.Clone(parts[j])
+			fmt.Println(fs.ValidPath(s))
+			for k := 0; k < len(parts); k++ {
+				fmt.Println(fs.ValidPath(s + "/" + strings.Clone(parts[k])))
+			}
+		}
+	}
+	for i := 0; i < 8192; i++ {
+		bits := (uint32(i) << 19) | uint32(i % 512)
+		m := fs.FileMode(bits)
+		p := m.Perm()
+		t := m.Type()
+		fmt.Println(m.String(), m.IsDir(), m.IsRegular(), int(p.Bits), int(t.Bits))
+	}
+}

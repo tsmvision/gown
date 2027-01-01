@@ -341,6 +341,10 @@ The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips
 
 The [entry program](../tests/pass/go-iter-entries.gown) covers map pairs, independent keys and values, views into temporary inputs, a successful empty part, early stop, string replacement and deletion, and chunk sizes up to the maximum integer. Check 29 balanced allocations and one resize. The [compiler tests](../compiler/gownc/tests/iter_entries.rs) verify final-use borrows, a single scanner step and invalid producer types. Run eight desktop rejections and the [order-independent comparison](standard-library.md#reproduce-the-entry-and-part-comparisons).
 
+## File system path and mode checks
+
+[The native driver](../tests/pass/go-fs.gown) covers all 23 upstream path cases plus Unicode, dot-prefixed names and a borrowed suffix. It checks the zero mode, special flags, directory permissions and every flag at once. [Compiler tests](../compiler/gownc/tests/fs.rs) cover the import alias, profile selection, width and lifetime errors, and caller-facing method names. [The Go comparison](standard-library.md#reproduce-the-file-mode-comparison) exercises all combinations of the high flags. These cases perform no host file operations.
+
 ## Default logger checks
 
 Run [go-default-log](../tests/pass/go-default-log.gown) both through the CLI and as a native program. Compare stdout and stderr separately, including the final blank line. Check initial flags, Unicode prefixes, retained copies, mixed arguments, spreads, embedded newlines and rejected source options. The [compiler tests](../compiler/gownc/tests/default_log.rs) check six invalid programs, prefix storage and conditional C symbol reservations. The [Go comparison](standard-library.md#reproduce-the-default-logger-comparison) exercises both streams at two optimization levels.

@@ -1,0 +1,7 @@
+package main
+import "io/fs"
+
+func main() {
+	m := fs.FileMode(1)
+	m.Perm(2)
+}

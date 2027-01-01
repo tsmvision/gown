@@ -1,0 +1,7 @@
+package main
+import "io/fs"
+
+func main() {
+	raw := []byte{97}
+	fs.ValidPath(raw)
+}

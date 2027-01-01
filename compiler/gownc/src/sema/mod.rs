@@ -2960,11 +2960,11 @@ impl Builder<'_> {
                 .map_or((name.as_str(), None), |(base, kind)| (base, Some(kind)));
             let symbol = self.table.callable_method(local.ty, base, at)?;
             let generic = self.table.generics.contains_key(&symbol);
-            if generic {
+            if generic || symbol.starts_with("method.") {
                 imported_name = Some(format!("{n}.{base}"));
-                if matches!(local.ty.record_id(), Some(id) if id < self.table.record_base) {
-                    imported_receiver = Some(local.at);
-                }
+            }
+            if generic && matches!(local.ty.record_id(), Some(id) if id < self.table.record_base) {
+                imported_receiver = Some(local.at);
             }
             name = match argument {
                 Some(kind) if generic => format!("{symbol}.{kind}"),
