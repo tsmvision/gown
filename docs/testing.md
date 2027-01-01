@@ -369,6 +369,10 @@ Use [the native cases](../tests/pass/go-discard.gown) to check binary data, coun
 
 [The writer fixture](../tests/pass/go-buffered-writer.gown) covers a typed writer loan, an interface, explicit and deferred flush, direct and partial writes, invalid counts, Unicode and a failed read. Expect 13 acquisitions, 13 releases and one resize. [The compiler checks](../compiler/gownc/tests/buffered_writer.rs) require the sink to remain borrowed through a deferred flush. The desktop suite builds [a file program](../tests/stdlib/buffered-file.gown) in a private directory and requires exactly `one` after an early return and `onetwo` after the ordinary return. Run the [comparison](standard-library.md#reproduce-the-buffered-writer-comparison) at both levels.
 
+## Stream and file error checks
+
+[The native fixture](../tests/pass/go-stream-errors.gown) exercises stalled reads through a scanner, two buffered destinations and Discard. It checks invalid counts, retries and cause matching through a wrapper. Six acquisitions and six releases are expected. The [compiler tests](../compiler/gownc/tests/stream_errors.rs) require a single definition across imports, equivalent aliases and file-status comparisons without host file calls in alloc. Run the [error comparison](standard-library.md#reproduce-the-stream-error-comparison).
+
 ## Stream interface checks
 
 [The writer fixture](../tests/pass/go-io-writers.gown) projects ReadSeekCloser to ReadSeeker, dispatches through ByteWriter and StringWriter and distinguishes direct text from byte writes. [The compiler tests](../compiler/gownc/tests/io_writers.rs) require the dynamic byte guard before indirect dispatch. They reject out-of-range constants, missing methods, incompatible receivers, shared writers and moved text. A concrete writer with a consuming WriteString still uses Write. The [comparison](standard-library.md#reproduce-the-stream-writer-comparison) cycles through all byte values.

@@ -990,6 +990,8 @@ done:
             .flat_map(|f| &f.code)
             .any(|i| matches!(i.op, Action::FileError(..)))
     {
+        header
+            .push_str("@.file_closed = private constant [20 x i8] c\"file already closed\\00\"\n");
         header.push_str("@.not_found = private constant [15 x i8] c\"file not found\\00\"\n");
         header.push_str("@.permission = private constant [18 x i8] c\"permission denied\\00\"\n");
         header.push_str("@.exists = private constant [20 x i8] c\"file already exists\\00\"\n");
@@ -1576,6 +1578,7 @@ Action::Text(text) => {
                         FileError::Permission => "permission",
                         FileError::Exist => "exists",
                         FileError::NotExist => "not_found",
+                        FileError::Closed => "file_closed",
                     };
                     format!("%t{t} = insertvalue %error zeroinitializer, ptr @.{symbol}, 0")
                 },

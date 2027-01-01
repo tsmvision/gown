@@ -87,5 +87,5 @@ func fillFrom(out &mut io.Writer, data &mut []byte, used int, saved error, src &
 		}
 		if n == 0 { idle++ } else { idle = 0 }
 	}
-	return total, used, nil, errors.New("reader made no progress")
+	return total, used, nil, io.ErrNoProgress
 }

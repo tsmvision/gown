@@ -1,0 +1,60 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/{bufio,scan}_test.go and src/io/io_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	stream "bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	fs "io/fs"
+	"os"
+	"strings"
+)
+
+type Idle struct { Bad int; Reads int }
+func (s &mut Idle) Read(p &mut []byte) (int, error) {
+	s.Reads++
+	if s.Bad != 0 { return len(p)+1, nil }
+	return 0, nil
+}
+
+func stalls() {
+	var r Idle
+	s := stream.NewScanner(&mut r)
+	if s.Scan() || !errors.Is(s.Err(), io.ErrNoProgress) || r.Reads != 101 { println("scan idle") }
+	r.Bad = 1
+	invalid := stream.NewScanner(&mut r)
+	if invalid.Scan() || !errors.Is(invalid.Err(), stream.ErrBadReadCount) { println("bad count") }
+	r.Bad = 0
+	var b bytes.Buffer
+	w := stream.NewWriter(&mut b)
+	n, e := w.ReadFrom(&mut r)
+	if n != 0 || !errors.Is(e, io.ErrNoProgress) { println("fill") }
+	k, err := b.ReadFrom(&mut r)
+	if k != 0 || !errors.Is(err, io.ErrNoProgress) { println("bytes") }
+	amount, issue := io.Copy(io.Discard, &mut r)
+	if amount != 0 || !errors.Is(issue, io.ErrNoProgress) { println("copy") }
+}
+
+func main() {
+	stalls()
+	r := strings.NewReader("long")
+	s := stream.NewScanner(&mut r)
+	s.Buffer(make([]byte, 0, 2), 2)
+	if s.Scan() || !errors.Is(s.Err(), stream.ErrTooLong) { println("limit") }
+	if !s.Scan() || !errors.Is(s.Err(), stream.ErrTooLong) { println("retry") }
+	if errors.Is(stream.ErrTooLong, errors.New("bufio.Scanner: token too long")) { println("same text") }
+	wrapped := fmt.Errorf("input: %w", stream.ErrInvalidUnreadByte)
+	if !errors.Is(wrapped, stream.ErrInvalidUnreadByte) || errors.Is(wrapped, stream.ErrInvalidUnreadRune) { println("wrap") }
+	if errors.Is(stream.ErrBufferFull, stream.ErrNegativeCount) { println("negative") }
+	if errors.Is(stream.ErrNegativeAdvance, stream.ErrAdvanceTooFar) { println("advance") }
+	if errors.Is(stream.ErrFinalToken, io.EOF) { println("final") }
+	if !errors.Is(fs.ErrClosed, os.ErrClosed) || !errors.Is(fs.ErrInvalid, os.ErrInvalid) { println("closed") }
+	if !errors.Is(os.ErrPermission, fs.ErrPermission) || !errors.Is(os.ErrExist, fs.ErrExist) { println("fs") }
+	if !errors.Is(os.ErrNotExist, fs.ErrNotExist) { println("missing") }
+	println("ok")
+}

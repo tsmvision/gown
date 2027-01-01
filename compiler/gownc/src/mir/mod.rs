@@ -6,12 +6,47 @@ pub(crate) type Temp = usize;
 
 // Each sentinel has one identity, even across nested imports. Messages from
 // go1.0.1 src/pkg/io/{io,pipe}.go and src/pkg/bytes/buffer.go, and
-// go1.27.5 src/internal/strconv/atoi.go (see llvm/scheduler/LICENSE and PATENTS).
+// go1.27.5 src/internal/strconv/atoi.go, src/io/io.go, src/bufio/{scan,bufio}.go
+// and src/internal/oserror/errors.go (see llvm/scheduler/LICENSE and PATENTS).
 pub(crate) const PACKAGE_ERRORS: &[(&str, &str, &str)] = &[
     ("io", "ErrShortWrite", "short write"),
     ("io", "ErrShortBuffer", "short buffer"),
     ("io", "ErrUnexpectedEOF", "unexpected EOF"),
     ("io", "ErrClosedPipe", "io: read/write on closed pipe"),
+    (
+        "io",
+        "ErrNoProgress",
+        "multiple Read calls return no data or error",
+    ),
+    (
+        "bufio",
+        "ErrInvalidUnreadByte",
+        "bufio: invalid use of UnreadByte",
+    ),
+    (
+        "bufio",
+        "ErrInvalidUnreadRune",
+        "bufio: invalid use of UnreadRune",
+    ),
+    ("bufio", "ErrBufferFull", "bufio: buffer full"),
+    ("bufio", "ErrNegativeCount", "bufio: negative count"),
+    ("bufio", "ErrTooLong", "bufio.Scanner: token too long"),
+    (
+        "bufio",
+        "ErrNegativeAdvance",
+        "bufio.Scanner: SplitFunc returns negative advance count",
+    ),
+    (
+        "bufio",
+        "ErrAdvanceTooFar",
+        "bufio.Scanner: SplitFunc returns advance count beyond input",
+    ),
+    (
+        "bufio",
+        "ErrBadReadCount",
+        "bufio.Scanner: Read returned impossible count",
+    ),
+    ("bufio", "ErrFinalToken", "final token"),
     ("bytes", "ErrTooLarge", "bytes.Buffer: too large"),
     ("strconv", "ErrRange", "value out of range"),
     ("strconv", "ErrSyntax", "invalid syntax"),
@@ -32,6 +67,26 @@ pub(crate) enum FileError {
     Permission,
     Exist,
     NotExist,
+    Closed,
+}
+
+impl FileError {
+    pub(crate) fn named(field: &str) -> Option<Self> {
+        Some(match field {
+            "ErrInvalid" => Self::Invalid,
+            "ErrPermission" => Self::Permission,
+            "ErrExist" => Self::Exist,
+            "ErrNotExist" => Self::NotExist,
+            "ErrClosed" => Self::Closed,
+            _ => return None,
+        })
+    }
+}
+
+pub(crate) fn package_error(package: &str, member: &str) -> bool {
+    PACKAGE_ERRORS
+        .iter()
+        .any(|&(pkg, ident, _)| package == pkg && member == ident)
 }
 
 #[derive(Clone, Copy)]

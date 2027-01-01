@@ -36,7 +36,7 @@ func ReadAll(r &mut io.Reader) ([]byte, error) {
         if n == 0 {
             idle++
             if idle == 100 {
-                cause = errors.New("reader made no progress")
+                cause = io.ErrNoProgress
                 break
             }
         } else {
@@ -115,7 +115,7 @@ func copyStream(dst &mut io.Writer, src &mut io.Reader, buf &mut []byte, limit i
             if !bounded && errors.Is(er, io.EOF) { break }
             return written, er
         }
-        if idle == 100 { return written, errors.New("reader made no progress") }
+        if idle == 100 { return written, io.ErrNoProgress }
     }
     return written, nil
 }
@@ -136,7 +136,7 @@ func ReadAtLeast(r &mut io.Reader, buf &mut []byte, minimum int) (int, error) {
         }
         if nn == 0 {
             idle++
-            if idle == 100 { return n, errors.New("reader made no progress") }
+            if idle == 100 { return n, io.ErrNoProgress }
         } else {
             idle = 0
         }

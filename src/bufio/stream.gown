@@ -29,7 +29,7 @@ func advance(reader &mut io.Reader, data []byte, start, end, mode, limit int, st
 		}
 		if end == len(data) {
 			if len(data) >= limit || len(data) > 4611686018427387903 {
-				return data, start, end, 0, 0, errors.New("bufio.Scanner: token too long"), false
+				return data, start, end, 0, 0, bufio.ErrTooLong, false
 			}
 			newSize := len(data)*2
 			if newSize == 0 { newSize = 4096 }
@@ -42,13 +42,13 @@ func advance(reader &mut io.Reader, data []byte, start, end, mode, limit int, st
 		}
 		count, err := reader.Read(&mut data[end:])
 		if count < 0 || count > len(data)-end {
-			status = errors.New("bufio.Scanner: Read returned impossible count")
+			status = bufio.ErrBadReadCount
 		} else {
 			end += count
 			status = err
 			if count == 0 && err == nil {
 				idle++
-				if idle > 100 { status = errors.New("reader made no progress") }
+				if idle > 100 { status = io.ErrNoProgress }
 			} else { idle = 0 }
 		}
 	}

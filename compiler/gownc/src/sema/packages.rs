@@ -621,7 +621,7 @@ impl Table {
                     },
                 );
             }
-            if matches!(package, "path" | "filepath" | "strconv") {
+            if matches!(package, "path" | "filepath" | "strconv" | "bufio") {
                 package_scope
                     .packages
                     .insert(package.into(), package.into());

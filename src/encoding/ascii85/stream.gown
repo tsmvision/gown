@@ -84,5 +84,5 @@ func streamRead(reader &mut io.Reader, input, out &mut []byte, used, start, end 
 		*used += count
 		saved = err
 	}
-	return 0, errors.New("reader made no progress"), nil
+	return 0, io.ErrNoProgress, nil
 }

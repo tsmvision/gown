@@ -50,6 +50,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [hash/crc32](../src/hash/crc32/crc32.gown), [hash/crc64](../src/hash/crc64/crc64.gown) | Go reflected polynomial steps, Size, polynomial constants, MakeTable, Checksum, Update, New, and CRC-32 NewIEEE and ChecksumIEEE | A digest copies the polynomial and implements Hash32 or Hash64. Each lookup computes the required table entry. Hardware dispatch and shared global tables remain open. |
 | [hash/fnv](../src/hash/fnv/fnv.gown) | Go fnv.go. FNV-1 and FNV-1a in 32, 64 and 128 bits, all six constructors and streaming sums | The 128-bit state uses two unsigned fields and math/bits.Mul64. These are non-cryptographic checksums. |
 | [hash/maphash](../src/hash/maphash/maphash.gown) | Go maphash.go and [runtime_hash64.go](../src/hash/maphash/hash64.gown). MakeSeed, Bytes, String, Hash writes, Seed, SetSeed, Reset, Sum, Sum64, Size, BlockSize and Clone | Use the std profile. Hash exclusively borrows mutable state to initialize a seed. Clone returns an independent concrete owner. Generic comparable keys and Hasher, and integration with shared hash.Hash64 sums, remain open. |
+| [io, bufio, io/fs and os errors](language.md#recognizing-stream-and-file-errors) | ErrNoProgress, nine bufio errors and five shared file errors | Immutable causes, also through errors.Is. Error values for custom split functions are available ahead of the callback protocol. |
 | [bufio](../src/bufio/split.gown) | [ScanBytes, ScanRunes, ScanLines and ScanWords](language.md#splitting-buffered-input), [Scanner.Split and MaxScanTokenSize](language.md#choosing-a-scanner-split-function) | Direct calls return owned bytes. Scanner.Bytes lends a token. [Scanner.Buffer](language.md#setting-the-scanner-buffer) consumes storage before the first scan. Arbitrary split callbacks and buffered readers remain open. |
 | [bufio.Writer](../src/bufio/writer.gown) | [NewWriter, NewWriterSize, Size, Available, Buffered, Write, WriteString, WriteByte, WriteRune, ReadFrom and Flush](language.md#buffering-output) | Each wrapper owns its buffer. The sink exposes Write. Optional sink delegation, Reset and AvailableBuffer remain open. |
 | [path/filepath](../src/path/filepath/local.gown) | [IsLocal and Localize](language.md#checking-local-paths) | Check borrowed names in alloc or std. Localize returns an owned host path. Symlink resolution and filesystem traversal are separate operations. |
@@ -407,6 +408,26 @@ do
     "$base/buffered-writer-$level" > "$base/buffered-writer-$level.txt"
     cmp "$base/buffered-writer.expected" "$base/buffered-writer-$level.txt"
     wc -l "$base/buffered-writer-$level.txt"
+done
+```
+
+## Reproduce the stream error comparison
+
+Compare [25 error values](../tests/stdlib/stream-errors.gown) pairwise, directly, through a wrapper and after unwrapping it. The other lines check the new messages, empty and invalid read counts and three scans at each of 21 size limits. The Go translation changes receiver and borrow notation and sends printed errors to the same output stream. Both optimization levels must reproduce 706 lines.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's/\&\[\]byte/[]byte/g' -e 's/\&mut \[\]byte/[]byte/' -e 's/\&mut Idle/*Idle/' -e 's/\&mut src/\&src/' -e 's/\&mut r/r/' -e 's/println(/fmt.Println(/' tests/stdlib/stream-errors.gown > "$base/stream-errors.go"
+go run "$base/stream-errors.go" > "$base/stream-errors.expected"
+test "$(wc -l < "$base/stream-errors.expected")" -eq 706
+"$GOWN" emit-llvm tests/stdlib/stream-errors.gown > "$base/stream-errors.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/stream-errors.ll" -o "$base/stream-errors-$level"
+    "$base/stream-errors-$level" > "$base/stream-errors-$level.txt"
+    cmp "$base/stream-errors.expected" "$base/stream-errors-$level.txt"
+    wc -l "$base/stream-errors-$level.txt"
 done
 ```
 

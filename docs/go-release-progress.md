@@ -148,6 +148,10 @@ Step 07 adds [Scanner.Buffer](language.md#setting-the-scanner-buffer) and read-a
 
 Step 07 adds [bufio.Writer](language.md#buffering-output), including nine methods plus the two constructors, with explicit or deferred flush. Both file paths flushed before close. [All 6,493 trace lines](standard-library.md#reproduce-the-buffered-writer-comparison) matched the pinned Go toolchain at both levels. Local checks passed 668 workspace tests, 59 native programs, 271 diagnostics, 37 sanitizer cases, 14 rejections on all four actions, the manual program, the CLI and 55 imports. Both builds released all 13 acquisitions. Continue with io, io/fs and bufio error identities for buffered input.
 
+[Run 260](https://github.com/tsmvision/gown/actions/runs/53185663253) at `881d4d9` is checking bufio.Writer. [Run 257](https://github.com/tsmvision/gown/actions/runs/53181858384) qualified `f0b85f3` on Windows, Ubuntu and macOS including installation. The latest verified revision now has 55 ordinary imports. Requeued cancelled macOS jobs on runs 248 and 255.
+
+Step 07 adds [stream and file error identities](language.md#recognizing-stream-and-file-errors). The [706-line comparison](standard-library.md#reproduce-the-stream-error-comparison) matched at both levels, including all pairs of 25 error values. Local checks passed 671 workspace tests, 62 native programs, 279 diagnostics, 40 sanitizer cases, eight rejections on all four actions, the manual program, the CLI and 55 imports. Both builds released all six acquisitions. Continue with bufio.Reader and checked byte and rune operations.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

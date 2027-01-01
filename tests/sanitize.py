@@ -19,7 +19,7 @@ PACKAGE_FLAGS = {
 CASES = {
     "examples/interfaces.gown": "8\nGown\n9\n",
     "examples/streams.gown": "cursor\n2\ntail\n1\nlast byte\n198\n",
-    "tests/pass/go-copy-buffer.gown": "13\n13\n0\nwriteError\n0\ninvalid write result\n0\nlargeWriterError\n0\nshort write\n0\nreader made no progress\n0\ninvalid read result\n0\nempty copy buffer\n",
+    "tests/pass/go-copy-buffer.gown": "13\n13\n0\nwriteError\n0\ninvalid write result\n0\nlargeWriterError\n0\nshort write\n0\nmultiple Read calls return no data or error\n0\ninvalid read result\n0\nempty copy buffer\n",
     "examples/queue.gown": "9\n16\n63\n0\n7\n",
     "examples/generic-records.gown": "42\n7\n1\n10\n",
     "tests/pass/go-queue.gown": "32\n32\n21\n",
@@ -170,6 +170,7 @@ CASES = {
     "tests/pass/go-scanner-split.gown": "ok\n",
     "tests/pass/go-scanner-buffer.gown": "ok\n",
     "tests/pass/go-buffered-writer.gown": "ok\n",
+    "tests/pass/go-stream-errors.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

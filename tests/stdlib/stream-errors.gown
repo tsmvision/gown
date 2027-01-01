@@ -1,0 +1,112 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/{bufio,scan}_test.go and src/io/io_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"strings"
+)
+
+func pair(x, y error) {
+	wrapped := fmt.Errorf("input: %w", x)
+	fmt.Println(errors.Is(x, y), errors.Is(wrapped, y), errors.Is(errors.Unwrap(wrapped), y))
+}
+
+func compare(x error) {
+	pair(x, io.ErrNoProgress)
+	pair(x, bufio.ErrInvalidUnreadByte)
+	pair(x, bufio.ErrInvalidUnreadRune)
+	pair(x, bufio.ErrBufferFull)
+	pair(x, bufio.ErrNegativeCount)
+	pair(x, bufio.ErrTooLong)
+	pair(x, bufio.ErrNegativeAdvance)
+	pair(x, bufio.ErrAdvanceTooFar)
+	pair(x, bufio.ErrBadReadCount)
+	pair(x, bufio.ErrFinalToken)
+	pair(x, os.ErrClosed)
+	pair(x, fs.ErrClosed)
+	pair(x, os.ErrInvalid)
+	pair(x, os.ErrExist)
+	pair(x, os.ErrNotExist)
+	pair(x, os.ErrPermission)
+	pair(x, io.EOF)
+	pair(x, io.ErrShortWrite)
+	pair(x, io.ErrClosedPipe)
+	pair(x, io.ErrShortBuffer)
+	pair(x, io.ErrUnexpectedEOF)
+	pair(x, fs.ErrInvalid)
+	pair(x, fs.ErrExist)
+	pair(x, fs.ErrNotExist)
+	pair(x, fs.ErrPermission)
+}
+
+type Idle struct { Count int; Mode int }
+
+func (r &mut Idle) Read(p &mut []byte) (int, error) {
+	r.Count++
+	if r.Mode == 1 { return len(p)+1, nil }
+	if r.Mode == 2 { return -1, nil }
+	return 0, nil
+}
+
+func main() {
+	compare(io.ErrNoProgress)
+	compare(bufio.ErrInvalidUnreadByte)
+	compare(bufio.ErrInvalidUnreadRune)
+	compare(bufio.ErrBufferFull)
+	compare(bufio.ErrNegativeCount)
+	compare(bufio.ErrTooLong)
+	compare(bufio.ErrNegativeAdvance)
+	compare(bufio.ErrAdvanceTooFar)
+	compare(bufio.ErrBadReadCount)
+	compare(bufio.ErrFinalToken)
+	compare(os.ErrClosed)
+	compare(fs.ErrClosed)
+	compare(os.ErrInvalid)
+	compare(os.ErrExist)
+	compare(os.ErrNotExist)
+	compare(os.ErrPermission)
+	compare(io.EOF)
+	compare(io.ErrShortWrite)
+	compare(io.ErrClosedPipe)
+	compare(io.ErrShortBuffer)
+	compare(io.ErrUnexpectedEOF)
+	compare(fs.ErrInvalid)
+	compare(fs.ErrExist)
+	compare(fs.ErrNotExist)
+	compare(fs.ErrPermission)
+	println(io.ErrNoProgress)
+	println(bufio.ErrInvalidUnreadByte)
+	println(bufio.ErrInvalidUnreadRune)
+	println(bufio.ErrBufferFull)
+	println(bufio.ErrNegativeCount)
+	println(bufio.ErrTooLong)
+	println(bufio.ErrNegativeAdvance)
+	println(bufio.ErrAdvanceTooFar)
+	println(bufio.ErrBadReadCount)
+	println(bufio.ErrFinalToken)
+	println(os.ErrClosed)
+	println(fs.ErrClosed)
+	for mode := 0; mode <= 2; mode++ {
+		var src Idle
+		src.Mode = mode
+		s := bufio.NewScanner(&mut src)
+		fmt.Println(s.Scan(), errors.Is(s.Err(), io.ErrNoProgress), errors.Is(s.Err(), bufio.ErrBadReadCount))
+		fmt.Println(src.Count)
+	}
+	for limit := 1; limit <= 21; limit++ {
+		r := strings.NewReader("12345678901234567890")
+		s := bufio.NewScanner(&mut r)
+		s.Buffer(make([]byte, 0, 1), limit)
+		for retry := 0; retry <= 2; retry++ {
+			fmt.Println(s.Scan(), errors.Is(s.Err(), bufio.ErrTooLong))
+		}
+	}
+}

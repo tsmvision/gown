@@ -27,7 +27,7 @@ func refill(reader &mut io.Reader, input &mut []byte, used &mut int, size int) e
 		}
 		if err != nil { return err }
 	}
-	if idle == 100 { return errors.New("reader made no progress") }
+	if idle == 100 { return io.ErrNoProgress }
 	return nil
 }
 

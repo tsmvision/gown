@@ -1754,6 +1754,19 @@ impl Builder<'_> {
         Ok(dest)
     }
     fn place(&mut self, path: Path, at: Span, borrow: bool) -> Result<Place> {
+        if let (Some(package), Part::Field(member)) = (self.table.package(&path.name), &path.part) {
+            if crate::mir::package_error(package, member)
+                || (package == "io" && member == "EOF")
+                || (matches!(package, "os" | "fs") && FileError::named(member).is_some())
+            {
+                return Err(at
+                    .error(
+                        "E202",
+                        format!("'{}.{member}' is a read-only package error", path.name),
+                    )
+                    .help("copy the error to a local before changing it"));
+            }
+        }
         if matches!(&path.part, Part::Field(member) if self.discard_member(&path.name, member)) {
             return Err(at
                 .error(
@@ -2097,14 +2110,14 @@ impl Builder<'_> {
         }) = &e.kind
         {
             if let Some(package) = self.table.package(name) {
-                if crate::mir::PACKAGE_ERRORS
-                    .iter()
-                    .any(|&(pkg, ident, _)| package == pkg && field == ident)
-                {
+                if crate::mir::package_error(package, field) {
                     let symbol = format!("internal.{package}.{field}");
                     let t = self.temp();
                     self.emit(at, Action::Call(vec![(t, Ty::Error)], symbol, vec![]));
                     return Ok((Operand::Temp(t), Ty::Error));
+                }
+                if matches!(package, "io" | "bufio") && field.starts_with("Err") {
+                    return Err(at.error("E101", format!("unknown package error '{name}.{field}'")));
                 }
             }
         }
@@ -2190,18 +2203,12 @@ impl Builder<'_> {
             Value::Read(Path {
                 name,
                 part: Part::Field(field),
-            }) if self.table.package(&name) == Some("os") => {
-                let cause = match field.as_str() {
-                    "ErrInvalid" => FileError::Invalid,
-                    "ErrPermission" => FileError::Permission,
-                    "ErrExist" => FileError::Exist,
-                    "ErrNotExist" => FileError::NotExist,
-                    _ => {
-                        return Err(
-                            at.error("E101", format!("unknown file status '{name}.{field}'"))
-                        )
-                    }
-                };
+            }) if self.table.package(&name) == Some("os")
+                || (self.table.package(&name) == Some("fs") && field.starts_with("Err")) =>
+            {
+                let cause = FileError::named(&field).ok_or_else(|| {
+                    at.error("E101", format!("unknown file status '{name}.{field}'"))
+                })?;
                 let t = self.temp();
                 self.emit(at, Action::FileError(t, cause));
                 (Operand::Temp(t), Ty::Error)

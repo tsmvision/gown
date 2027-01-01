@@ -29,7 +29,7 @@ func discardReadFrom(sink &mut int, src &mut io.Reader) (int, error) {
 		}
 		if count == 0 {
 			idle++
-			if idle == 100 { return n, errors.New("reader made no progress") }
+			if idle == 100 { return n, io.ErrNoProgress }
 		} else {
 			idle = 0
 		}

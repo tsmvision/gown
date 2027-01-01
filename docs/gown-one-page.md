@@ -1759,6 +1759,37 @@ This prints `5` and `hello`. `NewWriter` and `NewWriterSize` borrow an `io.Write
 
 Always flush pending output. Scope cleanup frees the buffer without writing. To check errors directly, use the explicit call above. In the outer function block you can register `defer file.Close()` before `defer w.Flush()`. The flush then runs first on every return and its result is discarded. The target remains borrowed through the deferred call. Reversing that order fails with `E206`.
 
+### Recognizing stream and file errors
+
+```gown
+package main
+
+import (
+    "bufio"
+    "errors"
+    "strings"
+)
+
+func main() {
+    r := strings.NewReader("abcd")
+    s := bufio.NewScanner(&mut r)
+    s.Buffer(make([]byte, 0, 2), 2)
+    if !s.Scan() && errors.Is(s.Err(), bufio.ErrTooLong) {
+        println("increase the limit")
+    }
+}
+```
+
+Use `errors.Is` to test a cause, including a wrapped error. A fresh error with the same text has a separate identity. Package errors are read-only. Assigning to one fails with `E202`.
+
+| Package | Error values |
+|---|---|
+| `io` | `ErrNoProgress` identifies repeated empty reads without an error. EOF remains a separate result |
+| `bufio` | The scanner reports `ErrTooLong`, `ErrBadReadCount` or `io.ErrNoProgress`. The package also exports `ErrBufferFull`, `ErrNegativeCount`, `ErrInvalidUnreadByte`, `ErrInvalidUnreadRune`, `ErrNegativeAdvance`, `ErrAdvanceTooFar` and `ErrFinalToken` |
+| `io/fs` and `os` | `ErrInvalid`, `ErrPermission`, `ErrExist`, `ErrNotExist` and `ErrClosed` denote the same five causes in both packages |
+
+The split callback protocol is still unavailable. The split error values can be passed and compared. Using a moved or closed Gown file still fails during compilation.
+
 ### Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
@@ -2691,7 +2722,7 @@ Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `b.Len()` count
 
 `n, err := b.ReadFrom(&mut src)` appends bytes until EOF, counts a final partial read and treats EOF as success. Each call to the reader receives at least `bytes.MinRead` (512) writable bytes. `b.WriteTo(&mut dst)` sends the unread data in a single call and keeps the unsent portion on failure. Both return a 64-bit `int` count and an error. Neither closes the other endpoint. The buffer and the endpoint require distinct exclusive access.
 
-Use `errors.Is` with `io.ErrShortWrite`, `io.ErrShortBuffer`, `io.ErrUnexpectedEOF`, `io.ErrClosedPipe` or `bytes.ErrTooLarge`. Each identifies one package error. A writer accepting a prefix without reporting an error causes `io.ErrShortWrite`. Invalid read and write counts produce errors. After 100 consecutive empty reads without an error, `ReadFrom` reports a stalled reader. Allocation failure still traps.
+Use `errors.Is` with `io.ErrShortWrite`, `io.ErrShortBuffer`, `io.ErrUnexpectedEOF`, `io.ErrNoProgress`, `io.ErrClosedPipe` or `bytes.ErrTooLarge`. Each identifies one package error. A writer accepting a prefix without reporting an error causes `io.ErrShortWrite`. Invalid read and write counts produce errors. After 100 consecutive empty reads without an error, `ReadFrom` reports a stalled reader. Allocation failure still traps.
 
 ### Read-only byte and string readers
 

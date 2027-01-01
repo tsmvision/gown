@@ -1,0 +1,6 @@
+package main
+import ("io"; "bufio"; "io/fs")
+
+func main() {
+	var text string = bufio.ErrFinalToken
+}
