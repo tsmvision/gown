@@ -1084,7 +1084,12 @@ done:
             header.push_str(include_str!("copy-n.ll"));
         }
     }
-    if uses(Ty::BufferedReader) || calls("bufio.NewReader") || calls("bufio.NewReaderSize") {
+    if uses(Ty::BufferedReader)
+        || calls("bufio.NewReader")
+        || calls("bufio.NewReaderSize")
+        || calls("internal.bufferDirect")
+        || calls("internal.bufferDirectSize")
+    {
         header.push_str(include_str!("bufio-reader.ll"));
     }
     if uses(Ty::BufferedWriter) || calls("bufio.NewWriter") || calls("bufio.NewWriterSize") {

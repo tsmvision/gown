@@ -1,0 +1,57 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/bufio_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+)
+
+func raw(data &[]byte, size int) {
+	src := bytes.NewReader(data)
+	b := bufio.NewReaderSize(&mut src, size)
+	pre, look := b.Peek(4)
+	fmt.Println(len(pre), errors.Is(look, io.EOF))
+	first, status := b.ReadBytes(0)
+	second, next := b.ReadBytes(255)
+	var rest bytes.Buffer
+	written, err := b.WriteTo(&mut rest)
+	fmt.Println(len(first), errors.Is(status, io.EOF), len(second), errors.Is(next, io.EOF))
+	for i := 0; i < len(first); i++ { fmt.Println(int(first[i])) }
+	for j := 0; j < len(second); j++ { fmt.Println(int(second[j])) }
+	fmt.Println(written, err == nil, rest.Len(), b.Buffered())
+	tail := rest.Bytes()
+	for k := 0; k < len(tail); k++ { fmt.Println(int(tail[k])) }
+	fmt.Println(src.Len())
+}
+
+func text(s &string, size int) {
+	src := strings.NewReader(s)
+	b := bufio.NewReaderSize(&mut src, size)
+	first, err := b.ReadString(44)
+	next, status := b.ReadString(10)
+	var rest bytes.Buffer
+	n, last := io.Copy(&mut rest, &mut b)
+	fmt.Println(first, len(first), errors.Is(err, io.EOF))
+	fmt.Println(next, len(next), errors.Is(status, io.EOF))
+	fmt.Println(n, last == nil, rest.String(), b.Buffered())
+	fmt.Println(src.Len())
+}
+
+func main() {
+	data := []byte{255, 97, 128, 97, 98, 99, 10, 10, 10, 65, 66, 67, 215, 97, 13, 10, 98, 99, 100, 11, 200, 201, 202, 203, 19, 20, 21, 100, 200, 145, 50, 44, 0, 67, 68, 69, 255, 10, 11, 231, 122, 49, 50, 51}
+	for size := 14; size <= 35; size++ {
+		for n := 0; n <= len(data); n++ { raw(data[:n], size) }
+		for pos := 0; pos <= len(data); pos++ { raw(data[pos:], size) }
+		text("123456789012345☃abc,def\r\nghi", size)
+		text("1234567890123456789012345678901234567890,abc", size)
+		text("", size)
+		text("no newline or separator", size)
+		text(",\n", size)
+	}
+}

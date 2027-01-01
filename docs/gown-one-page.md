@@ -1861,6 +1861,44 @@ This prints `97`, `1` and `44`. Each operation borrows the reader exclusively an
 | `ReadSlice(delim)` | Bytes through the delimiter and error. Supply an integer from 0 to 255. An incomplete segment can accompany `ErrBufferFull` or a final read error |
 | `ReadLine()` | Bytes, a prefix flag and error. Strip LF or CRLF. Continue reading while the flag is true. A final nonempty fragment succeeds even without a newline. The next read can return `io.EOF` |
 
+### Keeping and transferring buffered input
+
+```gown
+package main
+
+import (
+    "bufio"
+    "bytes"
+    "strings"
+)
+
+func main() {
+    src := strings.NewReader("a,b\nrest")
+    r := bufio.NewReader(&mut src)
+    first, err := r.ReadBytes(44)
+    if err != nil { return }
+    second, status := r.ReadString(10)
+    if status != nil { return }
+    var dst bytes.Buffer
+    n, end := r.WriteTo(&mut dst)
+    if end != nil { return }
+    println(first[0])
+    println(len(second))
+    println(n)
+    println(dst.String())
+}
+```
+
+This prints `97`, `2`, `4` and `rest`. Both delimiter operations take an integer from 0 to 255 and include the delimiter. The returned values own their storage and survive the next read. If a read ends early, inspect the partial result and its error together.
+
+| Call | Results and boundaries |
+|---|---|
+| `ReadBytes(delim)` | A mutable byte slice and error. All byte values are preserved across refills |
+| `ReadString(delim)` | A string and error. After joining fragments, malformed UTF-8 or NUL yields empty text and a conversion error. Use ReadBytes for binary data |
+| `WriteTo(&mut dst)` | The number written and error. Send buffered bytes first. A failed write leaves the unsent buffered suffix available. A short write without an error yields `io.ErrShortWrite` |
+
+The reader implements `io.WriterTo`. A direct `io.Copy(&mut dst, &mut r)` uses this method. When the source exposes a matching WriteTo at construction, the reader can forward the remaining transfer to it. A source passed as `&mut io.Reader` exposes only Read.
+
 ### Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.

@@ -381,6 +381,10 @@ Use [the native cases](../tests/pass/go-discard.gown) to check binary data, coun
 
 Run `cargo test -p gownc --test reader_windows` and the [native example](../tests/pass/go-reader-windows.gown). Verify the [Go comparison](standard-library.md#reproduce-the-reader-window-comparison) at both optimization levels. Include a CR at the last position in the buffer, a following LF, empty lines, a final unterminated line, binary delimiters and short lookahead. Exercise all twelve `bview-*` rejections through check, emit-llvm, build and run. A reader window must block the next mutation through either handle until the last use. A clone can survive it. Check that an owned return signature cannot forward the borrowed result tuple.
 
+## Owned reader results and transfers
+
+Run `cargo test -p gownc --test reader_owned` and the [native fixture](../tests/pass/go-reader-owned.gown). Check a split UTF-8 rune, multiple full windows, a delimiter followed by a deferred read error, empty EOF and explicit binary data. Validate that a partially accepted write leaves the suffix in the reader. Force zero and oversized counts, wrong method signatures and projected interfaces when extending these cases. Run the twelve `bowned-*` rejections on all four compiler actions. Compare the [byte and text trace](standard-library.md#reproduce-the-owned-reader-comparison) with Go.
+
 ## Stream interface checks
 
 [The writer fixture](../tests/pass/go-io-writers.gown) projects ReadSeekCloser to ReadSeeker, dispatches through ByteWriter and StringWriter and distinguishes direct text from byte writes. [The compiler tests](../compiler/gownc/tests/io_writers.rs) require the dynamic byte guard before indirect dispatch. They reject out-of-range constants, missing methods, incompatible receivers, shared writers and moved text. A concrete writer with a consuming WriteString still uses Write. The [comparison](standard-library.md#reproduce-the-stream-writer-comparison) cycles through all byte values.

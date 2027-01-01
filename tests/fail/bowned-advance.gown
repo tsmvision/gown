@@ -1,0 +1,11 @@
+package main
+import ("bufio"; "strings"; "bytes")
+
+func main() {
+	src := strings.NewReader("abc")
+	r := bufio.NewReader(&mut src)
+	p, _ := r.Peek(1)
+	var dst bytes.Buffer
+	r.WriteTo(&mut dst)
+	println(len(p))
+}

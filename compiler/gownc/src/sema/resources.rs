@@ -243,11 +243,16 @@ impl Table {
         let ty = Ty::BufferedReader;
         let view = Ty::View(ViewKind::Buffer(Element::Byte));
         let reader = (Mode::Unique, ty);
-        for method in ["Peek", "ReadSlice"] {
+        for (method, value) in [
+            ("Peek", view),
+            ("ReadSlice", view),
+            ("ReadBytes", Ty::Buffer(Element::Byte)),
+            ("ReadString", Ty::String),
+        ] {
             self.register(
                 &format!("bufio.Reader.{method}"),
                 &[reader, (Mode::Value, Ty::INT)],
-                &[view, Ty::Error],
+                &[value, Ty::Error],
             );
         }
         self.register(
@@ -260,6 +265,14 @@ impl Table {
         self.types.insert("bufio.Reader".into(), ty);
         self.register("bufio.NewReader", &[src], &[ty]);
         self.register("bufio.NewReaderSize", &[src, int], &[ty]);
+        let direct = (Mode::Unique, reader_writer_to());
+        self.register("internal.bufferDirect", &[direct], &[ty]);
+        self.register("internal.bufferDirectSize", &[direct, int], &[ty]);
+        self.register(
+            "internal.bufferCopy",
+            &[(Mode::Unique, Ty::IO_WRITER), reader],
+            &[Ty::INT, Ty::Error],
+        );
         for method in ["Buffered", "Size"] {
             self.register(
                 &format!("bufio.Reader.{method}"),
@@ -272,7 +285,14 @@ impl Table {
             &[(Mode::Unique, ty), int],
             &[Ty::INT, Ty::Error],
         );
-        for method in ["Read", "ReadByte", "ReadRune", "UnreadByte", "UnreadRune"] {
+        for method in [
+            "Read",
+            "ReadByte",
+            "ReadRune",
+            "UnreadByte",
+            "UnreadRune",
+            "WriteTo",
+        ] {
             self.functions
                 .insert(format!("bufio.Reader.{method}"), io_method(ty, method));
         }
@@ -364,15 +384,7 @@ impl Table {
         );
         self.register(
             "internal.nopWithWriterTo",
-            &[(
-                Mode::Unique,
-                Ty::Interface(
-                    IO_INTERFACES
-                        .iter()
-                        .position(|(name, _)| *name == "io.readerWriterTo")
-                        .unwrap(),
-                ),
-            )],
+            &[(Mode::Unique, reader_writer_to())],
             &[Ty::NopReader(true)],
         );
         for (writer, name) in [(false, "io.nop"), (true, "io.nopWriter")] {
@@ -516,6 +528,15 @@ pub(super) const IO_INTERFACES: &[(&str, &[&str])] = &[
     // Private projection for the optional method in io.NopCloser.
     ("io.readerWriterTo", &["Read", "WriteTo"]),
 ];
+
+fn reader_writer_to() -> Ty {
+    Ty::Interface(
+        IO_INTERFACES
+            .iter()
+            .position(|(name, _)| *name == "io.readerWriterTo")
+            .unwrap(),
+    )
+}
 
 pub(super) fn io_method(ty: Ty, method: &str) -> Signature {
     let receiver = (Mode::Unique, ty);

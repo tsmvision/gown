@@ -1,0 +1,9 @@
+package main
+import ("bufio"; "strings"; "bytes")
+
+func main() {
+	var src bytes.Buffer
+	r := bufio.NewReader(&mut src)
+	src.WriteString("x")
+	r.ReadBytes(10)
+}

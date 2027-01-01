@@ -3224,7 +3224,10 @@ impl Builder<'_> {
                     .help(format!("pass an encoding such as {package}.StdEncoding"))
             })?);
         }
-        if matches!(name.as_str(), "io.NopCloser" | "ioutil.NopCloser") {
+        if matches!(
+            name.as_str(),
+            "io.NopCloser" | "ioutil.NopCloser" | "bufio.NewReader" | "bufio.NewReaderSize"
+        ) {
             // Never infer this capability from a package name. Check the
             // receiver and the complete signature before projecting a slot.
             let forwards = args
@@ -3232,12 +3235,13 @@ impl Builder<'_> {
                 .and_then(|arg| self.argument_type(arg))
                 .map(|ty| self.table.has_writer_to(ty, at))
                 .unwrap_or(false);
-            name = if forwards {
-                "internal.nopWithWriterTo"
-            } else {
-                "io.NopCloser"
-            }
-            .into();
+            name = match (name.as_str(), forwards) {
+                ("bufio.NewReader", true) => "internal.bufferDirect".into(),
+                ("bufio.NewReaderSize", true) => "internal.bufferDirectSize".into(),
+                ("io.NopCloser" | "ioutil.NopCloser", true) => "internal.nopWithWriterTo".into(),
+                ("ioutil.NopCloser", false) => "io.NopCloser".into(),
+                _ => name,
+            };
         }
         // Inspect static endpoint types before evaluating arguments. Go 1.0.1
         // tries ReaderFrom before WriterTo. Keep dst before src even for WriteTo.
@@ -3260,6 +3264,9 @@ impl Builder<'_> {
                 },
                 "io.Copy" if self.argument_type(&args[1]) == Some(Ty::NopReader(true)) => {
                     Some("internal.nopCopy")
+                }
+                "io.Copy" if self.argument_type(&args[1]) == Some(Ty::BufferedReader) => {
+                    Some("internal.bufferCopy")
                 }
                 "io.Copy" if self.argument_type(&args[0]) == Some(Ty::ByteBuffer) => {
                     Some("bytes.Buffer.ReadFrom")
@@ -3647,7 +3654,10 @@ impl Builder<'_> {
         if byte_writer
             || matches!(
                 name.as_str(),
-                "bufio.Writer.WriteByte" | "bufio.Reader.ReadSlice"
+                "bufio.Writer.WriteByte"
+                    | "bufio.Reader.ReadSlice"
+                    | "bufio.Reader.ReadBytes"
+                    | "bufio.Reader.ReadString"
             )
             || ByteSearch::resolve(&name).is_some()
         {

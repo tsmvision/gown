@@ -1,0 +1,137 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/bufio_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	b "bufio"
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+)
+
+func until(r &mut b.Reader, sep int) ([]byte, error) {
+	return r.ReadBytes(sep)
+}
+
+func pieces() {
+	src := strings.NewReader("123456789012345☃end\n12345678901234567890123456789012,tail")
+	r := b.NewReaderSize(&mut src, 1)
+	line, err := r.ReadString(10)
+	p, status := until(&mut r, 44)
+	p[0] = 65
+	last, end := r.ReadString(10)
+	if len(p) != 33 || p[0] != 65 || p[32] != 44 || status != nil { println("pieces") }
+	if err != nil || line != "123456789012345☃end\n" { println("rune") }
+	if last != "tail" || !errors.Is(end, io.EOF) { println("tail") }
+	if r.UnreadByte() != nil { println("undo") }
+	again, ok := r.ReadBytes(108)
+	if len(again) != 1 || again[0] != 108 || ok != nil { println("repeat") }
+	empty, eof := r.ReadBytes(0)
+	if len(empty) != 0 || !errors.Is(eof, io.EOF) { println("eof") }
+}
+
+func binary() {
+	data := []byte{254, 0, 255, 10, 0, 10, 97, 10, 237, 160, 128}
+	src := bytes.NewReader(data)
+	r := b.NewReader(&mut src)
+	raw, e := r.ReadBytes(0)
+	bad, invalid := r.ReadString(10)
+	blank, nul := r.ReadString(10)
+	text, err := r.ReadString(10)
+	end, issue := r.ReadString(10)
+	if len(raw) != 2 || raw[0] != 254 || raw[1] != 0 || e != nil { println("binary") }
+	if bad != "" || invalid == nil || blank != "" || nul == nil { println("invalid") }
+	if text != "a\n" || err != nil { println("text") }
+	if end != "" || issue == nil || errors.Is(issue, io.EOF) { println("surrogate") }
+}
+
+type Partial struct { Count int }
+
+func (src &mut Partial) Read(p &mut []byte) (int, error) {
+	src.Count++
+	if src.Count > 1 { return 0, io.EOF }
+	p[0] = 120
+	p[1] = 44
+	p[2] = 121
+	return 3, io.ErrUnexpectedEOF
+}
+
+type Direct struct { Reads int; Writes int }
+
+func (src &mut Direct) Read(p &mut []byte) (int, error) {
+	src.Reads++
+	if src.Reads > 1 { return 0, io.EOF }
+	p[0] = 97
+	p[1] = 98
+	return 2, nil
+}
+
+func (src &mut Direct) WriteTo(dst &mut io.Writer) (int, error) {
+	src.Writes++
+	tail := []byte{99, 100}
+	return dst.Write(tail)
+}
+
+type Failed struct { Mode int }
+
+func (w &mut Failed) Write(data &[]byte) (int, error) {
+	if w.Mode == 1 { return 1, nil }
+	if w.Mode == 2 { return len(data)+1, nil }
+	return 1, io.ErrClosedPipe
+}
+
+func transfer(r &mut io.WriterTo, dst &mut io.Writer) (int, error) {
+	return r.WriteTo(dst)
+}
+
+func forward() {
+	var src Direct
+	bin := b.NewReaderSize(&mut src, 16)
+	bin.ReadByte()
+	var dst bytes.Buffer
+	n, status := io.Copy(&mut dst, &mut bin)
+	if n != 3 || status != nil || dst.String() != "bcd" { println("direct") }
+	if bin.UnreadByte() == nil || src.Reads != 1 || src.Writes != 1 { println("delegation") }
+	var direct Direct
+	r := b.NewReader(&mut direct)
+	k, end := transfer(&mut r, &mut dst)
+	if k != 2 || end != nil || dst.String() != "bcdcd" || direct.Writes != 1 || direct.Reads != 0 { println("writerTo") }
+}
+
+func resume(mode int) {
+	src := strings.NewReader("abcdefghijklmnop0123456789")
+	r := b.NewReaderSize(&mut src, 16)
+	r.Peek(2)
+	var w Failed
+	w.Mode = mode
+	n, status := r.WriteTo(&mut w)
+	if mode == 2 {
+		if n != 0 || status == nil || r.Buffered() != 16 { println("count") }
+	} else {
+		if n != 1 || r.Buffered() != 15 { println("short count") }
+		if mode == 1 && !errors.Is(status, io.ErrShortWrite) { println("short") }
+		if mode == 0 && !errors.Is(status, io.ErrClosedPipe) { println("write") }
+	}
+	var out bytes.Buffer
+	sent, err := r.WriteTo(&mut out)
+	if sent+n != 26 || err != nil || out.Len() != sent || r.Buffered() != 0 { println("resume") }
+	if n == 1 && out.String() != "bcdefghijklmnop0123456789" { println("remaining") }
+	empty, done := r.WriteTo(&mut out)
+	if empty != 0 || done != nil { println("done") }
+}
+
+func main() {
+	forward()
+	for i := 0; i <= 2; i++ { resume(i) }
+	pieces()
+	binary()
+	var src Partial
+	r := b.NewReader(&mut src)
+	first, status := r.ReadBytes(44)
+	tail, cause := r.ReadString(44)
+	if len(first) != 2 || first[1] != 44 || status != nil { println("delimiter") }
+	if tail != "y" || !errors.Is(cause, io.ErrUnexpectedEOF) || src.Count != 1 { println("partial") }
+	println("ok")
+}

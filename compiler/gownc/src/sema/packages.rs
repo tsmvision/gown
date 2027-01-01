@@ -606,7 +606,7 @@ impl Table {
             const BYTES: Ty = Ty::Buffer(Element::Byte);
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
-                "base32" | "base64" | "bytes" | "hex" | "fmt" | "pem" | "time" => {
+                "base32" | "base64" | "bufio" | "bytes" | "hex" | "fmt" | "pem" | "time" => {
                     &[("decodedText", BYTES)]
                 }
                 "html" | "url" | "mime" | "strconv" | "strings" => {

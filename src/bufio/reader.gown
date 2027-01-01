@@ -183,3 +183,72 @@ func readLine(src &mut io.Reader, data &mut []byte, start, end, last, width &mut
 	}
 	return lo, size, false, nil, next
 }
+
+// Keep complete fragments as owners until we know the exact result size.
+// The final fragment stays in the reader until it is copied into the result.
+func collectFragments(src &mut io.Reader, data &mut []byte, start, end, last, width &mut int, saved error, delimiter int) ([]byte, error, error) {
+	var chunks [][]byte
+	total := 0
+	offset := 0
+	left := 0
+	var reason error
+	for {
+		lo, size, status, next := readSegment(src, data, start, end, last, width, saved, delimiter)
+		saved = next
+		if status != bufio.ErrBufferFull || size == 0 {
+			offset = lo
+			left = size
+			reason = status
+			break
+		}
+		full := make([]byte, size)
+		copy(&mut full, data[lo:lo+size])
+		chunks = append(chunks, full)
+		total += size
+	}
+	out := make([]byte, total+left)
+	pos := 0
+	for _, chunk := range chunks {
+		n := copy(&mut out[pos:], chunk)
+		pos += n
+	}
+	copy(&mut out[pos:], data[offset:offset+left])
+	return out, reason, saved
+}
+
+// Validate the assembled bytes so a rune may straddle a refill.
+// ReadBytes remains lossless even when the payload is not Gown text.
+func collectText(src &mut io.Reader, data &mut []byte, start, end, last, width &mut int, saved error, delimiter int) (string, error, error) {
+	line, status, next := collectFragments(src, data, start, end, last, width, saved, delimiter)
+	if !valid(line) { return "", errors.New("bufio.Reader: invalid UTF-8 or NUL"), next }
+	return decodedText(line), status, next
+}
+
+// Drain the unread prefix first. Retain the unwritten suffix on an error.
+// A checked WriterTo slot can take over only after the prefix is consumed.
+func drainInput(src &mut io.Reader, data &mut []byte, start, end, last, width &mut int, saved error, dst &mut io.Writer, direct bool) (int, error, error, bool) {
+	*last = -1
+	*width = -1
+	total := 0
+	for {
+		if *start < *end {
+			available := *end-*start
+			n, err := dst.Write(data[*start:*end])
+			if n < 0 || n > available { return total, errors.New("invalid write result"), saved, false }
+			*start = *start+n
+			total += n
+			if err != nil { return total, err, saved, false }
+			if n != available { return total, io.ErrShortWrite, saved, false }
+		}
+		if saved != nil { break }
+		if direct { return total, nil, nil, true }
+		saved = refill(src, data, start, end)
+	}
+	if saved == io.EOF { return total, nil, nil, false }
+	return total, saved, nil, false
+}
+
+func addTransfer(prefix, count int, status error) (int, error) {
+	if count < 0 { return prefix, errors.New("invalid write result") }
+	return prefix+count, status
+}

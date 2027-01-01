@@ -158,6 +158,10 @@ Step 07 adds [bufio.Reader](language.md#buffering-input) with typed receiver loa
 
 The same Step 07 checkpoint adds [Peek, ReadSlice and ReadLine](language.md#borrowing-buffered-input). The compiler follows borrowed byte views through multiple results. All [18,813 reader window lines](standard-library.md#reproduce-the-reader-window-comparison) and the previous 77,389 lines matched go1.27.5 again at both optimization levels. A source returning bytes and an error together also matched Go. The combined checks passed 677 workspace tests, 64 native programs, 302 diagnostics, 40 sanitizer cases, all 23 rejections on four actions, both manual programs, the CLI and 55 imports. Both builds released all five acquisitions for the new example and all nine for the previous one. Continue with owned ReadBytes and ReadString results.
 
+[Run 262](https://github.com/tsmvision/gown/actions/runs/53188311763) at `9590352` is checking buffered input. Run 261 passed Windows and Ubuntu with macOS in progress. The most recent fully qualified revision is still `f0b85f3`.
+
+Step 07 adds [ReadBytes, ReadString and WriteTo](language.md#keeping-and-transferring-buffered-input) with owned records and partial transfer recovery. [All 51,964 Go trace lines](standard-library.md#reproduce-the-owned-reader-comparison) matched at both levels. Each trace released all 103,194 acquisitions. Both earlier traces matched again. Local checks passed 680 workspace tests, 65 native programs, 314 diagnostics, 41 sanitizer cases, 12 new rejections on four actions, all three reader manual programs, the CLI and 55 imports. Both builds released all 42 acquisitions in the new native example. Continue with os environment lookup, expansion and desktop paths.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.
