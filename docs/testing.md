@@ -152,6 +152,10 @@ The [native program](../examples/variadic.gown) prints `0`, `6`, `42`, `123`, `3
 
 [Compiler cases](../compiler/gownc/tests/variadic.rs) check malformed declarations, wrong types, misplaced expansion, a fixed-arity function with the same name in another package, the core profile, spacing and generated documentation. Run the shared fixtures through the sanitizer on Ubuntu and macOS.
 
+## Go 1.0.1 slash path joining
+
+[Run the 11 tagged Join examples](../tests/pass/go-path-join.gown) with direct arguments and with the original reassignment and forwarding helper. Exercise leading, interior and trailing empty components, cleaning, non-ASCII components, the empty tail and the `[]string` spread. Require `ok` and exactly three ordered calls to `step`. Check ownership of each element, wrong argument types, a live loan, local package aliases and [E204 at line 8](../tests/fail/path-join-moved.gown) after moving the expanded slice. Recheck deferred integer and byte calls and SQL argument conversion.
+
 ## Go 1.0.1 path matching
 
 Run [all 49 tagged cases and 15 additional patterns](../tests/pass/go-path-match.gown), including escaped characters, Unicode ranges, a four-byte character, repeated stars, slashes in classes, complete consumption and malformed suffixes. Expect `ok`. Verify a distinct error with the same text fails the identity test. [A moved pattern](../tests/fail/path-match-moved.gown) must report `E204` on line 8 without emitting code. The IR must define the sentinel once.

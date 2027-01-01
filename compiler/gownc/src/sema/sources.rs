@@ -114,7 +114,7 @@ struct Exports {
     constants: Vec<(String, constants::Constant)>,
     types: Vec<(String, Ty)>,
     functions: Vec<(String, Signature)>,
-    variadic: Vec<(String, Element)>,
+    variadic: Vec<String>,
     generics: Vec<(String, Generic)>,
 }
 
@@ -157,8 +157,8 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
         variadic: table
             .variadic
             .drain()
-            .filter(|(name, _)| public(name))
-            .map(|(name, kind)| (format!("{prefix}.{name}"), kind))
+            .filter(|name| public(name))
+            .map(|name| format!("{prefix}.{name}"))
             .collect(),
         generics: table
             .generics

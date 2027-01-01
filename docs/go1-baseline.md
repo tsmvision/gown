@@ -43,7 +43,7 @@ Each row gives a starting case and at least one unresolved part of the contract.
 | net/http | [HTTP](../library/net/http) | [Status text](../tests/pass/go-http-status.gown) covers the tagged table. [Service tests](../tests/service.py) exercise bounded requests. Check handlers, transport, headers, files and shutdown by source version. |
 | net/http/httptest | [Dispatch](../compiler/gownc/src/sema/services.rs) | Compare the server lifecycle and response recorder with the tagged implementation. |
 | os | [File handling](../library/os/file.gown) | Check file ownership, permission errors and platform operations. The later ReadFile and WriteFile names need migration. |
-| path | [Path cases](../tests/data/streams/path_test.gown) | Check root cleanup and split results. Check [Match and ErrBadPattern](testing.md#go-101-path-matching). Join currently takes two inputs. Add the remaining arities. |
+| path | [Path cases](../tests/data/streams/path_test.gown) | Check root cleanup and split results. Check [Match and ErrBadPattern](testing.md#go-101-path-matching). Run [all Join arities and forwarding](testing.md#go-101-slash-path-joining). |
 | strconv | [Numeric conversion](../library/strconv) | Check base selection, overflow, rounding, quotes and invalid bytes. |
 | strings | [Text operations](../library/strings/strings.gown) | Check empty substrings, UTF-8 boundaries and the lifetime of trimmed views. Audit later Clone and Compare names. |
 | sync | [Worker lowering](../compiler/gownc/src/sema/tasks.rs) | Compare WaitGroup Add, Done and Wait. Keep later Go helpers separate. Check locks and conditions. |

@@ -245,7 +245,7 @@ impl Table {
             ],
             &[SqlResult, Error],
         );
-        self.variadic.insert("sql.DB.Exec".into(), Element::Int);
+        self.variadic.insert("sql.DB.Exec".into());
         for op in ["RowsAffected", "LastInsertId"] {
             self.register(
                 &format!("sql.Result.{op}"),

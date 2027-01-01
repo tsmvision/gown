@@ -59,14 +59,32 @@ func Clean(name &string) string {
     return pathText(out[:w])
 }
 
-func Join(dir, file &string) string {
-    if len(dir) == 0 && len(file) == 0 { return "" }
-    if len(dir) == 0 { return Clean(file) }
-    if len(file) == 0 { return Clean(dir) }
-    data := make([]byte, len(dir)+len(file)+1)
-    for i := 0; i < len(dir); i++ { data[i] = dir[i] }
-    data[len(dir)] = 47
-    for j := 0; j < len(file); j++ { data[len(dir)+1+j] = file[j] }
+// Join follows go1.0.1 src/pkg/path/path.go. See upstream/go1.0.1/LICENSE
+// and PATENTS. Ignore initial empty elements so they cannot add a root.
+func Join(elements ...string) string {
+    first := -1
+    size := 0
+    for i, part := range elements {
+        if first >= 0 {
+            size++
+        } else if len(part) > 0 {
+            first = i
+        }
+        size += len(part)
+    }
+    if first < 0 { return "" }
+    data := make([]byte, size)
+    pos := 0
+    for i, part := range elements {
+        if i > first {
+            data[pos] = 47
+            pos++
+        }
+        for j := 0; j < len(part); j++ {
+            data[pos] = part[j]
+            pos++
+        }
+    }
     both := pathText(data)
     return Clean(both)
 }

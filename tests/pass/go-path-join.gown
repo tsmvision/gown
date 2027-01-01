@@ -1,0 +1,70 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/path/path_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	slash "path"
+	"strings"
+)
+
+func check(got, want &string) {
+	if got != want { println("join"); println(got); println(want) }
+}
+
+func join(elem []string, args ...string) string {
+	args = elem
+	return slash.Join(args...)
+}
+
+func step(order &mut int, n int, value string) string {
+	*order = *order*10 + n
+	return value
+}
+
+func pack(first string, tail ...string) string {
+	return first + strings.Join(tail, "/")
+}
+
+func main() {
+	check(slash.Join(), "")
+	check(join([]string{}, "old"), "")
+	check(slash.Join(""), "")
+	check(join([]string{""}, "old"), "")
+	check(slash.Join("a"), "a")
+	check(join([]string{"a"}, "old"), "a")
+	check(slash.Join("a", "b"), "a/b")
+	check(join([]string{"a", "b"}, "old"), "a/b")
+	check(slash.Join("a", ""), "a")
+	check(join([]string{"a", ""}, "old"), "a")
+	check(slash.Join("", "b"), "b")
+	check(join([]string{"", "b"}, "old"), "b")
+	check(slash.Join("/", "a"), "/a")
+	check(join([]string{"/", "a"}, "old"), "/a")
+	check(slash.Join("/", ""), "/")
+	check(join([]string{"/", ""}, "old"), "/")
+	check(slash.Join("a/", "b"), "a/b")
+	check(join([]string{"a/", "b"}, "old"), "a/b")
+	check(slash.Join("a/", ""), "a")
+	check(join([]string{"a/", ""}, "old"), "a")
+	check(slash.Join("", ""), "")
+	check(join([]string{"", ""}, "old"), "")
+	check(slash.Join("", "", "a", "", "b", ""), "a/b")
+	check(slash.Join("/a", "猫", "..", "b"), "/a/b")
+	check(slash.Join("a", "/b", "../c"), "a/c")
+	check(slash.Join("", "..", "..", "a"), "../../a")
+	check(slash.Join("a/.."), ".")
+	name := "item"
+	check(slash.Join("dir", strings.Clone(name)), "dir/item")
+	check(name, "item")
+	parts := []string{"one", "", "two"}
+	check(slash.Join(parts...), "one/two")
+	order := 0
+	text := pack(step(&mut order, 1, "/"), step(&mut order, 2, "a"), step(&mut order, 3, "b"))
+	if order != 123 { println("order") }
+	check(text, "/a/b")
+	println("ok")
+}

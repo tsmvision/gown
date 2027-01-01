@@ -531,10 +531,10 @@ impl Table {
             };
             for f in &mut functions {
                 let public = f.name.starts_with(|c: char| c.is_ascii_uppercase());
-                let variadic = package_scope.variadic.get(&f.name);
+                let variadic = package_scope.variadic.contains(&f.name);
                 qualify(&mut f.name);
-                if let Some(&kind) = variadic.filter(|_| public) {
-                    self.variadic.insert(f.name.clone(), kind);
+                if public && variadic {
+                    self.variadic.insert(f.name.clone());
                 }
                 for inst in &mut f.code {
                     if let Action::Call(_, name, args) = &mut inst.op {

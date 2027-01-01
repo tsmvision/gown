@@ -121,6 +121,7 @@ CASES = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-path-join.gown": "ok\n",
     "tests/pass/go-path-match.gown": "ok\n",
     "tests/pass/go-sni.gown": "ok\n",
     "tests/pass/go-split.gown": "ok\n",

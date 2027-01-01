@@ -73,7 +73,7 @@ struct Table {
     record_fields: RecordFields,
     cleanup_methods: HashMap<String, Span>,
     functions: HashMap<String, Signature>,
-    variadic: HashMap<String, Element>,
+    variadic: HashSet<String>,
     // A note in this file must never refer to another module's coordinates.
     function_sites: HashMap<String, Span>,
     workers: HashSet<String>,
@@ -597,13 +597,8 @@ fn lower_declarations(
         } else if f.name != "main" {
             table.workers.insert(f.name.clone());
         }
-        if let Some(frontend::Param {
-            variadic: true,
-            ty: Type::Buffer(kind),
-            ..
-        }) = f.args.last()
-        {
-            table.variadic.insert(f.name.clone(), *kind);
+        if matches!(f.args.last(), Some(p) if p.variadic) {
+            table.variadic.insert(f.name.clone());
         }
         table.function_sites.insert(f.name.clone(), f.at);
         table
@@ -2908,7 +2903,7 @@ impl Builder<'_> {
         // expanded slice moves directly. Pack other arguments only when
         // their turn comes, after evaluating the fixed parameters.
         let mut convert_sql = false;
-        if let Some(&kind) = self.table.variadic.get(&name) {
+        if self.table.variadic.contains(&name) {
             let fixed = sig.args.len() - 1;
             let display = imported_name.as_deref().unwrap_or(&name);
             if let Some(Expr {
@@ -2937,7 +2932,14 @@ impl Builder<'_> {
                 let items = args.split_off(fixed);
                 args.push(Expr {
                     at,
-                    kind: Value::Buffer(kind, items),
+                    kind: match sig.args[fixed].1 {
+                        Ty::Buffer(kind) => Value::Buffer(kind, items),
+                        Ty::Owners(crate::OwnedItem::Text, None) => Value::Owners(
+                            Type::Owners(None, Box::new(Type::Named("string".into()))),
+                            items,
+                        ),
+                        _ => unreachable!("variadic declarations require a supported slice"),
+                    },
                 });
             }
         }

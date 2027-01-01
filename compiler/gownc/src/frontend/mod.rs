@@ -1094,15 +1094,17 @@ impl Parser {
                             "a variadic parameter needs one name in a non-generic free function",
                         ));
                     }
-                    let kind = if self.eat("byte") || self.eat("uint8") {
-                        Element::Byte
+                    let tail = if self.eat("byte") || self.eat("uint8") {
+                        Type::Buffer(Element::Byte)
                     } else if self.eat("int") || self.eat("int64") {
-                        Element::Int
+                        Type::Buffer(Element::Int)
+                    } else if self.eat("string") {
+                        Type::Owners(None, Box::new(Type::Named("string".into())))
                     } else {
-                        return Err(self
-                            .peek()
-                            .at
-                            .error("E102", "expected int, int64, byte or uint8 after '...'"));
+                        return Err(self.peek().at.error(
+                            "E102",
+                            "expected int, int64, byte, uint8 or string after '...'",
+                        ));
                     };
                     if !self.is(")") {
                         return Err(self
@@ -1110,7 +1112,7 @@ impl Parser {
                             .at
                             .error("E102", "a variadic parameter must be last"));
                     }
-                    Type::Buffer(kind)
+                    tail
                 } else if self.eat("func") {
                     self.callback_type(parameter)?
                 } else {

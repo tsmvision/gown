@@ -1,0 +1,10 @@
+package main
+
+import "path"
+
+func main() {
+	parts := []string{"a", "b"}
+	name := path.Join(parts...)
+	println(len(parts))
+	println(name)
+}

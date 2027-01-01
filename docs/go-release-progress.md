@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Rerun the moved-pattern failure and all 64 path matching checks. Finish the variadic string implementation currently in the worktree. |
+| First open checks | Run the variadic string type, ownership and path.Join examples on each host. Compare filepath.Join with the Go Unix and Windows helpers. |
 
 ## go1.0.1 work log
 
@@ -347,6 +347,12 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - Reported go1.0.1 at 1 / 296 and 20%, with 0 / 296 current releases and all 26 earlier milestones verified. The local task estimate is 19:12–19:25 for the corrected path checks, with medium confidence from the recent 10–14 minute runs and a longer macOS queue. The May–December 2027 release scenario is unchanged and has low confidence. Next report at 20:00 New York.
 - At the deadline [run 139](https://github.com/tsmvision/gown/actions/runs/53058799540) for `3c4e884` failed on Ubuntu and macOS. Windows was running. Installation and archive checks had not started. Last fully verified revision `dbdd4e8`.
 - Printing a Boolean in the rejection fixture produced E102 on line 9 before the borrow checker could inspect line 8. Branch on the result instead. Keep the E204 expectation, the exact line and the no-artifact checks.
+
+### 2026-12-31 · Variadic strings and slash path joining
+
+- [7d9c199](https://github.com/tsmvision/gown/commit/7d9c19992f456cf800a58bae431c55dda715439c) passed [run 133](https://github.com/tsmvision/gown/actions/runs/53057303436), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53057303436/job/164299390511). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53057303436/job/164293574908) and [installation](https://github.com/tsmvision/gown/actions/runs/53057303436/job/164299243832) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53057303436/job/164293574901) and [installation](https://github.com/tsmvision/gown/actions/runs/53057303436/job/164299243815) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53057303436/job/164293574600) and [installation](https://github.com/tsmvision/gown/actions/runs/53057303436/job/164299243913) passed. The separate FlagSet verification finished after the newer TCP work. Keep `dbdd4e8` as the later verified revision.
+- Use the resolved slice type from the signature when packing a variadic tail. Pack string owners left to right or transfer a spread slice. Reuse slice literal validation. Preserve integer, byte and SQL argument handling and package aliases.
+- [Join now accepts the tagged arities](go-reuse.md#joining-slash-paths-in-go101). The earlier two-argument call borrowed its text. The new variadic signature moves named inputs. Retain a name with an explicit clone. Test both calls and forwarding, including an expanded slice rejected after transfer. [Run 140](https://github.com/tsmvision/gown/actions/runs/53059020399) is checking the corrected Match fixture.
 
 ## Standing instructions
 

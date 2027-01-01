@@ -91,3 +91,47 @@ fn exported_variadic_signatures_survive_aliasing_and_formatting() {
     let err = emit_llvm_with_packages(&shadow, Options::default(), &files).unwrap_err();
     assert_eq!(err.diagnostic.code, "E102");
 }
+
+#[test]
+fn variadic_strings_move_individual_owners_and_expanded_slices() {
+    let app = include_str!("../../../tests/pass/go-path-join.gown");
+    let ir = emit_llvm(app).unwrap();
+    assert_eq!(ir.matches("call %buf @gown.step(").count(), 3);
+    let bad = include_str!("../../../tests/fail/path-join-moved.gown");
+    rejected(bad, "E204");
+    assert_eq!(check(bad).unwrap_err().span.line, 8);
+    for (body, code) in [
+        (r#"s := "msg"; count(s); println(s)"#, "E204"),
+        (r#"s := "msg"; count(s, s)"#, "E204"),
+        (r#"s := "msg"; p := &s; count(s); println(p)"#, "E201"),
+        (r#"count("a", 3)"#, "E102"),
+        (r#"s := []string{"a"}; count("b", s...)"#, "E102"),
+        (r#"s := []int{1}; count(s...)"#, "E102"),
+    ] {
+        let program = format!(
+            "package main\nfunc count(v ...string) int {{ return len(v) }}\nfunc main() {{ {body} }}"
+        );
+        rejected(&program, code);
+    }
+}
+
+#[test]
+fn variadic_string_ownership_is_preserved_across_imports() {
+    let source = "package labels\nfunc Count(v ...string) int { return len(v) }\n";
+    let formatted = format_files(&[source]).unwrap();
+    assert!(formatted[0].contains("Count(v ...string)"));
+    let labels = Package {
+        path: "demo/labels",
+        source: &formatted[0],
+    };
+    let main = r#"package main
+import l "demo/labels"
+func main() {
+    println(l.Count())
+    println(l.Count("a", "b"))
+    v := []string{"q"}
+    println(l.Count(v...))
+}"#;
+    let ir = emit_llvm_with_packages(main, Options::default(), &[labels]).unwrap();
+    assert_eq!(ir.matches("call i64 @gown.local.0.Count(").count(), 3);
+}
