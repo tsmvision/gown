@@ -97,6 +97,7 @@ impl Table {
             self.packages.insert(local, package.to_owned());
             let codec = match path.as_str() {
                 "encoding/ascii85" => Some(crate::Codec::Ascii85),
+                "encoding/base32" => Some(crate::Codec::Base32),
                 "encoding/base64" => Some(crate::Codec::Base64),
                 "encoding/hex" => Some(crate::Codec::Hex),
                 _ => None,
@@ -334,6 +335,9 @@ impl Table {
                         include_str!("../../../../src/internal/unhex.gown")
                     )
                 }
+                "encoding/base32" => {
+                    include_str!("../../../../src/encoding/base32/base32.gown")
+                }
                 "encoding/base64" => {
                     include_str!("../../../../src/encoding/base64/base64.gown")
                 }
@@ -496,7 +500,7 @@ impl Table {
             const BYTES: Ty = Ty::Buffer(Element::Byte);
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
-                "base64" | "bytes" | "hex" | "fmt" | "pem" | "strconv" | "time" => {
+                "base32" | "base64" | "bytes" | "hex" | "fmt" | "pem" | "strconv" | "time" => {
                     &[("decodedText", BYTES)]
                 }
                 "html" | "url" | "mime" | "strings" => {
@@ -587,11 +591,11 @@ impl Table {
                         Some(method) => format!("time.Time.{method}"),
                         None => format!("time.{name}"),
                     },
-                    ("base64", name) => match name.split_once("Encoding") {
-                        Some((alphabet @ ("Std" | "URL"), method)) => {
-                            format!("base64.{alphabet}Encoding.{method}")
+                    ("base32" | "base64", name) => match name.split_once("Encoding") {
+                        Some((alphabet @ ("Std" | "URL" | "Hex"), method)) => {
+                            format!("{package}.{alphabet}Encoding.{method}")
                         }
-                        _ => format!("base64.{name}"),
+                        _ => format!("{package}.{name}"),
                     },
                     ("binary", name) => match name.split_once("Endian") {
                         Some((order @ ("Little" | "Big"), method)) => {

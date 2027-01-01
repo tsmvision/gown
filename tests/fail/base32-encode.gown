@@ -1,0 +1,9 @@
+package main
+
+import codec "encoding/base32"
+
+func main() {
+	src := []byte{255}
+	dst := make([]byte, codec.StdEncoding.EncodedLen(len(src)) - 1)
+	codec.StdEncoding.Encode(&mut dst, src)
+}

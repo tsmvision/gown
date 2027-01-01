@@ -2735,7 +2735,7 @@ impl Builder<'_> {
                 // particular, a type name cannot replace a method receiver.
                 let display = format!("{alias}.{member}.{name}");
                 let package = self.table.package(&alias).unwrap_or_default();
-                if !matches!(package, "binary" | "base64")
+                if !matches!(package, "binary" | "base32" | "base64")
                     || !self
                         .table
                         .functions

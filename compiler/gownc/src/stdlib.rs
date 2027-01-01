@@ -18,6 +18,7 @@ const PACKAGES: &[(&str, Option<&str>)] = &[
     ("database/sql", None),
     ("encoding/ascii85", None),
     ("encoding/asn1", None),
+    ("encoding/base32", None),
     ("encoding/base64", None),
     ("encoding/binary", None),
     ("encoding/hex", None),

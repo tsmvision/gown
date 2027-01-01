@@ -377,8 +377,7 @@ static void start(Worker *worker) {
     worker->started = 1;
 }
 
-static unsigned worker_count(void) {
-    const char *env = getenv("GOWN_WORKERS");
+static unsigned parse_worker_count(const char *env) {
     if (!env || !*env) return 2;
     char *end;
     long n = strtol(env, &end, 10);
@@ -387,6 +386,18 @@ static unsigned worker_count(void) {
         abort();
     }
     return (unsigned)n;
+}
+
+static unsigned worker_count(void) {
+#ifdef _MSC_VER
+    char *env = NULL;
+    if (_dupenv_s(&env, NULL, "GOWN_WORKERS")) abort();
+    unsigned count = parse_worker_count(env);
+    free(env);
+    return count;
+#else
+    return parse_worker_count(getenv("GOWN_WORKERS"));
+#endif
 }
 
 void gown_task_submit(void (*run)(void *), void *packet, int can_block) {

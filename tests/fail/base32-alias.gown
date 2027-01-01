@@ -1,0 +1,8 @@
+package main
+
+import "encoding/base32"
+
+func main() {
+	buf := []byte{65, 65, 65, 65, 65, 65, 65, 65}
+	base32.StdEncoding.Decode(&mut buf, buf)
+}

@@ -1,0 +1,8 @@
+package main
+import "encoding/base32"
+
+func main() {
+	src := []byte{67, 80, 78, 77, 85, 61, 61, 61}
+	dst := make([]byte, 2, 5)
+	base32.HexEncoding.Decode(&mut dst, src)
+}

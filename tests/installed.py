@@ -48,7 +48,7 @@ def check_cli(gown, version, work):
     assert "flag provided but not defined: -bogus" in run("check", "-bogus", status=2)
     paths = run("list", "std").splitlines()
     assert paths == sorted(set(paths)) and "testing" not in paths
-    assert {"encoding/binary", "net/http", "slices", "unicode/utf8"} <= set(paths)
+    assert {"encoding/base32", "encoding/binary", "net/http", "slices", "unicode/utf8"} <= set(paths)
     assert "usage: gown list" in run("list", "std", "extra", status=2)
     print("Verified all command help, usage, streams, exit codes and", len(paths), "standard imports")
 
@@ -66,6 +66,7 @@ def check_standard_library(gown, root, work):
                 "3231342946509354535\nmissing\n64\n7\n128\n9223372036854775808\n18446744073709551614\n"
                 "1\n9223372036854775808\n2147483648\n-2\n-3\n-2\n1\n1\nok\n")
     assert run("run", source) == expected
+    assert run("run", root / "tests/pass/go-base32.gown") == "illegal base32 data at input byte 8\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
     with tempfile.TemporaryDirectory(prefix="standard imports ", dir=work) as tmp:

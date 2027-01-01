@@ -397,6 +397,42 @@ impl Contents {
         }
     }
 
+    // Count only proven writes. A padded block may end the stream early.
+    // Skip CR and LF as the decoder does before interpreting offsets.
+    fn base32_minimum(&self, len: i64, extended: bool) -> i64 {
+        let (mut digits, mut padding, mut written) = (0, 0, 0);
+        for i in 0..len {
+            let Some(b) = self.byte(i) else { return written };
+            if matches!(b, b'\r' | b'\n') {
+                continue;
+            }
+            if b == b'=' && matches!(digits, 2 | 4 | 5 | 7) {
+                padding += 1;
+                if digits + padding > 8 {
+                    return written;
+                }
+                continue;
+            }
+            let valid = if extended {
+                matches!(b, b'0'..=b'9' | b'A'..=b'V')
+            } else {
+                matches!(b, b'A'..=b'Z' | b'2'..=b'7')
+            };
+            if padding != 0 || !valid {
+                return written;
+            }
+            digits += 1;
+            if digits == 8 {
+                written += 5;
+                digits = 0;
+            }
+        }
+        if digits + padding == 8 {
+            written += digits * 5 / 8;
+        }
+        written
+    }
+
     // Invalid or unknown bytes may stop Decode before any further writes.
     // Count only complete quanta or a final, provably valid padded group.
     fn base64_minimum(&self, len: i64, url: bool) -> i64 {
@@ -1966,6 +2002,12 @@ impl State {
                         "ascii85.MaxEncodedLen" => Some((n + 3) / 4 * 5),
                         "hex.EncodedLen" => Some(n * 2),
                         "hex.DecodedLen" => Some(n / 2),
+                        "base32.StdEncoding.EncodedLen" | "base32.HexEncoding.EncodedLen" => {
+                            Some((n + 4) / 5 * 8)
+                        }
+                        "base32.StdEncoding.DecodedLen" | "base32.HexEncoding.DecodedLen" => {
+                            Some(n / 8 * 5)
+                        }
                         "base64.StdEncoding.EncodedLen" | "base64.URLEncoding.EncodedLen" => {
                             Some((n + 2) / 3 * 4)
                         }
@@ -2974,6 +3016,10 @@ impl State {
                     "ascii85.Encode"
                         | "hex.Encode"
                         | "hex.Decode"
+                        | "base32.StdEncoding.Encode"
+                        | "base32.HexEncoding.Encode"
+                        | "base32.StdEncoding.Decode"
+                        | "base32.HexEncoding.Decode"
                         | "base64.StdEncoding.Encode"
                         | "base64.URLEncoding.Encode"
                         | "base64.StdEncoding.Decode"
@@ -3009,6 +3055,15 @@ impl State {
                                 Contents::ascii85_minimum(n, self.contents(src)),
                                 "ascii85.MaxEncodedLen",
                             ),
+                            "base32.StdEncoding.Encode" | "base32.HexEncoding.Encode" => {
+                                ((n + 4) / 5 * 8, "EncodedLen")
+                            }
+                            "base32.StdEncoding.Decode" | "base32.HexEncoding.Decode" => {
+                                let hex = name == "base32.HexEncoding.Decode";
+                                let written =
+                                    self.contents(src).map_or(0, |c| c.base32_minimum(n, hex));
+                                (written, "DecodedLen")
+                            }
                             "base64.StdEncoding.Encode" | "base64.URLEncoding.Encode" => {
                                 ((n + 2) / 3 * 4, "EncodedLen")
                             }

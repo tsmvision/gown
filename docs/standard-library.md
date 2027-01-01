@@ -16,7 +16,7 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The development compiler lists 44 ordinary import paths. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the following additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The development compiler lists 45 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
@@ -27,8 +27,9 @@ The development compiler lists 44 ordinary import paths. The [example](../exampl
 | [hash/adler32](../src/hash/adler32/adler32.gown) | Go adler32.go. Size and Checksum, including the 5,552-byte reduction interval | Shares bytes. No streaming digest object yet. |
 | [hash/crc32](../src/hash/crc32/crc32.gown), [hash/crc64](../src/hash/crc64/crc64.gown) | Go reflected polynomial steps, Size, polynomial constants, MakeTable, Checksum, Update and CRC-32 ChecksumIEEE | A table stores its polynomial. Each lookup computes the required entry. Calls share both table and input. Hardware dispatch and streaming digest objects remain open. |
 | [io/ioutil](../src/io/ioutil/ioutil.gown) | Go ioutil.go. ReadAll, ReadFile and WriteFile | Reuse io and os. The reader is exclusive and file inputs are shared. ReadDir, NopCloser and temporary-file helpers remain open. |
+| [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. Custom alphabets, configurable padding and streaming adapters remain open. |
 
-The [native acceptance checks](../tests/installed.py) verify the package list, compile every import, run the example from extracted archives, and reject local shadowing and [mutation during a shared borrow](../tests/fail/stdlib-borrow.gown). The same diagnostics must precede IR and executable generation.
+The [native acceptance checks](../tests/installed.py) verify the package list, compile every import, run the example from extracted archives, and reject local shadowing and [mutation during a shared borrow](../tests/fail/stdlib-borrow.gown). The same diagnostics must precede IR and executable generation. For Base32 the [desktop checks](../tests/desktop.py) also cover known short destinations for both encoding and decoding (E104), overlapping arguments (E201) and use after appending a moved destination (E204). A malformed block can stop before writing any bytes. Unknown input and sizes retain runtime bounds checks.
 
 ## Implementation order
 

@@ -87,6 +87,7 @@ PASS = {
     ),
     "tests/pass/go-fmt.gown": "ok\n",
     "tests/pass/go-filepath.gown": "92\n59\nok\n" if os.name == "nt" else "47\n58\nok\n",
+    "tests/pass/go-base32.gown": "illegal base32 data at input byte 8\nok\n",
     "tests/pass/go-base64.gown": (
         "illegal base64 data at input byte 0\ninput: illegal base64 data at input byte 3\nok\n"
     ),
@@ -410,6 +411,10 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "assign-shared": (4, "E202"),
         "multipart-moved": (8, "E204"),
         "variadic-moved": (8, "E204"),
+        "base32-short": (7, "E104"),
+        "base32-encode": (8, "E104"),
+        "base32-alias": (7, "E201"),
+        "base32-moved": (8, "E204"),
         "base64-short": (8, "E104"),
         "ascii85-short": (8, "E104"),
         "escape-input-moved": (8, "E204"),
@@ -678,6 +683,11 @@ def main():
                 for op in ("Clean", "Rel", "SplitList", "Split", "Join", "Base", "Dir", "Ext",
                            "VolumeName", "IsAbs", "FromSlash", "ToSlash"):
                     assert f"@gown.filepath.{op}(" in ir
+            elif path == "tests/pass/go-base32.gown":
+                for alphabet in ("StdEncoding", "HexEncoding"):
+                    for op in ("Encode", "EncodeToString"):
+                        assert f"@gown.base32.{alphabet}.{op}(" in ir
+                assert "@gown.errors.As.base32(" in ir
             elif path == "tests/pass/go-base64.gown":
                 for alphabet in ("StdEncoding", "URLEncoding"):
                     for op in ("Encode", "Decode", "EncodeToString", "DecodeString", "EncodedLen", "DecodedLen"):

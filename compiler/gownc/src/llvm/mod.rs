@@ -1082,6 +1082,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
     let mut invalid_hex = None;
     for codec in [
         crate::Codec::Ascii85,
+        crate::Codec::Base32,
         crate::Codec::Base64,
         crate::Codec::Hex,
     ] {

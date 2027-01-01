@@ -1,0 +1,10 @@
+package main
+import "encoding/base32"
+
+func main() {
+	dst := []byte{97}
+	src := []byte{98}
+	result := base32.StdEncoding.AppendEncode(dst, src)
+	println(dst[0])
+	println(result[0])
+}

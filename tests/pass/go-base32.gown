@@ -1,0 +1,103 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Adapted from go1.27.5 src/encoding/base32/base32_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	b32 "encoding/base32"
+	"encoding/base64"
+	"bytes"
+	"errors"
+)
+
+func data(s &string) []byte{
+	buf := make([]byte, len(s))
+	copy(&mut buf, s)
+	return buf
+}
+
+func pair(plain, encoded, hex &string) {
+	src := data(plain)
+	input := data(encoded)
+	extended := data(hex)
+	text := b32.StdEncoding.EncodeToString(src)
+	other := b32.HexEncoding.EncodeToString(src)
+	if text != encoded || other != hex { println("text") }
+	buf := make([]byte, b32.StdEncoding.EncodedLen(len(src)))
+	b32.StdEncoding.Encode(&mut buf, src)
+	if !bytes.Equal(buf, input) { println("buffer") }
+	b32.HexEncoding.Encode(&mut buf, src)
+	if !bytes.Equal(buf, extended) { println("hex buffer") }
+	raw := make([]byte, b32.HexEncoding.DecodedLen(len(buf)))
+	n, err := b32.HexEncoding.Decode(&mut raw, buf)
+	if err != nil || n != len(src) || !bytes.Equal(raw[: n], src) { println("hex decode") }
+	decoded, problem := b32.StdEncoding.DecodeString(encoded)
+	if problem != nil || !bytes.Equal(decoded, src) { println("decode") }
+	appended := b32.StdEncoding.AppendEncode([]byte{97}, src)
+	if appended[0] != 97 || !bytes.Equal(appended[1:], input) { println("append") }
+	back, issue := b32.HexEncoding.AppendDecode([]byte{98}, extended)
+	if issue != nil || back[0] != 98 || !bytes.Equal(back[1:], src) { println("append decode") }
+}
+
+func bad(s &string, count, at int) {
+	result, err := b32.StdEncoding.DecodeString(s)
+	var cause b32.CorruptInputError
+	var other base64.CorruptInputError
+	if len(result) != count || !errors.As(err, &mut cause) || int(cause) != at || errors.As(err, &mut other) {
+		println("offset")
+		println(s)
+	}
+}
+
+func main() {
+	pair("", "", "")
+	pair("f", "MY======", "CO======")
+	pair("fo", "MZXQ====", "CPNG====")
+	pair("foo", "MZXW6===", "CPNMU===")
+	pair("foob", "MZXW6YQ=", "CPNMUOG=")
+	pair("fooba", "MZXW6YTB", "CPNMUOJ1")
+	pair("foobar", "MZXW6YTBOI======", "CPNMUOJ1E8======")
+	bad("!!!!", 0, 0)
+	bad("x===", 0, 0)
+	bad("AA=A====", 0, 2)
+	bad("AAA=AAAA", 0, 3)
+	bad("MMMMMMMMM", 5, 8)
+	bad("MMMMMM", 0, 0)
+	bad("A=", 0, 1)
+	bad("AA=", 0, 3)
+	bad("AA==", 0, 4)
+	bad("AA===", 0, 5)
+	bad("AAAA=", 0, 5)
+	bad("AAAA==", 0, 6)
+	bad("AAAAA=", 0, 6)
+	bad("AAAAA==", 0, 7)
+	bad("A=======", 0, 1)
+	bad("AAA=====", 0, 3)
+	bad("AAAAAA==", 0, 6)
+	bad("MZXW6YTB\r\nOI====!=", 5, 13)
+	got, err := b32.StdEncoding.DecodeString("MZ\rXW\n6===\n")
+	want := data("foo")
+	if err != nil || !bytes.Equal(got, want) { println("newline") }
+	prefix, fault := b32.StdEncoding.DecodeString("MZXW6YTB!!!!")
+	expected := data("fooba")
+	if !bytes.Equal(prefix, expected) { println("prefix") }
+	raw := []byte{0, 127, 128, 255, 254, 1}
+	hex := b32.HexEncoding.AppendEncode([]byte{}, raw)
+	if len(hex) != b32.HexEncoding.EncodedLen(len(raw)) { println("hex length") }
+	encoded := b32.HexEncoding.EncodeToString(raw)
+	restored, problem := b32.HexEncoding.DecodeString(encoded)
+	if problem != nil || !bytes.Equal(restored, raw) { println("binary hex") }
+	src := b32.StdEncoding.AppendEncode([]byte{}, raw)
+	out := make([]byte, b32.StdEncoding.DecodedLen(len(src)))
+	n, status := b32.StdEncoding.Decode(&mut out, src)
+	if status != nil || !bytes.Equal(out[:n], raw) { println("binary standard") }
+	more, issue := b32.StdEncoding.AppendDecode([]byte{42}, src)
+	if issue != nil || more[0] != 42 || !bytes.Equal(more[1:], raw) { println("binary append") }
+	// An invalid first byte stops before a write to an empty destination.
+	short := []byte{}
+	invalid := []byte{33, 65, 65, 65, 65, 65, 65, 65}
+	count, invalidErr := b32.StdEncoding.Decode(&mut short, invalid)
+	if count != 0 || invalidErr == nil { println("invalid writes") }
+	println(fault)
+	println("ok")
+}
