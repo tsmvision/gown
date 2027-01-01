@@ -493,7 +493,9 @@ impl Table {
             const BYTES: Ty = Ty::Buffer(Element::Byte);
             let text_copies: &[(&str, Ty)] = match package {
                 "json" => &[("decodedText", BYTES), ("copyKey", Ty::String)],
-                "base64" | "bytes" | "hex" | "fmt" | "pem" | "time" => &[("decodedText", BYTES)],
+                "base64" | "bytes" | "hex" | "fmt" | "pem" | "strconv" | "time" => {
+                    &[("decodedText", BYTES)]
+                }
                 "html" | "url" | "mime" | "strings" => {
                     &[("decodedText", BYTES), ("cloneText", Ty::String)]
                 }
@@ -509,7 +511,7 @@ impl Table {
                     },
                 );
             }
-            if matches!(package, "path" | "filepath") {
+            if matches!(package, "path" | "filepath" | "strconv") {
                 package_scope
                     .packages
                     .insert(package.into(), package.into());

@@ -624,7 +624,7 @@ def main():
             elif path == "tests/pass/go-flags.gown":
                 assert "@gown.flag.find(" in ir and "@gown.strconv.ParseInt(" in ir
             elif path == "tests/pass/go-parse-values.gown":
-                assert all(f"@gown.strconv.{op}(" in ir for op in ("ParseInt", "ParseUint", "ParseBool", "FormatBool", "AppendBool"))
+                assert all(f"@gown.strconv.{op}(" in ir for op in ("ParseInt", "ParseUint", "ParseBool", "FormatBool", "AppendBool", "FormatInt", "FormatUint", "Itoa"))
             elif path == "tests/pass/go-file-server.gown":
                 assert "call void @gown.http.ServeMux.Handle(" in ir and "@gown.os.Open(" in ir and "@socket(" not in ir
             elif path == "tests/pass/go-content-type.gown":

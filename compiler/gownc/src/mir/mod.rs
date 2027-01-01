@@ -5,13 +5,18 @@ pub(crate) type Slot = usize;
 pub(crate) type Temp = usize;
 
 // Each sentinel has one identity, even across nested imports. Messages from
-// go1.0.1 src/pkg/io/{io,pipe}.go and src/pkg/bytes/buffer.go.
-pub(crate) const STREAM_ERRORS: &[(&str, &str, &str)] = &[
+// go1.0.1 src/pkg/io/{io,pipe}.go and src/pkg/bytes/buffer.go, and
+// go1.27.5 src/internal/strconv/atoi.go (see llvm/scheduler/LICENSE and PATENTS).
+pub(crate) const PACKAGE_ERRORS: &[(&str, &str, &str)] = &[
     ("io", "ErrShortWrite", "short write"),
     ("io", "ErrShortBuffer", "short buffer"),
     ("io", "ErrUnexpectedEOF", "unexpected EOF"),
     ("io", "ErrClosedPipe", "io: read/write on closed pipe"),
     ("bytes", "ErrTooLarge", "bytes.Buffer: too large"),
+    ("strconv", "ErrRange", "value out of range"),
+    ("strconv", "ErrSyntax", "invalid syntax"),
+    ("strconv", "ErrBase", "invalid base"),
+    ("strconv", "ErrBitSize", "invalid bit size"),
 ];
 pub(crate) type Label = usize;
 

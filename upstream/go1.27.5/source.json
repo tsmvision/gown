@@ -73,6 +73,8 @@
     "src/internal/goversion/goversion.go": "b33e0d46cc31feb3e7b1a1cac4cb29f7eb4b6b37",
     "src/internal/strconv/atoi.go": "fe74667bb2a92b6bf3bc8d31a56cf22167398c9b",
     "src/internal/strconv/atoi_test.go": "c9c9a4e4e9f74bda7029d8f2a1e5491344c1b6d9",
+    "src/internal/strconv/itoa.go": "59f30a3262bf17adb7abbdf23fa65bb55d1fd774",
+    "src/internal/strconv/itoa_test.go": "5694ad78be87534140de8e98a6bae3dfe4cdfaa7",
     "src/internal/types/testdata/fixedbugs/issue50427a.go": "d5016ce40362035f51b3f3e0b87b30db6455be5f",
     "src/internal/types/testdata/spec/assignability.go": "2ce9a4a150134f03556d9ebca7f98c7d69cee795",
     "src/internal/types/testdata/spec/methods.go": "8d5e42fb3e6821e509e9159b8fb5ab995d5f2194",

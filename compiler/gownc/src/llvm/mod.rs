@@ -1065,7 +1065,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
         header.push_str(&include_str!("net.ll").replace("HOST_PAUSE", pause));
     }
     let mut text_seq = 0;
-    for &(package, field, message) in crate::mir::STREAM_ERRORS {
+    for &(package, field, message) in crate::mir::PACKAGE_ERRORS {
         let name = format!("internal.{package}.{field}");
         if calls(&name) {
             let text = text_constant(&mut header, message, &mut text_seq);

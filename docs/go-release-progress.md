@@ -21,10 +21,10 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Target | `go1.27.5` from [golang/go](https://github.com/golang/go/tree/f5502b774a978526436e7e00b1ddcdd37467d183). Development is active. |
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
-| Stage | 6 of 8. Core library and I/O. Verify the fourth and fifth demonstrations on cumulative commits. |
-| Current item | 24 of 32. Compare binary data, file lifetimes, native paths and deadline handling on all desktops. |
-| Accepted items | 15 of 32 (47%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15. The latest accepted revision is `32d245f`. |
-| First open checks | Check runs 202, 203, 206 and 207 and the binary file demonstration. Compare integer parsing and wrapped errors in item 25. |
+| Stage | 7 of 8. Applications and tools. Track the outstanding hosted demonstrations separately. |
+| Current item | 25 of 32. Round-trip integer endpoints and preserve error causes. |
+| Accepted items | 19 of 32 (59%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19. The latest accepted revision is `0a64e4f`. |
+| First open checks | Check item 20 on run 203, items 21–22 on 206, item 23 on 207, item 24 on 208 and the integer checks. Inspect the pinned decoder and MIME cases in item 26. |
 | Last report | 2026-12-31 23:00 New York. Next report at 00:00 on 2027-01-01 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -232,6 +232,13 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 
 - [The new desktop demonstration](testing.md#file-and-collection-demonstration) takes a binary header and payload through a borrowed collection view and a native file writer. It checks a missing permission, a two-byte header, an expired pre-read deadline and two successful truncating copies at both optimization levels.
 - [Run 206](https://github.com/tsmvision/gown/actions/runs/53085396758) passed Windows with forced relocation and corrected Unicode 17 masks. Ubuntu and macOS are still pending. The earlier failures through 201 had the receiver lint removed in 202.
+
+### 2026-12-31 · Fourth demonstration, items 16–19 and item 25
+
+- [0a64e4f](https://github.com/tsmvision/gown/commit/0a64e4f7d227a398dc1071572f67619ec0a03457) passed [run 202](https://github.com/tsmvision/gown/actions/runs/53084159473), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53084159473/job/164387585609). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53084159473/job/164380547514) and [installation](https://github.com/tsmvision/gown/actions/runs/53084159473/job/164387461848) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53084159473/job/164380547151) and [installation](https://github.com/tsmvision/gown/actions/runs/53084159473/job/164387461851) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53084159473/job/164380547327) and [installation](https://github.com/tsmvision/gown/actions/runs/53084159473/job/164387461905) passed.
+- The fourth demonstration passed. A method with its own type parameter on a nested initializer reported 42, 43, 44, 45, 46 and 3. A bound method forwarded as a callback reported 40, 42, 42 and 43. Invalid constraints, lifetime escapes and conflicting receiver loans failed before output. A separate notification at 23:08 New York reported 19 of 32 accepted.
+- The same revision verifies the one-byte channel owners, discarded select values, 256 awakened tasks and nested worker captures in items 17–19. The socket probe is separate.
+- Item 25 compares 140 signed and unsigned endpoint conversions and preserves the four parse causes across wrapping. The [formatter and parser](go-reuse.md#integer-conversion-in-go1275) reuse the pinned source. Both manuals describe the change from the former unsigned overflow result.
 
 ## Resume in order
 

@@ -2,11 +2,17 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
+// Also adapts go1.27.5 src/internal/strconv/atoi_test.go and itoa_test.go.
+// See library/slices/LICENSE and PATENTS.
 // Adapted from go1.0.1 src/pkg/strconv/atoi_test.go and atob_test.go.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package main
 
-import "strconv"
+import (
+	"errors"
+	"fmt"
+	"strconv"
+)
 
 func signed(s &string, base, bits, want int, fail bool) {
 	n, err := strconv.ParseInt(s, base, bits)
@@ -24,7 +30,37 @@ func boolean(s &string, want, fail bool) {
 	if v != want || (err != nil) != fail { println("boolean"); println(s) }
 }
 
+func roundTrip(value int, base int) {
+	text := strconv.FormatInt(value, base)
+	got, err := strconv.ParseInt(text, base, 64)
+	if err != nil || got != value { println("round trip"); println(text) }
+	if base == 10 && (strconv.Itoa(value) != text || fmt.Sprintf("%d", value) != text) { println("decimal") }
+}
+
+func modern() {
+	for base := 2; base <= 36; base++ {
+		roundTrip(-9223372036854775808, base)
+		roundTrip(9223372036854775807, base)
+		roundTrip(0, base)
+		text := strconv.FormatUint(18446744073709551615, base)
+		n, err := strconv.ParseUint(text, base, 64)
+		if err != nil || n != 18446744073709551615 { println("unsigned round trip") }
+	}
+	if strconv.FormatInt(-42, 16) != "-2a" || strconv.FormatUint(35, 36) != "z" { println("digits") }
+	if strconv.FormatInt(1, 1) != "" || strconv.FormatUint(1, 37) != "" { println("format base") }
+	v, overflow := strconv.ParseUint("256", 10, 8)
+	wrapped := fmt.Errorf("port: %w", overflow)
+	if v != 255 || !errors.Is(wrapped, strconv.ErrRange) || errors.Is(wrapped, strconv.ErrSyntax) { println("range") }
+	if errors.Is(errors.New("value out of range"), strconv.ErrRange) { println("identity") }
+	_, syntax := strconv.ParseInt("0b__1", 0, 64)
+	if !errors.Is(fmt.Errorf("bad: %w", syntax), strconv.ErrSyntax) { println("syntax") }
+	_, radix := strconv.ParseInt("42", 37, 1)
+	_, width := strconv.ParseInt("42", 10, 65)
+	if !errors.Is(radix, strconv.ErrBase) || !errors.Is(width, strconv.ErrBitSize) { println("parameter") }
+}
+
 func main() {
+	modern()
 	// atoui64tests
 	unsigned("", 10, 64, 0, true)
 	unsigned("0", 10, 64, 0, false)
@@ -104,9 +140,8 @@ func main() {
 	unsigned("12345x", 10, 32, 0, true)
 	unsigned("987654321", 10, 32, 987654321, false)
 	unsigned("4294967295", 10, 32, 4294967295, false)
-	// Go narrows the returned all-ones value to uint32 in its test.
-	// Gown checks narrowing, so compare the complete uint64 result here.
-	unsigned("4294967296", 10, 32, 18446744073709551615, true)
+	// The returned uint64 is already saturated at the requested width.
+	unsigned("4294967296", 10, 32, 4294967295, true)
 	// atoi32tests
 	signed("", 10, 32, 0, true)
 	signed("0", 10, 32, 0, false)
@@ -155,12 +190,24 @@ func main() {
 	signed("-", 0, 0, 0, true)
 	signed("0x", 0, 64, 0, true)
 	signed("0x10", 16, 64, 0, true)
-	signed("0b101", 0, 64, 0, true)
-	signed("1_000", 0, 64, 0, true)
+	signed("0b101", 0, 64, 5, false)
+	signed("-0B_1_0_1", 0, 64, -5, false)
+	signed("0o_1_2_3_4_5", 0, 0, 5349, false)
+	signed("0x_1_2_3_4_5", 0, 0, 74565, false)
+	signed("0_7", 0, 0, 7, false)
+	signed("0o8", 0, 0, 0, true)
+	signed("0x__12345", 0, 0, 0, true)
+	signed("0b1__01", 0, 0, 0, true)
+	signed("0b_", 0, 0, 0, true)
+	signed("_0x12345", 0, 0, 0, true)
+	signed("1_0_1", 2, 0, 0, true)
+	signed("101_", 0, 0, 0, true)
+	signed("-2", 10, 1, -1, true)
+	signed("1_000", 0, 64, 1000, false)
 	unsigned("-1", 10, 0, 0, true)
 	unsigned("+1", 10, 0, 0, true)
 	unsigned("1", 10, 65, 0, true)
-	unsigned("100000000", 2, 8, 18446744073709551615, true)
+	unsigned("100000000", 2, 8, 255, true)
 	unsigned("100000000", 2, 16, 256, false)
 	boolean("trUE", false, true)
 	if strconv.FormatBool(false) != "false" || strconv.FormatBool(true) != "true" { println("format") }

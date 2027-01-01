@@ -36,6 +36,8 @@ COMPANIONS = (
     "src/encoding/json/decode_test.go",
     "src/internal/goversion/goversion.go",
     "src/internal/strconv/atoi_test.go",
+    "src/internal/strconv/itoa.go",
+    "src/internal/strconv/itoa_test.go",
     "src/internal/types/testdata/fixedbugs/issue50427a.go",
     "src/internal/types/testdata/spec/assignability.go",
     "src/io/io_test.go",

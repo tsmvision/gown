@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Integer conversion
+
+`strconv.FormatInt`, `FormatUint` and `Itoa` produce owned strings. [Integer parsing](testing.md#integer-parsing-and-formatting-in-go1275) now accepts binary and explicit octal prefixes plus digit separators in base zero. Unsigned overflow saturates at the requested width. Use `errors.Is` to detect range, syntax, base and width failures even after wrapping.
+
 ## File handling
 
 [The binary copy demonstration](testing.md#file-and-collection-demonstration) checks native path separators, byte-for-byte output, truncation, error paths and final descriptor counts. Its deadline belongs to the application. Regular files have no asynchronous deadline API.

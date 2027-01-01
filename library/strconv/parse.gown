@@ -2,7 +2,9 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 src/pkg/strconv/atoi.go and atob.go.
+// Integer parsing and formatting adapt go1.27.5 src/internal/strconv/atoi.go
+// and itoa.go. See library/slices/LICENSE and PATENTS.
+// Boolean parsing adapts go1.0.1 src/pkg/strconv/atob.go.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 
 func ParseBool(s &string) (bool, error) {
@@ -12,7 +14,7 @@ func ParseBool(s &string) (bool, error) {
 	if s == "0" || s == "f" || s == "F" || s == "false" || s == "FALSE" || s == "False" {
 		return false, nil
 	}
-	return false, errors.New("invalid syntax")
+	return false, strconv.ErrSyntax
 }
 
 func FormatBool(b bool) string {
@@ -32,42 +34,58 @@ func integerDigit(b int) int {
 	return 36
 }
 
-// Keep range separate from syntax so signed conversion can clamp at its
-// own endpoint. The tagged unsigned overflow result has all 64 bits set.
+// Keep overflow distinct from syntax so signed parsing can return the
+// nearest endpoint. Base zero permits separators after a prefix or digit.
 func magnitude(s &string, start, base, bits int) (uint64, bool, error) {
-	if start == len(s) { return 0, false, errors.New("invalid syntax") }
-	if bits < 1 || bits > 64 { return 0, false, errors.New("invalid bit size") }
+	if start == len(s) { return 0, false, strconv.ErrSyntax }
 	b := base
 	i := start
 	if b == 0 {
 		b = 10
 		if s[i] == 48 {
 			b = 8
-			if i+1 < len(s) && (s[i+1] == 120 || s[i+1] == 88) {
-				b = 16
-				i += 2
-				if i == len(s) { return 0, false, errors.New("invalid syntax") }
+			if len(s)-i >= 3 {
+				prefix := s[i+1] | 32
+				switch prefix {
+				case 98:
+					b = 2
+					i += 2
+				case 111:
+					i += 2
+				case 120:
+					b = 16
+					i += 2
+				}
 			}
 		}
 	}
-	if b < 2 || b > 36 { return 0, false, errors.New("invalid base") }
+	if b < 2 || b > 36 { return 0, false, strconv.ErrBase }
+	if bits < 1 || bits > 64 { return 0, false, strconv.ErrBitSize }
 	radix := uint64(b)
 	maximum := 18446744073709551615
 	limit := maximum >> (64-bits)
 	cutoff := maximum / radix
 	n := uint64(0)
+	previous := i > start
+	badSeparator := false
 	for i < len(s) {
+		if s[i] == 95 && base == 0 {
+			if !previous { badSeparator = true }
+			previous = false
+			i++
+			continue
+		}
 		d := integerDigit(s[i])
-		if d >= b { return 0, false, errors.New("invalid syntax") }
-		if n > cutoff { return maximum, true, errors.New("value out of range") }
+		if d >= b { return 0, false, strconv.ErrSyntax }
+		previous = true
+		if n > cutoff { return limit, true, strconv.ErrRange }
 		product := n * radix
 		next := product + uint64(d)
-		if next < product || next > limit {
-			return maximum, true, errors.New("value out of range")
-		}
+		if next < product || next > limit { return limit, true, strconv.ErrRange }
 		n = next
 		i++
 	}
+	if badSeparator || !previous { return 0, false, strconv.ErrSyntax }
 	return n, false, nil
 }
 
@@ -89,10 +107,48 @@ func ParseInt(s &string, base, bitSize int) (int64, error) {
 	cutoff := uint64(1) << (bits-1)
 	high := int64(cutoff - 1)
 	if negative {
-		if un > cutoff { return -high-1, errors.New("value out of range") }
+		if overflow || un > cutoff { return -high-1, strconv.ErrRange }
 		if un == cutoff { return -high-1, nil }
 		return -int64(un), nil
 	}
-	if un >= cutoff { return high, errors.New("value out of range") }
+	if un >= cutoff { return high, strconv.ErrRange }
 	return int64(un), nil
 }
+
+// The longest base-two magnitude plus a sign fits in 65 bytes. Fill
+// backwards and copy only the initialized ASCII suffix into the result.
+func formatMagnitude(value uint64, base int, negative bool) string {
+	if base < 2 || base > 36 { return "" }
+	data := make([]byte, 65)
+	pos := len(data)
+	n := value
+	radix := uint64(base)
+	for {
+		q := n / radix
+		digit := int(n - q*radix)
+		pos--
+		if digit < 10 { data[pos] = 48 + digit } else { data[pos] = 87 + digit }
+		if q == 0 { break }
+		n = q
+	}
+	if negative {
+		pos--
+		data[pos] = 45
+	}
+	return decodedText(data[pos:])
+}
+
+func FormatUint(value uint64, base int) string {
+	return formatMagnitude(value, base, false)
+}
+
+func FormatInt(value int64, base int) string {
+	if value < 0 {
+		// Avoid negating the minimum signed integer.
+		mag := uint64(-(value+1)) + 1
+		return formatMagnitude(mag, base, true)
+	}
+	return formatMagnitude(uint64(value), base, false)
+}
+
+func Itoa(value int) string { return FormatInt(value, 10) }

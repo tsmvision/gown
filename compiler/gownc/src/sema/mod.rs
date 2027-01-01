@@ -2002,7 +2002,7 @@ impl Builder<'_> {
         }) = &e.kind
         {
             if let Some(package) = self.table.package(name) {
-                if crate::mir::STREAM_ERRORS
+                if crate::mir::PACKAGE_ERRORS
                     .iter()
                     .any(|&(pkg, ident, _)| package == pkg && field == ident)
                 {
