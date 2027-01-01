@@ -88,6 +88,7 @@ fn ty(t: Ty) -> String {
         Ty::ByteBuffer => "%bytes.buffer".into(),
         Ty::Scanner => "%scanner".into(),
         Ty::HexDumper => "%hex.dumper".into(),
+        Ty::BytesReader | Ty::StringReader => "%cursor".into(),
         Ty::Conn | Ty::Listener => "%socket".into(),
         Ty::Error => "%error".into(),
         Ty::OwnedRecord(record, layout) => record_type(record, layout).0,
@@ -945,6 +946,23 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
 
     if sql {
         header.push_str(include_str!("sql.ll"));
+    }
+    let mut cursor_type = false;
+    for (package, kind, text) in [
+        ("bytes", Ty::BytesReader, "0"),
+        ("strings", Ty::StringReader, "1"),
+    ] {
+        if uses(kind) || calls(&format!("{package}.NewReader")) {
+            if !cursor_type {
+                header.push_str("%cursor = type { %buf, i64, i64 }\n");
+                cursor_type = true;
+            }
+            header.push_str(
+                &include_str!("reader.ll")
+                    .replace("PKG", package)
+                    .replace("IS_TEXT", text),
+            );
+        }
     }
     if uses(Ty::HexDumper) || calls("hex.Dumper") {
         header.push_str(include_str!("hex-dumper.ll"));

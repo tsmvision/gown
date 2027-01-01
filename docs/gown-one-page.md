@@ -901,7 +901,7 @@ In a nested block, use independent values or shared handles. Each registration n
 
 Use `defer f.Close()` in the outer function block to reserve an owned file. Temporary borrows remain legal. Moving, replacing, explicitly closing or reserving it again fails with `E206`. On a normal return the function prepares its results, releases dependent scanners, runs the registered calls in reverse order and releases remaining owners. Deferred and automatic closes discard errors. Call `Close` explicitly when its result matters.
 
-An `&mut io.Reader` parameter accepts a file, a `bytes.Buffer` or a struct with `func (r &mut T) Read(p &mut []byte) (int, error)`. Pass `&mut src` or an existing exclusive reference. `n, err := r.Read(&mut p)` can report data and an error together. Process the first `n` bytes even when `err == io.EOF`.
+An `&mut io.Reader` parameter accepts a file, a `bytes.Buffer`, a `bytes.Reader`, a `strings.Reader` or a struct with `func (r &mut T) Read(p &mut []byte) (int, error)`. Pass `&mut src` or an existing exclusive reference. `n, err := r.Read(&mut p)` can report data and an error together. Process the first `n` bytes even when `err == io.EOF`.
 
 An `&mut io.Writer` parameter accepts an `os.File`, a `bytes.Buffer`, a `hex.Dumper` result or a struct implementing `func (w &mut T) Write(p &[]byte) (int, error)`. The writer can update its own state and only read the payload. `n, err := io.CopyBuffer(&mut dst, &mut src, &mut scratch)` borrows the endpoints and a nonempty byte buffer. It writes the returned prefix before reporting a read error, treats EOF as success and reports a short write. See [two implementations](../examples/streams.gown) using the same consumer and the [stream package](../examples/local/demo/stream.gown). Run the example with `--package-root examples/local`.
 
@@ -1705,6 +1705,23 @@ Import `"bytes"` to use `bytes.Buffer`. Its zero value is empty. `b.Len()` count
 `n, err := b.ReadFrom(&mut src)` appends bytes until EOF, counts a final partial read and treats EOF as success. Each call to the reader receives at least `bytes.MinRead` (512) writable bytes. `b.WriteTo(&mut dst)` sends the unread data in a single call and keeps the unsent portion on failure. Both return a 64-bit `int` count and an error. Neither closes the other endpoint. The buffer and the endpoint require distinct exclusive access.
 
 Use `errors.Is` with `io.ErrShortWrite`, `io.ErrShortBuffer`, `io.ErrUnexpectedEOF`, `io.ErrClosedPipe` or `bytes.ErrTooLarge`. Each identifies one package error. A writer accepting a prefix without reporting an error causes `io.ErrShortWrite`. Invalid read and write counts produce errors. After 100 consecutive empty reads without an error, `ReadFrom` reports a stalled reader. Allocation failure still traps.
+
+### Read-only byte and string readers
+
+`r := bytes.NewReader(data)` and `s := strings.NewReader(text)` borrow the input through the last use of the reader. The input may be a named value, a shared view or a string literal. Readers have independent positions. You can read the same data through several readers. Moving or changing the input while a reader still needs it fails with `E201`. Bind each reader locally and pass `&mut r` to an `io.Reader` parameter. A reader cannot escape by value.
+
+| Operation | Result |
+|---|---|
+| `r.Len()` | Unread byte count, zero past the end |
+| `r.Read(&mut dst)` | Count and error. Advances by the count. A zero-length request always succeeds. |
+| `r.ReadAt(&mut dst, offset)` | Count and error. Keeps the position. A negative offset returns an error. A short read or a start at or beyond the end returns `io.EOF`. |
+| `r.Seek(offset, whence)` | New byte position and error. Use 0 for start, 1 for current position and 2 for end. The valid range is 0 through 2147483647, including positions past the input. Failure leaves the position unchanged. |
+| `r.ReadByte()` and `r.UnreadByte()` | One integer byte and an error. The second operation backs up one byte when the position is positive. |
+| `r.ReadRune()` and `r.UnreadRune()` | Code point, width and error. Replay the saved rune once. Reading in the middle of a multibyte encoding yields `utf8.RuneError` and width one. |
+
+Use `&bytes.Reader` or `&strings.Reader` for `Len` and `ReadAt`. The other methods require an exclusive reference to the reader. Passing the reader through another interface or a scanner keeps the input borrowed.
+
+### Byte operations
 
 The [byte operations](../examples/bytes.gown) accept owners and views as shared inputs. The inputs can refer to the same storage. Comparisons and searches read them without allocating. Operations that produce an independent buffer allocate storage for the result.
 

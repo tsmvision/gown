@@ -1,0 +1,115 @@
+// Copyright 2012 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+
+// Adapted from go1.0.1 src/pkg/{bytes,strings}/reader_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+)
+
+type Input interface {
+	Len() int
+	mut Read(dst &mut []byte) (int, error)
+	ReadAt(dst &mut []byte, off int) (int, error)
+	mut Seek(off, whence int) (int, error)
+}
+
+func verify(data &[]byte, count int, want &string) {
+	if count != len(want) { println("count"); return }
+	for i := 0; i < count; i++ {
+		if data[i] != want[i] { println("value"); return }
+	}
+}
+
+func seek(r &mut Input, off, whence, size, position int, want &string) {
+	before := r.Len()
+	pos, err := r.Seek(off, whence)
+	if position < 0 {
+		if err == nil || pos != 0 || r.Len() != before { println("seek error") }
+		return
+	}
+	if err != nil || pos != position { println("seek") }
+	dst := make([]byte, size)
+	n, issue := r.Read(&mut dst)
+	if issue != nil { println("read") }
+	verify(dst, n, want)
+}
+
+func readAt(r &Input, offset, size, status int, want &string) {
+	before := r.Len()
+	dst := make([]byte, size)
+	n, err := r.ReadAt(&mut dst, offset)
+	if r.Len() != before { println("advanced") }
+	if status == 0 && err != nil { println("read at") }
+	if status == 1 && !errors.Is(err, io.EOF) { println("missing EOF") }
+	if status == 2 && (err == nil || errors.Is(err, io.EOF)) { println("negative") }
+	verify(dst, n, want)
+}
+
+func suite(r &mut Input) {
+	seek(r, 0, 0, 20, 0, "0123456789")
+	seek(r, 1, 0, 1, 1, "1")
+	seek(r, 1, 1, 2, 3, "34")
+	seek(r, -1, 0, 0, -1, "")
+	seek(r, 2147483647, 0, 0, 2147483647, "")
+	seek(r, 1, 1, 0, -1, "")
+	seek(r, 0, 0, 5, 0, "01234")
+	seek(r, 0, 1, 5, 5, "56789")
+	seek(r, -1, 2, 1, 9, "9")
+	seek(r, 0, 3, 0, -1, "")
+	readAt(r, 0, 10, 0, "0123456789")
+	readAt(r, 1, 10, 1, "123456789")
+	readAt(r, 1, 9, 0, "123456789")
+	readAt(r, 11, 10, 1, "")
+	readAt(r, 0, 0, 0, "")
+	readAt(r, -1, 0, 2, "")
+	readAt(r, 10, 0, 1, "")
+}
+
+func next(r &mut bytes.Reader) int {
+	v, err := r.ReadByte()
+	if err != nil { println("next byte") }
+	return v
+}
+
+func size(r &strings.Reader) int { return r.Len() }
+
+func main() {
+	text := "0123456789"
+	data := make([]byte, len(text))
+	copy(&mut data, text)
+	r := bytes.NewReader(data)
+	s := strings.NewReader(text)
+	suite(&mut r)
+	suite(&mut s)
+	if r.Len() != 0 || size(s) != 0 || text != "0123456789" { println("position") }
+	first := bytes.NewReader(data)
+	second := bytes.NewReader(data[1:])
+	if next(&mut first) != data[0] || next(&mut second) != data[1] { println("cursor") }
+	if first.Len() != 9 || second.Len() != 8 || first.UnreadByte() != nil { println("independent") }
+	if next(&mut first) != 48 || second.UnreadRune() == nil { println("byte rewind") }
+	data[0] = 255
+	binary := bytes.NewReader(data)
+	bad, width, issue := binary.ReadRune()
+	if bad != 65533 || width != 1 || issue != nil || binary.UnreadRune() != nil { println("invalid") }
+	if binary.UnreadRune() == nil || binary.UnreadByte() == nil { println("beginning") }
+	u := strings.NewReader("λ🙂")
+	point, n, err := u.ReadRune()
+	if point != 955 || n != 2 || err != nil || u.UnreadRune() != nil { println("rune") }
+	u.Seek(1, 0)
+	broken, count, cause := u.ReadRune()
+	if broken != 65533 || count != 1 || cause != nil { println("inside") }
+	var out bytes.Buffer
+	copied, problem := io.Copy(&mut out, &mut u)
+	if problem != nil || copied != 4 || out.String() != "🙂" { println("reader") }
+	zero, end := u.ReadByte()
+	if zero != 0 || !errors.Is(end, io.EOF) { println("end") }
+	println("ok")
+}

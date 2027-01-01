@@ -194,6 +194,8 @@ impl Builder<'_> {
                         | Ty::Interface(_)
                         | Ty::Scanner
                         | Ty::HexDumper
+                        | Ty::BytesReader
+                        | Ty::StringReader
                 )
             {
                 let subject = if ty == Ty::Writer {

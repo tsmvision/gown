@@ -15,6 +15,8 @@ use view_bounds::ViewBounds;
 struct Loan {
     owner: Place,
     unique: bool,
+    // A reader mutates a separate cursor over shared input.
+    cursor: bool,
     bounds: Option<ViewBounds>,
     start: Span,
 }
@@ -22,7 +24,7 @@ struct Loan {
 fn accesses(f: &Function, op: &Action) -> Vec<(Place, bool)> {
     match op {
         Action::ReturnView(s) => vec![(Place::local(*s), false)],
-        Action::StreamBorrow(_, p, _) => vec![(*p, true)],
+        Action::StreamBorrow(dst, p, _) => vec![(*p, !f.locals[*dst].ty.is_cursor())],
         Action::ReserveClose(s) => vec![(Place::local(*s), false)],
         Action::Bind(dst, src, _)
         | Action::Interface(dst, src, _)
@@ -75,6 +77,7 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
     if loans.iter().all(Option::is_none) {
         return live;
     }
+    let has_cursors = loans.iter().flatten().any(|loan| loan.cursor);
     let next = f.successors();
     loop {
         let mut changed = false;
@@ -97,6 +100,19 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
                 if loans[p.slot].is_some() {
                     let last = uses.entry(p.slot).or_default();
                     *last = (*last).max(i);
+                    // A reborrow or an interface retains both the cursor
+                    // and its shared input until the final indirect use.
+                    if has_cursors {
+                        let mut slot = p.slot;
+                        while let Some(loan) = loans[slot] {
+                            if loan.cursor {
+                                let last = uses.entry(slot).or_default();
+                                *last = (*last).max(i);
+                                break;
+                            }
+                            slot = loan.owner.slot;
+                        }
+                    }
                 }
             }
             if live[i] != uses {
@@ -114,6 +130,9 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
 // back to owned storage while preserving the element of a projected access.
 fn root(mut p: Place, loans: &[Option<Loan>]) -> Place {
     while let Some(loan) = loans[p.slot] {
+        if loan.cursor {
+            break;
+        }
         p = Place {
             slot: loan.owner.slot,
             // An index in a subrange is relative to its new base. Treat
@@ -216,8 +235,11 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
         | Action::Interface(dst, owner, _)
         | Action::StreamBorrow(dst, owner, _) = inst.op
         {
+            let cursor =
+                matches!(inst.op, Action::StreamBorrow(..)) && f.locals[dst].ty.is_cursor();
             loans[dst] = Some(Loan {
                 owner,
+                cursor,
                 bounds: match inst.op {
                     Action::Bind(_, _, Some(t)) => subranges.get(&t).copied(),
                     // A slot loan overlaps the map, but its length and
@@ -226,7 +248,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                     _ => None,
                 },
                 unique: f.locals[dst].mode == Mode::Unique
-                    || matches!(inst.op, Action::StreamBorrow(..)),
+                    || (matches!(inst.op, Action::StreamBorrow(..)) && !cursor),
                 start: inst.at,
             });
         }

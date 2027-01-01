@@ -155,6 +155,7 @@ PASS = {
     "examples/imports.gown": "1\n-1\n-3\n7\n0\n",
     "tests/pass/slices.gown": "-1\n-1\n1\n-1\n2\n1\n1\n-1\n1\n1\n42\n",
     "examples/sql.gown": "Jo\nsql: no rows\n",
+    "tests/pass/go-readers.gown": "ok\n",
     "tests/pass/go-length-temp.gown": "ok\n",
     "tests/pass/go-buffer-transfer.gown": "ok\n",
     "tests/pass/go-buffer-text.gown": "ok\n",
@@ -325,6 +326,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "time-unix": (6, "E102"),
         "time-parse": (6, "E102"),
         "os-permission": (6, "E102"),
+        "reader-source": (8, "E201"),
         "length-temp-cap": (7, "E102"),
         "buffer-self-copy": (7, "E201"),
         "buffer-text": (8, "E105"),
@@ -518,6 +520,8 @@ def main():
             elif path == "examples/variadic.gown":
                 assert ir.count("call i64 @gown.next(") == 3
                 assert "call i64 @gown.sum(" in ir and "call void @gown.report(" in ir
+            elif path == "tests/pass/go-readers.gown":
+                assert "@gown.bytes.Reader.ReadAt(" in ir and "@gown.strings.Reader.Seek(" in ir
             elif path == "tests/pass/go-length-temp.gown":
                 assert ir.count("call %buf @gown.fresh(") == 2 and "@gown.bytes.Buffer.String(" in ir
             elif path == "tests/pass/go-buffer-transfer.gown":

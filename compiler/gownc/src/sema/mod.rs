@@ -197,6 +197,8 @@ impl Table {
             Ty::Conn => Some("net.Conn"),
             Ty::Listener => Some("net.Listener"),
             Ty::Instant => Some("time.Time"),
+            Ty::BytesReader => Some("bytes.Reader"),
+            Ty::StringReader => Some("strings.Reader"),
             Ty::HexDumper => Some("hex.dumper"),
             Ty::DecodeError => Some("json.DecodeError"),
             Ty::CorruptInput(crate::Codec::Hex) => Some("hex.InvalidByteError"),
@@ -530,6 +532,8 @@ fn lower_declarations(
                 || matches!(
                     ty,
                     Ty::ByteBuffer
+                        | Ty::BytesReader
+                        | Ty::StringReader
                         | Ty::File
                         | Ty::Conn
                         | Ty::Listener
@@ -825,6 +829,8 @@ impl Builder<'_> {
             Ty::Conn => "net.Conn".into(),
             Ty::Listener => "net.Listener".into(),
             Ty::Scanner => "bufio.Scanner".into(),
+            Ty::BytesReader => "bytes.Reader".into(),
+            Ty::StringReader => "strings.Reader".into(),
             Ty::HexDumper => "hex dumper".into(),
             Ty::Interface(id) => self.table.interfaces[id].name.clone(),
             Ty::Writer => "http.ResponseWriter".into(),
@@ -2119,6 +2125,13 @@ impl Builder<'_> {
                 }
                 let p = self.place(path, at, false)?;
                 let ty = self.out.ty(p);
+                if matches!(ty, Ty::BytesReader | Ty::StringReader) {
+                    return Err(at
+                        .error("E205", "a reader cannot move away from its borrowed input")
+                        .help(
+                            "use the reader in its declaring scope or pass an exclusive reference",
+                        ));
+                }
                 if ty == Ty::HexDumper {
                     return Err(at
                         .error(
@@ -2957,7 +2970,7 @@ impl Builder<'_> {
                 ),
             ));
         }
-        let lends_text = sig.ret == [Ty::View(ViewKind::Text)];
+        let lends_text = sig.ret == [Ty::View(ViewKind::Text)] || sig.ret == [Ty::StringReader];
         let rest = sig.args.into_iter().skip(operands.len());
         for (i, (arg, (mode, ty))) in args.into_iter().zip(rest).enumerate() {
             let arg = self.table.resolve_text(arg);
@@ -3115,6 +3128,14 @@ impl Builder<'_> {
                     return Err(at.error("E205", "a header requires a single exclusive writer"));
                 };
                 CallResult::Header(*p, t)
+            }
+            &[(t, kind @ (Ty::BytesReader | Ty::StringReader))]
+                if matches!(name.as_str(), "bytes.NewReader" | "strings.NewReader") =>
+            {
+                let [Argument::Borrow(p, false, _)] = operands.as_slice() else {
+                    return Err(at.error("E205", "a reader needs a shared input for its lifetime"));
+                };
+                CallResult::StreamBorrow(kind, *p, t)
             }
             &[(t, kind @ (Ty::Scanner | Ty::HexDumper))] => {
                 let [Argument::Borrow(p, true, _)] = operands.as_slice() else {

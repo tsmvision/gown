@@ -155,6 +155,8 @@ impl Builder<'_> {
                     | Ty::Listener
                     | Ty::ByteBuffer
                     | Ty::HexDumper
+                    | Ty::BytesReader
+                    | Ty::StringReader
             )
         {
             return Err(at

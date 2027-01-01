@@ -50,6 +50,39 @@ impl Table {
         Ok(symbol)
     }
 
+    pub(super) fn cursor_signatures(&mut self, package: &str, kind: Ty, input: Ty) {
+        let shared = (Mode::Shared, kind);
+        let cursor = (Mode::Unique, kind);
+        let integer = (Mode::Value, Ty::INT);
+        let dst = (Mode::Unique, Ty::Buffer(Element::Byte));
+        let pair = [Ty::INT, Ty::Error];
+        let reader = format!("{package}.Reader");
+        self.types.insert(reader.clone(), kind);
+        self.register(
+            &format!("{package}.NewReader"),
+            &[(Mode::Shared, input)],
+            &[kind],
+        );
+        self.register(&format!("{reader}.Len"), &[shared], &[Ty::INT]);
+        self.functions
+            .insert(format!("{reader}.Read"), read_signature(kind));
+        self.register(&format!("{reader}.ReadAt"), &[shared, dst, integer], &pair);
+        self.register(&format!("{reader}.ReadByte"), &[cursor], &pair);
+        self.register(
+            &format!("{reader}.ReadRune"),
+            &[cursor],
+            &[Ty::INT, Ty::INT, Ty::Error],
+        );
+        self.register(
+            &format!("{reader}.Seek"),
+            &[cursor, integer, integer],
+            &pair,
+        );
+        for method in ["UnreadByte", "UnreadRune"] {
+            self.register(&format!("{reader}.{method}"), &[cursor], &[Ty::Error]);
+        }
+    }
+
     pub(super) fn byte_buffer_signatures(&mut self) {
         self.types.insert("bytes.Buffer".into(), Ty::ByteBuffer);
         // Package metadata, including the receiver permissions,

@@ -114,6 +114,9 @@ impl Builder<'_> {
 
     fn defer_borrow(&mut self, p: Place, write: bool, at: Span) -> Result<Place> {
         let ty = self.out.ty(p);
+        if matches!(ty, Ty::BytesReader | Ty::StringReader) {
+            return Err(at.error("E206", "finish reader operations before deferred cleanup"));
+        }
         if ty == Ty::HexDumper {
             return Err(at.error(
                 "E206",

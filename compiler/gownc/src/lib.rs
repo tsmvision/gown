@@ -83,6 +83,8 @@ pub(crate) enum Ty {
     Interface(usize),
     Scanner,
     HexDumper,
+    BytesReader,
+    StringReader,
     Mux,
     Server,
     Writer,
@@ -354,6 +356,10 @@ impl Ty {
             self,
             Self::Channel(_) | Self::Context | Self::Cancel | Self::Server
         )
+    }
+
+    pub(crate) fn is_cursor(self) -> bool {
+        matches!(self, Self::BytesReader | Self::StringReader)
     }
 
     pub(crate) fn needs_release(self) -> bool {

@@ -348,9 +348,12 @@ impl Table {
                     include_str!("../../../../library/internal/utf8.gown")
                 ),
                 "bytes" => {
+                    self.cursor_signatures("bytes", Ty::BytesReader, Ty::Buffer(Element::Byte));
                     self.byte_buffer_signatures();
                     concat!(
                         include_str!("../../../../library/bytes/bytes.gown"),
+                        "\n",
+                        include_str!("../../../../library/internal/reader.gown"),
                         "\n",
                         include_str!("../../../../library/bytes/buffer.gown"),
                         "\n",
@@ -373,25 +376,30 @@ impl Table {
                         include_str!("../../../../library/internal/space.gown")
                     )
                 }
-                "strings" => concat!(
-                    include_str!("../../../../library/strings/strings.gown"),
-                    "\n",
-                    include_str!("../../../../library/strings/split.gown"),
-                    "\n",
-                    include_str!("../../../../library/strings/case.gown"),
-                    "\n",
-                    include_str!("../../../../library/strings/replace.gown"),
-                    "\n",
-                    include_str!("../../../../library/internal/size.gown"),
-                    "\n",
-                    include_str!("../../../../library/internal/word.gown"),
-                    "\n",
-                    include_str!("../../../../library/internal/fold.gown"),
-                    "\n",
-                    include_str!("../../../../library/strings/search.gown"),
-                    "\n",
-                    include_str!("../../../../library/internal/space.gown")
-                ),
+                "strings" => {
+                    self.cursor_signatures("strings", Ty::StringReader, Ty::String);
+                    concat!(
+                        include_str!("../../../../library/strings/strings.gown"),
+                        "\n",
+                        include_str!("../../../../library/internal/reader.gown"),
+                        "\n",
+                        include_str!("../../../../library/strings/split.gown"),
+                        "\n",
+                        include_str!("../../../../library/strings/case.gown"),
+                        "\n",
+                        include_str!("../../../../library/strings/replace.gown"),
+                        "\n",
+                        include_str!("../../../../library/internal/size.gown"),
+                        "\n",
+                        include_str!("../../../../library/internal/word.gown"),
+                        "\n",
+                        include_str!("../../../../library/internal/fold.gown"),
+                        "\n",
+                        include_str!("../../../../library/strings/search.gown"),
+                        "\n",
+                        include_str!("../../../../library/internal/space.gown")
+                    )
+                }
                 "strconv" if self.options.profile == Profile::Std => concat!(
                     include_str!("../../../../library/strconv/strconv.gown"),
                     "\n",
