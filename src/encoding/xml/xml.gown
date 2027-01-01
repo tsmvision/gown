@@ -1,0 +1,72 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/xml/xml.go. See src/slices/LICENSE and PATENTS.
+package xml
+
+import (
+	"io"
+	"unicode/utf8"
+)
+
+func inCharacterRange(r int) bool {
+	if r < 32 { return r == 9 || r == 10 || r == 13 }
+	if r < 65536 { return r <= 55295 || r >= 57344 && r <= 65533 }
+	return r <= utf8.MaxRune
+}
+
+func needsEscape(r, width int) bool {
+	switch r {
+	case 34, 39, 38, 60, 62, 9, 10, 13:
+		return true
+	}
+	// A one-byte decoding error and a valid replacement rune have
+	// different write boundaries even though their output bytes agree.
+	return !inCharacterRange(r) || r == utf8.RuneError && width == 1
+}
+
+// EscapeText writes the original runs and escaped bytes separately.
+// Keep even empty writes observable and stop at the first writer error.
+func EscapeText(w &mut io.Writer, s &[]byte) error {
+	var entity []byte
+	last := 0
+	for i := 0; i < len(s); {
+		start := i
+		r, width := utf8.DecodeRune(s[i:])
+		i += width
+		if !needsEscape(r, width) { continue }
+		_, err := w.Write(s[last:start])
+		if err != nil { return err }
+		if len(entity) == 0 { entity = make([]byte, 5) }
+		n := 0
+		switch r {
+		case 34:
+			n = copy(&mut entity, "&#34;")
+		case 39:
+			n = copy(&mut entity, "&#39;")
+		case 38:
+			n = copy(&mut entity, "&amp;")
+		case 60:
+			n = copy(&mut entity, "&lt;")
+		case 62:
+			n = copy(&mut entity, "&gt;")
+		case 9:
+			n = copy(&mut entity, "&#x9;")
+		case 10:
+			n = copy(&mut entity, "&#xA;")
+		case 13:
+			n = copy(&mut entity, "&#xD;")
+		default:
+			n = copy(&mut entity, "�")
+		}
+		_, problem := w.Write(entity[:n])
+		if problem != nil { return problem }
+		last = i
+	}
+	_, status := w.Write(s[last:])
+	return status
+}
+
+// Escape is the original compatibility entry point. It drops the error.
+func Escape(w &mut io.Writer, s &[]byte) {
+	EscapeText(w, s)
+}

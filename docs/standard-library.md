@@ -20,7 +20,7 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 56 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 57 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
@@ -65,6 +65,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
+| [encoding/xml](../src/encoding/xml/xml.gown) | [EscapeText and Escape](language.md#escaping-xml-text) | Borrow an io.Writer exclusively and a byte slice for reading in alloc or std. Preserve empty writes and errors. XML token parsing and marshaling remain open. |
 | [encoding/hex](../src/encoding/hex/hex.gown) | Go hex.go. NewEncoder, NewDecoder, AppendEncode, AppendDecode and partial results for Decode and DecodeString. | An invalid last digit takes precedence over odd length. A complete preceding pair must fit the destination. Stream adapters exclusively borrow their endpoints. Short writes without an error report io.ErrShortWrite. |
 
 The ten Adler, CRC and FNV constructors implement binary marshaling, appending and unmarshaling. The [reference](../tests/stdlib/hashstate/main.go) prints each Go state after writing abc. The same bytes must pass the [Gown state checks](../tests/pass/go-encoding.gown). A digest validates the identifier, size and applicable CRC table checksum before changing state. No pointers or platform-dependent layout cross the boundary.
@@ -112,6 +113,27 @@ do
     "$base/varints-$level" > "$base/varints-$level.txt"
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
+done
+```
+
+## Reproduce the XML text comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). The [driver](../tests/stdlib/xml-escape.gown) covers all 65,536 two-byte sequences. It also groups the code points from 0 through 0x10FFFF into 8,704 runs of 128, using utf8.AppendRune in both languages. Surrogate values become U+FFFD during encoding. Compare the result status, write count, byte count and escaped data. Both Gown builds matched all 74,240 output lines from Go.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/xml-escape
+mkdir -p "$base"
+sed -e 's/\&mut Trace/*Trace/g' -e 's/\&mut /\&/g' -e 's/\&\[\]byte/[]byte/g' -e 's/AppendRune(group, i)/AppendRune(group, rune(i))/' tests/stdlib/xml-escape.gown > "$base/xml-escape.go"
+go run "$base/xml-escape.go" > "$base/xml-escape.expected"
+test "$(wc -l < "$base/xml-escape.expected")" -eq 74240
+"$GOWN" emit-llvm tests/stdlib/xml-escape.gown > "$base/xml-escape.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/xml-escape.ll" -o "$base/xml-escape-$level"
+    "$base/xml-escape-$level" > "$base/xml-escape-$level.txt"
+    cmp "$base/xml-escape.expected" "$base/xml-escape-$level.txt"
+    wc -l "$base/xml-escape-$level.txt"
 done
 ```
 

@@ -94,6 +94,7 @@ const PACKAGES: &[Entry] = &[
     ("encoding/hex", None),
     ("encoding/json", None),
     ("encoding/pem", None),
+    ("encoding/xml", source!("encoding/xml/xml.gown")),
     ("errors", None),
     ("flag", source!("flag/flag.gown", "flag/float.gown")),
     ("fmt", None),

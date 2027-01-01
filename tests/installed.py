@@ -140,6 +140,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-fs-stat.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-fs-walk.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-expand.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-xml-escape.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
@@ -148,7 +149,7 @@ def check_standard_library(gown, root, work):
         probe = folder / "probe.gown"
         packages = run("list", "std").splitlines()
         assert {"embed", "math", "math/bits", "io/fs", "io/ioutil", "iter", "log", "sort", "hash/crc32", "hash/crc64",
-                "encoding", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "container/heap", "container/list", "container/ring", "unicode/utf16"} <= set(packages)
+                "encoding", "encoding/xml", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "container/heap", "container/list", "container/ring", "unicode/utf16"} <= set(packages)
         for path in packages:
             probe.write_text(f'package main\nimport "{path}"\nfunc main() {{}}\n')
             assert not run("check", probe)

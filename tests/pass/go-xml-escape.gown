@@ -1,0 +1,56 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/xml/xml_test.go and xml.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/xml"
+	"io"
+)
+
+func check(data &[]byte, want &string) {
+	var out bytes.Buffer
+	err := xml.EscapeText(&mut out, data)
+	if err != nil || out.String() != want { println("escape") }
+	out.Reset()
+	xml.Escape(&mut out, data)
+	if out.String() != want { println("legacy") }
+}
+
+type trace struct { Calls int; Fail int; Widths int }
+func (t &mut trace) Write(p &[]byte) (int, error) {
+	t.Calls++
+	t.Widths = 10*t.Widths + len(p)
+	if t.Calls == t.Fail { return 0, io.ErrShortWrite }
+	return len(p), nil
+}
+
+func main() {
+	var empty []byte
+	check(empty, "")
+	text := "A . terminated string."
+	input := make([]byte, len(text))
+	copy(&mut input, text)
+	input[2] = 0
+	check(input, "A � terminated string.")
+	data := []byte{34, 39, 38, 60, 62, 9, 10, 13}
+	check(data, "&#34;&#39;&amp;&lt;&gt;&#x9;&#xA;&#xD;")
+	bad := []byte{1, 8, 11, 12, 31, 239, 191, 190, 239, 191, 191, 192, 175, 240, 144}
+	check(bad, "�����������")
+	raw := []byte{206, 177, 239, 191, 189, 240, 159, 140, 141}
+	check(raw, "α�🌍")
+	p := []byte{60, 65, 38}
+	for i := 1; i <= 5; i++ {
+		sink := trace{Fail: i}
+		problem := xml.EscapeText(&mut sink, p)
+		if problem != io.ErrShortWrite || sink.Calls != i { println("stop") }
+	}
+	var events trace
+	if xml.EscapeText(&mut events, p) != nil || events.Calls != 5 || events.Widths != 4150 { println("writes") }
+	xml.Escape(&mut events, empty)
+	if events.Calls != 6 { println("empty") }
+	p[0] = 65
+	println("ok")
+}

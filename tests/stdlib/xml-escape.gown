@@ -1,0 +1,46 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/xml/xml.go and xml_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/xml"
+	"fmt"
+	"unicode/utf8"
+)
+
+type Trace struct { Calls int; Bytes int }
+
+func (t &mut Trace) Write(p &[]byte) (int, error) {
+	t.Calls++
+	t.Bytes += len(p)
+	return len(p), nil
+}
+
+func check(p &[]byte) {
+	var out bytes.Buffer
+	err := xml.EscapeText(&mut out, p)
+	var trace Trace
+	xml.Escape(&mut trace, p)
+	fmt.Println(err == nil, trace.Calls, trace.Bytes, out.String())
+}
+
+func main() {
+	data := make([]byte, 2)
+	for i := 0; i < 256; i++ {
+		data[0] = byte(i)
+		for j := 0; j < 256; j++ {
+			data[1] = byte(j)
+			check(data)
+		}
+	}
+	for start := 0; start <= 1114111; start += 128 {
+		var group []byte
+		for i := start; i < start+128; i++ {
+			group = utf8.AppendRune(group, i)
+		}
+		check(group)
+	}
+}

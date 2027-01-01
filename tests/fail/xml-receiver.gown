@@ -1,0 +1,10 @@
+package main
+import (
+	"bytes"
+	"encoding/xml"
+)
+func main() {
+	var out bytes.Buffer
+	data := []byte{38}
+	xml.EscapeText(&mut data, data)
+}

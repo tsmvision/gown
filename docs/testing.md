@@ -333,6 +333,12 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## XML text checks
+
+Check [both XML entry points](../tests/pass/go-xml-escape.gown) with empty input, all eight special characters, zero and other excluded code points, valid Unicode and malformed sequences. A writer fails on each of five consecutive calls, including empty writes. Require `ok`, 31 acquisitions, 31 releases and no resizes at O0 and O2. Compare [74,240 lines](standard-library.md#reproduce-the-xml-text-comparison) with the pinned implementation.
+
+Run the [compiler checks](../compiler/gownc/tests/xml_escape.rs) for aliases, writer forwarding, alloc support, core rejection and import reservation. Run all eleven `xml-*` failures on four actions with no code output. A byte view from the destination cannot be passed back during an exclusive write to the same buffer. The input may be changed after the last use.
+
 ## ASCII85 stream checks
 
 The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips, 2,048 spaces before a zero block, a corrupt final digit, a reader that never progresses, a short write, repeated close and a write after close. Both the [reader loan](../tests/fail/ascii85-reader-loan.gown) and [writer loan](../tests/fail/ascii85-writer-loan.gown) fail at line 12 with E201. Verify the fresh standalone installations, negative actions, interface calls, AddressSanitizer and the [Go block comparison](standard-library.md#reproduce-the-ascii85-stream-comparison).

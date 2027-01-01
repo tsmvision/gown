@@ -739,6 +739,31 @@ This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. A
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
+## Escaping XML text
+
+Import `encoding/xml` in alloc or std. Call `xml.EscapeText(&mut dst, input)` with a writable `io.Writer` and a shared byte slice. The function returns the first write error or `nil`. Use `xml.Escape` only when the caller deliberately discards that error.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "encoding/xml"
+)
+
+func main() {
+    var dst bytes.Buffer
+    input := []byte{65, 38, 66, 60, 67}
+    if xml.EscapeText(&mut dst, input) == nil {
+        println(dst.String())
+    }
+}
+```
+
+This prints `A&amp;B&lt;C`. Quotes, apostrophes, ampersands, angle brackets, tab, newline and carriage return become XML references. A malformed UTF-8 byte or a code point outside the XML character range produces the replacement character U+FFFD. Already escaped text is treated as ordinary input. The function emits no tags.
+
+The destination stays exclusively borrowed through the call. A view from `dst.Bytes()` cannot be the input while the same buffer is being written. Copy that view first if the output must go back into the original buffer.
+
 ## ASCII85 buffers
 
 Import `"encoding/ascii85"` in the `alloc` or `std` profile. Both operations take an exclusive destination and borrow the input. The [buffer examples](../tests/pass/go-ascii85.gown) include consecutive zero blocks, short tails and whitespace.

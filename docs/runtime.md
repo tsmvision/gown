@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## XML text output
+
+[EscapeText](../src/encoding/xml/xml.gown) scans a borrowed byte slice with utf8.DecodeRune. Literal runs are borrowed directly for each Write, including the empty run before a leading escape and after a trailing escape. The first replacement allocates one five-byte scratch slice. Each subsequent call borrows only the populated prefix. A valid encoded U+FFFD remains part of its source run. Invalid bytes and excluded XML characters each emit a replacement character. A write error releases the scratch owner and reaches the caller immediately.
+
 ## Error values and JSON decoding
 
 An `error` is a copyable status with `nil` for success. `errors.New` accepts a literal and returns a reference to static message storage. A call site can reuse the same message. Compare against `nil` to check the status. The [error helpers](../compiler/gownc/src/llvm/error.ll) store a static cause, an optional literal prefix and an optional input position. `fmt.Errorf` replaces the prefix and retains both the cause and position. `errors.Is` compares the cause pointers and positions. Dynamic messages and full chains remain open.

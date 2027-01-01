@@ -71,6 +71,7 @@ CASES = [
     ("tests/stdlib/fs-walk-depth.gown", "acquired=13922 released=13922 resized=1020", False),
     ("tests/pass/go-fs-walk.gown", "acquired=145 released=145 resized=5", False),
     ("tests/pass/go-expand.gown", "acquired=113 released=113 resized=56", False),
+    ("tests/pass/go-xml-escape.gown", "acquired=31 released=31 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),
