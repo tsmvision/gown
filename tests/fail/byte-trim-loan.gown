@@ -1,0 +1,13 @@
+package main
+
+import (
+	"bytes"
+	"unicode"
+)
+
+func main() {
+	data := []byte{49, 65, 50}
+	part := bytes.TrimFunc(data, unicode.IsDigit)
+	data[1] = 90
+	println(part[0])
+}

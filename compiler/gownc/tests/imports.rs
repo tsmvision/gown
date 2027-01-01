@@ -754,6 +754,23 @@ fn extrema_borrow_inputs_and_reject_provably_empty_buffers_before_emission() {
 }
 
 #[test]
+fn byte_predicate_views_retain_their_only_input_until_last_use() {
+    let bad = include_str!("../../../tests/fail/byte-trim-loan.gown");
+    for name in ["TrimFunc", "TrimLeftFunc", "TrimRightFunc"] {
+        let src = rename(&bad.replace("TrimFunc", name), "bytes", "binaryData");
+        rejects(&src, "E201");
+        assert_eq!(check(&src).unwrap_err().span.line, 11);
+        rejects(&src.replace("data[1] = 90", "part[0] = 90"), "E202");
+        rejects(&src.replace("unicode.IsDigit", "unicode.ToUpper"), "E102");
+        let good = src.replace(
+            "data[1] = 90\n\tprintln(part[0])",
+            "println(part[0])\n\tdata[1] = 90",
+        );
+        emit_llvm(&good).unwrap();
+    }
+}
+
+#[test]
 fn mapping_checks_the_callback_and_keeps_word_state_private() {
     let program = r#"package main
 import b "bytes"

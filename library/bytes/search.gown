@@ -1,0 +1,129 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/bytes/bytes.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+
+func IndexRune(s &[]byte, r int) int {
+	for i := 0; i < len(s); {
+		c, width := utf8.DecodeRune(s[i:])
+		if c == r { return i }
+		i += width
+	}
+	return -1
+}
+
+func inSet(chars &string, r int) bool {
+	for i := 0; i < len(chars); {
+		c, width := utf8.DecodeRuneInString(chars[i:])
+		if c == r { return true }
+		i += width
+	}
+	return false
+}
+
+func IndexAny(s &[]byte, chars &string) int {
+	if len(chars) == 0 { return -1 }
+	for i := 0; i < len(s); {
+		r, width := utf8.DecodeRune(s[i:])
+		if inSet(chars, r) { return i }
+		i += width
+	}
+	return -1
+}
+
+func LastIndexAny(s &[]byte, chars &string) int {
+	if len(chars) == 0 { return -1 }
+	for i := len(s); i > 0; {
+		r, width := utf8.DecodeLastRune(s[:i])
+		i -= width
+		if inSet(chars, r) { return i }
+	}
+	return -1
+}
+
+func indexFunc(s &[]byte, test func(int) bool, truth bool) int {
+	for i := 0; i < len(s); {
+		r, width := utf8.DecodeRune(s[i:])
+		if test(r) == truth { return i }
+		i += width
+	}
+	return -1
+}
+
+func lastIndexFunc(s &[]byte, test func(int) bool, truth bool) int {
+	for i := len(s); i > 0; {
+		r, width := utf8.DecodeLastRune(s[:i])
+		i -= width
+		if test(r) == truth { return i }
+	}
+	return -1
+}
+
+func IndexFunc(s &[]byte, test func(int) bool) int {
+	return indexFunc(s, test, true)
+}
+
+func LastIndexFunc(s &[]byte, test func(int) bool) int {
+	return lastIndexFunc(s, test, true)
+}
+
+func TrimLeftFunc(s &[]byte, test func(int) bool) &[]byte {
+	start := indexFunc(s, test, false)
+	if start < 0 { return s[:0] }
+	return s[start:]
+}
+
+func trimEnd(s &[]byte, test func(int) bool) int {
+	i := lastIndexFunc(s, test, false)
+	if i < 0 { return 0 }
+	_, width := utf8.DecodeRune(s[i:])
+	return i+width
+}
+
+func TrimRightFunc(s &[]byte, test func(int) bool) &[]byte {
+	end := trimEnd(s, test)
+	return s[:end]
+}
+
+func TrimFunc(s &[]byte, test func(int) bool) &[]byte {
+	start := indexFunc(s, test, false)
+	if start < 0 { return s[:0] }
+	end := start + trimEnd(s[start:], test)
+	return s[start:end]
+}
+
+// Two shared inputs cannot be the single origin of a returned loan.
+func trimSet(s &[]byte, cutset &string, left, right bool) []byte {
+	if len(cutset) == 0 { return Clone(s) }
+	start := 0
+	end := len(s)
+	for left && start < end {
+		r, width := utf8.DecodeRune(s[start:])
+		if !inSet(cutset, r) { break }
+		start += width
+	}
+	for right && end > start {
+		r, width := utf8.DecodeLastRune(s[:end])
+		if !inSet(cutset, r) { break }
+		end -= width
+	}
+	return Clone(s[start:end])
+}
+
+func Trim(s &[]byte, cutset &string) []byte { return trimSet(s, cutset, true, true) }
+func TrimLeft(s &[]byte, cutset &string) []byte { return trimSet(s, cutset, true, false) }
+func TrimRight(s &[]byte, cutset &string) []byte { return trimSet(s, cutset, false, true) }
+
+func Runes(s &[]byte) []int {
+	data := make([]int, utf8.RuneCount(s))
+	written := 0
+	for pos := 0; pos < len(s); {
+		r, width := utf8.DecodeRune(s[pos:])
+		data[written] = r
+		written++
+		pos += width
+	}
+	return data
+}

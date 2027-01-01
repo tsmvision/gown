@@ -1,0 +1,142 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+//
+// Adapted from go1.0.1 src/pkg/bytes/bytes_test.go.
+// See upstream/go1.0.1/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"unicode"
+	"unicode/utf8"
+)
+
+func valid(r int) bool { return r != utf8.RuneError }
+func invalid(r int) bool { return r == utf8.RuneError }
+func notDigit(r int) bool { return !unicode.IsDigit(r) }
+func notSpace(r int) bool { return !unicode.IsSpace(r) }
+
+func offsets(s []byte, test func(int) bool, first, last int) {
+	if bytes.IndexFunc(s, test) != first || bytes.LastIndexFunc(s, test) != last { println("offsets") }
+}
+
+func anyIndex(s []byte, chars &string, first, last int) {
+	if bytes.IndexAny(s, chars) != first || bytes.LastIndexAny(s, chars) != last { println("any") }
+}
+
+func runeIndex(s []byte, r, want int) {
+	if bytes.IndexRune(s, r) != want { println("rune index") }
+}
+
+func runes(s []byte, want []int) {
+	got := bytes.Runes(s)
+	if len(got) != len(want) { println("length"); return }
+	for i := 0; i < len(got); i++ {
+		if got[i] != want[i] { println("runes") }
+	}
+}
+
+func clipped(s []byte, test func(int) bool, want []byte) {
+	got := bytes.TrimFunc(s, test)
+	if !bytes.Equal(got, want) { println("trim predicate") }
+}
+
+func strip(s []byte, chars &string, side int, want []byte) {
+	if side == 0 {
+		got := bytes.Trim(s, chars)
+		if !bytes.Equal(got, want) { println("trim") }
+	} else if side == 1 {
+		got := bytes.TrimLeft(s, chars)
+		if !bytes.Equal(got, want) { println("left") }
+	} else {
+		got := bytes.TrimRight(s, chars)
+		if !bytes.Equal(got, want) { println("right") }
+	}
+}
+
+func main() {
+	anyIndex([]byte{}, "", -1, -1)
+	anyIndex([]byte{}, "a", -1, -1)
+	anyIndex([]byte{}, "abc", -1, -1)
+	anyIndex([]byte{97}, "", -1, -1)
+	anyIndex([]byte{97}, "a", 0, 0)
+	anyIndex([]byte{97, 97, 97}, "a", 0, 2)
+	anyIndex([]byte{97, 98, 99}, "xyz", -1, -1)
+	anyIndex([]byte{97, 98, 99}, "xcz", 2, 2)
+	anyIndex([]byte{97, 98, 226, 152, 186, 99}, "x☺yz", 2, 2)
+	anyIndex([]byte{97, 82, 101, 103, 69, 120, 112, 42}, ".(|)*+?^$[]", 7, 7)
+	anyIndex([]byte{49, 46, 46, 46, 46, 50, 46, 46, 46, 46, 51, 46, 46, 46, 46, 52, 49, 46, 46, 46, 46, 50, 46, 46, 46, 46, 51, 46, 46, 46, 46, 52, 49, 46, 46, 46, 46, 50, 46, 46, 46, 46, 51, 46, 46, 46, 46, 52}, " ", -1, -1)
+	anyIndex([]byte{97, 98, 99}, "ab", 0, 1)
+	anyIndex([]byte{97, 226, 152, 186, 98, 226, 152, 187, 99, 226, 152, 185, 100}, "uvw☻xyz", 5, 5)
+	anyIndex([]byte{97, 46, 82, 101, 103, 69, 120, 112, 42}, ".(|)*+?^$[]", 1, 8)
+	runeIndex([]byte{}, 97, -1)
+	runeIndex([]byte{}, 9786, -1)
+	runeIndex([]byte{102, 111, 111}, 9785, -1)
+	runeIndex([]byte{102, 111, 111}, 111, 1)
+	runeIndex([]byte{102, 111, 111, 226, 152, 186, 98, 97, 114}, 9786, 3)
+	runeIndex([]byte{102, 111, 111, 226, 152, 186, 226, 152, 187, 226, 152, 185, 98, 97, 114}, 9785, 9)
+	runes([]byte{}, []int{})
+	runes([]byte{32}, []int{32})
+	runes([]byte{65, 66, 67}, []int{65, 66, 67})
+	runes([]byte{97, 98, 99}, []int{97, 98, 99})
+	runes([]byte{230, 151, 165, 230, 156, 172, 232, 170, 158}, []int{26085, 26412, 35486})
+	runes([]byte{97, 98, 128, 99}, []int{97, 98, 65533, 99})
+	runes([]byte{97, 98, 192, 99}, []int{97, 98, 65533, 99})
+	strip([]byte{97, 98, 98, 97}, "a", 0, []byte{98, 98})
+	strip([]byte{97, 98, 98, 97}, "ab", 0, []byte{})
+	strip([]byte{97, 98, 98, 97}, "ab", 1, []byte{})
+	strip([]byte{97, 98, 98, 97}, "ab", 2, []byte{})
+	strip([]byte{97, 98, 98, 97}, "a", 1, []byte{98, 98, 97})
+	strip([]byte{97, 98, 98, 97}, "a", 2, []byte{97, 98, 98})
+	strip([]byte{60, 116, 97, 103, 62}, "<>", 0, []byte{116, 97, 103})
+	strip([]byte{42, 32, 108, 105, 115, 116, 105, 116, 101, 109}, " *", 0, []byte{108, 105, 115, 116, 105, 116, 101, 109})
+	strip([]byte{34, 113, 117, 111, 116, 101, 34}, "\"", 0, []byte{113, 117, 111, 116, 101})
+	strip([]byte{226, 177, 175, 226, 177, 175, 201, 144, 201, 144, 226, 177, 175, 226, 177, 175}, "Ɐ", 0, []byte{201, 144, 201, 144})
+	strip([]byte{97, 98, 98, 97}, "", 0, []byte{97, 98, 98, 97})
+	strip([]byte{}, "123", 0, []byte{})
+	strip([]byte{}, "", 0, []byte{})
+	strip([]byte{97, 98, 98, 97}, "", 1, []byte{97, 98, 98, 97})
+	strip([]byte{}, "123", 1, []byte{})
+	strip([]byte{}, "", 1, []byte{})
+	strip([]byte{97, 98, 98, 97}, "", 2, []byte{97, 98, 98, 97})
+	strip([]byte{}, "123", 2, []byte{})
+	strip([]byte{}, "", 2, []byte{})
+	strip([]byte{226, 152, 186, 192}, "☺", 2, []byte{226, 152, 186, 192})
+	clipped([]byte{9, 11, 13, 12, 10, 194, 133, 194, 160, 226, 128, 128, 227, 128, 128, 32, 104, 101, 108, 108, 111, 32, 9, 11, 13, 12, 10, 194, 133, 194, 160, 226, 128, 128, 227, 128, 128}, unicode.IsSpace, []byte{104, 101, 108, 108, 111})
+	clipped([]byte{224, 185, 144, 224, 185, 146, 49, 50, 104, 101, 108, 108, 111, 51, 52, 224, 185, 144, 224, 185, 145}, unicode.IsDigit, []byte{104, 101, 108, 108, 111})
+	clipped([]byte{226, 177, 175, 226, 177, 175, 226, 177, 175, 226, 177, 175, 65, 66, 67, 68, 104, 101, 108, 108, 111, 69, 70, 226, 177, 175, 226, 177, 175, 71, 72, 226, 177, 175, 226, 177, 175}, unicode.IsUpper, []byte{104, 101, 108, 108, 111})
+	clipped([]byte{104, 101, 108, 108, 111, 9, 11, 13, 12, 10, 194, 133, 194, 160, 226, 128, 128, 227, 128, 128, 104, 101, 108, 108, 111}, notSpace, []byte{9, 11, 13, 12, 10, 194, 133, 194, 160, 226, 128, 128, 227, 128, 128})
+	clipped([]byte{104, 101, 108, 108, 111, 224, 185, 144, 224, 185, 146, 49, 50, 51, 52, 224, 185, 144, 224, 185, 145, 104, 101, 108, 111}, notDigit, []byte{224, 185, 144, 224, 185, 146, 49, 50, 51, 52, 224, 185, 144, 224, 185, 145})
+	clipped([]byte{97, 98, 192, 97, 192, 99, 100}, valid, []byte{192, 97, 192})
+	clipped([]byte{192, 97, 192}, invalid, []byte{97})
+	offsets([]byte{}, valid, -1, -1)
+	offsets([]byte{97, 98, 99}, unicode.IsDigit, -1, -1)
+	offsets([]byte{48, 49, 50, 51}, unicode.IsDigit, 0, 3)
+	offsets([]byte{97, 49, 98}, unicode.IsDigit, 1, 1)
+	offsets([]byte{9, 11, 13, 12, 10, 194, 133, 194, 160, 226, 128, 128, 227, 128, 128}, unicode.IsSpace, 0, 12)
+	offsets([]byte{224, 185, 144, 224, 185, 146, 49, 50, 104, 101, 108, 108, 111, 51, 52, 224, 185, 144, 224, 185, 145}, unicode.IsDigit, 0, 18)
+	offsets([]byte{226, 177, 175, 226, 177, 175, 226, 177, 175, 226, 177, 175, 65, 66, 67, 68, 104, 101, 108, 108, 111, 69, 70, 226, 177, 175, 226, 177, 175, 71, 72, 226, 177, 175, 226, 177, 175}, unicode.IsUpper, 0, 34)
+	offsets([]byte{49, 50, 224, 185, 144, 224, 185, 146, 104, 101, 108, 108, 111, 51, 52, 224, 185, 144, 224, 185, 145}, notDigit, 8, 12)
+	offsets([]byte{128, 49}, unicode.IsDigit, 1, 1)
+	offsets([]byte{128, 97, 98, 99}, unicode.IsDigit, -1, -1)
+	offsets([]byte{192, 97, 192}, valid, 1, 1)
+	offsets([]byte{192, 97, 192}, invalid, 0, 2)
+	offsets([]byte{192, 226, 152, 186, 192}, invalid, 0, 4)
+	offsets([]byte{192, 226, 152, 186, 192, 192}, invalid, 0, 5)
+	offsets([]byte{97, 98, 192, 97, 192, 99, 100}, invalid, 2, 4)
+	offsets([]byte{97, 224, 128, 99, 100}, invalid, 1, 2)
+
+	runeIndex([]byte{255}, -1, -1)
+	runeIndex([]byte{255, 97}, utf8.RuneError, 0)
+	runes([]byte{0, 237, 160, 128, 247, 191, 191, 191}, []int{0, 55296, 2097151})
+	s := []byte{49, 65, 50}
+	left := bytes.TrimLeftFunc(s, unicode.IsDigit)
+	right := bytes.TrimRightFunc(s, unicode.IsDigit)
+	if len(left) != 2 || left[0] != 65 || len(right) != 2 || right[1] != 65 { println("sides") }
+	kept := bytes.Trim(s, "12")
+	points := bytes.Runes(s)
+	s[1] = 90
+	if len(kept) != 1 || kept[0] != 65 || points[1] != 65 { println("owner") }
+	println("ok")
+}
