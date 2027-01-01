@@ -2713,12 +2713,14 @@ gown test FILE|DIR [--run NAME] [--timeout 30s] [OPTIONS]
 gown --help
 gown version
 gown --version
+gown -V
+gown -v
 OPTIONS include --diagnostics text|json, --debug, --lib, --profile core|alloc|std,
 --target host|thumbv7em-none-eabi, --tasks pool|native, --allocator system|external,
 --package PATH=FILE, --package-root DIR and --package-version PATH=vX.Y.Z
 ```
 
-Build with `cargo build --workspace --locked --offline`. Use `.\target\debug\gown.exe` in Windows PowerShell or `./target/debug/gown` on Linux and macOS. `check` is silent on success. `emit-llvm` writes checked IR to standard output. `build` writes a new host executable at the default path or a fresh path supplied with `-o`. It will not overwrite an existing file. `run` compiles and executes a temporary binary. Both native commands use Clang at `-O2` by default. With `--debug` they use `-O0` and include source line information. Set `GOWN_CLANG` to select the executable. `help`, `-h` and no arguments also show help. `gown version` prints `gown version go1.27.5`. Both `gown --version` and `gown -V` print `gown go1.27.5`. The release ID keeps every component of the corresponding Go tag.
+Build with `cargo build --workspace --locked --offline`. Use `.\target\debug\gown.exe` in Windows PowerShell or `./target/debug/gown` on Linux and macOS. `check` is silent on success. `emit-llvm` writes checked IR to standard output. `build` writes a new host executable at the default path or a fresh path supplied with `-o`. It will not overwrite an existing file. `run` compiles and executes a temporary binary. Both native commands use Clang at `-O2` by default. With `--debug` they use `-O0` and include source line information. Set `GOWN_CLANG` to select the executable. `help`, `-h` and no arguments also show help. `gown version` prints `gown version go1.27.5`. The flags `-v`, `-V` and `--version` each print `gown go1.27.5` on one line and leave standard error empty. Use `-V` or `--version` with the original go1.27.5 archive. The current source and Homebrew revision 1 also support `-v`. The release ID keeps every component of the corresponding Go tag.
 
 ## Proposed syntax
 

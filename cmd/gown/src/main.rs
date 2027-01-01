@@ -22,7 +22,7 @@ const USAGE: &str = concat!("Gown ", include_str!("../../../VERSION"), "
   gown fmt FILE|DIR [--check]
   gown test FILE|DIR [--run NAME] [--timeout 30s] [OPTIONS]
   gown version
-  gown --version
+  gown --version | -V | -v
 OPTIONS: --diagnostics text|json  --debug (emit-llvm, build, run)  --lib  --profile core|alloc|std  --target host|thumbv7em-none-eabi
   --tasks pool|native  --allocator system|external  --package PATH=FILE (repeatable)  --package-root DIR
   --package-version PATH=vX.Y.Z (repeatable, needs --package-root)
@@ -322,7 +322,7 @@ fn execute() -> Result<u8, String> {
             println!("gown version {}", distribution::VERSION);
             return Ok(0);
         }
-        ["--version" | "-V"] => {
+        ["--version" | "-V" | "-v"] => {
             println!("gown {}", distribution::VERSION);
             return Ok(0);
         }

@@ -26,6 +26,8 @@ Expect `gown version go1.27.5`, then `40` and `42` from the counter. The [formul
 
 The [tap name](https://docs.brew.sh/Taps) is `tsmvision/gown`. Use it with `brew tap`. The install command also needs the formula name, so use `brew install tsmvision/gown/gown` for a new setup. After trusting that formula, use `brew test gown` or `brew reinstall gown` when the short name is unique.
 
+Homebrew revision 1 adds `gown -v` to the original `go1.27.5` binary through the installed launcher. It prints exactly `gown go1.27.5` and a newline. The compiler in the original download accepts `-V` and `--version`. The current source also accepts `-v`. Version queries do not need Clang or a project directory.
+
 Run `brew update` and `brew upgrade tsmvision/gown/gown` to pick up a later formula. To remove it, run `brew uninstall tsmvision/gown/gown` and then `brew untap tsmvision/gown`. Use the archive procedure below to keep multiple versions side by side.
 
 ## Verify and extract

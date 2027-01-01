@@ -552,8 +552,12 @@ def main():
         subprocess.run(["cargo", action, "--workspace", "--locked", "--offline"],
                        cwd=ROOT, check=True, timeout=900)
     version = (ROOT / "VERSION").read_bytes().decode("ascii")
-    for flag in ("--version", "-V"):
-        expect(flag, invoke(CLI, flag).stdout, f"gown {version}\n")
+    for flag in ("--version", "-V", "-v"):
+        result = invoke(CLI, flag, GOWN_CLANG=str(tmp / "missing clang"))
+        expect(flag, result.stdout, f"gown {version}\n")
+        expect(flag + " stderr", result.stderr, "")
+        bad = invoke(CLI, flag, "extra", reject=True)
+        assert not bad.stdout and "gown check FILE" in bad.stderr
     expect("version", invoke(CLI, "version").stdout, f"gown version {version}\n")
     expect("help version", invoke(CLI, "--help").stdout.splitlines()[0], f"Gown {version}")
     bad = invoke(CLI, "version", "extra", reject=True)

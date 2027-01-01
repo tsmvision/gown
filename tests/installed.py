@@ -233,7 +233,11 @@ def verify():
     assert not list(stable.rglob("*.py"))
     gown = cli(stable)
     assert call(gown, "version").stdout == f"gown version {version}\n"
-    assert call(gown, "--version").stdout.strip() == "gown " + version
+    for flag in ("--version", "-V", "-v"):
+        info = call(gown, flag, GOWN_CLANG=str(WORK / "absent clang"))
+        assert info.stdout == f"gown {version}\n" and not info.stderr
+    bad = call(gown, "-v", "extra", reject=True)
+    assert not bad.stdout and "gown check FILE" in bad.stderr
     assert call(gown, "run", stable / "tests/pass/raw-offset.gown").stdout == "42\n2\n40\n"
     failure = call(gown, "check", stable / "tests/fail/raw-escape.gown", reject=True)
     assert not failure.stdout and "raw-escape.gown:6:" in failure.stderr and "E205" in failure.stderr

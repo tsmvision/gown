@@ -6,6 +6,8 @@ Use the [work list](go-implementation-plan.md) and [current checkpoint](go-relea
 
 The [published go1.27.5 release](https://github.com/tsmvision/gown/releases/tag/go1.27.5) completed all 32 items. The subsequent [Homebrew installation](install.md#homebrew-on-apple-silicon) uses the same Apple silicon archive. For each formula change, check the published digest and run the [Homebrew installation test](https://github.com/tsmvision/homebrew-gown/actions/workflows/homebrew.yml) before merging.
 
+The CLI now treats `-v` as a version flag. Homebrew revision 1 forwards that single argument to the existing `-V` flag. When the next archive passes the lowercase version check directly, restore the formula's direct executable link.
+
 Develop Gown from the pinned [go1.27.5 source](go-language-plan.md#source-verification). Retain working Rust and LLVM code. Adapt Go implementations and tests to Rust-style ownership and borrowing and C/C++-style control over memory, layout and native interfaces. Run [GitHub Actions](testing.md#desktop-acceptance) on Windows, Ubuntu and macOS. Count a host only after the shared suite passes on that revision. Hardware, board and interrupt work stays outside this release.
 
 ### Completed desktop baseline
