@@ -254,11 +254,13 @@ fn length_measures_owners_once_without_extending_a_borrow() {
         "println(len(bytes.Clone(b.Bytes()))); b.Reset()",
         "println(len(make(map[string]int)))",
         "println(cap(make(chan int, 3)))",
-        "println(len(make([]string, 1)))",
+        "println(len(make([]string, 0, 1)))",
+        "println(len([]string{\"one\"}))",
     ] {
         emit_llvm(&program(body)).unwrap();
     }
     for (body, code) in [
+        ("println(len(make([]string, 1)))", "E209"),
         ("println(len(b.ReadByte()))", "E102"),
         ("println(len(b.Len()))", "E102"),
         ("println(cap(make(map[string]int)))", "E102"),
