@@ -1,0 +1,6 @@
+package main
+import "io/fs"
+func main() {
+	var info fs.FileInfo
+	println(fs.FormatDirEntry(info))
+}

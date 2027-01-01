@@ -142,6 +142,8 @@ Search functions in the [`strings` package](../src/strings/strings.gown) accept 
 
 Every embedded binding uses a private constant descriptor. Functions in the same package share its address. The [FS record](../src/embed/embed.gown) borrows immutable tables of name and byte descriptors. Dispatch a read by binary search and clone only the matched data. No runtime file operation is required. The compiler never schedules cleanup for static storage. The caller owns each successful ReadFile result.
 
+[ReadDir](../src/embed/embed.gown) finds the first path with the requested prefix. Only the matching range contributes children. The temporary map stores byte lengths for files and a negative marker for directories. Sorting the collected names handles a directory such as `a` before a file such as `a.b`. The returned slice owns its entries and each [metadata snapshot](../src/io/fs/readdir.gown) owns its name. The listing reads sizes from descriptors without copying file contents.
+
 ## Environment lookup
 
 The [POSIX binding](../compiler/gownc/src/llvm/env-posix.ll) materializes a terminated copy of the exact key slice and copies the value before returning. The [Windows binding](../compiler/gownc/src/llvm/env-windows.ll) converts a key to UTF-16, queries the needed space, rejects an enlarged second result and returns UTF-8 bytes. The empty internal key requests GetTempPathW. Public lookup rejects an empty key. The [os package](../src/os/env.gown) validates text before returning an owner. Never retain a host pointer. No setter runs in these paths.

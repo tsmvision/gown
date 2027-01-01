@@ -7,7 +7,10 @@ package embed
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -18,13 +21,18 @@ type FS struct {
 	data [][]byte
 }
 
-func lookup(names &[]string, path &string) int {
+func lowerBound(names &[]string, path &string) int {
 	lo := 0
 	hi := len(names)
 	for lo < hi {
 		mid := lo+(hi-lo)/2
 		if strings.Compare(names[mid], path) < 0 { lo = mid+1 } else { hi = mid }
 	}
+	return lo
+}
+
+func lookup(names &[]string, path &string) int {
+	lo := lowerBound(names, path)
 	if lo < len(names) && strings.Compare(names[lo], path) == 0 { return lo }
 	return -1
 }
@@ -37,6 +45,67 @@ func (f &FS) ReadFile(name &string) ([]byte, error) {
 	if fs.ValidPath(name) {
 		i := lookup(f.names, name)
 		if i >= 0 { return contents(f.data, i), nil }
+		if isDirectory(f.names, name) { return make([]byte, 0), errors.New("is a directory") }
 	}
 	return make([]byte, 0), fs.ErrNotExist
+}
+
+func prefix(dir &string) string {
+	if dir == "." { return "" }
+	var out strings.Builder
+	out.WriteString(dir)
+	out.WriteByte(47)
+	return out.String()
+}
+
+func isDirectory(names &[]string, dir &string) bool {
+	if dir == "." { return true }
+	start := prefix(dir)
+	i := lowerBound(names, start)
+	return i < len(names) && strings.HasPrefix(names[i], start)
+}
+
+func child(path &string, start int) (string, bool) {
+	end := start
+	for end < len(path) && path[end] != 47 { end++ }
+	return strings.Clone(path[start:end]), end < len(path)
+}
+
+func byteCount(data &[]byte) int { return len(data) }
+
+func metadata(name &string, size int) fs.FileInfo {
+	if size < 0 {
+		return fs.FileInfo{Base: strings.Clone(name), Bits: fs.ModeDir | 365}
+	}
+	return fs.FileInfo{Base: strings.Clone(name), Bytes: int64(size), Bits: 292}
+}
+
+// The static table stores leaf paths only. Deduplicate children in the
+// matching prefix and order them by base name, independently of the slash.
+func readDir(names &[]string, data &[][]byte, dir &string) ([]fs.DirEntry, error) {
+	var result []fs.DirEntry
+	if !fs.ValidPath(dir) { return result, fs.ErrNotExist }
+	if lookup(names, dir) >= 0 { return result, errors.New("not a directory") }
+	start := prefix(dir)
+	var children map[string]int
+	for i := lowerBound(names, start); i < len(names); i++ {
+		if !strings.HasPrefix(names[i], start) { break }
+		base, nested := child(names[i], len(start))
+		if nested {
+			children[base] = -1
+		} else {
+			children[base] = byteCount(data[i])
+		}
+	}
+	if dir != "." && len(children) == 0 { return result, fs.ErrNotExist }
+	keys := slices.Sorted(maps.Keys(children))
+	for _, key := range keys {
+		info := metadata(key, children[key])
+		result = append(result, fs.FileInfoToDirEntry(info))
+	}
+	return result, nil
+}
+
+func (f &FS) ReadDir(name &string) ([]fs.DirEntry, error) {
+	return readDir(f.names, f.data, name)
 }

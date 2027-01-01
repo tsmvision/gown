@@ -1,0 +1,59 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/fs/fs.go, readdir.go and format.go.
+// FormatDirEntry copyright 2023 The Go Authors. See src/slices/LICENSE and PATENTS.
+
+// A portable snapshot. The name belongs to the snapshot, independent of
+// the directory enumeration or file that produced it.
+type FileInfo struct {
+	Base string
+	Bytes int64
+	Bits uint32
+}
+
+func (f &FileInfo) Name() string { return strings.Clone(f.Base) }
+func (f &FileInfo) Size() int64 { return f.Bytes }
+func (f &FileInfo) IsDir() bool { return f.Bits & ModeDir != 0 }
+func (f &FileInfo) Mode() FileMode { return fileMode(f.Bits) }
+
+type DirEntry struct {
+	info FileInfo
+}
+
+func FileInfoToDirEntry(info FileInfo) DirEntry {
+	return DirEntry{info: info}
+}
+
+func (d &DirEntry) Name() string {
+	info := &d.info
+	return info.Name()
+}
+
+func (d &DirEntry) IsDir() bool {
+	info := &d.info
+	return info.IsDir()
+}
+
+func (d &DirEntry) Type() FileMode {
+	info := &d.info
+	mode := info.Mode()
+	return mode.Type()
+}
+
+func (d &DirEntry) Info() (FileInfo, error) {
+	info := &d.info
+	return FileInfo{Base: info.Name(), Bytes: info.Bytes, Bits: info.Bits}, nil
+}
+
+func FormatDirEntry(dir &DirEntry) string {
+	kind := dir.Type()
+	mode := kind.String()
+	var out strings.Builder
+	out.WriteString(mode[:len(mode)-9])
+	out.WriteByte(32)
+	out.WriteString(dir.Name())
+	if dir.IsDir() { out.WriteByte(47) }
+	return out.String()
+}
+
+func (d &DirEntry) String() string { return FormatDirEntry(d) }

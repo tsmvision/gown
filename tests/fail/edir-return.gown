@@ -1,0 +1,12 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	var files embed.FS
+	entries, err := files.ReadDir(".")
+	var other []fs.DirEntry
+	other = entries
+	println(len(entries))
+}

@@ -1973,6 +1973,40 @@ Embedded bindings are read-only shared values in the declaring package. A functi
 
 A star matches zero or more characters within one path component. A question mark matches one character. Neither crosses a slash. Use forward slashes even on Windows. Backslash escapes, absolute paths, empty or dot components, parent traversal, reserved device names and repository metadata directories are invalid. Explicitly selecting symbolic links or crossing a nested `gown.mod` fails. Recursive walks skip both.
 
+### Reading embedded directories
+
+```gown
+package main
+
+import (
+    "embed"
+    "io/fs"
+)
+
+//go:embed message.txt
+var files embed.FS
+
+func main() {
+    entries, err := files.ReadDir(".")
+    if err != nil { println(err); return }
+    for _, entry := range entries {
+        println(fs.FormatDirEntry(entry))
+    }
+}
+```
+
+With the same five-byte file beside the source, this prints `- message.txt`. `ReadDir` returns an owned `[]fs.DirEntry` and an error. It lists only immediate children, sorted by base name. A directory appears once, even if many files share it. The root `"."` exists in a zero FS. Invalid and missing paths return `fs.ErrNotExist`. Reading a file as a directory or a directory as a file gives a separate error.
+
+| Operation | Result |
+|---|---|
+| `entry.Name()`, `entry.IsDir()`, `entry.Type()` | Owned base name, directory test or type bits without permissions |
+| `info, err := entry.Info()` | Independently owned `fs.FileInfo` snapshot |
+| `info.Name()`, `info.Size()`, `info.Mode()`, `info.IsDir()` | Owned name, size in bytes, full mode or directory test. Embedded files have mode 0444. Directories have mode 0555 and size zero |
+| `fs.FileInfoToDirEntry(info)` | Move the snapshot into an entry. Its previous binding cannot be read again |
+| `fs.FormatDirEntry(entry)`, `entry.String()` | Type flags, a space, the base name and a trailing slash for a directory |
+
+Gown represents these two types as records. A snapshot stores `Base string`, `Bytes int64` and `Bits uint32`. The entry keeps its snapshot private. Iterating over the result borrows each element for reading. End the borrow before growing or moving the slice. Modification times and platform-specific metadata remain open.
+
 ### Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.

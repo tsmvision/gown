@@ -1,0 +1,14 @@
+package main
+import (
+	"embed"
+	"io/fs"
+)
+func main() {
+	var files embed.FS
+	entries, err := files.ReadDir(".")
+	for _, entry := range entries {
+		replace(entry)
+	}
+}
+
+func replace(entry &mut fs.DirEntry) {}

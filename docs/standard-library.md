@@ -56,9 +56,9 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [bufio.Writer](../src/bufio/writer.gown) | [NewWriter, NewWriterSize, Size, Available, Buffered, Write, WriteString, WriteByte, WriteRune, ReadFrom and Flush](language.md#buffering-output) | Each wrapper owns its buffer. The sink exposes Write. Optional sink delegation, Reset and AvailableBuffer remain open. |
 | [path/filepath](../src/path/filepath/local.gown) | [IsLocal and Localize](language.md#checking-local-paths) | Check borrowed names in alloc or std. Localize returns an owned host path. Symlink resolution and filesystem traversal are separate operations. |
 | [io](../src/io/copy.gown) | [ReadSeekCloser, ByteWriter, StringWriter and direct text writes](language.md#stream-writers-and-closable-readers) | The table contains the 22 public interfaces from io.go. An io.Writer projection exposes only Write. [NopCloser](language.md#readers-with-a-no-op-close) preserves a visible WriterTo. [OffsetWriter](language.md#writing-at-an-offset) borrows a WriterAt and exposes Write, WriteAt and Seek. [Discard](language.md#discarding-output) is a stateless writer. Pipe remains open. |
-| [embed](../src/embed/embed.gown) | [Package-level string, byte and FS bindings and FS.ReadFile](language.md#embedding-package-files) | Files, recursive directories, wildcards and `all:` in alloc or std. Static storage is shared. ReadFile returns an owner. Open and ReadDir remain open. |
+| [embed](../src/embed/embed.gown) | [Package-level string, byte and FS bindings and FS.ReadFile](language.md#embedding-package-files) | Files, recursive directories, wildcards and `all:` in alloc or std. Static storage is shared. ReadFile returns an owner. [ReadDir](language.md#reading-embedded-directories) returns owned entries. The file opening API is pending. |
 | [os](../src/os/env.gown) | [LookupEnv, Getenv, ExpandEnv, TempDir, user directories and path separators](language.md#environment-and-user-directories) | Return owned strings in std. Environment mutation, a custom Expand callback and the newer Windows GetTempPath2W selection remain open. |
-| [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. Filesystem interfaces, walking and directory entries remain open. |
+| [io/fs](../src/io/fs/fs.gown) | [ValidPath, FileMode, mode bits, IsDir, IsRegular, Perm, Type and String](language.md#file-system-paths-and-modes) | Borrow a UTF-8 path and wrap a 32-bit word in alloc or std. [FileInfo and DirEntry](language.md#reading-embedded-directories) support owned metadata, FileInfoToDirEntry and FormatDirEntry. General filesystem interfaces and walking remain open. |
 | [io/ioutil](../src/io/ioutil/ioutil.gown) | Go ioutil.go. ReadAll, ReadFile, WriteFile, [Discard](language.md#discarding-output) and [NopCloser](language.md#readers-with-a-no-op-close) | Reuse io and os. The reader is exclusive and file inputs are shared. ReadDir and temporary-file helpers remain open. |
 | [encoding/ascii85](../src/encoding/ascii85/stream.gown) | Go ascii85.go. NewEncoder and NewDecoder use the existing Encode, Decode and MaxEncodedLen operations. | The writer buffers up to three bytes and flushes on Close. Adapters borrow endpoints exclusively. A short write without an error returns io.ErrShortWrite. The decoder limits consecutive empty reads to 100. |
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
@@ -538,6 +538,31 @@ do
     "$base/embedded-$level" > "$base/embedded-$level.txt"
     cmp "$base/embedded.expected" "$base/embedded-$level.txt"
     wc -l "$base/embedded-$level.txt"
+done
+```
+
+## Reproduce the embedded directory comparison
+
+Two broader comparisons checked the same API. Generate every mask `(uint32(i) << 19) | 420` for `0 <= i < 8192` with name `hello.go`. The text from `fs.FormatDirEntry` and `entry.String()` matched Go's formatted entries on both builds. A second tree had 45 directories including the root, with 13 files per non-root directory. All 1,893 lines of directory names, formatted entries, modes and sizes for the 572 files and their parent directories matched Go at both levels.
+
+Use the [pinned toolchain](#reproduce-the-division-comparison). The [directory program](../tests/pass/go-embed-dir.gown) expects the directory `a` before the file `a.b`. Its two children share one entry in the parent. Compare the names, sizes in bytes, modes, type bits, snapshots, formatted output and errors in Go and both Gown builds. Preserve LF endings for these inputs.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+mkdir -p "$base/dir-data/a"
+cp tests/pass/dir-data/a.b "$base/dir-data/"
+cp tests/pass/dir-data/a/*.txt "$base/dir-data/a/"
+sed -e 's/import (/import ( "fmt";/' -e 's/println(/fmt.Println(/g' -e 's/\&fs.DirEntry/fs.DirEntry/' -e 's/\&string/string/' tests/pass/go-embed-dir.gown > "$base/embed-dir.go"
+go run "$base/embed-dir.go" > "$base/embed-dir.expected"
+test "$(cat "$base/embed-dir.expected")" = ok
+"$GOWN" emit-llvm tests/pass/go-embed-dir.gown > "$base/embed-dir.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/embed-dir.ll" -o "$base/embed-dir-$level"
+    "$base/embed-dir-$level" > "$base/embed-dir-$level.txt"
+    cmp "$base/embed-dir.expected" "$base/embed-dir-$level.txt"
+    wc -l "$base/embed-dir-$level.txt"
 done
 ```
 

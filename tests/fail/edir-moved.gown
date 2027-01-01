@@ -1,0 +1,7 @@
+package main
+import "io/fs"
+func main() {
+	info := fs.FileInfo{Base: "entry"}
+	child := fs.FileInfoToDirEntry(info)
+	println(info.Name())
+}

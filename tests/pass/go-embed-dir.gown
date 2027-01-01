@@ -1,0 +1,61 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/embed/internal/embedtest/embed_test.go,
+// src/io/fs/readdir_test.go and format_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"embed"
+	"errors"
+	"io/fs"
+)
+
+//go:embed dir-data
+var files embed.FS
+
+func verify(entry &fs.DirEntry, name, display &string, size int64, dir bool) {
+	if entry.Name() != name || entry.IsDir() != dir || fs.FormatDirEntry(entry) != display { println("entry") }
+	kind := entry.Type()
+	if kind.IsDir() != dir || kind.IsRegular() == dir { println("kind") }
+	info, err := entry.Info()
+	if err != nil || info.Name() != name || info.IsDir() != dir || info.Size() != size { println("info") }
+	mode := info.Mode()
+	if dir {
+		if mode.String() != "dr-xr-xr-x" || kind.String() != "d---------" { println("dir bits") }
+	} else {
+		if mode.String() != "-r--r--r--" || kind.String() != "----------" { println("file bits") }
+	}
+	again := fs.FileInfoToDirEntry(info)
+	if again.Name() != name || again.IsDir() != dir || entry.Name() != name { println("snapshot") }
+}
+
+func main() {
+	root, err := files.ReadDir(".")
+	if err != nil || len(root) != 1 { println("root"); return }
+	verify(root[0], "dir-data", "d dir-data/", 0, true)
+	children, status := files.ReadDir("dir-data")
+	if status != nil || len(children) != 2 { println("children"); return }
+	verify(children[0], "a", "d a/", 0, true)
+	verify(children[1], "a.b", "- a.b", 6, false)
+	leaves, e := files.ReadDir("dir-data/a")
+	if e != nil || len(leaves) != 2 { println("leaves"); return }
+	for i, leaf := range leaves {
+		if i == 0 {
+			verify(leaf, "file.txt", "- file.txt", 6, false)
+		} else {
+			verify(leaf, "other.txt", "- other.txt", 4, false)
+		}
+	}
+	_, missing := files.ReadDir("dir-data/none")
+	_, invalid := files.ReadDir("../dir-data")
+	if !errors.Is(missing, fs.ErrNotExist) || !errors.Is(invalid, fs.ErrNotExist) { println("missing") }
+	_, wrong := files.ReadDir("dir-data/a.b")
+	_, isdir := files.ReadFile("dir-data/a")
+	_, dot := files.ReadFile(".")
+	if wrong == nil || isdir == nil || dot == nil { println("kind error") }
+	if errors.Is(wrong, fs.ErrNotExist) || errors.Is(isdir, fs.ErrNotExist) { println("classification") }
+	var empty embed.FS
+	nothing, zero := empty.ReadDir(".")
+	if zero != nil || len(nothing) != 0 { println("empty") }
+	println("ok")
+}
