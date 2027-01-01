@@ -329,6 +329,10 @@ The [selector tests](../cmd/gown/src/project/repository.rs) use the original 35 
 
 The [results fixture](../tests/pass/results.gown) forwards two owners and an error on success, failure and discard. Keep its three printed values and its six acquisitions and six releases at O0 and O2. The [compiler checks](../compiler/gownc/tests/results.rs) require exactly one call in the forwarding body, `E103` on wrong arity or type at either result and `E204` on an input moved before the call. The Base64 decoders exercise public forwarding across a package boundary on all hosts.
 
+## Base32 and Base64 stream checks
+
+The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
+
 ## ASCII85 stream checks
 
 The [native tests](../tests/pass/go-ascii85-stream.gown) include 173 round trips, 2,048 spaces before a zero block, a corrupt final digit, a reader that never progresses, a short write, repeated close and a write after close. Both the [reader loan](../tests/fail/ascii85-reader-loan.gown) and [writer loan](../tests/fail/ascii85-writer-loan.gown) fail at line 12 with E201. Verify the fresh standalone installations, negative actions, interface calls, AddressSanitizer and the [Go block comparison](standard-library.md#reproduce-the-ascii85-stream-comparison).

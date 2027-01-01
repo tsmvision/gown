@@ -343,10 +343,28 @@ impl Table {
                     )
                 }
                 "encoding/base32" => {
-                    include_str!("../../../../src/encoding/base32/base32.gown")
+                    self.codec_streams(crate::Codec::Base32);
+                    concat!(
+                        include_str!("../../../../src/encoding/base32/base32.gown"),
+                        "\n",
+                        include_str!("../../../../src/internal/block-encoder.gown"),
+                        "\n",
+                        include_str!("../../../../src/internal/block-reader.gown"),
+                        "\n",
+                        include_str!("../../../../src/encoding/base32/stream.gown")
+                    )
                 }
                 "encoding/base64" => {
-                    include_str!("../../../../src/encoding/base64/base64.gown")
+                    self.codec_streams(crate::Codec::Base64);
+                    concat!(
+                        include_str!("../../../../src/encoding/base64/base64.gown"),
+                        "\n",
+                        include_str!("../../../../src/internal/block-encoder.gown"),
+                        "\n",
+                        include_str!("../../../../src/internal/block-reader.gown"),
+                        "\n",
+                        include_str!("../../../../src/encoding/base64/stream.gown")
+                    )
                 }
                 "encoding/binary" => concat!(
                     include_str!("../../../../src/encoding/binary/binary.gown"),

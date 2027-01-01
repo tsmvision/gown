@@ -32,6 +32,10 @@ The following step 04 changes add `encoding`, `hash` and `hash/fnv` for 48 impor
 
 The ASCII85 adapters handle input split across calls, final flush and whitespace. The [Go comparison](standard-library.md#reproduce-the-ascii85-stream-comparison) matched in 208 cases at both optimization levels. Six targeted address-sanitized programs, 13 native smoke programs and 23 diagnostic cases passed. The next work covers the remaining block encoding interfaces and collection operations.
 
+[Run 229](https://github.com/tsmvision/gown/actions/runs/53108318811) passed Windows, Ubuntu, macOS, their three standalone installations and archive qualification at `4e497b6`. That revision verifies 48 import paths. The Homebrew installation remains at `44d0b33` with 45 paths. [Run 230](https://github.com/tsmvision/gown/actions/runs/53109063703) covers the hexadecimal streams and [run 231](https://github.com/tsmvision/gown/actions/runs/53109929743) covers ASCII85.
+
+Base32 and Base64 stream constructors now accept all six named encodings. The [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) matched 16,646 lines at each optimization level. Seven AddressSanitizer cases, 14 native smoke cases, 26 diagnostics, the desktop selection and both manual formats passed locally. Continue with seeded map hashing, then collections. Verify each candidate on the hosted matrix before updating installation evidence.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.
@@ -40,6 +44,7 @@ The active goal is to port the Go standard library to Gown. Follow the [14 steps
 |---|---|---|---|
 | 2027-01-01 01:00 EST, sent 01:00:15 | Tap instructions and main verification, `████████░░` 80% | 01:15–01:35, medium confidence from recent runs | [Main verification](https://github.com/tsmvision/gown/actions/runs/53097628754) in progress. Next report 02:00 EST. |
 | 2027-01-01 02:00 EST, sent 02:00:10 | Library 04/14, `████░░░░░░` 40% estimated. Development 45/180 import paths | 02:20–02:40 for this candidate and local installation, low confidence pending CI | [79ef5dc](https://github.com/tsmvision/gown/actions/runs/53103787132) in progress. [Tap trial](https://github.com/tsmvision/homebrew-gown/actions/runs/53103825325) passed. Next report 03:00 EST. |
+| 2027-01-01 03:00 EST, sent 03:00:10 | Library 04/14, `████████░░` 82% estimated. ASCII85 verification and Base32 and Base64 streams. Development 48/180, installed 45/180 | 03:20–03:32 for ASCII85 verification, medium confidence from recent runs | [1804e4d](https://github.com/tsmvision/gown/actions/runs/53109929743) passed 582 local tests. Windows, Ubuntu and macOS running. Installation and archive jobs pending. Latest fully verified and installed source 44d0b33. Next report 04:00 EST. |
 
 The 02:49 preview showed step 04/14 at an estimated 78%, 48/180 development imports and 45/180 installed. The estimate for ASCII85 implementation and local checks was 03:00–03:15. This preview did not replace the 03:00 report. The existing in-chat reminder was updated and confirmed active. [Run 230](https://github.com/tsmvision/gown/actions/runs/53109063703) started on `a23b5f8` with the hexadecimal streams and 581 local tests passed.
 

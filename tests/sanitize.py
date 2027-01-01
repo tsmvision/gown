@@ -140,6 +140,7 @@ CASES = {
     "tests/pass/go-dumper.gown": "ok\n",
     "tests/pass/go-hex-stream.gown": "ok\n",
     "tests/pass/go-ascii85-stream.gown": "ok\n",
+    "tests/pass/go-block-stream.gown": "ok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",
     "tests/pass/go-encoding.gown": "ok\n",

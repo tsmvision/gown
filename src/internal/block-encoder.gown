@@ -1,0 +1,48 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/base32/base32.go and
+// src/encoding/base64/base64.go.
+// See src/slices/LICENSE and PATENTS.
+
+func emitBlock(variant int, writer &mut io.Writer, out &mut []byte, src &[]byte) error {
+	size := streamEncode(variant, out, src)
+	written, err := writer.Write(out[:size])
+	if err != nil { return err }
+	if written != size { return io.ErrShortWrite }
+	return nil
+}
+
+func streamWrite(variant int, writer &mut io.Writer, pending, out &mut []byte, used &mut int, closed bool, data &[]byte) (int, error) {
+	if closed { return 0, errors.New("encoding: write after close") }
+	unit := sourceBlock()
+	n := 0
+	if *used > 0 {
+		for n < len(data) && *used < unit {
+			pending[*used] = data[n]
+			*used += 1
+			n++
+		}
+		if *used < unit { return n, nil }
+		err := emitBlock(variant, writer, out, pending[:unit])
+		if err != nil { return n, err }
+		*used = 0
+	}
+	for len(data)-n >= unit {
+		size := len(out)/wireBlock()*unit
+		if size > len(data)-n { size = len(data)-n }
+		size -= size%unit
+		err := emitBlock(variant, writer, out, data[n:n+size])
+		if err != nil { return n, err }
+		n += size
+	}
+	*used = copy(pending, data[n:])
+	return len(data), nil
+}
+
+func streamClose(variant int, writer &mut io.Writer, pending, out &mut []byte, used &mut int) error {
+	n := *used
+	if n == 0 { return nil }
+	*used = 0
+	return emitBlock(variant, writer, out, pending[:n])
+}

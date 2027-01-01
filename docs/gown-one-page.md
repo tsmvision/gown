@@ -806,7 +806,45 @@ func main() {
 }
 ```
 
-The first group yields three bytes. The second group needs another padding byte at offset seven. This example prints `3` and `7`. Use `ascii85.CorruptInputError` for an ASCII85 input. A mismatch leaves the target unchanged. Both positions survive `fmt.Errorf` wrapping. Custom alphabets and streaming constructors remain open.
+The first group yields three bytes. The second group needs another padding byte at offset seven. This example prints `3` and `7`. Use `ascii85.CorruptInputError` for an ASCII85 input. A mismatch leaves the target unchanged. Both positions survive `fmt.Errorf` wrapping.
+
+### Base32 and Base64 streams
+
+Use `base64.NewEncoder(base64.StdEncoding, &mut writer)` or `base32.NewEncoder(base32.StdEncoding, &mut writer)`. The first argument must name one of the selected package's encodings, including through an import alias. A number or a selector from the other package fails with `E102`. Write complete or partial groups and call `Close` to flush the last group. The encoder can retain two source bytes for Base64 or four for Base32.
+
+```gown
+package main
+
+import (
+	"bytes"
+	"encoding/base32"
+	b "encoding/base64"
+	"io"
+)
+
+func main() {
+	raw := []byte{251, 255}
+	var dst bytes.Buffer
+	enc := b.NewEncoder(b.RawURLEncoding, &mut dst)
+	enc.Write(raw)
+	enc.Close()
+	println(dst.String())
+	dec := b.NewDecoder(b.RawURLEncoding, &mut dst)
+	decoded, err := io.ReadAll(&mut dec)
+	if err == nil { if bytes.Equal(decoded, raw) { println("ok") } }
+
+	var wire bytes.Buffer
+	w := base32.NewEncoder(base32.HexEncoding, &mut wire)
+	w.Write(raw)
+	w.Close()
+	println(wire.String())
+	r := base32.NewDecoder(base32.HexEncoding, &mut wire)
+	result, issue := io.ReadAll(&mut r)
+	if issue == nil { if bytes.Equal(result, raw) { println("ok") } }
+}
+```
+
+This prints `-_8`, `ok`, `VFVG====` and `ok` on separate lines. Both constructors hold an exclusive borrow through the adapter's last use. Reusing the underlying reader or writer earlier fails with `E201`. A decoder skips CR and LF. It accepts short reads, retains pending output and reports `io.ErrUnexpectedEOF` for a truncated padded group. The raw Base64 variants accept a final group of two or three digits. The [stream cases](../tests/pass/go-block-stream.gown) cover all six encodings. Custom alphabets, configurable padding and strict Base64 decoding remain open.
 
 ### MIME headers
 

@@ -2890,6 +2890,36 @@ impl Builder<'_> {
                 },
             )
         }
+        if matches!(
+            name.as_str(),
+            "base32.NewEncoder" | "base32.NewDecoder" | "base64.NewEncoder" | "base64.NewDecoder"
+        ) && args.len() == 2
+        {
+            let package = name.split_once('.').unwrap().0;
+            let alphabet = match &args[0].kind {
+                Value::Read(Path {
+                    name,
+                    part: Part::Field(member),
+                }) if self.table.package(name) == Some(package)
+                    && !self.vars.contains_key(name) =>
+                {
+                    match (package, member.as_str()) {
+                        (_, "StdEncoding") => Some(0),
+                        ("base32", "HexEncoding") | ("base64", "URLEncoding") => Some(1),
+                        ("base64", "RawStdEncoding") => Some(2),
+                        ("base64", "RawURLEncoding") => Some(3),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            args[0].kind = Value::Int(alphabet.ok_or_else(|| {
+                args[0]
+                    .at
+                    .error("E102", format!("'{name}' expects a {package} encoding"))
+                    .help(format!("pass an encoding such as {package}.StdEncoding"))
+            })?);
+        }
         // Inspect static endpoint types before evaluating arguments. Go 1.0.1
         // tries ReaderFrom before WriterTo. Keep dst before src even for WriteTo.
         if args.len() == 2 {

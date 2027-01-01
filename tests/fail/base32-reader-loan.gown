@@ -1,0 +1,14 @@
+package main
+
+import (
+	"encoding/base32"
+	"strings"
+)
+
+func main() {
+	src := strings.NewReader("6162")
+	decoder := base32.NewDecoder(base32.StdEncoding, &mut src)
+	dst := make([]byte, 1)
+	src.Read(&mut dst)
+	decoder.Read(&mut dst)
+}

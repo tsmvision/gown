@@ -1,0 +1,50 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/base64/base64.go.
+// See src/slices/LICENSE and PATENTS.
+
+func sourceBlock() int { return 3 }
+func wireBlock() int { return 4 }
+
+func streamEncode(variant int, dst &mut []byte, src &[]byte) int {
+	if variant == 0 { StdEncodingEncode(dst, src) }
+	if variant == 1 { URLEncodingEncode(dst, src) }
+	if variant == 2 { RawStdEncodingEncode(dst, src) }
+	if variant == 3 { RawURLEncodingEncode(dst, src) }
+	return encodedLen(len(src), variant >= 2)
+}
+
+func streamDecode(variant int, dst &mut []byte, src &[]byte) (int, error) {
+	if variant == 1 || variant == 3 { return decode(dst, src, 45, 95, variant >= 2) }
+	return decode(dst, src, 43, 47, variant >= 2)
+}
+
+// Consume full quanta first. The final unpadded quantum may be shorter
+// than four bytes and must survive a one-byte destination.
+func streamRead(variant int, reader &mut io.Reader, input, out &mut []byte, used, start, end &mut int, previous error, dst &mut []byte) (int, error, error) {
+	if *start < *end {
+		n := copy(dst, out[*start:*end])
+		*start += n
+		return n, nil, previous
+	}
+	saved := previous
+	if saved == nil { saved = refill(reader, input, used, len(dst)/3*4) }
+	if *used < 4 {
+		if *used > 0 && variant >= 2 {
+			size, problem := streamDecode(variant, out, input[:*used])
+			*used = 0
+			if size == 0 && problem != nil { return 0, problem, nil }
+			*end = size
+			*start = copy(dst, out[:size])
+			if *start > 0 { return *start, nil, saved }
+		}
+		if *used > 0 && errors.Is(saved, io.EOF) { return 0, io.ErrUnexpectedEOF, nil }
+		return 0, saved, nil
+	}
+	take := *used/4*4
+	size, problem := streamDecode(variant, out, input[:take])
+	consumeBlock(input, used, take)
+	*end = size
+	*start = copy(dst, out[:size])
+	return *start, problem, saved
+}

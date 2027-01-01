@@ -1,0 +1,14 @@
+package main
+
+import (
+	"bytes"
+	"encoding/base64"
+)
+
+func main() {
+	var dst bytes.Buffer
+	encoder := base64.NewEncoder(base64.StdEncoding, &mut dst)
+	data := []byte{97}
+	dst.Write(data)
+	encoder.Write(data)
+}

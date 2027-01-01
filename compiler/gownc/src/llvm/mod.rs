@@ -1026,12 +1026,39 @@ done:
     {
         header.push_str(include_str!("hex-stream.ll"));
     }
-    if uses(Ty::CodecWriter(crate::Codec::Ascii85))
-        || uses(Ty::CodecReader(crate::Codec::Ascii85))
-        || calls("ascii85.NewEncoder")
-        || calls("ascii85.NewDecoder")
-    {
-        header.push_str(include_str!("ascii85-stream.ll"));
+    for codec in [
+        crate::Codec::Ascii85,
+        crate::Codec::Base32,
+        crate::Codec::Base64,
+    ] {
+        let package = codec.package();
+        if uses(Ty::CodecWriter(codec))
+            || uses(Ty::CodecReader(codec))
+            || calls(&format!("{package}.NewEncoder"))
+            || calls(&format!("{package}.NewDecoder"))
+        {
+            let selectable = codec != crate::Codec::Ascii85;
+            header.push_str(
+                &include_str!("block-stream.ll")
+                    .replace("CODEC", package)
+                    .replace(
+                        "ALPHABET_PARAM",
+                        if selectable { "i64 %variant, " } else { "" },
+                    )
+                    .replace(
+                        "INITIAL_ALPHABET",
+                        if selectable { "%variant" } else { "0" },
+                    )
+                    .replace(
+                        "READ_STATE",
+                        if codec == crate::Codec::Base32 {
+                            "ptr %ended, "
+                        } else {
+                            ""
+                        },
+                    ),
+            );
+        }
     }
     if scanners {
         header.push_str(include_str!("scanner.ll"));

@@ -85,6 +85,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-varint.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-hex-stream.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-ascii85-stream.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-block-stream.gown") == "ok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
     with tempfile.TemporaryDirectory(prefix="standard imports ", dir=work) as tmp:

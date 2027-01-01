@@ -1,0 +1,160 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/base32/base32_test.go and
+// src/encoding/base64/base64_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/base32"
+	b "encoding/base64"
+	"errors"
+	"io"
+	"strings"
+)
+
+func fill(writer &mut io.Writer, data &[]byte, width int) {
+	for pos := 0; pos < len(data); pos += width {
+		last := pos+width
+		if last > len(data) { last = len(data) }
+		size, err := writer.Write(data[pos:last])
+		if err != nil || size != last-pos { println("write") }
+	}
+}
+
+func drain(reader &mut io.Reader, data &[]byte, width int) {
+	buf := make([]byte, width)
+	var output bytes.Buffer
+	n, err := io.CopyBuffer(&mut output, reader, &mut buf)
+	if n != len(data) || err != nil { println("read") }
+	result := output.Bytes()
+	if !bytes.Equal(result, data) { println("roundtrip") }
+}
+
+func roundTrip(size, width int) {
+	data := make([]byte, size)
+	for i := 0; i < size; i++ { data[i] = (i*89+251)%256 }
+	var dst bytes.Buffer
+	w0 := b.NewEncoder(b.StdEncoding, &mut dst)
+	fill(&mut w0, data, width)
+	if w0.Close() != nil || w0.Close() != nil { println("close") }
+	if dst.String() != b.StdEncoding.EncodeToString(data) { println("base64.StdEncoding") }
+	r0 := b.NewDecoder(b.StdEncoding, &mut dst)
+	drain(&mut r0, data, width)
+	dst.Reset()
+	w1 := b.NewEncoder(b.URLEncoding, &mut dst)
+	fill(&mut w1, data, width)
+	if w1.Close() != nil || w1.Close() != nil { println("close") }
+	if dst.String() != b.URLEncoding.EncodeToString(data) { println("base64.URLEncoding") }
+	r1 := b.NewDecoder(b.URLEncoding, &mut dst)
+	drain(&mut r1, data, width)
+	dst.Reset()
+	w2 := b.NewEncoder(b.RawStdEncoding, &mut dst)
+	fill(&mut w2, data, width)
+	if w2.Close() != nil || w2.Close() != nil { println("close") }
+	if dst.String() != b.RawStdEncoding.EncodeToString(data) { println("base64.RawStdEncoding") }
+	r2 := b.NewDecoder(b.RawStdEncoding, &mut dst)
+	drain(&mut r2, data, width)
+	dst.Reset()
+	w3 := b.NewEncoder(b.RawURLEncoding, &mut dst)
+	fill(&mut w3, data, width)
+	if w3.Close() != nil || w3.Close() != nil { println("close") }
+	if dst.String() != b.RawURLEncoding.EncodeToString(data) { println("base64.RawURLEncoding") }
+	r3 := b.NewDecoder(b.RawURLEncoding, &mut dst)
+	drain(&mut r3, data, width)
+	dst.Reset()
+	w4 := base32.NewEncoder(base32.StdEncoding, &mut dst)
+	fill(&mut w4, data, width)
+	if w4.Close() != nil || w4.Close() != nil { println("close") }
+	if dst.String() != base32.StdEncoding.EncodeToString(data) { println("base32.StdEncoding") }
+	r4 := base32.NewDecoder(base32.StdEncoding, &mut dst)
+	drain(&mut r4, data, width)
+	dst.Reset()
+	w5 := base32.NewEncoder(base32.HexEncoding, &mut dst)
+	fill(&mut w5, data, width)
+	if w5.Close() != nil || w5.Close() != nil { println("close") }
+	if dst.String() != base32.HexEncoding.EncodeToString(data) { println("base32.HexEncoding") }
+	r5 := base32.NewDecoder(base32.HexEncoding, &mut dst)
+	drain(&mut r5, data, width)
+	dst.Reset()
+}
+
+func inputCases() {
+	src := strings.NewReader("Z\r\nm9v!!??")
+	dec := b.NewDecoder(b.StdEncoding, &mut src)
+	var empty []byte
+	m, issue := dec.Read(&mut empty)
+	if m != 0 || issue != nil { println("empty read") }
+	buf := make([]byte, 12)
+	n, err := dec.Read(&mut buf)
+	var bad b.CorruptInputError
+	if n != 3 || !errors.As(err, &mut bad) || int(bad) != 4 { println("invalid digit") }
+	size, again := dec.Read(&mut buf)
+	if size != 0 || !errors.Is(again, err) { println("sticky") }
+
+	partial := strings.NewReader("Zm8")
+	padded := b.NewDecoder(b.StdEncoding, &mut partial)
+	k, short := padded.Read(&mut buf)
+	if k != 0 || !errors.Is(short, io.ErrUnexpectedEOF) { println("missing padding") }
+
+	fragment := strings.NewReader("Zm8")
+	raw := b.NewDecoder(b.RawStdEncoding, &mut fragment)
+	expected := []byte{102,111}
+	drain(&mut raw, expected, 1)
+
+	trailing := strings.NewReader("MY======MY======")
+	d := base32.NewDecoder(base32.StdEncoding, &mut trailing)
+	one := make([]byte, 1)
+	first, ok := d.Read(&mut one)
+	if first != 1 || one[0] != 102 || ok != nil { println("first group") }
+	last, problem := d.Read(&mut one)
+	var where base32.CorruptInputError
+	if last != 0 || !errors.As(problem, &mut where) || int(where) != 0 { println("after padding") }
+
+	lines := strings.Repeat("\r\n", 1500)+"MZXW6==="
+	wrapped := strings.NewReader(lines)
+	d2 := base32.NewDecoder(base32.StdEncoding, &mut wrapped)
+	foo := []byte{102,111,111}
+	drain(&mut d2, foo, 1)
+}
+
+type ShortWriter struct { calls int }
+
+func (w &mut ShortWriter) Write(data &[]byte) (int, error) {
+	w.calls++
+	return len(data)-1, nil
+}
+
+type EmptyReader struct { calls int }
+
+func (r &mut EmptyReader) Read(dst &mut []byte) (int, error) {
+	r.calls++
+	return 0, nil
+}
+
+func failures() {
+	var out ShortWriter
+	w := base32.NewEncoder(base32.HexEncoding, &mut out)
+	data := []byte{1,2}
+	n, err := w.Write(data)
+	if n != 2 || err != nil { println("buffer") }
+	if !errors.Is(w.Close(), io.ErrShortWrite) { println("short write") }
+	m, late := w.Write(data)
+	if m != 0 || !errors.Is(late, io.ErrShortWrite) || out.calls != 1 { println("late write") }
+
+	var src EmptyReader
+	r := b.NewDecoder(b.URLEncoding, &mut src)
+	count, problem := r.Read(&mut data)
+	if count != 0 || problem == nil || src.calls != 100 { println("stalled") }
+}
+
+func main() {
+	for n := 0; n < 17; n++ {
+		for w := 1; w <= 9; w++ { roundTrip(n, w) }
+	}
+	roundTrip(4141, 2051)
+	roundTrip(2053, 7)
+	inputCases()
+	failures()
+	println("ok")
+}

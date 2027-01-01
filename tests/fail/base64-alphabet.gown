@@ -1,0 +1,13 @@
+package main
+
+import (
+	"bytes"
+	"encoding/base32"
+	"encoding/base64"
+)
+
+func main() {
+	var dst bytes.Buffer
+	enc := base64.NewEncoder(base32.StdEncoding, &mut dst)
+	enc.Close()
+}

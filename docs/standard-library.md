@@ -35,8 +35,8 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [hash/fnv](../src/hash/fnv/fnv.gown) | Go fnv.go. FNV-1 and FNV-1a in 32, 64 and 128 bits, all six constructors and streaming sums | The 128-bit state uses two unsigned fields and math/bits.Mul64. These are non-cryptographic checksums. |
 | [io/ioutil](../src/io/ioutil/ioutil.gown) | Go ioutil.go. ReadAll, ReadFile and WriteFile | Reuse io and os. The reader is exclusive and file inputs are shared. ReadDir, NopCloser and temporary-file helpers remain open. |
 | [encoding/ascii85](../src/encoding/ascii85/stream.gown) | Go ascii85.go. NewEncoder and NewDecoder use the existing Encode, Decode and MaxEncodedLen operations. | The writer buffers up to three bytes and flushes on Close. Adapters borrow endpoints exclusively. A short write without an error returns io.ErrShortWrite. The decoder limits consecutive empty reads to 100. |
-| [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. Custom alphabets, configurable padding and streaming adapters remain open. |
-| [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. Custom alphabets, strict mode and stream adapters remain open. |
+| [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
+| [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
 | [encoding/hex](../src/encoding/hex/hex.gown) | Go hex.go. NewEncoder, NewDecoder, AppendEncode, AppendDecode and partial results for Decode and DecodeString. | An invalid last digit takes precedence over odd length. A complete preceding pair must fit the destination. Stream adapters exclusively borrow their endpoints. Short writes without an error report io.ErrShortWrite. |
 
@@ -119,6 +119,26 @@ do
     "$base/ascii85stream-$level" > "$base/ascii85stream-$level.txt"
     cmp "$base/ascii85stream.expected" "$base/ascii85stream-$level.txt"
     wc -l "$base/ascii85stream-$level.txt"
+done
+```
+
+## Reproduce the Base32 and Base64 stream comparison
+
+The [block stream probe](../tests/stdlib/blockstream.gown) compares counts, decoded bytes and error timing with Go 1.27.5. Fourteen valid and invalid inputs, 18 source chunk sizes and 12 output sizes give 3,024 read cases. Six encodings, 16 input lengths and ten write sizes give 960 final encodings. Both optimization levels matched all 16,646 lines on Apple silicon. Use the same local Go environment as for the other probes.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research
+sed -e 's|"encoding/hex"|"encoding/hex"; "fmt"|' -e 's/println(/fmt.Println(/g' -e 's/src &mut Source/src *Source/' -e 's/\&mut src/\&src/g' -e 's/\&mut sink/\&sink/g' -e 's/\&mut //g' -e 's/\&string/string/g' -e 's/\&\[\]byte/[]byte/g' tests/stdlib/blockstream.gown > "$base/blockstream.go"
+go run "$base/blockstream.go" > "$base/blockstream.expected"
+test "$(wc -l < "$base/blockstream.expected")" -eq 16646
+"$GOWN" emit-llvm tests/stdlib/blockstream.gown > "$base/blockstream.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/blockstream.ll" -o "$base/blockstream-$level"
+    "$base/blockstream-$level" > "$base/blockstream-$level.txt"
+    cmp "$base/blockstream.expected" "$base/blockstream-$level.txt"
+    wc -l "$base/blockstream-$level.txt"
 done
 ```
 

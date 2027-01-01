@@ -173,16 +173,18 @@ impl Table {
         let package = codec.package();
         let encoder = Ty::CodecWriter(codec);
         let decoder = Ty::CodecReader(codec);
-        self.register(
-            &format!("{package}.NewEncoder"),
-            &[(Mode::Unique, Ty::IO_WRITER)],
-            &[encoder],
-        );
-        self.register(
-            &format!("{package}.NewDecoder"),
-            &[(Mode::Unique, Ty::READER)],
-            &[decoder],
-        );
+        for (constructor, endpoint, result) in [
+            ("NewEncoder", Ty::IO_WRITER, encoder),
+            ("NewDecoder", Ty::READER, decoder),
+        ] {
+            let mut args = Vec::new();
+            if matches!(codec, crate::Codec::Base32 | crate::Codec::Base64) {
+                // Only a checked package selector can produce the alphabet number.
+                args.push((Mode::Value, Ty::INT));
+            }
+            args.push((Mode::Unique, endpoint));
+            self.register(&format!("{package}.{constructor}"), &args, &[result]);
+        }
         self.functions
             .insert(format!("{package}.encoder.Write"), write_signature(encoder));
         self.functions

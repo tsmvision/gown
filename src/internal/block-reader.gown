@@ -1,0 +1,37 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from the newline filtering readers in go1.27.5
+// src/encoding/base32/base32.go and src/encoding/base64/base64.go.
+// See src/slices/LICENSE and PATENTS.
+
+// Keep a partial group across refills. Limit consecutive empty reads, but
+// allow a long sequence of newlines if the reader is making progress.
+func refill(reader &mut io.Reader, input &mut []byte, used &mut int, size int) error {
+	limit := size
+	unit := wireBlock()
+	if limit < unit { limit = unit }
+	if limit > len(input) { limit = len(input) }
+	idle := 0
+	for *used < unit && idle < 100 {
+		n, err := reader.Read(&mut input[*used:limit])
+		if n < 0 || n > limit-*used { return errors.New("invalid read result") }
+		if n == 0 && err == nil { idle++ } else { idle = 0 }
+		last := *used+n
+		for i := *used; i < last; i++ {
+			b := input[i]
+			if b != 10 && b != 13 {
+				input[*used] = b
+				*used += 1
+			}
+		}
+		if err != nil { return err }
+	}
+	if idle == 100 { return errors.New("reader made no progress") }
+	return nil
+}
+
+func consumeBlock(input &mut []byte, used &mut int, n int) {
+	*used -= n
+	for i := 0; i < *used; i++ { input[i] = input[n+i] }
+}

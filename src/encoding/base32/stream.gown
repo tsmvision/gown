@@ -1,0 +1,38 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/base32/base32.go.
+// See src/slices/LICENSE and PATENTS.
+
+func sourceBlock() int { return 5 }
+func wireBlock() int { return 8 }
+
+func streamEncode(variant int, dst &mut []byte, src &[]byte) int {
+	encode(dst, src, variant == 1)
+	return encodedLen(len(src))
+}
+
+// Return a pending read or decode error only with the last output bytes.
+// No group may follow a group ending in padding.
+func streamRead(variant int, padded &mut int, reader &mut io.Reader, input, out &mut []byte, used, start, end &mut int, previous error, dst &mut []byte) (int, error, error) {
+	if *start < *end {
+		n := copy(dst, out[*start:*end])
+		*start += n
+		if *start == *end { return n, previous, nil }
+		return n, nil, previous
+	}
+	saved := refill(reader, input, used, (len(dst)+4)/5*8)
+	if *used < 8 {
+		if *used > 0 && errors.Is(saved, io.EOF) { return 0, io.ErrUnexpectedEOF, nil }
+		return 0, saved, nil
+	}
+	if *padded != 0 { return 0, corrupt(0), nil }
+	take := *used/8*8
+	size, problem := decodeFiltered(out, input[:take], variant == 1)
+	if input[take-1] == 61 { *padded = 1 }
+	consumeBlock(input, used, take)
+	if problem != nil && (saved == nil || errors.Is(saved, io.EOF)) { saved = problem }
+	*end = size
+	*start = copy(dst, out[:size])
+	if *start < *end { return *start, nil, saved }
+	return *start, saved, nil
+}

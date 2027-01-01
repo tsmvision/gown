@@ -1,0 +1,131 @@
+// Compare Go and Gown counts, bytes, terminal errors and final flushes.
+package main
+
+import (
+	"bytes"
+	"encoding/base32"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"io"
+)
+
+type Source struct {
+	Pos int
+	Step int
+	Input []byte
+}
+
+func at(input &[]byte, i int) byte { return byte(input[i]) }
+
+func (src &mut Source) Read(dst &mut []byte) (int, error) {
+	n := 0
+	for n < len(dst) && n < src.Step && src.Pos < len(src.Input) {
+		dst[n] = at(src.Input, src.Pos)
+		src.Pos++
+		n++
+	}
+	if src.Pos == len(src.Input) { return n, io.EOF }
+	return n, nil
+}
+
+func compare(dec &mut io.Reader, width int) {
+	buf := make([]byte, width)
+	for i := 0; i < 48; i++ {
+		n, err := dec.Read(&mut buf)
+		println(n)
+		println(hex.EncodeToString(buf[:n]))
+		if err != nil {
+			if errors.Is(err, io.EOF) { println("eof") } else if errors.Is(err, io.ErrUnexpectedEOF) { println("short") } else { println("invalid") }
+			return
+		}
+	}
+	println("timeout")
+}
+
+func readCase(kind int, text &string, step, width int) {
+	input := make([]byte, len(text))
+	copy(&mut input, text)
+	src := Source{Step: step, Input: input}
+	if kind == 0 {
+		dec := base64.NewDecoder(base64.StdEncoding, &mut src)
+		compare(&mut dec, width)
+	} else if kind == 1 {
+		dec := base64.NewDecoder(base64.RawURLEncoding, &mut src)
+		compare(&mut dec, width)
+	} else {
+		dec := base32.NewDecoder(base32.StdEncoding, &mut src)
+		compare(&mut dec, width)
+	}
+}
+
+func writeAll(enc &mut io.Writer, data &[]byte, width int) {
+	for i := 0; i < len(data); i += width {
+		end := i+width
+		if end > len(data) { end = len(data) }
+		n, err := enc.Write(data[i:end])
+		if n != end-i || err != nil { println("write failed") }
+	}
+}
+
+func writeCase(data &[]byte, width int) {
+	var sink bytes.Buffer
+	w0 := base64.NewEncoder(base64.StdEncoding, &mut sink)
+	writeAll(&mut w0, data, width)
+	if w0.Close() != nil { println("close failed") }
+	println(sink.String())
+	sink.Reset()
+	w1 := base64.NewEncoder(base64.URLEncoding, &mut sink)
+	writeAll(&mut w1, data, width)
+	if w1.Close() != nil { println("close failed") }
+	println(sink.String())
+	sink.Reset()
+	w2 := base64.NewEncoder(base64.RawStdEncoding, &mut sink)
+	writeAll(&mut w2, data, width)
+	if w2.Close() != nil { println("close failed") }
+	println(sink.String())
+	sink.Reset()
+	w3 := base64.NewEncoder(base64.RawURLEncoding, &mut sink)
+	writeAll(&mut w3, data, width)
+	if w3.Close() != nil { println("close failed") }
+	println(sink.String())
+	sink.Reset()
+	w4 := base32.NewEncoder(base32.StdEncoding, &mut sink)
+	writeAll(&mut w4, data, width)
+	if w4.Close() != nil { println("close failed") }
+	println(sink.String())
+	sink.Reset()
+	w5 := base32.NewEncoder(base32.HexEncoding, &mut sink)
+	writeAll(&mut w5, data, width)
+	if w5.Close() != nil { println("close failed") }
+	println(sink.String())
+	sink.Reset()
+}
+
+func main() {
+	for step := 1; step <= 18; step++ {
+		for width := 1; width <= 12; width++ {
+			readCase(0, "", step, width)
+			readCase(0, "Z\r\nm9vYmFycw==", step, width)
+			readCase(0, "YWJjZQ", step, width)
+			readCase(0, "YWJjZg=!", step, width)
+			readCase(0, "Zg==Zg==", step, width)
+			readCase(1, "-_8", step, width)
+			readCase(1, "Zm9vYmE", step, width)
+			readCase(1, "Y", step, width)
+			readCase(1, "Z\nA==", step, width)
+			readCase(2, "", step, width)
+			readCase(2, "MZXW6YTB\r\nOI======", step, width)
+			readCase(2, "MZXW6YTBMY", step, width)
+			readCase(2, "MZXW6YTBMZXW6=!==", step, width)
+			readCase(2, "MY======MY======", step, width)
+		}
+	}
+	sizes := []int{0,1,2,3,4,5,6,7,639,640,641,767,768,769,1024,2051}
+	widths := []int{1,2,3,4,5,6,47,640,768,2048}
+	for _, n := range sizes {
+		data := make([]byte, n)
+		for i := 0; i < n; i++ { data[i] = byte((i*89+n)%256) }
+		for _, width := range widths { writeCase(data, width) }
+	}
+}

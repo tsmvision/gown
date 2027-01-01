@@ -16,6 +16,7 @@ INTERFACE_PROGRAMS = {
     **ENCODING_PROGRAMS,
     "tests/pass/go-hex-stream.gown": "ok\n",
     "tests/pass/go-ascii85-stream.gown": "ok\n",
+    "tests/pass/go-block-stream.gown": "ok\n",
     "tests/pass/method-value.gown": "40\n42\n42\n43\n",
     "examples/interfaces.gown": "8\nGown\n9\n",
     "examples/streams.gown": "cursor\n2\ntail\n1\nlast byte\n198\n",
@@ -395,6 +396,9 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "dumper-loan": (11, "E201"),
         "hex-reader-loan": (12, "E201"),
         "ascii85-reader-loan": (12, "E201"),
+        "base32-reader-loan": (12, "E201"),
+        "base64-writer-loan": (12, "E201"),
+        "base64-alphabet": (11, "E102"),
         "hex-writer-loan": (12, "E201"),
         "ascii85-writer-loan": (12, "E201"),
         "hex-short": (8, "E104"),
@@ -565,6 +569,14 @@ def main():
                         assert f"@gown.{package}.{symbol}(" in body
                     if package == "ascii85":
                         assert "call %error @gown.ascii85.encoder.Close(" in body
+                    assert "call void @buf.drop(" in body
+                if path == "tests/pass/go-block-stream.gown":
+                    body = ir.split("define internal void @gown.roundTrip(", 1)[1].split("\n}", 1)[0]
+                    for package, count in [("base32", 2), ("base64", 4)]:
+                        for alphabet in range(count):
+                            for symbol in ["NewEncoder", "NewDecoder"]:
+                                assert f"@gown.{package}.{symbol}(i64 {alphabet}, ptr " in body
+                        assert f"@gown.{package}.encoder.Close(" in body
                     assert "call void @buf.drop(" in body
                 if path in ENCODING_PROGRAMS:
                     main = ir.split("define i32 @main()", 1)[1].split("\n}", 1)[0]
