@@ -363,7 +363,7 @@ def check_integer_traps(work):
              ("negative-unsigned", "func f(n int) uint64 { return uint64(n) }", "f(-1)"),
              ("read-bytes-delim", 'import "bytes"\nfunc f(n int) int { var b bytes.Buffer; p, err := b.ReadBytes(n); return len(p) }', "f(-1)"),
              ("read-string-delim", 'import "bytes"\nfunc f(n int) int { var b bytes.Buffer; s, err := b.ReadString(n); return len(s) }', "f(256)"),
-             ("invalid-buffer-text", 'import "bytes"\nfunc f(n int) int { var b bytes.Buffer; b.WriteByte(n); return len(b.String()) }', "f(255)"),
+             ("invalid-buffer-text", 'import "bytes"\nfunc f(n int) int { var b bytes.Buffer; b.WriteByte(n); text := b.String(); return len(text) }', "f(255)"),
              ("next-negative", 'import "bytes"\nfunc f(n int) int { var b bytes.Buffer; return len(b.Next(n)) }', "f(-1)"),
              ("truncate-past-end", 'import "bytes"\nfunc f(n int) int { var b bytes.Buffer; b.WriteString("ok"); b.Truncate(n); return b.Len() }', "f(3)"),
              ("truncate-negative", 'import "bytes"\nfunc f(n int) int { var b bytes.Buffer; b.Truncate(n); return b.Len() }', "f(-1)"),

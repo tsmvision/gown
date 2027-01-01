@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Verify buffer transfers plus the import and lint repairs. Continue the pinned bytes.Reader and strings.Reader API comparison. |
+| First open checks | Check the repaired dynamic invalid-text case on the full buffer transfer implementation. Verify the cumulative lint result and continue the pinned Reader contracts. |
 
 ## go1.0.1 work log
 
@@ -501,6 +501,10 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 - [1d3ec17](https://github.com/tsmvision/gown/commit/1d3ec171e6f858d069cd1a75ed8997d78610d070) passed [run 161](https://github.com/tsmvision/gown/actions/runs/53066848751), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53066848751/job/164332161365). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53066848751/job/164324831664) and [installation](https://github.com/tsmvision/gown/actions/runs/53066848751/job/164331976203) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53066848751/job/164324831323) and [installation](https://github.com/tsmvision/gown/actions/runs/53066848751/job/164331976287) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53066848751/job/164324831571) and [installation](https://github.com/tsmvision/gown/actions/runs/53066848751/job/164331976219) passed. This verifies the exclusive streaming hex dumper on all hosts.
 - Port the buffer transfer loops, including minimum read space, overlap-safe compaction and one-call output. Check the nine source sizes, empty reads, partial errors, invalid counts and [both exclusive endpoints](../tests/pass/go-buffer-transfer.gown). Keep one shared identity per named I/O error through package imports.
 - [Ubuntu in run 164](https://github.com/tsmvision/gown/actions/runs/53067998830/job/164328581145) also reported the obsolete binding fixed in [7bf9249](https://github.com/tsmvision/gown/commit/7bf92491243b85282073b55c093b61e6598f8fdb). The verification estimate now targets the repaired revision at 20:44–20:58 New York. Confirm [run 167](https://github.com/tsmvision/gown/actions/runs/53068957531) and this commit separately.
+
+### 2026-12-31 · Test runtime text validation after binding the returned string
+
+- [Run 166](https://github.com/tsmvision/gown/actions/runs/53068828811) got past the missing decoder. The runtime test used `len` on the owned result of `b.String()` and stopped at `E102` on Ubuntu and macOS. Bind the result to a local so the executable reaches the invalid UTF-8 guard. Keep both the required compile-time failure and the runtime trap.
 
 ## Standing instructions
 
