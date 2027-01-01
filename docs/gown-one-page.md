@@ -2370,6 +2370,20 @@ unsafe {
 
 The offset is a nonnegative byte literal. The selected element must be aligned and entirely inside the original storage. For [a synchronous native call](../tests/platform/raw_words.gown), match the declared integer type and mode. The C implementation must return before the borrow ends and may neither retain nor release the address. Gown rejects null pointers, misaligned offsets, access beyond the last element and conflicting arguments before emission.
 
+### Native layout queries
+
+The compiler resolves `unsafe.Sizeof(x)`, `unsafe.Alignof(x)` and `unsafe.Offsetof(x.Field)` to a byte count of type `int`. These queries inspect a declared type without reading its value. They require no import or `unsafe` block. Size includes trailing padding and alignment is the required address multiple. An offset starts at the containing record. Use an integer, a fixed integer array, a native record or one direct native field. An offset requires a field. Expressions with side effects are outside this syntax.
+
+```go
+@repr(C)
+type Header struct { Tag uint8; Code uint32 }
+
+@repr(C)
+type Frame struct { Ready uint8; Head Header; Tail uint16 }
+```
+
+For `var frame Frame`, `unsafe.Sizeof(frame)` is 16 and `unsafe.Alignof(frame)` is 4 on the desktop targets. The nested `Head` starts at byte 4 and occupies 8 bytes. The final `Tail` starts at byte 12. See the [working example](../tests/pass/native-layout.gown). Private records, recursive values, empty native records and explicit padding or alignment directives have no supported layout.
+
 ### Libraries and C calls
 
 Pass `--lib` to `check`, `emit-llvm` or `emit-header` for a named package without a `main` entry point. In an `extern "C"` block, declare functions without bodies. Use `export "C"` on a function definition to expose its name to a C linker. C parameters accept integer and Boolean values, integer borrows, borrowed fixed integer arrays, borrows of explicitly laid out structs and synchronous callbacks. The result can be one integer, one `bool` or absent. Match `int` with `int64_t`, `uint32` with `uint32_t`, `bool` with `_Bool` and an absent result with `void`. The caller is responsible for matching the linked implementation and signature. Runtime symbols are reserved.
@@ -2402,7 +2416,7 @@ For an integer type `T`, a shared `&T` corresponds to `const T *` in C and an ex
 
 Pass a [fixed array](../tests/platform/arrays.gown) by reference with a positive length. Match `src &[3]uint32` with `const uint32_t (*src)[3]` and `dst &mut [2]int64` with `int64_t (*dst)[2]`. Each pointer covers the entire initialized array. A live loan of one element prevents an exclusive call on the array. C declarations cannot pass arrays by value or return them.
 
-Place `@repr(C)` before `type` on the same line or the preceding line to share a struct layout with C. Use at least one field. Use integer fields in declaration order. The target C ABI determines alignment and padding. Match `uint32` to `uint32_t` and both signed spellings to `int64_t`. Borrow the entire struct with `&Pair` or `&mut Pair`. A whole-struct write conflicts with a live borrow of any field. C cannot take a Gown struct by value or return one.
+Place `@repr(C)` before `type` on the same line or the preceding line to share a struct layout with C. Use at least one field. Each field is an integer or an earlier `@repr(C)` record. Fields stay in declaration order. The target C ABI determines alignment and padding. Match `uint32` to `uint32_t` and both signed spellings to `int64_t`. Borrow the entire struct with `&Pair` or `&mut Pair`. A whole-struct write conflicts with a live borrow of any field. C cannot take a Gown struct by value or return one.
 
 ```library
 package pairs
@@ -2611,6 +2625,7 @@ Sum        = Product { ( "+" | "-" | "|" | "^" ) Product } .
 Product    = Prefix { ( "*" | "/" | "%" | "&" | "&^" | "<<" | ">>" ) Prefix } .
 Prefix     = ( "-" | "!" | "^" | "<-" ) Prefix | "&" [ "mut" ] Path | "*" ( Name | RawAddress )
            | Decimal | Real | Text | "true" | "false" | "nil" | "(" Expr ")" | Path
+           | LayoutQuery
            | "func" Signature Block
            | Call [ "." Name Arguments ]
            | Name [ "." Name ] "[" TypeArg "]"
@@ -2627,6 +2642,8 @@ Call       = Name [ "." Name ] [ "[" TypeArg "]" ] Arguments
 TypeArg    = Scalar | Name .
 Arguments  = "(" [ Argument { "," Argument } [ "..." ] ] ")" .
 Argument   = Expr | RawAddress .
+LayoutQuery = "unsafe" "." ( ( "Sizeof" | "Alignof" ) "(" Name [ "." Name ] ")"
+            | "Offsetof" "(" Name "." Name ")" ) .
 Path       = Name [ "." Name | "[" Expr "]" ] .
 Item       = Name ":" Expr .
 ```
@@ -2874,7 +2891,7 @@ func writeRegister(addr uintptr, value uint32) {
 }
 ```
 
-The example assumes a valid, aligned device address. Volatile access does not provide atomic synchronization. Another proposed surface uses `import "C"`, `C.size_t(n)` and `unsafe.Sizeof(p)`. The compiler supports `@repr(C)` for the documented integer layouts, including unsigned fields. Floating-point fields, raw casts, renamed exports and general callback types remain open.
+The example assumes a valid, aligned device address. Volatile access does not provide atomic synchronization. Another proposed surface uses `import "C"` and `C.size_t(n)`. The compiler supports [native layout queries](#native-layout-queries) on named storage. The compiler supports `@repr(C)` for the documented integer layouts, including unsigned fields. Floating-point fields, raw casts, renamed exports and general callback types remain open.
 
 The `core` profile excludes heap and OS services. `alloc` adds owned dynamic storage. `std` adds platform services. Candidate library calls include `arena.New()`, `defer a.Free()`, `arena.MakeSlice[byte](&mut a, n, n)` and `atomic.LoadUint32(p)`. Allocation strategy is a library and build decision. Gown has no syntax yet for inline assembly, unions, pinning, explicit SIMD, GPU kernels or per-expression allocator selection.
 

@@ -1,3 +1,7 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license in
+// ../llvm/scheduler/LICENSE. See also ../llvm/scheduler/PATENTS.
+//
 //! Imported and exported signatures share the same restrictions. Only
 //! explicitly laid out records can be borrowed across a foreign call.
 use super::*;
@@ -9,18 +13,56 @@ impl Table {
                 .at
                 .error("E301", "@repr(C) requires at least one field"));
         }
-        if let Some(field) = record
-            .fields
-            .iter()
-            .find(|f| !matches!(f.kind, frontend::FieldKind::Integer(_)))
-        {
-            return Err(field
-                .at
-                .error("E301", "an owned field cannot cross the C layout boundary")
-                .help("use int, int64 or uint32 fields in @repr(C) structs"));
+        // Adapted from calcStructOffset and CalcStructSize in Go 1.27.5
+        // src/cmd/compile/internal/types/size.go. See ../llvm/scheduler/LICENSE.
+        // Natural integer alignment is the same on the supported desktop ABIs.
+        let round = |value: usize, alignment: usize| (value + alignment - 1) & !(alignment - 1);
+        let mut layout = CLayout {
+            members: vec![],
+            offsets: vec![],
+            size: 0,
+            widest: Integer::Uint8,
+            depth: 0,
+        };
+        for field in &record.fields {
+            let (ty, size, widest) = match &field.kind {
+                frontend::FieldKind::Integer(k) => (k.ty(), k.bits() as usize / 8, *k),
+                frontend::FieldKind::Nested(name) => {
+                    let Some(&child @ Ty::Record(index, _)) = self.types.get(name) else {
+                        return Err(field.at.error("E301", "C layout requires an earlier @repr(C) record")
+                            .help("declare the nested native type first and avoid recursive storage"));
+                    };
+                    let Some(inner) = &self.record_fields[index].native else {
+                        return Err(field.at.error("E301", "a nested private record has no C layout")
+                            .help("use @repr(C) on the nested type"));
+                    };
+                    layout.depth = layout.depth.max(inner.depth + 1);
+                    (child, inner.size, inner.widest)
+                }
+                _ => {
+                    return Err(field
+                        .at
+                        .error("E301", "an owned field cannot cross the C layout boundary")
+                        .help("use integer fields or an earlier @repr(C) record"))
+                }
+            };
+            let offset = round(layout.size, widest.bits() as usize / 8);
+            layout.members.push(ty);
+            layout.offsets.push(offset);
+            layout.size = offset + size;
+            if widest.bits() > layout.widest.bits() {
+                layout.widest = widest;
+            }
+            if layout.depth > 32 || layout.size > 8192 * 8 {
+                return Err(field.at.error(
+                    "E301",
+                    "native record exceeds 32 levels or 8192 storage words",
+                ));
+            }
         }
-        // The backend uses an unpacked struct in source order. The target
-        // data layout determines the padding between and after fields.
+        layout.size = round(layout.size, layout.widest.bits() as usize / 8);
+        std::rc::Rc::make_mut(&mut self.record_fields)[id].native = Some(layout);
+
         self.c_records.insert(id);
         Ok(())
     }
@@ -163,6 +205,63 @@ impl Builder<'_> {
             Place::element(slot, Operand::Literal(index as i64))
         } else {
             Place::local(slot)
+        })
+    }
+}
+
+impl Builder<'_> {
+    pub(super) fn native_layout(
+        &self,
+        query: frontend::LayoutQuery,
+        path: Path,
+        at: Span,
+    ) -> Result<usize> {
+        use frontend::LayoutQuery::*;
+        let slot = self.slot(&path.name, at)?;
+        let local = &self.out.locals[slot];
+        let unsupported = || {
+            at.error(
+                "E301",
+                "layout query needs an integer, fixed integer array or @repr(C) record",
+            )
+            .note(local.at, "variable declared here")
+            .help("choose a type with a defined native layout")
+        };
+        let ty = if let Part::Field(name) = path.part {
+            let Ty::Record(id, _) = local.ty else { return Err(unsupported()) };
+            let layout = self.out.record_fields[id]
+                .native
+                .as_ref()
+                .ok_or_else(unsupported)?;
+            let i = self.table.field(local.ty, &name, at)?;
+            if matches!(query, Offset) {
+                return Ok(layout.offsets[i]);
+            }
+            layout.members[i]
+        } else {
+            if matches!(query, Offset) {
+                return Err(at
+                    .error("E301", "unsafe.Offsetof requires an @repr(C) field")
+                    .help("select a field as in unsafe.Offsetof(packet.ID)"));
+            }
+            local.ty
+        };
+        let (size, width) = match ty {
+            Ty::Number(k) => (k.bits() as usize / 8, k),
+            Ty::Array(n, k) => (n * (k.bits() as usize / 8), k),
+            Ty::Record(id, _) => {
+                let layout = self.out.record_fields[id]
+                    .native
+                    .as_ref()
+                    .ok_or_else(unsupported)?;
+                (layout.size, layout.widest)
+            }
+            _ => return Err(unsupported()),
+        };
+        Ok(if matches!(query, Size) {
+            size
+        } else {
+            width.bits() as usize / 8
         })
     }
 }

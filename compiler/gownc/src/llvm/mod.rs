@@ -654,12 +654,11 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
             }
             nested_helpers.push_str("  ret void\n}\n");
         }
-        let members = info
-            .integers
-            .iter()
-            .map(|w| ty(w.ty()))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let members = match &info.native {
+            Some(c) => c.members.iter().copied().map(ty).collect::<Vec<_>>(),
+            None => info.integers.iter().map(|w| ty(w.ty())).collect(),
+        }
+        .join(", ");
         writeln!(header, "%record.{id} = type {{ {members} }}").unwrap();
     }
     header.push_str("%error = type { ptr, ptr, i64 }\ndeclare void @llvm.trap()\n");

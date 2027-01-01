@@ -289,6 +289,10 @@ The [signature table](../compiler/gownc/src/sema/services.rs) gives each handle 
 
 A [file mount](../compiler/gownc/src/llvm/http-files.ll) uses the same handler ABI. The compiler reserves patterns beginning with a slash for mounts. Regular patterns start with an uppercase method. Dispatch reads the first byte of the validated, nonempty pattern to advance by two pointers for a regular entry or four pointers for a file entry, including when a route misses. Only a file match loads the prefix and root. The [file reader](../library/net/http/files.gown) is checked and linked when a mount is registered.
 
+## Native record layout
+
+A checked C layout stores the declared member types, offsets, padded size, depth and widest scalar. [MIR](../compiler/gownc/src/mir/mod.rs) uses this table for member projection. [LLVM](../compiler/gownc/src/llvm/mod.rs) emits one unpacked type in declaration order. The [C header](../compiler/gownc/src/header.rs) includes referenced child types before their parents. Layout queries lower to integer literals without constructing a loan or loading the queried variable. Nested native channel payloads reserve enough words for the padded aggregate. Owned record groups retain their separate cleanup representation.
+
 ## Scoped pointer lowering
 
 The parser represents an `unsafe` block as a statement with a lexical body and raw access as a path rooted at its storage. Function literals reset permission on entry and restore the surrounding permission on return. Type specialization and capture analysis visit each body. The [lowering pass](../compiler/gownc/src/sema/mod.rs) creates a temporary shared or exclusive `Bind` for the exact integer type. Normal MIR loads and stores keep the loan live through the access. For [a native argument](platform-abi.md#checked-element-addresses), validate the C declaration and retain the base slot and element in the call's borrow operands. The borrow checker can still compare all addresses in one call. The compiler's Rust code retains `#![forbid(unsafe_code)]`.

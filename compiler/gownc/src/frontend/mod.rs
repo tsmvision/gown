@@ -181,8 +181,16 @@ pub(crate) enum Logic {
     Or,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum LayoutQuery {
+    Size,
+    Alignment,
+    Offset,
+}
+
 #[derive(Clone)]
 pub(crate) enum Value {
+    Layout(LayoutQuery, Path),
     Nil,
     Int(i64),
     Large(u64),
@@ -575,6 +583,13 @@ impl Parser {
                 self.expect("(")?;
                 if !self.eat("C") {
                     return Err(self.peek().at.error("E301", "only @repr(C) is supported"));
+                }
+                if self.is(",") {
+                    return Err(self
+                        .peek()
+                        .at
+                        .error("E301", "custom C alignment and packing are unsupported")
+                        .help("use @repr(C) with natural field alignment"));
                 }
                 repr_c = true;
             }
@@ -1902,6 +1917,30 @@ impl Parser {
     // Keep the storage name and a literal byte displacement together.
     // The address is usable only for an access or a checked foreign call.
     fn raw_access(&mut self, at: Span, deref: bool) -> Result<Value> {
+        self.expect(".")?;
+        if !deref {
+            let query = if self.eat("Sizeof") {
+                Some(LayoutQuery::Size)
+            } else if self.eat("Alignof") {
+                Some(LayoutQuery::Alignment)
+            } else if self.eat("Offsetof") {
+                Some(LayoutQuery::Offset)
+            } else {
+                None
+            };
+            if let Some(query) = query {
+                // Only a declaration is inspected. No expression is evaluated.
+                self.expect("(")?;
+                let name = self.name()?;
+                let part = if self.eat(".") {
+                    Part::Field(self.name()?)
+                } else {
+                    Part::Whole
+                };
+                self.expect(")")?;
+                return Ok(Value::Layout(query, Path { name, part }));
+            }
+        }
         if !self.in_unsafe {
             return Err(at
                 .error(
@@ -1910,7 +1949,6 @@ impl Parser {
                 )
                 .help("use an ordinary borrow or enclose this operation in unsafe { ... }"));
         }
-        self.expect(".")?;
         let add = self.eat("Add");
         if add {
             self.expect("(")?;

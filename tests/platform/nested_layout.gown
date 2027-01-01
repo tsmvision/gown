@@ -1,0 +1,27 @@
+package layout
+
+@repr(C)
+type Header struct {
+    Tag uint8
+    Code uint32
+}
+
+@repr(C)
+type Frame struct {
+    Ready uint8
+    Head Header
+    Tail uint16
+}
+
+export "C" func gown_layout(frame &mut Frame, out &mut [7]int) {
+    out[0] = unsafe.Sizeof(frame)
+    out[1] = unsafe.Alignof(frame)
+    out[2] = unsafe.Offsetof(frame.Head)
+    out[3] = unsafe.Offsetof(frame.Tail)
+    out[4] = unsafe.Sizeof(frame.Head)
+    out[5] = unsafe.Alignof(frame.Tail)
+    h := frame.Head
+    out[6] = unsafe.Offsetof(h.Code)
+    h.Code++
+    frame.Head = h
+}

@@ -22,10 +22,10 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 3 of 8. Low-level programming. Memory safety checks are still running. |
-| Current item | 10 of 32. Check byte offsets and round-trip an array through C. |
-| Accepted items | 5 of 32 (16%). Verified items 01, 02, 03, 04, 05. The latest accepted revision is `35519f9`. |
-| First open checks | Review run 189 for E304 and the new address checks on the next push. Continue with size, alignment and field offsets for native layouts. |
-| Last report at transition | 21:00 New York on 2026-12-31. The old denominator was retired after this report. The next report is due at 22:00 New York. |
+| Current item | 11 of 32. Implement Sizeof, Alignof and Offsetof with nested native record layout. |
+| Accepted items | 6 of 32 (19%). Verified items 01, 02, 03, 04, 05, 06. The latest accepted revision is `910bbe9`. |
+| First open checks | Check run 186 for borrowed returns, 187 for cleanup and 189–190 for pointer access. Follow the two native layout probes on the new push. Continue with allocator boundaries in item 12. |
+| Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
 The [work list](go-implementation-plan.md) has four items per stage. A review after items 04, 08, 12, 16, 20, 24, 28 and 32 records a demonstration, failures and remaining limits. Preserve each checkpoint and continue. Never use a historical release as the next item.
@@ -112,6 +112,21 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - Run 184 verifies item 05. The [corrected diagnostic coverage](https://github.com/tsmvision/gown/actions/runs/53078623335) is being tested separately from this change.
 - Adapt [Go conversion and Add](go-reuse.md#checked-address-conversion) by retaining the base slot and checking a literal byte offset before projecting an element. No address integer, unchecked conversion or escape is available. Reset imported C symbols for each package. Check each raw argument against a synchronous C signature and retain it for ordinary alias analysis.
 - The [native checks](testing.md#native-pointer-checks) use a generated C header, a three-word array and one callback in each build. Test offsets 0, 4 and 8 at both optimization levels. Reject null storage, a misplaced byte, a past-end address and retention. In Rust also test incompatible signatures, shared writes, deferral, repeated addresses and a large displacement. The caller must uphold the [foreign contract](platform-abi.md#checked-element-addresses).
+
+### 2026-12-31 · 22:00 New York hourly report
+
+- Stage 3 of 8, item 11 of 32 at 40%. Nested record layout and static queries are implemented locally. The C probe and hosted verification remain. Expected completion 22:28–22:55 New York, low confidence based on recent hosted runs and queue delays. Six of 32 items (19%) accepted through 910bbe9. Active release/go1.27.5 at 7543264. Overall release estimate pending further comparable stages.
+- [06428b2](https://github.com/tsmvision/gown/actions/runs/53077405658) · desktop windows-2025 success, desktop macos-26 in_progress, desktop ubuntu-24.04 success.
+- [3cb26ec](https://github.com/tsmvision/gown/actions/runs/53077782196) · desktop windows-2025 success, desktop macos-26 in_progress, desktop ubuntu-24.04 success.
+- [70f5794](https://github.com/tsmvision/gown/actions/runs/53078623335) · desktop windows-2025 in_progress, desktop macos-26 in_progress, desktop ubuntu-24.04 in_progress.
+- [7543264](https://github.com/tsmvision/gown/actions/runs/53078915645) · desktop macos-26 in_progress, desktop windows-2025 in_progress, desktop ubuntu-24.04 in_progress.
+
+### 2026-12-31 · Item 11 · Nested native records and layout queries
+
+- [910bbe9](https://github.com/tsmvision/gown/commit/910bbe9ef29c5cee6097a873acfdf0d03dd8c08c) passed [run 185](https://github.com/tsmvision/gown/actions/runs/53076625264), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53076625264/job/164364642752). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53076625264/job/164356403657) and [installation](https://github.com/tsmvision/gown/actions/runs/53076625264/job/164364341466) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53076625264/job/164356404030) and [installation](https://github.com/tsmvision/gown/actions/runs/53076625264/job/164364341476) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53076625264/job/164356404075) and [installation](https://github.com/tsmvision/gown/actions/runs/53076625264/job/164364341440) passed.
+- The 22:00 notification initially linked to run 186 for the sixth item. The correction identifies run 185. The reported SHA and accepted total were unchanged. The [offset and C bridge run](https://github.com/tsmvision/gown/actions/runs/53078915645) passed Windows desktop checks.
+- Adapt [Go field placement and trailing padding](go-reuse.md#native-field-offsets) to naturally aligned integer records. A native child must be declared earlier. Queries read type metadata only. Preserve child definitions and member order in generated C and LLVM, and size message slots for the padded record.
+- Use the [native layout cases](testing.md#native-layout-checks) to verify the generated header, actual field mutation and seven layout values at both optimization levels. Reject private children and custom alignment at their declarations. Arbitrary packing, recursive layouts and nested native JSON decoding remain unsupported.
 
 ## Resume in order
 

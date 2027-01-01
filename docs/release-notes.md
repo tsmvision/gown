@@ -55,6 +55,8 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - [Checked byte offsets](language.md#raw-byte-offsets) select an integer within a fixed array for immediate access or a direct borrowed C argument.
 
+- [Native layout queries](language.md#native-layout-queries) report byte sizes, alignment and offsets for fixed storage. A C record can contain earlier C records.
+
 ## Inherited behavior under review
 
 Gown adapts Go implementations and syntax to explicit ownership, checked borrowing and native code generation. The compiler rejects conflicting loans, invalid moves and other proven errors before writing an executable. Native applications use deterministic cleanup without a garbage collector.

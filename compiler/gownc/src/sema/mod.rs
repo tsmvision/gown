@@ -272,6 +272,7 @@ fn record_widths<'a>(records: impl IntoIterator<Item = &'a frontend::Record>) ->
                     }
                 }
                 RecordInfo {
+                    native: None,
                     c_names: record.repr_c.then(|| {
                         std::rc::Rc::new((
                             record.name.clone(),
@@ -335,7 +336,9 @@ fn lower_declarations(
             + 3 * table.record_fields[id].descriptors.len()
             + files
             + usize::from(r.cleanup.is_some());
-        for field in &r.fields {
+        // Native children use the parent C layout and never need drops.
+        let ownership_fields: &[_] = if r.repr_c { &[] } else { &r.fields };
+        for field in ownership_fields {
             if let FieldKind::Collection(k) = field.kind {
                 children.push(Ty::Owners(k, None));
                 words += 3;
@@ -386,7 +389,9 @@ fn lower_declarations(
         let widths = &info.integers;
         let descriptors = info.descriptors.len();
         let integers = widths.len();
-        let ty = if descriptors == 0 && files == 0 && nested == 0 && r.cleanup.is_none() {
+        let ty = if let Some(c) = &info.native {
+            Ty::Record(id, c.widest)
+        } else if descriptors == 0 && files == 0 && nested == 0 && r.cleanup.is_none() {
             let widest = widths
                 .iter()
                 .copied()
@@ -416,29 +421,18 @@ fn lower_declarations(
             return Err(r.at.error("E101", "duplicate or reserved type name"));
         }
         let mut fields = HashMap::new();
-        // Keep declaration order within each of the three storage groups.
+        // Only owned layouts group fields by the storage they require.
         let mut keys = HashSet::new();
-        for (idx, field) in r
-            .fields
-            .iter()
-            .filter(|f| matches!(f.kind, FieldKind::Integer(_)))
-            .chain(
-                r.fields
-                    .iter()
-                    .filter(|f| matches!(f.kind, FieldKind::String | FieldKind::Buffer(_))),
-            )
-            .chain(
-                r.fields
-                    .iter()
-                    .filter(|f| matches!(f.kind, FieldKind::File(_))),
-            )
-            .chain(
-                r.fields
-                    .iter()
-                    .filter(|f| matches!(f.kind, FieldKind::Nested(_) | FieldKind::Collection(_))),
-            )
-            .enumerate()
-        {
+        let mut ordered = r.fields.iter().collect::<Vec<_>>();
+        if !r.repr_c {
+            ordered.sort_by_key(|f| match f.kind {
+                FieldKind::Integer(_) => 0,
+                FieldKind::String | FieldKind::Buffer(_) => 1,
+                FieldKind::File(_) => 2,
+                FieldKind::Nested(_) | FieldKind::Collection(_) => 3,
+            });
+        }
+        for (idx, field) in ordered.into_iter().enumerate() {
             if fields.insert(field.name.clone(), idx).is_some() {
                 return Err(field.at.error("E101", "duplicate field name"));
             }
@@ -450,6 +444,7 @@ fn lower_declarations(
         }
         std::rc::Rc::make_mut(&mut table.fields).push(fields);
         if json
+            && !matches!(&info.native, Some(c) if c.depth > 0)
             && info
                 .nested
                 .iter()
@@ -1980,6 +1975,10 @@ impl Builder<'_> {
             }
         }
         Ok(match e.kind {
+            Value::Layout(query, path) => {
+                let n = self.native_layout(query, path, at)?;
+                (Operand::Literal(n as i64), Ty::INT)
+            }
             Value::Spread(_) => {
                 return Err(at.error("E102", "a spread argument requires a variadic function"))
             }

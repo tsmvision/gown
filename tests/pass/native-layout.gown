@@ -1,0 +1,28 @@
+package main
+
+@repr(C)
+type Header struct {
+    Tag uint8
+    Code uint32
+}
+
+@repr(C)
+type Frame struct {
+    Ready uint8
+    Head Header
+    Tail uint16
+}
+
+func main() {
+    var frame Frame
+    println(unsafe.Sizeof(frame))
+    println(unsafe.Alignof(frame))
+    println(unsafe.Offsetof(frame.Head))
+    println(unsafe.Offsetof(frame.Tail))
+    println(unsafe.Sizeof(frame.Head))
+    println(unsafe.Alignof(frame.Tail))
+    frame.Head = Header{Tag: 1, Code: 42}
+    h := frame.Head
+    println(unsafe.Offsetof(h.Code))
+    println(h.Code)
+}

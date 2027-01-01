@@ -72,7 +72,17 @@ pub(crate) struct Local {
 // checker keeps the exact type of each descriptor. Never treat a byte
 // buffer as validated text just because both have the same layout.
 #[derive(Clone)]
+pub(crate) struct CLayout {
+    pub(crate) members: Vec<Ty>,
+    pub(crate) offsets: Vec<usize>,
+    pub(crate) size: usize,
+    pub(crate) widest: Integer,
+    pub(crate) depth: usize,
+}
+
+#[derive(Clone)]
 pub(crate) struct RecordInfo {
+    pub(crate) native: Option<CLayout>,
     // Retain names only for records with a declared native layout.
     pub(crate) c_names: Option<std::rc::Rc<(String, Vec<String>)>>,
     pub(crate) nested: Vec<Ty>,
@@ -99,7 +109,11 @@ impl Function {
         match (self.locals[place.slot].ty, place.index) {
             (ty, None) => ty,
             (Ty::Record(id, _), Some(Operand::Literal(i))) => {
-                self.record_fields[id].integers[i as usize].ty()
+                let info = &self.record_fields[id];
+                match &info.native {
+                    Some(c) => c.members[i as usize],
+                    None => info.integers[i as usize].ty(),
+                }
             }
             (Ty::OwnedRecord(id, layout), Some(Operand::Literal(i))) => {
                 match layout.field(i as usize) {

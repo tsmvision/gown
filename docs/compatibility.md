@@ -25,7 +25,7 @@ Items in the [work list](go-implementation-plan.md) refer to the pinned [Go sour
 
 ### Deferred language features
 
-Generic methods and field selectors in composite literals have [pinned method](https://github.com/golang/go/blob/go1.27.5/src/internal/types/testdata/spec/methods.go) and [literal cases](https://github.com/golang/go/blob/go1.27.5/src/internal/types/testdata/spec/structLits.go). They await items 14 and 15. [Item 09](language.md#scoped-raw-access) allows immediate dereferencing of integer storage inside a local safety boundary. [Item 10](language.md#raw-byte-offsets) checks an aligned element inside fixed storage. Layout queries and allocator integration have separate checks in items 11–12. An existing generic function, a nested value or a C import alone demonstrates none of these new cases.
+Generic methods and field selectors in composite literals have [pinned method](https://github.com/golang/go/blob/go1.27.5/src/internal/types/testdata/spec/methods.go) and [literal cases](https://github.com/golang/go/blob/go1.27.5/src/internal/types/testdata/spec/structLits.go). They await items 14 and 15. [Item 09](language.md#scoped-raw-access) allows immediate dereferencing of integer storage inside a local safety boundary. [Item 10](language.md#raw-byte-offsets) checks an aligned element inside fixed storage. [Item 11](language.md#native-layout-queries) compares native sizes and offsets with C. Allocator integration has separate checks in item 12. An existing generic function, a nested value or a C import alone demonstrates none of these new cases.
 
 ### Go 1.27 package changes
 
@@ -122,6 +122,7 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 | Detached calls | — | [cancel](../examples/cancel.gown) | [go-cancel](../tests/fail/go-cancel.gown) | E303 |
 | Scoped raw access (go1.27.5) | UnsafeBlock RawAddress | [raw-word](../tests/pass/raw-word.gown) | [raw-outside](../tests/fail/raw-outside.gown) | E304 |
 | Raw byte offsets (go1.27.5) | Argument Pointer | [raw-offset](../tests/pass/raw-offset.gown) | [raw-misaligned](../tests/fail/raw-misaligned.gown) | E304 |
+| Native layout (go1.27.5) | LayoutQuery | [native-layout](../tests/pass/native-layout.gown) | [native-layout-private](../tests/fail/native-layout-private.gown) | E301 |
 
 ## Package and CLI coverage
 

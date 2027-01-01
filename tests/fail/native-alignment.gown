@@ -1,0 +1,6 @@
+package main
+
+@repr(C, align(32))
+type Frame struct { Code uint32 }
+
+func main() {}

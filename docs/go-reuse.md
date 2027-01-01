@@ -12,6 +12,10 @@ Read the pinned [address and assignment analysis](https://github.com/golang/go/b
 
 Go's [expression analysis](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/escape/expr.go#L68-L100) follows selectors, indexes and slices back to their source. Gown uses that distinction for a [nested view](memory-model.md#nested-views-of-a-field). The returned offset belongs to a buffer. Keep its enclosing record field when checking overlap. Preserve the separate [view extent](../compiler/gownc/src/borrowck/view_bounds.rs) used for bounds and lifetime checks.
 
+## Native field offsets
+
+The [ABI pass](../compiler/gownc/src/sema/abi.rs) adapts [Go field placement](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/types/size.go#L165-L181) and [trailing alignment](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/types/size.go#L485-L541) for nonempty records composed of integers and earlier native records. The [Go queries](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/unsafe/unsafe.go#L184-L219) inform the names. Gown limits operands to a named object or direct field, returns `int` and omits managed references, zero-size fields and special atomic alignment. The file retains the Go copyright notice and references the bundled license and patent grant.
+
 ## Checked address conversion
 
 [Go's conversion pass](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/walk/convert.go#L20-L31) distinguishes address arithmetic from ordinary conversions. [Go Add](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/unsafe/unsafe.go#L218-L227) uses bytes. [Gown](../compiler/gownc/src/sema/abi.rs) keeps the original variable, requires exact element alignment and compares the quotient with the element count before forming a typed address. This avoids adding a potentially overflowing byte displacement. Integer-to-pointer conversion remains unavailable.

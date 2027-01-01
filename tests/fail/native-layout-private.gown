@@ -1,0 +1,10 @@
+package main
+
+type Header struct { Code uint32 }
+
+@repr(C)
+type Frame struct {
+    Head Header
+}
+
+func main() {}

@@ -29,6 +29,10 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Native layout checks
+
+[The layout example](../tests/pass/native-layout.gown) prints 16, 4, 4, 12, 8, 2, 4 and 42. Require the [nested C probe](platform-abi.md#nested-native-records) to match all seven layout values at `-O0` and `-O2` while preserving neighboring fields. Reject an [unmarked nested type](../tests/fail/native-layout-private.gown) at line 7 and [explicit alignment](../tests/fail/native-alignment.gown) at line 3 with E301. [Header tests](../compiler/gownc/tests/header.rs) compare diagnostics from checking and both emission paths.
+
 ## Native pointer checks
 
 Run [raw-offset](../tests/pass/raw-offset.gown) and expect 42, 2, 40. The [desktop suite](../tests/desktop.py) generates a C header and LLVM module for [raw_words](../tests/platform/raw_words.gown), then links the [C probe](../tests/platform/raw_words.c) at `-O0` and `-O2`. Verify original addresses and alignment, exactly one callback, unchanged source value and matching updated words. Reject [null](../tests/fail/raw-null.gown), [misaligned](../tests/fail/raw-misaligned.gown) and [one-past-end](../tests/fail/raw-range.gown) access with E304 at line 6. Reject [retention](../tests/fail/raw-escape.gown) with E205 at line 6. Confirm no IR or executable survives rejection.

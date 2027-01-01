@@ -256,7 +256,10 @@ impl Message {
             Self::Scalar(_) | Self::Signal => 1,
             Self::Instant => 6,
             Self::Buffer(_) | Self::String => 3,
-            Self::Record(id, _) => fields[id].integers.len(),
+            Self::Record(id, _) => match &fields[id].native {
+                Some(c) if c.depth > 0 => (c.size + 7) / 8,
+                _ => fields[id].integers.len(),
+            },
             Self::OwnedRecord(_, layout) => {
                 layout.integers + 3 * layout.descriptors + usize::from(layout.custom_drop)
             }

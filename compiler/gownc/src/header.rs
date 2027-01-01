@@ -90,7 +90,21 @@ pub(super) fn generate(fs: &[Function], external: bool) -> String {
     for &f in &symbols {
         for param in &f.locals[..f.params] {
             if let Ty::Record(id, _) = param.ty {
-                records.insert(id, f);
+                let mut stack = vec![id];
+                while let Some(current) = stack.pop() {
+                    if records.insert(current, f).is_some() {
+                        continue;
+                    }
+                    let layout = f.record_fields[current]
+                        .native
+                        .as_ref()
+                        .expect("validated C layout");
+                    for member in &layout.members {
+                        if let Ty::Record(child, _) = member {
+                            stack.push(*child);
+                        }
+                    }
+                }
             }
         }
     }
@@ -98,8 +112,14 @@ pub(super) fn generate(fs: &[Function], external: bool) -> String {
         let info = &f.record_fields[id];
         let names = info.c_names.as_ref().expect("validated C record");
         writeln!(out, "struct {} {{", tag(f, id)).unwrap();
-        for (name, k) in names.1.iter().zip(&info.integers) {
-            writeln!(out, "    {} field_{name};", integer(*k)).unwrap();
+        let layout = info.native.as_ref().expect("validated C layout");
+        for (name, member) in names.1.iter().zip(&layout.members) {
+            let kind = match member {
+                Ty::Number(k) => integer(*k).to_string(),
+                Ty::Record(child, _) => format!("struct {}", tag(f, *child)),
+                _ => unreachable!("validated C member"),
+            };
+            writeln!(out, "    {kind} field_{name};").unwrap();
         }
         out.push_str("};\n\n");
     }

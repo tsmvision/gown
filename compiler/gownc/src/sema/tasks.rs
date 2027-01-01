@@ -287,7 +287,7 @@ impl Free<'_> {
     fn expr(&mut self, e: &Expr) {
         use Value::*;
         match &e.kind {
-            Read(p) | Address(p, _) => self.path(p, e.at),
+            Read(p) | Address(p, _) | Layout(_, p) => self.path(p, e.at),
             View(n, lo, hi, _) => {
                 self.use_name(n, e.at);
                 for bound in lo.iter().chain(hi) {

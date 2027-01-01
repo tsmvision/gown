@@ -25,6 +25,10 @@ help: finish using the borrow before accessing the owner, or use disjoint storag
 
 The [branch example](../tests/fail/owner-path.gown) fails with `E209` on [line 12](../tests/fail/owner-path.gown#L12). The compiler marks the move on line 9 and the declaration on line 6. When the same take can run twice in a loop, the message identifies the previous iteration. A path that returns or definitely replaces the element cannot be the cause of a later missing value. [Restore the slot](../tests/pass/owner-paths.gown) on every continuing path before reading it again.
 
+## Native layout errors
+
+E301 identifies an unsupported layout at the field or annotation. A nested record must have a complete, earlier `@repr(C)` declaration. Use natural alignment. A query on a private record or an offset query without a field also fails with E301. A missing field is E101.
+
 ## Raw address errors
 
 E304 identifies a null origin, a nonliteral offset, misalignment or an access outside the allocation. For a byte offset into a fixed array, use an in-range multiple of the element width. E203 prevents a shared array from supplying a write. E301 reports an incompatible C parameter. E205 rejects storing or deferring a raw address. See [the native checks](testing.md#native-pointer-checks).
