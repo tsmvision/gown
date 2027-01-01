@@ -1,0 +1,11 @@
+package main
+
+import "net/http"
+
+func Later(w &mut http.ResponseWriter, r &mut http.Request) {
+    go func() {
+        println(r.PathValue("id"))
+    }()
+}
+
+func main() {}

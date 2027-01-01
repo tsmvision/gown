@@ -211,6 +211,7 @@ impl Builder<'_> {
             {
                 let subject = match ty {
                     Ty::Writer => "response writer",
+                    Ty::Request => "HTTP request",
                     Ty::Interface(_) => "interface borrow",
                     Ty::Callback(..) => "callback",
                     _ => "borrow",

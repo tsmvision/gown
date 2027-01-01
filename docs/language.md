@@ -1020,7 +1020,7 @@ Register handlers before passing the mux to `http.NewServer(mux)`. This call con
 
 `s.Shutdown(ctx)` stops acceptance and waits for accepted connections to finish. If the context expires first, the call returns its error. The server keeps draining. Another shutdown call can wait for completion. Each socket has a five-second deadline. Handler code must return on its own. A deadline bounds I/O and cannot interrupt arbitrary computation.
 
-`code, kind, body, err := http.Get(addr, path)` uses a five-second timeout. `http.GetContext(ctx, addr, path)` also observes caller cancellation. Supply an IPv4 address and port, or `localhost` and a port, separately from the path. Check `err` first. A successful exchange returns the numeric status, owned Content-Type and owned UTF-8 body, including for a 404. See the [complete comparison with the recorder](../examples/service.gown).
+`code, kind, body, err := http.Get(addr, path)` uses a five-second timeout. `http.GetContext(ctx, addr, path)` also observes caller cancellation. Supply an IPv4 address and port, or `localhost` and a port, separately from the path. Check `err` first. A successful exchange returns the numeric status, owned Content-Type and owned UTF-8 body, including for a 404. If the connection ends before the declared body length, both calls return `0`, two empty strings and `io.ErrUnexpectedEOF`. See the [complete comparison with the recorder](../examples/service.gown).
 
 | Item | Supported wire format |
 |---|---|

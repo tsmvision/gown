@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 //
 // Adapted from net/http in Go 1.27.5, server.go (Serve, Shutdown),
-// request.go (parseRequestLine), transfer.go (parseContentLength)
+// request.go (parseRequestLine), transfer.go (parseContentLength and body.readLocked)
 // and response.go (ReadResponse). See compiler/gownc/src/llvm/scheduler/LICENSE
 // and PATENTS. One bounded HTTP/1.1 GET exchange per connection.
 package http
@@ -11,6 +11,7 @@ package http
 import (
     "context"
     "errors"
+    "io"
     "net"
     "time"
 )
@@ -293,6 +294,8 @@ func getContext(ctx context.Context, addr, path &string) (int,string,string,erro
     for n < used-end { data[n] = buf[end+n]; n++ }
     for n < length {
         got, failure := c.ReadContext(child,&mut data[n:])
+        // A fixed-length body only reaches EOF after every byte arrives.
+        if failure == io.EOF { return 0,"","",io.ErrUnexpectedEOF }
         if failure != nil { return 0,"","",failure }
         if got == 0 { return 0,"","",badResponse() }
         n = n + got

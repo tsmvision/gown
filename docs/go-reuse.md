@@ -554,7 +554,7 @@ The [checked transport](../library/net/http/transport.gown) adapts Go 1.27.5 at 
 
 - Adapt the accept loop and shutdown wait in [Server.Serve and Server.Shutdown](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/http/server.go). Transfer each accepted socket into a checked worker. Limit simultaneous requests, cancel the pending accept and wait on an atomic active count.
 - Adapt [parseRequestLine](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/http/request.go) and [ReadResponse](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/http/response.go) to checked byte offsets, a single request method and HTTP/1.1. Preserve the exact three-digit status check.
-- Specialize [parseContentLength](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/http/transfer.go) for bounded decimal lengths. Reject duplicate lengths, transfer encodings and bodies on requests.
+- Specialize [parseContentLength](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/http/transfer.go) for bounded decimal lengths. Reject duplicate lengths, transfer encodings and bodies on requests. Use the same source’s `body.readLocked` rule for premature EOF. The [transport tests](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/net/http/transport_test.go#L7639-L7662) supply the truncated reply expectation in [our loopback checks](../tests/data/net/service.gown). Gown discards the unfinished result and closes its single-use socket.
 
 ## Native declaration generation
 

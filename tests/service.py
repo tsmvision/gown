@@ -10,7 +10,7 @@ CLANG = os.environ.get("GOWN_CLANG", "clang")
 EXT = ".exe" if os.name == "nt" else ""
 LLVM = ROOT / "compiler/gownc/src/llvm"
 STRESS = ROOT / "tests/data/net/service.gown"
-EXPECTED = ("400\n400\n400\n431\n404\n500\nbad path\ncanceled\n"
+EXPECTED = ("complete\ntruncated\n400\n400\n400\n431\n404\n500\nbad path\ncanceled\n"
             "42\ndraining\n200\n200\n0\n")
 CASES = [
     (ROOT / "examples/service.gown", "200\ntext/plain\n42\n0\n"),
@@ -48,7 +48,7 @@ def counted(cli, work):
         call(work, CLANG, opt, "-Wno-override-module", source, scheduler, network,
              ROOT / "tests/http_probe.c", "-o", exe, *flags)
         got = call(work, exe)
-        assert got == EXPECTED + "tasks=18 handles=36 closed=36 live=0\n", got
+        assert got == EXPECTED + "tasks=20 handles=42 closed=42 live=0\n", got
 
 
 BAD = [
@@ -96,7 +96,7 @@ def run(cli, work):
                 result = call(area, exe)
                 assert result == expected, (source, tasks, result)
     counted(cli, area)
-    print("HTTP: 12 loopback trials, 5 rejections, 18 tasks, 36 closes and 0 live allocations at O0/O2")
+    print("HTTP: 12 loopback trials, 5 rejections, 20 tasks, 42 closes and 0 live allocations at O0/O2")
 
 
 if __name__ == "__main__":

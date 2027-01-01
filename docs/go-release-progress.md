@@ -22,9 +22,9 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 7 of 8. Applications and tools. Track the outstanding hosted demonstrations separately. |
-| Current item | 26 of 32. Verify transactional JSON and multipart names against the December patch. |
+| Current item | 27 of 32. Reject escaped HTTP requests and verify interrupted responses. |
 | Accepted items | 20 of 32 (63%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20. The latest accepted revision is `cb1ce09`. |
-| First open checks | Verify 206–209 and the December data tests. Check cancellation and interrupted HTTP responses for item 27. |
+| First open checks | Check runs 206–210 and item 27. Start clean installation and package resolution for item 28. |
 | Last report | 2026-12-31 23:00 New York. Next report at 00:00 on 2027-01-01 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -245,6 +245,12 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - [cb1ce09](https://github.com/tsmvision/gown/commit/cb1ce09ec7b48b1f10de777972b787454c95800d) passed [run 203](https://github.com/tsmvision/gown/actions/runs/53084332392), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53084332392/job/164388244584). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53084332392/job/164381102936) and [installation](https://github.com/tsmvision/gown/actions/runs/53084332392/job/164388100155) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53084332392/job/164381103188) and [installation](https://github.com/tsmvision/gown/actions/runs/53084332392/job/164388100100) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53084332392/job/164381103222) and [installation](https://github.com/tsmvision/gown/actions/runs/53084332392/job/164388100156) passed.
 - The fifth demonstration passed. On one and three workers at both optimization levels the socket probe reported 42, 0 and -1, with two retired stacks per round. The channel probes released four of four owners, the select probe released twelve of twelve, and the borrowed send failed with E205 on line 4. A separate notification at 23:10 New York reported 20 of 32 accepted.
 - Compared Go 1.27.4 (`7b28810`) to the selected tree. The [data regression cases](testing.md#data-boundary-regressions) cover all nine new disposition examples and the two repeated-error inputs under a counting allocator. The Unicode, stream and native file checks have passed Windows on their respective commits.
+
+### 2026-12-31 · Item 27 · HTTP lifetimes and truncated bodies
+
+- The transport distinguishes premature EOF from successful completion. The loopback peer drains the request, sends two of five promised bytes and either finishes or closes. Check the owned result and all 42 closes with 20 workers, cancellation and zero live allocations at O0 and O2.
+- An escaping request now identifies the HTTP request by name at the task launch. Check E207, the binding and capture notes, the remedy and absence of output on four commands.
+- The pinned Go comparison now includes the transport tests, transfer parser, request and response sources. The 82 source identities, manual check and static release checks passed. Hosted results remain pending.
 
 ## Resume in order
 

@@ -69,7 +69,56 @@ func fetch(ctx context.Context, addr string, done chan<- int) {
     if err == context.Canceled { done <- 1 } else { done <- -1 }
 }
 
+// Adapt the serverTruncate cases in net/http/transport_test.go (go1.27.5).
+// Each connection has exactly one owner and no connection pool.
+func readReply(addr string, short bool, done chan<- int) {
+    code, kind, body, err := http.Get(addr, "/split")
+    if short {
+        if err == io.ErrUnexpectedEOF && code == 0 && kind == "" && body == "" {
+            done <- 1
+            return
+        }
+    } else if err == nil && code == 200 && kind == "text/plain" && body == "hello" {
+        done <- 1
+        return
+    }
+    done <- 0
+}
+
+func splitReply(short bool) {
+    l, err := net.Listen("tcp","127.0.0.1:0")
+    if err != nil { println(err); return }
+    done := make(chan int)
+    addr := l.Addr()
+    go readReply(addr, short, done)
+    peer, why := l.Accept()
+    if why != nil { println(why); return }
+    now := time.Now()
+    peer.SetDeadline(now.Add(5 * time.Second))
+    // Drain the complete request before closing to ensure a clean EOF.
+    data := make([]byte,4096)
+    used := 0
+    for used < len(data) {
+        count, e := peer.Read(&mut data[used:])
+        if e != nil || count == 0 { println("request"); return }
+        used += count
+        if used >= 4 && data[used-4] == 13 && data[used-3] == 10 && data[used-2] == 13 && data[used-1] == 10 { break }
+    }
+    prefix := bytesOf("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Type: text/plain\r\n\r\nhe")
+    peer.Write(prefix)
+    if !short {
+        suffix := bytesOf("llo")
+        peer.Write(suffix)
+    }
+    peer.Close()
+    l.Close()
+    if <-done != 1 { println("unexpected response"); return }
+    if short { println("truncated") } else { println("complete") }
+}
+
 func main() {
+    splitReply(false)
+    splitReply(true)
     mux := http.NewServeMux()
     Register(&mut mux)
     mux.HandleFunc("GET /big", func(w &mut http.ResponseWriter, r &mut http.Request) {
