@@ -1,0 +1,22 @@
+package main
+
+import (
+	"os"
+	b "bufio"
+)
+
+func save(path &string, first bool) {
+	file, err := os.Create(path)
+	if err != nil { println(err); return }
+	defer file.Close()
+	w := b.NewWriterSize(&mut file, 8)
+	defer w.Flush()
+	w.WriteString("one")
+	if first { return }
+	w.WriteString("two")
+}
+
+func main() {
+	save("early.txt", true)
+	save("normal.txt", false)
+}

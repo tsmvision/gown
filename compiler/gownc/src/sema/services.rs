@@ -348,6 +348,14 @@ impl Table {
         }
         if let Type::Named(n) = &p.ty {
             let qualified = self.qualified(n, p.at)?;
+            if self.types.get(qualified.as_ref()) == Some(&Ty::BufferedWriter) {
+                if p.mode == Mode::Value {
+                    return Err(p
+                        .at
+                        .error("E205", format!("{n} parameters require & or &mut")));
+                }
+                return Ok((p.mode, Ty::BufferedWriter));
+            }
             if self.types.get(qualified.as_ref()) == Some(&Ty::OffsetWriter) {
                 if p.mode != Mode::Unique {
                     return Err(p.at.error("E205", format!("{n} parameters require &mut")));

@@ -57,6 +57,7 @@ CASES = [
     ("tests/pass/go-split-funcs.gown", "acquired=11 released=11 resized=0", False),
     ("tests/pass/go-scanner-split.gown", "acquired=10 released=10 resized=0", False),
     ("tests/pass/go-scanner-buffer.gown", "acquired=11 released=11 resized=0", False),
+    ("tests/pass/go-buffered-writer.gown", "acquired=13 released=13 resized=1", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),

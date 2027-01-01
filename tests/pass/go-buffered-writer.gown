@@ -1,0 +1,93 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/bufio_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+)
+
+type Sink struct { Calls int; Mode int; Bytes int }
+func (s &mut Sink) Write(p &[]byte) (int, error) {
+	s.Calls++
+	if s.Mode == 1 { return 1, nil }
+	if s.Mode == 2 { return 1, io.ErrUnexpectedEOF }
+	if s.Mode == 3 { return len(p)+1, nil }
+	if s.Mode == 4 { return 0, nil }
+	s.Bytes += len(p)
+	return len(p), nil
+}
+
+type Tail struct { Reads int }
+func (r &mut Tail) Read(p &mut []byte) (int, error) {
+	r.Reads++
+	p[0] = 65
+	return 1, io.ErrUnexpectedEOF
+}
+
+func inspect(w &bufio.Writer) {
+	if w.Size() != 4 || w.Buffered() != 2 || w.Available() != 2 { println("inspect") }
+}
+
+func sendByte(w &mut io.ByteWriter) {
+	if w.WriteByte(65) != nil { println("byte") }
+}
+
+func finish(w &mut bufio.Writer) {
+	if w.Flush() != nil || w.Buffered() != 0 { println("flush") }
+}
+
+func onReturn(dst &mut bytes.Buffer) {
+	w := bufio.NewWriter(dst)
+	defer w.Flush()
+	w.WriteString("queued")
+	if w.Buffered() == 6 { return }
+	println("pending")
+}
+
+func errorsSeen(mode int) {
+	var dst Sink
+	dst.Mode = mode
+	w := bufio.NewWriterSize(&mut dst, 3)
+	w.WriteString("abc")
+	err := w.Flush()
+	if err == nil || w.Flush() == nil { println("lost") }
+	if mode == 1 && !errors.Is(err, io.ErrShortWrite) { println("short") }
+	if mode == 2 && !errors.Is(err, io.ErrUnexpectedEOF) { println("cause") }
+	if mode <= 2 && w.Buffered() != 2 { println("suffix") }
+	if mode >= 3 && w.Buffered() != 3 { println("invalid") }
+	n, e := w.WriteString("more")
+	if n != 0 || e == nil || w.WriteByte(44) == nil || dst.Calls != 1 { println("sticky") }
+}
+
+func main() {
+	var saved bytes.Buffer
+	onReturn(&mut saved)
+	if saved.String() != "queued" { println("defer") }
+	var buf bytes.Buffer
+	w := bufio.NewWriterSize(&mut buf, 4)
+	sendByte(&mut w)
+	io.WriteString(&mut w, "B")
+	inspect(&w)
+	n, e := w.WriteRune(955)
+	if n != 2 || e != nil { println("rune") }
+	reader := strings.NewReader("xy")
+	k, err := w.ReadFrom(&mut reader)
+	if k != 2 || err != nil || w.Buffered() != 0 { println("read") }
+	fmt.Fprint(&mut w, 42)
+	finish(&mut w)
+	if buf.String() != "ABλxy42" { println("text") }
+	for i := 1; i <= 4; i++ { errorsSeen(i) }
+	var sink Sink
+	other := bufio.NewWriter(&mut sink)
+	var src Tail
+	count, cause := other.ReadFrom(&mut src)
+	if count != 1 || !errors.Is(cause, io.ErrUnexpectedEOF) || other.Size() != 4096 { println("tail") }
+	if other.Flush() != nil || sink.Bytes != 1 { println("recovered") }
+	println("ok")
+}

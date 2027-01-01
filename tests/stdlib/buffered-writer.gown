@@ -1,0 +1,64 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/bufio/bufio_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+)
+
+type Sink struct { Mode int; Count int; Sum int }
+
+func (s &mut Sink) Write(p &[]byte) (int, error) {
+	n := len(p)
+	if s.Mode == 1 { n = n/2 }
+	if s.Mode == 2 && n > 1 { n = 1 }
+	for i := 0; i < n; i++ { s.Sum = (s.Sum*257+int(p[i]))%1000000007 }
+	s.Count += n
+	fmt.Println(len(p), n, s.Sum)
+	if s.Mode == 1 { return n, io.ErrUnexpectedEOF }
+	return n, nil
+}
+
+func status(n int, e error, used, free int) {
+	fmt.Println(n, used, free, e != nil, errors.Is(e, io.ErrShortWrite))
+}
+
+func probe(data &[]byte, size, mode, code int) {
+	var dst Sink
+	dst.Mode = mode
+	w := bufio.NewWriterSize(&mut dst, size)
+	fmt.Println(w.Size(), w.Available())
+	n, err := w.Write(data)
+	status(n, err, w.Buffered(), w.Available())
+	e := w.WriteByte(0)
+	status(1, e, w.Buffered(), w.Available())
+	k, why := w.WriteRune(code)
+	status(k, why, w.Buffered(), w.Available())
+	a, b := w.WriteString("☃xyz")
+	status(a, b, w.Buffered(), w.Available())
+	r := strings.NewReader("last")
+	c, d := w.ReadFrom(&mut r)
+	status(int(c), d, w.Buffered(), w.Available())
+	for i := 0; i < 2; i++ {
+		result := w.Flush()
+		status(0, result, w.Buffered(), w.Available())
+	}
+	fmt.Println(dst.Count, dst.Sum)
+}
+
+func main() {
+	data := []byte{1, 2, 3, 4, 0, 255, 9, 10, 11, 12, 13, 14}
+	codes := []int{65, 0, 955, 9731, 128578, -1, 55296, 1114112}
+	for size := -1; size <= 12; size++ {
+		for mode := 0; mode < 3; mode++ {
+			for n := 0; n <= len(data); n++ {
+				probe(data[:n], size, mode, codes[n%len(codes)])
+			}
+		}
+	}
+}

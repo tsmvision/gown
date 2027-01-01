@@ -144,6 +144,10 @@ Step 07 adds [Scanner.Split](language.md#choosing-a-scanner-split-function) and 
 
 Step 07 adds [Scanner.Buffer](language.md#setting-the-scanner-buffer) and read-ahead with one owned window. The split fixture dropped from 33 acquisitions to ten. Both builds released all 11 acquisitions in the custom buffer fixture. [All 25,919 buffer lines](standard-library.md#reproduce-the-scanner-buffer-comparison) and 53,009 existing scanner lines matched Go at each optimization level. The FirstLine probe now measures a complete short read including the EOF attempt. Local checks passed 665 workspace tests, 58 native programs, 257 diagnostics, 36 sanitizer cases, nine rejections on all four actions, the manual, API and file tests, text guards, CLI and 55 imports. Continue with buffered output and short writes.
 
+[Run 259](https://github.com/tsmvision/gown/actions/runs/53184541727) at `73d936f` is checking scanner storage. Run 257 passed the three desktop jobs and two installation checks, with the macOS installation pending. Requeued the cancelled macOS desktop job on run 251.
+
+Step 07 adds [bufio.Writer](language.md#buffering-output), including nine methods plus the two constructors, with explicit or deferred flush. Both file paths flushed before close. [All 6,493 trace lines](standard-library.md#reproduce-the-buffered-writer-comparison) matched the pinned Go toolchain at both levels. Local checks passed 668 workspace tests, 59 native programs, 271 diagnostics, 37 sanitizer cases, 14 rejections on all four actions, the manual program, the CLI and 55 imports. Both builds released all 13 acquisitions. Continue with io, io/fs and bufio error identities for buffered input.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

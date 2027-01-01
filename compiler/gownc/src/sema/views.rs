@@ -40,6 +40,9 @@ impl CallResult {
                 | Ty::MultiReader,
                 ..,
             ) => Err(at.error("E205", "bind a reader to a local with :=")),
+            Self::StreamBorrow(Ty::BufferedWriter, ..) => {
+                Err(at.error("E205", "bind a buffered writer to a local with :="))
+            }
             Self::StreamBorrow(Ty::OffsetWriter, ..) => {
                 Err(at.error("E205", "bind an offset writer to a local with :="))
             }

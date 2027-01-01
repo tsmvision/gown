@@ -1,0 +1,11 @@
+package main
+import ("os"; "bufio")
+
+func main() {
+	file, err := os.Create("output")
+	if err != nil { return }
+	w := bufio.NewWriter(&mut file)
+	defer w.Flush()
+	defer file.Close()
+	w.WriteByte(10)
+}

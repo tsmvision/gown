@@ -1724,6 +1724,41 @@ The two words print on separate lines. `Buffer` moves an owned byte slice into t
 
 Without a supplied buffer the first read requests up to 4,096 bytes. The scanner compacts unread data and grows by doubling up to the configured limit. A larger supplied capacity remains usable. The scanner can read ahead beyond the last returned token. Keep using that scanner to process buffered data. `Bytes` lends the selected interval without allocating a token. Use `Text` to save an owned copy.
 
+### Buffering output
+
+```gown
+package main
+
+import (
+    "bufio"
+    "bytes"
+)
+
+func main() {
+    var out bytes.Buffer
+    w := bufio.NewWriterSize(&mut out, 8)
+    n, err := w.WriteString("hello")
+    if err != nil { println(err); return }
+    println(n)
+    status := w.Flush()
+    if status != nil { println(status); return }
+    println(out.String())
+}
+```
+
+This prints `5` and `hello`. `NewWriter` and `NewWriterSize` borrow an `io.Writer` exclusively. A nonpositive size selects 4,096 bytes. The local owns its buffer. Pass `&bufio.Writer` to inspect it and `&mut bufio.Writer` to change it. The destination becomes available after the last use. Constructing a second writer around the first creates a separate buffer. Flush the outer writer first.
+
+| Call | Behavior |
+|---|---|
+| `Size()`, `Buffered()`, `Available()` | Capacity, queued bytes and remaining space |
+| `Write(p)`, `WriteString(s)` | Borrow the payload. Return the accepted byte count and an error. A large byte write can bypass an empty buffer |
+| `WriteByte(b)` | Check 0 through 255 and return an error value |
+| `WriteRune(r)` | Encode a Unicode scalar or U+FFFD and return the byte count and error |
+| `ReadFrom(&mut r)` | Drain the reader, keeping data returned with an error. EOF is normal. A read failure leaves the writer usable |
+| `Flush()` | Write pending data and report errors. A partial write retains the unwritten suffix and records the first failure for later calls |
+
+Always flush pending output. Scope cleanup frees the buffer without writing. To check errors directly, use the explicit call above. In the outer function block you can register `defer file.Close()` before `defer w.Flush()`. The flush then runs first on every return and its result is discarded. The target remains borrowed through the deferred call. Reversing that order fails with `E206`.
+
 ### Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.

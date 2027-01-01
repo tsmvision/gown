@@ -107,6 +107,12 @@ impl Table {
             Type::Named(n) if n == "error" => Ok(Ty::Error),
             Type::Named(n) if n == "bool" => Ok(Ty::Bool),
             Type::Named(n)
+                if self.types.get(self.qualified(n, at)?.as_ref()) == Some(&Ty::BufferedWriter) =>
+            {
+                Err(at.error("E205", format!("{n} needs a borrowed writer and cannot be stored or returned by value"))
+                    .help("use w := bufio.NewWriter(&mut target) or borrow &mut bufio.Writer"))
+            }
+            Type::Named(n)
                 if self.types.get(self.qualified(n, at)?.as_ref()) == Some(&Ty::OffsetWriter) =>
             {
                 Err(at.error("E205", format!("{n} needs a borrowed WriterAt and cannot be stored or returned by value"))
@@ -218,6 +224,7 @@ impl Table {
             Ty::BytesReader => Some("bytes.Reader"),
             Ty::StringReader => Some("strings.Reader"),
             Ty::HexDumper => Some("hex.dumper"),
+            Ty::BufferedWriter => Some("bufio.Writer"),
             Ty::Logger => Some("log.Logger"),
             Ty::NopReader(false) if name == "WriteTo" => {
                 return Err(at
@@ -920,6 +927,7 @@ impl Builder<'_> {
             Ty::Conn => "net.Conn".into(),
             Ty::Listener => "net.Listener".into(),
             Ty::Scanner => "bufio.Scanner".into(),
+            Ty::BufferedWriter => "bufio.Writer".into(),
             Ty::Logger => "log.Logger".into(),
             Ty::BytesReader => "bytes.Reader".into(),
             Ty::StringReader => "strings.Reader".into(),
@@ -996,7 +1004,8 @@ impl Builder<'_> {
         self.cleanup(0, true, at);
     }
     fn cleanup(&mut self, start: Slot, returning: bool, at: Span) {
-        // Release scanner storage and logger prefixes before a borrowed file.
+        // A buffered writer may still have a deferred Flush. Its eventual
+        // release only frees the buffer and never touches the target.
         for s in (start..self.out.locals.len()).rev() {
             let l = &self.out.locals[s];
             if matches!(l.ty, Ty::Scanner | Ty::Logger)
@@ -2322,6 +2331,14 @@ impl Builder<'_> {
                             "use the encoder in its declaring scope or pass an exclusive reference",
                         ));
                 }
+                if ty == Ty::BufferedWriter {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "a buffered writer cannot move away from its borrowed target",
+                        )
+                        .help("flush it in its declaring scope or pass &mut bufio.Writer"));
+                }
                 if ty == Ty::Logger {
                     return Err(at
                         .error("E205", "a logger cannot move away from its borrowed writer")
@@ -3189,6 +3206,7 @@ impl Builder<'_> {
                 "io.WriteString" => match self.argument_type(&args[0]) {
                     Some(Ty::Writer) => Some("http.writeString"),
                     Some(Ty::DiscardWriter) => Some("internal.discard.WriteString"),
+                    Some(Ty::BufferedWriter) => Some("bufio.Writer.WriteString"),
                     Some(Ty::ByteBuffer) => Some("bytes.Buffer.WriteString"),
                     _ => None,
                 },
@@ -3200,6 +3218,9 @@ impl Builder<'_> {
                 }
                 "io.Copy" if self.argument_type(&args[1]) == Some(Ty::ByteBuffer) => {
                     Some("bytes.copyViaWriteTo")
+                }
+                "io.Copy" if self.argument_type(&args[0]) == Some(Ty::BufferedWriter) => {
+                    Some("bufio.Writer.ReadFrom")
                 }
                 "io.Copy" if self.argument_type(&args[0]) == Some(Ty::DiscardWriter) => {
                     Some("internal.discard.ReadFrom")
@@ -3575,7 +3596,7 @@ impl Builder<'_> {
         }
         // The bundled signatures use int because indexing also yields an
         // int. Check the byte before searching or invoking a writer.
-        if byte_writer || ByteSearch::resolve(&name).is_some() {
+        if byte_writer || name == "bufio.Writer.WriteByte" || ByteSearch::resolve(&name).is_some() {
             if let Some(Argument::Value(needle, Ty::INT, pos)) = operands.last() {
                 self.emit(*pos, Action::CheckByte(*needle));
             }
@@ -3670,6 +3691,7 @@ impl Builder<'_> {
                 | Ty::NopReader(_)
                 | Ty::Scanner
                 | Ty::Logger
+                | Ty::BufferedWriter
                 | Ty::HexDumper
                 | Ty::CodecReader(_)
                 | Ty::CodecWriter(_)

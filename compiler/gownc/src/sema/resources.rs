@@ -239,6 +239,33 @@ impl Table {
         self.register("hex.dumper.Close", &[dumper], &[Ty::Error]);
     }
 
+    pub(super) fn buffered_writer_signatures(&mut self) {
+        let ty = Ty::BufferedWriter;
+        let target = (Mode::Unique, Ty::IO_WRITER);
+        let writer = (Mode::Unique, ty);
+        let int = (Mode::Value, Ty::INT);
+        self.types.insert("bufio.Writer".into(), ty);
+        self.register("bufio.NewWriter", &[target], &[ty]);
+        self.register("bufio.NewWriterSize", &[target, int], &[ty]);
+        for method in ["Available", "Buffered", "Size"] {
+            self.register(
+                &format!("bufio.Writer.{method}"),
+                &[(Mode::Shared, ty)],
+                &[Ty::INT],
+            );
+        }
+        self.register("bufio.Writer.Flush", &[writer], &[Ty::Error]);
+        self.register(
+            "bufio.Writer.WriteRune",
+            &[writer, int],
+            &[Ty::INT, Ty::Error],
+        );
+        for method in ["Write", "WriteString", "WriteByte", "ReadFrom"] {
+            self.functions
+                .insert(format!("bufio.Writer.{method}"), io_method(ty, method));
+        }
+    }
+
     pub(super) fn scanner_signatures(&mut self) {
         self.register(
             "bufio.Scanner.Buffer",

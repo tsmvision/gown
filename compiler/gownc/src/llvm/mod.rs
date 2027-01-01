@@ -89,6 +89,7 @@ fn ty(t: Ty) -> String {
         Ty::Row => "{ %buf, %error }".into(),
         Ty::ByteBuffer => "%bytes.buffer".into(),
         Ty::Scanner => "%scanner".into(),
+        Ty::BufferedWriter => "%bufio.writer".into(),
         Ty::Logger => "%logger".into(),
         Ty::HexDumper => "%hex.dumper".into(),
         Ty::CodecWriter(crate::Codec::Hex) | Ty::CodecReader(crate::Codec::Hex) => {
@@ -293,6 +294,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if kind == Ty::ByteBuffer {
         return format!("%storage{id} = extractvalue %bytes.buffer {value}, 0\n  call void @buf.drop(%buf %storage{id})");
+    }
+    if kind == Ty::BufferedWriter {
+        return format!("%storage{id} = extractvalue %bufio.writer {value}, 0\n  call void @buf.drop(%buf %storage{id})");
     }
     if kind == Ty::Logger {
         return format!("%prefix{id} = extractvalue %logger {value}, 0\n  call void @buf.drop(%buf %prefix{id})");
@@ -1073,6 +1077,9 @@ done:
         if copy_n {
             header.push_str(include_str!("copy-n.ll"));
         }
+    }
+    if uses(Ty::BufferedWriter) || calls("bufio.NewWriter") || calls("bufio.NewWriterSize") {
+        header.push_str(include_str!("bufio-writer.ll"));
     }
     if uses(Ty::Logger) || calls("log.New") {
         header.push_str(include_str!("logger.ll"));

@@ -365,6 +365,10 @@ Use [the native cases](../tests/pass/go-discard.gown) to check binary data, coun
 
 [The storage fixture](../tests/pass/go-scanner-buffer.gown) replaces an unused buffer, supplies capacity above the configured maximum, drains three tokens with one read carrying a terminal error, grows by doubling and compacts a Unicode word. Count 11 acquisitions and 11 releases without resizing at both levels. [Compile-time cases](../compiler/gownc/tests/scanner_buffer.rs) cover invalidation, moved storage, a borrowed slice, aliasing, wrong types, late changes and loop edges. The FirstLine file probe expects 14 and six attempts for the 13-byte LF and five-byte CRLF samples, including the EOF attempt. Each file closes once. Run the [comparison](standard-library.md#reproduce-the-scanner-buffer-comparison) to check both tokens and reader position.
 
+## Buffered writer checks
+
+[The writer fixture](../tests/pass/go-buffered-writer.gown) covers a typed writer loan, an interface, explicit and deferred flush, direct and partial writes, invalid counts, Unicode and a failed read. Expect 13 acquisitions, 13 releases and one resize. [The compiler checks](../compiler/gownc/tests/buffered_writer.rs) require the sink to remain borrowed through a deferred flush. The desktop suite builds [a file program](../tests/stdlib/buffered-file.gown) in a private directory and requires exactly `one` after an early return and `onetwo` after the ordinary return. Run the [comparison](standard-library.md#reproduce-the-buffered-writer-comparison) at both levels.
+
 ## Stream interface checks
 
 [The writer fixture](../tests/pass/go-io-writers.gown) projects ReadSeekCloser to ReadSeeker, dispatches through ByteWriter and StringWriter and distinguishes direct text from byte writes. [The compiler tests](../compiler/gownc/tests/io_writers.rs) require the dynamic byte guard before indirect dispatch. They reject out-of-range constants, missing methods, incompatible receivers, shared writers and moved text. A concrete writer with a consuming WriteString still uses Write. The [comparison](standard-library.md#reproduce-the-stream-writer-comparison) cycles through all byte values.

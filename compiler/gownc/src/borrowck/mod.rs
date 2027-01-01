@@ -386,7 +386,12 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
         // A later registration runs first. Never permit its cleanup to
         // invalidate a borrowed argument of an earlier deferred call.
         if let Action::Release(p) = inst.op {
-            if reserved.contains_key(&p.slot) || f.locals[p.slot].ty == crate::Ty::Scanner {
+            if reserved.contains_key(&p.slot)
+                || matches!(
+                    f.locals[p.slot].ty,
+                    crate::Ty::Scanner | crate::Ty::BufferedWriter
+                )
+            {
                 for (&r, &last) in &live[i] {
                     let loan = loans[r].unwrap();
                     if through(r, p.slot, &loans)

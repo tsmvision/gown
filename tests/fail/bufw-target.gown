@@ -1,0 +1,9 @@
+package main
+import ("bytes"; "bufio")
+
+func main() {
+	var dst bytes.Buffer
+	w := bufio.NewWriter(&mut dst)
+	dst.Reset()
+	w.Flush()
+}
