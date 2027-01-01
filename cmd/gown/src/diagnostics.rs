@@ -7,6 +7,22 @@
 use super::Sources;
 use std::fmt::Write;
 
+pub(super) trait Locations {
+    fn location(&self, at: gownc::Span) -> (&str, &str, gownc::Span);
+}
+
+impl Locations for Sources {
+    fn location(&self, at: gownc::Span) -> (&str, &str, gownc::Span) {
+        Sources::location(self, at)
+    }
+}
+
+impl Locations for gownc::StandardSource {
+    fn location(&self, at: gownc::Span) -> (&str, &str, gownc::Span) {
+        gownc::StandardSource::location(self, at)
+    }
+}
+
 fn quote(text: &str) -> String {
     let mut out = String::from("\"");
     for ch in text.chars() {
@@ -36,7 +52,11 @@ fn point(file: &str, at: gownc::Span) -> String {
         at.column
     )
 }
-pub(super) fn render(file: &str, error: &gownc::Diagnostic, files: Option<&Sources>) -> String {
+pub(super) fn render(
+    file: &str,
+    error: &gownc::Diagnostic,
+    files: Option<&dyn Locations>,
+) -> String {
     let related = error
         .related
         .iter()

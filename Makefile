@@ -12,6 +12,7 @@ test:
 	$(CARGO) test --workspace --offline --locked
 smoke: build
 	$(PYTHON) tests/smoke.py "$(GOWN)"
+	$(PYTHON) tests/bundled_diagnostics.py
 	$(PYTHON) tests/local_packages.py "$(GOWN)"
 	$(PYTHON) tests/modules.py "$(GOWN)"
 	$(PYTHON) tests/tooling.py "$(GOWN)"

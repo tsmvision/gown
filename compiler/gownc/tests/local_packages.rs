@@ -493,7 +493,7 @@ func main() { println(apply(ops.Add)) }"#;
             assert!(e.diagnostic.related[0]
                 .1
                 .starts_with("imported here as func("));
-            let help = e.diagnostic.help.unwrap();
+            let help = e.diagnostic.help.as_deref().unwrap();
             if source.contains("&int") {
                 assert_eq!(help, "callback input 1 requires 'int', found '&int'");
             } else {

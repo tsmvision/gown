@@ -14,7 +14,7 @@ mod maps;
 mod mir;
 mod sema;
 mod stdlib;
-pub use stdlib::standard_packages;
+pub use stdlib::{standard_packages, StandardSource};
 mod testing;
 mod unicode;
 pub use testing::{check_tests, emit_test, test_cases, TestCase};
@@ -29,11 +29,13 @@ pub struct Span {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
+    /// Present for errors in a catalog source, independent of loader indices.
+    pub standard: Option<&'static StandardSource>,
     pub span: Span,
     pub code: &'static str,
     pub message: String,
     pub related: Vec<(Span, String)>,
-    pub help: Option<String>,
+    pub help: Option<Box<str>>,
 }
 impl Diagnostic {
     fn note(mut self, at: Span, message: impl Into<String>) -> Self {
@@ -41,7 +43,7 @@ impl Diagnostic {
         self
     }
 
-    fn help(mut self, message: impl Into<String>) -> Self {
+    fn help(mut self, message: impl Into<Box<str>>) -> Self {
         self.help = Some(message.into());
         self
     }
@@ -59,6 +61,7 @@ impl std::error::Error for Diagnostic {}
 impl Span {
     fn error(self, code: &'static str, msg: impl Into<String>) -> Diagnostic {
         Diagnostic {
+            standard: None,
             span: self,
             code,
             message: msg.into(),
@@ -594,7 +597,7 @@ pub trait PackageLoader {
 }
 
 /// Explicit packages come first, followed by successful loader calls in order.
-/// None denotes the entry file.
+/// None denotes the entry file unless diagnostic.standard identifies a bundled source.
 #[derive(Debug, PartialEq, Eq)]
 pub struct PackageDiagnostic {
     pub package: Option<usize>,

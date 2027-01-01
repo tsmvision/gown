@@ -36,6 +36,7 @@ impl PackageId {
 
 struct Unit {
     id: Option<PackageId>,
+    standard: Option<&'static crate::StandardSource>,
     module: frontend::Module,
     next: usize,
 }
@@ -44,6 +45,16 @@ fn located(package: Option<usize>, diagnostic: crate::Diagnostic) -> PackageDiag
     PackageDiagnostic {
         package,
         diagnostic,
+    }
+}
+
+fn report_for(
+    id: Option<PackageId>,
+    standard: Option<&'static crate::StandardSource>,
+) -> impl Fn(crate::Diagnostic) -> PackageDiagnostic + Copy {
+    move |mut error| {
+        error.standard = standard;
+        located(id.and_then(PackageId::source), error)
     }
 }
 
@@ -257,6 +268,7 @@ fn order(
     assets(&mut root, None, &mut loader).map_err(|e| located(None, e))?;
     let mut stack = vec![Unit {
         id: None,
+        standard: None,
         module: root,
         next: 0,
     }];
@@ -268,7 +280,7 @@ fn order(
         if let Some(import) = unit.module.imports.get(unit.next) {
             unit.next += 1;
             let path = import.path.as_str();
-            let parent = unit.id.and_then(PackageId::source);
+            let parent = report_for(unit.id, unit.standard);
             let known = paths.get(path).copied();
             if let Some(id) = known {
                 if visited.contains(&id) {
@@ -283,30 +295,26 @@ fn order(
                         .map(|frame| frame.module.imports[frame.next - 1].path.as_str())
                         .collect::<Vec<_>>()
                         .join(" -> ");
-                    return Err(located(
-                        parent,
-                        at.error("E101", format!("import cycle through {chain}"))
+                    return Err(parent(at.error("E101", format!("import cycle through {chain}"))
                             .help("remove this dependency or move shared functions into a separate package"),
                     ));
                 }
             }
-            let (id, files) = if let Some(PackageId::Local(index)) = known {
+            let (id, files, standard) = if let Some(PackageId::Local(index)) = known {
                 // Every dynamically loaded package is already active or visited.
-                (PackageId::Local(index), vec![packages[index].source])
+                (PackageId::Local(index), vec![packages[index].source], None)
             } else if let Some((import_path, Some(source))) =
                 crate::stdlib::source_for(path, profile)
             {
                 if path == "hash/maphash" && profile != Profile::Std {
-                    return Err(located(
-                        parent,
+                    return Err(parent(
                         import
                             .at
                             .error("E302", "hash/maphash requires the std profile"),
                     ));
                 }
                 if profile == Profile::Core {
-                    return Err(located(
-                        parent,
+                    return Err(parent(
                         import
                             .at
                             .error("E302", format!("{path} requires alloc or std")),
@@ -315,21 +323,17 @@ fn order(
                 let name = import_path.rsplit('/').next().unwrap();
                 let id = PackageId::Bundled(name);
                 paths.insert(path.to_owned(), id);
-                (id, vec![source])
+                (id, vec![source.joined], Some(source))
             } else {
                 let Some(provider) = loader.as_deref_mut() else { continue };
                 if crate::stdlib::lookup(path).is_some() {
                     continue;
                 }
                 if !valid_path(path) {
-                    return Err(located(
-                        parent,
-                        import.at.error("E101", "invalid local import path"),
-                    ));
+                    return Err(parent(import.at.error("E101", "invalid local import path")));
                 }
                 let files = provider.load_files(path).map_err(|reason| {
-                    located(
-                        parent,
+                    parent(
                         import
                             .at
                             .error("E101", format!("cannot load package '{path}': {reason}")),
@@ -338,13 +342,15 @@ fn order(
                 let id = PackageId::Local(next_source);
                 next_source += 1;
                 paths.insert(path.to_owned(), id);
-                (id, files)
+                (id, files, None)
             };
             active.insert(id);
-            let mut module = local_module(path, &files).map_err(|e| located(id.source(), e))?;
-            assets(&mut module, Some(path), &mut loader).map_err(|e| located(id.source(), e))?;
+            let report = report_for(Some(id), standard);
+            let mut module = local_module(path, &files).map_err(report)?;
+            assets(&mut module, Some(path), &mut loader).map_err(report)?;
             stack.push(Unit {
                 id: Some(id),
+                standard,
                 module,
                 next: 0,
             });
@@ -416,8 +422,7 @@ pub(crate) fn lower(
                 }
                 _ => continue,
             };
-            return Err(located(
-                unit.id.and_then(PackageId::source),
+            return Err(report_for(unit.id, unit.standard)(
                 f.at.error("E301", format!("'{}' is reserved by {owner}", f.name)),
             ));
         }
@@ -439,8 +444,14 @@ pub(crate) fn lower(
     let mut view_bounds = HashMap::new();
     let mut result = Vec::new();
     let mut initializers = Vec::new();
-    for Unit { id, mut module, .. } in ordered {
-        let report = |e| located(id.and_then(PackageId::source), e);
+    for Unit {
+        id,
+        standard,
+        mut module,
+        ..
+    } in ordered
+    {
+        let report = report_for(id, standard);
         let module_at = module.package_at;
         table.options = Options {
             library: id.is_some() || options.library,
@@ -579,4 +590,34 @@ pub(crate) fn lower(
     }
     cmp::retain_reducers(&mut result);
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_errors_keep_source_coordinates_without_using_loader_indices() {
+        let source = crate::stdlib::lookup("embed").unwrap().1.unwrap();
+        let line = crate::source_lines(include_str!("../../../../src/embed/embed.gown")) + 1;
+        let at = Span { line, column: 3 };
+        let error = at
+            .error("E201", "conflicting loan")
+            .note(Span { line: 1, column: 1 }, "first");
+        let report = report_for(Some(PackageId::Bundled("embed")), Some(source))(error.clone());
+        assert_eq!(report.package, None);
+        let files = report.diagnostic.standard.unwrap();
+        let (path, _, pos) = files.location(report.diagnostic.span);
+        assert_eq!((path, pos.line, pos.column), ("src/embed/open.gown", 1, 3));
+        assert_eq!(
+            files.location(report.diagnostic.related[0].0).0,
+            "src/embed/embed.gown"
+        );
+        let local = report_for(Some(PackageId::Local(2)), None)(error.clone());
+        assert_eq!(local.package, Some(2));
+        assert!(local.diagnostic.standard.is_none());
+        let entry = report_for(None, None)(error);
+        assert_eq!(entry.package, None);
+        assert!(entry.diagnostic.standard.is_none());
+    }
 }

@@ -146,7 +146,11 @@ fn render(filename: &str, source: &str, error: gownc::Diagnostic) -> String {
 fn render_files(files: &Sources, error: gownc::Diagnostic) -> String {
     diagnostic_files(files, error, false)
 }
-fn diagnostic_files(files: &Sources, mut error: gownc::Diagnostic, json: bool) -> String {
+fn diagnostic_files(
+    files: &dyn diagnostics::Locations,
+    mut error: gownc::Diagnostic,
+    json: bool,
+) -> String {
     let (filename, source, at) = files.location(error.span);
     error.span = at;
     // Ownership diagnostics can also name a use in the explanation.
@@ -169,7 +173,7 @@ fn render_at(
     filename: &str,
     source: &str,
     error: gownc::Diagnostic,
-    files: Option<&Sources>,
+    files: Option<&dyn diagnostics::Locations>,
 ) -> String {
     use std::fmt::Write;
     let mut out = format!("{filename}:{error}");
@@ -224,6 +228,7 @@ fn read_source(filename: &str) -> Result<String, String> {
             .rposition(|&b| b == b'\n')
             .map_or(offset + 1, |i| offset - i);
         let error = gownc::Diagnostic {
+            standard: None,
             span: gownc::Span { line, column },
             code: "E001",
             message: format!(
@@ -262,6 +267,9 @@ fn diagnose(
 ) -> String {
     if let Some(message) = root.as_mut().and_then(|r| r.source_error.take()) {
         return message;
+    }
+    if let Some(standard) = error.diagnostic.standard {
+        return diagnostic_files(standard, error.diagnostic, json);
     }
     match error.package {
         None => diagnostic_files(entry, error.diagnostic, json),

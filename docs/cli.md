@@ -28,6 +28,7 @@ Use `gown <command> [arguments]`. Prefer single-dash flags before the input. Val
 - When the reader of a pipe closes early, the driver finishes cleanup and exits quietly with status 141 on Unix or 1 on Windows. The Unix status matches the shell result for Go's SIGPIPE. Gown returns the status directly. Other output failures include a diagnostic on standard error.
 - A successful `gown build` leaves both streams empty. Run the executable at the requested `-o` path or the default `build/<name>` path, with the host executable suffix. An existing output is protected.
 - A missing value for a flag such as `-package-root` is a usage error. Both dash spellings produce `flag needs an argument: -package-root`, command usage on standard error and status 2. A provided path that fails package validation has status 1.
+- Errors in a bundled source identify the original toolchain path such as `src/embed/open.gown`. Text and JSON use file-local line numbers for the error and related notes. A bad argument in application code still points at the call site.
 - A compilation failure has status 1. Preserve file, line, column, error code, reason and available notes. Keep diagnostics separate from generated output. A rejected input produces neither IR nor an executable.
 
 ## Test output

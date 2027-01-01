@@ -2,15 +2,57 @@
 //! are reserved. Files in src/internal and test packages stay private.
 //! Compiler-assisted packages also use the tables in sema/packages.rs.
 
+/// The compiler parses package fragments as one source. Keep their original
+/// names and byte boundaries for diagnostics without storing the text twice.
+#[derive(PartialEq, Eq)]
+pub struct StandardSource {
+    pub(crate) joined: &'static str,
+    parts: &'static [(&'static str, usize)],
+}
+
+impl std::fmt::Debug for StandardSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list()
+            .entries(self.parts.iter().map(|p| p.0))
+            .finish()
+    }
+}
+
+impl StandardSource {
+    /// Resolve a package span to a source path, original text and file-local span.
+    pub fn location(&self, mut pos: crate::Span) -> (&'static str, &'static str, crate::Span) {
+        let mut start = 0;
+        for (i, &(path, size)) in self.parts.iter().enumerate() {
+            let text = &self.joined[start..start + size];
+            // The macro inserts a newline after each file, even after an
+            // unterminated last line. Byte lengths also preserve Unicode.
+            let lines = text.bytes().filter(|&c| c == b'\n').count() + 1;
+            if pos.line <= lines || i + 1 == self.parts.len() {
+                pos.line = pos.line.min(lines);
+                return (path, text, pos);
+            }
+            pos.line -= lines;
+            start += size + 1;
+        }
+        unreachable!("a bundled package always contains a source file")
+    }
+}
+
+type Entry = (&'static str, Option<&'static StandardSource>);
+
 macro_rules! source {
-    ($($file:literal),+ $(,)?) => {
-        Some(concat!($(include_str!(concat!("../../../src/", $file)), "\n",)+))
-    };
+    ($($file:literal),+ $(,)?) => {{
+        const SOURCE: StandardSource = StandardSource {
+            joined: concat!($(include_str!(concat!("../../../src/", $file)), "\n",)+),
+            parts: &[$((concat!("src/", $file), include_str!(concat!("../../../src/", $file)).len())),+],
+        };
+        Some(&SOURCE)
+    }};
 }
 
 // An entry with Gown source goes through the ordinary dependency walker.
 // Other entries need compiler-defined types, operations or host bindings.
-const PACKAGES: &[(&str, Option<&str>)] = &[
+const PACKAGES: &[Entry] = &[
     ("bufio", None),
     ("bytes", None),
     ("cmp", None),
@@ -108,16 +150,13 @@ pub fn standard_packages() -> impl Iterator<Item = &'static str> {
     PACKAGES.iter().map(|entry| entry.0)
 }
 
-pub(crate) fn lookup(path: &str) -> Option<(&'static str, Option<&'static str>)> {
+pub(crate) fn lookup(path: &str) -> Option<Entry> {
     let i = PACKAGES.binary_search_by_key(&path, |entry| entry.0).ok()?;
     Some(PACKAGES[i])
 }
 
 // The host decimal parser and formatter are available only in std.
-pub(crate) fn source_for(
-    path: &str,
-    profile: crate::Profile,
-) -> Option<(&'static str, Option<&'static str>)> {
+pub(crate) fn source_for(path: &str, profile: crate::Profile) -> Option<Entry> {
     if path == "flag" && profile == crate::Profile::Alloc {
         return Some(("flag", source!("flag/flag.gown", "flag/alloc.gown")));
     }
@@ -127,6 +166,42 @@ pub(crate) fn source_for(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locate_fragments_by_utf8_bytes_and_inserted_newlines() {
+        const SOURCE: StandardSource = StandardSource {
+            joined: "one π\n한글\nsecond\n\nthird\n",
+            parts: &[("first", "one π\n한글".len()), ("middle", 7), ("last", 5)],
+        };
+        for (global, file, local, text) in [
+            (2, "first", 2, "one π\n한글"),
+            (3, "middle", 1, "second\n"),
+            (4, "middle", 2, "second\n"),
+            (5, "last", 1, "third"),
+            (6, "last", 1, "third"),
+        ] {
+            let (path, body, at) = SOURCE.location(crate::Span {
+                line: global,
+                column: 8,
+            });
+            assert_eq!((path, body, at.line, at.column), (file, text, local, 8));
+        }
+    }
+
+    #[test]
+    fn catalog_locations_include_the_selected_profile() {
+        for (profile, file) in [
+            (crate::Profile::Alloc, "src/flag/alloc.gown"),
+            (crate::Profile::Std, "src/flag/float.gown"),
+        ] {
+            let source = source_for("flag", profile).unwrap().1.unwrap();
+            let (path, _, at) = source.location(crate::Span {
+                line: crate::source_lines(include_str!("../../../src/flag/flag.gown")) + 1,
+                column: 1,
+            });
+            assert_eq!((path, at.line), (file, 1));
+        }
+    }
 
     #[test]
     fn catalog_is_sorted_unique_and_reserved() {

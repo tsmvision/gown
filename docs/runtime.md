@@ -144,6 +144,8 @@ Every embedded binding uses a private constant descriptor. Functions in the same
 
 [ReadDir](../src/embed/embed.gown) finds the first path with the requested prefix. Only the matching range contributes children. The temporary map stores byte lengths for files and a negative marker for directories. Sorting the collected names handles a directory such as `a` before a file such as `a.b`. The returned slice owns its entries and each [metadata snapshot](../src/io/fs/readdir.gown) owns its name. The listing reads sizes from descriptors without copying file contents.
 
+A missing non-root path in an empty FS cannot have descendants. Return immediately before building a directory prefix. This keeps the [embedded binary and text test](../tests/pass/go-embedded.gown) at three acquisitions and releases in each native build.
+
 An [open embedded file](../src/embed/open.gown) stores a copy of its bytes. A directory stores sorted names and sizes. The cursor belongs to the handle. An empty name marks the invalid zero value. The seek implementation checks both bounds before adding the offset, including large positive and negative deltas. A valid handle can be closed repeatedly. Scope cleanup releases the owned buffers. No host path is reopened.
 
 ## Environment lookup

@@ -61,6 +61,7 @@ func prefix(dir &string) string {
 
 func isDirectory(names &[]string, dir &string) bool {
 	if dir == "." { return true }
+	if len(names) == 0 { return false }
 	start := prefix(dir)
 	i := lowerBound(names, start)
 	return i < len(names) && strings.HasPrefix(names[i], start)
