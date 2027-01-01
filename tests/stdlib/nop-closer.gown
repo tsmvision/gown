@@ -1,0 +1,33 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/io.go and src/io/ioutil/ioutil.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"io/ioutil"
+	"strings"
+)
+
+func main() {
+	for i := 0; i <= 511; i++ {
+		text := strings.Repeat("aπ", i)
+		src := strings.NewReader(text)
+		plain := ioutil.NopCloser(&mut src)
+		fmt.Println(plain.Close() == nil)
+		block := make([]byte, 1+i%17)
+		n, status := plain.Read(&mut block)
+		fmt.Println(n, status == nil, plain.Close() == nil)
+		rest, problem := io.ReadAll(&mut plain)
+		fmt.Println(len(rest), problem == nil, plain.Close() == nil, src.Len())
+		var from bytes.Buffer
+		var to bytes.Buffer
+		from.WriteString(text)
+		stream := io.NopCloser(&mut from)
+		fmt.Println(stream.Close() == nil)
+		total, err := io.Copy(&mut to, &mut stream)
+		fmt.Println(total, err == nil, to.String() == text, stream.Close() == nil, from.Len())
+	}
+}

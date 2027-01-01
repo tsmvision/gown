@@ -92,6 +92,9 @@ impl Table {
             }
             if let Some(symbol) = self.local_imports.get(&path) {
                 self.packages.insert(local, symbol.clone());
+                if path == "io/ioutil" {
+                    self.nop_signatures();
+                }
                 continue;
             }
             self.packages.insert(local, package.to_owned());

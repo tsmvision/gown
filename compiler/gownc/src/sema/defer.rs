@@ -120,6 +120,7 @@ impl Builder<'_> {
                 | Ty::StringReader
                 | Ty::CodecReader(_)
                 | Ty::StreamReader
+                | Ty::NopReader(_)
                 | Ty::SectionReader
                 | Ty::MultiReader
                 | Ty::MultiWriter

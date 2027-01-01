@@ -93,6 +93,7 @@ fn ty(t: Ty) -> String {
             "%codec.stream".into()
         }
         Ty::CodecWriter(codec) | Ty::CodecReader(codec) => format!("%{}.stream", codec.package()),
+        Ty::NopReader(_) => "%io.nop".into(),
         Ty::StreamReader => "%io.reader".into(),
         Ty::MultiReader | Ty::MultiWriter => "%io.multi".into(),
         Ty::SectionReader => "%io.section".into(),
@@ -1054,6 +1055,13 @@ done:
         header.push_str(include_str!("section.ll"));
     }
     let copy_n = calls("bytes.copyN");
+    if uses(Ty::NopReader(false))
+        || uses(Ty::NopReader(true))
+        || calls("io.NopCloser")
+        || calls("internal.nopWithWriterTo")
+    {
+        header.push_str(include_str!("io-nop.ll"));
+    }
     if uses(Ty::StreamReader) || calls("io.LimitReader") || calls("io.TeeReader") || copy_n {
         header.push_str(include_str!("io-reader.ll"));
         if copy_n {

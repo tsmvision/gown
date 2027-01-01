@@ -34,6 +34,7 @@ impl CallResult {
                 Ty::BytesReader
                 | Ty::StringReader
                 | Ty::StreamReader
+                | Ty::NopReader(_)
                 | Ty::CodecReader(_)
                 | Ty::SectionReader
                 | Ty::MultiReader,

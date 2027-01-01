@@ -1,0 +1,7 @@
+package main
+import "io"
+func bad(r &mut io.readerWriterTo) {}
+
+func main() {
+	println(0)
+}

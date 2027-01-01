@@ -89,6 +89,8 @@ pub(crate) enum Ty {
     CodecWriter(Codec),
     CodecReader(Codec),
     StreamReader,
+    // A projected reader plus an optional WriteTo entry.
+    NopReader(bool),
     MultiReader,
     MultiWriter,
     SectionReader,

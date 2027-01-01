@@ -205,6 +205,7 @@ impl Builder<'_> {
                         | Ty::CodecWriter(_)
                         | Ty::CodecReader(_)
                         | Ty::StreamReader
+                        | Ty::NopReader(_)
                         | Ty::MultiReader
                         | Ty::MultiWriter
                         | Ty::SectionReader

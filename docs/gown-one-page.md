@@ -1545,6 +1545,30 @@ func main() {
 
 The three lines are `A+B &amp; C`, `A%2BB+%26+C` and `A+B & C`.
 
+### Readers with a no-op close
+
+```gown
+package main
+
+import (
+    "io"
+    "strings"
+)
+
+func main() {
+    src := strings.NewReader("abc")
+    r := io.NopCloser(&mut src)
+    r.Close()
+    data, err := io.ReadAll(&mut r)
+    if err == nil { println(len(data)) }
+    println(src.Len())
+}
+```
+
+This prints `3` and `0`. Use `io.NopCloser` to pass a reader to an API that borrows an `io.ReadCloser`. Each `Close()` returns `nil` and leaves the original stream open. Reading still advances the original position. In `std`, `io/ioutil.NopCloser` has the same behavior.
+
+The wrapper borrows the source exclusively until its last use. Keep it in its declaring scope and close an owned file separately. A source that exposes both `Read` and the checked `io.WriterTo` signature also supplies `WriteTo` through the wrapper. In this case `io.Copy` forwards to `WriteTo`. A borrow already narrowed to `io.Reader` exposes only `Read`.
+
 ### Stream writers and closable readers
 
 ```gown

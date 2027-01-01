@@ -1,0 +1,11 @@
+package main
+import (
+	"io"
+	"bytes"
+)
+
+func main() {
+	var src bytes.Buffer
+	r := io.NopCloser(&mut src)
+	defer r.Close()
+}

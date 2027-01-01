@@ -1,0 +1,13 @@
+package main
+import (
+	"io"
+	"bytes"
+	"strings"
+)
+
+func main() {
+	s := strings.NewReader("x")
+	r := io.NopCloser(&mut s)
+	var sink bytes.Buffer
+	r.WriteTo(&mut sink)
+}

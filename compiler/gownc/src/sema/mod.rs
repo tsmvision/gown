@@ -213,6 +213,16 @@ impl Table {
             Ty::StringReader => Some("strings.Reader"),
             Ty::HexDumper => Some("hex.dumper"),
             Ty::Logger => Some("log.Logger"),
+            Ty::NopReader(false) if name == "WriteTo" => {
+                return Err(at
+                    .error(
+                        "E101",
+                        "the reader wrapped by io.NopCloser has no WriteTo method",
+                    )
+                    .help("use io.Copy with the wrapped reader"));
+            }
+            Ty::NopReader(false) => Some("io.nop"),
+            Ty::NopReader(true) => Some("io.nopWriter"),
             Ty::StreamReader => Some("io.streamReader"),
             Ty::MultiReader => Some("io.multiReader"),
             Ty::MultiWriter => Some("io.multiWriter"),
@@ -902,6 +912,7 @@ impl Builder<'_> {
             Ty::HexDumper => "hex dumper".into(),
             Ty::CodecWriter(c) => format!("{} encoder", c.package()),
             Ty::CodecReader(c) => format!("{} decoder", c.package()),
+            Ty::NopReader(_) => "io.NopCloser reader".into(),
             Ty::StreamReader => "io reader adapter".into(),
             Ty::MultiReader => "io multi-reader".into(),
             Ty::MultiWriter => "io multi-writer".into(),
@@ -2247,6 +2258,7 @@ impl Builder<'_> {
                         | Ty::StringReader
                         | Ty::CodecReader(_)
                         | Ty::StreamReader
+                        | Ty::NopReader(_)
                         | Ty::SectionReader
                         | Ty::MultiReader
                 ) {
@@ -3065,6 +3077,21 @@ impl Builder<'_> {
                     .help(format!("pass an encoding such as {package}.StdEncoding"))
             })?);
         }
+        if matches!(name.as_str(), "io.NopCloser" | "ioutil.NopCloser") {
+            // Never infer this capability from a package name. Check the
+            // receiver and the complete signature before projecting a slot.
+            let forwards = args
+                .first()
+                .and_then(|arg| self.argument_type(arg))
+                .map(|ty| self.table.has_writer_to(ty, at))
+                .unwrap_or(false);
+            name = if forwards {
+                "internal.nopWithWriterTo"
+            } else {
+                "io.NopCloser"
+            }
+            .into();
+        }
         // Inspect static endpoint types before evaluating arguments. Go 1.0.1
         // tries ReaderFrom before WriterTo. Keep dst before src even for WriteTo.
         if args.len() == 2 {
@@ -3082,6 +3109,9 @@ impl Builder<'_> {
                     Some(Ty::ByteBuffer) => Some("bytes.Buffer.WriteString"),
                     _ => None,
                 },
+                "io.Copy" if self.argument_type(&args[1]) == Some(Ty::NopReader(true)) => {
+                    Some("internal.nopCopy")
+                }
                 "io.Copy" if self.argument_type(&args[0]) == Some(Ty::ByteBuffer) => {
                     Some("bytes.Buffer.ReadFrom")
                 }
@@ -3550,6 +3580,7 @@ impl Builder<'_> {
                 | Ty::StringReader
                 | Ty::SectionReader
                 | Ty::StreamReader
+                | Ty::NopReader(_)
                 | Ty::Scanner
                 | Ty::Logger
                 | Ty::HexDumper

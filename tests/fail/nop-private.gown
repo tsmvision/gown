@@ -1,0 +1,10 @@
+package main
+import (
+	"io"
+	"bytes"
+)
+
+func main() {
+	var b bytes.Buffer
+	io.nopWithWriterTo(&mut b)
+}

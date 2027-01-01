@@ -267,9 +267,53 @@ impl Table {
         }
     }
 
+    pub(super) fn nop_signatures(&mut self) {
+        self.register(
+            "io.NopCloser",
+            &[(Mode::Unique, Ty::READER)],
+            &[Ty::NopReader(false)],
+        );
+        self.register(
+            "internal.nopWithWriterTo",
+            &[(
+                Mode::Unique,
+                Ty::Interface(
+                    IO_INTERFACES
+                        .iter()
+                        .position(|(name, _)| *name == "io.readerWriterTo")
+                        .unwrap(),
+                ),
+            )],
+            &[Ty::NopReader(true)],
+        );
+        for (writer, name) in [(false, "io.nop"), (true, "io.nopWriter")] {
+            for method in ["Read", "Close"] {
+                self.functions.insert(
+                    format!("{name}.{method}"),
+                    io_method(Ty::NopReader(writer), method),
+                );
+            }
+        }
+        self.functions.insert(
+            "io.nopWriter.WriteTo".into(),
+            io_method(Ty::NopReader(true), "WriteTo"),
+        );
+        self.register(
+            "internal.nopCopy",
+            &[
+                (Mode::Unique, Ty::IO_WRITER),
+                (Mode::Unique, Ty::NopReader(true)),
+            ],
+            &[Ty::INT, Ty::Error],
+        );
+    }
+
     pub(super) fn io_signatures(&mut self) {
+        self.nop_signatures();
         for (id, &(name, _)) in IO_INTERFACES.iter().enumerate() {
-            self.types.insert(name.into(), Ty::Interface(id));
+            if name != "io.readerWriterTo" {
+                self.types.insert(name.into(), Ty::Interface(id));
+            }
         }
         let integer = (Mode::Value, Ty::INT);
         self.types
@@ -366,6 +410,8 @@ pub(super) const IO_INTERFACES: &[(&str, &[&str])] = &[
     ("io.ReadSeekCloser", &["Close", "Read", "Seek"]),
     ("io.ByteWriter", &["WriteByte"]),
     ("io.StringWriter", &["WriteString"]),
+    // Private projection for the optional method in io.NopCloser.
+    ("io.readerWriterTo", &["Read", "WriteTo"]),
 ];
 
 pub(super) fn io_method(ty: Ty, method: &str) -> Signature {
@@ -404,18 +450,24 @@ pub(super) fn io_method(ty: Ty, method: &str) -> Signature {
 }
 
 impl Table {
+    fn checked_io_method(&self, ty: Ty, name: &str, at: Span) -> Option<String> {
+        let symbol = self.method(ty, name, at).ok()?;
+        let found = self.functions.get(&symbol)?;
+        (found == &io_method(ty, name) && !self.cleanup_methods.contains_key(&symbol))
+            .then_some(symbol)
+    }
+
+    pub(super) fn has_writer_to(&self, ty: Ty, at: Span) -> bool {
+        self.checked_io_method(ty, "Read", at).is_some()
+            && self.checked_io_method(ty, "WriteTo", at).is_some()
+    }
+
     // Go's io.WriteString first requires a Writer. A concrete receiver
     // may bypass the byte copy only when both method signatures match.
     pub(super) fn direct_string_writer(&self, ty: Ty, at: Span) -> Option<String> {
         ty.record_id()?;
-        let matches = |name| {
-            let symbol = self.method(ty, name, at).ok()?;
-            let found = self.functions.get(&symbol)?;
-            (found == &io_method(ty, name) && !self.cleanup_methods.contains_key(&symbol))
-                .then_some(symbol)
-        };
-        matches("Write")?;
-        matches("WriteString")
+        self.checked_io_method(ty, "Write", at)?;
+        self.checked_io_method(ty, "WriteString", at)
     }
 }
 

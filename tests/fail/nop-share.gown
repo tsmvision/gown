@@ -1,0 +1,10 @@
+package main
+import (
+	"io/ioutil"
+	"bytes"
+)
+
+func main() {
+	var src bytes.Buffer
+	ioutil.NopCloser(src)
+}

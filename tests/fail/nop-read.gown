@@ -1,0 +1,12 @@
+package main
+import (
+	"io"
+	"bytes"
+)
+
+func main() {
+	var b bytes.Buffer
+	r := io.NopCloser(&mut b)
+	b.WriteString("x")
+	r.Close()
+}
