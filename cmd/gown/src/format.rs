@@ -34,7 +34,7 @@ fn replace(path: &Path, original: &str, formatted: &str) -> io::Result<()> {
     result
 }
 
-pub(super) fn run(path: &Path, check: bool) -> Result<u8, String> {
+pub(super) fn run(console: &mut Output, path: &Path, check: bool) -> Result<u8, String> {
     let files = Sources::select(path, true)?;
     let formatted = gownc::format_files(&files.texts()).map_err(|e| render_files(&files, e))?;
     let mut status = 0;
@@ -47,7 +47,7 @@ pub(super) fn run(path: &Path, check: bool) -> Result<u8, String> {
         } else {
             replace(Path::new(name), text, &new).map_err(|e| format!("{name}: {e}"))?;
         }
-        println!("{name}");
+        writeln!(console, "{name}");
     }
     Ok(status)
 }

@@ -62,6 +62,15 @@ def check_cli(gown, version, work):
     assert paths == sorted(set(paths)) and "testing" not in paths
     assert {"encoding/base32", "encoding/binary", "net/http", "slices", "unicode/utf8"} <= set(paths)
     assert "usage: gown list" in run("list", "std", "extra", status=2)
+    # Close the reader before starting the command to avoid a race with short output.
+    for args in (("list", "std"), ("help",), ("version",)):
+        reader, writer = os.pipe()
+        os.close(reader)
+        try:
+            child = subprocess.run([gown, *args], cwd=work, stdout=writer, stderr=subprocess.PIPE, timeout=30)
+        finally:
+            os.close(writer)
+        assert child.returncode == (1 if os.name == "nt" else 141) and not child.stderr, (args, child)
     print("Verified all command help, usage, streams, exit codes and", len(paths), "standard imports")
 
 

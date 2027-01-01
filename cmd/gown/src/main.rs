@@ -3,8 +3,10 @@ mod cli;
 mod diagnostics;
 mod distribution;
 mod format;
+mod output;
 mod project;
 mod testing;
+use output::Output;
 use project::{PackageRoot, Sources};
 use std::{
     collections::BTreeMap,
@@ -275,21 +277,22 @@ fn diagnose(
     }
 }
 
-fn execute() -> Result<u8, String> {
+fn execute(console: &mut Output) -> Result<u8, String> {
     distribution::check()?;
-    let cli::Invocation { args, local_test } = match cli::arguments(env::args().skip(1).collect()) {
-        Ok(Some(args)) => args,
-        Ok(None) => return Ok(0),
-        Err(message) => {
-            eprintln!("{message}");
-            return Ok(2);
-        }
-    };
+    let cli::Invocation { args, local_test } =
+        match cli::arguments(console, env::args().skip(1).collect()) {
+            Ok(Some(args)) => args,
+            Ok(None) => return Ok(0),
+            Err(message) => {
+                let _ = io::Write::write_fmt(&mut io::stderr(), format_args!("{message}\n"));
+                return Ok(2);
+            }
+        };
     let a: Vec<_> = args.iter().map(String::as_str).collect();
     if a.first() == Some(&"fmt") {
         return match a.as_slice() {
-            [_, path] => format::run(Path::new(path), false),
-            [_, path, "--check"] => format::run(Path::new(path), true),
+            [_, path] => format::run(console, Path::new(path), false),
+            [_, path, "--check"] => format::run(console, Path::new(path), true),
             _ => Err(format!(
                 "gown {}: invalid arguments. Run 'gown help {}'.",
                 a[0], a[0]
@@ -511,6 +514,7 @@ fn execute() -> Result<u8, String> {
             let ir = gownc::emit_test(&source, case, options, &packages, loader)
                 .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, true, json))?;
             report.run(
+                console,
                 &entry,
                 case,
                 &ir,
@@ -528,11 +532,11 @@ fn execute() -> Result<u8, String> {
             gownc::check_tests(&source, options, &packages, loader)
                 .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, true, json))?;
             if cases.is_empty() && !entry.0.iter().any(|(name, _)| name.ends_with("_test.gown")) {
-                println!("?   \t{package}\t[no test files]");
+                writeln!(console, "?   \t{package}\t[no test files]");
                 return Ok(0);
             }
         }
-        return Ok(report.finish(&package));
+        return Ok(report.finish(console, &package));
     }
     let mut provider = project::Loader {
         entry: path,
@@ -544,13 +548,13 @@ fn execute() -> Result<u8, String> {
     if cmd == "doc" {
         let doc = gownc::doc_files(&source, options, &packages, loader)
             .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false, json))?;
-        print!("{doc}");
+        write!(console, "{doc}");
         return Ok(0);
     }
     if cmd == "emit-header" {
         let header = gownc::emit_header_files(&source, options, &packages, loader)
             .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false, json))?;
-        print!("{header}");
+        write!(console, "{header}");
         return Ok(0);
     }
     let result = if debug {
@@ -569,16 +573,17 @@ fn execute() -> Result<u8, String> {
     let Some(ir) = ir else { return Ok(0) };
 
     if cmd == "emit-llvm" {
-        print!("{ir}");
+        write!(console, "{ir}");
         return Ok(0);
     }
     compile(path, &ir, cmd == "run", output)
 }
 fn main() -> ExitCode {
-    match execute() {
+    let mut stdout = Output::new(io::stdout());
+    match execute(&mut stdout).and_then(|code| stdout.finish(code)) {
         Ok(v) => ExitCode::from(v),
         Err(e) => {
-            eprintln!("{e}");
+            let _ = io::Write::write_fmt(&mut io::stderr(), format_args!("{e}\n"));
             ExitCode::FAILURE
         }
     }

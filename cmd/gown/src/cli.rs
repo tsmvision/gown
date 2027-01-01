@@ -3,7 +3,7 @@
 // Adapted from go1.27.5 src/cmd/go/internal/help/help.go, src/cmd/go/main.go
 // and src/cmd/go/internal/version/version.go. See src/slices/LICENSE and PATENTS.
 
-use crate::distribution::VERSION;
+use crate::{distribution::VERSION, output::Output};
 use std::env::consts::{ARCH, OS};
 use std::fmt::Write;
 
@@ -101,21 +101,24 @@ fn usage(cmd: &Command) -> String {
     )
 }
 
-fn help(args: &[String]) -> Result<(), String> {
+fn help(console: &mut Output, args: &[String]) -> Result<(), String> {
     if args.is_empty() {
-        println!("{}", summary());
+        writeln!(console, "{}", summary());
         return Ok(());
     }
     if let [topic] = args {
         if let Some(cmd) = COMMANDS.iter().find(|c| c.name == topic) {
-            println!("usage: gown {}\n\n{}", cmd.usage, cmd.long);
+            writeln!(console, "usage: gown {}\n\n{}", cmd.usage, cmd.long);
             if cmd.usage.contains("flags") {
-                println!("\nFor more about build flags, see 'gown help buildflags'.");
+                writeln!(
+                    console,
+                    "\nFor more about build flags, see 'gown help buildflags'."
+                );
             }
             return Ok(());
         }
         if let Some((_, _, description)) = TOPICS.iter().find(|t| t.0 == topic) {
-            println!("{description}");
+            writeln!(console, "{description}");
             return Ok(());
         }
     }
@@ -148,11 +151,14 @@ pub(super) struct Invocation {
 
 // Render informational commands before touching a project or its dependencies.
 // Normalize flags to the driver form while retaining the original input path.
-pub(super) fn arguments(args: Vec<String>) -> Result<Option<Invocation>, String> {
+pub(super) fn arguments(
+    console: &mut Output,
+    args: Vec<String>,
+) -> Result<Option<Invocation>, String> {
     let mut iter = args.into_iter();
     let Some(name)=iter.next() else { return Err(summary()) };
     if name == "help" {
-        help(iter.as_slice())?;
+        help(console, iter.as_slice())?;
         return Ok(None);
     }
     if matches!(name.as_str(), "-h" | "--help" | "-help") {
@@ -176,7 +182,7 @@ pub(super) fn arguments(args: Vec<String>) -> Result<Option<Invocation>, String>
         if iter.len() != 0 {
             return Err(usage(cmd));
         }
-        println!("gown version {VERSION} {}", host());
+        writeln!(console, "gown version {VERSION} {}", host());
         return Ok(None);
     }
     if name == "list" {
@@ -184,7 +190,7 @@ pub(super) fn arguments(args: Vec<String>) -> Result<Option<Invocation>, String>
             return Err(usage(cmd));
         }
         for pkg in gownc::standard_packages() {
-            println!("{pkg}");
+            writeln!(console, "{pkg}");
         }
         return Ok(None);
     }

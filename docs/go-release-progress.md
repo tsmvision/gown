@@ -170,6 +170,10 @@ Step 07 adds [environment and directory lookups](language.md#environment-and-use
 
 Step 07 introduces the 56th ordinary import, [embed](language.md#embedding-package-files). It supports package-relative named files, read-only string and byte bindings, and owned reads through FS.ReadFile. Both optimized and unoptimized programs matched the [Go example](standard-library.md#reproduce-the-embedded-file-comparison). A standalone program still printed its input after the file moved. Local checks passed 686 workspace tests, 67 native programs, 336 diagnostics, 43 sanitizer cases, 12 rejections on four actions, all 56 imports, both package lookup modes, formatting and the manual. Each native level released all three acquisitions. During catalog review, an early pipe close could cause a panic in list std. Fix the output handling, then extend embedded file selection.
 
+[Run 265](https://github.com/tsmvision/gown/actions/runs/53191919977) at `3f28aab` is checking embed. Runs 260 and 261 passed the three desktop suites and await Mac installation. Run 259 remains the latest fully verified revision.
+
+Step 07 fixes [driver output](cli.md#output-and-status) during package discovery. A pipe closed before list std, help or version now yields shell status 141 on Unix with no panic. Go on this host received SIGPIPE and Gown returned the same shell status after normal cleanup. A closed IR pipe also passed. Local checks passed six driver tests, all ten command contracts, 56 imports, formatter and test runner checks and the archive input selection for embed. Continue with directory and wildcard patterns in embed.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

@@ -55,6 +55,7 @@ impl Report {
 
     pub(super) fn run(
         &mut self,
+        console: &mut Output,
         files: &Sources,
         case: &gownc::TestCase,
         ir: &str,
@@ -65,7 +66,7 @@ impl Report {
         let exe = link(&temp, ir)?;
         let log = temp.0.join("output");
         if self.verbose {
-            println!("=== RUN   {}", case.name);
+            writeln!(console, "=== RUN   {}", case.name);
         }
         self.ran = true;
         let start = Instant::now();
@@ -100,51 +101,51 @@ impl Report {
             }
         };
         if self.local || self.verbose || failure.is_some() {
-            print!("{messages}");
+            write!(console, "{messages}");
         }
         let seconds = elapsed.as_secs_f64();
         if let Some((position, reason)) = failure {
             let (file, _, at) = files.location(position);
             let diagnostic = format!("    {file}:{}:{}: {reason}", at.line, at.column);
             if self.verbose {
-                println!("{diagnostic}");
+                writeln!(console, "{diagnostic}");
             }
-            println!("--- FAIL: {} ({seconds:.2}s)", case.name);
+            writeln!(console, "--- FAIL: {} ({seconds:.2}s)", case.name);
             if !self.verbose {
-                println!("{diagnostic}");
+                writeln!(console, "{diagnostic}");
             }
             self.failed = true;
         } else if self.verbose {
-            println!("--- PASS: {} ({seconds:.2}s)", case.name);
+            writeln!(console, "--- PASS: {} ({seconds:.2}s)", case.name);
         }
         Ok(())
     }
 
-    pub(super) fn finish(self, package: &str) -> u8 {
+    pub(super) fn finish(self, console: &mut Output, package: &str) -> u8 {
         let seconds = self.elapsed.as_secs_f64();
         if self.failed {
-            println!("FAIL");
+            writeln!(console, "FAIL");
             if self.local {
-                println!("exit status 1");
+                writeln!(console, "exit status 1");
             }
-            println!("FAIL\t{package}\t{seconds:.3}s");
+            writeln!(console, "FAIL\t{package}\t{seconds:.3}s");
             if !self.local {
-                println!("FAIL");
+                writeln!(console, "FAIL");
             }
             return 1;
         }
         if self.local || self.verbose {
             if !self.ran {
-                println!("testing: warning: no tests to run");
+                writeln!(console, "testing: warning: no tests to run");
             }
-            println!("PASS");
+            writeln!(console, "PASS");
         }
         let suffix = if !self.ran && !self.local {
             " [no tests to run]"
         } else {
             ""
         };
-        println!("ok  \t{package}\t{seconds:.3}s{suffix}");
+        writeln!(console, "ok  \t{package}\t{seconds:.3}s{suffix}");
         0
     }
 }
