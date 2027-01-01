@@ -10,6 +10,24 @@ Choose the archive for the host that will compile and run your programs. Each re
 
 These are the supported configurations. The workflow records the actual tools. For other compiler installations set `GOWN_CLANG` to the path of the Clang executable. Keep the platform linker available to Clang. The checker, formatter and documentation reader work without it.
 
+## Homebrew on Apple silicon
+
+The public [Homebrew formula](https://github.com/tsmvision/homebrew-gown/blob/main/Formula/gown.rb) installs the verified `darwin-arm64` archive on macOS 26 and later. Use native arm64 Homebrew and Apple’s command line tools. The fully qualified name adds the [Gown tap](https://github.com/tsmvision/homebrew-gown) automatically. No GitHub sign-in is required.
+
+```sh
+brew install tsmvision/gown/gown
+gown version
+brew test tsmvision/gown/gown
+release="$(brew --prefix tsmvision/gown/gown)/libexec"
+gown run "$release/examples/counter.gown"
+```
+
+Expect `gown version go1.27.5`, then `40` and `42` from the counter. The [formula test](https://github.com/tsmvision/homebrew-gown/actions/runs/53097438810) builds a native program, checks its result and verifies that using a moved buffer emits E204 without producing an executable. Homebrew checks the archive against its pinned SHA-256. The unsigned release stays together under `libexec`, including `manifest.json`, `library/gown.version`, notices and the offline manual at `docs/gown-one-page.html`.
+
+The [tap name](https://docs.brew.sh/Taps) is `tsmvision/gown`. Use it with `brew tap`. The install command also needs the formula name, so use `brew install tsmvision/gown/gown` for a new setup. After trusting that formula, use `brew test gown` or `brew reinstall gown` when the short name is unique.
+
+Run `brew update` and `brew upgrade tsmvision/gown/gown` to pick up a later formula. To remove it, run `brew uninstall tsmvision/gown/gown` and then `brew untap tsmvision/gown`. Use the archive procedure below to keep multiple versions side by side.
+
 ## Verify and extract
 
 Download the matching `.tar.gz` archive and its `.sha256` file from the same release. Compare the digest with the one in the release notes before extracting. On Ubuntu use `sha256sum -c FILE.sha256`. On macOS use `shasum -a 256 -c FILE.sha256`. On Windows use `Get-FileHash -Algorithm SHA256 FILE.tar.gz` and compare the hash with the first field in the checksum file. Replace FILE with the downloaded name. Reject any mismatch.
