@@ -110,7 +110,10 @@ fn buffer_writes_track_lengths_and_require_an_exclusive_receiver() {
         ("b.Truncate(-1)", "E104"),
         ("b.Truncate(3)", "E104"),
         ("b.Truncate(1); v:=b.Bytes(); println(v[1])", "E104"),
-        ("b.Write([]byte{1,2}); v:=b.Bytes(); println(v[4])", "E104"),
+        (
+            "data:=[]byte{1,2}; b.Write(data); v:=b.Bytes(); println(v[4])",
+            "E104",
+        ),
         ("n,err:=b.WriteString(\"λ\"); b.Truncate(n+3)", "E104"),
         ("v:=b.Bytes(); b.WriteByte(0); println(len(v))", "E201"),
         ("b.Write(b.Bytes())", "E201"),
