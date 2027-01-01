@@ -84,6 +84,7 @@ impl Builder<'_> {
             args: vec![],
             body: Function {
                 source: None,
+                standard: None,
                 record_fields: self.table.record_fields.clone(),
                 name: name.clone(),
                 linkage: Linkage::Internal,

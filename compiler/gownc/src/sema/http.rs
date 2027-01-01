@@ -79,17 +79,14 @@ fn file_handlers(result: &[Function], options: Options) -> Result<Vec<Function>>
     let bytes = (Mode::Shared, Ty::Buffer(Element::Byte));
     scope.register("asText", &[bytes], &[Ty::String]);
     scope.register("detect", &[bytes], &[Ty::String]);
-    let module = frontend::parse(
-        concat!(
-            include_str!("../../../../src/net/http/files.gown"),
-            "\n",
-            include_str!("../../../../src/mime/type.gown"),
-            "\n",
-            include_str!("../../../../src/internal/utf8.gown"),
+    let mut fs = lower_standard(
+        crate::stdlib::standard_source!(
+            "net/http/files.gown",
+            "mime/type.gown",
+            "internal/utf8.gown",
         ),
-        true,
+        &mut scope,
     )?;
-    let mut fs = lower_module(module, &mut scope)?;
     qualify(
         &mut fs,
         "files",
@@ -134,15 +131,10 @@ pub(super) fn transport(result: &[Function], options: Options) -> Result<Vec<Fun
         &[(Shared, Ty::Buffer(Element::Byte))],
         &[Ty::String],
     );
-    let module = frontend::parse(
-        concat!(
-            include_str!("../../../../src/net/http/transport.gown"),
-            "\n",
-            include_str!("../../../../src/internal/utf8.gown")
-        ),
-        true,
+    let mut fs = lower_standard(
+        crate::stdlib::standard_source!("net/http/transport.gown", "internal/utf8.gown",),
+        &mut scope,
     )?;
-    let mut fs = lower_module(module, &mut scope)?;
     qualify(
         &mut fs,
         "transport",

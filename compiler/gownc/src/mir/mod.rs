@@ -181,6 +181,8 @@ pub(crate) type RecordFields = std::rc::Rc<Vec<RecordInfo>>;
 #[derive(Clone)]
 pub(crate) struct Function {
     pub(crate) source: Option<Span>,
+    // The bundled source of this body, independent of debug emission.
+    pub(crate) standard: Option<&'static crate::StandardSource>,
     pub(crate) record_fields: RecordFields,
     pub(crate) is_cleanup: bool,
     pub(crate) linkage: Linkage,

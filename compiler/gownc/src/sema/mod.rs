@@ -294,13 +294,28 @@ fn builtin(n: &str) -> bool {
     matches!(n, "println" | "len" | "cap" | "make" | "append" | "delete")
 }
 
-fn lower_module(mut module: frontend::Module, table: &mut Table) -> Result<Vec<Function>> {
-    let mut result = table.import(
-        std::mem::take(&mut module.imports),
-        !module.records.is_empty(),
-    )?;
+// A compiler-assisted package can import another bundled package. Keep
+// the innermost origin for errors and carry it through the later loan pass.
+fn lower_standard(
+    source: &'static crate::StandardSource,
+    table: &mut Table,
+) -> Result<Vec<Function>> {
+    let report = |mut error: crate::Diagnostic| {
+        error.standard.get_or_insert(source);
+        error
+    };
+    let mut module = frontend::parse(source.joined, true).map_err(report)?;
+    let mut result = table
+        .import(
+            std::mem::take(&mut module.imports),
+            !module.records.is_empty(),
+        )
+        .map_err(report)?;
     table.record_fields = record_widths(module.records.iter().map(|r| (None, r)));
-    let functions = lower_declarations(module, table, &result)?;
+    let mut functions = lower_declarations(module, table, &result).map_err(report)?;
+    for function in &mut functions {
+        function.standard = Some(source);
+    }
     result.extend(functions);
     Ok(result)
 }
@@ -783,6 +798,7 @@ fn lower_body(
         named_results: vec![],
         out: Function {
             source: Some(f.at),
+            standard: None,
             record_fields: table.record_fields.clone(),
             is_cleanup: table.cleanup_methods.contains_key(&f.name),
             linkage: f.linkage,

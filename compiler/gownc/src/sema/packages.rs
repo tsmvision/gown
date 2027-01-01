@@ -1,6 +1,7 @@
 //! Resolve bundled packages and materialize scalar generic instances before typing bodies.
 use super::*;
 use crate::frontend::Function as Decl;
+use crate::stdlib::standard_source;
 
 fn scalar_type(ty: &Type, param: &str) -> bool {
     matches!(ty, Type::Named(name) if name == param || matches!(name.as_str(), "int" | "int64" | "uint32" | "bool"))
@@ -125,36 +126,26 @@ impl Table {
                 }
             }
             let source = match path.as_str() {
-                "iter" => include_str!("../../../../src/iter/iter.gown"),
+                "iter" => standard_source!("iter/iter.gown"),
                 "log" => {
                     if self.options.profile != Profile::Std {
                         return Err(at.error("E302", "log requires the std profile"));
                     }
                     self.logger_signatures();
-                    concat!(
-                        include_str!("../../../../src/log/log.gown"),
-                        "\n",
-                        include_str!("../../../../src/log/default.gown")
-                    )
+                    standard_source!("log/log.gown", "log/default.gown",)
                 }
-                "cmp" if self.options.profile != Profile::Core => concat!(
-                    include_str!("../../../../src/cmp/cmp.gown"),
-                    "\n",
-                    include_str!("../../../../src/cmp/or.gown")
+                "cmp" if self.options.profile != Profile::Core => {
+                    standard_source!("cmp/cmp.gown", "cmp/or.gown",)
+                }
+                "cmp" => standard_source!("cmp/cmp.gown"),
+                "unicode" => standard_source!(
+                    "unicode/letter.gown",
+                    "unicode/casetables.gown",
+                    "unicode/graphic.gown",
                 ),
-                "cmp" => include_str!("../../../../src/cmp/cmp.gown"),
-                "unicode" => concat!(
-                    include_str!("../../../../src/unicode/letter.gown"),
-                    "\n",
-                    include_str!("../../../../src/unicode/casetables.gown"),
-                    "\n",
-                    include_str!("../../../../src/unicode/graphic.gown")
-                ),
-                "unicode/utf8" => concat!(
-                    include_str!("../../../../src/unicode/utf8/utf8.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/text-rune.gown")
-                ),
+                "unicode/utf8" => {
+                    standard_source!("unicode/utf8/utf8.gown", "internal/text-rune.gown",)
+                }
                 "reflect" => {
                     self.require_alloc(at)?;
                     self.types.insert("reflect.Type".into(), Ty::ReflectType);
@@ -170,18 +161,13 @@ impl Table {
                         return Err(at.error("E302", "time requires the std profile"));
                     }
                     self.time_signatures(at);
-                    concat!(
-                        include_str!("../../../../src/time/time.gown"),
-                        "\n",
-                        include_str!("../../../../src/time/calendar.gown"),
-                        "\n",
-                        include_str!("../../../../src/time/zone.gown"),
-                        "\n",
-                        include_str!("../../../../src/time/layout.gown"),
-                        "\n",
-                        include_str!("../../../../src/time/parse.gown"),
-                        "\n",
-                        include_str!("../../../../src/time/format.gown")
+                    standard_source!(
+                        "time/time.gown",
+                        "time/calendar.gown",
+                        "time/zone.gown",
+                        "time/layout.gown",
+                        "time/parse.gown",
+                        "time/format.gown",
                     )
                 }
                 "database/sql" | "context" | "sync" => {
@@ -210,48 +196,32 @@ impl Table {
                         continue;
                     }
                     self.http_signatures();
-                    concat!(
-                        include_str!("../../../../src/net/http/http.gown"),
-                        "\n",
-                        include_str!("../../../../src/net/http/status.gown"),
-                        "\n",
-                        include_str!("../../../../src/net/http/redirect.gown"),
-                        "\n",
-                        include_str!("../../../../src/net/http/sniff.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/unhex.gown")
+                    standard_source!(
+                        "net/http/http.gown",
+                        "net/http/status.gown",
+                        "net/http/redirect.gown",
+                        "net/http/sniff.gown",
+                        "internal/unhex.gown",
                     )
                 }
                 "bufio" => {
                     self.scanner_signatures();
                     self.buffered_reader_signatures();
                     self.buffered_writer_signatures();
-                    concat!(
-                        include_str!("../../../../src/bufio/scan.gown"),
-                        "\n",
-                        include_str!("../../../../src/bufio/split.gown"),
-                        "\n",
-                        include_str!("../../../../src/bufio/stream.gown"),
-                        "\n",
-                        include_str!("../../../../src/bufio/reader.gown"),
-                        "\n",
-                        include_str!("../../../../src/bufio/writer.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/space.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/utf8.gown")
+                    standard_source!(
+                        "bufio/scan.gown",
+                        "bufio/split.gown",
+                        "bufio/stream.gown",
+                        "bufio/reader.gown",
+                        "bufio/writer.gown",
+                        "internal/space.gown",
+                        "internal/utf8.gown",
                     )
                 }
                 "io" => {
                     self.require_alloc(at)?;
                     self.io_signatures();
-                    concat!(
-                        include_str!("../../../../src/io/copy.gown"),
-                        "\n",
-                        include_str!("../../../../src/io/offset.gown"),
-                        "\n",
-                        include_str!("../../../../src/io/discard.gown")
-                    )
+                    standard_source!("io/copy.gown", "io/offset.gown", "io/discard.gown",)
                 }
                 "os" => {
                     if self.options.profile != Profile::Std {
@@ -275,66 +245,42 @@ impl Table {
                             ret: vec![Ty::Buffer(Element::Byte), Ty::Error],
                         },
                     );
-                    concat!(
-                        include_str!("../../../../src/os/file.gown"),
-                        "\n",
-                        include_str!("../../../../src/os/env.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/utf8.gown")
-                    )
+                    standard_source!("os/file.gown", "os/env.gown", "internal/utf8.gown",)
                 }
-                "path/filepath" => concat!(
-                    include_str!("../../../../src/path/filepath/path.gown"),
-                    "\n",
-                    include_str!("../../../../src/path/filepath/local.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/fs-path.gown"),
-                    "\n",
-                    include_str!("../../../../src/path/join.gown"),
-                    "\n",
-                    include_str!("../../../../src/path/match.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/text-rune.gown")
+                "path/filepath" => standard_source!(
+                    "path/filepath/path.gown",
+                    "path/filepath/local.gown",
+                    "internal/fs-path.gown",
+                    "path/join.gown",
+                    "path/match.gown",
+                    "internal/text-rune.gown",
                 ),
-                "encoding/asn1" => include_str!("../../../../src/encoding/asn1/asn1.gown"),
-                "encoding/pem" => concat!(
-                    include_str!("../../../../src/encoding/pem/pem.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/utf8.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/space.gown")
+                "encoding/asn1" => standard_source!("encoding/asn1/asn1.gown"),
+                "encoding/pem" => standard_source!(
+                    "encoding/pem/pem.gown",
+                    "internal/utf8.gown",
+                    "internal/space.gown",
                 ),
-                "path" => concat!(
-                    include_str!("../../../../src/path/path.gown"),
-                    "\n",
-                    include_str!("../../../../src/path/join.gown"),
-                    "\n",
-                    include_str!("../../../../src/path/match.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/text-rune.gown")
+                "path" => standard_source!(
+                    "path/path.gown",
+                    "path/join.gown",
+                    "path/match.gown",
+                    "internal/text-rune.gown",
                 ),
-                "html" => include_str!("../../../../src/html/escape.gown"),
-                "mime" => concat!(
-                    include_str!("../../../../src/mime/mediatype.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/mime-token.gown"),
-                    "\n",
-                    include_str!("../../../../src/mime/type.gown"),
-                    "\n",
-                    include_str!("../../../../src/mime/continuation.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/unhex.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/space.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/utf8.gown")
+                "html" => standard_source!("html/escape.gown"),
+                "mime" => standard_source!(
+                    "mime/mediatype.gown",
+                    "internal/mime-token.gown",
+                    "mime/type.gown",
+                    "mime/continuation.gown",
+                    "internal/unhex.gown",
+                    "internal/space.gown",
+                    "internal/utf8.gown",
                 ),
-                "net/url" => concat!(
-                    include_str!("../../../../src/net/url/url.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/unhex.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/utf8.gown")
+                "net/url" => standard_source!(
+                    "net/url/url.gown",
+                    "internal/unhex.gown",
+                    "internal/utf8.gown",
                 ),
                 "fmt" => {
                     self.functions.insert(
@@ -348,13 +294,9 @@ impl Table {
                         continue;
                     }
                     if self.options.profile == Profile::Std {
-                        concat!(
-                            include_str!("../../../../src/fmt/format.gown"),
-                            "\n",
-                            include_str!("../../../../src/fmt/print.gown")
-                        )
+                        standard_source!("fmt/format.gown", "fmt/print.gown",)
                     } else {
-                        include_str!("../../../../src/fmt/format.gown")
+                        standard_source!("fmt/format.gown")
                     }
                 }
                 "errors" => {
@@ -390,150 +332,101 @@ impl Table {
                 }
                 "encoding/ascii85" => {
                     self.codec_streams(crate::Codec::Ascii85);
-                    concat!(
-                        include_str!("../../../../src/encoding/ascii85/ascii85.gown"),
-                        "\n",
-                        include_str!("../../../../src/encoding/ascii85/stream.gown")
+                    standard_source!(
+                        "encoding/ascii85/ascii85.gown",
+                        "encoding/ascii85/stream.gown",
                     )
                 }
                 "encoding/hex" => {
                     self.hex_signatures();
-                    concat!(
-                        include_str!("../../../../src/encoding/hex/hex.gown"),
-                        "\n",
-                        include_str!("../../../../src/encoding/hex/dump.gown"),
-                        "\n",
-                        include_str!("../../../../src/encoding/hex/stream.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/unhex.gown")
+                    standard_source!(
+                        "encoding/hex/hex.gown",
+                        "encoding/hex/dump.gown",
+                        "encoding/hex/stream.gown",
+                        "internal/unhex.gown",
                     )
                 }
                 "encoding/base32" => {
                     self.codec_streams(crate::Codec::Base32);
-                    concat!(
-                        include_str!("../../../../src/encoding/base32/base32.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/block-encoder.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/block-reader.gown"),
-                        "\n",
-                        include_str!("../../../../src/encoding/base32/stream.gown")
+                    standard_source!(
+                        "encoding/base32/base32.gown",
+                        "internal/block-encoder.gown",
+                        "internal/block-reader.gown",
+                        "encoding/base32/stream.gown",
                     )
                 }
                 "encoding/base64" => {
                     self.codec_streams(crate::Codec::Base64);
-                    concat!(
-                        include_str!("../../../../src/encoding/base64/base64.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/block-encoder.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/block-reader.gown"),
-                        "\n",
-                        include_str!("../../../../src/encoding/base64/stream.gown")
+                    standard_source!(
+                        "encoding/base64/base64.gown",
+                        "internal/block-encoder.gown",
+                        "internal/block-reader.gown",
+                        "encoding/base64/stream.gown",
                     )
                 }
-                "encoding/binary" => concat!(
-                    include_str!("../../../../src/encoding/binary/binary.gown"),
-                    "\n",
-                    include_str!("../../../../src/encoding/binary/varint.gown")
-                ),
-                "encoding/json" => concat!(
-                    include_str!("../../../../src/encoding/json/json.gown"),
-                    "\n",
-                    include_str!("../../../../src/encoding/json/object.gown"),
-                    "\n",
-                    include_str!("../../../../src/encoding/json/encode.gown"),
-                    "\n",
-                    include_str!("../../../../src/internal/utf8.gown")
+                "encoding/binary" => {
+                    standard_source!("encoding/binary/binary.gown", "encoding/binary/varint.gown",)
+                }
+                "encoding/json" => standard_source!(
+                    "encoding/json/json.gown",
+                    "encoding/json/object.gown",
+                    "encoding/json/encode.gown",
+                    "internal/utf8.gown",
                 ),
                 "bytes" => {
                     self.cursor_signatures("bytes", Ty::BytesReader, Ty::Buffer(Element::Byte));
                     self.byte_buffer_signatures();
-                    concat!(
-                        include_str!("../../../../src/bytes/bytes.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/reader.gown"),
-                        "\n",
-                        include_str!("../../../../src/bytes/buffer.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/utf8.gown"),
-                        "\n",
-                        include_str!("../../../../src/bytes/case.gown"),
-                        "\n",
-                        include_str!("../../../../src/bytes/replace.gown"),
-                        "\n",
-                        include_str!("../../../../src/bytes/search.gown"),
-                        "\n",
-                        include_str!("../../../../src/bytes/split.gown"),
-                        "\n",
-                        include_str!("../../../../src/bytes/iter.gown"),
-                        "\n",
-                        include_str!("../../../../src/bytes/cut.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/size.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/word.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/fold.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/space.gown")
+                    standard_source!(
+                        "bytes/bytes.gown",
+                        "internal/reader.gown",
+                        "bytes/buffer.gown",
+                        "internal/utf8.gown",
+                        "bytes/case.gown",
+                        "bytes/replace.gown",
+                        "bytes/search.gown",
+                        "bytes/split.gown",
+                        "bytes/iter.gown",
+                        "bytes/cut.gown",
+                        "internal/size.gown",
+                        "internal/word.gown",
+                        "internal/fold.gown",
+                        "internal/space.gown",
                     )
                 }
                 "strings" => {
                     self.cursor_signatures("strings", Ty::StringReader, Ty::String);
-                    concat!(
-                        include_str!("../../../../src/strings/strings.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/reader.gown"),
-                        "\n",
-                        include_str!("../../../../src/strings/split.gown"),
-                        "\n",
-                        include_str!("../../../../src/strings/case.gown"),
-                        "\n",
-                        include_str!("../../../../src/strings/replace.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/size.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/word.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/fold.gown"),
-                        "\n",
-                        include_str!("../../../../src/strings/search.gown"),
-                        "\n",
-                        include_str!("../../../../src/strings/iter.gown"),
-                        "\n",
-                        include_str!("../../../../src/strings/cut.gown"),
-                        "\n",
-                        include_str!("../../../../src/internal/space.gown")
+                    standard_source!(
+                        "strings/strings.gown",
+                        "internal/reader.gown",
+                        "strings/split.gown",
+                        "strings/case.gown",
+                        "strings/replace.gown",
+                        "internal/size.gown",
+                        "internal/word.gown",
+                        "internal/fold.gown",
+                        "strings/search.gown",
+                        "strings/iter.gown",
+                        "strings/cut.gown",
+                        "internal/space.gown",
                     )
                 }
-                "strconv" if self.options.profile == Profile::Std => concat!(
-                    include_str!("../../../../src/strconv/strconv.gown"),
-                    "\n",
-                    include_str!("../../../../src/strconv/parse.gown"),
-                    "\n",
-                    include_str!("../../../../src/strconv/quote.gown"),
-                    "\n",
-                    include_str!("../../../../src/strconv/float.gown"),
-                    "\n",
-                    include_str!("../../../../src/strconv/uscale.gown")
+                "strconv" if self.options.profile == Profile::Std => standard_source!(
+                    "strconv/strconv.gown",
+                    "strconv/parse.gown",
+                    "strconv/quote.gown",
+                    "strconv/float.gown",
+                    "strconv/uscale.gown",
                 ),
-                "strconv" => concat!(
-                    include_str!("../../../../src/strconv/strconv.gown"),
-                    "\n",
-                    include_str!("../../../../src/strconv/parse.gown"),
-                    "\n",
-                    include_str!("../../../../src/strconv/quote.gown")
+                "strconv" => standard_source!(
+                    "strconv/strconv.gown",
+                    "strconv/parse.gown",
+                    "strconv/quote.gown",
                 ),
-                "slices" => concat!(
-                    include_str!("../../../../src/slices/slices.gown"),
-                    "\n",
-                    include_str!("../../../../src/slices/edit.gown"),
-                    "\n",
-                    include_str!("../../../../src/slices/iter.gown")
-                ),
-                "math" => include_str!("../../../../src/math/math.gown"),
-                "math/bits" => include_str!("../../../../src/math/bits/bits.gown"),
+                "slices" => {
+                    standard_source!("slices/slices.gown", "slices/edit.gown", "slices/iter.gown",)
+                }
+                "math" => standard_source!("math/math.gown"),
+                "math/bits" => standard_source!("math/bits/bits.gown"),
                 _ => return Err(at.error("E101", format!("unknown package '{path}'"))),
             };
             if !matches!(package, "cmp" | "unicode" | "math" | "bits") {
@@ -541,7 +434,6 @@ impl Table {
             }
             // Package bodies have their own scope. Only their public signatures
             // participate in argument lowering in the importing file.
-            let module = frontend::parse(source, true)?;
             let mut package_scope = Table {
                 options: Options {
                     library: true,
@@ -722,7 +614,7 @@ impl Table {
                     &[],
                 );
             }
-            let mut functions = lower_module(module, &mut package_scope)?;
+            let mut functions = lower_standard(source, &mut package_scope)?;
             if matches!(
                 path.as_str(),
                 "net/http"

@@ -53,7 +53,10 @@ fn report_for(
     standard: Option<&'static crate::StandardSource>,
 ) -> impl Fn(crate::Diagnostic) -> PackageDiagnostic + Copy {
     move |mut error| {
-        error.standard = standard;
+        error.standard = error.standard.or(standard);
+        if error.standard.is_some() {
+            return error.into();
+        }
         located(id.and_then(PackageId::source), error)
     }
 }
@@ -543,7 +546,7 @@ pub(crate) fn lower(
         for mut f in bundled {
             f.source = None;
             if linked.insert(f.name.clone()) {
-                borrowck::check(&f, &view_bounds).map_err(report)?;
+                borrowck::check(&f, &view_bounds).map_err(report_for(None, f.standard))?;
                 result.push(f);
             }
         }
@@ -585,7 +588,7 @@ pub(crate) fn lower(
     }
     for mut f in http::transport(&result, options).map_err(|e| located(None, e))? {
         f.source = None;
-        borrowck::check(&f, &view_bounds).map_err(|e| located(None, e))?;
+        borrowck::check(&f, &view_bounds).map_err(report_for(None, f.standard))?;
         result.push(f);
     }
     cmp::retain_reducers(&mut result);
@@ -595,6 +598,30 @@ pub(crate) fn lower(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nested_standard_sources_take_precedence_over_the_importer() {
+        let os = crate::stdlib::standard_source!("os/file.gown", "os/env.gown");
+        let start = crate::source_lines(include_str!("../../../../src/os/file.gown")) + 1;
+        let mut error = Span {
+            line: start,
+            column: 4,
+        }
+        .error("E102", "type conflict");
+        error.standard = Some(os);
+        let bundled = crate::stdlib::lookup("io/ioutil").unwrap().1;
+        for (parent, source) in [
+            (Some(PackageId::Bundled("io/ioutil")), bundled),
+            (Some(PackageId::Local(3)), None),
+            (None, None),
+        ] {
+            let report = report_for(parent, source)(error.clone());
+            assert_eq!(report.package, None);
+            let d = report.diagnostic;
+            let (path, _, pos) = d.standard.unwrap().location(d.span);
+            assert_eq!((path, pos.line, pos.column), ("src/os/env.gown", 1, 4));
+        }
+    }
 
     #[test]
     fn bundled_errors_keep_source_coordinates_without_using_loader_indices() {

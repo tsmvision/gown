@@ -136,6 +136,7 @@ impl Builder<'_> {
             let name = format!("group.{}.{}", self.out.name, ticket);
             let body = Function {
                 source: None,
+                standard: None,
                 record_fields: self.table.record_fields.clone(),
                 name: name.clone(),
                 linkage: Linkage::Internal,

@@ -29,7 +29,7 @@ pub struct Span {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
-    /// Present for errors in a catalog source, independent of loader indices.
+    /// Present for errors in a bundled source, independent of loader indices.
     pub standard: Option<&'static StandardSource>,
     pub span: Span,
     pub code: &'static str,

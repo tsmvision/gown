@@ -102,6 +102,33 @@ fn invalid_packages_report_their_own_source_and_cannot_replace_builtins() {
 }
 
 #[test]
+fn wrong_standard_arguments_and_profiles_point_to_the_importer() {
+    let entry = "package main\nimport \"app/env\"\nfunc main() {}";
+    let files = [Package {
+        path: "app/env",
+        source: "package env\nimport \"os\"\nfunc bad() { os.Getenv(3) }",
+    }];
+    let error = reject(entry, &files, Some(0), "E102");
+    assert!(error.diagnostic.standard.is_none());
+    assert_eq!(error.diagnostic.span.line, 3);
+    let options = Options {
+        profile: Profile::Alloc,
+        ..Options::default()
+    };
+    let error = check_with_packages(entry, options, &files).unwrap_err();
+    assert_eq!(
+        error,
+        emit_llvm_with_packages(entry, options, &files).unwrap_err()
+    );
+    assert_eq!(error.package, Some(0));
+    assert!(error.diagnostic.standard.is_none());
+    assert_eq!(
+        (error.diagnostic.code, error.diagnostic.span.line),
+        ("E302", 2)
+    );
+}
+
+#[test]
 fn imported_views_retain_their_source_and_profiles_apply_to_dependencies() {
     let source = "package main\nimport \"test/view\"\nfunc main() { a := []int{1}; v := view.All(a); a[0]++; println(len(v)) }";
     let view = Package {

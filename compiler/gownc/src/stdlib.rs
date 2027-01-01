@@ -7,7 +7,7 @@
 #[derive(PartialEq, Eq)]
 pub struct StandardSource {
     pub(crate) joined: &'static str,
-    parts: &'static [(&'static str, usize)],
+    pub(crate) parts: &'static [(&'static str, usize)],
 }
 
 impl std::fmt::Debug for StandardSource {
@@ -24,7 +24,7 @@ impl StandardSource {
         let mut start = 0;
         for (i, &(path, size)) in self.parts.iter().enumerate() {
             let text = &self.joined[start..start + size];
-            // The macro inserts a newline after each file, even after an
+            // The macro separates files with a newline, even after an
             // unterminated last line. Byte lengths also preserve Unicode.
             let lines = text.bytes().filter(|&c| c == b'\n').count() + 1;
             if pos.line <= lines || i + 1 == self.parts.len() {
@@ -40,14 +40,39 @@ impl StandardSource {
 
 type Entry = (&'static str, Option<&'static StandardSource>);
 
-macro_rules! source {
-    ($($file:literal),+ $(,)?) => {{
-        const SOURCE: StandardSource = StandardSource {
-            joined: concat!($(include_str!(concat!("../../../src/", $file)), "\n",)+),
-            parts: &[$((concat!("src/", $file), include_str!(concat!("../../../src/", $file)).len())),+],
+// Keep the bytes parsed by both loaders identical to their source lists.
+// Only the catalog appends a final separator.
+macro_rules! standard_source {
+    ($($file:literal),+ $(,)?) => {
+        $crate::stdlib::standard_source!(@join ""; $($file),+)
+    };
+    (@text $file:literal) => {
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/", $file))
+    };
+    (@part $file:literal) => {
+        (concat!("src/", $file), $crate::stdlib::standard_source!(@text $file).len())
+    };
+    (@join $tail:literal; $first:literal $(, $rest:literal)*) => {{
+        const SOURCE: $crate::StandardSource = $crate::StandardSource {
+            joined: concat!(
+                $crate::stdlib::standard_source!(@text $first),
+                $("\n", $crate::stdlib::standard_source!(@text $rest),)*
+                $tail
+            ),
+            parts: &[
+                $crate::stdlib::standard_source!(@part $first),
+                $($crate::stdlib::standard_source!(@part $rest)),*
+            ],
         };
-        Some(&SOURCE)
+        &SOURCE
     }};
+}
+pub(crate) use standard_source;
+
+macro_rules! source {
+    ($($file:literal),+ $(,)?) => {
+        Some(standard_source!(@join "\n"; $($file),+))
+    };
 }
 
 // An entry with Gown source goes through the ordinary dependency walker.
