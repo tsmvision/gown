@@ -1,0 +1,44 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/io.go and io_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"fmt"
+	"io"
+	"io/ioutil"
+	"strings"
+)
+
+type Source struct { Remaining int; Reads int; Final int; Width int }
+
+func (r &mut Source) Read(p &mut []byte) (int, error) {
+	r.Reads++
+	r.Width = len(p)
+	n := len(p)
+	if n > r.Remaining { n = r.Remaining }
+	r.Remaining -= n
+	if r.Remaining == 0 {
+		if r.Final == 1 { return n, io.ErrUnexpectedEOF }
+		return n, io.EOF
+	}
+	return n, nil
+}
+
+func main() {
+	for i := 0; i < 512; i++ {
+		var a Source
+		a.Remaining = i*256
+		a.Final = i % 2
+		n, err := io.Copy(io.Discard, &mut a)
+		fmt.Println(n, err == nil, a.Reads, a.Width, a.Remaining)
+		text := strings.Repeat("λ", i)
+		count, failure := io.WriteString(ioutil.Discard, text)
+		fmt.Println(count, failure == nil)
+		bytes := make([]byte, i)
+		k, problem := io.Discard.Write(bytes)
+		fmt.Println(k, problem == nil)
+		result, format := fmt.Fprintln(io.Discard, "size", i)
+		fmt.Println(result, format == nil)
+	}
+}

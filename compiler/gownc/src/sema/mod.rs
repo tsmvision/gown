@@ -232,6 +232,12 @@ impl Table {
             Ty::StreamReader => Some("io.streamReader"),
             Ty::MultiReader => Some("io.multiReader"),
             Ty::MultiWriter => Some("io.multiWriter"),
+            Ty::DiscardWriter if matches!(name, "Write" | "WriteString" | "ReadFrom") => {
+                Some("internal.discard")
+            }
+            Ty::DiscardWriter => {
+                return Err(at.error("E101", format!("io.Discard has no method '{name}'")))
+            }
             Ty::OffsetWriter => Some("io.OffsetWriter"),
             Ty::SectionReader => Some("io.SectionReader"),
             Ty::DecodeError => Some("json.DecodeError"),
@@ -924,6 +930,7 @@ impl Builder<'_> {
             Ty::StreamReader => "io reader adapter".into(),
             Ty::MultiReader => "io multi-reader".into(),
             Ty::MultiWriter => "io multi-writer".into(),
+            Ty::DiscardWriter => "io.Discard".into(),
             Ty::OffsetWriter => "io.OffsetWriter".into(),
             Ty::SectionReader => "io.SectionReader".into(),
             Ty::Interface(id) => self.table.interfaces[id].name.clone(),
@@ -1158,6 +1165,10 @@ impl Builder<'_> {
                         self.emit(at, Action::Store(Place::local(dst), val))
                     }
                 }
+            }
+            Statement::Let(name, e) if self.is_discard(&e) => {
+                let slot = self.declare(name, Ty::DiscardWriter, Mode::Value, at)?;
+                self.emit(at, Action::Zero(slot));
             }
             Statement::Let(name, e) => {
                 if self.bind_method(&name, &e, at)? {
@@ -1734,6 +1745,14 @@ impl Builder<'_> {
         Ok(dest)
     }
     fn place(&mut self, path: Path, at: Span, borrow: bool) -> Result<Place> {
+        if matches!(&path.part, Part::Field(member) if self.discard_member(&path.name, member)) {
+            return Err(at
+                .error(
+                    "E202",
+                    format!("{}.Discard has no mutable global storage", path.name),
+                )
+                .help("pass the writer directly or bind a local with :="));
+        }
         let declaration = self
             .table
             .constant(&path)
@@ -1836,6 +1855,9 @@ impl Builder<'_> {
         Operand::Temp(t)
     }
     fn argument_type(&self, dst: &Expr) -> Option<Ty> {
+        if self.is_discard(dst) {
+            return Some(Ty::DiscardWriter);
+        }
         if self.table.text(dst).is_some() {
             return Some(Ty::String);
         }
@@ -2660,6 +2682,17 @@ impl Builder<'_> {
         expected: Option<Ty>,
         auto_receiver: bool,
     ) -> Result<(Argument, Ty)> {
+        if self.is_discard(&arg) {
+            let name = self.fresh_discard(arg.at)?;
+            let local = Expr {
+                at: arg.at,
+                kind: Value::Read(Path {
+                    name,
+                    part: Part::Whole,
+                }),
+            };
+            return self.borrow_argument(local, mode, expected, true);
+        }
         let write = mode == Mode::Unique;
         let (path, explicit) = match arg.kind {
             Value::View(owner, low, high, Mode::Unique) if write => {
@@ -2821,6 +2854,9 @@ impl Builder<'_> {
         let mut imported_name = None;
         let recv = match recv {
             Some(Receiver::Name(n)) => Some(n),
+            Some(Receiver::Member(path)) if self.discard_member(&path.0, &path.1) => {
+                Some(self.fresh_discard(at)?)
+            }
             Some(Receiver::Member(path)) => {
                 let (alias, member) = *path;
                 // Only declared package objects may use this form. In
@@ -3123,6 +3159,7 @@ impl Builder<'_> {
             let op = match name.as_str() {
                 "io.WriteString" => match self.argument_type(&args[0]) {
                     Some(Ty::Writer) => Some("http.writeString"),
+                    Some(Ty::DiscardWriter) => Some("internal.discard.WriteString"),
                     Some(Ty::ByteBuffer) => Some("bytes.Buffer.WriteString"),
                     _ => None,
                 },
@@ -3134,6 +3171,9 @@ impl Builder<'_> {
                 }
                 "io.Copy" if self.argument_type(&args[1]) == Some(Ty::ByteBuffer) => {
                     Some("bytes.copyViaWriteTo")
+                }
+                "io.Copy" if self.argument_type(&args[0]) == Some(Ty::DiscardWriter) => {
+                    Some("internal.discard.ReadFrom")
                 }
                 _ => None,
             };

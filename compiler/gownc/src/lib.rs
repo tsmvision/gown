@@ -95,6 +95,7 @@ pub(crate) enum Ty {
     MultiWriter,
     SectionReader,
     OffsetWriter,
+    DiscardWriter,
     BytesReader,
     StringReader,
     Mux,

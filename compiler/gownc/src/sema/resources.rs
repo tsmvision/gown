@@ -267,6 +267,15 @@ impl Table {
         }
     }
 
+    pub(super) fn discard_signatures(&mut self) {
+        for method in ["Write", "WriteString", "ReadFrom"] {
+            self.functions.insert(
+                format!("internal.discard.{method}"),
+                io_method(Ty::DiscardWriter, method),
+            );
+        }
+    }
+
     pub(super) fn nop_signatures(&mut self) {
         self.register(
             "io.NopCloser",
@@ -310,6 +319,7 @@ impl Table {
 
     pub(super) fn io_signatures(&mut self) {
         self.nop_signatures();
+        self.discard_signatures();
         for (id, &(name, _)) in IO_INTERFACES.iter().enumerate() {
             if name != "io.readerWriterTo" {
                 self.types.insert(name.into(), Ty::Interface(id));
@@ -534,5 +544,27 @@ impl Builder<'_> {
         self.emit(at, Action::ReserveClose(slot));
         self.deferred.push((Deferred::Release(slot), at));
         Ok(())
+    }
+}
+
+impl Builder<'_> {
+    pub(super) fn discard_member(&self, alias: &str, member: &str) -> bool {
+        member == "Discard"
+            && !self.vars.contains_key(alias)
+            && matches!(self.table.package(alias), Some("io" | "ioutil"))
+    }
+
+    pub(super) fn is_discard(&self, arg: &Expr) -> bool {
+        matches!(&arg.kind, Value::Read(Path { name, part: Part::Field(member) })
+            if self.discard_member(name, member))
+    }
+
+    // Never publish a mutable global receiver. Independent writes and
+    // adapters receive distinct storage for the lifetime of their frame.
+    pub(super) fn fresh_discard(&mut self, at: Span) -> Result<String> {
+        let name = format!("$discard.{}", self.out.locals.len());
+        let s = self.declare(name.clone(), Ty::DiscardWriter, Mode::Value, at)?;
+        self.emit(at, Action::Zero(s));
+        Ok(name)
     }
 }

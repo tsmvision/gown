@@ -1,0 +1,66 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/io.go and io_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	old "io/ioutil"
+	"strings"
+)
+
+type Input struct { Reads int; Mode int; Size int }
+
+func (r &mut Input) Read(p &mut []byte) (int, error) {
+	r.Reads++
+	r.Size = len(p)
+	if r.Mode == 1 { return 3, io.ErrUnexpectedEOF }
+	if r.Mode == 2 { return len(p)+1, nil }
+	if r.Mode == 3 { return -1, nil }
+	if r.Mode == 4 { return 0, nil }
+	if r.Reads == 1 { return len(p), nil }
+	return 5, io.EOF
+}
+
+func check(w &mut io.Writer, p &[]byte) {
+	n, err := w.Write(p)
+	if n != len(p) || err != nil { println("writer") }
+}
+
+func main() {
+	data := []byte{0, 255, 1}
+	check(io.Discard, data)
+	check(old.Discard, data)
+	sink := io.Discard
+	check(&mut sink, data)
+	n, err := io.Discard.Write(data)
+	if n != 3 || err != nil || data[1] != 255 { println("direct") }
+	size, issue := io.WriteString(old.Discard, "λ!")
+	if size != 3 || issue != nil { println("text") }
+	k, failure := fmt.Fprintln(io.Discard, "status", 200)
+	if k != 11 || failure != nil { println("format") }
+	var b bytes.Buffer
+	both := io.MultiWriter(io.Discard, &mut b, io.Discard)
+	check(&mut both, data)
+	if b.Len() != 3 { println("multi") }
+	var r Input
+	amount, status := io.Copy(io.Discard, &mut r)
+	if amount != 8197 || status != nil || r.Reads != 2 || r.Size != 8192 { println("copy") }
+	r.Mode = 1
+	partial, final := io.Copy(old.Discard, &mut r)
+	if partial != 3 || !errors.Is(final, io.ErrUnexpectedEOF) { println("final") }
+	for i := 2; i <= 4; i++ {
+		r.Mode = i
+		r.Reads = 0
+		written, bad := io.Copy(io.Discard, &mut r)
+		if written != 0 || bad == nil { println("invalid") }
+		if i == 4 && r.Reads != 100 { println("idle") }
+	}
+	s := strings.NewReader("abcdef")
+	count, problem := io.CopyN(io.Discard, &mut s, 3)
+	if count != 3 || problem != nil || s.Len() != 3 { println("limited") }
+	println("ok")
+}

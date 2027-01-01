@@ -160,6 +160,7 @@ impl Builder<'_> {
                     | Ty::Conn
                     | Ty::Listener
                     | Ty::ByteBuffer
+                    | Ty::DiscardWriter
                     | Ty::HexDumper
                     | Ty::CodecWriter(_)
                     | Ty::CodecReader(_)

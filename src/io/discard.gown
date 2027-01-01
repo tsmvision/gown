@@ -1,0 +1,38 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/io/io.go and io_test.go. See src/slices/LICENSE and PATENTS.
+
+// Each call uses a zero-sized logical sink. The addressable word supplies
+// the receiver required by the ordinary borrowed writer calling convention.
+func discardWrite(sink &mut int, data &[]byte) (int, error) {
+	return len(data), nil
+}
+
+func discardWriteString(sink &mut int, s &string) (int, error) {
+	return len(s), nil
+}
+
+// Reuse one owned block for all reads in this transfer. Preserve final
+// bytes delivered with an error and normalize ordinary EOF to success.
+func discardReadFrom(sink &mut int, src &mut io.Reader) (int, error) {
+	buf := make([]byte, 8192)
+	n := 0
+	idle := 0
+	for {
+		count, err := src.Read(&mut buf)
+		if count < 0 || count > len(buf) { return n, errors.New("invalid read result") }
+		if count > 9223372036854775807-n { return n, errors.New("read count overflow") }
+		n += count
+		if err != nil {
+			if err == io.EOF { break }
+			return n, err
+		}
+		if count == 0 {
+			idle++
+			if idle == 100 { return n, errors.New("reader made no progress") }
+		} else {
+			idle = 0
+		}
+	}
+	return n, nil
+}

@@ -1624,6 +1624,27 @@ This prints `2` and `13`. In `alloc` or `std`, `io.NewOffsetWriter(&mut target, 
 
 `Write(data)` borrows its bytes and advances by the accepted count even on a partial write with an error. `WriteAt(data, offset)` uses the original base and leaves the sequential position unchanged. `Seek(delta, whence)` returns the new relative position and an error. Use `io.SeekStart` (0) or `io.SeekCurrent` (1). This writer rejects `io.SeekEnd` (2), an unknown origin or a position before the base. A failed seek preserves the old position. Invalid offsets, unrepresentable write ranges and invalid counts from a target produce errors.
 
+### Discarding output
+
+```gown
+package main
+
+import (
+    "io"
+    "strings"
+)
+
+func main() {
+    src := strings.NewReader("data")
+    n, err := io.Copy(io.Discard, &mut src)
+    if err == nil { println(n) }
+}
+```
+
+This prints `4`. Pass `io.Discard` directly wherever a borrowed writer is required. The legacy spelling `ioutil.Discard` also works in `std`. The writer accepts bytes and strings, reports their byte count and retains no payload. Use it with `io.Copy`, `io.CopyN`, `io.WriteString`, formatting or a multi-writer.
+
+Each package reference supplies an independent sink. Assigning to it or taking its address fails with `E202`. A local `dst := io.Discard` follows ordinary exclusive borrowing rules. For a generic reader, copying to Discard reuses one 8,192-byte block, counts bytes delivered with a final error and treats an exact EOF as success. An invalid count or 100 consecutive empty reads without an error stops the copy with an error.
+
 ### Files, readers and deferred cleanup
 
 Use `f, err := os.Open(path)` to open a binary file for reading. A failed open returns an inactive `os.File` and an error. The caller owns a successful file. Passing it by value transfers ownership. `f.Close()` consumes the file and returns an error on failure. A remaining active file closes automatically at scope exit.
@@ -1743,6 +1764,8 @@ The [stream interfaces](../tests/pass/go-section.gown) use borrowed receivers. U
 | `Reader`, `Writer`, `Closer`, `Seeker` | `Read`, `Write`, `Close` or `Seek` respectively |
 | `ReadWriter`, `ReadCloser`, `WriteCloser`, `ReadWriteCloser` | The indicated combination of `Read`, `Write` and `Close` |
 | `ReadSeeker`, `WriteSeeker`, `ReadWriteSeeker` | `Seek` with `Read`, `Write` or both |
+| `ReadSeekCloser` | `Read`, `Seek` and `Close` |
+| `ByteWriter`, `StringWriter` | `WriteByte` or `WriteString` |
 | `ReaderAt`, `WriterAt` | `ReadAt` or `WriteAt` with a final offset argument |
 | `ReaderFrom`, `WriterTo` | `ReadFrom` with a reader or `WriteTo` with a writer |
 | `ByteReader`, `ByteScanner`, `RuneReader`, `RuneScanner` | `ReadByte` or `ReadRune`. A scanner adds the matching `UnreadByte` or `UnreadRune` |

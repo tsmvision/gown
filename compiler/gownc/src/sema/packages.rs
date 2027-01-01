@@ -94,6 +94,7 @@ impl Table {
                 self.packages.insert(local, symbol.clone());
                 if path == "io/ioutil" {
                     self.nop_signatures();
+                    self.discard_signatures();
                 }
                 continue;
             }
@@ -235,7 +236,9 @@ impl Table {
                     concat!(
                         include_str!("../../../../src/io/copy.gown"),
                         "\n",
-                        include_str!("../../../../src/io/offset.gown")
+                        include_str!("../../../../src/io/offset.gown"),
+                        "\n",
+                        include_str!("../../../../src/io/discard.gown")
                     )
                 }
                 "os" => {
@@ -722,6 +725,9 @@ impl Table {
             let mut symbols = HashMap::new();
             for f in &functions {
                 let target = match (package, f.name.as_str()) {
+                    ("io", "discardWrite") => "internal.discard.Write".into(),
+                    ("io", "discardWriteString") => "internal.discard.WriteString".into(),
+                    ("io", "discardReadFrom") => "internal.discard.ReadFrom".into(),
                     ("json", "unmarshalWord") => json::WORD.into(),
                     ("unicode", name) => match name.split_once("CaseTo") {
                         Some((locale @ ("Turkish" | "Azeri"), method)) => {

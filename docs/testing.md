@@ -349,6 +349,10 @@ The [entry program](../tests/pass/go-iter-entries.gown) covers map pairs, indepe
 
 [The offset writer fixture](../tests/pass/go-offset.gown) observes the absolute destination and relative position. Check partial writes, invalid counts, failed seeks, absolute overflow, nested adapters and WriterAt calls that preserve the sequential cursor. [Compiler tests](../compiler/gownc/tests/offset.rs) reject invalid owners, including a named result without a target. [The comparison](standard-library.md#reproduce-the-offset-writer-comparison) traces each target call before reporting the returned count and status.
 
+## Discard writer checks
+
+Use [the native cases](../tests/pass/go-discard.gown) to check binary data, counts, aliased imports, mixed writers, partial reads, exact EOF, errors returned with bytes and repeated empty reads. [The compiler checks](../compiler/gownc/tests/discard.rs) require distinct storage per use, ordinary loan checking for a bound sink and no access to a writable package global. The [comparison](standard-library.md#reproduce-the-discard-comparison) also records the buffer sizes passed to readers.
+
 ## Stream interface checks
 
 [The writer fixture](../tests/pass/go-io-writers.gown) projects ReadSeekCloser to ReadSeeker, dispatches through ByteWriter and StringWriter and distinguishes direct text from byte writes. [The compiler tests](../compiler/gownc/tests/io_writers.rs) require the dynamic byte guard before indirect dispatch. They reject out-of-range constants, missing methods, incompatible receivers, shared writers and moved text. A concrete writer with a consuming WriteString still uses Write. The [comparison](standard-library.md#reproduce-the-stream-writer-comparison) cycles through all byte values.

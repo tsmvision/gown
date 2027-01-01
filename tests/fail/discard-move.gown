@@ -1,0 +1,9 @@
+package main
+import "io"
+
+func main() {
+	data := []byte{9}
+	other := data
+	io.Discard.Write(data)
+	println(len(other))
+}

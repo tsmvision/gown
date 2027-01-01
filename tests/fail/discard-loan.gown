@@ -1,0 +1,8 @@
+package main
+import "io"
+
+func main() {
+	sink := io.Discard
+	two := io.MultiWriter(&mut sink, &mut sink)
+	println(0)
+}

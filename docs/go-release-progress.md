@@ -128,6 +128,10 @@ Step 07 adds the [no-op close wrappers](language.md#readers-with-a-no-op-close) 
 
 Step 07 adds [OffsetWriter](language.md#writing-at-an-offset), NewOffsetWriter and the three seek constants. The [comparison](standard-library.md#reproduce-the-offset-writer-comparison) matched 15,456 lines per build, including partial writes and failed seeks. Initial probes exposed a zero-value writer without a target. The compiler now rejects empty construction and by-value results, including named results, before emission. Local checks passed 653 workspace tests, 54 native programs, 225 diagnostics, 32 sanitizer cases, eight rejections on all four actions, the manual program, the CLI and 55 imports. Both builds released both acquisitions. Continue with the io and io/ioutil discard writers.
 
+[Run 255](https://github.com/tsmvision/gown/actions/runs/53180466770) at `155bd55` is checking OffsetWriter. Run 246 passed all three desktop jobs on its new attempt. Its macOS installation is still pending.
+
+Step 07 adds [Discard](language.md#discarding-output) under io and io/ioutil. Use an independent stateless receiver for each package reference. Repeated empty reads stop with an error. All 2,048 lines of the [comparison](standard-library.md#reproduce-the-discard-comparison) matched at both levels, including payloads returned with terminal errors. Local checks passed 656 workspace tests, 55 native programs, 234 diagnostics, 33 sanitizer cases, eight rejections on all four actions, the manual program, the CLI and 55 imports. Both builds released all nine acquisitions. Continue with the four bufio split functions and Scanner.Split.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

@@ -1,0 +1,7 @@
+package main
+import old "io/ioutil"
+
+func main() {
+	ioWriter := &mut old.Discard
+	println(0)
+}
