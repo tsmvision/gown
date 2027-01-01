@@ -20,6 +20,7 @@ pub(super) struct Tasks {
     pending: VecDeque<PendingWorker>,
     pub(super) captured: HashSet<String>,
     pub(super) generated: Vec<Function>,
+    pub(super) adapters: methods::Adapters,
 }
 
 impl Tasks {

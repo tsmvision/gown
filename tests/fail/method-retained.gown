@@ -1,0 +1,11 @@
+package main
+
+type Counter struct { N int }
+func (c &Counter) Read() int { return c.N }
+
+func main() {
+    c := Counter{N: 41}
+    read := c.Read
+    c.N++
+    println(read())
+}

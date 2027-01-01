@@ -16,6 +16,10 @@ Go's [expression analysis](https://github.com/golang/go/blob/f5502b774a978526436
 
 [Go mallocgc](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/malloc.go#L1067-L1080) treats zero size separately and [newarray](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/runtime/malloc.go#L2183-L2192) checks the allocation size before allocating. [Gown's existing buffer operations](../compiler/gownc/src/llvm/buffer.ll) retain the zero descriptor and conservative growth bound. Gown explicitly releases the transferred allocation after a failed resize. The cleanup path is specific to its ownership model. No Go allocator or garbage collector is linked.
 
+## Binding receivers
+
+The [tagged method-value branch](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/types2/call.go#L920) distinguishes a bound receiver from a method expression. [Gown](../compiler/gownc/src/sema/methods.rs) binds borrowed receivers to their original storage. It moves an owned value receiver at binding time. A local synchronous callback can carry a receiver borrow through checked calls. The existing [projection checker](../compiler/gownc/src/sema/interfaces.rs) also requires the original method permissions when narrowing an interface.
+
 ## Generic methods on concrete records
 
 The [Go 1.27.5 call checker](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/compile/internal/types2/call.go) resolves method selectors before argument inference. [Gown specialization](../compiler/gownc/src/sema/packages.rs) keys the finite set of instances by the receiver identity and method name. The [call checker](../compiler/gownc/src/sema/mod.rs) preserves evaluation order, accounts for the receiver when matching callbacks and checks explicit and inferred calls against the same constraint. [Cases](../compiler/gownc/tests/generic_methods.rs) adapt `src/internal/types/testdata/spec/methods.go` and add exclusive receiver and package checks. General interface constraints and arbitrary expression receivers are outside this subset.

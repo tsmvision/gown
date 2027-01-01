@@ -740,6 +740,14 @@ impl Builder<'_> {
             part: Part::Whole,
         }) = &arg.kind
         {
+            if let Some(slot) = self.bound_slot(name) {
+                if explicit.is_some() {
+                    return Err(arg
+                        .at
+                        .error("E102", "a bound method already has a fixed signature"));
+                }
+                return self.method_callback(slot, ty, arg.at);
+            }
             if let Some(&slot) = self.vars.get(name) {
                 let local = &self.out.locals[slot];
                 if let Some((_, at)) = explicit {

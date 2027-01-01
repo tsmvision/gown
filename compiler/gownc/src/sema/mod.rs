@@ -8,6 +8,7 @@ mod interfaces;
 mod json;
 mod literals;
 mod maps;
+mod methods;
 mod owners;
 mod packages;
 mod range;
@@ -676,6 +677,7 @@ fn lower_declarations(
         );
     }
     result.extend(tasks.generated);
+    tasks.adapters.lower(table, &mut result)?;
     if json {
         json::decoders(table, &module.records, bundled, &mut result)?;
     }
@@ -686,6 +688,7 @@ struct Builder<'a> {
     table: &'a Table,
     tasks: &'a mut Tasks,
     vars: HashMap<String, Slot>,
+    methods: HashMap<Slot, methods::Bound>,
     out: Function,
     next: Temp,
     labels: usize,
@@ -705,6 +708,7 @@ fn lower_body(
         table,
         tasks,
         vars: HashMap::new(),
+        methods: HashMap::new(),
         next: 0,
         labels: 0,
         controls: vec![],
@@ -796,6 +800,7 @@ impl Builder<'_> {
             || self.table.generics.contains_key(&name)
             || self.table.constants.contains_key(&name)
             || self.vars.contains_key(&name)
+            || self.bound_slot(&name).is_some()
             || self.table.functions.contains_key(&name)
             || self.table.types.contains_key(&name)
             || builtin(&name)
@@ -808,6 +813,15 @@ impl Builder<'_> {
         Ok(s)
     }
     fn slot(&self, name: &str, at: Span) -> Result<Slot> {
+        if let Some(slot) = self.bound_slot(name) {
+            return Err(at
+                .error(
+                    "E205",
+                    format!("method value '{name}' cannot escape its receiver"),
+                )
+                .note(self.out.locals[slot].at, "receiver captured here")
+                .help("call the method value locally or pass it to a synchronous Gown callback"));
+        }
         self.vars.get(name).copied().ok_or_else(|| {
             let err = at.error("E101", format!("unknown variable '{name}'"));
             if self.out.name.starts_with("literal.") {
@@ -1093,6 +1107,9 @@ impl Builder<'_> {
                 }
             }
             Statement::Let(name, e) => {
+                if self.bind_method(&name, &e, at)? {
+                    return Ok(false);
+                }
                 if let Value::Read(path) = &e.kind {
                     if let Some((s, ty, key)) = self.map_path(path, at, false)? {
                         let item = ty.item.ty();
@@ -2642,6 +2659,18 @@ impl Builder<'_> {
         at: Span,
         site: CallSite,
     ) -> Result<CallResult> {
+        let mut recv = recv;
+        if recv.is_none() {
+            if let Some(slot) = self.bound_slot(&name) {
+                if !matches!(site, CallSite::Direct) {
+                    return Err(at
+                        .error("E205", "a bound method requires a synchronous call")
+                        .note(self.out.locals[slot].at, "receiver captured here"));
+                }
+                recv = Some(Receiver::Name(methods::binding(&name)));
+                name = self.methods[&slot].selector.clone();
+            }
+        }
         if let Some(Receiver::Name(owner)) = &recv {
             if name == "Go" {
                 if let Some(&slot) = self.vars.get(owner) {
@@ -3203,6 +3232,9 @@ impl Builder<'_> {
             let (operand, _) =
                 self.borrow_argument(arg, mode, Some(ty), receiver_pending && i == 0)?;
             operands.push(operand);
+        }
+        if !self.methods.is_empty() {
+            name = self.method_adapter(name, &operands, method, &site, at)?;
         }
         // The bundled signatures use int because indexing also yields an
         // int. Check the needle once, even when the input is empty.

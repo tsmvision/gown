@@ -128,6 +128,8 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 | Promoted owner transfer (go1.27.5) | Item | [promoted](../tests/pass/promoted.gown) | [promoted-moved](../tests/fail/promoted-moved.gown) | E204 |
 | Generic methods (go1.27.5) | Function Constraint TypeArg | [generic-method](../tests/pass/generic-method.gown) | [method-constraint](../tests/fail/method-constraint.gown) | E102 |
 | Generic receiver loans (go1.27.5) | Mode Call | [generic-method](../tests/pass/generic-method.gown) | [method-borrow](../tests/fail/method-borrow.gown) | E203 |
+| Bound methods (go1.27.5) | Path Call Callback | [method-value](../tests/pass/method-value.gown) | [method-retained](../tests/fail/method-retained.gown) | E201 |
+| Interface projection (go1.27.5) | Interface Method | [method-value](../tests/pass/method-value.gown) | [method-projection](../tests/fail/method-projection.gown) | E102 |
 
 ## Package and CLI coverage
 

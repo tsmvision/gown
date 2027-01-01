@@ -29,6 +29,10 @@ The [branch example](../tests/fail/owner-path.gown) fails with `E209` on [line 1
 
 E301 identifies an unsupported layout at the field or annotation. A nested record must have a complete, earlier `@repr(C)` declaration. Use natural alignment. A query on a private record or an offset query without a field also fails with E301. A missing field is E101.
 
+## Method value lifetime
+
+In [method-retained](../tests/fail/method-retained.gown), `E201` points to the write on line 9, the binding on line 8 and the last call on line 10. Move the write after the call. A [projection that changes receiver permissions](../tests/fail/method-projection.gown) fails with `E102` on line 11. Keep the receiver modes identical. A [detached call](../tests/fail/method-escape.gown) fails with `E205` on line 9 because the worker could outlive the borrow.
+
 ## Generic method calls
 
 `E102` at [an invalid type argument](../tests/fail/method-constraint.gown) identifies the source method and lists its allowed types. A [missing argument](../tests/fail/method-inference.gown) identifies the first input needed for inference, excluding the receiver. An [interface method](../tests/fail/method-interface.gown) cannot declare its own parameter. Declare the generic method on a concrete type. `E203` at [an exclusive call through a shared receiver](../tests/fail/method-borrow.gown) points to the original read-only binding.

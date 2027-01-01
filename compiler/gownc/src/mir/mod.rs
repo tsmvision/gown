@@ -62,6 +62,7 @@ impl Place {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct Local {
     pub(crate) at: Span,
     pub(crate) name: String,
@@ -115,6 +116,7 @@ impl RecordInfo {
 }
 pub(crate) type RecordFields = std::rc::Rc<Vec<RecordInfo>>;
 
+#[derive(Clone)]
 pub(crate) struct Function {
     pub(crate) source: Option<Span>,
     pub(crate) record_fields: RecordFields,
@@ -139,10 +141,12 @@ impl Function {
         }
     }
 }
+#[derive(Clone)]
 pub(crate) struct Instruction {
     pub(crate) at: Span,
     pub(crate) op: Action,
 }
+#[derive(Clone)]
 pub(crate) struct Choice {
     pub(crate) at: Span,
     pub(crate) handle: Operand,
@@ -160,11 +164,13 @@ pub(crate) enum MapKey {
 
 // Every table entry is a checked function pointer. Projection copies a
 // pointer from another borrowed interface without extending its lifetime.
+#[derive(Clone)]
 pub(crate) enum MethodRef {
     Direct(String),
     Project(usize),
 }
 
+#[derive(Clone)]
 pub(crate) enum Action {
     Load(Temp, Place),
     // Generated only for the body of a loop guarded by index < len.

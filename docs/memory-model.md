@@ -255,6 +255,10 @@ A buffer passed to `append` transfers its descriptor. If growth fails, the alloc
 
 An [immediate dereference](language.md#scoped-raw-access) or [direct native argument](platform-abi.md#checked-element-addresses) borrows one integer from its original variable or fixed array. The variable supplies provenance, alignment, size and lifetime. Keep its address inside the expression and exclude overlapping access during a write. The checker rejects conflicting loans in both directions. The access cannot convert an owner to a pointer-sized integer, reinterpret its layout, free the storage or extend a lifetime. The operation provides neither synchronization nor volatile I/O.
 
+## Bound receiver lifetime
+
+`read := counter.Read` establishes the receiver loan at the binding. A call through `read` uses that loan. A write between binding and final call fails even if the method reads just one field. Direct invocation releases the loan after its last use. A callback argument carries the same loan for the full enclosing call. The receiver mode stays fixed through forwarding and through a projected interface. A value receiver consumes an owning record at binding time. The bound method then owns the only remaining copy and may consume it once.
+
 ## Initializing embedded records
 
 A promoted key identifies one field within an embedded value. The checker reserves each path before evaluating any values. It initializes a zeroed temporary per required child, processes values in their written order and transfers complete children from deepest to shallowest. Disjoint keys can share a parent. Overlapping paths fail before code generation. A scalar child copies with its parent. An owned child has a single release path. [The execution case](../tests/pass/promoted.gown) interleaves writes across three levels, moves a buffer and then transfers the enclosing value into a collection.

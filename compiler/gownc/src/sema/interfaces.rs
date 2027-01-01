@@ -213,7 +213,12 @@ impl Builder<'_> {
                 || found.args[1..] != required.args[1..]
                 || found.ret != required.ret
             {
-                let mut error = reason("wrong signature for method");
+                let mut error =
+                    if matches!(ty, Ty::Interface(_)) && found.args[0].0 != required.args[0].0 {
+                        reason("projection changes receiver permission for method")
+                    } else {
+                        reason("wrong signature for method")
+                    };
                 if let Some(pos) = self.table.function_sites.get(&symbol) {
                     error = error.note(*pos, "implementation declared here");
                 }

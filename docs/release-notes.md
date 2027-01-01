@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Bound methods and projections
+
+[Bind a method](../tests/pass/method-value.gown) to a local receiver and use a borrowed method as a synchronous Gown callback. The checker tracks writes and moves through the final use. An interface projection preserves the receiver permissions of every selected method.
+
 ## Method type arguments
 
 A method on a concrete record may now declare a scalar type parameter. The [example](../tests/pass/generic-method.gown) uses inferred and explicit arguments, forwarding and a callback. The permission on the receiver is checked in both forms.

@@ -194,6 +194,7 @@ CASES = {
     "tests/pass/raw-word.gown": "41\n42\n0\n42\n",
     "tests/pass/raw-offset.gown": "42\n2\n40\n",
     "tests/pass/promoted.gown": "1\n2\n3\n4\n1\n42\n4\n2\n3\n",
+    "tests/pass/method-value.gown": "40\n42\n42\n43\n",
     "tests/pass/generic-method.gown": "42\n43\n44\n45\n46\n3\n",
     "tests/pass/go-tokens.gown": "1000\n1001\n26\n9\n",
     "tests/pass/native-layout.gown": "16\n4\n4\n12\n8\n2\n4\n42\n",

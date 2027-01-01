@@ -1,0 +1,34 @@
+package main
+
+type Small interface { Read() int }
+type Large interface {
+    mut Add(n int) int
+    Read() int
+}
+type Counter struct { N int }
+
+func (c &Counter) Read() int { return c.N }
+func (c &mut Counter) Add(n int) int {
+    c.N += n
+    return c.N
+}
+
+func apply(f func(int) int, n int) int { return f(n) }
+func relay(f func(int) int, n int) int { return apply(f, n) }
+func readSmall(c &Small) int {
+    read := c.Read
+    return read()
+}
+func project(c &Large) int { return readSmall(c) }
+
+func main() {
+    c := Counter{N: 40}
+    read := c.Read
+    println(read())
+    c.N++
+    add := c.Add
+    println(relay(add, 1))
+    println(project(c))
+    c.N++
+    println(c.N)
+}

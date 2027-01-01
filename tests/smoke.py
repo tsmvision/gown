@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 INTERFACE_PROGRAMS = {
+    "tests/pass/method-value.gown": "40\n42\n42\n43\n",
     "examples/interfaces.gown": "8\nGown\n9\n",
     "examples/streams.gown": "cursor\n2\ntail\n1\nlast byte\n198\n",
     "tests/pass/go-copy-buffer.gown": "13\n13\n0\nwriteError\n0\ninvalid write result\n0\nlargeWriterError\n0\nshort write\n0\nreader made no progress\n0\ninvalid read result\n0\nempty copy buffer\n",
@@ -335,6 +336,9 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "native-alignment": (3, "E301"),
         "native-layout-private": (7, "E301"),
         "foreign-buffer": (4, "E301"),
+        "method-retained": (9, "E201"),
+        "method-projection": (11, "E102"),
+        "method-escape": (9, "E205"),
         "method-constraint": (8, "E102"),
         "method-inference": (8, "E102"),
         "method-interface": (4, "E102"),

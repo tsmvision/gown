@@ -21,10 +21,10 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Target | `go1.27.5` from [golang/go](https://github.com/golang/go/tree/f5502b774a978526436e7e00b1ddcdd37467d183). Development is active. |
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
-| Stage | 4 of 8. Modern Go syntax and types. Recheck native access with the expanded sanitizer cases. |
-| Current item | 15 of 32. Check scalar type arguments on concrete methods and preserve receiver permissions. |
-| Accepted items | 8 of 32 (25%). Verified items 01, 02, 03, 04, 05, 06, 07, 08. The latest accepted revision is `3cb26ec`. |
-| First open checks | Check the corrected receiver diagnostic on all three hosts and track the earlier pending runs. Continue item 16. |
+| Stage | 4 of 8. Modern Go syntax and types. The third demonstration passed. |
+| Current item | 16 of 32. Bind borrowed receivers, forward callbacks and preserve permissions through interface projections. |
+| Accepted items | 12 of 32 (38%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12. The latest accepted revision is `3742bc1`. |
+| First open checks | Check [run 194](https://github.com/tsmvision/gown/actions/runs/53080895649), [195](https://github.com/tsmvision/gown/actions/runs/53081513670), [197](https://github.com/tsmvision/gown/actions/runs/53082220775) and the method-value run. Continue with item 17, channel ownership. |
 | Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -163,6 +163,13 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 
 - All hosts in [run 196](https://github.com/tsmvision/gown/actions/runs/53082026259) diagnosed the unknown type `mutBox` in the negative fixture. Separate `mut` from `Box`. Keep `E203` as the required error on the call, check its reference to line 8 and compile an exclusive receiver as the positive control.
 - Ubuntu and Windows passed the desktop checks on [run 194](https://github.com/tsmvision/gown/actions/runs/53080895649). Native and scanner acceptance still needs the remaining hosted evidence.
+
+### 2026-12-31 · Items 09–12 verified and item 16 · Bound method values
+
+- [3742bc1](https://github.com/tsmvision/gown/commit/3742bc1b0d5db82828584448c3e039b49537baad) passed [run 193](https://github.com/tsmvision/gown/actions/runs/53080296077), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53080296077/job/164375845937). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53080296077/job/164368210402) and [installation](https://github.com/tsmvision/gown/actions/runs/53080296077/job/164375732408) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53080296077/job/164368210108) and [installation](https://github.com/tsmvision/gown/actions/runs/53080296077/job/164375732365) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53080296077/job/164368210458) and [installation](https://github.com/tsmvision/gown/actions/runs/53080296077/job/164375732417) passed.
+- At 22:32 New York the third demonstration was reported separately. The native C provider confirmed the successful result and balanced releases across three allocation failures at both optimization levels. All three desktop and installation jobs plus archive qualification passed at the corrected revision.
+- The [fourth demonstration](testing.md#bound-method-demonstration) joins a borrowed receiver, callback forwarding, a projected interface and post-call mutation with the promoted key and generic method cases. Check wrong permissions, escaped loans and moves before counting the stage.
+- [Run 197](https://github.com/tsmvision/gown/actions/runs/53082220775) passed on the Windows desktop after the input correction. Keep the remaining hosts and installation results pending.
 
 ## Resume in order
 

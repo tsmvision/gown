@@ -1,0 +1,13 @@
+package main
+
+type Small interface { Read() int }
+type Large interface {
+    mut Read() int
+    Count() int
+}
+
+func use(c &Small) int { return c.Read() }
+func project(c &Large) int {
+    return use(c)
+}
+func main() {}

@@ -546,6 +546,10 @@ See the [file example](../examples/read-file.gown).
 
 ## Borrowed interfaces
 
+`read := counter.Read` binds the receiver once. Call `read()` before mutating `counter`. A shared receiver borrows it until the last use of `read`. An exclusive receiver reserves write access for that interval. A value receiver copies a scalar record or moves an owner into the binding. Calling a method that consumes that owner twice fails. Use a concrete argument such as `pick := box.Pick[int]` when binding a generic method.
+
+In [the method value example](../tests/pass/method-value.gown), `add := c.Add` borrows `c` exclusively. `relay(add, 1)` forwards the callback to a local function. A borrowed method can serve as a synchronous scalar callback when the compiler can check the Gown bodies in the same package. It cannot escape into a task, a deferred registration or a foreign function pointer. Binding a method of a borrowed interface keeps its receiver alive. A smaller interface can take a subset of methods with identical permissions and signatures.
+
 Declare at least one method. The default receiver is shared. Use `mut` for a method that needs exclusive access. The caller passes the original record to a parameter of type `&I` or `&mut I`. Method names, receiver permissions, parameter types and modes, and the result list must match. Parameter and result names may differ. No registration is needed.
 
 ```gown

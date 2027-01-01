@@ -29,6 +29,10 @@ The [passing fixture](../tests/pass/owner-paths.gown) prints `17`, `17`, `42`, `
 
 The [lending field example](../tests/pass/field-view.gown) must print 3, 2, 42 and 1 on separate lines. The [conflict](../tests/fail/field-view-conflict.gown) must report E201 at the attempted mutation on line 17, with notes for the child view on line 16 and the final read on line 18. Check the source locations and whole-record replacement in the [compiler tests](../compiler/gownc/tests/subranges.rs). Verify the positive case under the sanitizer and the negative case in all four CLI paths.
 
+## Bound method demonstration
+
+[The example](../tests/pass/method-value.gown) prints `40`, `42`, `42` and `43`. Call the bound reader, mutate after its last use, forward an exclusive callback through two local functions and project `Large` to `Small`. The final mutation proves that the projection released its loan. Check the [failure locations](diagnostics.md#method-value-lifetime) and [additional cases](../compiler/gownc/tests/method_values.rs) for type arguments, captured owners and retained callback loans. Run this with the [generic method example](#generic-method-dispatch) for the fourth review.
+
 ## Generic method dispatch
 
 [The method suite](../compiler/gownc/tests/generic_methods.rs) checks one definition per receiver and type, identical explicit and inferred calls, callback inference, a separate type parameter on a specialized receiver and a package import. [The execution case](../tests/pass/generic-method.gown) prints `42 43 44 45 46 3` on separate lines. The final count includes two updates through the same borrowed field. Check the [four rejected forms](diagnostics.md#generic-method-calls) before invoking the backend.
