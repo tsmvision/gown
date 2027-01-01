@@ -12,7 +12,7 @@ Read this page on startup and after a pause. Check the repository and the latest
 | Later releases verified | **0 of 296** as of the 2026-12-31 upstream review. The finished 26 milestones are counted separately. Tests of planning documents do not verify a port. |
 | Active implementation | `release/go1.0.1` (1 of 296) from [verified main](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). [Establish the inherited baseline](go-implementation-plan.md#establish-the-go1-baseline), then apply the [first patch](go-releases/2012.md#go101). |
 | First Go comparison | [`go1`](https://github.com/golang/go/tree/6174b5e21e73714c63061e66efdbe180e1c5491d) to [`go1.0.1`](https://github.com/golang/go/tree/2fffba7fe19690e038314d17a117d6b87979c89f). The first focus is closure escape analysis and lifetime diagnostics. |
-| First open checks | Check the owned hex error message on each host. Review the streaming writer's exclusive loan and close behavior. |
+| First open checks | Finish the hexadecimal package checks and implement the streaming writer. Keep the next New York report due at 21:00. |
 
 ## go1.0.1 work log
 
@@ -446,6 +446,16 @@ The first post-1.0.0 version has no measured completion rate. Its initial planni
 
 - [cd968b0](https://github.com/tsmvision/gown/commit/cd968b062f73db1805026709fa033fb6d709d217) passed [run 152](https://github.com/tsmvision/gown/actions/runs/53063476196), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53063476196/job/164320981121). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53063476196/job/164313817453) and [installation](https://github.com/tsmvision/gown/actions/runs/53063476196/job/164320843445) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53063476196/job/164313816941) and [installation](https://github.com/tsmvision/gown/actions/runs/53063476196/job/164320843469) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53063476196/job/164313817307) and [installation](https://github.com/tsmvision/gown/actions/runs/53063476196/job/164320843441) passed. This independently confirms the corrected EqualFold ownership test.
 - [InvalidByteError.Error](../library/encoding/hex/hex.gown) produces an owned string using the tagged Latin-1 printable set. Direct printing uses the same renderer and releases its temporary. Compare both outputs for NUL, a control byte, ASCII and Latin-1. [Run 158](https://github.com/tsmvision/gown/actions/runs/53065515712) checks the preceding conversion and dump code.
+
+### 2026-12-31 · 20:00 New York report
+
+- `go1.0.1` is release 1 of 296 and remains at 20/100. The active plan has 0 of 296 verified releases and the previous plan has 26 of 26. The next report is due at 21:00 New York time.
+- All three [desktop jobs for 1ca9b52](https://github.com/tsmvision/gown/actions/runs/53065768695) were running. Installation and archive jobs were pending. [bb35e8b](https://github.com/tsmvision/gown/actions/runs/53063892889) was the latest fully verified revision.
+- The estimate for the hex checks is 20:05–20:21 with medium confidence, based on recent runs of 13–23 minutes. The full release estimate remains May–December 2027 with low confidence. It assumes 1–3 active days for each of the 109 initially missing packages and one month for integration.
+
+### 2026-12-31 · Verification after the 20:00 report
+
+- [bf9b2bd](https://github.com/tsmvision/gown/commit/bf9b2bdfaee0217ed80c16507b78cde54e5bbd9e) passed [run 155](https://github.com/tsmvision/gown/actions/runs/53064179695), including [archive qualification](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164322303351). Windows [desktop](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164316098997) and [installation](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164322169598) passed. Ubuntu [desktop](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164316098757) and [installation](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164322169660) passed. macOS [desktop](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164316099008) and [installation](https://github.com/tsmvision/gown/actions/runs/53064179695/job/164322169601) passed. This covers checked result lengths for repetition and replacement. [Run 159](https://github.com/tsmvision/gown/actions/runs/53065768695) is still checking the new error renderer.
 
 ## Standing instructions
 
