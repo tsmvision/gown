@@ -22,10 +22,10 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
 | Stage | 6 of 8. Core library and I/O. Verify the fourth and fifth demonstrations on cumulative commits. |
-| Current item | 22 of 32. Move a growing slice through a generic record, exchange elements and verify map updates. |
+| Current item | 23 of 32. Read an entire stream and preserve partial results for early errors. |
 | Accepted items | 15 of 32 (47%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15. The latest accepted revision is `32d245f`. |
-| First open checks | Verify Unicode and relocation together on the corrected revision. Port io.ReadAll next. |
-| Last report | 2026-12-31 22:00 New York. Next report at 23:00 New York. |
+| First open checks | Verify items 16–23 on their cumulative commits and review native file, path and time behavior in item 24. |
+| Last report | 2026-12-31 23:00 New York. Next report at 00:00 on 2027-01-01 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
 The [work list](go-implementation-plan.md) has four items per stage. A review after items 04, 08, 12, 16, 20, 24, 28 and 32 records a demonstration, failures and remaining limits. Preserve each checkpoint and continue. Never use a historical release as the next item.
@@ -213,6 +213,20 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 
 - [Run 204](https://github.com/tsmvision/gown/actions/runs/53085008250) reported stale expectations on Ubuntu and macOS. Go 1.27.5 classifies § and ¶ as punctuation, ª and º as uncased letters and lowercases U+1C90 to U+10D0. Check the combined letter bits from `graphic.go` and compare all 256 Latin-1 expectations with the upstream property array in the source job.
 - The runtime tables already matched Go. Updated the independent example and its static check. Run 205 predates this correction.
+
+### 2026-12-31 · 23:00 New York hourly report
+
+- Stage 6 of 8, item 23 of 32 at 20%. Accepted 15 of 32 (47%). The current low-confidence estimate is 23:27–23:59 New York. The earlier plan is complete at 26 of 26. Last fully verified revision `32d245f`. All three desktop jobs for `70eb4d2` are running. Installation and archive checks are pending. The release estimate still needs comparable results.
+- [12c1157](https://github.com/tsmvision/gown/actions/runs/53083884557) · desktop windows-2025 success, desktop macos-26 in_progress, desktop ubuntu-24.04 failure.
+- [0a64e4f](https://github.com/tsmvision/gown/actions/runs/53084159473) · desktop ubuntu-24.04 in_progress, desktop macos-26 in_progress, desktop windows-2025 success.
+- [cb1ce09](https://github.com/tsmvision/gown/actions/runs/53084332392) · desktop windows-2025 success, desktop ubuntu-24.04 in_progress, desktop macos-26 in_progress.
+- [fbd20fd](https://github.com/tsmvision/gown/actions/runs/53085296486) · desktop windows-2025 in_progress, desktop macos-26 failure, desktop ubuntu-24.04 in_progress.
+- [70eb4d2](https://github.com/tsmvision/gown/actions/runs/53085396758) · desktop windows-2025 in_progress, desktop macos-26 in_progress, desktop ubuntu-24.04 in_progress.
+
+### 2026-12-31 · Item 23 · Whole-stream reads and bounded copies
+
+- Ported the current `ReadAll` chunk strategy and the final-count rules for `CopyN`, `ReadAtLeast` and `ReadFull`. [Tests](testing.md#whole-stream-reads-and-exact-lengths) distinguish an exact transfer from premature EOF and other causes. Changed both manuals together.
+- The corrected Unicode and collection checks are in [run 206](https://github.com/tsmvision/gown/actions/runs/53085396758). Runs 204 and 205 used the earlier Latin-1 and Georgian expectations on all hosts.
 
 ## Resume in order
 

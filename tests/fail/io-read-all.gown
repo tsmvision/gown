@@ -1,0 +1,10 @@
+package main
+
+import ("bytes"; "io")
+
+func main() {
+    b := bytes.NewBufferString("payload")
+    view := b.Bytes()
+    io.ReadAll(&mut b)
+    println(len(view))
+}

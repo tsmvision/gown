@@ -3,6 +3,8 @@
 // license that can be found in the LICENSE file.
 //
 
+// Cases with final data and errors also adapt go1.27.5 src/io/io_test.go.
+// See library/slices/LICENSE and PATENTS.
 // Adapted from go1.0.1 src/pkg/io/io_test.go, testReadAtLeast and TestCopy*.
 // See upstream/go1.0.1/LICENSE and PATENTS.
 package main
@@ -32,6 +34,7 @@ func (s &mut Step) Read(p &mut []byte) (int, error) {
     if s.Mode == 1 { return 0, nil }
     if s.Mode == 2 { return len(p)+1, nil }
     if s.Mode == 3 { return -1, nil }
+    if s.Mode == 5 && s.Calls == 2 { return len(p)+1, nil }
     if s.Calls > 4 { return 0, io.EOF }
     p[0] = 47 + s.Calls
     if s.Mode == 4 { return 1, io.ErrClosedPipe }
@@ -50,7 +53,7 @@ func boundaries() {
     for i := 1; i <= 4; i++ {
         s.Mode = i
         s.Calls = 0
-        n, err := io.ReadAtLeast(&mut s, &mut buf, 1)
+        n, err := io.ReadAtLeast(&mut s, &mut buf, 2)
         if err == nil { println("missing error") }
         if i == 1 && s.Calls != 100 { println("idle") }
         if i < 4 && n != 0 { println("invalid count") }
@@ -111,6 +114,51 @@ func writes() {
     if c != 0 || invalid == nil { println("overflow") }
 }
 
+func whole() {
+    var s Step
+    want := []byte{48, 49, 50, 51}
+    all, end := io.ReadAll(&mut s)
+    if end != nil || s.Calls != 4 || !bytes.Equal(all, want) { println("whole EOF") }
+    empty, last := io.ReadAll(&mut s)
+    if last != nil || len(empty) != 0 { println("exhausted") }
+    for mode := 1; mode <= 5; mode++ {
+        s.Mode = mode
+        s.Calls = 0
+        partial, why := io.ReadAll(&mut s)
+        if why == nil { println("read error") }
+        if mode == 1 && s.Calls != 100 { println("whole idle") }
+        if mode < 4 && len(partial) != 0 { println("whole count") }
+        if mode == 4 && !errors.Is(why, io.ErrClosedPipe) { println("whole cause") }
+        if mode >= 4 && !bytes.Equal(partial, want[:1]) { println("whole prefix") }
+    }
+    raw := make([]byte, 4097)
+    for i := 0; i < len(raw); i++ { raw[i] = i%256 }
+    r := bytes.NewReader(raw)
+    result, problem := io.ReadAll(&mut r)
+    if problem != nil || r.Len() != 0 || !bytes.Equal(result, raw) { println("whole chunks") }
+    result[0] = 42
+    if raw[0] != 0 { println("whole alias") }
+}
+
+func finalData() {
+    var w Sink
+    var s Step
+    exact, status := io.CopyN(&mut w, &mut s, 4)
+    if exact != 4 || status != nil || s.Calls != 4 { println("bounded EOF") }
+    s.Mode = 4
+    s.Calls = 0
+    one := make([]byte, 1)
+    n, issue := io.ReadFull(&mut s, &mut one)
+    if n != 1 || issue != nil || one[0] != 48 { println("full with cause") }
+    a, first := io.CopyN(&mut w, &mut s, 1)
+    if a != 1 || first != nil { println("exact with cause") }
+    b, early := io.CopyN(&mut w, &mut s, 2)
+    if b != 1 || !errors.Is(early, io.ErrClosedPipe) { println("short with cause") }
+    var out bytes.Buffer
+    k, direct := io.CopyN(&mut out, &mut s, 1)
+    if k != 1 || direct != nil || out.Len() != 1 { println("direct with cause") }
+}
+
 func chunks() {
     raw := make([]byte, 32770)
     raw[32768] = 65
@@ -133,5 +181,7 @@ func main() {
     boundaries()
     writes()
     chunks()
+    whole()
+    finalData()
     println("ok")
 }

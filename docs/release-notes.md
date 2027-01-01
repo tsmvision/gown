@@ -59,6 +59,10 @@ These changes include earlier Gown ports retained across the change of source ba
 
 - A failed buffer growth now releases the transferred allocation before trapping. [External allocation hooks](runtime.md#external-allocation-hooks) must preserve the original allocation on failure.
 
+## Stream results
+
+`io.ReadAll(&mut src)` returns owned bytes and preserves the valid prefix on a read error. `io.CopyN`, `io.ReadFull` and `io.ReadAtLeast` now succeed when the final transfer reaches its target even if the same operation returns an error. [Stream tests](testing.md#whole-stream-reads-and-exact-lengths) cover both buffer and general writer paths.
+
 ## Moving owner collections
 
 The [relocation tests](testing.md#relocation-and-single-ownership) force growing slices and maps to change their addresses. They compare output and release counts, and check the source notes for a stale view and a repeated move.

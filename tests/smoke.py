@@ -375,7 +375,7 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "multi-source": (9, "E201"),
         "section-source": (9, "E201"),
         "tee-writer": (9, "E201"),
-        "io-read-dst": (7, "E203"),
+        "io-read-all": (8, "E201"), "io-read-dst": (7, "E203"),
         "reader-source": (8, "E201"),
         "length-temp-cap": (7, "E102"),
         "buffer-self-copy": (7, "E201"),
@@ -578,6 +578,7 @@ def main():
             elif path == "tests/pass/go-io-readers.gown":
                 assert "@gown.io.TeeReader(" in ir and "@gown.io.LimitReader(" in ir
             elif path == "tests/pass/go-io.gown":
+                assert "@gown.io.ReadAll(" in ir
                 assert "@gown.io.ReadAtLeast(" in ir and "@gown.io.CopyN(" in ir
             elif path == "tests/pass/go-readers.gown":
                 assert "@gown.bytes.Reader.ReadAt(" in ir and "@gown.strings.Reader.Seek(" in ir

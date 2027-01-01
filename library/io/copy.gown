@@ -2,14 +2,65 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from Go 1.27.5 src/io/io.go, copyBuffer.
+// Adapted from Go 1.27.5 src/io/io.go, ReadAll, ReadAtLeast, CopyN and copyBuffer.
 // See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
 //
-// ReadAtLeast, ReadFull, WriteString, Copy and CopyN adapt go1.0.1
+// ReadFull, WriteString and Copy adapt go1.0.1
 // src/pkg/io/io.go. See upstream/go1.0.1/LICENSE and PATENTS.
 package io
 
 import "errors"
+
+// Adopt Go's ReadAll chunk sizes. Store each initialized length alongside
+// its owner because a sliced view cannot outlive its storage in Gown.
+func ReadAll(r &mut io.Reader) ([]byte, error) {
+    block := make([]byte, 512)
+    next := 256
+    var chunks [][]byte
+    var sizes []int
+    var cause error
+    total := 0
+    used := 0
+    idle := 0
+    for {
+        n, err := r.Read(&mut block[used:])
+        if n < 0 || n > len(block)-used {
+            cause = errors.New("invalid read result")
+            break
+        }
+        used += n
+        if err != nil {
+            if !errors.Is(err, io.EOF) { cause = err }
+            break
+        }
+        if n == 0 {
+            idle++
+            if idle == 100 {
+                cause = errors.New("reader made no progress")
+                break
+            }
+        } else {
+            idle = 0
+        }
+        if len(block)-used < len(block)/16 {
+            sizes = append(sizes, used)
+            chunks = append(chunks, block)
+            total += used
+            block = make([]byte, next)
+            next += next/2
+            used = 0
+        }
+    }
+    if total == 0 && used == len(block) { return block, cause }
+    result := make([]byte, total+used)
+    pos := 0
+    for i, chunk := range chunks {
+        written := copy(&mut result[pos:], chunk[:sizes[i]])
+        pos += written
+    }
+    copy(&mut result[pos:], block[:used])
+    return result, cause
+}
 
 // Use Go's default 32 KiB scratch space for an ordinary Reader.
 func Copy(dst &mut io.Writer, src &mut io.Reader) (int, error) {
@@ -32,7 +83,8 @@ func CopyN(dst &mut io.Writer, src &mut io.Reader, count int) (int, error) {
     if count < length { length = count }
     buf := make([]byte, length)
     n, err := copyStream(dst, src, &mut buf, count, true)
-    return n, err
+    done, cause := copyNResult(n, count, err)
+    return done, cause
 }
 
 func copyStream(dst &mut io.Writer, src &mut io.Reader, buf &mut []byte, limit int, bounded bool) (int, error) {
@@ -68,7 +120,7 @@ func copyStream(dst &mut io.Writer, src &mut io.Reader, buf &mut []byte, limit i
     return written, nil
 }
 
-// A final read may supply both data and an error. Only EOF changes meaning.
+// Once the requested minimum arrives, discard any accompanying error.
 func ReadAtLeast(r &mut io.Reader, buf &mut []byte, minimum int) (int, error) {
     if len(buf) < minimum { return 0, io.ErrShortBuffer }
     n := 0
@@ -77,11 +129,9 @@ func ReadAtLeast(r &mut io.Reader, buf &mut []byte, minimum int) (int, error) {
         nn, err := r.Read(&mut buf[n:])
         if nn < 0 || nn > len(buf)-n { return n, errors.New("invalid read result") }
         n += nn
+        if n >= minimum { return n, nil }
         if err != nil {
-            if errors.Is(err, io.EOF) {
-                if n >= minimum { return n, nil }
-                if n > 0 { return n, io.ErrUnexpectedEOF }
-            }
+            if n > 0 && errors.Is(err, io.EOF) { return n, io.ErrUnexpectedEOF }
             return n, err
         }
         if nn == 0 {
@@ -133,6 +183,7 @@ func readTee(src &mut io.Reader, w &mut io.Writer, dst &mut []byte) (int, error)
 }
 
 func copyNResult(written, requested int, err error) (int, error) {
+    if written == requested { return written, nil }
     if written < requested && err == nil { return written, io.EOF }
     return written, err
 }

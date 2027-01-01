@@ -18,6 +18,7 @@ fn exact_reads_bounded_copies_and_specialized_writers() {
             "{name}"
         );
     }
+    assert!(ir.contains("@gown.io.ReadAll("));
     let aliased = r#"package main
 import (stream "io"; "bytes")
 func main() { var b bytes.Buffer; stream.WriteString(&mut b, "text") }"#;
@@ -32,6 +33,8 @@ fn both_streams_and_the_destination_require_exclusive_access() {
     assert_eq!((err.code, err.span.line), ("E203", 7));
     assert_eq!(emit_llvm(example).unwrap_err(), err);
     for (body, code) in [
+        ("io.ReadAll(r)", "E203"),
+        ("v:=b.Bytes(); io.ReadAll(&mut b); println(len(v))", "E201"),
         ("io.ReadAtLeast(&mut r, &mut raw, 1)", "E201"),
         ("io.ReadFull(&mut r, &mut raw)", "E201"),
         ("io.CopyN(&mut b, &mut b, 2)", "E201"),

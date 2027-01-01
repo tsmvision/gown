@@ -345,6 +345,10 @@ The [native fixture](../tests/pass/go-base64.gown) covers the 36 tagged cases, t
 
 [The reader fixture](../tests/pass/go-readers.gown) adapts nine seek/read and six positional cases each from [bytes](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/bytes/reader_test.go) and [strings](https://github.com/golang/go/blob/2fffba7fe19690e038314d17a117d6b87979c89f/src/pkg/strings/reader_test.go). Check invalid whence, zero-length requests at EOF, independent cursors, partial characters and copying through `io.Reader`. Reject [source mutation](../tests/fail/reader-source.gown) at line 8 with `E201`. [Compiler tests](../compiler/gownc/tests/readers.rs) retain the loan through interfaces, views, exclusive references and scanners.
 
+## Whole-stream reads and exact lengths
+
+[The stream program](../tests/pass/go-io.gown) checks EOF with data, a non-EOF error with one byte, an impossible count after a valid prefix and 100 empty reads. Read a 4,097-byte pattern through multiple chunks and mutate the output independently of its input. Exercise an exact final byte with a reader error through both `CopyN` paths and `ReadFull`. A short transfer keeps its cause. [A live buffer view](../tests/fail/io-read-all.gown) prevents `ReadAll` at line 8 with E201 before IR or a binary exists.
+
 ## Go 1.0.1 stream operations
 
 Run [read and copy cases](../tests/pass/go-io.gown) for buffer and string input, zero requests, exact and premature EOF, separate and combined final reads, stalled readers, invalid counts, UTF-8 writes, writer errors and the last byte of a 32 KiB chunk. Require `ok` and a preserved suffix on a short `WriteTo`. [Check lowering](../compiler/gownc/tests/io_streams.rs) for general and specialized calls, including an import alias. Reject [a read into a shared argument](../tests/fail/io-read-dst.gown) at line 7 with `E203` and an overlapping buffer with `E201` before IR or executable output.
