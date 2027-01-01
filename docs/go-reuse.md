@@ -564,6 +564,8 @@ The [checked transport](../library/net/http/transport.gown) adapts Go 1.27.5 at 
 
 The [header writer](../compiler/gownc/src/header.rs) adapts [exportParamName, writeExportHeader and writeExports](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/cgo/out.go) from Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183` under the [license](../compiler/gownc/src/llvm/scheduler/LICENSE) and [patent grant](../compiler/gownc/src/llvm/scheduler/PATENTS). Preserve the path-independent prologue, positional fallback, C linkage and signature traversal. Emit fixed-width native types directly from checked Gown declarations. A positional prefix keeps parameter names clear of C keywords. Borrowed arrays use a pointer to the whole array and ordinary shared borrows use const. The native boundary needs no Go runtime bridge.
 
+[Go’s C function pointer example](https://github.com/golang/go/blob/f5502b774a978526436e7e00b1ddcdd37467d183/src/cmd/cgo/doc.go#L223-L252) passes a callback to a foreign function. The [C++ caller](../examples/native/caller.cpp) exercises that sequence with the checked Gown function signature, C linkage and a temporary mutable record. Gown borrows the callback for one synchronous call. The host must release every borrow before returning.
+
 ## Documentation and diagnostics
 
 Go 1.27.5 at `f5502b774a978526436e7e00b1ddcdd37467d183` supplies these adaptations under the [license](../compiler/gownc/src/llvm/scheduler/LICENSE) and [patent grant](../compiler/gownc/src/llvm/scheduler/PATENTS).

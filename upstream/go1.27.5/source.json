@@ -47,6 +47,7 @@
     "src/bytes/buffer_test.go": "9c1ba0a838054f38d7d68890312843af7daf594d",
     "src/cmd/cgo/doc.go": "47d243d1a16190b5205dde6aad8ea521cbabe8ad",
     "src/cmd/cgo/internal/test/cgo_test.go": "17f9225cf9bf836481e99ceda29568036dcdfa08",
+    "src/cmd/cgo/out.go": "17900c7159bc962328b9162df44a95d148b3af6a",
     "src/cmd/compile/README.md": "de667e60e37f2ef02658253b74e90498a5fb5f92",
     "src/cmd/compile/internal/escape/assign.go": "27f13ca5aa2d39f312e3c17337cb0cb256f26ff2",
     "src/cmd/compile/internal/escape/call.go": "8619e6010b0baa2ec8a6bfa112ea0a1592ae86b8",

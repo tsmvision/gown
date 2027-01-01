@@ -124,6 +124,22 @@ def consumers(stable):
     print("Consumers: generic library, worker pool, file converter, HTTP, C bridge and channel transfer, 0 source edits")
 
 
+def check_callers(run, clang, root, work):
+    """Run C and C++ against a single checked module and generated header."""
+    for opt in ("-O0", "-O2"):
+        for suffix, standard, expected in (
+                ("c", "c11", "offsets=0,8,16 size=24 amount=42 callbacks=2 allocations=1 releases=1\n"),
+                ("cpp", "c++17", "C++17 size=24 signed=64 unsigned=32 callbacks=2 allocations=1 releases=1\n")):
+            exe = work / ("caller-" + suffix + opt + EXT)
+            obj = exe.with_suffix(".o")
+            run(clang, "-std=" + standard, opt, "-Werror", "-I", work, "-c",
+                root / ("caller." + suffix), "-o", obj)
+            run(clang, opt, "-Wno-override-module", obj, work / "native.ll", "-o", exe)
+            got = run(exe).stdout
+            assert got == expected, (standard, opt, got)
+            print(standard, opt, got.strip())
+
+
 def check_shop(stable, gown):
     """Build an offline module at two paths using only the installed archive."""
     roots = [WORK / "shop one", WORK / "another checkout" / "shop"]
@@ -223,6 +239,11 @@ def verify():
     exe = WORK / ("answer" + EXT)
     call(gown, "build", app, "-o", exe)
     assert call(exe).stdout == "42\n"
+    native = stable / "examples/native"
+    for action, suffix in (("emit-header", "h"), ("emit-llvm", "ll")):
+        result = call(gown, action, native, "--lib", "--allocator", "external")
+        (WORK / ("native." + suffix)).write_text(result.stdout, encoding="utf-8")
+    check_callers(call, "clang", native, WORK)
     check_shop(stable, gown)
     consumers(stable)
     print("Verified archive", archive.name, sha, manifest["revision"])

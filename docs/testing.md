@@ -1128,7 +1128,7 @@ The [TCP suite](../tests/tcp.py) uses only an ephemeral IPv4 loopback port. Run 
 
 ## Generated header checks
 
-The [desktop suite](../tests/desktop.py) compares declarations from a package directory and a single source file, parses the generated header twice as C++17 and compiles a [C11 caller](../examples/native/caller.c) with the matching checked LLVM module. Verify both directions, offsets, adjacent records, callbacks, arrays and exact allocator pairing at O0 and O2. Four rejection cases compare the complete diagnostics of check, emit-header, emit-llvm, build and run before linking. The [Rust tests](../compiler/gownc/tests/header.rs) also cover integer widths, visibility, keywords and unsupported by-value layouts.
+The [desktop suite](../tests/desktop.py) compares declarations from a package directory and a single source file, then runs the [C11 caller](../examples/native/caller.c) and the [C++17 caller](../examples/native/caller.cpp) through the same generated header and LLVM module. The latter includes the header twice. Repeat both caller builds from the [installed archive](../tests/installed.py) with no checkout. Verify both directions, offsets, adjacent records, callbacks, arrays and exact allocator pairing at O0 and O2. Five rejection cases cover record visibility, narrowing, callback escape, an overlapping field loan and an escaping raw pointer. Compare the complete diagnostics of check, emit-header, emit-llvm, build and run before linking. The [Rust tests](../compiler/gownc/tests/header.rs) also cover integer widths, visibility, keywords and unsupported by-value layouts.
 
 ## Diagnostic and debug checks
 

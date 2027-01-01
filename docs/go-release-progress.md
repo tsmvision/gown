@@ -21,10 +21,10 @@ These bars cover [documentation](../CONTEXT.md#owner-requirements-and-checks). S
 | Target | `go1.27.5` from [golang/go](https://github.com/golang/go/tree/f5502b774a978526436e7e00b1ddcdd37467d183). Development is active. |
 | Branch | `release/go1.27.5` from [2d4b48d](https://github.com/tsmvision/gown/commit/2d4b48d77d5abc4c3d1e72e6242424c1cfb90b31). Remote `main` at transition was [c087878](https://github.com/tsmvision/gown/commit/c0878787a5be7bf248df9462c89793705df9f2eb). |
 | Published | [Gown v1.0.0](release-plan.md#final-distribution) at [ca03753](https://github.com/tsmvision/gown/commit/ca03753518510f85020ad01f94372dd147bbca83). All 26 original milestones are complete. |
-| Stage | 7 of 8. Applications and tools. Track the outstanding hosted demonstrations separately. |
-| Current item | 28 of 32. Reproduce a pinned package build and a loopback test after installation. |
+| Stage | 8 of 8. Native integration and release. Hosted demonstrations for earlier stages remain open. |
+| Current item | 29 of 32. Check C11 and C++17 calls in both directions from source and installed archives. |
 | Accepted items | 20 of 32 (63%). Verified items 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20. The latest accepted revision is `cb1ce09`. |
-| First open checks | Check runs 206–211 and both installation paths in item 28. Continue with native C and C++ callers in item 29. |
+| First open checks | Verify hosted runs 206–212 and the new caller pair. Collect measurements and sanitizer evidence for item 30. |
 | Last report | 2026-12-31 23:00 New York. Next report at 00:00 on 2027-01-01 New York. |
 | Release estimate | Pending comparable results for the new scope. Use actual run times for current work. |
 
@@ -257,6 +257,11 @@ The [work list](go-implementation-plan.md) has four items per stage. A review af
 - Adapted the pinned Go import stack to show the first closing edge and full dependency path in E101. The active stack already contains each edge, so successful resolution does no extra traversal.
 - The packaged shop test serves a quote over loopback using the pinned supplier. Compare IR and output across two clean paths, test a missing requirement and a dependency cycle on five commands, verify failed builds preserve the previous binary and recover identical IR after repair.
 - Static checks passed. Run 206 passed all desktops and two installations. Each review still requires its full set of jobs.
+
+### 2026-12-31 · Item 29 · C and C++ through one generated header
+
+- The C++17 caller checks exact packet fields, negative and positive 64-bit values, adjacent records, the unsigned array, both callback directions and one paired release. Both desktop and clean installation suites run C11 and C++17 at O0 and O2.
+- The desktop rejection set now includes raw address escape on five commands. Verified 83 source identities including the header generator in cmd/cgo/out.go and checked all document links. Hosted execution remains open.
 
 ## Resume in order
 

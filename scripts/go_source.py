@@ -24,6 +24,7 @@ COMPANIONS = (
     "src/bytes/buffer.go",
     "src/bytes/buffer_test.go",
     "src/cmd/cgo/internal/test/cgo_test.go",
+    "src/cmd/cgo/out.go",
     "src/cmd/compile/README.md",
     "src/cmd/compile/internal/syntax/parser.go",
     "src/cmd/compile/internal/syntax/parser_test.go",
