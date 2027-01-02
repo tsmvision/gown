@@ -94,7 +94,9 @@ fn ty(t: Ty) -> String {
         Ty::CsvReader => "%csv.reader".into(),
         Ty::CsvWriter => "%csv.writer".into(),
         Ty::TabWriter => "%tabwriter.writer".into(),
-        Ty::Bzip2Reader
+        Ty::TarReader
+        | Ty::TarWriter
+        | Ty::Bzip2Reader
         | Ty::LzwWriter
         | Ty::LzwReader
         | Ty::FlateReader(_)
@@ -326,7 +328,13 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if matches!(
         kind,
-        Ty::Bzip2Reader | Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader(_) | Ty::FlateWriter(_)
+        Ty::TarReader
+            | Ty::TarWriter
+            | Ty::Bzip2Reader
+            | Ty::LzwReader
+            | Ty::LzwWriter
+            | Ty::FlateReader(_)
+            | Ty::FlateWriter(_)
     ) {
         return format!("%dict{id} = extractvalue %compressed.stream {value}, 1\n  call void @buf.drop(%buf %dict{id})\n  %storage{id} = extractvalue %compressed.stream {value}, 2\n  call void @buf.drop(%buf %storage{id})");
     }
@@ -1229,8 +1237,20 @@ done:
         || calls("gzip.NewWriter")
         || calls("gzip.NewWriterLevel");
     let bzip = uses(Ty::Bzip2Reader) || calls("bzip2.NewReader");
-    if bzip || lzw || flate || deflate || zlib || gzip {
+    let tar = uses(Ty::TarReader)
+        || uses(Ty::TarWriter)
+        || calls("tar.NewReader")
+        || calls("tar.NewWriter");
+    if tar || bzip || lzw || flate || deflate || zlib || gzip {
         header.push_str("%compressed.stream = type { ptr, %buf, %buf, %error, %error }\n");
+    }
+    if tar {
+        // The record number depends on the full import graph.
+        let next = fs
+            .iter()
+            .find(|f| f.name == "tar.next")
+            .expect("bundled tar.next");
+        header.push_str(&include_str!("tar.ll").replace("NEXT_RESULT", &result_type(&next.ret)));
     }
     if bzip {
         header.push_str(include_str!("bzip2.ll"));

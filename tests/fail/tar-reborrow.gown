@@ -1,0 +1,15 @@
+package main
+
+import (
+	"bytes"
+	"archive/tar"
+)
+
+func main() {
+	var b bytes.Buffer
+	p := []byte{1, 2}
+	r := tar.NewReader(&mut b)
+	t := tar.NewReader(&mut b)
+	r.Read(&mut p)
+	t.Read(&mut p)
+}

@@ -1,0 +1,141 @@
+// Copyright 2009, 2016 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/tar/reader.go, format.go and strconv.go.
+// See src/slices/LICENSE and PATENTS.
+
+func readOctal(data &[]byte, start, end int) int {
+	for start < end && (data[start] == 0 || data[start] == 32) { start++ }
+	for end > start && (data[end-1] == 0 || data[end-1] == 32) { end-- }
+	value := 0
+	for i := start; i < end && data[i] != 0; i++ {
+		if data[i] < 48 || data[i] > 55 { return -1 }
+		value = value*8 + data[i]-48
+	}
+	return value
+}
+
+func readText(data &[]byte, start, end int) string {
+	var s strings.Builder
+	for i := start; i < end && data[i] != 0; i++ {
+		s.WriteByte(data[i])
+	}
+	return s.String()
+}
+
+func parseHeader(block &[]byte) (Header, error) {
+	var empty Header
+	if readOctal(block, 148, 156) != checksum(block) { return empty, tar.ErrHeader }
+	// Restrict this decoder to the ASCII USTAR subset. In particular a
+	// malformed filename must never reach Builder.String as invalid UTF-8.
+	for i := 0; i < blockSize; i++ {
+		if block[i] >= 128 { return empty, tar.ErrHeader }
+	}
+	if readText(block, 508, 512) == "tar" { return empty, tar.ErrHeader }
+	if readText(block, 257, 263) != "ustar" || readText(block, 263, 265) != "00" { return empty, tar.ErrHeader }
+	flag := block[156]
+	if flag != TypeRegA && (flag < TypeReg || flag > TypeCont) { return empty, tar.ErrHeader }
+	mode := readOctal(block, 100, 108)
+	uid := readOctal(block, 108, 116)
+	gid := readOctal(block, 116, 124)
+	size := readOctal(block, 124, 136)
+	mtime := readOctal(block, 136, 148)
+	major := readOctal(block, 329, 337)
+	minor := readOctal(block, 337, 345)
+	if mode < 0 || uid < 0 || gid < 0 || size < 0 || mtime < 0 || major < 0 || minor < 0 {
+		return empty, tar.ErrHeader
+	}
+	name := readText(block, 0, nameSize)
+	prefix := readText(block, 345, 500)
+	if len(prefix) != 0 { name = prefix + "/" + name }
+	if flag == TypeRegA {
+		flag = TypeReg
+		if trailingSlash(name) { flag = TypeDir }
+	}
+	format := FormatUSTAR
+	if block[107] != 0 || block[115] != 0 || block[123] != 0 || block[135] != 0 || block[147] != 0 || block[336] != 0 || block[344] != 0 {
+		format = FormatUnknown
+	}
+	return Header{
+		Name: name,
+		Linkname: readText(block, 157, 257),
+		Typeflag: flag,
+		Mode: int64(mode),
+		Uid: uid,
+		Gid: gid,
+		Size: int64(size),
+		ModTime: int64(mtime),
+		Uname: readText(block, 265, 297),
+		Gname: readText(block, 297, 329),
+		Devmajor: int64(major),
+		Devminor: int64(minor),
+		Format: format,
+	}, nil
+}
+
+func zero(block &[]byte) bool {
+	for i := 0; i < len(block); i++ {
+		if block[i] != 0 { return false }
+	}
+	return true
+}
+
+func readHeader(src &mut io.Reader, state &mut []int, block &mut []byte) (Header, error) {
+	var empty Header
+	// A missing body is truncation. Go accepts EOF in the final padding.
+	for state[remaining] > 0 {
+		count := state[remaining]
+		if count > blockSize { count = blockSize }
+		_, problem := io.ReadFull(src, &mut block[:count])
+		if problem == io.EOF { return empty, io.ErrUnexpectedEOF }
+		if problem != nil { return empty, problem }
+		state[remaining] -= count
+	}
+	if state[pad] != 0 {
+		_, problem := io.ReadFull(src, &mut block[:state[pad]])
+		if problem == io.ErrUnexpectedEOF { return empty, io.EOF }
+		if problem != nil { return empty, problem }
+		state[pad] = 0
+	}
+	_, first := io.ReadFull(src, block)
+	if first != nil { return empty, first }
+	if zero(block) {
+		_, second := io.ReadFull(src, block)
+		if second != nil { return empty, second }
+		if zero(block) { return empty, io.EOF }
+		return empty, tar.ErrHeader
+	}
+	h, err := parseHeader(block)
+	if err == nil && !headerOnly(h.Typeflag) {
+		state[remaining] = int(h.Size)
+		state[pad] = padding(state[remaining])
+	}
+	return h, err
+}
+
+func next(src &mut io.Reader, state &mut []int, block &mut []byte, status &mut error) (Header, error) {
+	if *status != nil {
+		var empty Header
+		return empty, *status
+	}
+	h, err := readHeader(src, state, block)
+	*status = err
+	return h, err
+}
+
+func read(src &mut io.Reader, state &mut []int, status &mut error, dst &mut []byte) (int, error) {
+	if *status != nil { return 0, *status }
+	if state[remaining] == 0 { return 0, io.EOF }
+	n := len(dst)
+	if n > state[remaining] { n = state[remaining] }
+	if n == 0 { return 0, nil }
+	count, err := src.Read(&mut dst[:n])
+	if count < 0 || count > n {
+		*status = errors.New("archive/tar: invalid read count")
+		return 0, *status
+	}
+	state[remaining] -= count
+	if err == io.EOF && state[remaining] > 0 { err = io.ErrUnexpectedEOF }
+	if err == nil && state[remaining] == 0 { return count, io.EOF }
+	if err != nil && err != io.EOF { *status = err }
+	return count, err
+}

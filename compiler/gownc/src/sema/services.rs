@@ -379,6 +379,8 @@ impl Table {
                 | Ty::CsvReader
                 | Ty::CsvWriter
                 | Ty::TabWriter
+                | Ty::TarReader
+                | Ty::TarWriter
                 | Ty::LzwReader
                 | Ty::LzwWriter
                 | Ty::FlateReader(_)

@@ -1,0 +1,107 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/tar/writer_test.go and reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+// Compare USTAR output, parsed metadata and Reader state with tar-oracle.go.
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"io"
+	"os"
+	"strings"
+)
+
+func path(index int) string {
+	if index == 0 { return "" }
+	if index == 1 { return "data" }
+	if index == 2 { return strings.Repeat("x", 100) }
+	if index == 3 { return strings.Repeat("d", 155) + "/" + strings.Repeat("y", 100) }
+	if index == 4 { return "folder/" + strings.Repeat("x", 95) }
+	return "a/b/" + strings.Repeat("c", 98)
+}
+
+func entry(i int) []byte {
+	sizes := []int{0,1,3,510,511,512,513,1023,1024,1025,4097,8193}
+	n := sizes[i%12]
+	flag := 48+i/72
+	if flag >= 49 && flag <= 54 { n = 0 }
+	h := tar.Header{
+		Name: path(i/12%6), Typeflag: flag, Size: int64(n),
+		Mode: int64(384+i), Uid: i*3, Gid: 2097151-i, Uname: "user", Gname: "group",
+		ModTime: int64(i)*47001, Devmajor: int64(i), Devminor: 8, Format: tar.FormatUSTAR,
+	}
+	if flag == 49 || flag == 50 { h.Linkname = "target" }
+	body := make([]byte, n)
+	for j := 0; j < n; j++ { body[j] = (i+j*7)%256 }
+	var buf bytes.Buffer
+	w := tar.NewWriter(&mut buf)
+	if w.WriteHeader(h) != nil { println("header") }
+	m, err := w.Write(body)
+	if m != n || err != nil || w.Close() != nil { println("write") }
+	data := bytes.Clone(buf.Bytes())
+	src := bytes.NewReader(data)
+	r := tar.NewReader(&mut src)
+	got, bad := r.Next()
+	if bad != nil || got.Name != h.Name || got.Typeflag != h.Typeflag || got.Size != h.Size || got.Mode != h.Mode || got.Linkname != h.Linkname { println("metadata") }
+	if got.Uid != h.Uid || got.Gid != h.Gid || got.Uname != h.Uname || got.Gname != h.Gname || got.ModTime != h.ModTime || got.Devmajor != h.Devmajor || got.Devminor != h.Devminor || got.Format != h.Format { println("fields") }
+	out, issue := io.ReadAll(&mut r)
+	_, end := r.Next()
+	if issue != nil || !bytes.Equal(body, out) || end != io.EOF || src.Len() != 0 { println("body") }
+	return data
+}
+
+func status(wire &[]byte, skip bool) int {
+	src := bytes.NewReader(wire)
+	r := tar.NewReader(&mut src)
+	_, err := r.Next()
+	if err == nil && !skip {
+		_, readErr := io.ReadAll(&mut r)
+		err = readErr
+	}
+	if err == nil {
+		_, nextErr := r.Next()
+		err = nextErr
+	}
+	if err == io.EOF { return 1 }
+	if err == io.ErrUnexpectedEOF { return 2 }
+	if err == tar.ErrHeader { return 3 }
+	return 0
+}
+
+func archive() []byte {
+	var buf bytes.Buffer
+	w := tar.NewWriter(&mut buf)
+	first := tar.Header{Typeflag: tar.TypeReg, Name: "small.txt", Size: 5, Mode: 416, Uid: 73025, Gid: 5000, Uname: "dsymonds", Gname: "eng", ModTime: 1246508266}
+	if w.WriteHeader(first) != nil { println("first") }
+	io.WriteString(&mut w, "Kilts")
+	second := tar.Header{Typeflag: tar.TypeReg, Name: "small2.txt", Size: 11, Mode: 416, Uid: 73025, Gid: 5000, Uname: "dsymonds", Gname: "eng", ModTime: 1245217492}
+	if w.WriteHeader(second) != nil { println("second") }
+	io.WriteString(&mut w, "Google.com\n")
+	link := tar.Header{Typeflag: tar.TypeSymlink, Name: "link.txt", Linkname: "small.txt", Mode: 511, Uid: 1000, Gid: 1000, Uname: "strings", Gname: "strings", ModTime: 1314603082}
+	if w.WriteHeader(link) != nil || w.Close() != nil { println("link") }
+	return bytes.Clone(buf.Bytes())
+}
+
+func main() {
+	sample := archive()
+	if os.WriteFile("target/stdlib-research/tar/result.tar", sample, 384) != nil { println("archive") }
+	var corpus bytes.Buffer
+	for i := 0; i < 576; i++ {
+		p := entry(i)
+		corpus.Write(p)
+	}
+	wire := entry(2)
+	for n := 0; n <= len(wire); n++ {
+		corpus.WriteByte(status(wire[:n], false))
+		corpus.WriteByte(status(wire[:n], true))
+	}
+	for n := 0; n < 512; n++ {
+		wire[n] ^= 1
+		corpus.WriteByte(status(wire, false))
+		wire[n] ^= 1
+	}
+	if os.WriteFile("target/stdlib-research/tar/result.bin", corpus.Bytes(), 384) != nil { println("file") }
+	println(corpus.Len())
+}

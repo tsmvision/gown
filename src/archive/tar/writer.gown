@@ -1,0 +1,67 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/tar/writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+func initStream() ([]int, []byte) {
+	return make([]int, 2), make([]byte, blockSize)
+}
+
+func send(dst &mut io.Writer, data &[]byte) error {
+	n, err := dst.Write(data)
+	if err != nil { return err }
+	if n != len(data) { return io.ErrShortWrite }
+	return nil
+}
+
+func flush(dst &mut io.Writer, state &mut []int, block &mut []byte, status &mut error) error {
+	if *status != nil { return *status }
+	if state[remaining] > 0 { return errors.New("archive/tar: missed writing file data") }
+	if state[pad] > 0 {
+		for i := 0; i < state[pad]; i++ { block[i] = 0 }
+		*status = send(dst, block[:state[pad]])
+		state[pad] = 0
+	}
+	return *status
+}
+
+func writeHeader(dst &mut io.Writer, state &mut []int, block &mut []byte, status &mut error, h &Header) error {
+	err := flush(dst, state, block, status)
+	if err != nil { return err }
+	size, invalid := formatHeader(block, h)
+	if invalid != nil { return invalid }
+	*status = send(dst, block)
+	state[remaining] = size
+	state[pad] = padding(size)
+	return *status
+}
+
+func write(dst &mut io.Writer, state &mut []int, status &mut error, data &[]byte) (int, error) {
+	if *status != nil { return 0, *status }
+	n := len(data)
+	if n > state[remaining] { n = state[remaining] }
+	if n > 0 {
+		wrote, err := dst.Write(data[:n])
+		if wrote < 0 || wrote > n {
+			*status = io.ErrShortWrite
+			return 0, *status
+		}
+		state[remaining] -= wrote
+		if err != nil { *status = err; return wrote, err }
+		if wrote != n { *status = io.ErrShortWrite; return wrote, *status }
+	}
+	if n < len(data) { return n, tar.ErrWriteTooLong }
+	return n, nil
+}
+
+func closeWriter(dst &mut io.Writer, state &mut []int, block &mut []byte, status &mut error) error {
+	if *status == tar.ErrWriteAfterClose { return nil }
+	if *status != nil { return *status }
+	err := flush(dst, state, block, status)
+	if err == nil {
+		for i := 0; i < blockSize; i++ { block[i] = 0 }
+		for i := 0; i < 2 && err == nil; i++ { err = send(dst, block) }
+	}
+	*status = tar.ErrWriteAfterClose
+	return err
+}

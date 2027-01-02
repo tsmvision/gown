@@ -1,0 +1,132 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/tar/writer_test.go and reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+)
+
+func archive() []byte {
+	var buf bytes.Buffer
+	w := tar.NewWriter(&mut buf)
+	first := tar.Header{Typeflag: tar.TypeReg, Name: "small.txt", Size: 5, Mode: 416, Uid: 73025, Gid: 5000, Uname: "dsymonds", Gname: "eng", ModTime: 1246508266}
+	if w.WriteHeader(first) != nil { println("first") }
+	io.WriteString(&mut w, "Kilts")
+	second := tar.Header{Typeflag: tar.TypeReg, Name: "small2.txt", Size: 11, Mode: 416, Uid: 73025, Gid: 5000, Uname: "dsymonds", Gname: "eng", ModTime: 1245217492}
+	if w.WriteHeader(second) != nil { println("second") }
+	io.WriteString(&mut w, "Google.com\n")
+	link := tar.Header{Typeflag: tar.TypeSymlink, Name: "link.txt", Linkname: "small.txt", Mode: 511, Uid: 1000, Gid: 1000, Uname: "strings", Gname: "strings", ModTime: 1314603082}
+	if w.WriteHeader(link) != nil || w.Close() != nil { println("link") }
+	return bytes.Clone(buf.Bytes())
+}
+
+func checkEntries(r &mut tar.Reader) {
+	p := []byte{0}
+	n, eof := r.Read(&mut p)
+	if n != 0 || eof != io.EOF { println("before next") }
+	a, err := r.Next()
+	if err != nil || a.Size != 5 || a.Mode != 416 || a.Uid != 73025 || a.Gid != 5000 || a.ModTime != 1246508266 { println("metadata") }
+	k, start := r.Read(&mut p)
+	if k != 1 || start != nil || p[0] != 75 { println("tiny") }
+	b, next := r.Next()
+	if next != nil || b.Name != "small2.txt" || b.Uname != "dsymonds" || b.Gname != "eng" { println("skip") }
+	line, read := io.ReadAll(r)
+	if read != nil || len(line) != 11 || line[10] != 10 { println("data") }
+	c, third := r.Next()
+	if third != nil || c.Typeflag != tar.TypeSymlink || c.Linkname != a.Name || c.Format != tar.FormatUSTAR { println("link entry") }
+	_, end := r.Next()
+	_, again := r.Next()
+	if end != io.EOF || again != io.EOF || a.Name != "small.txt" { println("end") }
+}
+
+func delayed(dst &mut bytes.Buffer) {
+	w := tar.NewWriter(dst)
+	defer w.Close()
+	dir := tar.Header{Name: "dir/"}
+	if w.WriteHeader(dir) != nil || dir.Typeflag != tar.TypeRegA { println("directory") }
+}
+
+func boundaries() {
+	var b bytes.Buffer
+	delayed(&mut b)
+	r := tar.NewReader(&mut b)
+	h, err := r.Next()
+	if err != nil || h.Typeflag != tar.TypeDir || h.Name != "dir/" { println("flag") }
+	_, done := r.Next()
+	if done != io.EOF || b.Len() != 0 { println("padding") }
+	w := tar.NewWriter(&mut b)
+	long := tar.Header{Name: strings.Repeat("x", 101)}
+	if !errors.Is(w.WriteHeader(long), tar.ErrFieldTooLong) { println("name") }
+	neg := tar.Header{Name: "neg", Size: -1}
+	if w.WriteHeader(neg) != tar.ErrHeader { println("negative") }
+	big := tar.Header{Size: 8589934592}
+	if w.WriteHeader(big) != tar.ErrHeader { println("size") }
+	max := tar.Header{Name: strings.Repeat("d", 155) + "/" + strings.Repeat("x", 100), Mode: 2097151, Size: 1}
+	if w.WriteHeader(max) != nil || w.Flush() == nil || w.WriteHeader(max) == nil { println("pending") }
+	p := []byte{7, 8}
+	n, issue := w.Write(p)
+	if n != 1 || issue != tar.ErrWriteTooLong || w.Flush() != nil { println("limit") }
+	if w.Close() != nil || w.Close() != nil || w.Flush() != tar.ErrWriteAfterClose { println("closed") }
+	k, closed := w.Write(p)
+	if k != 0 || closed != tar.ErrWriteAfterClose || b.Len() != 2048 { println("late") }
+	reader := tar.NewReader(&mut b)
+	got, bad := reader.Next()
+	x, eof := reader.Read(&mut p)
+	if bad != nil || got.Name != max.Name || got.Mode != max.Mode || x != 1 || p[0] != 7 || eof != io.EOF { println("long") }
+}
+
+func badArchive(wire &[]byte, want error, skip bool) {
+	src := bytes.NewReader(wire)
+	r := tar.NewReader(&mut src)
+	_, err := r.Next()
+	if err == nil && skip {
+		_, bad := r.Next()
+		err = bad
+	}
+	_, sticky := r.Next()
+	if err != want || sticky != want { println("bad input") }
+}
+
+type Short struct { count int }
+func (s &mut Short) Write(p &[]byte) (int, error) {
+	s.count++
+	if s.count == 1 { return len(p), nil }
+	return 0, nil
+}
+
+func errorsAndTruncation() {
+	wire := archive()
+	badArchive(wire[:511], io.ErrUnexpectedEOF, false)
+	badArchive(wire[:514], io.ErrUnexpectedEOF, true)
+	badArchive(wire[:519], io.EOF, true)
+	wire[0] ^= 1
+	badArchive(wire, tar.ErrHeader, false)
+	blocks := make([]byte, 1024)
+	blocks[512] = 1
+	badArchive(blocks, tar.ErrHeader, false)
+	var sink Short
+	w := tar.NewWriter(&mut sink)
+	h := tar.Header{Name: "n", Size: 1}
+	if w.WriteHeader(h) != nil { println("short header") }
+	p := []byte{5}
+	n, err := w.Write(p)
+	if n != 0 || err != io.ErrShortWrite || w.Close() != io.ErrShortWrite || sink.count != 2 { println("short write") }
+}
+
+func main() {
+	src := archive()
+	if len(src) != 3584 { println("length") }
+	input := bytes.NewReader(src)
+	r := tar.NewReader(&mut input)
+	checkEntries(&mut r)
+	if input.Len() != 0 { println("remaining") }
+	boundaries()
+	errorsAndTruncation()
+	println("ok")
+}

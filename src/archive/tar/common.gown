@@ -1,0 +1,64 @@
+// Copyright 2009, 2016 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/tar/common.go and format.go.
+// See src/slices/LICENSE and PATENTS.
+
+package tar
+
+import (
+	"errors"
+	"io"
+	"strings"
+)
+
+const (
+	TypeReg = 48
+	TypeRegA = 0
+	TypeLink = 49
+	TypeSymlink = 50
+	TypeChar = 51
+	TypeBlock = 52
+	TypeDir = 53
+	TypeFifo = 54
+	TypeCont = 55
+	FormatUnknown = 0
+	FormatUSTAR = 2
+	remaining = 0
+	pad = 1
+	blockSize = 512
+	nameSize = 100
+	prefixSize = 155
+)
+
+type Header struct {
+	Typeflag int
+	Name string
+	Linkname string
+	Size int64
+	Mode int64
+	Uid int
+	Gid int
+	Uname string
+	Gname string
+	ModTime int64 // Seconds since the Unix epoch in a USTAR header.
+	Devmajor int64
+	Devminor int64
+	Format int
+}
+
+func headerOnly(flag int) bool {
+	return flag >= TypeLink && flag <= TypeFifo
+}
+
+func padding(n int) int {
+	return (blockSize-n%blockSize)%blockSize
+}
+
+func checksum(block &[]byte) int {
+	// Sum the eight checksum positions as ASCII spaces.
+	sum := 8*32
+	for i := 0; i < blockSize; i++ {
+		if i < 148 || i >= 156 { sum += block[i] }
+	}
+	return sum
+}

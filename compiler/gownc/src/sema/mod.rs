@@ -133,7 +133,7 @@ impl Table {
                 Err(at.error("E205", format!("{n} needs a borrowed writer and cannot be stored or returned by value"))
                     .help("use w := csv.NewWriter(&mut target) or borrow &mut csv.Writer"))
             }
-            Type::Named(n) if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::FlateReader(_) | Ty::FlateWriter(_))) => {
+            Type::Named(n) if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::TarReader | Ty::TarWriter | Ty::FlateReader(_) | Ty::FlateWriter(_))) => {
                 Err(at.error("E205", format!("{n} borrows a stream and cannot be stored or returned by value"))
                     .help("bind the stream locally and pass it by exclusive reference"))
             }
@@ -297,6 +297,8 @@ impl Table {
             Ty::CsvReader => Some("csv.Reader"),
             Ty::CsvWriter => Some("csv.Writer"),
             Ty::TabWriter => Some("tabwriter.Writer"),
+            Ty::TarReader => Some("tar.Reader"),
+            Ty::TarWriter => Some("tar.Writer"),
             Ty::LzwWriter => Some("lzw.Writer"),
             Ty::Bzip2Reader => Some("bzip2.reader"),
             Ty::LzwReader => Some("lzw.Reader"),
@@ -1115,6 +1117,8 @@ impl Builder<'_> {
             Ty::CsvReader => "csv.Reader".into(),
             Ty::CsvWriter => "csv.Writer".into(),
             Ty::TabWriter => "tabwriter.Writer".into(),
+            Ty::TarReader => "tar.Reader".into(),
+            Ty::TarWriter => "tar.Writer".into(),
             Ty::LzwWriter => "lzw.Writer".into(),
             Ty::Bzip2Reader => "bzip2 reader".into(),
             Ty::LzwReader => "lzw.Reader".into(),
@@ -2691,6 +2695,14 @@ impl Builder<'_> {
                         )
                         .help("pass &mut io.ReadCloser"));
                 }
+                if matches!(ty, Ty::TarWriter | Ty::TarReader) {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "a tar stream cannot move away from its borrowed endpoint",
+                        )
+                        .help("pass &mut tar.Reader or &mut tar.Writer"));
+                }
                 if matches!(ty, Ty::LzwWriter | Ty::LzwReader) {
                     return Err(at
                         .error(
@@ -4079,6 +4091,8 @@ impl Builder<'_> {
                 | Ty::CsvWriter
                 | Ty::TabWriter
                 | Ty::Bzip2Reader
+                | Ty::TarReader
+                | Ty::TarWriter
                 | Ty::LzwReader
                 | Ty::FlateReader(_)
                 | Ty::FlateWriter(_)

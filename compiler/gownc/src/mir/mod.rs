@@ -118,6 +118,19 @@ pub(crate) const PACKAGE_ERRORS: &[(&str, &str, &str)] = &[
     ),
     ("csv", "ErrFieldCount", "wrong number of fields"),
     ("csv", "ErrTrailingComma", "extra delimiter at end of line"),
+    // go1.27.5 src/archive/tar/common.go.
+    ("tar", "ErrHeader", "archive/tar: invalid tar header"),
+    ("tar", "ErrWriteTooLong", "archive/tar: write too long"),
+    (
+        "tar",
+        "ErrFieldTooLong",
+        "archive/tar: header field too long",
+    ),
+    (
+        "tar",
+        "ErrWriteAfterClose",
+        "archive/tar: write after close",
+    ),
     // go1.27.5 src/compress/gzip/gunzip.go.
     ("gzip", "ErrChecksum", "gzip: invalid checksum"),
     ("gzip", "ErrHeader", "gzip: invalid header"),

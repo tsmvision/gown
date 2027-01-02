@@ -1857,6 +1857,38 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+### Reading and writing USTAR archives
+
+Import `"archive/tar"` with the alloc or std profile. `tar.NewWriter(&mut dst)` borrows the output exclusively. `WriteHeader(h)` borrows the header for one call. Write exactly `h.Size` bytes for a regular file. `Flush()` checks the entry and writes block padding. `Close()` finishes the archive with two zero blocks and leaves the destination open. Check its result to detect missing data.
+
+```gown
+package main
+
+import (
+    "archive/tar"
+    "bytes"
+    "io"
+)
+
+func main() {
+    var buf bytes.Buffer
+    w := tar.NewWriter(&mut buf)
+    h := tar.Header{Name: "note.txt", Size: 3, Mode: 420}
+    if w.WriteHeader(h) != nil { return }
+    _, err := io.WriteString(&mut w, "abc")
+    if err != nil || w.Close() != nil { return }
+    r := tar.NewReader(&mut buf)
+    item, problem := r.Next()
+    if problem == nil { println(item.Size) }
+}
+```
+
+`Next()` skips any unread body and padding. Its owned Header stays valid across calls. At the end of an entry, Read returns `io.EOF` and Next advances. At the end of the archive, Next returns `io.EOF`. The reader borrows the input exclusively until its last use. Pass these handles to helpers as `&mut tar.Reader` or `&mut tar.Writer`. The body also supports `io.Reader` or `io.Writer`.
+
+The header has Name, Linkname, Uname and Gname strings, Size, Mode, Uid, Gid, Devmajor, Devminor, ModTime in whole Unix seconds, Typeflag and Format. TypeRegA selects TypeReg or TypeDir from the trailing slash. TypeLink, TypeSymlink, TypeChar, TypeBlock, TypeDir and TypeFifo carry no body. TypeCont accepts data. The writer accepts FormatUnknown and FormatUSTAR. This subset uses ASCII names and octal fields. PAX, GNU, sparse entries and filesystem extraction remain outside it. Treat names as untrusted data.
+
+Use `errors.Is` with `tar.ErrHeader`, `tar.ErrFieldTooLong`, `tar.ErrWriteTooLong` and `tar.ErrWriteAfterClose`. An overlong write returns the number of bytes accepted. A short body can be completed after a failed Flush. Underlying I/O failures persist.
+
 ### Reading bzip2 streams
 
 Import `"compress/bzip2"` in the alloc or std profile. `bzip2.NewReader(&mut src)` creates a reader for a bzip2 file, including consecutive files. Its first Read validates the file header. The source stays exclusively borrowed through the reader's last use. Pass the handle to helpers as `&mut io.Reader`.

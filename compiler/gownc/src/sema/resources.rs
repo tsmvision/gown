@@ -350,6 +350,39 @@ impl Table {
         }
     }
 
+    pub(super) fn tar_signatures(&mut self) {
+        // Header is an ordinary record exported by the bundled package.
+        // The adapters retain the endpoint, never a caller's header.
+        let header = self.types["tar.Header"];
+        let reader = Ty::TarReader;
+        let writer = Ty::TarWriter;
+        self.types.insert("tar.Reader".into(), reader);
+        self.types.insert("tar.Writer".into(), writer);
+        self.register("tar.NewReader", &[(Mode::Unique, Ty::READER)], &[reader]);
+        self.register("tar.NewWriter", &[(Mode::Unique, Ty::IO_WRITER)], &[writer]);
+        self.register(
+            "tar.Reader.Next",
+            &[(Mode::Unique, reader)],
+            &[header, Ty::Error],
+        );
+        self.register(
+            "tar.Writer.WriteHeader",
+            &[(Mode::Unique, writer), (Mode::Shared, header)],
+            &[Ty::Error],
+        );
+        self.functions
+            .insert("tar.Reader.Read".into(), io_method(reader, "Read"));
+        self.functions
+            .insert("tar.Writer.Write".into(), io_method(writer, "Write"));
+        for op in ["Flush", "Close"] {
+            self.register(
+                &format!("tar.Writer.{op}"),
+                &[(Mode::Unique, writer)],
+                &[Ty::Error],
+            );
+        }
+    }
+
     pub(super) fn lzw_signatures(&mut self) {
         let int = (Mode::Value, Ty::INT);
         for (name, ty, endpoint, method) in [

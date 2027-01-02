@@ -37,7 +37,11 @@ impl Builder<'_> {
                     || (method == "Close"
                         && !matches!(
                             ty,
-                            Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader(_) | Ty::FlateWriter(_)
+                            Ty::TarWriter
+                                | Ty::LzwReader
+                                | Ty::LzwWriter
+                                | Ty::FlateReader(_)
+                                | Ty::FlateWriter(_)
                         ))
                     || ty.record_id().is_some()
                         && self
@@ -124,6 +128,7 @@ impl Builder<'_> {
                 | Ty::BytesReader
                 | Ty::StringReader
                 | Ty::CodecReader(_)
+                | Ty::TarReader
                 | Ty::Bzip2Reader
                 | Ty::FlateReader(_)
                 | Ty::StreamReader
@@ -137,6 +142,12 @@ impl Builder<'_> {
         }
         if matches!(ty, Ty::CodecWriter(_) | Ty::FlateWriter(_)) {
             return Err(at.error("E206", "finish encoding before deferred writer cleanup"));
+        }
+        if ty == Ty::TarWriter {
+            return Err(at.error(
+                "E206",
+                "only Flush or Close can be deferred on a tar writer",
+            ));
         }
         if matches!(ty, Ty::LzwReader | Ty::LzwWriter) {
             return Err(at.error("E206", "only Close can be deferred on an LZW stream"));
@@ -179,6 +190,8 @@ impl Builder<'_> {
             "bufio.Writer.Flush"
                 | "csv.Writer.Flush"
                 | "tabwriter.Writer.Flush"
+                | "tar.Writer.Close"
+                | "tar.Writer.Flush"
                 | "gzip.Writer.Close"
                 | "gzip.Writer.Flush"
                 | "gzip.Reader.Close"

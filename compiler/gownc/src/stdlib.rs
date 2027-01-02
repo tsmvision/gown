@@ -76,6 +76,15 @@ macro_rules! source {
 // An entry with Gown source goes through the ordinary dependency walker.
 // Other entries need compiler-defined types, operations or host bindings.
 const PACKAGES: &[Entry] = &[
+    (
+        "archive/tar",
+        source!(
+            "archive/tar/common.gown",
+            "archive/tar/format.gown",
+            "archive/tar/writer.gown",
+            "archive/tar/reader.gown",
+        ),
+    ),
     ("bufio", None),
     ("bytes", None),
     ("cmp", None),

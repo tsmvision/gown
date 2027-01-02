@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## USTAR checks
+
+[The stream fixture](../tests/pass/go-tar.gown) checks entry skipping, owned headers, final reads, a deferred trailer, path splitting at 155 and 100 bytes, size limits, early EOF, sticky failures and short writes. Expect 245 acquisitions and releases with zero resizes at O0 and O2. [Compiler tests](../compiler/gownc/tests/tar.rs) include aliases and last use. Check the 35 `tar-` rejections with check, emit-llvm, build and run. Expect identical source diagnostics and no executable, IR or program output. [The differential test](standard-library.md#reproduce-the-ustar-comparison) checks full archive bytes and status codes against Go.
+
 ## Bzip2 checks
 
 [The native fixture](../tests/pass/go-bzip2.gown) reads concatenated files, one-byte destinations and a one-megabyte run. It distinguishes bad block and file checksums, invalid continuation headers, truncated input, no progress, invalid counts and underlying reader errors. It verifies the structured cause after wrapping. The allocation counter must report 311 acquisitions, 311 releases and nine resizes at O0 and O2.

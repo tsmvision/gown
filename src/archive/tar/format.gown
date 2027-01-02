@@ -1,0 +1,72 @@
+// Copyright 2009, 2016 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/tar/strconv.go, format.go and writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+// Leave room for a terminator even at the largest representable value.
+func octal(block &mut []byte, start, width, value int) bool {
+	if value < 0 { return false }
+	for i := start+width-2; i >= start; i-- {
+		block[i] = 48+value%8
+		value /= 8
+	}
+	return value == 0
+}
+
+func putText(block &mut []byte, start, width int, text &string) bool {
+	if len(text) > width { return false }
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c == 0 || c >= 128 { return false }
+		block[start+i] = c
+	}
+	return true
+}
+
+// Use the last slash that leaves room for both non-empty components.
+func putPath(block &mut []byte, name &string) bool {
+	n := len(name)
+	if n <= nameSize { return putText(block, 0, nameSize, name) }
+	if n > prefixSize+1 { n = prefixSize+1 } else if name[n-1] == 47 { n-- }
+	for i := n-1; i > 0; i-- {
+		if name[i] == 47 {
+			if i+1 == len(name) { return false }
+			return putText(block, 345, prefixSize, name[:i]) && putText(block, 0, nameSize, name[i+1:])
+		}
+	}
+	return false
+}
+
+func trailingSlash(name &string) bool {
+	return len(name) > 0 && name[len(name)-1] == 47
+}
+
+func formatHeader(block &mut []byte, h &Header) (int, error) {
+	if h.Format != FormatUnknown && h.Format != FormatUSTAR { return 0, tar.ErrHeader }
+	flag := h.Typeflag
+	slash := trailingSlash(h.Name)
+	if flag == TypeRegA {
+		flag = TypeReg
+		if slash { flag = TypeDir }
+	}
+	if flag < TypeReg || flag > TypeCont { return 0, tar.ErrHeader }
+	if slash && (flag == TypeReg || flag == TypeChar || flag == TypeBlock || flag == TypeFifo) {
+		return 0, tar.ErrHeader
+	}
+	for i := 0; i < blockSize; i++ { block[i] = 0 }
+	if !putPath(block, h.Name) || !putText(block, 157, 100, h.Linkname) || !putText(block, 265, 32, h.Uname) || !putText(block, 297, 32, h.Gname) {
+		return 0, tar.ErrFieldTooLong
+	}
+	size := int(h.Size)
+	if !octal(block, 100, 8, int(h.Mode)) || !octal(block, 108, 8, h.Uid) || !octal(block, 116, 8, h.Gid) || !octal(block, 124, 12, size) || !octal(block, 136, 12, int(h.ModTime)) || !octal(block, 329, 8, int(h.Devmajor)) || !octal(block, 337, 8, int(h.Devminor)) {
+		return 0, tar.ErrHeader
+	}
+	block[156] = flag
+	putText(block, 257, 6, "ustar")
+	putText(block, 263, 2, "00")
+	sum := checksum(block)
+	octal(block, 148, 7, sum)
+	block[155] = 32
+	if headerOnly(flag) { size = 0 }
+	return size, nil
+}

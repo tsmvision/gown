@@ -479,6 +479,9 @@ pub(crate) fn lower(
         table.record_base = table.fields.len();
         table.packages.clear();
         table.bundled_fs = id == Some(PackageId::Bundled("io/fs"));
+        if id == Some(PackageId::Bundled("archive/tar")) {
+            table.packages.insert("tar".into(), "tar".into());
+        }
         if table.bundled_fs {
             table.packages.insert("fs".into(), "fs".into());
         }

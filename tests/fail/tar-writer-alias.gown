@@ -1,0 +1,14 @@
+package main
+
+import (
+	"bytes"
+	"archive/tar"
+)
+
+func main() {
+	var b bytes.Buffer
+	p := []byte{1, 2}
+	w := tar.NewWriter(&mut b)
+	v := &w
+	v.Flush()
+}

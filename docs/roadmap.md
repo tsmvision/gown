@@ -567,6 +567,8 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 Follow the [standard library work list](standard-library.md#implementation-order) and [CLI rules](cli.md). Verify the exact tested revision with each platform and the Homebrew tap. Keep the [prior port log](go1-port-log.md) as historical evidence.
 
+Step 09 is testing [USTAR entry streams](language.md#reading-and-writing-ustar-archives). Next, compare ZIP and ZIP64 entry metadata, raw bytes and validated DEFLATE reads with Go, then implement ZIP writes before moving to image, color and drawing packages. Keep unsupported archive formats visible in the [API audit](standard-library.md#implementation-order).
+
 ## API case priorities
 
 P0 through P2 cover the original API cases. Once those cases pass, continue with the remaining phase criteria and the [next implementation unit](#next-implementation-unit).

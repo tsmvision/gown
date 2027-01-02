@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Tar entry boundaries
+
+[Tar streams](language.md#reading-and-writing-ustar-archives) own two counters and one 512-byte block. Input and output stay exclusively borrowed to last use, including any deferred writer cleanup. The reader discards unread payload in chunks of at most one block. It checks the checksum, field bounds and ASCII bytes before constructing owned strings. Next transfers a Header value that can outlive the reader. Use its fields only on success.
+
+The writer formats a borrowed Header into its private block. It can accept a corrected header after validation fails. An overlong body writes the allowed prefix and returns ErrWriteTooLong. Missing bytes prevent Flush. Close attempts final padding and two zero blocks and invalidates the writer. Always check the result when the destination matters. No entry allocates storage proportional to its declared size.
+
 ## Bzip2 block storage
 
 [The bzip2 reader](language.md#reading-bzip2-streams) owns 904,480 integer slots and 32,768 bytes. The integer workspace holds 900,000 transform rows, six decoding trees, the symbol list, checksum table and counters. The selector buffer reserves one byte for input scratch. Every file header sets a block limit in units of 100,000 rows. A smaller advertised block still enforces that limit. The reader never stores the full expanded output unless the caller requests it with a helper such as io.ReadAll.
