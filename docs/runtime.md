@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Atomic value publication
+
+An [atomic.Value](../compiler/gownc/src/llvm/atomic_value.ll) uses a marker in word two and an integer in word three of a retained synchronization state. The first writer claims the empty marker, writes the data and sets the marker to present. The claimant executes no callbacks or scheduler calls between those steps. Competing first writers retry until publication. A reader can observe an empty cell before the first writer completes.
+
+After publication, Store, Swap and CompareAndSwap update only the payload. Load and Swap return an integer and a presence flag. All integer bit patterns remain available. Only a literal nil in the comparison position selects the first-store operation. Nil replacements and noninteger stores fail type checking.
+
 ## Atomic counters
 
 [Typed atomics](../compiler/gownc/src/llvm/atomic.rs) use the [reference-counted synchronization state](../compiler/gownc/src/llvm/sync.ll). A read of an untouched local returns zero. The first update or worker capture allocates a zeroed state. Capture retains it before starting the worker. Each task owns its local handle and releases it on exit. Only the aligned payload at word two is shared for scalar updates. The lifetime fields use separate words.

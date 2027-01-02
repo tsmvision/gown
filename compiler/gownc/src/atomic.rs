@@ -11,10 +11,11 @@ pub(crate) enum Atomic {
     Uint32,
     Uint64,
     Uintptr,
+    Value,
 }
 
 impl Atomic {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const SCALARS: [Self; 6] = [
         Self::Bool,
         Self::Int32,
         Self::Int64,
@@ -31,6 +32,7 @@ impl Atomic {
             Self::Uint32 => "atomic.Uint32",
             Self::Uint64 => "atomic.Uint64",
             Self::Uintptr => "atomic.Uintptr",
+            Self::Value => "atomic.Value",
         }
     }
 
@@ -38,7 +40,7 @@ impl Atomic {
         match self {
             Self::Bool => Ty::Bool,
             Self::Int32 => Integer::Int32.ty(),
-            Self::Int64 => Ty::INT,
+            Self::Int64 | Self::Value => Ty::INT,
             Self::Uint32 => Ty::UINT32,
             // The supported desktop hosts all have 64-bit addresses.
             Self::Uint64 | Self::Uintptr => Integer::Uint64.ty(),

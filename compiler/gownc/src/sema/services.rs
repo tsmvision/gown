@@ -78,7 +78,22 @@ impl Table {
         );
     }
     pub(super) fn atomic_signatures(&mut self) {
-        for kind in crate::atomic::Atomic::ALL {
+        use crate::atomic::Atomic;
+        let cell = Ty::Atomic(Atomic::Value);
+        self.types.insert(Atomic::Value.name().into(), cell);
+        let write = (Mode::Unique, cell);
+        let int = (Mode::Value, Ty::INT);
+        let pair = &[Ty::INT, Ty::Bool];
+        self.register("atomic.Value.Load", &[(Mode::Shared, cell)], pair);
+        self.register("atomic.Value.Store", &[write, int], &[]);
+        self.register("atomic.Value.Swap", &[write, int], pair);
+        self.register(
+            "atomic.Value.CompareAndSwap",
+            &[write, int, int],
+            &[Ty::Bool],
+        );
+        self.register("internal.atomicValueInit", &[write, int], &[Ty::Bool]);
+        for kind in Atomic::SCALARS {
             let receiver = Ty::Atomic(kind);
             self.types.insert(kind.name().into(), receiver);
             let scalar = kind.scalar();

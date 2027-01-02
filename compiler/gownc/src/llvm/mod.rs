@@ -1085,9 +1085,14 @@ done:
         || calls("sync.newLinkedCond");
     let locks = conditions || uses(Ty::Mutex) || uses(Ty::RwMutex) || uses(Ty::ReadLocker);
     let wrappers = calls("sync.onceNew");
-    let atomics = crate::atomic::Atomic::ALL
-        .into_iter()
-        .any(|v| uses(Ty::Atomic(v)));
+    let values = uses(Ty::Atomic(crate::atomic::Atomic::Value));
+    if values {
+        header.push_str(include_str!("atomic_value.ll"));
+    }
+    let atomics = values
+        || crate::atomic::Atomic::SCALARS
+            .into_iter()
+            .any(|v| uses(Ty::Atomic(v)));
     if atomics
         || fs
             .iter()

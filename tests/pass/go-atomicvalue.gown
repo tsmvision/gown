@@ -1,0 +1,31 @@
+// Copyright 2014 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/atomic/value.go and value_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync/atomic"
+
+func read(cell &atomic.Value) (int, bool) { return cell.Load() }
+
+func main() {
+	var cell atomic.Value
+	n, ok := read(&cell)
+	if ok || n != 0 || cell.CompareAndSwap(0, 99) { println("empty"); return }
+	if !cell.CompareAndSwap(nil, 0) || cell.CompareAndSwap(nil, 99) { println("first"); return }
+	zero, present := cell.Load()
+	if !present || zero != 0 { println("zero"); return }
+	before, existed := cell.Swap(-7)
+	if !existed || before != 0 || !cell.CompareAndSwap(-7, 42) { println("swap"); return }
+	cell.Store(9223372036854775807)
+	after, found := read(&cell)
+	if !found || after != 9223372036854775807 { println("max"); return }
+	var swapped atomic.Value
+	was, has := swapped.Swap(0)
+	if has || was != 0 || swapped.CompareAndSwap(nil, 1) { println("first swap"); return }
+	var stored atomic.Value
+	stored.Store(-9223372036854775808)
+	prev, full := stored.Swap(0)
+	if !full || prev != -9223372036854775808 { println("min"); return }
+	println("ok")
+}

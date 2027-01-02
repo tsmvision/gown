@@ -13,7 +13,7 @@ fn scalar_operations_preserve_width_and_memory_order() {
             ir.lines()
                 .filter(|l| l.starts_with("define internal ") && l.contains("@gown.atomic."))
                 .count(),
-            74
+            78
         );
         for word in ["i32", "i64"] {
             for op in ["xchg", "add", "or", "and"] {

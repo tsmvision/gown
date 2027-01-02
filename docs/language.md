@@ -4178,6 +4178,27 @@ This prints `42`. Use a channel or a wait group when you need to wait for the ca
 
 The one-shot callback can take ownership of a buffer at registration. Using `payload` in the caller afterward fails with `E204`, even when the callback is stopped. A borrowed local cannot escape into the callback. Cancel the context or use the stop function to retire a pending registration. Discarding the returned function alone leaves the callback active.
 
+### Publishing an integer value
+
+Use `atomic.Value` when readers must distinguish a missing value from zero. This port accepts an `int`. The second result of `Load` indicates whether a value exists. The second result of `Swap` indicates whether it replaced an existing value. The first result is zero when no prior value exists.
+
+```gown
+package main
+
+import "sync/atomic"
+
+func main() {
+	var current atomic.Value
+	if current.CompareAndSwap(nil, 0) {
+		current.CompareAndSwap(0, 42)
+	}
+	value, present := current.Load()
+	if present { println(value) }
+}
+```
+
+The program prints `42`. Only one task can successfully initialize an empty cell with `CompareAndSwap(nil, value)`. A comparison against the integer zero requires an existing zero. `Store` replaces the value unconditionally. The compiler rejects a nil replacement, a noninteger value and copies of the cell. Workers that capture the cell share its contents.
+
 ### Sharing atomic counters
 
 Import `sync/atomic` for a shared counter or flag. Declare one zero-initialized variable. Each worker that captures it uses the same state. Pass a shared borrow to read it in a helper and an exclusive borrow to change it. Copying the variable or sending a borrow to a worker is a compile error.

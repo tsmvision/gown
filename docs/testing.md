@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Atomic value checks
+
+Run the [Go comparison](standard-library.md#reproduce-the-atomic-value-comparison) and [compiler tests](../compiler/gownc/tests/atomicvalue.rs). Compare the empty state to a stored zero and preserve both signed limits. Reject [a nil replacement](../tests/fail/atomicvalue-new.gown), [a captured loan](../tests/fail/atomicvalue-worker.gown) and [an update through a shared loan](../tests/fail/atomicvalue-shared.gown) before output. Verify three releases in the [scalar test](../tests/pass/go-atomicvalue.gown) and 13 in the [eight-worker test](../tests/scheduler/atomicvalue.gown).
+
 ## Atomic counter checks
 
 Run the [Go comparison](standard-library.md#reproduce-the-atomic-counter-comparison) and [compiler tests](../compiler/gownc/tests/atomic.rs). Check the generated instruction width and sequential ordering. Verify six releases in the [boundary program](../tests/pass/go-atomic.gown) and 14 in the [eight-worker program](../tests/scheduler/atomic.gown). Try one and three pool workers and native threads at O0 and O2. The compiler must reject [a copied handle](../tests/fail/atomic-copy.gown), [an update under a read loan](../tests/fail/atomic-borrow.gown), [the wrong scalar width](../tests/fail/atomic-width.gown) and [a borrowed address escaping to a worker](../tests/fail/atomic-worker.gown) before emitting code.

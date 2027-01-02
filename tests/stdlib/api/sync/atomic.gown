@@ -94,4 +94,10 @@ func main() {
 	atomic.AddUintptr(&mut n4, 1)
 	atomic.AndUintptr(&mut n4, 3)
 	atomic.OrUintptr(&mut n4, 4)
+
+	var cell atomic.Value
+	_, present := cell.Load()
+	cell.CompareAndSwap(nil, 0)
+	cell.Store(42)
+	_, existed := cell.Swap(1)
 }

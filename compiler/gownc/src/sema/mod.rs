@@ -3699,6 +3699,29 @@ impl Builder<'_> {
                 },
             )
         }
+        if matches!(
+            (name.as_str(), args.len()),
+            ("atomic.Value.Store" | "atomic.Value.Swap", 2) | ("atomic.Value.CompareAndSwap", 3)
+        ) {
+            let new = args.last().unwrap();
+            if matches!(new.kind, Value::Nil) {
+                return Err(new
+                    .at
+                    .error("E102", format!("{name} cannot store nil"))
+                    .help(
+                        "store an integer or compare an empty cell with CompareAndSwap(nil, value)",
+                    ));
+            }
+        }
+        // Only the expected operand can be nil. Leave the receiver and new
+        // value in the ordinary argument and lifetime checks.
+        if name == "atomic.Value.CompareAndSwap"
+            && args.len() == 3
+            && matches!(args[1].kind, Value::Nil)
+        {
+            name = "internal.atomicValueInit".into();
+            args.remove(1);
+        }
         // A nil Pool.Put is a no-op, but its receiver still needs normal
         // borrow checking. Pass the zero buffer only for this selector.
         if name == "sync.Pool.Put" && args.len() == 2 && matches!(args[1].kind, Value::Nil) {

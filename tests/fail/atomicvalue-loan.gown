@@ -1,0 +1,10 @@
+package main
+
+import "sync/atomic"
+
+func main() {
+	var m atomic.Value
+	r := &m
+	m.Swap(1)
+	_, ok := r.Load()
+}

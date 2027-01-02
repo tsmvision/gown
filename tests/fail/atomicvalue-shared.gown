@@ -1,0 +1,9 @@
+package main
+
+import "sync/atomic"
+
+func main() {
+	var m atomic.Value
+	r := &m
+	r.CompareAndSwap(nil, 1)
+}

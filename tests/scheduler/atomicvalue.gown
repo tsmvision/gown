@@ -1,0 +1,38 @@
+// Copyright 2014 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/atomic/value.go and value_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync/atomic"
+import "sync"
+
+func main() {
+	var group sync.WaitGroup
+	var shared atomic.Value
+	var chain atomic.Value
+	var winners atomic.Int32
+	var sum atomic.Int64
+	for i := 0; i < 8; i++ {
+		group.Go(func() {
+			if shared.CompareAndSwap(nil, 0) { winners.Add(1) }
+			old, existed := chain.Swap(i + 1)
+			if existed { sum.Add(old) }
+			for n := 0; n < 128; n++ {
+				for {
+					value, ok := shared.Load()
+					if !ok { println("missing"); return }
+					if shared.CompareAndSwap(value, value+1) { break }
+				}
+			}
+		})
+	}
+	group.Wait()
+	total, ok := shared.Load()
+	last, found := chain.Load()
+	if !ok || !found || winners.Load() != 1 || total != 1024 || sum.Load()+last != 36 {
+		println("race")
+		return
+	}
+	println("ok")
+}
