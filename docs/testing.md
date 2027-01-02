@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Calendar layout checks
+
+[The fixture](../tests/pass/go-timelayout.gown) checks month lengths, day zero, leap centuries, day-of-year conflicts, nanosecond truncation, optional fractions, numeric offset fields, abbreviated zones, literal names and buffer prefixes. Expect 43 allocations, 43 releases and 81 resizes. The [compiler tests](../compiler/gownc/tests/timelayout.rs) cover ten invalid uses including access to a moved destination or a live view. Repeat [the layout comparison](standard-library.md#reproduce-the-calendar-layout-comparison), the duration comparison and the earlier calendar checks.
+
 ## Duration text checks
 
 [The fixture](../tests/pass/go-duration.gown) checks signs, both micro symbols, compound terms, trimming, truncation below a nanosecond and both signed limits. Also reject a sum of two magnitudes of 2⁶³ without allowing the unsigned accumulator to wrap. Expect 21 allocations, 21 releases and 24 resizes. [The compiler tests](../compiler/gownc/tests/duration.rs) check aliases, profiles, input and result lifetimes and ten rejected programs. Run [the Go comparison](standard-library.md#reproduce-the-duration-text-comparison) at O0 and O2.

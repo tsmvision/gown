@@ -1,0 +1,11 @@
+package main
+
+import "time"
+
+func main() {
+	var t time.Time
+	p := []byte{65}
+	layout := time.DateOnly
+	v := &layout
+	go func() { t.AppendFormat(p, v) }()
+}

@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 src/pkg/time/format.go.
-// See upstream/go1.0.1/LICENSE and PATENTS.
+// Adapted from go1.27.5 src/time/format.go.
+// See src/slices/LICENSE and PATENTS.
 
 // Codes retain the ordering of the tagged reference strings. A token
 // describes a borrowed interval. No slice escapes the two input strings.
@@ -18,6 +18,8 @@ const (
 	numDay
 	underDay
 	zeroDay
+	underYearDay
+	zeroYearDay
 	hour24
 	hour12
 	zeroHour
@@ -32,6 +34,11 @@ const (
 	zoneName
 	isoZone
 	isoColon
+	isoShort
+	isoSeconds
+	isoColonSeconds
+	numSeconds
+	numColonSeconds
 	numZone
 	shortZone
 	numColon
@@ -51,18 +58,35 @@ func starts(s &string, pos int, text &string) bool {
 	return true
 }
 
+func lowerAt(s &string, pos int) bool {
+	return pos < len(s) && s[pos] >= 97 && s[pos] <= 122
+}
+
+func isISO(kind int) bool {
+	return kind == isoZone || kind == isoColon || kind == isoShort || kind == isoSeconds || kind == isoColonSeconds
+}
+
+func hasColon(kind int) bool {
+	return kind == isoColon || kind == numColon || kind == isoColonSeconds || kind == numColonSeconds
+}
+
+func hasSeconds(kind int) bool {
+	return kind == isoSeconds || kind == numSeconds || kind == isoColonSeconds || kind == numColonSeconds
+}
+
 // The caller advances by the returned width, including for literal bytes.
 func token(layout &string, i int) (int, int) {
 	if i >= len(layout) { return plain, 0 }
 	switch layout[i] {
 	case 74:
 		if starts(layout, i, "January") { return longMonth, 7 }
-		if starts(layout, i, "Jan") { return shortMonth, 3 }
+		if starts(layout, i, "Jan") && !lowerAt(layout, i+3) { return shortMonth, 3 }
 	case 77:
 		if starts(layout, i, "Monday") { return longWeekday, 6 }
-		if starts(layout, i, "Mon") { return shortWeekday, 3 }
+		if starts(layout, i, "Mon") && !lowerAt(layout, i+3) { return shortWeekday, 3 }
 		if starts(layout, i, "MST") { return zoneName, 3 }
 	case 48:
+		if starts(layout, i, "002") { return zeroYearDay, 3 }
 		if i+1 < len(layout) {
 			switch layout[i+1] {
 			case 49: return zeroMonth, 2
@@ -80,6 +104,8 @@ func token(layout &string, i int) (int, int) {
 		if starts(layout, i, "2006") { return longYear, 4 }
 		return numDay, 1
 	case 95:
+		if starts(layout, i, "__2") { return underYearDay, 3 }
+		if starts(layout, i, "_2006") { return plain, 1 }
 		if starts(layout, i, "_2") { return underDay, 2 }
 	case 51: return hour12, 1
 	case 52: return numMinute, 1
@@ -89,13 +115,18 @@ func token(layout &string, i int) (int, int) {
 	case 112:
 		if starts(layout, i, "pm") { return lowerPM, 2 }
 	case 45:
+		if starts(layout, i, "-070000") { return numSeconds, 7 }
+		if starts(layout, i, "-07:00:00") { return numColonSeconds, 9 }
 		if starts(layout, i, "-0700") { return numZone, 5 }
 		if starts(layout, i, "-07:00") { return numColon, 6 }
 		if starts(layout, i, "-07") { return shortZone, 3 }
 	case 90:
+		if starts(layout, i, "Z070000") { return isoSeconds, 7 }
+		if starts(layout, i, "Z07:00:00") { return isoColonSeconds, 9 }
 		if starts(layout, i, "Z0700") { return isoZone, 5 }
 		if starts(layout, i, "Z07:00") { return isoColon, 6 }
-	case 46:
+		if starts(layout, i, "Z07") { return isoShort, 3 }
+	case 44, 46:
 		if i+1 < len(layout) && (layout[i+1] == 48 || layout[i+1] == 57) {
 			c := layout[i+1]
 			j := i+1

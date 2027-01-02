@@ -3950,6 +3950,27 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+## Calendar layouts and appended text
+
+`time.Parse` rejects impossible dates, including day zero. The ordinal forms `002` and `__2` count from January 1 with zero or space padding. When both a calendar date and ordinal appear, they must agree. Layouts with a period or comma may use zero digits for a required fraction or nines for an optional fraction. Extra input precision is truncated to nanoseconds.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    t, err := time.Parse("2006-002", "2024-060")
+    if err != nil { println(err); return }
+    prefix := []byte{35, 32}
+    result := t.AppendFormat(prefix, time.DateOnly)
+    println(t.Format(time.DateOnly))
+    println(len(result))
+}
+```
+
+This prints `2024-02-29` and `12`. AppendFormat consumes the byte buffer and returns the prefix followed by the formatted time. The timestamp and layout stay available. The layouts `-07`, `-0700`, `-07:00`, `-070000` and `-07:00:00` include a signed offset. Replace the minus in the layout with Z to render a zero offset as Z.
+
 ## Reading and writing durations
 
 `time.ParseDuration(text)` reads a shared string and returns a signed nanosecond count and an error. A leading plus or minus sign applies to the entire input. Combine numbers and the units ns, us, µs, μs, ms, s, m and h. A bare zero is valid. A day has no fixed duration in this syntax.

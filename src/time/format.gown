@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 src/pkg/time/format.go.
-// See upstream/go1.0.1/LICENSE and PATENTS.
+// Adapted from go1.27.5 src/time/format.go.
+// See src/slices/LICENSE and PATENTS.
 
 func writeText(out []byte, text &string, count int) []byte {
 	for i := 0; i < count; i++ { out = append(out, text[i]) }
@@ -33,6 +33,10 @@ func number(out []byte, n, width, pad int) []byte {
 }
 
 func formatNano(out []byte, ns, count int, trim bool) []byte {
+	return appendFraction(out, ns, count, trim, 46)
+}
+
+func appendFraction(out []byte, ns, count int, trim bool, separator int) []byte {
 	if count > 9 { count = 9 }
 	for i := 9; i > count; i-- { ns = ns/10 }
 	if trim {
@@ -42,7 +46,7 @@ func formatNano(out []byte, ns, count int, trim bool) []byte {
 		}
 	}
 	if count == 0 { return out }
-	out = append(out, 46)
+	out = append(out, separator)
 	return number(out, ns, count, 48)
 }
 
@@ -51,24 +55,31 @@ func writeZone(out []byte, kind, offset, zone int) []byte {
 		text := zoneText(zone)
 		return writeText(out, text, len(text))
 	}
-	if offset == 0 && (kind == isoZone || kind == isoColon) {
+	if offset == 0 && isISO(kind) {
 		return append(out, 90)
 	}
 	min := offset/60
+	abs := offset
 	if min < 0 {
 		out = append(out, 45)
 		min = -min
+		abs = -abs
 	} else { out = append(out, 43) }
 	out = number(out, min/60, 2, 48)
-	if kind == isoColon || kind == numColon { out = append(out, 58) }
-	return number(out, min%60, 2, 48)
+	if hasColon(kind) { out = append(out, 58) }
+	if kind == shortZone || kind == isoShort { return out }
+	out = number(out, min%60, 2, 48)
+	if hasSeconds(kind) {
+		if hasColon(kind) { out = append(out, 58) }
+		out = number(out, abs%60, 2, 48)
+	}
+	return out
 }
 
-func TimeFormat(t &Time, layout &string) string {
+func TimeAppendFormat(t &Time, out []byte, layout &string) []byte {
 	year, month, day := TimeDate(t)
 	hour, minute, second := TimeClock(t)
 	offset, zone := zoneInfo(t)
-	var out []byte
 	i := 0
 	for i < len(layout) {
 		kind, width := token(layout, i)
@@ -76,7 +87,10 @@ func TimeFormat(t &Time, layout &string) string {
 		case plain:
 			out = append(out, layout[i])
 		case longYear: out = number(out, year, 4, 48)
-		case shortYear: out = number(out, year%100, 2, 48)
+		case shortYear:
+			short := year%100
+			if short < 0 { short = -short }
+			out = number(out, short, 2, 48)
 		case numMonth, zeroMonth: out = number(out, month, width, 48)
 		case longMonth, shortMonth, longWeekday, shortWeekday:
 			index := month
@@ -87,6 +101,8 @@ func TimeFormat(t &Time, layout &string) string {
 			out = writeText(out, word, count)
 		case numDay, zeroDay: out = number(out, day, width, 48)
 		case underDay: out = number(out, day, 2, 32)
+		case underYearDay: out = number(out, daysBefore(year, month)+day, 3, 32)
+		case zeroYearDay: out = number(out, daysBefore(year, month)+day, 3, 48)
 		case hour24: out = number(out, hour, 2, 48)
 		case hour12, zeroHour:
 			hr := hour%12
@@ -98,13 +114,19 @@ func TimeFormat(t &Time, layout &string) string {
 			if hour < 12 { out = append(out, 65, 77) } else { out = append(out, 80, 77) }
 		case lowerPM:
 			if hour < 12 { out = append(out, 97, 109) } else { out = append(out, 112, 109) }
-		case isoZone, isoColon, numZone, numColon, zoneName:
+		case isoZone, isoShort, isoColon, isoSeconds, isoColonSeconds, numZone, shortZone, numColon, numSeconds, numColonSeconds, zoneName:
 			out = writeZone(out, kind, offset, zone)
 		case zeroFraction, trimFraction:
-			out = formatNano(out, TimeNanosecond(t), width-1, kind == trimFraction)
+			out = appendFraction(out, TimeNanosecond(t), width-1, kind == trimFraction, layout[i])
 		}
 		i = i + width
 	}
+	return out
+}
+
+func TimeFormat(t &Time, layout &string) string {
+	var dst []byte
+	out := TimeAppendFormat(t, dst, layout)
 	return decodedText(out)
 }
 

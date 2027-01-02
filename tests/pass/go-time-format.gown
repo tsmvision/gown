@@ -57,7 +57,8 @@ func main() {
 	parsed("2006-01-02 15:04:05", "2010-02-04 21:00:57.7", 700000000)
 	invalid("15:04:05", "21:00:57.")
 	invalid("15:04:05", "21:00:57.x")
-	invalid("15:04:05", "21:00:57.1234567890")
+	// The pinned parser accepts extra digits and truncates to nanoseconds.
+	parsed(time.DateTime, "2010-02-04 21:00:57.1234567890", 123456789)
 	invalid("15:04:05.000", "21:00:57.1")
 	invalid("15:04:05", "24:00:00")
 	invalid("15:04:05", "01:60:00")

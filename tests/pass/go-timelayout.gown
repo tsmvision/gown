@@ -1,0 +1,51 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/format_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func valid(layout, value, want &string, ns int) {
+	t, err := time.Parse(layout, value)
+	if err != nil { println(value); return }
+	if t.Nanosecond() != ns || t.Format(layout) != want { println(value) }
+	prefix := []byte{35, 32}
+	out := t.AppendFormat(prefix, layout)
+	if len(out) != 2+len(want) || out[0] != 35 || out[1] != 32 { println("prefix"); return }
+	for i := 0; i < len(want); i++ {
+		if out[i+2] != want[i] { println("append"); return }
+	}
+}
+
+func reject(layout, value &string) {
+	t, err := time.Parse(layout, value)
+	if err == nil || !t.IsZero() { println(value) }
+}
+
+func main() {
+	valid(time.DateOnly, "2000-02-29", "2000-02-29", 0)
+	valid(time.RFC3339Nano, "2024-02-29T12:34:56.123Z", "2024-02-29T12:34:56.123Z", 123000000)
+	valid(time.RFC3339Nano, "2024-02-29T12:34:56Z", "2024-02-29T12:34:56Z", 0)
+	valid("15:04:05,999", "10:20:30.12345678901", "10:20:30,123", 123456789)
+	valid("15:04:05.000", "10:20:30,780", "10:20:30.780", 780000000)
+	valid("2006-002", "2024-060", "2024-060", 0)
+	valid("2006 __2", "2024 60", "2024  60", 0)
+	valid("2006-01-02 002", "2024-02-29 060", "2024-02-29 060", 0)
+	valid("2006 Z07:00:00", "2020 +05:45:30", "2020 +05:45:30", 0)
+	valid("2006 -070000", "2020 -070015", "2020 -070015", 0)
+	valid("2006 Z07", "2020 -08", "2020 -08", 0)
+	valid("Janet _2006", "Janet _2011", "Janet _2011", 0)
+	valid("2006 MST", "2024 ChST", "2024 ChST", 0)
+	reject(time.DateOnly, "2023-02-29")
+	reject(time.DateOnly, "1900-02-29")
+	reject(time.DateOnly, "2024-04-31")
+	reject(time.DateOnly, "2024-03-00")
+	reject("2006-002", "2023-366")
+	reject("2006-01-02 002", "2024-02-29 061")
+	reject("2006-01-02 002", "2024-02-28 060")
+	reject("2006 Z07:00:00", "2020 +25:00:00")
+	reject("2006 -070000", "2020 +006100")
+	reject("2006 -070000", "2020 +000061")
+	println("ok")
+}

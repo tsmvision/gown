@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Calendar layout buffers
+
+[Time.AppendFormat](../src/time/format.gown) borrows the timestamp and layout, consumes the destination and returns its new owner. Time.Format starts with an empty buffer and returns independent text. The [parser](../src/time/parse.gown) keeps at most nine fractional digits while consuming additional digits. It checks the date before constructing a timestamp. Zone names are packed into at most seven ASCII bytes. No borrowed layout or value string survives the call.
+
 ## Duration text ownership
 
 [ParseDuration](../src/time/duration.gown) borrows the UTF-8 input for the call and returns scalar nanoseconds. It compares unit bytes directly. The magnitude and decimal accumulator stay unsigned until the sign and range checks succeed. FormatDuration produces a separate owned string using the existing calendar digit and fraction helpers. The returned text has no connection to the input or any running timer.

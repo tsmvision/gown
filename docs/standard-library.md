@@ -24,7 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. FormatDuration supplies the text of Go's Duration.String. General location loading remains open. |
+| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. FormatDuration supplies the text of Go's Duration.String. General location loading remains open. |
 | [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. [Default logging](language.md#default-logging) uses stderr and a literal prefix. Source file lookup, redirection and termination helpers remain open. |
 | [flag](../src/flag/flag.gown) | [FlagSet initialization and numeric declarations](language.md#numeric-flags-and-initialization), Bool, String, Lookup, Set, Parse and argument accessors | Owned descriptors, ContinueOnError, int64 and desktop uint64 in alloc and std. [Float64](../src/flag/float.gown) requires std. Global arguments, callbacks, usage generation and automatic exit remain open. |
 | [fmt](../src/fmt/format.gown) | [Sprint, Append, Fprint and Print families](language.md#choosing-an-output-destination), each with newline and integer format variants. Errorf retains one prefix. | Plain and newline calls can mix int, string and bool. Writers are exclusive. Standard output requires std. More argument types, formatted text and scanning remain open. |
@@ -140,6 +140,29 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the calendar layout comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). The [Go oracle](../tests/stdlib/timelayout-oracle.go) covers common and leap years, calendar and ordinal day ranges, conflicting fields, periods and commas, explicit and optional fractions, numeric offsets, abbreviations and literal tokens. The [Gown driver](../tests/stdlib/timelayout.gown) checks success or failure, Unix seconds, fractional nanoseconds and two formatted layouts per successful parse. It also compares AppendFormat with Format after a nonempty prefix. Run the commands in a shell with UTC selected to keep abbreviation resolution reproducible.
+
+```sh
+export TZ=UTC
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/timelayout
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/timelayout-oracle.go)"
+go run tests/stdlib/timelayout-oracle.go
+"$GOWN" emit-llvm tests/stdlib/timelayout.gown > "$base/timelayout.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/timelayout.ll" -o "$base/timelayout-$level"
+    "$base/timelayout-$level" > "$base/result-$level.txt"
+    cmp "$base/want.txt" "$base/result-$level.txt"
+    wc -c "$base/result-$level.txt"
+done
+```
+
+Expect 18,796 accepted inputs and 2,035 rejections among 20,831 cases. Each build must match 906,859 bytes. The comparison excludes host time zone databases and exact parse error text.
 
 ## Reproduce the duration text comparison
 

@@ -116,6 +116,7 @@ CASES = [
     ("tests/pass/go-jpegencode.gown", "acquired=104 released=104 resized=0", False),
     ("tests/pass/go-timeunits.gown", "acquired=6 released=6 resized=10", False),
     ("tests/pass/go-duration.gown", "acquired=21 released=21 resized=24", False),
+    ("tests/pass/go-timelayout.gown", "acquired=43 released=43 resized=81", False),
     ("tests/pass/go-tar.gown", "acquired=245 released=245 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),

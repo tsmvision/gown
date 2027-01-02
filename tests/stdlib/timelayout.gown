@@ -1,0 +1,42 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/format_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"os"
+	"time"
+)
+
+func main() {
+	p, bad := os.ReadFile("target/stdlib-research/timelayout/input.txt")
+	if bad != nil { println("input"); return }
+	r := bytes.NewReader(p)
+	s := bufio.NewScanner(&mut r)
+	for s.Scan() {
+		layout := s.Text()
+		if !s.Scan() { println("short"); return }
+		value := s.Text()
+		t, err := time.Parse(layout, value)
+		if err != nil {
+			if !t.IsZero() { println("partial time") }
+			println("error")
+		} else {
+			println(t.Unix())
+			println(t.Nanosecond())
+			text := t.Format(layout)
+			println(text)
+			println(t.Format("2006-002 __2 15:04:05,999999999 Z07:00:00"))
+			prefix := []byte{35}
+			result := t.AppendFormat(prefix, layout)
+			if len(result) != len(text)+1 || result[0] != 35 { println("prefix"); return }
+			for i := 0; i < len(text); i++ {
+				if text[i] != result[i+1] { println("append"); return }
+			}
+		}
+	}
+	if s.Err() != nil { println("scan") }
+}
