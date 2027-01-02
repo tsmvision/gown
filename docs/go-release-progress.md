@@ -338,6 +338,10 @@ Step 09 adds [image geometry and nine pixel formats](language.md#images-pixels-a
 
 Step 09 adds [image/draw, uniform and indexed images](language.md#drawing-masks-and-indexed-pixels) for 78 development imports. Qualified record fields resolve through the imported package, including os.File aliases. The Go comparison matched 2,480,544 bytes at each optimization level and the allocator released all nine acquisitions. Local checks passed 814 workspace tests, 512 mutations, 25 rejections on four commands, the sanitizer, manual, installed source checks and lint. Next, verify YCbCr and NYCbCrA, then implement PNG, GIF and JPEG. Homebrew remains at `44d0b33` with 45 imports.
 
+[Run 307](https://github.com/tsmvision/gown/actions/runs/53261310874) at `a1cf702` is checking drawing on the three desktop hosts. Windows also passed the development checks for [color](https://github.com/tsmvision/gown/actions/runs/53258804533). [Run 302](https://github.com/tsmvision/gown/actions/runs/53255117966) at `9e59ee1` remains the latest seven-job pass with 73 imports.
+
+Step 09 adds [planar images](language.md#ycbcr-and-alpha-planes) within the 78 development imports. All 560 comparison cases matched Go at O0 and O2, totaling 2,463,048 bytes per build. The fixture balanced all 28 acquisitions. Nine bad dimension cases trapped before allocation. Focused compiler, sanitizer, installed library, lint, manual, 17 four-command rejection cases and native tests passed. The worker regression now checks E303 for the unsupported nested image layout. Independent planes allow disjoint writes. Continue with image.Config, PNG decoding and encoding, GIF and JPEG. Homebrew remains at `44d0b33` with 45 imports.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

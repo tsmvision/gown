@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Planar image checks
+
+Run the [layout comparison](standard-library.md#reproduce-the-planar-image-comparison) for YCbCr and NYCbCrA changes. [The native fixture](../tests/pass/go-ycbcr.gown) checks nonoverlapping storage, malformed strides, zero area, alpha, negative coordinates and rounding close to the largest integer. [Compiler tests](../compiler/gownc/tests/ycbcr.rs) exercise import aliases, simultaneous loans, rejection of nested image transfers to workers and 17 negative programs. [The external allocator](../tests/memory.py) also checks four invalid plane layouts, including two whose individual plane sizes fit but whose sums overflow.
+
 ## Drawing checks
 
 [The drawing program](../tests/pass/go-draw.gown) covers index zero, absent entries, uniform snapshots, clipped alpha, both operators, self-copy in two directions, drawer dispatch and a checkerboard. [Compiler cases](../compiler/gownc/tests/draw.rs) check import identity, qualified records including os.File aliases, profiles, ABI exclusions and 25 invalid calls. Run the [Go comparison](standard-library.md#reproduce-the-drawing-comparison) when changing blend arithmetic, coordinates or error diffusion. The desktop cases require rejection by check, emit-llvm, build and run. The memory fixture requires nine acquisitions and nine releases.

@@ -364,6 +364,12 @@ The [Go test pairs and corrupt inputs](https://github.com/golang/go/blob/2fffba7
 
 Go's [Base32](https://github.com/golang/go/blob/go1.27.5/src/encoding/base32/base32.go) and [Base64](https://github.com/golang/go/blob/go1.27.5/src/encoding/base64/base64.go) implementations supply the write boundaries, final flush, refill sizes, padding and error order. The shared [writer](../src/internal/block-encoder.gown) and [reader](../src/internal/block-reader.gown) adapt those operations to borrowed endpoints. A [single adapter layout](../compiler/gownc/src/llvm/block-stream.ll) keeps the selected alphabet and buffers alive for the same scope as the loan. [Base32](../src/encoding/base32/stream.gown) delivers a saved error with the last buffered output. [Base64](../src/encoding/base64/stream.gown) also handles short unpadded tails. Zero-length requests do no work. The shared reader rejects invalid counts and stops after 100 empty reads without an error. A short write with no error returns io.ErrShortWrite.
 
+## YCbCr image storage in go1.27.5
+
+[The plane implementation](../src/image/ycbcr.gown) adapts [ycbcr.go](https://github.com/golang/go/blob/go1.27.5/src/image/ycbcr.go). It keeps the six scale pairs, division toward zero, offset formulas and opaque scan. The positive upper bound uses a rearranged ceiling calculation to avoid overflow. Allocate each plane independently after validating the total size. Use the existing color conversion for RGBA64At. Ratios are integer constants with a record wrapper for String. Shared SubImage views remain open.
+
+[The fixture](../tests/pass/go-ycbcr.gown) and [Go comparison](standard-library.md#reproduce-the-planar-image-comparison) adapt TestYCbCr and TestYCbCrSlicesDontOverlap from [ycbcr_test.go](https://github.com/golang/go/blob/go1.27.5/src/image/ycbcr_test.go). Source and drivers retain the notices under the [Go license](../src/slices/LICENSE) and [patent grant](../src/slices/PATENTS).
+
 ## Drawing and indexed images in go1.27.5
 
 Adapt [names.go](https://github.com/golang/go/blob/go1.27.5/src/image/names.go) and the Paletted methods in [image.go](https://github.com/golang/go/blob/go1.27.5/src/image/image.go) in [names.gown](../src/image/names.gown) and [paletted.gown](../src/image/paletted.gown). Uniform copies the concrete RGBA64 value. A palette moves into the image. Access to a missing palette slot yields transparent black.

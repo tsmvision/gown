@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Planar image storage
+
+[YCbCr](../src/image/ycbcr.gown) gives Y, Cb and Cr distinct allocations. NYCbCrA embeds that owner and adds a full-resolution alpha plane. The constructors check the combined size before allocating. Bad dimensions use the allocation trap. Coordinates are divided before subtracting the scaled minimum, including for negative bounds. Pixel reads check the actual buffer lengths and strides. The offset methods return unchecked indices. Opaque ignores padding in alpha rows.
+
 ## Drawing and palettes
 
 [Paletted](../src/image/paletted.gown) owns a table and an index buffer. The table moves once at construction. [Uniform](../src/image/names.gown) stores four 16-bit values inline. The generic [drawing path](../src/image/draw/draw.gown) clips before reading or writing and uses integer premultiplied channels. Sources and masks are read-only. DrawWithin uses a single exclusive loan and chooses the scan direction from the relative source and destination origins. [Dithering](../src/image/draw/floyd.gown) retains two rows of errors with a guard pixel at each end. All temporaries end at the call boundary.

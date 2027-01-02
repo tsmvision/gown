@@ -1,0 +1,171 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/ycbcr.go.
+// See src/slices/LICENSE and PATENTS.
+
+const (
+	YCbCrSubsampleRatio444 = 0
+	YCbCrSubsampleRatio422 = 1
+	YCbCrSubsampleRatio420 = 2
+	YCbCrSubsampleRatio440 = 3
+	YCbCrSubsampleRatio411 = 4
+	YCbCrSubsampleRatio410 = 5
+)
+
+type YCbCrSubsampleRatio struct { Value int }
+
+func (s YCbCrSubsampleRatio) String() string {
+	switch s.Value {
+	case YCbCrSubsampleRatio444: return "YCbCrSubsampleRatio444"
+	case YCbCrSubsampleRatio422: return "YCbCrSubsampleRatio422"
+	case YCbCrSubsampleRatio420: return "YCbCrSubsampleRatio420"
+	case YCbCrSubsampleRatio440: return "YCbCrSubsampleRatio440"
+	case YCbCrSubsampleRatio411: return "YCbCrSubsampleRatio411"
+	case YCbCrSubsampleRatio410: return "YCbCrSubsampleRatio410"
+	}
+	return "YCbCrSubsampleRatioUnknown"
+}
+
+type YCbCr struct {
+	Y []byte
+	Cb []byte
+	Cr []byte
+	YStride int
+	CStride int
+	SubsampleRatio int
+	Rect Rectangle
+}
+
+type NYCbCrA struct {
+	YCbCr
+	A []byte
+	AStride int
+}
+
+func subsample(ratio int) (int, int) {
+	switch ratio {
+	case YCbCrSubsampleRatio422: return 2, 1
+	case YCbCrSubsampleRatio420: return 2, 2
+	case YCbCrSubsampleRatio440: return 1, 2
+	case YCbCrSubsampleRatio411: return 4, 1
+	case YCbCrSubsampleRatio410: return 4, 2
+	}
+	return 1, 1
+}
+
+// Keep Go's division toward zero for negative coordinates. For positive
+// maxima avoid adding the rounding bias to a possibly maximal coordinate.
+func chromaSpan(lo, hi, scale int) int {
+	if hi > 0 { return (hi-1)/scale+1-lo/scale }
+	return (hi+scale-1)/scale-lo/scale
+}
+
+// Validate the combined size before allocating any plane. Each slice has
+// an independent owner so mutations of one plane never alias another.
+func newPlanes(r Rectangle, ratio, fullPlanes int) YCbCr {
+	lo := r.Min
+	hi := r.Max
+	dx, dy := subsample(ratio)
+	cw := chromaSpan(lo.X, hi.X, dx)
+	ch := chromaSpan(lo.Y, hi.Y, dy)
+	total := pixelBufferLength(fullPlanes, r)
+	if total < 0 || cw < 0 || ch < 0 || (ch != 0 && cw > (maxSize-total)/2/ch) {
+		total = -1
+	}
+	n := total
+	if n >= 0 { n = n/fullPlanes }
+	luma := make([]byte, n)
+	cb := make([]byte, cw*ch)
+	cr := make([]byte, cw*ch)
+	return YCbCr{Y: luma, Cb: cb, Cr: cr, YStride: r.Dx(), CStride: cw, SubsampleRatio: ratio, Rect: r}
+}
+
+func NewYCbCr(r Rectangle, ratio int) YCbCr { return newPlanes(r, ratio, 1) }
+
+func NewNYCbCrA(r Rectangle, ratio int) NYCbCrA {
+	img := newPlanes(r, ratio, 2)
+	alpha := make([]byte, len(img.Y))
+	return NYCbCrA{YCbCr: img, A: alpha, AStride: r.Dx()}
+}
+
+func (p &YCbCr) Bounds() Rectangle { return p.Rect }
+func (p &YCbCr) Opaque() bool { return true }
+
+func (p &YCbCr) YOffset(x, y int) int {
+	return pixOffset(p.Rect, p.YStride, 1, x, y)
+}
+
+func (p &YCbCr) COffset(x, y int) int {
+	dx, dy := subsample(p.SubsampleRatio)
+	r := p.Rect
+	lo := r.Min
+	return (y/dy-lo.Y/dy)*p.CStride+(x/dx-lo.X/dx)
+}
+
+func (p &YCbCr) YCbCrAt(x, y int) color.YCbCr {
+	yi := location(p.Rect, p.YStride, 1, len(p.Y), x, y)
+	if yi < 0 || p.CStride < 0 { return color.YCbCr{} }
+	r := p.Rect
+	lo := r.Min
+	dx, dy := subsample(p.SubsampleRatio)
+	col := x/dx-lo.X/dx
+	row := y/dy-lo.Y/dy
+	size := len(p.Cb)
+	if len(p.Cr) < size { size = len(p.Cr) }
+	if row < 0 || col < 0 || col >= size || (p.CStride != 0 && row > (size-1-col)/p.CStride) {
+		return color.YCbCr{}
+	}
+	ci := row*p.CStride+col
+	luma := &p.Y
+	cb := &p.Cb
+	cr := &p.Cr
+	return color.YCbCr{Y: uint8(luma[yi]), Cb: uint8(cb[ci]), Cr: uint8(cr[ci])}
+}
+
+func (p &YCbCr) At(x, y int) color.YCbCr { return p.YCbCrAt(x, y) }
+func (p &YCbCr) RGBA64At(x, y int) color.RGBA64 {
+	c := p.YCbCrAt(x, y)
+	return color.RGBA64Model(c)
+}
+
+func (p &NYCbCrA) Bounds() Rectangle {
+	base := &p.YCbCr
+	return base.Bounds()
+}
+
+func (p &NYCbCrA) YOffset(x, y int) int {
+	base := &p.YCbCr
+	return base.YOffset(x, y)
+}
+
+func (p &NYCbCrA) COffset(x, y int) int {
+	base := &p.YCbCr
+	return base.COffset(x, y)
+}
+
+func (p &NYCbCrA) AOffset(x, y int) int {
+	return pixOffset(p.Bounds(), p.AStride, 1, x, y)
+}
+
+func (p &NYCbCrA) YCbCrAt(x, y int) color.YCbCr {
+	base := &p.YCbCr
+	return base.YCbCrAt(x, y)
+}
+
+func (p &NYCbCrA) NYCbCrAAt(x, y int) color.NYCbCrA {
+	i := location(p.Bounds(), p.AStride, 1, len(p.A), x, y)
+	if i < 0 { return color.NYCbCrA{} }
+	alpha := &p.A
+	return color.NYCbCrA{YCbCr: p.YCbCrAt(x, y), A: uint8(alpha[i])}
+}
+
+func (p &NYCbCrA) At(x, y int) color.NYCbCrA { return p.NYCbCrAAt(x, y) }
+
+func (p &NYCbCrA) RGBA64At(x, y int) color.RGBA64 {
+	c := p.NYCbCrAAt(x, y)
+	return color.RGBA64Model(c)
+}
+
+func (p &NYCbCrA) Opaque() bool {
+	return opaque(p.A, p.Bounds(), p.AStride, 1, 1)
+}

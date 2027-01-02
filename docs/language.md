@@ -1869,6 +1869,30 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## YCbCr and alpha planes
+
+Use `image.NewYCbCr(r, ratio)` or `image.NewNYCbCrA(r, ratio)`. Choose image.YCbCrSubsampleRatio444, 422, 420, 440, 411 or 410 with the same prefix. Each constructor owns separate Y, Cb and Cr byte buffers. The second also owns A and stores the first three planes in the embedded YCbCr field.
+
+```gown
+package main
+
+import "image"
+
+func main() {
+    r := image.Rect(0, 0, 4, 2)
+    p := image.NewYCbCr(r, image.YCbCrSubsampleRatio420)
+    i := p.COffset(1, 1)
+    cb := &mut p.Cb
+    cb[i] = 95
+    pixel := p.YCbCrAt(0, 0)
+    println(int(pixel.Cb))
+}
+```
+
+This prints `95` because the four pixels at the top left share a chroma sample. YOffset, COffset and AOffset compute indices from the rectangle origin and the corresponding stride. Check coordinates before indexing. At, YCbCrAt and NYCbCrAAt return zero values outside the image. RGBA64At returns the premultiplied conversion of that value. Both images implement image.Image and provide Bounds and Opaque.
+
+Pass the integer ratio constant directly. `s := image.YCbCrSubsampleRatio{Value: ratio}` provides `s.String()` for display. An unrecognized integer selects the 4:4:4 layout. You may borrow distinct planes for writing at the same time. Finish those writes before reading the whole image or moving it. A whole image contains a nested rectangle and owned buffers. This layout cannot be sent to a worker or through a channel.
+
 ## Drawing, masks and indexed pixels
 
 Use `"image/draw"` with the alloc or std profile. Borrow a source image and pass an exclusive destination. `draw.Src` replaces the covered region. `draw.Over` places the source over the existing pixels.

@@ -65,7 +65,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
-| [image](../src/image/image.gown) | [Point, Rectangle, Image, RGBA64Image and nine owned pixel formats](language.md#images-pixels-and-rectangles), [Uniform, Paletted and PalettedImage](language.md#drawing-masks-and-indexed-pixels) | Concrete pixels and a shared premultiplied read interface. No shared mutable subimages or dynamic format registry yet. |
+| [image](../src/image/image.gown) | [Point, Rectangle, Image, RGBA64Image and nine owned pixel formats](language.md#images-pixels-and-rectangles), [Uniform, Paletted and PalettedImage](language.md#drawing-masks-and-indexed-pixels), [YCbCr and NYCbCrA](language.md#ycbcr-and-alpha-planes) | Concrete pixels and a shared premultiplied read interface. No shared mutable subimages or dynamic format registry yet. |
 | [image/draw](../src/image/draw/draw.gown) | [Draw, DrawMask, DrawWithin, Src, Over, Op, Drawer, Image, RGBA64Image and FloydSteinberg](language.md#drawing-masks-and-indexed-pixels) | Checked RGBA64 compositing, clipped moves and error diffusion. Quantizer, overlapping masks and specialized straight-channel copies remain open. |
 | [image/color](../src/image/color/color.gown) | [Color, eleven value types and models, four color constructors, four channel conversions and Palette](language.md#converting-colors-and-choosing-a-palette) | Borrowed RGBA protocol and owned four-channel tables. Dynamic Model and concrete-type shortcuts remain open. |
 | [image/color/palette](../src/image/color/palette/palette.gown) | [Plan9 and WebSafe](language.md#converting-colors-and-choosing-a-palette) | Each call constructs an independent table in Go palette order. |
@@ -136,6 +136,30 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the planar image comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). The [Gown driver](../tests/stdlib/ycbcr.gown) and [Go reference](../tests/stdlib/ycbcr-oracle.go) apply all six ratios and one unknown value to the 20 rectangles and four translations from TestYCbCr. The 560 cases include odd, negative and empty coordinate ranges. They compare ratio names, strides, lengths, complete buffers, opacity, offsets, native components and RGBA64 colors, including a one-pixel border.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/ycbcr
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/ycbcr-oracle.go)"
+go run tests/stdlib/ycbcr-oracle.go
+"$GOWN" emit-llvm tests/stdlib/ycbcr.gown > "$base/ycbcr.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/ycbcr.ll" -o "$base/ycbcr-$level"
+    : > "$base/result.bin"
+    "$base/ycbcr-$level" > "$base/result-$level.txt"
+    test ! -s "$base/result-$level.txt"
+    cmp "$base/want.bin" "$base/result.bin"
+    wc -c "$base/result.bin"
+done
+```
+
+Expect 2,463,048 matching bytes at each optimization level.
 
 ## Reproduce the drawing comparison
 

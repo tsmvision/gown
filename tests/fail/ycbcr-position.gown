@@ -1,0 +1,16 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"image/draw"
+)
+
+func write(dst &mut []byte) { dst[0] = 12 }
+
+func main() {
+	r := image.Rect(1, 1, 9, 9)
+	p := image.NewYCbCr(r, image.YCbCrSubsampleRatio420)
+	q := image.NewNYCbCrA(r, image.YCbCrSubsampleRatio410)
+	p.COffset(1, true)
+}

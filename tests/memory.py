@@ -104,6 +104,7 @@ CASES = [
     ("tests/pass/go-color.gown", "acquired=4 released=4 resized=0", False),
     ("tests/pass/go-image.gown", "acquired=60 released=60 resized=15", False),
     ("tests/pass/go-draw.gown", "acquired=9 released=9 resized=0", False),
+    ("tests/pass/go-ycbcr.gown", "acquired=28 released=28 resized=0", False),
     ("tests/pass/go-tar.gown", "acquired=245 released=245 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
@@ -235,12 +236,17 @@ func main() {
 def check_image_dimensions(work):
     # Include a reversed range whose subtraction wraps back to a positive value.
     path, ir, exe = [work / name for name in ("image-size.gown", "image-size.ll", "image-size")]
-    for low, high, height in (
-        (5, 4, 1),
-        (9223372036854775807, -9223372036854775808, 1),
-        (-9223372036854775808, 0, 1),
-        (0, 2305843009213693952, 1),
-        (0, 536870912, 4294967296),
+    for constructor, low, high, height, field in (
+        ("NewRGBA(r)", 5, 4, 1, "Pix"),
+        ("NewRGBA(r)", 9223372036854775807, -9223372036854775808, 1, "Pix"),
+        ("NewRGBA(r)", -9223372036854775808, 0, 1, "Pix"),
+        ("NewRGBA(r)", 0, 2305843009213693952, 1, "Pix"),
+        ("NewRGBA(r)", 0, 536870912, 4294967296, "Pix"),
+        # The individual plane sizes fit, their combined byte counts overflow.
+        ("NewYCbCr(r, image.YCbCrSubsampleRatio444)", 0, 3074457345618258603, 1, "Y"),
+        ("NewNYCbCrA(r, image.YCbCrSubsampleRatio444)", 0, 2305843009213693952, 1, "A"),
+        ("NewYCbCr(r, image.YCbCrSubsampleRatio410)", 10, 4, 9, "Y"),
+        ("NewNYCbCrA(r, image.YCbCrSubsampleRatio420)", -9223372036854775808, 1, 1, "A"),
     ):
         path.write_text(f"""package main
 import "image"
@@ -249,8 +255,8 @@ func main() {{
     low := image.Pt(external_bound({low}), 0)
     high := image.Pt(external_bound({high}), external_bound({height}))
     r := image.Rectangle{{Min: low, Max: high}}
-    p := image.NewRGBA(r)
-    println(len(p.Pix))
+    p := image.{constructor}
+    println(len(p.{field}))
 }}
 """)
         code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
@@ -261,8 +267,8 @@ func main() {{
                             "-o", exe], check=True, timeout=30)
             p = subprocess.run([exe], text=True, capture_output=True, timeout=10)
             if p.returncode != 77 or p.stdout.strip() != "acquired=0 released=0 resized=0":
-                raise SystemExit(f"image bounds {low} {high} {height} {level}: expected trap before allocation, got {p}")
-    print("Image O0/O2: five invalid dimension cases trapped before allocation")
+                raise SystemExit(f"image {constructor} bounds {low} {high} {height} {level}: expected trap before allocation, got {p}")
+    print("Image O0/O2: nine invalid dimension cases trapped before allocation")
 
 
 def check_json_float_width(work):

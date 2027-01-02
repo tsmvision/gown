@@ -1,0 +1,72 @@
+// Copyright 2012 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/ycbcr_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "image"
+
+func fill(plane &mut []byte, value int) {
+	for i := 0; i < len(plane); i++ { plane[i] = value }
+}
+
+func setup(p &mut image.YCbCr) {
+	fill(&mut p.Y, 10)
+	fill(&mut p.Cb, 11)
+	fill(&mut p.Cr, 12)
+}
+
+func planar(ratio, xscale, yscale int) {
+	r := image.Rect(0, 0, 8, 8)
+	p := image.NewYCbCr(r, ratio)
+	setup(&mut p)
+	if p.CStride != 8/xscale || p.YStride != 8 || len(p.Cr) != 64/xscale/yscale { println("stride") }
+	q := p.Bounds()
+	if !q.Eq(r) || !p.Opaque() { println("bounds") }
+	for y := 0; y < 8; y++ {
+		for x := 0; x < 8; x++ {
+			if p.COffset(x, y) != y/yscale*(8/xscale)+x/xscale || p.YOffset(x, y) != y*8+x { println("coordinate"); return }
+			c := p.At(x, y)
+			if c.Y != 10 || c.Cb != 11 || c.Cr != 12 { println("overlap"); return }
+		}
+	}
+	c := p.YCbCrAt(-1, 1)
+	if c.Y != 0 || c.Cb != 0 || c.Cr != 0 { println("outside") }
+	p.CStride = 9223372036854775807
+	invalid := p.At(7, 7)
+	if invalid.Y != 0 { println("invalid") }
+}
+
+func sample(p &image.Image, x, y int) int {
+	c := p.RGBA64At(x, y)
+	return int(c.A)
+}
+
+func main() {
+	planar(image.YCbCrSubsampleRatio444, 1, 1)
+	planar(image.YCbCrSubsampleRatio422, 2, 1)
+	planar(image.YCbCrSubsampleRatio420, 2, 2)
+	planar(image.YCbCrSubsampleRatio440, 1, 2)
+	planar(image.YCbCrSubsampleRatio411, 4, 1)
+	planar(image.YCbCrSubsampleRatio410, 4, 2)
+	planar(91, 1, 1)
+	r := image.Rect(-701, -801, -685, -785)
+	p := image.NewNYCbCrA(r, image.YCbCrSubsampleRatio420)
+	setup(&mut p.YCbCr)
+	if p.Opaque() || p.AOffset(-696, -798) != 53 || p.COffset(-696, -798) != 10 { println("offset") }
+	fill(&mut p.A, 255)
+	if !p.Opaque() { println("alpha") }
+	a := &mut p.A
+	a[53] = 128
+	src := p
+	c := src.At(-696, -798)
+	part := c.YCbCr
+	if src.Opaque() || part.Cb != 11 || c.A != 128 || sample(src, -696, -798) != 32896 || sample(src, 0, 0) != 0 { println("sample") }
+	empty := image.NewNYCbCrA(image.Rect(8, 7, 8, 20), image.YCbCrSubsampleRatio410)
+	if !empty.Opaque() || len(empty.A) != 0 { println("empty") }
+	near := image.NewYCbCr(image.Rect(9223372036854775803, 0, 9223372036854775807, 2), image.YCbCrSubsampleRatio411)
+	setup(&mut near)
+	t := near.At(9223372036854775806, 1)
+	if t.Cr != 12 || near.CStride != 2 { println("rounding") }
+	println("ok")
+}

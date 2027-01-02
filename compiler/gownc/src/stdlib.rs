@@ -167,6 +167,7 @@ const PACKAGES: &[Entry] = &[
             "image/gray.gown",
             "image/names.gown",
             "image/paletted.gown",
+            "image/ycbcr.gown",
         ),
     ),
     (
