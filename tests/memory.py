@@ -120,6 +120,7 @@ CASES = [
     ("tests/pass/go-dates.gown", "acquired=16 released=16 resized=15", False),
     ("tests/pass/go-locparse.gown", "acquired=19 released=19 resized=3", False),
     ("tests/pass/go-timewire.gown", "acquired=23 released=23 resized=49", False),
+    ("tests/pass/go-ticks.gown", "acquired=5 released=5 resized=0", False),
     ("tests/pass/go-tar.gown", "acquired=245 released=245 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),

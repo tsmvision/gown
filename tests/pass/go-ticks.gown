@@ -1,0 +1,52 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/sleep_test.go and tick_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func readTick(ch <-chan time.Time) time.Time {
+	t, ok := <-ch
+	if !ok { println("closed") }
+	return t
+}
+
+func main() {
+	time.Sleep(-1)
+	time.Sleep(0)
+	zero := time.Tick(0)
+	negative := time.Tick(-time.Hour)
+	if zero != nil || negative != nil { println("nonpositive") }
+	select {
+	case <-zero: println("zero ready")
+	case <-negative: println("negative ready")
+	default:
+	}
+
+	delay := time.Millisecond
+	start := time.Now()
+	time.Sleep(delay)
+	if time.Since(start) < delay { println("early wakeup") }
+	ticks := time.Tick(delay)
+	same := ticks
+	if len(ticks) != 0 || cap(ticks) != 0 || ticks == nil { println("channel") }
+	first := readTick(ticks)
+	time.Sleep(4*delay)
+	second := readTick(same)
+	third := readTick(ticks)
+	x := second.Sub(first)
+	y := third.Sub(first)
+	if x < delay || y <= x || x%delay != 0 || y%delay != 0 { println("drift") }
+	if time.Since(third) < 0 { println("future") }
+	select {
+	case <-ticks:
+	case <-time.After(time.Second): println("timeout")
+	}
+	late := time.Tick(9223372036854775807)
+	select {
+	case <-late: println("overflow")
+	default:
+	}
+	println("ok")
+}

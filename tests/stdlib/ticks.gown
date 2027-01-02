@@ -1,0 +1,39 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/sleep_test.go and tick_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+extern "C" {
+	func advance(n int)
+}
+
+func observe(ch <-chan time.Time, start time.Time) {
+	select {
+	case stamp := <-ch:
+		println(stamp.Sub(start))
+	default: println(-1)
+	}
+	select {
+	case <-ch: println("backlog")
+	default:
+	}
+	if len(ch) != 0 || cap(ch) != 0 { println("visible queue") }
+}
+
+func main() {
+	start := time.Now()
+	c := time.Tick(7)
+	d := time.Tick(19)
+	single := time.After(133)
+	for i := 0; i < 2048; i++ {
+		advance(i*47%113)
+		observe(c, start)
+		observe(d, start)
+		observe(single, start)
+		observe(time.Tick(0), start)
+		observe(time.Tick(-1), start)
+	}
+}

@@ -8,6 +8,30 @@ Port the standard library from the pinned Go toolchain into Gown using the [impl
 
 The 14 steps group work of different sizes. Show the step number on its own line. Label its percentage as an estimate **within that step only**. Report each import count over the 180 public paths separately. A path can be available while methods or behavior remain open. Leave overall API completion unquantified until the audit supplies a denominator and evidence for the covered APIs.
 
+## Package order and measurements
+
+Use the [work order](stdlib-order.json) for the current package's one-based position. It assigns each public path once to the [implementation steps](#implementation-order) after the two setup steps. The order follows the initial implementation passes and then the remaining work. Reopening a package keeps its position. Earlier imports can still need API work. Keep this position separate from the number of paths returned by `gown list std`.
+
+Run the [progress check](../scripts/stdlib_progress.py) with the development compiler. It checks the current [probe](../tests/stdlib/api/time.gown), reads the [Go declarations](../upstream/go1.27.5/api/time.json) and reports each group and the outstanding names. A direct reference or documented Gown adaptation counts once. The probe uses a single import, explicit receivers with declared types and comments for renamed adapters. For example, FormatDuration supplies Duration.String. The denominator counts exported functions and declared methods, constants and variables, types and public fields on the pinned targets. A type can have missing methods. This percentage measures API availability. Each behavior and each host still needs its own tests. Omit the percentage if a probe or declaration count is unavailable.
+
+```sh
+python3 -B scripts/stdlib_progress.py --compiler "$GOWN" --json
+```
+
+Regenerate the Go inventory for time with the [comparison setup](#reproduce-the-division-comparison) and the [export reader](../scripts/stdlib_api.go). Check the pinned compiler version and compare all three target results before changing the tracked file. A host-specific API needs a target-specific count.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/api
+mkdir -p "$base"
+go build -o "$base/names" scripts/stdlib_api.go
+for host in darwin-arm64 linux-amd64 windows-amd64
+do
+    "$base/names" time "${host%-*}" "${host#*-}" > "$base/$host.json"
+    cmp "upstream/go1.27.5/api/time.json" "$base/$host.json"
+done
+```
+
 ## What ships
 
 Run `gown list std` with the compiler built from this branch. Each line names an import available in ordinary programs. The [registry](../compiler/gownc/src/stdlib.rs) is also the authority for reserved names. The test harness injects `testing` separately. Private fragments and test files stay outside the public list. The original go1.27.5 download and Homebrew revisions 1 and 2 predate the list command.
@@ -26,7 +50,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location), [binary, Gob, text and JSON methods](language.md#encoding-timestamps) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. FormatDuration supplies the text of Go's Duration.String. FixedZone returns a location and an error for names longer than seven bytes. General location loading remains open. |
+| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location), [binary, Gob, text and JSON methods](language.md#encoding-timestamps), [Sleep, After and Tick](language.md#sleeping-and-receiving-ticks) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. FormatDuration supplies the text of Go's Duration.String. FixedZone returns a location and an error for names longer than seven bytes. General location loading remains open. |
 | [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. [Default logging](language.md#default-logging) uses stderr and a literal prefix. Source file lookup, redirection and termination helpers remain open. |
 | [flag](../src/flag/flag.gown) | [FlagSet initialization and numeric declarations](language.md#numeric-flags-and-initialization), Bool, String, Lookup, Set, Parse and argument accessors | Owned descriptors, ContinueOnError, int64 and desktop uint64 in alloc and std. [Float64](../src/flag/float.gown) requires std. Global arguments, callbacks, usage generation and automatic exit remain open. |
 | [fmt](../src/fmt/format.gown) | [Sprint, Append, Fprint and Print families](language.md#choosing-an-output-destination), each with newline and integer format variants. Errorf retains one prefix. | Plain and newline calls can mix int, string and bool. Writers are exclusive. Standard output requires std. More argument types, formatted text and scanning remain open. |
@@ -142,6 +166,32 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the recurring tick comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). The [Go test](../tests/stdlib/ticks-oracle_test.go) uses testing/synctest to control elapsed time. The [Gown driver](../tests/stdlib/ticks.gown) advances [a test clock](../tests/data/time/ticks.c) by the same amounts. Replace only the monotonic reading in the emitted module. Keep the normal selection and timer code.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/ticks
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/ticks-oracle_test.go)"
+go test -c -o "$base/oracle" tests/stdlib/ticks-oracle_test.go
+"$base/oracle"
+wc -l "$base/want.txt"
+"$GOWN" emit-llvm tests/stdlib/ticks.gown --tasks native > "$base/ticks.ll"
+sed 's/call i64 @clock.now()/call i64 @gown_test_now()/g' "$base/ticks.ll" > "$base/fake.ll"
+echo 'declare i64 @gown_test_now()' >> "$base/fake.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/fake.ll" tests/data/time/ticks.c -o "$base/ticks-$level"
+    "$base/ticks-$level" > "$base/result.txt"
+    cmp "$base/want.txt" "$base/result.txt"
+    wc -l "$base/result.txt"
+done
+```
+
+Compare 10,240 observations per build. The two recurring periods are 7 and 19 nanoseconds. A one-shot timer at 133 nanoseconds and the two disabled channels share the same observation sequence. An immediate second receive must find no backlog. Real-time tests for positive sleeps and competing readers run separately.
 
 ## Reproduce the timestamp encoding comparison
 

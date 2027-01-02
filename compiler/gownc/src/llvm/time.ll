@@ -3,6 +3,7 @@
 ; it to the three words following their single payload slot:
 ; [parent handle, absolute time, cause]. Causes 0/1/2 are active, canceled
 ; and deadline. A one-shot time.After uses 3 until it fires and 4 afterward.
+; A negative state stores the negated period of a recurring time.Tick.
 @.context.canceled = private constant [17 x i8] c"context canceled\00"
 @.context.deadline = private constant [26 x i8] c"context deadline exceeded\00"
 
@@ -46,7 +47,9 @@ entry:
 
 define internal ptr @time.create(ptr %parent, i64 %when, i64 %cause) {
 entry:
-  %timer = icmp eq i64 %cause, 3
+  %single = icmp eq i64 %cause, 3
+  %repeats = icmp slt i64 %cause, 0
+  %timer = or i1 %single, %repeats
   %cap = zext i1 %timer to i64
   ; Keep all three private words outside the public payload.
   %words = select i1 %timer, i64 6, i64 1
@@ -83,7 +86,9 @@ special:
   %settled = or i1 %finished, %fired
   br i1 %settled, label %done, label %inspect
 inspect:
-  %timer = icmp eq i64 %cause, 3
+  %single = icmp eq i64 %cause, 3
+  %periodic = icmp slt i64 %cause, 0
+  %timer = or i1 %single, %periodic
   %now = call i64 @clock.now()
   %deadline = getelementptr i64, ptr %meta, i64 1
   %limit = load i64, ptr %deadline, align 8
@@ -92,15 +97,31 @@ tick:
   %due = icmp sge i64 %now, %limit
   br i1 %due, label %fire, label %done
 fire:
+  %count = getelementptr i64, ptr %p, i64 4
+  %queued = load i64, ptr %count, align 8
+  %full = icmp ne i64 %queued, 0
+  ; A failed select probe can leave the oldest tick pending.
+  br i1 %full, label %advance, label %publish
+publish:
   %data = getelementptr i64, ptr %p, i64 8
   ; If observation was delayed, report the scheduled time.
   %wall = call %instant @clock.wall(i64 %now)
   %lag = sub i64 %limit, %now
   %stamp.due = call %instant @time.shift(%instant %wall, i64 %lag)
   store %instant %stamp.due, ptr %data, align 8
-  %count = getelementptr i64, ptr %p, i64 4
   store i64 1, ptr %count, align 8
+  br i1 %periodic, label %advance, label %once
+once:
   store i64 4, ptr %state, align 8
+  br label %done
+advance:
+  ; Skip missed periods without looping or drifting from the first deadline.
+  %period = sub i64 0, %cause
+  %late = sub i64 %now, %limit
+  %phase = urem i64 %late, %period
+  %wait = sub i64 %period, %phase
+  %following = call i64 @llvm.sadd.sat.i64(i64 %now, i64 %wait)
+  store i64 %following, ptr %deadline, align 8
   br label %done
 walk:
   %current = phi ptr [ %meta, %inspect ], [ %next, %ancestor ]
@@ -318,8 +339,11 @@ define internal i64 @gown.time.Duration(i64 %n) {
   ret i64 %n
 }
 
-define internal ptr @gown.time.After(i64 %duration) {
+define internal ptr @gown.time.timerChannel(i64 %duration, i64 %period) {
   %when = call i64 @time.deadline(i64 %duration)
-  %channel = call ptr @time.create(ptr null, i64 %when, i64 3)
+  %single = icmp eq i64 %period, 0
+  %neg = sub i64 0, %period
+  %state = select i1 %single, i64 3, i64 %neg
+  %channel = call ptr @time.create(ptr null, i64 %when, i64 %state)
   ret ptr %channel
 }

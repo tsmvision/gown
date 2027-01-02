@@ -1,0 +1,31 @@
+package main
+
+import (
+	"sync"
+	"time"
+)
+
+func main() {
+	var group sync.WaitGroup
+	ticks := time.Tick(time.Millisecond)
+	results := make(chan time.Time, 2)
+	for i := 0; i < 2; i++ {
+		group.Go(func() {
+			time.Sleep(time.Millisecond)
+			select {
+			case stamp := <-ticks: results <- stamp
+			case <-time.After(time.Second):
+				var zero time.Time
+				results <- zero
+			}
+		})
+	}
+	group.Wait()
+	a := <-results
+	b := <-results
+	if a.IsZero() || b.IsZero() || a.Equal(b) || a.Sub(b)%time.Millisecond != 0 {
+		println("lost or repeated tick")
+		return
+	}
+	println("ok")
+}

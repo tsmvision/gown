@@ -1,0 +1,99 @@
+// These references check availability. Behavioral tests live in tests/pass.
+// adapter FormatDuration Duration.String
+package main
+
+import "time"
+
+func main() {
+	var stamp time.Time
+	var loc time.Location
+	var span time.Duration = time.Nanosecond
+	var month time.Month = time.January
+	var day time.Weekday = time.Sunday
+	loc = time.UTC
+	loc = time.Local
+	span = time.Microsecond + time.Millisecond + time.Second + time.Minute + time.Hour
+	month = time.February + time.March + time.April + time.May + time.June
+	month = time.July + time.August + time.September + time.October + time.November + time.December
+	day = time.Monday + time.Tuesday + time.Wednesday + time.Thursday + time.Friday + time.Saturday
+	stamp.Format(time.ANSIC)
+	stamp.Format(time.DateOnly)
+	stamp.Format(time.DateTime)
+	stamp.Format(time.Kitchen)
+	stamp.Format(time.Layout)
+	stamp.Format(time.RFC1123)
+	stamp.Format(time.RFC1123Z)
+	stamp.Format(time.RFC3339)
+	stamp.Format(time.RFC3339Nano)
+	stamp.Format(time.RFC822)
+	stamp.Format(time.RFC822Z)
+	stamp.Format(time.RFC850)
+	stamp.Format(time.RubyDate)
+	stamp.Format(time.Stamp)
+	stamp.Format(time.StampMicro)
+	stamp.Format(time.StampMilli)
+	stamp.Format(time.StampNano)
+	stamp.Format(time.TimeOnly)
+	stamp.Format(time.UnixDate)
+
+	time.Now()
+	time.Date(2024, 2, 29, 0, 0, 0, 0, loc)
+	time.Unix(0, 0)
+	time.UnixMilli(0)
+	time.UnixMicro(0)
+	time.After(1)
+	time.Sleep(0)
+	time.Tick(0)
+	time.FixedZone("NPT", 20700)
+	time.Parse(time.DateOnly, "2024-02-29")
+	time.ParseInLocation(time.DateOnly, "2024-02-29", loc)
+	time.ParseDuration("1ns")
+	time.FormatDuration(span)
+	time.Since(stamp)
+	time.Until(stamp)
+	loc.String()
+	stamp.Add(span)
+	stamp.AddDate(1, 2, 3)
+	stamp.After(stamp)
+	stamp.AppendBinary([]byte{})
+	stamp.AppendFormat([]byte{}, time.DateOnly)
+	stamp.AppendText([]byte{})
+	stamp.Before(stamp)
+	stamp.Clock()
+	stamp.Compare(stamp)
+	stamp.Date()
+	stamp.Day()
+	stamp.Equal(stamp)
+	stamp.GobEncode()
+	stamp.Hour()
+	stamp.ISOWeek()
+	stamp.In(loc)
+	stamp.IsZero()
+	stamp.Local()
+	stamp.Location()
+	stamp.MarshalBinary()
+	stamp.MarshalJSON()
+	stamp.MarshalText()
+	stamp.Minute()
+	stamp.Month()
+	stamp.Nanosecond()
+	stamp.Round(span)
+	stamp.Second()
+	stamp.String()
+	stamp.Sub(stamp)
+	stamp.Truncate(span)
+	stamp.UTC()
+	stamp.Unix()
+	stamp.UnixMicro()
+	stamp.UnixMilli()
+	stamp.UnixNano()
+	stamp.Weekday()
+	stamp.Year()
+	stamp.YearDay()
+	stamp.Zone()
+	var data []byte
+	stamp.GobDecode(data)
+	stamp.UnmarshalBinary(data)
+	stamp.UnmarshalJSON(data)
+	stamp.UnmarshalText(data)
+}

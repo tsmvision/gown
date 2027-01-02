@@ -1,0 +1,9 @@
+package main
+
+import "time"
+
+func main() {
+	ch := time.Tick(time.Second)
+	d := time.Second
+	v := time.Sleep(0)
+}

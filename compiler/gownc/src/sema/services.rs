@@ -148,10 +148,6 @@ impl Table {
     }
 
     pub(super) fn time_signatures(&mut self, at: Span) {
-        let ticks = Ty::Channel(crate::Channel {
-            message: crate::Message::Instant,
-            direction: crate::Direction::Receive,
-        });
         self.types.insert("time.Location".into(), Ty::Location);
         for (name, value) in [("UTC", 0), ("Local", -1)] {
             self.constants.insert(
@@ -168,7 +164,6 @@ impl Table {
         self.types.insert("time.Month".into(), Ty::INT);
         self.types.insert("time.Weekday".into(), Ty::INT);
         self.register("time.Duration", &[(Mode::Value, Ty::INT)], &[Ty::INT]);
-        self.register("time.After", &[(Mode::Value, Ty::INT)], &[ticks]);
         self.register("time.Now", &[], &[Ty::Instant]);
         self.register(
             "time.Time.Add",

@@ -4117,6 +4117,26 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+### Sleeping and receiving ticks
+
+`time.Sleep(d)` pauses the current task for at least the positive duration `d`. It returns immediately for zero or negative durations. `time.After(d)` delivers one time value. `time.Tick(d)` delivers successive scheduled times. Both return a receive-only `<-chan time.Time` whose visible length and capacity are zero.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    ticks := time.Tick(time.Millisecond)
+    first := <-ticks
+    time.Sleep(2*time.Millisecond)
+    next := <-ticks
+    if next.After(first) { println("advanced") }
+}
+```
+
+A slow reader can miss intervals. Scheduled timestamps stay aligned with the initial period. Copies of a channel share its stream. Each value reaches one receiver. A nonpositive Tick period returns a nil channel, disabling its case in a select. Receiving directly from a nil channel blocks. A time channel cannot be sent to or closed. The final channel release also releases the timer.
+
 ### Encoding timestamps
 
 `Time.MarshalBinary`, `Time.MarshalText` and `Time.MarshalJSON` return an owned byte slice and an error. Binary output keeps nanoseconds and a signed zone offset, including any seconds. Text uses RFC 3339 with optional fractional seconds. JSON surrounds that text with quotes. Both text forms require a year from 0 to 9999 and a zone hour below 24. They keep offsets to the minute.

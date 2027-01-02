@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Sleep and recurring tick delivery
+
+[Sleep](../src/time/tick.gown) receives once on an After channel for a positive delay. A pooled task can park and let another task run. A native receiver uses the normal channel wait path. Nonpositive sleeps allocate nothing.
+
+[Timer observation](../compiler/gownc/src/llvm/time.ll) runs under the selection lock. A negative cause word encodes the negated positive period. The channel holds at most one scheduled timestamp. A probe that loses a select keeps that timestamp for another receive. At a late observation, advance the deadline by the remaining part of the current period with saturating addition. This skips missed intervals in constant time and keeps the original phase. No dedicated timer thread or extra owner survives the last handle.
+
 ## Timestamp encoding and receiver permissions
 
 [Binary timestamps](../src/time/binary.gown) are 15 or 16 bytes long. Store the version, seconds from year 1, nanoseconds, signed minutes and an optional signed remainder in seconds. Reserve -1 minute for UTC. A decoded offset matching the host at the decoded instant selects Local. Otherwise reconstruct an unnamed fixed offset. Validate the whole frame, including nanoseconds below one billion and a remainder from -59 to 59, before replacing the receiver. The last two checks deliberately reject malformed fields accepted by the Go decoder.

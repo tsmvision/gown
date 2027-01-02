@@ -1,0 +1,11 @@
+package main
+
+import "time"
+
+func main() {
+	ch := time.Tick(time.Second)
+	d := time.Second
+	r := &d
+	d = 1
+	time.Sleep(*r)
+}

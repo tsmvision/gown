@@ -174,6 +174,7 @@ impl Table {
                         "time/calendar.gown",
                         "time/units.gown",
                         "time/duration.gown",
+                        "time/tick.gown",
                         "time/date.gown",
                         "time/binary.gown",
                         "time/text.gown",
@@ -567,6 +568,11 @@ impl Table {
                     &[Ty::INT; 2],
                 );
                 package_scope.types.insert("Time".into(), Ty::Instant);
+                let ticks = Ty::Channel(crate::Channel {
+                    message: crate::Message::Instant,
+                    direction: crate::Direction::Receive,
+                });
+                package_scope.register("timerChannel", &[word; 2], &[ticks]);
                 package_scope.register("hostZone", &[word], &[Ty::INT; 7]);
                 package_scope.register("nowInstant", &[], &[Ty::Instant]);
                 package_scope.register(
@@ -829,6 +835,7 @@ impl Table {
                 symbols.insert("parts".into(), "time.parts".into());
                 symbols.insert("buildLocation".into(), "time.buildLocation".into());
                 symbols.insert("locationParts".into(), "time.locationParts".into());
+                symbols.insert("timerChannel".into(), "time.timerChannel".into());
                 symbols.insert("hostZone".into(), "time.hostZone".into());
                 symbols.insert("nowInstant".into(), "time.Now".into());
                 symbols.insert("shiftInstant".into(), "time.Time.Add".into());
