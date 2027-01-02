@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Location lookup while parsing
+
+[Parse and ParseInLocation](../src/time/parse.gown) use one scanner. The first defaults to UTC and resolves explicit zones in Local. The second uses its supplied location for both decisions. A numeric offset takes precedence. An abbreviation with no numeric offset is checked at the candidate instant. To detect an out-of-season abbreviation on the host, check both sides of the date at one, 91 and 183 days. This bounded search may miss historical or short-lived abbreviations. When no match is found, preserve the name in a fixed location. Parsing retains neither input string.
+
 ## Calendar location values
 
 A [time.Location](../src/time/date.gown) holds two signed words packed in an opaque LLVM value. The low word identifies UTC (zero), the host (-1), an unnamed offset (-2) or a short zone name. The high word holds seconds east of UTC for fixed locations. Only the time package can pack and unpack locations. No location owns a heap pointer. The zero value is UTC. The host selection remains dynamic, so calendar operations repeat the lookup on the destination date. Time.In and calendar construction discard the monotonic reading. Time.In preserves the instant, while AddDate constructs the new civil time in the original location.

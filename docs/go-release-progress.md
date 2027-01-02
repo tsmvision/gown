@@ -394,6 +394,10 @@ Step 10 adds [current layouts and appended date output](language.md#calendar-lay
 
 Step 10 adds [calendar arithmetic and typed locations](language.md#calendar-dates-and-time-zones) within 81 development imports. Each build matched Go on 61,490 timestamps across five zones. The transition fixture measured 23 and 25 hours for Los Angeles and 24 for Seoul. Earlier timestamp, duration and layout comparisons passed. Local checks include the workspace tests plus three new compiler cases, 512 fuzz mutations, ASan, 16 balanced allocations, 15 four-command rejections, installed imports, native runs, manual, contracts and lint. Next, port ParseInLocation. Homebrew remains at `44d0b33` with 45 paths.
 
+[Run 321](https://github.com/tsmvision/gown/actions/runs/53270045019) at `36eebb0` started on Windows and Ubuntu with macOS queued. Windows passed [run 318](https://github.com/tsmvision/gown/actions/runs/53268301651). [Run 305](https://github.com/tsmvision/gown/actions/runs/53258804533) at `9fbf76e` passed all seven jobs for 76 paths.
+
+Step 10 adds [ParseInLocation](language.md#parsing-in-a-location) within the same 81 development imports. An initial comparison missed 18 off-season EST cases in New York. After checking the nearer seasons, each build matched 108,180 parses in five host zones. The desktop fixture checks a March PST input in Los Angeles and Seoul. The bounded search still has limits for historical abbreviations. Calendar, layout and duration regressions, compiler, native, installed imports, manual, ASan, 19 balanced acquisitions, nine four-command rejections, contracts and lint passed. Next, port timestamp serialization for binary, text and JSON. Homebrew remains at `44d0b33` with 45 paths.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

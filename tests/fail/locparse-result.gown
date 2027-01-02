@@ -1,0 +1,9 @@
+package main
+
+import "time"
+
+func main() {
+	var loc time.Location
+	input := "2024-03-04"
+	t := time.ParseInLocation(time.DateOnly, input, time.UTC)
+}

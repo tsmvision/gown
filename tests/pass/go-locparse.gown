@@ -1,0 +1,46 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/format_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func inZone(loc time.Location, offset int) {
+	layout := "Jan 02 2006 MST"
+	input := "Feb 01 2013 AST"
+	t, err := time.ParseInLocation(layout, input, loc)
+	if err != nil { println("parse"); return }
+	layout = "other"
+	input = "other"
+	name, east := t.Zone()
+	if name != "AST" || east != offset || t.Location() != loc { println("zone") }
+	expected := time.Date(2013, time.February, 1, 0, 0, 0, 0, loc)
+	if t != expected { println("instant") }
+}
+
+func main() {
+	east, e0 := time.FixedZone("AST", 10800)
+	west, e1 := time.FixedZone("AST", -14400)
+	if e0 != nil || e1 != nil { println("setup"); return }
+	inZone(east, 10800)
+	inZone(west, -14400)
+	t, err := time.ParseInLocation(time.DateOnly, "2024-02-29", east)
+	if err != nil || t.Location() != east || t.Hour() != 0 { println("default") }
+	utc, e2 := time.Parse(time.DateOnly, "2024-02-29")
+	if e2 != nil || utc.Location() != time.UTC || utc.Sub(t) != 3*time.Hour { println("UTC") }
+	z, e3 := time.ParseInLocation(time.RFC3339, "2024-02-29T00:00:00Z", east)
+	if e3 != nil || z != utc { println("explicit UTC") }
+	w, e4 := time.ParseInLocation(time.RFC3339, "2024-02-29T00:00:00-04:00", west)
+	if e4 != nil || w.Location() != west || w.Sub(t) != 7*time.Hour { println("matched") }
+	other, e5 := time.ParseInLocation(time.RFC3339, "2024-02-29T00:00:00-04:00", east)
+	if e5 != nil || !other.Equal(w) || other.Location() == west { println("foreign") }
+	name, offset := other.Zone()
+	if name != "" || offset != -14400 { println("unnamed") }
+	u, e6 := time.ParseInLocation("2006 MST", "2012 XYZ", east)
+	n, off := u.Zone()
+	if e6 != nil || n != "XYZ" || off != 0 { println("unknown") }
+	zero, invalid := time.ParseInLocation(time.DateOnly, "2023-02-29", time.Local)
+	if invalid == nil || !zero.IsZero() { println("invalid") }
+	println("ok")
+}

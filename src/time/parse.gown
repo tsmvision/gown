@@ -130,27 +130,71 @@ func namedZone(value &string, at int) (int, int, int) {
 	return name, at+count, offset
 }
 
-// Resolve a numeric offset or a known local abbreviation. Unknown
-// abbreviations retain their spelling at offset zero, apart from a GMT suffix.
-func finishTime(t Time, offset, zone int, numeric, utc bool) Time {
-	if utc || !numeric && zone == 0 { return t }
+// Check an abbreviation at the specified wall time. A transition can put
+// the same civil time into two intervals or skip it altogether. Host
+// queries expose individual instants, so also try the neighboring day
+// and the other season before falling back to an unknown abbreviation.
+func lookupName(unix, zone int) (int, bool) {
+	fallback := 0
+	found := false
+	for i := 0; i < 7; i++ {
+		delta := 0
+		switch i {
+		case 1: delta = -86400
+		case 2: delta = 86400
+		case 3: delta = -91*86400
+		case 4: delta = 91*86400
+		case 5: delta = -183*86400
+		case 6: delta = 183*86400
+		}
+		offset, name := localZone(unix+delta)
+		if name == zone {
+			east, actual := localZone(unix-offset)
+			if actual == zone { return east, true }
+			if !found { fallback = offset; found = true }
+		}
+	}
+	return fallback, found
+}
+
+// An explicit offset identifies an instant. Use the requested location
+// only if it agrees with that offset and any explicit abbreviation.
+func finishTime(t Time, offset, zone int, numeric bool, local Location) Time {
 	sec, ns, _, _, _, _ := parts(t)
 	unix := sec - unixToInternal
+	base, label := locationParts(local)
 	if numeric {
-		east, name := localZone(unix - offset)
+		east := base
+		name := label
+		if label == -1 {
+			actual, abbr := localZone(unix-offset)
+			east = actual
+			name = abbr
+		}
 		if east == offset && (zone == 0 || name == zone) {
-			return compose(sec-offset, ns, 0, -1, 0, 0)
+			return compose(sec-offset, ns, base, label, 0, 0)
 		}
 		if zone == 0 { zone = -2 }
 		return compose(sec-offset, ns, offset, zone, 0, 0)
 	}
-	guess, _ := localZone(unix)
-	east, name := localZone(unix - guess)
-	if name == zone && east == guess { return compose(sec-east, ns, 0, -1, 0, 0) }
+	if label == -1 {
+		east, ok := lookupName(unix, zone)
+		if ok { return compose(sec-east, ns, 0, -1, 0, 0) }
+	} else if label == zone {
+		return compose(sec-base, ns, base, label, 0, 0)
+	}
 	return compose(sec, ns, offset, zone, 0, 0)
 }
 
 func Parse(layout, value &string) (Time, error) {
+	return parseIn(layout, value, buildLocation(0, 0), buildLocation(0, -1))
+}
+
+func ParseInLocation(layout, value &string, loc Location) (Time, error) {
+	return parseIn(layout, value, loc, loc)
+}
+
+func parseIn(layout, value &string, defaultLoc, local Location) (Time, error) {
 	var zero Time
 	year := 0
 	month := -1
@@ -214,8 +258,10 @@ func Parse(layout, value &string) (Time, error) {
 			} else {
 				east, next := numericZone(value, pos, kind, width)
 				if next < 0 { return zero, errors.New("time: invalid zone offset") }
-				numeric = true
+				// The pinned layout parser reserves -1 as the unset offset.
+				numeric = east != -1
 				offset = east
+				if !numeric { offset = 0 }
 				pos = next
 			}
 		case zeroFraction:
@@ -290,6 +336,10 @@ func Parse(layout, value &string) (Time, error) {
 	last := 31
 	if month < 12 { last = daysBefore(year, month+1)-daysBefore(year, month) }
 	if day < 1 || day > last { return zero, errors.New("time: day out of range") }
+	if utc { return calendar(year, month, day, hour, minute, second, ns, 0, 0), nil }
+	if !numeric && zone == 0 {
+		return Date(year, month, day, hour, minute, second, ns, defaultLoc), nil
+	}
 	t := calendar(year, month, day, hour, minute, second, ns, 0, 0)
-	return finishTime(t, offset, zone, numeric, utc), nil
+	return finishTime(t, offset, zone, numeric, local), nil
 }

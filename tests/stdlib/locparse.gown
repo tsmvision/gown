@@ -1,0 +1,52 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/format_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"os"
+	"time"
+)
+
+func check(layout, value &string, loc time.Location) {
+	t, err := time.ParseInLocation(layout, value, loc)
+	if err != nil {
+		if !t.IsZero() { println("partial time") }
+		println("error")
+		return
+	}
+	name, offset := t.Zone()
+	z := t.Location()
+	println(t.Unix())
+	println(t.Nanosecond())
+	println(z.String())
+	println(name)
+	println(offset)
+}
+
+func main() {
+	east, e0 := time.FixedZone("AST", 10800)
+	west, e1 := time.FixedZone("AST", -14400)
+	nepal, e2 := time.FixedZone("NPT", 20730)
+	unnamed, e3 := time.FixedZone("", 19800)
+	if e0 != nil || e1 != nil || e2 != nil || e3 != nil { println("zones"); return }
+	p, bad := os.ReadFile("target/stdlib-research/locparse/input.txt")
+	if bad != nil { println("input"); return }
+	r := bytes.NewReader(p)
+	s := bufio.NewScanner(&mut r)
+	for s.Scan() {
+		layout := s.Text()
+		if !s.Scan() { println("short"); return }
+		value := s.Text()
+		check(layout, value, time.UTC)
+		check(layout, value, time.Local)
+		check(layout, value, east)
+		check(layout, value, west)
+		check(layout, value, nepal)
+		check(layout, value, unnamed)
+	}
+	if s.Err() != nil { println("scan") }
+}

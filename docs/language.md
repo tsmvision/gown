@@ -3950,6 +3950,27 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+## Parsing in a location
+
+Call `time.ParseInLocation(layout, input, loc)` when a date without a zone belongs to a particular location. `time.Parse` assumes UTC for the same input. An explicit Z or UTC takes precedence. A matching numeric offset keeps the supplied location. A different offset creates a fixed location for that instant.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    east, err := time.FixedZone("AST", 10800)
+    if err != nil { println(err); return }
+    t, bad := time.ParseInLocation("Jan 02 2006 MST", "Feb 01 2013 AST", east)
+    if bad != nil { println(bad); return }
+    u := t.UTC()
+    println(u.Format(time.RFC3339))
+}
+```
+
+The result is `2013-01-31T21:00:00Z`. A name such as AST can mean different offsets. Use an explicit location or numeric offset for an unambiguous interpretation. Unknown abbreviations normally have zero offset. A signed suffix on GMT supplies an offset in hours. The parser borrows both strings and returns a self-contained timestamp.
+
 ## Calendar dates and time zones
 
 Use `time.Date(year, month, day, hour, minute, second, nanosecond, loc)` to normalize a set of calendar fields. Use `Time.AddDate(years, months, days)` to move the calendar in the timestamp's own location. For instance, adding one month to January 31 in 2023 produces March 3, since February has 28 days.

@@ -30,4 +30,13 @@ func main() {
 	zoneAt(1289120400)
 	calendarDay(time.March, 9)
 	calendarDay(time.November, 2)
+
+	// A standard-time abbreviation during daylight time still identifies
+	// an instant in Los Angeles. Seoul has no matching abbreviation.
+	t, err := time.ParseInLocation("2006-01-02 15:04 MST", "2024-03-31 00:30 PST", time.Local)
+	if err != nil { println(err); return }
+	label, east := t.Zone()
+	println(label)
+	println(east)
+	println(t.Hour())
 }

@@ -1,0 +1,11 @@
+package main
+
+import "time"
+
+func main() {
+	var loc time.Location
+	input := "2024-03-04"
+	view := &input
+	input = "changed"
+	time.ParseInLocation(time.DateOnly, view, loc)
+}

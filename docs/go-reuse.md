@@ -364,6 +364,12 @@ The [Go test pairs and corrupt inputs](https://github.com/golang/go/blob/2fffba7
 
 Go's [Base32](https://github.com/golang/go/blob/go1.27.5/src/encoding/base32/base32.go) and [Base64](https://github.com/golang/go/blob/go1.27.5/src/encoding/base64/base64.go) implementations supply the write boundaries, final flush, refill sizes, padding and error order. The shared [writer](../src/internal/block-encoder.gown) and [reader](../src/internal/block-reader.gown) adapt those operations to borrowed endpoints. A [single adapter layout](../compiler/gownc/src/llvm/block-stream.ll) keeps the selected alphabet and buffers alive for the same scope as the loan. [Base32](../src/encoding/base32/stream.gown) delivers a saved error with the last buffered output. [Base64](../src/encoding/base64/stream.gown) also handles short unpadded tails. Zero-length requests do no work. The shared reader rejects invalid counts and stops after 100 empty reads without an error. A short write with no error returns io.ErrShortWrite.
 
+## Parsing in a location in go1.27.5
+
+[The layout parser](../src/time/parse.gown) shares the default and lookup location distinction from [format.go](https://github.com/golang/go/blob/go1.27.5/src/time/format.go). Follow [lookupName](https://github.com/golang/go/blob/go1.27.5/src/time/zoneinfo.go) when a known abbreviation refers to the other season. The host adapter supplies offsets at specific instants. It can check nearby transitions and sample seasons, but does not enumerate a historical zone database.
+
+[The AST cases](../tests/pass/go-locparse.gown) adapt TestParseInLocation in [format_test.go](https://github.com/golang/go/blob/go1.27.5/src/time/format_test.go) using fixed offsets for both meanings. The [comparison](standard-library.md#reproduce-the-location-parser-comparison) adds numeric and named layouts. Keep the [license](../src/slices/LICENSE) and [patent grant](../src/slices/PATENTS).
+
 ## Calendar arithmetic in go1.27.5
 
 [Date, AddDate and location conversion](../src/time/date.gown) follow [norm, Date and Time.AddDate](https://github.com/golang/go/blob/go1.27.5/src/time/time.go) and the fixed offset representation in [zoneinfo.go](https://github.com/golang/go/blob/go1.27.5/src/time/zoneinfo.go). A local civil time uses an initial lookup and a second lookup at the adjusted instant. Gown uses an opaque location value, with UTC as its zero. FixedZone copies up to seven bytes and reports longer names through the error result. Dynamic zone loading is pending.
