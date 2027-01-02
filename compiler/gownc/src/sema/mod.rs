@@ -3640,9 +3640,13 @@ impl Builder<'_> {
                 "testing.T"
             };
             if (self.table.testing == receiver_ty || self.table.testing_tb == receiver_ty)
-                && matches!(name.as_str(), "Check" | "Fail" | "Error")
+                && matches!(name.as_str(), "Attr" | "Check" | "Fail" | "Error")
             {
-                let count = usize::from(name != "Fail");
+                let count = match name.as_str() {
+                    "Fail" => 0,
+                    "Attr" => 2,
+                    _ => 1,
+                };
                 if args.len() != count {
                     return Err(at.error(
                         "E102",

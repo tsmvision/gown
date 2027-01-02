@@ -2,16 +2,21 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapt TB, Name, Log and the failure latch from Go 1.27.5 src/testing/testing.go.
+// Adapt TB, Name, Log, Attr and the failure latch from Go 1.27.5 src/testing/testing.go.
 // See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
 package testing
+
+import "strconv"
+import "unicode"
+import "unicode/utf8"
 
 // The test driver builds one program per selected test.
 func runningTestName() string { return "" }
 
 // Only the harness and bundled test types can implement this interface.
-// Gown supplies the last two arguments to Error and Fail at the call site.
+// Gown supplies the last two arguments to Attr, Error and Fail at the call site.
 type TB interface {
+    mut Attr(key, value &string, line int, column int)
     mut Error(message &string, line int, column int)
     mut Fail(line int, column int)
     Failed() bool
@@ -26,6 +31,32 @@ type T struct {
     column int
     pending string
     messages int
+}
+
+// Attribute validation also applies to quiet runs. Only a verbose
+// harness prints well-formed attributes.
+func (t &mut T) Attr(key, value &string, line int, column int) {
+    pos := 0
+    for pos < len(key) {
+        r, size := utf8.DecodeRuneInString(key[pos:])
+        pos += size
+        if unicode.IsSpace(r) {
+            message := "disallowed whitespace in attribute key " + strconv.Quote(key)
+            t.Error(&message, line, column)
+            return
+        }
+    }
+    for i := 0; i < len(value); i++ {
+        if value[i] == 13 || value[i] == 10 {
+            message := "disallowed newline in attribute value " + strconv.Quote(value)
+            t.Error(&message, line, column)
+            return
+        }
+    }
+    if Verbose() {
+        event := "=== ATTR  " + t.Name() + " " + key + " " + value
+        println(event)
+    }
 }
 
 func (t &T) Name() string { return runningTestName() }

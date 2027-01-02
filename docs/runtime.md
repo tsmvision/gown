@@ -539,6 +539,10 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Test attributes
+
+[Attr](../src/testing/testing.gown) scans each UTF-8 key by code point using unicode.IsSpace. Values exclude CR and LF. Validation runs before checking verbosity. An invalid pair passes a quoted message and the call site to the existing failure latch. A valid pair prints one attribute line only under verbose testing. Attribute order has no semantic significance.
+
 ## Borrowed test helpers
 
 A [test state](../src/testing/testing.gown) owns its pending output. A quiet success drops its log at scope exit. The first failure prints buffered messages before the failing message and preserves its call site. Subsequent messages print immediately. Verbose mode streams messages throughout. The [test driver](../compiler/gownc/src/testing.rs) supplies the selected name as a checked literal for that test binary. An ordinary program has no selected name.

@@ -5358,6 +5358,28 @@ A test is a free function named `Test` or starting with `Test` followed by a cha
 
 Each case runs in a fresh process with package initializers. A package's original `main` is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. An explicit package prints an `ok` or `FAIL` summary with a duration. The [verbose mode](cli.md#test-output) shows each case. Running `gown test` without a package also prints captured output and the overall result. An empty selection succeeds only after the entire package passes compilation. Test failures and compiler errors exit with status 1. Try `./target/debug/gown test examples/checks` for [channel and collection tests](../examples/checks/check_test.gown).
 
+### Adding test attributes
+
+Use `t.Attr(key, value)` on a test or a borrowed `testing.TB` to attach a string pair to the current test. A verbose run writes `=== ATTR  TestTarget os macOS` for `t.Attr("os", "macOS")` in TestTarget. Consumers should treat attributes as unordered. A quiet run validates the strings without printing a valid attribute.
+
+```gown
+package main
+
+import "testing"
+
+func describe(t &mut testing.TB) {
+	t.Attr("os", "macOS")
+}
+
+func main() {
+	var t testing.T
+	describe(&mut t)
+	if !t.Failed() { println("ok") }
+}
+```
+
+This program prints `ok`. A key containing Unicode whitespace or a value containing a carriage return or newline marks the test as failed. The error quotes the invalid text. A value can include spaces and tabs.
+
 ### Sharing test helpers
 
 Use a shared `&testing.TB` parameter to inspect a test and `&mut testing.TB` to log a message or mark it as failed. Pass an existing test borrow directly. A helper can use `Name()`, `Log(message)`, `Error(message)`, `Fail()` and `Failed()`. Each message is one string.

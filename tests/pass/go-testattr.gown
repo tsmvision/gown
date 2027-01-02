@@ -1,0 +1,22 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go, cover.go and newcover.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+
+func describe(t &mut testing.TB) {
+	t.Attr("last", "value")
+	t.Attr("π", "two words")
+	t.Attr("", "")
+}
+
+func main() {
+	var t testing.T
+	t.Attr("target", "host")
+	t.Attr("worker", "tab\there")
+	describe(&mut t)
+	if t.Failed() { println("attr"); return }
+	println("ok")
+}

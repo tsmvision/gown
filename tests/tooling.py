@@ -116,7 +116,25 @@ def testing_helpers(cli, work):
     assert_test_pass(call(cli, "test", "-run", "TestQuiet", cwd=local).stdout, "helpers", local=True)
 
 
+def testing_attributes(cli):
+    sample = ROOT / "tests/stdlib/testattr-modes_test.gown"
+    quiet = call(cli, "test", "-run", "TestAttributes", sample)
+    assert_test_pass(quiet.stdout, "command-line-arguments")
+    verbose = call(cli, "test", "-run", "TestAttributes", "-v", sample)
+    lines = "".join(f"=== ATTR  TestAttributes {k} {v}\n" for k, v in [
+        ("platform", "mac OS"), ("π", "ok"), ("name", "tab\there"), ("", "")])
+    assert_test_pass(verbose.stdout, "command-line-arguments", cases=[("TestAttributes", lines)])
+    for switch in ("-v=true", "-v=false"):
+        bad = call(cli, "test", "-run", "TestMalformed", switch, sample, reject=True)
+        assert f"{sample}:21:2: assertion failed" in bad.stdout and not bad.stderr, bad
+        assert bad.stdout.count("disallowed whitespace in attribute key ") == 5, bad
+        assert bad.stdout.count("disallowed newline in attribute value ") == 2, bad
+        assert r'"k\u3000ey"' in bad.stdout and r'"val\nue"' in bad.stdout, bad
+        assert ("=== ATTR  TestMalformed π ok" in bad.stdout) == (switch == "-v=true"), bad
+
+
 def run(cli, work):
+    testing_attributes(cli)
     testing_modes(cli, work)
     testing_helpers(cli, work)
     formatting(cli, work)

@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Test attribute checks
+
+Run the [attribute comparisons](standard-library.md#reproduce-the-test-attribute-comparison), [compiler tests](../compiler/gownc/tests/testattr.rs) and [CLI tests](../tests/tooling.py). Check both receiver types, Unicode spacing, tabs in values, quoted line breaks and verbose-only valid events. The [ordinary program](../tests/pass/go-testattr.gown) makes no allocation for valid literal attributes. Reject [forged positions](../tests/fail/testattr-position.gown), [an escaping borrow](../tests/fail/testattr-escape.gown) and [a read-only state](../tests/fail/testattr-shared.gown).
+
 ## Test helper checks
 
 Run the [Go comparisons](standard-library.md#reproduce-the-test-helper-comparison), [compiler tests](../compiler/gownc/tests/testtb.rs) and [driver checks](../tests/tooling.py). Check a quiet success in both local and explicit-package mode. Verify that a failure flushes its earlier messages exactly once and retains the first location. Expect four releases in the [ordinary program](../tests/pass/go-testtb.gown). Reject [forged coordinates](../tests/fail/testtb-position.gown), [a read-only mutation](../tests/fail/testtb-readonly.gown) and [a detached borrow](../tests/fail/testtb-worker.gown).
