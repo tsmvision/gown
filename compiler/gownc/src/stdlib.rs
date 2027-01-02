@@ -193,7 +193,9 @@ const PACKAGES: &[Entry] = &[
         source!(
             "image/png/reader.gown",
             "image/png/paeth.gown",
-            "image/png/decode.gown"
+            "image/png/decode.gown",
+            "image/png/writer.gown",
+            "image/png/palette.gown"
         ),
     ),
     ("io", None),

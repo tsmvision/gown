@@ -1,0 +1,76 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/png/writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+func writePLTEAndTRNS(dst &mut io.Writer, p &color.Palette) error {
+	n := p.Len()
+	rgb := make([]byte, n*3)
+	alpha := make([]byte, n)
+	count := 0
+	for i := 0; i < n; i++ {
+		c, _ := p.At(i)
+		q := color.NRGBAModel(c)
+		rgb[3*i] = q.R
+		rgb[3*i+1] = q.G
+		rgb[3*i+2] = q.B
+		alpha[i] = q.A
+		if q.A != 255 { count = i+1 }
+	}
+	err := writeChunk(dst, plte, rgb)
+	if err != nil || count == 0 { return err }
+	return writeChunk(dst, trns, alpha[:count])
+}
+
+func indexBits(n int) int {
+	if n <= 2 { return 1 }
+	if n <= 4 { return 2 }
+	if n <= 16 { return 4 }
+	return 8
+}
+
+func pack(row &mut []byte, p &image.Paletted, left, width, y, n, depth int) error {
+	for x := 0; x < width; x++ {
+		v := int(p.ColorIndexAt(x+left, y))
+		if v >= n { return errors.New("png: invalid format: palette index out of range") }
+		i := 1+x*depth/8
+		shift := (x*depth)%8
+		if shift == 0 { row[i] = 0 }
+		row[i] = row[i] | (v<<(8-depth-shift))
+	}
+	return nil
+}
+
+func (e &Encoder) EncodePaletted(dst &mut io.Writer, src &image.Paletted) error {
+	r := src.Bounds()
+	err := checkSize(r)
+	if err != nil { return err }
+	p := &src.Palette
+	n := p.Len()
+	if n == 0 || n > 256 { return errors.New("png: invalid format: bad palette length") }
+	depth := indexBits(n)
+	err = writeIHDR(dst, r, depth, indexed)
+	if err != nil { return err }
+	err = writePLTEAndTRNS(dst, p)
+	if err != nil { return err }
+	row := make([]byte, 1+(r.Dx()*depth+7)/8)
+	var compressed bytes.Buffer
+	z, problem := zlib.NewWriterLevel(&mut compressed, levelToZlib(e.CompressionLevel))
+	if problem != nil { return problem }
+	lo := r.Min
+	hi := r.Max
+	for y := lo.Y; y < hi.Y; y++ {
+		err = pack(&mut row, src, lo.X, r.Dx(), y, n, depth)
+		if err != nil { return err }
+		err = send(&mut z, row)
+		if err != nil { return err }
+	}
+	err = z.Close()
+	if err != nil { return err }
+	return writeIDATs(dst, compressed.Bytes())
+}
+
+func EncodePaletted(dst &mut io.Writer, src &image.Paletted) error {
+	var enc Encoder
+	return enc.EncodePaletted(dst, src)
+}

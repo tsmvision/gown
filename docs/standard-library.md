@@ -66,7 +66,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
 | [image](../src/image/image.gown) | [Point, Rectangle, Image, RGBA64Image and nine owned pixel formats](language.md#images-pixels-and-rectangles), [Uniform, Paletted and PalettedImage](language.md#drawing-masks-and-indexed-pixels), [YCbCr and NYCbCrA](language.md#ycbcr-and-alpha-planes) | Concrete pixels and a shared premultiplied read interface. No shared mutable subimages or dynamic format registry yet. |
-| [image/png](../src/image/png/reader.gown) | [DecodeConfig and image.Config](language.md#reading-a-png-header), [Decode](language.md#decoding-png-pixels) | Owned palette and bounded conversion to straight 16-bit pixels. Encoding remains open. |
+| [image/png](../src/image/png/reader.gown) | [DecodeConfig and image.Config](language.md#reading-a-png-header), [Decode](language.md#decoding-png-pixels), [Encoder and writing functions](language.md#writing-png-files) | Owned palette and bounded conversion to straight 16-bit pixels. Use specialized functions for straight and indexed output. Automatic concrete format selection and EncoderBufferPool remain open. |
 | [image/draw](../src/image/draw/draw.gown) | [Draw, DrawMask, DrawWithin, Src, Over, Op, Drawer, Image, RGBA64Image and FloydSteinberg](language.md#drawing-masks-and-indexed-pixels) | Checked RGBA64 compositing, clipped moves and error diffusion. Quantizer, overlapping masks and specialized straight-channel copies remain open. |
 | [image/color](../src/image/color/color.gown) | [Color, eleven value types and models, four color constructors, four channel conversions and Palette](language.md#converting-colors-and-choosing-a-palette) | Borrowed RGBA protocol and owned four-channel tables. Dynamic Model and concrete-type shortcuts remain open. |
 | [image/color/palette](../src/image/color/palette/palette.gown) | [Plan9 and WebSafe](language.md#converting-colors-and-choosing-a-palette) | Each call constructs an independent table in Go palette order. |
@@ -137,6 +137,29 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the PNG writing comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). [Gown](../tests/stdlib/pngencode.gown) emits 90 files covering opaque RGB, straight RGBA, the generic premultiplied path and nine palette sizes. The [Go driver](../tests/stdlib/pngencode-oracle.go) recreates each source independently, encodes it with the matching level and opens both files using Go. It compares bounds and premultiplied pixels, then checks the metadata and every filtered scanline including padding by decompressing IDAT. DEFLATE bytes and chunk divisions can differ.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/pngencode
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/pngencode-oracle.go)"
+go build -o "$base/oracle" tests/stdlib/pngencode-oracle.go
+"$GOWN" emit-llvm tests/stdlib/pngencode.gown > "$base/pngencode.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/pngencode.ll" -o "$base/pngencode-$level"
+    : > "$base/cases.bin"
+    "$base/pngencode-$level" > "$base/result-$level.txt"
+    test ! -s "$base/result-$level.txt"
+    "$base/oracle"
+done
+```
+
+Expect 90 files, 15 with multiple IDAT chunks, and 150,345 matching pixels per build.
 
 ## Reproduce the PNG pixel comparison
 

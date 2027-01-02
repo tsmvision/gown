@@ -1,0 +1,205 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/png/writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+const (
+	DefaultCompression = 0
+	NoCompression = -1
+	BestSpeed = -2
+	BestCompression = -3
+)
+
+type Encoder struct { CompressionLevel int }
+
+func levelToZlib(level int) int {
+	switch level {
+	case NoCompression: return zlib.NoCompression
+	case BestSpeed: return zlib.BestSpeed
+	case BestCompression: return zlib.BestCompression
+	}
+	return zlib.DefaultCompression
+}
+
+func send(dst &mut io.Writer, b &[]byte) error {
+	n, err := dst.Write(b)
+	if err != nil { return err }
+	if n != len(b) { return io.ErrShortWrite }
+	return nil
+}
+
+func writeChunk(dst &mut io.Writer, tag int, body &[]byte) error {
+	p := make([]byte, 8)
+	binary.BigEndian.PutUint32(&mut p, uint32(len(body)))
+	binary.BigEndian.PutUint32(&mut p[4:], uint32(tag))
+	crc := crc32.NewIEEE()
+	crc.Write(p[4:])
+	crc.Write(body)
+	err := send(dst, p)
+	if err != nil { return err }
+	if len(body) != 0 {
+		err = send(dst, body)
+		if err != nil { return err }
+	}
+	binary.BigEndian.PutUint32(&mut p, crc.Sum32())
+	return send(dst, p[:4])
+}
+
+func checkSize(r image.Rectangle) error {
+	w := r.Dx()
+	h := r.Dy()
+	if r.Empty() || w <= 0 || h <= 0 { return errors.New("png: invalid format: invalid image size") }
+	if w > MaxPixels/h { return errors.New("png: unsupported feature: pixel limit") }
+	return nil
+}
+
+func writeIHDR(dst &mut io.Writer, r image.Rectangle, depth, kind int) error {
+	magic := []byte{137, 80, 78, 71, 13, 10, 26, 10}
+	err := send(dst, magic)
+	if err != nil { return err }
+	buf := make([]byte, 13)
+	binary.BigEndian.PutUint32(&mut buf, uint32(r.Dx()))
+	binary.BigEndian.PutUint32(&mut buf[4:], uint32(r.Dy()))
+	buf[8] = depth
+	buf[9] = kind
+	return writeChunk(dst, ihdr, buf)
+}
+
+func writeIDATs(dst &mut io.Writer, compressed &[]byte) error {
+	if len(compressed)+4*((len(compressed)+32767)/32768) > MaxDataBytes {
+		return errors.New("png: unsupported feature: IDAT size limit")
+	}
+	for i := 0; i < len(compressed); i += 32768 {
+		last := i+32768
+		if last > len(compressed) { last = len(compressed) }
+		err := writeChunk(dst, idat, compressed[i:last])
+		if err != nil { return err }
+	}
+	var empty []byte
+	return writeChunk(dst, iend, empty)
+}
+
+// Visit the same candidates in the same tie order as the Go encoder.
+func filterType(i int) int {
+	if i == 0 { return 2 }
+	if i == 1 { return 4 }
+	if i == 2 { return 0 }
+	if i == 3 { return 1 }
+	return 3
+}
+
+func filterRow(cur, prev &[]byte, trial, best &mut []byte, bpp int) {
+	limit := 9223372036854775807
+	for k := 0; k < 5; k++ {
+		mode := filterType(k)
+		trial[0] = mode
+		score := 0
+		for i := 1; i < len(cur); i++ {
+			a := 0
+			c := 0
+			if i > bpp {
+				a = cur[i-bpp]
+				c = prev[i-bpp]
+			}
+			delta := (cur[i]-predict(mode, a, prev[i], c))&255
+			trial[i] = delta
+			if delta >= 128 { score += 256-delta } else { score += delta }
+			if score >= limit { break }
+		}
+		if score < limit {
+			limit = score
+			copy(best, trial)
+		}
+	}
+}
+
+func opaque(src &image.Image, r image.Rectangle) bool {
+	lo := r.Min
+	hi := r.Max
+	for y := lo.Y; y < hi.Y; y++ {
+		for x := lo.X; x < hi.X; x++ {
+			c := src.RGBA64At(x, y)
+			if c.A != 65535 { return false }
+		}
+	}
+	return true
+}
+
+func putPixel(row &mut []byte, i, width int, c color.NRGBA64) {
+	binary.BigEndian.PutUint16(&mut row[i:], c.R)
+	binary.BigEndian.PutUint16(&mut row[i+2:], c.G)
+	binary.BigEndian.PutUint16(&mut row[i+4:], c.B)
+	if width == 8 { binary.BigEndian.PutUint16(&mut row[i+6:], c.A) }
+}
+
+type scanlines struct {
+	row []byte
+	prev []byte
+	trial []byte
+	best []byte
+}
+
+func newScanlines(size int) scanlines {
+	return scanlines{row: make([]byte, size), prev: make([]byte, size), trial: make([]byte, size), best: make([]byte, size)}
+}
+
+func (s &mut scanlines) write(z &mut io.Writer, bpp, level int) error {
+	if level == NoCompression { return send(z, s.row) }
+	filterRow(s.row, s.prev, &mut s.trial, &mut s.best, bpp)
+	copy(&mut s.prev, s.row)
+	return send(z, s.best)
+}
+
+func (e &Encoder) writeTrue(dst &mut io.Writer, src &image.Image, raw &image.NRGBA64, straight bool) error {
+	r := src.Bounds()
+	err := checkSize(r)
+	if err != nil { return err }
+	kind := trueAlpha
+	if opaque(src, r) { kind = trueColor }
+	err = writeIHDR(dst, r, 16, kind)
+	if err != nil { return err }
+	bpp := channels(kind)*2
+	buf := newScanlines(1+bpp*r.Dx())
+	var compressed bytes.Buffer
+	z, problem := zlib.NewWriterLevel(&mut compressed, levelToZlib(e.CompressionLevel))
+	if problem != nil { return problem }
+	lo := r.Min
+	hi := r.Max
+	for y := lo.Y; y < hi.Y; y++ {
+		for x := lo.X; x < hi.X; x++ {
+			var p color.NRGBA64
+			if straight {
+				p = raw.NRGBA64At(x, y)
+			} else {
+				c := src.RGBA64At(x, y)
+				p = color.NRGBA64Model(c)
+			}
+			putPixel(&mut buf.row, 1+(x-lo.X)*bpp, bpp, p)
+		}
+		err = buf.write(&mut z, bpp, e.CompressionLevel)
+		if err != nil { return err }
+	}
+	err = z.Close()
+	if err != nil { return err }
+	return writeIDATs(dst, compressed.Bytes())
+}
+
+func (e &Encoder) Encode(dst &mut io.Writer, src &image.Image) error {
+	var unused image.NRGBA64
+	return e.writeTrue(dst, src, unused, false)
+}
+
+// Keep straight colors even when alpha is zero.
+func (e &Encoder) EncodeNRGBA64(dst &mut io.Writer, src &image.NRGBA64) error {
+	return e.writeTrue(dst, src, src, true)
+}
+
+func EncodeNRGBA64(dst &mut io.Writer, src &image.NRGBA64) error {
+	var enc Encoder
+	return enc.EncodeNRGBA64(dst, src)
+}
+
+func Encode(dst &mut io.Writer, src &image.Image) error {
+	var enc Encoder
+	return enc.Encode(dst, src)
+}

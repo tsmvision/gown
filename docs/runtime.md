@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## PNG output storage
+
+[The encoder](../src/image/png/writer.gown) borrows the image for reading and the writer exclusively. Four row buffers hold the current row, the preceding row, a trial filter and the best candidate. [The palette path](../src/image/png/palette.gown) packs indices into one reusable row. The writer stages compressed bytes in a local buffer. It applies the framed size limit before emitting IDAT in blocks of at most 32 KiB. A failed write stops the stream and can leave partial output. The caller retains both arguments.
+
 ## PNG pixel storage
 
 [Decode](../src/image/png/decode.gown) validates the chunks through IEND using a 4 KiB scratch buffer. Consecutive nonempty IDAT chunks retain their length prefixes. A gap terminates the compressed stream. MaxDataBytes bounds the stored framing and payload. The temporary buffer and a private copy backing the inflater can coexist. The output has eight bytes per pixel up to MaxPixels. Two scanlines per pass hold the filtered data and previous row. These limits apply to individual data structures. They do not cap total process memory. Failure returns a zero image. Success yields a fresh NRGBA64 that outlives all input borrows.

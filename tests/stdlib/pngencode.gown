@@ -1,0 +1,88 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/png/writer_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+)
+
+func appendCase(out &mut bytes.Buffer, wire &[]byte, e error) {
+	if e != nil { println("encode"); return }
+	n := len(wire)
+	out.WriteByte((n>>24)&255)
+	out.WriteByte((n>>16)&255)
+	out.WriteByte((n>>8)&255)
+	out.WriteByte(n&255)
+	out.Write(wire)
+}
+
+func picture(out &mut bytes.Buffer, enc &png.Encoder, w, h, mode int) {
+	r := image.Rect(-7, 5, w-7, h+5)
+	src := image.NewNRGBA64(r)
+	seed := 17
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			seed = seed*48271%2147483647
+			a := (seed>>7)&65535
+			if (x+y)%5 == 0 { a = 0 }
+			if mode == 0 { a = 65535 }
+			c := color.NRGBA64{R: uint16(seed&65535), G: uint16((seed>>12)&65535), B: uint16((x*8191+y*703)&65535), A: uint16(a)}
+			src.SetNRGBA64(x-7, y+5, c)
+		}
+	}
+	var dst bytes.Buffer
+	var err error
+	if mode == 2 {
+		err = enc.Encode(&mut dst, src)
+	} else {
+		err = enc.EncodeNRGBA64(&mut dst, src)
+	}
+	appendCase(out, dst.Bytes(), err)
+}
+
+func indexed(out &mut bytes.Buffer, enc &png.Encoder, n int) {
+	t := color.NewPalette(n)
+	for i := 0; i < n; i++ {
+		a := 255
+		if i%3 == 0 { a = i }
+		c := color.NRGBA{R: uint8(i), G: uint8(255-i), B: uint8(i*91%256), A: uint8(a)}
+		t.Set(i, c)
+	}
+	p := image.NewPaletted(image.Rect(-1, 2, 36, 15), t)
+	for y := 0; y < 13; y++ {
+		for x := 0; x < 37; x++ { p.SetColorIndex(x-1, y+2, uint8((x*19+y*51)%n)) }
+	}
+	var dst bytes.Buffer
+	err := enc.EncodePaletted(&mut dst, p)
+	appendCase(out, dst.Bytes(), err)
+}
+
+func main() {
+	var out bytes.Buffer
+	for i := 0; i <= 4; i++ {
+		level := -i
+		if i == 4 { level = 42 }
+		enc := png.Encoder{CompressionLevel: level}
+		for mode := 0; mode < 3; mode++ {
+			picture(&mut out, enc, 1, 1, mode)
+			picture(&mut out, enc, 8, 13, mode)
+			picture(&mut out, enc, 113, 75, mode)
+		}
+		indexed(&mut out, enc, 1)
+		indexed(&mut out, enc, 2)
+		indexed(&mut out, enc, 3)
+		indexed(&mut out, enc, 4)
+		indexed(&mut out, enc, 5)
+		indexed(&mut out, enc, 16)
+		indexed(&mut out, enc, 17)
+		indexed(&mut out, enc, 255)
+		indexed(&mut out, enc, 256)
+	}
+	if os.WriteFile("target/stdlib-research/pngencode/cases.bin", out.Bytes(), 384) != nil { println("write") }
+}

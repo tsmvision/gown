@@ -1869,6 +1869,37 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Writing PNG files
+
+Use `png.Encode(&mut dst, src)` for a borrowed image.Image. Pass an io.Writer by exclusive reference. Check the returned error before reading the output.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "image"
+    "image/color"
+    "image/png"
+)
+
+func main() {
+    p := image.NewNRGBA64(image.Rect(0, 0, 2, 1))
+    p.SetNRGBA64(1, 0, color.NRGBA64{R: 15, A: 0})
+    var dst bytes.Buffer
+    enc := png.Encoder{CompressionLevel: png.BestSpeed}
+    if enc.EncodeNRGBA64(&mut dst, p) != nil { return }
+    q, err := png.Decode(&mut dst)
+    if err != nil { return }
+    c := q.At(1, 0)
+    println(int(c.R))
+}
+```
+
+This prints `15`. The generic Encode path receives premultiplied channels. It emits 16-bit RGB for an opaque image and 16-bit RGBA otherwise. Use EncodeNRGBA64 to preserve straight color at zero alpha. Use EncodePaletted for 1 to 256 palette entries. It chooses 1, 2, 4 or 8 bits per index. These three operations are package functions and methods on png.Encoder.
+
+Choose DefaultCompression, NoCompression, BestSpeed or BestCompression from image/png. Other integer levels select the default. Output starts at the upper left of the source bounds. Invalid sizes, bad palette entries, output beyond the PNG limits and short writes return errors. A failed write may leave part of a file.
+
 ## Decoding PNG pixels
 
 Call `png.Decode(&mut r)` on a reader positioned at the PNG signature. Success returns an owned image.NRGBA64 with straight 16-bit channels. Use At or NRGBA64At to keep colors at zero alpha. RGBA64At gives premultiplied values for drawing.

@@ -1,0 +1,15 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/png"
+)
+
+func main() {
+	var w bytes.Buffer
+	r := image.Rect(0, 0, 2, 2)
+	p := image.NewNRGBA64(r)
+	q := image.NewGray(r)
+	png.EncodeNRGBA64(&mut w, q)
+}

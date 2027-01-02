@@ -1,0 +1,80 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/png/writer_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
+)
+
+type Fault struct { Calls int; Limit int }
+
+func (w &mut Fault) Write(p &[]byte) (int, error) {
+	w.Calls++
+	if w.Calls == w.Limit { return 0, io.ErrShortBuffer }
+	if w.Limit == 0 { return len(p)-1, nil }
+	return len(p), nil
+}
+
+func direct(level int) {
+	img := image.NewNRGBA64(image.Rect(-1, 2, 2, 5))
+	c := color.NRGBA64{R: 61, G: 128, B: 456}
+	img.SetNRGBA64(0, 3, c)
+	enc := png.Encoder{CompressionLevel: level}
+	var dst bytes.Buffer
+	if enc.EncodeNRGBA64(&mut dst, img) != nil { println("write"); return }
+	p, err := png.Decode(&mut dst)
+	if err != nil || dst.Len() != 0 { println("read"); return }
+	hidden := p.At(1, 1)
+	if hidden.R != 61 || hidden.B != 456 || hidden.A != 0 { println("alpha") }
+}
+
+func index() {
+	t := color.NewPalette(3)
+	red := color.NRGBA{R: 255, A: 128}
+	t.Set(1, red)
+	p := image.NewPaletted(image.Rect(4, 2, 11, 4), t)
+	p.SetColorIndex(9, 3, 1)
+	var dst bytes.Buffer
+	if png.EncodePaletted(&mut dst, p) != nil { println("indexed"); return }
+	wire := dst.Bytes()
+	if wire[24] != 2 || wire[25] != 3 { println("packing") }
+	q, err := png.Decode(&mut dst)
+	c := q.At(5, 1)
+	if err != nil || c.A != 32896 || c.R != 65535 { println("palette") }
+	p.SetColorIndex(5, 2, 250)
+	if png.EncodePaletted(&mut dst, p) == nil { println("index") }
+}
+
+func faults() {
+	r := image.Rect(0, 0, 3, 2)
+	img := image.NewGray(r)
+	var short Fault
+	if !errors.Is(png.Encode(&mut short, img), io.ErrShortWrite) || short.Calls != 1 { println("short") }
+	for i := 1; i <= 9; i++ {
+		w := Fault{Limit: i}
+		if !errors.Is(png.Encode(&mut w, img), io.ErrShortBuffer) || w.Calls != i { println("fault") }
+	}
+	var out bytes.Buffer
+	var bad image.Gray
+	if png.Encode(&mut out, bad) == nil || out.Len() != 0 { println("empty") }
+	if png.Encode(&mut out, img) != nil { println("gray") }
+	config, err := png.DecodeConfig(&mut out)
+	if err != nil || config.ColorModel != "RGBA64" || config.Width != 3 { println("opaque") }
+}
+
+func main() {
+	direct(png.DefaultCompression)
+	direct(png.NoCompression)
+	direct(png.BestSpeed)
+	direct(png.BestCompression)
+	index()
+	faults()
+	println("ok")
+}
