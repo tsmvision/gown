@@ -97,8 +97,28 @@ def testing_modes(cli, work):
     assert "helper.gown:2:28:" in err and "E103" in err, err
 
 
+def testing_helpers(cli, work):
+    sample = ROOT / "tests/stdlib/testtb-modes_test.gown"
+    quiet = call(cli, "test", "-run", "TestQuiet", sample)
+    assert_test_pass(quiet.stdout, "command-line-arguments")
+    show = call(cli, "test", "-v", "-run", "TestQuiet", sample)
+    assert_test_pass(show.stdout, "command-line-arguments", cases=[("TestQuiet", "event start\nTestQuiet\n")])
+    for flag in ("-v=true", "-v=false"):
+        failed = call(cli, "test", flag, "-run", "TestFailure", sample, reject=True)
+        assert not failed.stderr and f"{sample}:16:2: assertion failed" in failed.stdout, failed
+        events = [s for s in failed.stdout.splitlines() if s.startswith("event ") or s == "TestFailure"]
+        assert events == ["event start", "TestFailure", "event before", "event failure", "event after"], failed
+    # Local mode normally forwards program output, but a quiet successful
+    # test should still suppress its log.
+    local = work / "helpers"
+    local.mkdir()
+    shutil.copyfile(sample, local / "helper_test.gown")
+    assert_test_pass(call(cli, "test", "-run", "TestQuiet", cwd=local).stdout, "helpers", local=True)
+
+
 def run(cli, work):
     testing_modes(cli, work)
+    testing_helpers(cli, work)
     formatting(cli, work)
     bad_signatures(cli, work)
     asn1 = ROOT / "src/encoding/asn1"

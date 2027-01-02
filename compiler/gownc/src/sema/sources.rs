@@ -396,7 +396,7 @@ pub(crate) fn lower(
     options: Options,
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
-    flags: Option<crate::TestFlags>,
+    flags: Option<(crate::TestFlags, &str)>,
 ) -> PackageResult<crate::mir::Program> {
     let mut paths = HashMap::new();
     for (id, package) in packages.iter().enumerate() {
@@ -480,8 +480,8 @@ pub(crate) fn lower(
         let report = report_for(id, standard);
         let module_at = module.package_at;
         if id == Some(PackageId::Bundled("testing")) {
-            if let Some(flags) = flags {
-                flags.configure(&mut module);
+            if let Some((flags, name)) = flags {
+                flags.configure(&mut module, name);
             }
         }
         table.options = Options {
@@ -504,7 +504,6 @@ pub(crate) fn lower(
         }
         table.text_constants.clear();
         table.embeds.clear();
-        table.testing = None;
         table.local_imports.clear();
         table.function_sites.clear();
         table.workers.clear();
@@ -524,9 +523,6 @@ pub(crate) fn lower(
                 }
                 let exported = &exports[&child];
                 table.types.extend(exported.types.iter().cloned());
-                if child == PackageId::Bundled("testing") {
-                    table.testing = table.types.get(&format!("{}.T", child.symbol())).copied();
-                }
                 for (name, value) in &exported.constants {
                     table.constants.insert(
                         name.clone(),
@@ -636,6 +632,12 @@ pub(crate) fn lower(
             .filter_map(|(i, f)| f.name.starts_with("init.").then_some(i))
             .collect::<Vec<_>>();
         if let Some(id) = id {
+            // Keep the nominal identities even when a helper is reached
+            // through a package that does not itself import testing.
+            if id == PackageId::Bundled("testing") {
+                table.testing = table.types.get("T").copied();
+                table.testing_tb = table.types.get("TB").copied();
+            }
             exports.insert(id, qualify(&mut functions, &mut table, &id.symbol()));
         }
         for index in starts {

@@ -53,7 +53,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [testing](../src/testing/) | [Test discovery, first failure and error location](language.md#formatting-and-testing), [test flags and coverage defaults](language.md#detecting-a-test-run) | The [probe](../tests/stdlib/api/testing.gown) covers six functions, two types and five fields. The driver sets flags before execution. Coverage collection, the complete TB interface, subtests, benchmarks and fuzzing remain open. |
+| [testing](../src/testing/) | [Test discovery, first failure and error location](language.md#formatting-and-testing), [test flags and coverage defaults](language.md#detecting-a-test-run), [borrowed TB helpers](language.md#sharing-test-helpers) | The [probe](../tests/stdlib/api/testing.gown) covers 11 callables, three types and five fields. The driver sets flags and the selected test name before execution. Log and Error each accept one string. Coverage collection, the complete TB interface, subtests, benchmarks and fuzzing remain open. |
 | [sync/atomic](../compiler/gownc/src/llvm/atomic.rs) | [Bool, Int32, Int64, Uint32, Uint64, Uintptr and integer functions](language.md#sharing-atomic-counters), [Value](language.md#publishing-an-integer-value), [Pointer and pointer functions](language.md#sharing-an-atomic-pointer) | The [probe](../tests/stdlib/api/sync/atomic.gown) covers all 86 callables and eight types. Worker captures retain one shared cell. Uintptr uses uint64 on desktop hosts. Value stores an integer and reports presence explicitly. Pointer operations retain Int64 handles and reject raw addresses. |
 | [context](../compiler/gownc/src/llvm/context.ll) | [Background, CancelFunc, WithCancel, WithTimeout, Done and Err](language.md#cancellation-and-deadlines), [TODO, WithValue, Value and WithoutCancel](language.md#keeping-values-across-cancellation), [WithDeadline and Deadline](language.md#reading-a-context-deadline), [Cause, WithCancelCause, WithDeadlineCause and WithTimeoutCause](language.md#finding-the-cancellation-cause), [AfterFunc](language.md#running-a-callback-on-cancellation) | Context handles retain their parents. Value takes an integer key and returns an integer and a presence flag. WithoutCancel preserves values while suppressing inherited cancellation. Deadline retains the original time after cancellation. Cause preserves the first error while Err reports standard status. AfterFunc registers a one-shot worker and returns a boolean stop function. The [context probe](../tests/stdlib/api/context.gown) covers all 21 names. |
 | [sync](../compiler/gownc/src/llvm/group.ll) | [WaitGroup.Go and Wait](language.md#waiting-for-workers), [Add and Done](language.md#counting-work-with-add-and-done), [Mutex, RWMutex and Locker](language.md#locking-shared-work), [Once.Do](language.md#initializing-exactly-once), [OnceFunc, OnceValue and OnceValues](language.md#calling-a-function-with-a-cached-result), [NewCond, Cond.L, Wait, Signal and Broadcast](language.md#waiting-on-a-condition), [Map](language.md#sharing-an-integer-map), [Pool](language.md#reusing-byte-buffers) | Capturing a group retains its state without copying the group. Done releases only work registered through Add. Lock helpers use mutable borrows. The reader adapter and worker captures retain shared lock state. Once waits for the initializer and deferred work to finish. Stored functions capture by value and cache only copyable results. Conditions retain a concrete lock and expose L as a read-only handle. Map uses integer keys and values and visits a snapshot outside the lock. Pool caches up to 64 owned byte buffers with an optional static factory. The [sync probe](../tests/stdlib/api/sync.gown) covers all 46 names. The typed APIs have narrower inputs than Go's dynamic Map and Pool. |
@@ -174,6 +174,67 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the test helper comparison
+
+Follow the [comparison setup](#reproduce-the-division-comparison). The [Go reference](../tests/stdlib/testtb-oracle.go) and [Gown driver](../tests/stdlib/testtb.gown) pass 512 test states to helpers. Check the ordinary unnamed state, the first failure and repeated calls.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/testtb
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/testtb-oracle.go)"
+go run tests/stdlib/testtb-oracle.go > "$base/want.txt"
+wc -l "$base/want.txt"
+for mode in native pool
+do
+    "$GOWN" emit-llvm tests/stdlib/testtb.gown --tasks "$mode" > "$base/$mode.ll"
+    set --
+    if test "$mode" = pool
+    then
+        set -- compiler/gownc/src/llvm/scheduler/runtime.c
+    fi
+    for level in 0 2
+    do
+        "${GOWN_CLANG:-clang}" -pthread -Wno-override-module -O"$level" "$base/$mode.ll" "$@" -o "$base/$mode-$level"
+        GOWN_WORKERS=1 "$base/$mode-$level" > "$base/$mode-$level.txt"
+        cmp "$base/want.txt" "$base/$mode-$level.txt"
+        wc -l "$base/$mode-$level.txt"
+    done
+done
+```
+
+Expect 2,560 identical lines per run. Compare actual test runs with the [Go cases](../tests/stdlib/testtb-modes_test.go) and [Gown cases](../tests/stdlib/testtb-modes_test.gown). Normalize the Go source prefix on log lines. Check Gown's first failure location separately. Each failed test is intentional.
+
+```sh
+base=target/stdlib-research/testtb
+mkdir -p "$base"
+go test -c -o "$base/reference" tests/stdlib/testtb-modes_test.go
+for name in TestQuiet TestFailure
+do
+    for verbose in false true
+    do
+        go_status=0
+        gown_status=0
+        "$base/reference" -test.run="$name" -test.v="$verbose" > "$base/go.out" || go_status=$?
+        "$GOWN" test -run "$name" -v="$verbose" tests/stdlib/testtb-modes_test.gown > "$base/gown.out" || gown_status=$?
+        test "$go_status" = "$gown_status"
+        if test "$name" = TestFailure
+        then
+            test "$go_status" = 1
+            grep -q 'testtb-modes_test.gown:16:2: assertion failed' "$base/gown.out"
+        else
+            test "$go_status" = 0
+        fi
+        sed -nE 's/^.*[.]go:[0-9]+: (event .*|TestQuiet|TestFailure)$/\1/p' "$base/go.out" > "$base/go.events"
+        sed -nE '/^(event .*|TestQuiet|TestFailure)$/p' "$base/gown.out" > "$base/gown.events"
+        cmp "$base/go.events" "$base/gown.events"
+        wc -l "$base/gown.events"
+    done
+done
+```
+
+Expect zero, two, five and five events. Gown accepts one string per message. These cases compare message contents, order, test names, visibility and exit status. Gown currently reports the first failure position separately from the messages.
 
 ## Reproduce the testing flag comparison
 

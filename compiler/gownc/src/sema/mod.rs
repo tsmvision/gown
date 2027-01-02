@@ -74,6 +74,7 @@ struct Table {
     interfaces: Vec<interfaces::Spec>,
     interface_base: usize,
     testing: Option<Ty>,
+    testing_tb: Option<Ty>,
     bundled_fs: bool,
     // Only checked decoders whose call sites require a whole destination owner.
     owned_output_slot: Option<Slot>,
@@ -3632,7 +3633,13 @@ impl Builder<'_> {
             {
                 return self.logger_print(Some(n), &name, args, at, site);
             }
-            if self.table.testing == Some(self.out.locals[slot].ty)
+            let receiver_ty = Some(self.out.locals[slot].ty);
+            let test_receiver = if self.table.testing_tb == receiver_ty {
+                "testing.TB"
+            } else {
+                "testing.T"
+            };
+            if (self.table.testing == receiver_ty || self.table.testing_tb == receiver_ty)
                 && matches!(name.as_str(), "Check" | "Fail" | "Error")
             {
                 let count = usize::from(name != "Fail");
@@ -3640,7 +3647,7 @@ impl Builder<'_> {
                     return Err(at.error(
                         "E102",
                         format!(
-                            "testing.T.{name} expects {count} argument(s), got {}",
+                            "{test_receiver}.{name} expects {count} argument(s), got {}",
                             args.len()
                         ),
                     ));

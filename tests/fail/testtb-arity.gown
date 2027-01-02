@@ -1,0 +1,6 @@
+package main
+
+import "testing"
+
+func bad(h &mut testing.TB) { h.Error() }
+func main() {}

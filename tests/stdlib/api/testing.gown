@@ -3,6 +3,14 @@ package main
 
 import "testing"
 
+func inspect(tb &mut testing.TB) {
+	tb.Name()
+	tb.Log("message")
+	tb.Failed()
+	tb.Fail()
+	tb.Error("error")
+}
+
 func main() {
 	testing.Init()
 	testing.Testing()
@@ -11,6 +19,7 @@ func main() {
 	testing.CoverMode()
 	testing.Coverage()
 	var state testing.T
+	inspect(&mut state)
 	var c testing.CoverBlock
 	c.Line0 = 1
 	c.Col0 = 1

@@ -45,6 +45,8 @@ Use `-short` to set `testing.Short()` and `-v` to set `testing.Verbose()`. Both 
 
 An explicit package prints a tab-separated summary, for example `ok  ` followed by `checks` and `0.113s`. Running `gown test` inside the package also prints captured output and a final `PASS` or `FAIL` before the summary. Use the module path from the local manifest, the directory name for a standalone directory and `command-line-arguments` for a file. Timings vary.
 
+A [test helper](language.md#sharing-test-helpers) can call `t.Log(message)`. A passing test prints these messages only with `-v`, including in local directory mode. A failure also prints messages buffered before the first failing call.
+
 With `-v`, the second example prints lines like these. Individual times use two decimals. The package time uses three.
 
 ```text

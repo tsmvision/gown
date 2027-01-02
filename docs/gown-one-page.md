@@ -5358,6 +5358,28 @@ A test is a free function named `Test` or starting with `Test` followed by a cha
 
 Each case runs in a fresh process with package initializers. A package's original `main` is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. An explicit package prints an `ok` or `FAIL` summary with a duration. The [verbose mode](cli.md#test-output) shows each case. Running `gown test` without a package also prints captured output and the overall result. An empty selection succeeds only after the entire package passes compilation. Test failures and compiler errors exit with status 1. Try `./target/debug/gown test examples/checks` for [channel and collection tests](../examples/checks/check_test.gown).
 
+### Sharing test helpers
+
+Use a shared `&testing.TB` parameter to inspect a test and `&mut testing.TB` to log a message or mark it as failed. Pass an existing test borrow directly. A helper can use `Name()`, `Log(message)`, `Error(message)`, `Fail()` and `Failed()`. Each message is one string.
+
+```gown
+package main
+
+import "testing"
+
+func inspect(t &mut testing.TB) {
+	t.Log("checking")
+	if t.Name() == "" { t.Fail() }
+}
+
+func main() {
+	var state testing.T
+	inspect(&mut state)
+}
+```
+
+The program prints `checking` when Fail flushes the earlier log. The name is empty outside a test. Under `gown test`, Name returns the selected test name. Log prints immediately under `-v`. Otherwise it buffers output until failure and discards it on success. Error marks the test as failed and prints its message. Test helpers preserve the first failure position. Only the bundled test state implements this interface and a borrowed helper cannot escape into a worker.
+
 ### Detecting a test run
 
 `testing.Testing()` reports whether `gown test` built the running program. Helpers in imported packages see the same result. `testing.Short()` follows `-short` and `testing.Verbose()` follows `-v`. Use `gown test -short -v examples/checks` to set both. Short mode lets each test choose how much work to do.

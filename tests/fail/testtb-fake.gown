@@ -1,0 +1,8 @@
+package main
+
+import "testing"
+
+type Fake struct { n int }
+func update(h &mut testing.TB) { h.Fail() }
+func bad() { var f Fake; update(&mut f) }
+func main() {}

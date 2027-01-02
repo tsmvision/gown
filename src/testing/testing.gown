@@ -2,28 +2,62 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapt the failure latch from Go 1.27.5 src/testing/testing.go.
+// Adapt TB, Name, Log and the failure latch from Go 1.27.5 src/testing/testing.go.
 // See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
 package testing
+
+// The test driver builds one program per selected test.
+func runningTestName() string { return "" }
+
+// Only the harness and bundled test types can implement this interface.
+// Gown supplies the last two arguments to Error and Fail at the call site.
+type TB interface {
+    mut Error(message &string, line int, column int)
+    mut Fail(line int, column int)
+    Failed() bool
+    mut Log(message &string)
+    Name() string
+}
 
 // A test owns its status for one run. An exclusive borrow replaces
 // synchronization and cannot outlive the test. Keep the first failure.
 type T struct {
     line int
     column int
+    pending string
+    messages int
+}
+
+func (t &T) Name() string { return runningTestName() }
+
+func joinLog(previous, message &string, count int) string {
+    if count == 0 { return "" + message }
+    return previous + "\n" + message
+}
+
+// A quiet success discards pending messages when the test state drops.
+func (t &mut T) Log(message &string) {
+    if Verbose() || t.Failed() {
+        println(message)
+        return
+    }
+    next := joinLog(t.pending, message, t.messages)
+    t.pending = next
+    t.messages++
 }
 
 // The compiler supplies line and column at the call site.
 func (t &mut T) Check(ok bool, line int, column int) {
     if !ok && t.line == 0 {
+        if t.messages > 0 { println(t.pending) }
         t.line = line
         t.column = column
     }
 }
 
 func (t &mut T) Error(message &string, line int, column int) {
-    println(message)
     t.Check(false, line, column)
+    println(message)
 }
 
 func (t &mut T) Fail(line int, column int) {

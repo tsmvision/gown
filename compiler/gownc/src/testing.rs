@@ -16,15 +16,29 @@ pub struct TestFlags {
 impl TestFlags {
     // Only called for the actual bundled package. No user constant or
     // similarly named import alias can override the harness configuration.
-    pub(crate) fn configure(self, module: &mut frontend::Module) {
+    pub(crate) fn configure(self, module: &mut frontend::Module, name: &str) {
         for c in &mut module.constants {
             let value = match c.name.as_str() {
-                "testBinary" => true,
-                "shortTests" => self.short,
-                "verboseTests" => self.verbose,
+                "testBinary" => frontend::Value::Bool(true),
+                "shortTests" => frontend::Value::Bool(self.short),
+                "verboseTests" => frontend::Value::Bool(self.verbose),
                 _ => continue,
             };
-            std::rc::Rc::make_mut(&mut c.init).kind = frontend::Value::Bool(value);
+            std::rc::Rc::make_mut(&mut c.init).kind = value;
+        }
+        // Carry the selected identifier as a string literal, never as source.
+        if let Some(f) = module
+            .functions
+            .iter_mut()
+            .find(|f| f.receiver.is_none() && f.name == "runningTestName")
+        {
+            f.body = vec![frontend::Stmt {
+                at: f.at,
+                kind: frontend::Statement::Return(vec![frontend::Expr {
+                    at: f.at,
+                    kind: frontend::Value::Text(name.into()),
+                }]),
+            }];
         }
     }
 }
@@ -168,5 +182,11 @@ fn lower_tests(
     module
         .functions
         .extend(frontend::parse(&main, false)?.functions);
-    sema::lower(module, options, packages, loader, Some(flags))
+    sema::lower(
+        module,
+        options,
+        packages,
+        loader,
+        Some((flags, test.map_or("", |t| t.name.as_str()))),
+    )
 }

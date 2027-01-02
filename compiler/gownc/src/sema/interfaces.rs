@@ -167,6 +167,9 @@ impl Builder<'_> {
         if ty == target {
             return Ok(source);
         }
+        if self.table.testing_tb == Some(target) && self.table.testing != Some(ty) {
+            return Err(at.error("E102", "testing.TB requires a borrowed testing.T"));
+        }
         let spec = &self.table.interfaces[id];
         // Other bundled handles may have a private runtime ABI or a special
         // cleanup protocol. Require matching signatures for each supported type.

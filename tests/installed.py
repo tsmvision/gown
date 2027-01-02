@@ -235,6 +235,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-atomicvalue.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-atomicptr.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-testing.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-testtb.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
