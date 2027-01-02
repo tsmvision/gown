@@ -8,7 +8,7 @@
 use super::*;
 use std::collections::VecDeque;
 
-// Only a synchronous, parameterless initializer can implicitly borrow
+// Synchronous initializers and Range callbacks can implicitly borrow
 // outer values. Its reference arguments retain the original source syntax.
 #[derive(Default)]
 pub(super) struct Environment {
@@ -221,7 +221,7 @@ impl Builder<'_> {
         } else {
             let name = self.zero_arg_function(arg, 0, invalid)?;
             if name.starts_with("literal.") {
-                self.call_once_literal(once, name, at)?;
+                self.call_sync_literal(Some(once), name, vec![], vec![], at)?;
             } else {
                 self.emit(at, Action::Call(vec![], name, vec![]));
             }
@@ -232,14 +232,20 @@ impl Builder<'_> {
         Ok(CallResult::Void)
     }
 
-    fn call_once_literal(&mut self, once: Slot, name: String, at: Span) -> Result<()> {
+    pub(super) fn call_sync_literal(
+        &mut self,
+        once: Option<Slot>,
+        name: String,
+        mut args: Vec<Argument>,
+        dest: Vec<(Temp, Ty)>,
+        at: Span,
+    ) -> Result<()> {
         let literal = self.tasks.literals[&name].clone();
         self.tasks.captured.insert(name.clone());
         let mut captures = Environment::default();
-        let mut args = vec![];
         for (n, pos) in self.tasks.free_names(&literal) {
             let Some(&slot) = self.vars.get(&n) else {continue};
-            if slot == once {
+            if Some(slot) == once {
                 return Err(pos
                     .error("E210", "an initializer cannot reenter its own sync.Once")
                     .note(at, "this call is waiting for the initializer to return"));
@@ -250,7 +256,7 @@ impl Builder<'_> {
                 return Err(pos
                     .error(
                         "E205",
-                        format!("cannot capture '{n}' inside a Once initializer"),
+                        format!("cannot capture '{n}' inside a synchronous callback"),
                     )
                     .help("call a named function or pass a func() parameter directly to Do"));
             }
@@ -262,7 +268,9 @@ impl Builder<'_> {
                 Mode::Value
             } else {
                 let loan = if mode == Mode::Value || self.direct_captures.contains(&slot) {
-                    captures.direct.insert(captures.locals.len());
+                    captures
+                        .direct
+                        .insert(literal.args.len() + captures.locals.len());
                     Mode::Unique
                 } else {
                     mode
@@ -282,7 +290,7 @@ impl Builder<'_> {
             });
         }
         let name = format!("{name}.{}", self.out.name);
-        self.emit(at, Action::Call(vec![], name.clone(), args));
+        self.emit(at, Action::Call(dest, name.clone(), args));
         self.tasks.pending.push_back(PendingWorker {
             literal,
             captures,
@@ -687,6 +695,7 @@ impl Builder<'_> {
                     | Ty::Once
                     | Ty::Cond
                     | Ty::CondLocker
+                    | Ty::SyncMap
             ) {
                 // Retain the heap state while still in the parent. The
                 // child never receives a pointer to the enclosing slot.
@@ -835,7 +844,7 @@ impl Free<'_> {
                         self.use_name(owner, e.at);
                         // A worker can contain a nested launch or a synchronous
                         // initializer. Both need the enclosing bindings.
-                        if n == "Go" || n == "Do" {
+                        if n == "Go" || n == "Do" || n == "Range" {
                             if let [Expr {
                                 kind: Function(name),
                                 ..

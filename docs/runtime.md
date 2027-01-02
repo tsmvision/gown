@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Concurrent integer maps
+
+A [sync.Map](../compiler/gownc/src/llvm/sync_map.ll) uses the shared reference count and metadata gate followed by the grouped map descriptor. A read on an uninitialized map returns a miss without allocating. A worker gets a retained handle before publication. Each update holds the gate across lookup, comparison and any change, including growth. Only the copied integer result and flag leave this critical section. Clear detaches the table while holding the gate and releases its storage after unlocking. The last handle drops any remaining table.
+
+Range clones the table under the gate before starting the visitor. This costs space proportional to the table and gives each visit a stable snapshot. Go permits a range of behaviors during concurrent writes. Gown keeps the initial snapshot even if a visitor deletes entries or clears the live map. The visitor borrows its captures synchronously. It may reenter the same map because the gate has already been released. Both early termination and normal exhaustion release the copy.
+
 ## Condition variables
 
 A [condition](../compiler/gownc/src/llvm/cond.ll) retains its associated lock and the original reader or writer mode. It carries its own reference count, metadata gate and issued and notified ticket counts. An extracted L handle retains the condition. A new condition made from that handle retains only the original lock and starts with no waiters.

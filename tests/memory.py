@@ -133,6 +133,7 @@ CASES = [
     ("tests/pass/go-once.gown", "acquired=16 released=16 resized=0", False),
     ("tests/pass/go-oncefunc.gown", "acquired=24 released=24 resized=0", False),
     ("tests/pass/go-cond.gown", "acquired=13 released=13 resized=0", False),
+    ("tests/pass/go-syncmap.gown", "acquired=4 released=4 resized=4", False),
     ("tests/pass/go-tar.gown", "acquired=245 released=245 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
@@ -461,6 +462,7 @@ def check_parked_cleanup(work):
         ("tests/scheduler/once.gown", 16, ["ok"]),
         ("tests/scheduler/oncefunc.gown", 19, ["ok"]),
         ("tests/scheduler/cond.gown", 16, ["ok"]),
+        ("tests/scheduler/syncmap.gown", 29, ["ok"]),
         ("tests/clock.gown", 10, ["7", "9", "10", "1", "11", "42", "8"]),
         ("examples/channel-transfer.gown", 4, ["65", "0"]),
         ("examples/wait-group.gown", 11, ["4", "48", "1"]),
@@ -478,7 +480,8 @@ def check_parked_cleanup(work):
             code += "declare i64 @test_clock()\n"
         ir.write_text(instrument(code))
         for opt in ("-O0", "-O2"):
-            subprocess.run([CLANG, opt, "-pthread", "-DGOWN_TASK_PROBE", "-Wno-override-module", ir,
+            resize = ["-DGOWN_EXPECT_GROWTH=1"] if name.endswith("/syncmap.gown") else []
+            subprocess.run([CLANG, opt, "-pthread", *resize, "-DGOWN_TASK_PROBE", "-Wno-override-module", ir,
                             ROOT / "compiler/gownc/src/llvm/scheduler/runtime.c",
                             ROOT / "tests/task_memory.c", "-o", exe], check=True, timeout=30)
             watch = "1" if name.endswith("channel-transfer.gown") else "0"
@@ -487,7 +490,7 @@ def check_parked_cleanup(work):
             expected = output + [f"workers=0 acquired={allocations} released={allocations}"]
             if p.returncode or p.stdout.splitlines() != expected:
                 raise SystemExit(f"pooled {name} {opt}: expected {expected}, got {p}")
-    print("pool O0/O2: early handoff 4/4, controlled clock 10/10, callback rearm 7/7, manual wait count 5/5, lock handoff 7/7, once 16/16, once functions 19/19, conditions 16/16, owner 4/4, canceled group 11/11")
+    print("pool O0/O2: early handoff 4/4, controlled clock 10/10, callback rearm 7/7, manual wait count 5/5, lock handoff 7/7, once 16/16, once functions 19/19, conditions 16/16, synchronized map 29/29, owner 4/4, canceled group 11/11")
 
 
 def check_workers(work):
@@ -518,6 +521,7 @@ def check_workers(work):
         (ROOT / "tests/scheduler/once.gown", 10, 16),
         (ROOT / "tests/scheduler/oncefunc.gown", 11, 19),
         (ROOT / "tests/scheduler/cond.gown", 9, 16),
+        (ROOT / "tests/scheduler/syncmap.gown", 16, 29),
     ):
         code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
                                        text=True, timeout=20)
@@ -535,7 +539,8 @@ def check_workers(work):
         if path.name == "worker.gown":
             cases += [(1, 0, 77, 0, 0, 0), (2, 0, 77, 0, 1, 0), (0, 1, 77, 0, 2, 0)]
         for opt in ("-O0", "-O2"):
-            subprocess.run([CLANG, opt, "-pthread", "-Wno-override-module", ir,
+            resize = ["-DGOWN_EXPECT_GROWTH=1"] if path.name == "syncmap.gown" else []
+            subprocess.run([CLANG, opt, "-pthread", *resize, "-Wno-override-module", ir,
                             ROOT / "tests/task_memory.c", "-o", exe], check=True, timeout=30)
             for fail, start, status, launched, acquired, released in cases:
                 expected = f"workers={launched} acquired={acquired} released={released}"
@@ -546,6 +551,8 @@ def check_workers(work):
                     raise SystemExit(f"Wait must observe deferred output and buffer release at {opt}: {p}")
                 if path.name == "nested-capture.gown" and p.stdout.splitlines()[:-1] != ["42"]:
                     raise SystemExit(f"Nested worker lost its captured payload at {opt}: {p}")
+                if path.name == "syncmap.gown" and p.stdout.splitlines()[:-1] != ["ok"]:
+                    raise SystemExit(f"concurrent map update failed at {opt}: {p}")
                 if path.name == "cond.gown" and p.stdout.splitlines()[:-1] != ["ok"]:
                     raise SystemExit(f"condition handoff failed at {opt}: {p}")
                 if path.name in ("once.gown", "oncefunc.gown") and p.stdout.splitlines()[:-1] != ["ok"]:

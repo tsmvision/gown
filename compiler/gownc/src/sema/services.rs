@@ -79,6 +79,24 @@ impl Table {
     }
     pub(super) fn sync_signatures(&mut self) {
         self.types.insert("sync.Locker".into(), interfaces::LOCKER);
+        self.types.insert("sync.Map".into(), Ty::SyncMap);
+        let read = (Mode::Shared, Ty::SyncMap);
+        let write = (Mode::Unique, Ty::SyncMap);
+        let int = (Mode::Value, Ty::INT);
+        let pair = &[Ty::INT, Ty::Bool];
+        self.register("sync.Map.Load", &[read, int], pair);
+        self.register("sync.Map.Store", &[write, int, int], &[]);
+        self.register("sync.Map.Clear", &[write], &[]);
+        self.register("sync.Map.Delete", &[write, int], &[]);
+        self.register("sync.Map.LoadAndDelete", &[write, int], pair);
+        self.register("sync.Map.LoadOrStore", &[write, int, int], pair);
+        self.register("sync.Map.Swap", &[write, int, int], pair);
+        self.register(
+            "sync.Map.CompareAndSwap",
+            &[write, int, int, int],
+            &[Ty::Bool],
+        );
+        self.register("sync.Map.CompareAndDelete", &[write, int, int], &[Ty::Bool]);
         self.types.insert("sync.Cond".into(), Ty::Cond);
         self.register("sync.Cond.Wait", &[(Mode::Unique, Ty::Cond)], &[]);
         for method in ["Signal", "Broadcast"] {

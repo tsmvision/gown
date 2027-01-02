@@ -1356,7 +1356,7 @@ impl Parser {
         if self.literal_depth.is_some() && launch_depth.is_none() {
             return Err(at.error(
                 "E002",
-                "a nested literal requires go, WaitGroup.Go or Once.Do",
+                "a nested literal requires go, WaitGroup.Go, Once.Do or Map.Range",
             ));
         }
         let depth = launch_depth.unwrap_or(0);
@@ -1558,7 +1558,7 @@ impl Parser {
         tokens.len() >= 5
             && matches!(tokens[0].kind, Kind::Id(_))
             && tokens[1].kind == Kind::Sym(".")
-            && matches!(&tokens[2].kind, Kind::Id(n) if n == "Go" || n == "Do")
+            && matches!(&tokens[2].kind, Kind::Id(n) if n == "Go" || n == "Do" || n == "Range")
             && tokens[3].kind == Kind::Sym("(")
             && matches!(&tokens[4].kind, Kind::Id(n) if n == "func")
     }
@@ -1650,7 +1650,7 @@ impl Parser {
             };
             Statement::Var(n, ty, init)
         } else if self.starts_sync_literal() {
-            // Keep the lexical block limit across WaitGroup.Go and Once.Do.
+            // Keep the lexical block limit across synchronization callbacks.
             // Receiver type checking belongs to the call checker.
             let receiver = self.name()?;
             self.expect(".")?;

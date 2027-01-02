@@ -58,10 +58,27 @@ void *gown_alloc_zeroed(uint64_t n, uint64_t width) {
     return p;
 }
 
+#ifdef GOWN_EXPECT_GROWTH
+static size_t growth;
+#endif
+
 void *gown_resize(void *old, uint64_t size) {
+#ifdef GOWN_EXPECT_GROWTH
+    /* A grouped map allocates its first group using realloc(NULL, n).
+     * Only subsequent growth counts as resizing a live allocation. */
+    pthread_mutex_lock(&lock);
+    int first = old == NULL;
+    assert(size);
+    void *p = realloc(old, size);
+    if (p && first) acquired++;
+    if (p && !first) growth++;
+    pthread_mutex_unlock(&lock);
+    return p;
+#else
     (void)old;
     (void)size;
     abort(); /* These transfers must never grow or clone storage. */
+#endif
 }
 
 void gown_release(void *p) {
@@ -115,6 +132,9 @@ int main(int argc, char **argv) {
     }
     report();
     assert(acquired == released);
+#ifdef GOWN_EXPECT_GROWTH
+    assert(growth == GOWN_EXPECT_GROWTH);
+#endif
     assert(!check_payload || (saw_payload && !watched));
     return result;
 }

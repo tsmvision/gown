@@ -1,0 +1,8 @@
+package main
+
+import "sync"
+
+func main() {
+	var m sync.Map
+	go m.Range(func(k int, v int) bool { return true })
+}

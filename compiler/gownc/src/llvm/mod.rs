@@ -83,6 +83,7 @@ fn ty(t: Ty) -> String {
         | Ty::Once
         | Ty::Cond
         | Ty::CondLocker
+        | Ty::SyncMap
         | Ty::OnceFn(_)
         | Ty::ReadLocker
         | Ty::Request
@@ -332,6 +333,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if matches!(kind, Ty::Cond | Ty::CondLocker) {
         return format!("call void @cond.release(ptr {value})");
+    }
+    if kind == Ty::SyncMap {
+        return format!("call void @sync.map.release(ptr {value})");
     }
     if kind == Ty::GroupTicket {
         return format!("call void @group.finish(ptr {value})");
@@ -702,7 +706,14 @@ pub(crate) fn with_sources(
     let mut records = std::collections::BTreeMap::new();
     let mut collections = std::collections::BTreeMap::new();
     let mut maps = std::collections::BTreeMap::new();
-    let grouped = maps::grouped(fs);
+    let sync_maps = fs
+        .iter()
+        .any(|f| f.locals.iter().any(|l| l.ty == Ty::SyncMap));
+    let grouped = sync_maps || maps::grouped(fs);
+    if sync_maps {
+        let map = crate::maps::Map::COUNTS;
+        maps.insert(maps::symbol(map), map);
+    }
     for f in fs {
         let discarded = f.code.iter().filter_map(|i| {
             if let Action::Discard(_, t @ Ty::Map(_)) = i.op {
@@ -1063,7 +1074,7 @@ done:
         || calls("sync.newLinkedCond");
     let locks = conditions || uses(Ty::Mutex) || uses(Ty::RwMutex) || uses(Ty::ReadLocker);
     let wrappers = calls("sync.onceNew");
-    if uses(Ty::WaitGroup) || locks || uses(Ty::Once) || wrappers {
+    if uses(Ty::WaitGroup) || sync_maps || locks || uses(Ty::Once) || wrappers {
         if !channels {
             writeln!(header, "declare i32 @{yield_fn}()").unwrap();
         }
@@ -1141,10 +1152,11 @@ done:
         header.push_str(include_str!("bytes.ll"));
     }
     if !maps.is_empty() {
-        let api = fs
-            .iter()
-            .flat_map(|f| &f.code)
-            .any(|i| matches!(&i.op,Action::Call(_,name,_) if name.starts_with("maps.")));
+        let api = sync_maps
+            || fs
+                .iter()
+                .flat_map(|f| &f.code)
+                .any(|i| matches!(&i.op,Action::Call(_,name,_) if name.starts_with("maps.")));
         if grouped {
             header.push_str(include_str!("map_groups.ll"));
             for m in maps.into_values() {
@@ -1152,6 +1164,9 @@ done:
             }
             if api {
                 header.push_str(&maps::library(abi.result));
+                if sync_maps {
+                    header.push_str(&maps::sync_library());
+                }
             }
         } else {
             header.push_str(include_str!("map.ll"));

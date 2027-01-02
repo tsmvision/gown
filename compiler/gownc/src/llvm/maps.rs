@@ -37,6 +37,10 @@ fn stride(m: Map) -> String {
     )
 }
 
+pub(super) fn sync_library() -> String {
+    include_str!("sync_map.ll").replace("COUNT_STRIDE", &stride(Map::COUNTS))
+}
+
 pub(super) fn library(result: &str) -> String {
     let mut source = String::from(include_str!("map_api.ll"));
     for (suffix, key) in [("", "ptr %cell"), ("Int", "i64 %word")] {

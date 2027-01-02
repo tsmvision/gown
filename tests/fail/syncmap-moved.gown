@@ -1,0 +1,11 @@
+package main
+
+import "sync"
+
+func main() {
+	var m sync.Map
+	b := []byte{1}
+	c := b
+	m.Range(func(k int, v int) bool { println(b[0]); return true })
+	println(c[0])
+}

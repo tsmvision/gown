@@ -1,0 +1,43 @@
+// Copyright 2024 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/map.go and map_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+func main() {
+	var m sync.Map
+	n, present := m.Load(3)
+	if present || n != 0 || m.CompareAndSwap(3, 0, 1) { println("empty"); return }
+	m.Delete(3)
+	m.Clear()
+	actual, loaded := m.LoadOrStore(-1, 42)
+	if loaded || actual != 42 { println("insert"); return }
+	before, old := m.LoadOrStore(-1, 30)
+	if !old || before != 42 { println("stored"); return }
+	if m.CompareAndDelete(-1, 30) || !m.CompareAndSwap(-1, 42, 7) { println("compare"); return }
+	prior, found := m.Swap(-1, 9)
+	if !found || prior != 7 { println("swap"); return }
+	taken, had := m.LoadAndDelete(-1)
+	if !had || taken != 9 || m.CompareAndDelete(-1, 0) { println("delete"); return }
+	for i := 0; i < 25; i++ { m.Store(i, i+1) }
+	sum := 0
+	m.Range(func(k int, v int) bool {
+		sum += v
+		m.Delete(k)
+		return true
+	})
+	if sum != 325 { println("range"); return }
+	m.Range(func(k int, v int) bool { println("stale"); return false })
+	m.Store(1, 2)
+	m.Store(3, 4)
+	count := 0
+	m.Range(func(k int, v int) bool {
+		count++
+		m.Clear()
+		return false
+	})
+	if count != 1 { println("early"); return }
+	println("ok")
+}

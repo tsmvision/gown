@@ -1,0 +1,9 @@
+package main
+
+import "sync"
+
+func main() {
+	var m sync.Map
+	p := &mut m
+	go func() { p.Store(1, 2) }()
+}

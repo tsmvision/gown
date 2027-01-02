@@ -128,6 +128,87 @@ impl Builder<'_> {
         }
     }
 
+    // Go permits Range callbacks to reenter the same Map. Walk a frozen
+    // copy, and release the gate before borrowing any callback captures.
+    pub(super) fn sync_map_range(
+        &mut self,
+        slot: Slot,
+        mut args: Vec<Expr>,
+        at: Span,
+        site: CallSite,
+    ) -> Result<CallResult> {
+        if !matches!(site, CallSite::Direct) {
+            return Err(at.error("E205", "sync.Map.Range requires a synchronous callback"));
+        }
+        let invalid =
+            |pos: Span| pos.error("E102", "sync.Map.Range requires one func(int, int) bool");
+        if args.len() != 1 {
+            return Err(invalid(at));
+        }
+        let callback = args.pop().unwrap();
+        let target = match callback.kind {
+            Value::Function(n) => n,
+            Value::Read(Path {
+                name,
+                part: Part::Whole,
+            }) if !self.vars.contains_key(&name) => name,
+            _ => return Err(invalid(callback.at)),
+        };
+        let sig = self
+            .table
+            .functions
+            .get(&target)
+            .ok_or_else(|| callback.at.error("E101", "unknown Range function"))?;
+        if sig.args != [(Mode::Value, Ty::INT); 2]
+            || sig.ret != [Ty::Bool]
+            || !self.table.workers.contains(&target)
+        {
+            return Err(invalid(callback.at));
+        }
+        let ty = Ty::Map(crate::maps::Map {
+            key: crate::maps::Key::Word(crate::Scalar::Integer(crate::Integer::Int)),
+            ..crate::maps::Map::COUNTS
+        });
+        let t = self.temp();
+        self.emit(
+            at,
+            Action::Call(
+                vec![(t, ty)],
+                "sync.mapSnapshot".into(),
+                vec![Argument::Borrow(Place::local(slot), false, at)],
+            ),
+        );
+        let data = self.out.locals.len();
+        self.out.locals.push(Local {
+            at,
+            name: String::new(),
+            ty,
+            mode: Mode::Value,
+        });
+        self.emit(at, Action::Store(Place::local(data), Operand::Temp(t)));
+        let state = self.start_range(at, data, Projection::Pairs);
+        let mut values = vec![];
+        for key in [true, false] {
+            let item = self.temp();
+            self.emit(at, Action::MapIter(item, data, state.index, key));
+            values.push(Argument::Value(Operand::Temp(item), Ty::INT, at));
+        }
+        let more = self.temp();
+        let result = vec![(more, Ty::Bool)];
+        if target.starts_with("literal.") {
+            self.call_sync_literal(None, target, values, result, at)?;
+        } else {
+            self.emit(at, Action::Call(result, target, values));
+        }
+        self.emit(
+            at,
+            Action::Branch(Operand::Temp(more), state.post, state.end),
+        );
+        self.end_range(at, state);
+        self.emit(at, Action::Release(Place::local(data)));
+        Ok(CallResult::Void)
+    }
+
     pub(super) fn range_loop(
         &mut self,
         at: Span,

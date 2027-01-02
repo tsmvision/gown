@@ -1,0 +1,50 @@
+// Copyright 2024 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/map.go and map_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+func main() {
+	var group sync.WaitGroup
+	var m sync.Map
+	winners := make(chan int, 16)
+	for i := 0; i < 8; i++ {
+		group.Go(func() {
+			actual, loaded := m.LoadOrStore(0, 0)
+			if !loaded { winners <- 1 }
+			if actual < 0 { println("negative") }
+			for n := 0; n < 64; n++ {
+				for {
+					before, ok := m.Load(0)
+					if !ok { println("lost"); return }
+					if m.CompareAndSwap(0, before, before+1) { break }
+				}
+			}
+			m.Store(i+1, i)
+		})
+	}
+	group.Wait()
+	total, ok := m.Load(0)
+	if !ok || total != 512 || len(winners) != 1 { println("race"); return }
+	for i := 0; i < 8; i++ {
+		group.Go(func() {
+			if m.CompareAndDelete(0, 512) { winners <- 2 }
+		})
+	}
+	group.Wait()
+	if len(winners) != 2 || <-winners != 1 || <-winners != 2 { println("delete"); return }
+	count := 0
+	m.Range(func(k int, v int) bool {
+		if v != k-1 { println("value") }
+		m.Range(func(key int, item int) bool {
+			count++
+			return true
+		})
+		m.Delete(k)
+		return true
+	})
+	if count != 36 { println("nested"); return }
+	println("ok")
+}

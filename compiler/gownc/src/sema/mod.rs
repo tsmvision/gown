@@ -344,6 +344,7 @@ impl Table {
             Ty::RwMutex => Some("sync.RWMutex"),
             Ty::Once => Some("sync.Once"),
             Ty::Cond => Some("sync.Cond"),
+            Ty::SyncMap => Some("sync.Map"),
             Ty::CondLocker => Some("sync.condLocker"),
             Ty::ReadLocker => Some("sync.rlocker"),
             Ty::Row => Some("sql.Row"),
@@ -821,6 +822,7 @@ fn lower_declarations(
                         | Ty::Once
                         | Ty::Cond
                         | Ty::CondLocker
+                        | Ty::SyncMap
                         | Ty::ReadLocker
                         | Ty::Location
                         | Ty::Instant
@@ -1162,6 +1164,7 @@ impl Builder<'_> {
                 _ => unreachable!(),
             },
             Ty::Cond => "sync.Cond".into(),
+            Ty::SyncMap => "sync.Map".into(),
             Ty::CondLocker | Ty::ReadLocker => "sync.Locker".into(),
             Ty::Signal => "struct{}".into(),
             Ty::Timer => "time.Timer".into(),
@@ -2893,7 +2896,10 @@ impl Builder<'_> {
                         format!("a {} borrow cannot become a value", self.type_name(ty)),
                     ));
                 }
-                if matches!(ty, Ty::Mutex | Ty::RwMutex | Ty::Once | Ty::Cond) {
+                if matches!(
+                    ty,
+                    Ty::Mutex | Ty::RwMutex | Ty::Once | Ty::Cond | Ty::SyncMap
+                ) {
                     return Err(at
                         .error(
                             "E205",
@@ -3367,6 +3373,7 @@ impl Builder<'_> {
                 match (self.out.locals[slot].ty, name.as_str()) {
                     (Ty::WaitGroup, "Go") => return self.group_go(slot, args, at, site),
                     (Ty::Once, "Do") => return self.once_do(slot, args, at, site),
+                    (Ty::SyncMap, "Range") => return self.sync_map_range(slot, args, at, site),
                     _ => (),
                 }
             }

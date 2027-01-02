@@ -1,0 +1,9 @@
+package main
+
+import "sync"
+
+func main() {
+	var m sync.Map
+	second := m
+	second.Store(1, 2)
+}

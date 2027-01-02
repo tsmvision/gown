@@ -48,4 +48,15 @@ func main() {
 	c.L.Unlock()
 	group.Wait()
 	c.Broadcast()
+	var entries sync.Map
+	entries.Store(1, 2)
+	entries.Load(1)
+	entries.LoadOrStore(1, 3)
+	entries.Swap(1, 4)
+	entries.CompareAndSwap(1, 4, 5)
+	entries.Range(func(k int, v int) bool { return true })
+	entries.CompareAndDelete(1, 5)
+	entries.LoadAndDelete(1)
+	entries.Delete(1)
+	entries.Clear()
 }

@@ -1,0 +1,10 @@
+package main
+
+import "sync"
+
+func main() {
+	var m sync.Map
+	n := 1
+	r := &n
+	m.Range(func(k int, v int) bool { *r = v; return true })
+}

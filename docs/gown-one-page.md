@@ -4195,6 +4195,32 @@ The example prints `42`. Wait registers the caller, unlocks, waits for a notific
 
 Use `&mut sync.Cond` in a helper. Workers can capture a condition directly. The read-only field `L` can be bound with `lock := c.L` and passed through `&mut sync.Locker`. A condition requires a concrete retained lock at construction. An arbitrary borrowed Locker cannot supply that lifetime. Missing initialization or a provably unlocked Wait fails with `E210`. Invalid dynamic releases trap.
 
+### Sharing an integer map
+
+The zero value of `sync.Map` starts empty. Use it when workers need to share integer keys and integer values. `Load`, `Swap` and `LoadAndDelete` return the previous value and a presence flag. A missing entry reads as `0, false`. `LoadOrStore` returns the actual value and whether it was already present.
+
+```gown
+package main
+
+import "sync"
+
+func main() {
+    var m sync.Map
+    m.Store(7, 40)
+    if m.CompareAndSwap(7, 40, 42) {
+        m.Range(func(key int, value int) bool {
+            println(value)
+            m.Delete(key)
+            return true
+        })
+    }
+}
+```
+
+This prints `42`. Each comparison and update runs as one operation. `CompareAndDelete` removes only a matching entry. `Clear` removes all entries. `Range` takes a snapshot before calling the visitor. The visitor may call other methods on the same map. Return false to stop early. Iteration order is unspecified.
+
+A worker capture retains the shared map. Pass `&sync.Map` for a lookup and `&mut sync.Map` for updates. Copying the map, letting a borrowed handle escape to a worker or reusing a moved value in a visitor fails during compilation. Dynamic keys and values from Go's `any` interface are outside this implementation.
+
 ### Cancellation and deadlines
 
 In `std`, import `"context"` and `"time"`. A task can wait for its output channel or for cancellation. In the [producer example](../examples/cancel.gown) the output has no receiver. Canceling the parent lets the child report `7`.

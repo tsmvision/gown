@@ -1,0 +1,8 @@
+package main
+
+import "sync"
+
+func main() {
+	var m sync.Map
+	m.CompareAndDelete(0, false)
+}
