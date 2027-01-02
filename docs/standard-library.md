@@ -66,7 +66,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
 | [image](../src/image/image.gown) | [Point, Rectangle, Image, RGBA64Image and nine owned pixel formats](language.md#images-pixels-and-rectangles), [Uniform, Paletted and PalettedImage](language.md#drawing-masks-and-indexed-pixels), [YCbCr and NYCbCrA](language.md#ycbcr-and-alpha-planes) | Concrete pixels and a shared premultiplied read interface. No shared mutable subimages or dynamic format registry yet. |
-| [image/gif](../src/image/gif/reader.gown) | [DecodeConfig and Decode](language.md#reading-a-gif) | Global palette and first frame with LZW, local colors, transparency and interlacing. Multi-frame decoding and writing remain open. |
+| [image/gif](../src/image/gif/reader.gown) | [DecodeConfig and Decode](language.md#reading-a-gif), [GIF and DecodeAll](language.md#reading-all-gif-frames) | Global palette and first frame with LZW, local colors, transparency and interlacing. Sequence metadata and owned frames. Writing remains open. |
 | [image/png](../src/image/png/reader.gown) | [DecodeConfig and image.Config](language.md#reading-a-png-header), [Decode](language.md#decoding-png-pixels), [Encoder and writing functions](language.md#writing-png-files) | Owned palette and bounded conversion to straight 16-bit pixels. Use specialized functions for straight and indexed output. Automatic concrete format selection and EncoderBufferPool remain open. |
 | [image/draw](../src/image/draw/draw.gown) | [Draw, DrawMask, DrawWithin, Src, Over, Op, Drawer, Image, RGBA64Image and FloydSteinberg](language.md#drawing-masks-and-indexed-pixels) | Checked RGBA64 compositing, clipped moves and error diffusion. Quantizer, overlapping masks and specialized straight-channel copies remain open. |
 | [image/color](../src/image/color/color.gown) | [Color, eleven value types and models, four color constructors, four channel conversions and Palette](language.md#converting-colors-and-choosing-a-palette) | Borrowed RGBA protocol and owned four-channel tables. Dynamic Model and concrete-type shortcuts remain open. |
@@ -138,6 +138,36 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the GIF sequence comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). Generate the first-frame corpus, then add Go-generated GIFs with local and global tables, offsets, loop counts and as many as 101 frames. The [Go reference](../tests/stdlib/gifall-oracle.go) and [Gown driver](../tests/stdlib/gifall.gown) compare accepted sequences, reader position, canvas, background, repeat count, every palette, frame position, delay, disposal and index. Truncated frames must leave no partial result.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/gif
+mkdir -p "$base"
+git -C target/go archive go1.27.5 'src/image/testdata/*.gif' | tar -xf - -C "$base"
+test -z "$(gofmt -l tests/stdlib/gif-oracle.go)"
+go run tests/stdlib/gif-oracle.go
+base=target/stdlib-research/gifall
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/gifall-oracle.go)"
+go run tests/stdlib/gifall-oracle.go
+"$GOWN" emit-llvm tests/stdlib/gifall.gown > "$base/gifall.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/gifall.ll" -o "$base/gifall-$level"
+    : > "$base/result.bin"
+    "$base/gifall-$level" > "$base/result-$level.txt"
+    test ! -s "$base/result-$level.txt"
+    cmp "$base/want.bin" "$base/result.bin"
+    wc -c "$base/result.bin"
+done
+test "$("$GOWN" run tests/stdlib/gifall-limit.gown)" = ok
+```
+
+Expect 81 complete streams in 408 inputs and 206,324 identical bytes per build. The [limit check](../tests/stdlib/gifall-limit.gown) accepts 4,096 frames and rejects 4,097.
 
 ## Reproduce the GIF comparison
 

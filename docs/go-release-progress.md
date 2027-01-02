@@ -358,6 +358,10 @@ Step 09 adds [PNG output](language.md#writing-png-files) within 79 development p
 
 Step 09 adds [GIF configuration and first-frame decoding](language.md#reading-a-gif) for 80 development imports. The five pinned files and 187 generated inputs matched 118,808 bytes from Go at both optimization levels. The fixture released all 83 acquisitions. Local compiler, native, sanitizer, installed source, lint, manual and 14 four-command rejection checks passed. Continue with GIF multi-frame decoding and output, followed by JPEG. Homebrew remains at `44d0b33` with 45 imports.
 
+[Run 312](https://github.com/tsmvision/gown/actions/runs/53263799747) at `0e1e1d1` started the GIF frame checks on Windows and Ubuntu with macOS queued. Windows and Ubuntu have passed development checks on [ZIP output](https://github.com/tsmvision/gown/actions/runs/53258626662) and [color](https://github.com/tsmvision/gown/actions/runs/53258804533). [Run 302](https://github.com/tsmvision/gown/actions/runs/53255117966) remains the last seven-job pass for 73 paths.
+
+Step 09 adds [GIF sequences](language.md#reading-all-gif-frames) within the 80 development imports. At O0 and O2, Go matched 206,324 bytes for 408 sequences. Both first-frame comparisons passed again. The sequence fixture balanced 91 acquisitions. The 4,096 and 4,097 frame limit cases released 40,998 acquisitions per build. Local compiler, native, sanitizer, installed source, lint, manual and 12 four-command rejection checks passed. Continue with encoding indexed GIFs, generic image conversion and JPEG. Homebrew remains at `44d0b33` with 45 imports.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

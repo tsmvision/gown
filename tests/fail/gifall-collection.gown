@@ -1,0 +1,14 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/gif"
+)
+
+func main() {
+	data := []byte{71, 73}
+	r := bytes.NewReader(data)
+	var g gif.GIF
+	g.Image = []byte{1}
+}

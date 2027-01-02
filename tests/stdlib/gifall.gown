@@ -1,0 +1,85 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/gif/reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"image/color"
+	"image/gif"
+	"os"
+)
+
+func record(out &mut bytes.Buffer, value int) {
+	out.WriteByte((value>>24)&255)
+	out.WriteByte((value>>16)&255)
+	out.WriteByte((value>>8)&255)
+	out.WriteByte(value&255)
+}
+
+func table(out &mut bytes.Buffer, p &color.Palette) {
+	record(out, p.Len())
+	for i := 0; i < p.Len(); i++ {
+		c, _ := p.At(i)
+		out.WriteByte(int(c.R>>8))
+		out.WriteByte(int(c.R&255))
+		out.WriteByte(int(c.G>>8))
+		out.WriteByte(int(c.G&255))
+		out.WriteByte(int(c.B>>8))
+		out.WriteByte(int(c.B&255))
+		out.WriteByte(int(c.A>>8))
+		out.WriteByte(int(c.A&255))
+	}
+}
+
+func analyze(out &mut bytes.Buffer, raw &[]byte) {
+	r := bytes.NewReader(raw)
+	g, err := gif.DecodeAll(&mut r)
+	if err != nil {
+		if len(g.Image) != 0 { println("partial") }
+		out.WriteByte(0)
+		return
+	}
+	out.WriteByte(1)
+	record(out, r.Len())
+	cfg := &g.Config
+	record(out, cfg.Width)
+	record(out, cfg.Height)
+	record(out, g.LoopCount+1)
+	record(out, int(g.BackgroundIndex))
+	table(out, cfg.Palette)
+	images := &g.Image
+	delay := &g.Delay
+	disposal := &g.Disposal
+	record(out, len(images))
+	for i := 0; i < len(images); i++ {
+		p := &images[i]
+		b := p.Bounds()
+		lo := b.Min
+		hi := b.Max
+		record(out, delay[i])
+		record(out, disposal[i])
+		record(out, lo.X)
+		record(out, lo.Y)
+		record(out, hi.X)
+		record(out, hi.Y)
+		record(out, p.Stride)
+		table(out, p.Palette)
+		out.Write(p.Pix)
+	}
+}
+
+func main() {
+	input, err := os.ReadFile("target/stdlib-research/gifall/cases.bin")
+	if err != nil { println("read"); return }
+	var out bytes.Buffer
+	for pos := 0; pos < len(input); {
+		n := int(binary.BigEndian.Uint32(input[pos:]))
+		pos += 4
+		analyze(&mut out, input[pos:pos+n])
+		pos += n
+	}
+	if os.WriteFile("target/stdlib-research/gifall/result.bin", out.Bytes(), 384) != nil { println("write") }
+}

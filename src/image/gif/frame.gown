@@ -58,7 +58,7 @@ func uninterlace(p &mut image.Paletted) {
 	p.Pix = dest
 }
 
-func readImage(d &decoder, src &mut io.Reader, tmp &mut []byte) (image.Paletted, error) {
+func readImage(d &decoder, src &mut io.Reader, tmp &mut []byte, remaining int) (image.Paletted, error) {
 	err := exact(src, &mut tmp[:9])
 	if err != nil { return image.Paletted{}, err }
 	x := word(tmp, 0)
@@ -67,7 +67,7 @@ func readImage(d &decoder, src &mut io.Reader, tmp &mut []byte) (image.Paletted,
 	h := word(tmp, 6)
 	flags := tmp[8]
 	if x+w > d.width || y+h > d.height { return image.Paletted{}, errors.New("gif: frame bounds larger than image bounds") }
-	if w*h > MaxPixels { return image.Paletted{}, errors.New("gif: pixel limit") }
+	if w*h > remaining { return image.Paletted{}, errors.New("gif: pixel limit") }
 	var pal color.Palette
 	if flags&128 != 0 {
 		table, problem := colorTable(src, flags)
@@ -105,7 +105,7 @@ func Decode(src &mut io.Reader) (image.Paletted, error) {
 	for {
 		label, problem := readByte(src, &mut tmp)
 		if problem != nil { return image.Paletted{}, problem }
-		if label == 44 { return readImage(d, src, &mut tmp) }
+		if label == 44 { return readImage(d, src, &mut tmp, MaxPixels) }
 		if label == 59 { break }
 		if label != 33 { return image.Paletted{}, errors.New("gif: unknown block type") }
 		err = extension(&mut d, src, &mut tmp)

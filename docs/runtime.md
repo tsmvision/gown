@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## GIF sequences
+
+[DecodeAll](../src/image/gif/animation.gown) owns each decoded image in a growing collection. Delay entries are hundredths of a second. Disposal uses control extension codes. The logical screen retains a separate global palette. Each frame debits the remaining pixel budget before allocation. At most 4,096 frames are retained. A bad later frame or missing trailer releases all images and temporary collections before returning an error.
+
 ## GIF first-frame storage
 
 [The header reader](../src/image/gif/reader.gown) reads the screen descriptor and at most 768 global color bytes. A configuration owns the converted palette. [The frame reader](../src/image/gif/frame.gown) checks screen bounds before allocating a pixel buffer. Each frame gets its own palette, including transparent entries added for an out-of-range transparent index. Compressed storage is bounded by MaxDataBytes. Interlaced frames use one extra index buffer while reordering rows. The caller keeps the reader and any remaining bytes.

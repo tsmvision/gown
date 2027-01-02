@@ -1,0 +1,30 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/gif/reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"image/gif"
+)
+
+func boundary(n int, accepted bool) {
+	data, bad := hex.DecodeString("474946383961020001008000001020304050602c0000000002000100000202440a003b")
+	if bad != nil { println("fixture"); return }
+	var src bytes.Buffer
+	src.Write(data[:19])
+	for i := 0; i < n; i++ { src.Write(data[19:34]) }
+	src.WriteByte(59)
+	g, err := gif.DecodeAll(&mut src)
+	if accepted {
+		if err != nil || len(g.Image) != n || len(g.Delay) != n || len(g.Disposal) != n { println("boundary") }
+	} else if err == nil || len(g.Image) != 0 { println("partial") }
+}
+
+func main() {
+	boundary(gif.MaxFrames, true)
+	boundary(gif.MaxFrames+1, false)
+	println("ok")
+}

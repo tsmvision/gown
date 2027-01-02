@@ -1,0 +1,15 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/gif"
+)
+
+func main() {
+	data := []byte{71, 73}
+	r := bytes.NewReader(data)
+	g, err := gif.DecodeAll(&mut r)
+	next := g
+	println(g.LoopCount)
+}

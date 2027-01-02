@@ -1,0 +1,49 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/gif/reader.go.
+// See src/slices/LICENSE and PATENTS.
+
+const MaxFrames = 4096
+
+type GIF struct {
+	Image []image.Paletted
+	Delay []int
+	Disposal []byte
+	LoopCount int
+	Config image.Config
+	BackgroundIndex uint8
+}
+
+// Each frame has an independent palette and owns its indices. Frame i uses
+// Delay[i] hundredths of a second and Disposal[i] for the next transition.
+func DecodeAll(src &mut io.Reader) (GIF, error) {
+	var d decoder
+	tmp := make([]byte, 256)
+	err := readHeader(&mut d, src, &mut tmp)
+	if err != nil { return GIF{}, err }
+	var images []image.Paletted
+	var delay []int
+	var disposal []byte
+	left := MaxPixels
+	for {
+		label, problem := readByte(src, &mut tmp)
+		if problem != nil { return GIF{}, problem }
+		if label == 59 { break }
+		if label == 33 {
+			err = extension(&mut d, src, &mut tmp)
+			if err != nil { return GIF{}, err }
+		} else if label == 44 {
+			if len(images) >= MaxFrames { return GIF{}, errors.New("gif: too many frames") }
+			p, bad := readImage(d, src, &mut tmp, left)
+			if bad != nil { return GIF{}, bad }
+			left -= len(p.Pix)
+			images = append(images, p)
+			delay = append(delay, d.delay)
+			disposal = append(disposal, d.disposal)
+			d.delay = 0
+			d.transparent = -1
+		} else { return GIF{}, errors.New("gif: unknown block type") }
+	}
+	if len(images) == 0 { return GIF{}, errors.New("gif: missing image data") }
+	return GIF{Image: images, Delay: delay, Disposal: disposal, LoopCount: d.loop, Config: config(d), BackgroundIndex: uint8(d.background)}, nil
+}

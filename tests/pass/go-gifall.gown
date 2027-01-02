@@ -1,0 +1,53 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/gif/reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"image/gif"
+)
+
+func read(s &string) gif.GIF {
+	wire, bad := hex.DecodeString(s)
+	if bad != nil { println("fixture") }
+	r := bytes.NewReader(wire)
+	g, err := gif.DecodeAll(&mut r)
+	if err != nil || r.Len() != 2 { println("read") }
+	return g
+}
+
+func reject(s &string) {
+	wire, bad := hex.DecodeString(s)
+	if bad != nil { println("fixture") }
+	r := bytes.NewReader(wire)
+	g, err := gif.DecodeAll(&mut r)
+	if err == nil || len(g.Image) != 0 || len(g.Delay) != 0 || len(g.Disposal) != 0 { println("partial") }
+}
+
+func main() {
+	g := read("4749463839610200010080000010203040506021ff0b4e45545343415045322e30030104000021f90409070001002c0000000002000100000202440a002c0000000002000100000202440a003b1234")
+	cfg := &g.Config
+	if cfg.Width != 2 || cfg.Height != 1 || g.LoopCount != 4 || g.BackgroundIndex != 0 { println("config") }
+	frames := &g.Image
+	delays := &g.Delay
+	modes := &g.Disposal
+	if len(frames) != 2 || delays[0] != 7 || delays[1] != 0 || modes[0] != gif.DisposalBackground { println("timing") }
+	a := &frames[0]
+	b := &frames[1]
+	t := a.At(1, 0)
+	u := b.At(1, 0)
+	if t.A != 0 || u.A != 65535 || b.ColorIndexAt(1, 0) != 1 { println("transparency") }
+	next := g
+	if len(next.Image) != 2 { println("move") }
+	one := read("474946383961020001008000001020304050602c0000000002000100000202440a003b5678")
+	if one.LoopCount != -1 || len(one.Image) != 1 { println("loop") }
+	reject("4749463839610200010080000010203040506021ff0b4e45545343415045322e30030104000021f90409070001002c0000000002000100000202440a002c0000000002000100000202440a00")
+	reject("4749463839610200010080000010203040506021ff0b4e45545343415045322e30030104000021f90409070001002c0000000002000100000202440a002c0000000002000100000202")
+	reject("474946383961020001008000001020304050603b")
+	reject("474946383961020001008000001020304050602c0000000002000100000202440a0021f900")
+	reject("474946383961020001008000001020304050602c0000000002000100000202440a002c0000000003000100000202440a003b")
+	println("ok")
+}

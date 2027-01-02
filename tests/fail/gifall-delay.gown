@@ -1,0 +1,16 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/gif"
+)
+
+func main() {
+	data := []byte{71, 73}
+	r := bytes.NewReader(data)
+	g, err := gif.DecodeAll(&mut r)
+	v := &g.Delay
+	g.Delay = []int{7}
+	println(len(v))
+}

@@ -1857,6 +1857,34 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+### Reading all GIF frames
+
+Use `g, err := gif.DecodeAll(&mut r)` for a gif.GIF. DecodeAll reads through the trailer and returns an empty GIF on any frame error. The returned Image, Delay and Disposal slices follow file order. Borrow a frame to inspect it without removing it.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "encoding/hex"
+    "image/gif"
+)
+
+func main() {
+    wire, bad := hex.DecodeString("4749463839610200010080000010203040506021ff0b4e45545343415045322e30030104000021f90409070001002c0000000002000100000202440a002c0000000002000100000202440a003b")
+    if bad != nil { return }
+    r := bytes.NewReader(wire)
+    g, err := gif.DecodeAll(&mut r)
+    if err != nil { return }
+    delays := &g.Delay
+    println(delays[0])
+}
+```
+
+This prints `7`, a delay of seven hundredths of a second. Use `frames := &g.Image` then `p := &frames[i]` for an image.Paletted. Each frame owns its palette. Config describes the logical screen, including the global palette. BackgroundIndex identifies the background color. DisposalNone keeps the previous image, DisposalBackground restores the background and DisposalPrevious restores the earlier state. The caller applies these operations during playback.
+
+A LoopCount of zero repeats indefinitely. A positive value counts repeats after the first pass. A missing repeat instruction gives -1. The decoder accepts at most gif.MaxFrames (4,096) frames with a combined pixel count up to gif.MaxPixels.
+
 ### Reading a GIF
 
 Use `gif.DecodeConfig(&mut r)` to read GIF87a or GIF89a dimensions and the global palette. Use `gif.Decode(&mut r)` from the beginning of the stream to get the first frame as an owned image.Paletted.
