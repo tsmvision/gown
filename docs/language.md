@@ -1869,6 +1869,34 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Writing JPEG files
+
+Pass a mutable writer, a shared image and a jpeg.Options value to `jpeg.Encode`. Choose jpeg.DefaultQuality (75) for the default setting. As with explicit Go options, values below 1 select 1, and values above 100 select 100.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "image"
+    "image/color"
+    "image/jpeg"
+)
+
+func main() {
+    p := image.NewRGBA(image.Rect(0, 0, 16, 9))
+    p.SetRGBA(3, 4, color.RGBA{R: 255, A: 255})
+    opts := jpeg.Options{Quality: jpeg.DefaultQuality}
+    var dst bytes.Buffer
+    if jpeg.Encode(&mut dst, p, opts) != nil { return }
+    cfg, err := jpeg.DecodeConfig(&mut dst)
+    if err != nil { return }
+    println(cfg.Width)
+}
+```
+
+This prints `16`. Encode writes baseline 4:2:0 JPEG from premultiplied color channels. JPEG discards alpha. Use EncodeGray with image.Gray for single-channel output or EncodeYCbCr with image.YCbCr to read the source planes directly. Both take the same options. Width and height must each fit in 16 bits and the pixel count must fit jpeg.MaxPixels. A failed write can leave a partial stream. Check the returned error before using the bytes.
+
 ## Decoding JPEG pixels
 
 Call `jpeg.Decode(&mut r)` at the start of the JPEG stream. Success returns an owned image.RGBA64 with opaque, 16-bit channels. Use DecodeConfig separately to learn the original color model.

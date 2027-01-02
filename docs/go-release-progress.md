@@ -374,6 +374,10 @@ Step 09 adds [JPEG configuration](language.md#reading-a-jpeg-header) for 81 deve
 
 Step 09 adds [JPEG pixels](language.md#decoding-jpeg-pixels) within the 81 development paths. Both optimization levels matched 4,048,979 bytes over 627 streams, 578,560 transform bytes over 1,130 blocks and all 661 header checks. Local checks passed for the manual, 13 invalid programs on four commands, 15 compiler tests, native and installed use, sanitizer, 250 balanced acquisitions, contracts and lint. Continue with JPEG writing. Homebrew remains at `44d0b33` with 45 paths.
 
+[Run 316](https://github.com/tsmvision/gown/actions/runs/53266223171) at `ef24dbf` is running on Windows and Ubuntu with macOS queued. The three desktop jobs and both non-Mac installation checks passed in [run 306](https://github.com/tsmvision/gown/actions/runs/53260063930). The last full result is still [run 302](https://github.com/tsmvision/gown/actions/runs/53255117966) with 73 paths.
+
+[Baseline JPEG writing](language.md#writing-jpeg-files) matched 936 Go encodings and 1,689,222 bytes at each optimization level. Go read every Gown output. The two JPEG reader comparisons, installed and compiler checks, sanitizer, 104 balanced acquisitions, 13 negative programs on four commands, manual, contracts and lint passed. The negative-origin chroma check rejects missing storage before writing. All 14 archive, compression and image paths now have implementations among the 81 development imports. Continue with step 10 clocks. Step 14 still needs a symbol and behavior audit. Homebrew remains at `44d0b33` with 45 paths.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

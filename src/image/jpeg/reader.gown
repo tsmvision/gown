@@ -6,6 +6,7 @@ package jpeg
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"image"

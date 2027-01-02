@@ -1,0 +1,79 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/jpeg/writer_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"os"
+)
+
+func record(out &mut bytes.Buffer, value int) {
+	out.WriteByte((value>>24)&255)
+	out.WriteByte((value>>16)&255)
+	out.WriteByte((value>>8)&255)
+	out.WriteByte(value&255)
+}
+
+func emit(out &mut bytes.Buffer, wire &[]byte, err error) {
+	if err != nil { println("encode"); return }
+	record(out, len(wire))
+	out.Write(wire)
+}
+
+func example(out &mut bytes.Buffer, width, height, quality int) {
+	opts := jpeg.Options{Quality: quality}
+	rect := image.Rect(-3, 4, width-3, height+4)
+	gray := image.NewGray(rect)
+	p := image.NewRGBA(rect)
+	n := image.NewNRGBA64(rect)
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			v := uint8((x*17+y*71)&255)
+			gray.SetGray(x-3, y+4, color.Gray{Y: v})
+			p.SetRGBA(x-3, y+4, color.RGBA{R: v, G: uint8((y*117)&255), B: uint8((x*35-y*11)&255), A: 255})
+			n.SetNRGBA64(x-3, y+4, color.NRGBA64{R: uint16((x*1798)&65535), G: uint16((y*3117)&65535), B: uint16((x*y*733)&65535), A: uint16(((x+y)*1591)&65535)})
+		}
+	}
+	var buf bytes.Buffer
+	err := jpeg.EncodeGray(&mut buf, gray, opts)
+	emit(out, buf.Bytes(), err)
+	buf.Reset()
+	err = jpeg.Encode(&mut buf, p, opts)
+	emit(out, buf.Bytes(), err)
+	buf.Reset()
+	err = jpeg.Encode(&mut buf, n, opts)
+	emit(out, buf.Bytes(), err)
+	for ratio := 0; ratio < 6; ratio++ {
+		m := image.NewYCbCr(image.Rect(3, 4, width+3, height+4), ratio)
+		y := &mut m.Y
+		for i := 0; i < len(y); i++ { y[i] = (i*29)&255 }
+		cb := &mut m.Cb
+		for i := 0; i < len(cb); i++ { cb[i] = (i*31+3)&255 }
+		cr := &mut m.Cr
+		for i := 0; i < len(cr); i++ { cr[i] = (i*313+7)&255 }
+		buf.Reset()
+		err = jpeg.EncodeYCbCr(&mut buf, m, opts)
+		emit(out, buf.Bytes(), err)
+	}
+}
+
+func main() {
+	var out bytes.Buffer
+	qualities := []int{-7, 0, 1, 2, 24, 49, 50, 51, 75, 90, 99, 100, 101}
+	for i := 0; i < len(qualities); i++ {
+		example(&mut out, 1, 1, qualities[i])
+		example(&mut out, 7, 9, qualities[i])
+		example(&mut out, 8, 8, qualities[i])
+		example(&mut out, 9, 15, qualities[i])
+		example(&mut out, 16, 16, qualities[i])
+		example(&mut out, 17, 17, qualities[i])
+		example(&mut out, 33, 19, qualities[i])
+		example(&mut out, 129, 91, qualities[i])
+	}
+	if os.WriteFile("target/stdlib-research/jpegencode/cases.bin", out.Bytes(), 384) != nil { println("write") }
+}

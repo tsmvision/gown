@@ -1,0 +1,263 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/jpeg/writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+const DefaultQuality = 75
+
+type Options struct { Quality int }
+
+type encoder struct {
+	data int
+	pending int
+}
+
+func writeMarkerHeader(w &mut bytes.Buffer, code, size int) {
+	w.WriteByte(255)
+	w.WriteByte(code)
+	w.WriteByte(size>>8)
+	w.WriteByte(size&255)
+}
+
+func writeHeaders(w &mut bytes.Buffer, width, height int, gray bool, q &[]int, specs &[]byte) {
+	w.WriteByte(255)
+	w.WriteByte(soi)
+	writeMarkerHeader(w, dqt, 132)
+	for i := 0; i < 2; i++ {
+		w.WriteByte(i)
+		for j := 0; j < 64; j++ { w.WriteByte(q[i*64+j]) }
+	}
+	count := 3
+	size := len(specs)
+	if gray {
+		count = 1
+		size = 1+16+12+1+16+162
+	}
+	writeMarkerHeader(w, sof0, 8+3*count)
+	w.WriteByte(8)
+	w.WriteByte(height>>8)
+	w.WriteByte(height&255)
+	w.WriteByte(width>>8)
+	w.WriteByte(width&255)
+	w.WriteByte(count)
+	if gray {
+		p := []byte{1, 17, 0}
+		w.Write(p)
+	} else {
+		p := []byte{1, 34, 0, 2, 17, 1, 3, 17, 1}
+		w.Write(p)
+	}
+	writeMarkerHeader(w, dht, size+2)
+	w.Write(specs[:size])
+	if gray {
+		p := []byte{255, 218, 0, 8, 1, 1, 0, 0, 63, 0}
+		w.Write(p)
+	} else {
+		p := []byte{255, 218, 0, 12, 3, 1, 0, 2, 17, 3, 17, 0, 63, 0}
+		w.Write(p)
+	}
+}
+
+func emit(w &mut bytes.Buffer, e &mut encoder, value, n int) {
+	e.data = (e.data<<n)|value
+	e.pending += n
+	for e.pending >= 8 {
+		e.pending -= 8
+		v := (e.data>>e.pending)&255
+		w.WriteByte(v)
+		if v == 255 { w.WriteByte(0) }
+	}
+	e.data = e.data&((1<<e.pending)-1)
+}
+
+func emitHuff(w &mut bytes.Buffer, e &mut encoder, code int) {
+	emit(w, e, code&16777215, code>>24)
+}
+
+func emitHuffRLE(w &mut bytes.Buffer, e &mut encoder, lut &[]int, table, run, value int) {
+	a := value
+	payload := value
+	if a < 0 {
+		a = -a
+		payload--
+	}
+	n := 0
+	for a > 0 { a = a>>1; n++ }
+	emitHuff(w, e, lut[table+(run<<4)+n])
+	if n != 0 { emit(w, e, payload&((1<<n)-1), n) }
+}
+
+func div(a, b int) int {
+	if a >= 0 { return (a+(b>>1))/b }
+	return -((-a+(b>>1))/b)
+}
+
+func writeBlock(w &mut bytes.Buffer, e &mut encoder, block &mut []int, q, order, lut &[]int, component, prev int) int {
+	fdct(block)
+	base := component*64
+	dc := div(block[0], 8*q[base])
+	emitHuffRLE(w, e, lut, component*512, 0, dc-prev)
+	table := component*512+256
+	run := 0
+	for zig := 1; zig < 64; zig++ {
+		ac := div(block[order[zig]], 8*q[base+zig])
+		if ac == 0 {
+			run++
+		} else {
+			for run > 15 {
+				emitHuff(w, e, lut[table+240])
+				run -= 16
+			}
+			emitHuffRLE(w, e, lut, table, run, ac)
+			run = 0
+		}
+	}
+	if run > 0 { emitHuff(w, e, lut[table]) }
+	return dc
+}
+
+// Repeat the final row and column at incomplete edges. Keep the loop
+// coordinates relative to the image to avoid overflowing a large origin.
+func loadBlock(src &image.Image, planes &image.YCbCr, raw, gray bool, r image.Rectangle, left, top, offset int, block, cb, cr &mut []int) {
+	lo := r.Min
+	width := r.Dx()
+	height := r.Dy()
+	for j := 0; j < 8; j++ {
+		y := top+j
+		if y >= height { y = height-1 }
+		for i := 0; i < 8; i++ {
+			x := left+i
+			if x >= width { x = width-1 }
+			k := 8*j+i
+			if raw {
+				p := planes.YCbCrAt(lo.X+x, lo.Y+y)
+				block[k] = int(p.Y)
+				cb[offset+k] = int(p.Cb)
+				cr[offset+k] = int(p.Cr)
+			} else {
+				p := src.RGBA64At(lo.X+x, lo.Y+y)
+				if gray {
+					block[k] = int(p.R>>8)
+				} else {
+					a, b, c := color.RGBToYCbCr(uint8(p.R>>8), uint8(p.G>>8), uint8(p.B>>8))
+					block[k] = int(a)
+					cb[offset+k] = int(b)
+					cr[offset+k] = int(c)
+				}
+			}
+		}
+	}
+}
+
+// Average four 8 by 8 chroma tiles into one for 4:2:0 sampling.
+func scaleChroma(dst &mut []int, src &[]int) {
+	for i := 0; i < 4; i++ {
+		offset := (i&2)*16+(i&1)*4
+		for y := 0; y < 4; y++ {
+			for x := 0; x < 4; x++ {
+				j := 64*i+16*y+2*x
+				sum := src[j]+src[j+1]+src[j+8]+src[j+9]
+				dst[8*y+x+offset] = (sum+2)>>2
+			}
+		}
+	}
+}
+
+func flush(dst &mut io.Writer, w &mut bytes.Buffer) error {
+	n, err := dst.Write(w.Bytes())
+	if err != nil { return err }
+	if n != w.Len() { return io.ErrShortWrite }
+	w.Reset()
+	return nil
+}
+
+// Validate explicit storage before writing the SOI. A rectangle with
+// negative coordinates can have a nonempty Y plane and no chroma bytes.
+func planeFits(width, height, stride, size int) bool {
+	if width < 0 || height < 0 { return false }
+	if width == 0 || height == 0 { return true }
+	if stride < width || size < width { return false }
+	return height-1 <= (size-width)/stride
+}
+
+func validPlanes(src &image.YCbCr) bool {
+	r := src.Bounds()
+	if !planeFits(r.Dx(), r.Dy(), src.YStride, len(src.Y)) { return false }
+	if r.Empty() { return true }
+	lo := r.Min
+	hi := r.Max
+	width := src.COffset(hi.X-1, lo.Y)+1
+	height := r.Dy()
+	ratio := src.SubsampleRatio
+	if ratio == image.YCbCrSubsampleRatio420 || ratio == image.YCbCrSubsampleRatio440 || ratio == image.YCbCrSubsampleRatio410 {
+		height = (hi.Y-1)/2-lo.Y/2+1
+	}
+	return planeFits(width, height, src.CStride, len(src.Cb)) && planeFits(width, height, src.CStride, len(src.Cr))
+}
+
+func encode(dst &mut io.Writer, src &image.Image, planes &image.YCbCr, raw, gray bool, opts Options) error {
+	r := src.Bounds()
+	width := r.Dx()
+	height := r.Dy()
+	lo := r.Min
+	hi := r.Max
+	if width < 0 || height < 0 || lo.X > hi.X || lo.Y > hi.Y || width >= 65536 || height >= 65536 {
+		return errors.New("jpeg: image is too large to encode")
+	}
+	if width*height > MaxPixels { return errors.New("jpeg: pixel limit") }
+	if raw && !validPlanes(planes) { return errors.New("jpeg: invalid YCbCr planes") }
+	order := unzig()
+	specs := huffmanSpecs()
+	q := quantization(opts.Quality)
+	lut := initCodes(specs)
+	var w bytes.Buffer
+	var e encoder
+	writeHeaders(&mut w, width, height, gray, q, specs)
+	block := make([]int, 64)
+	cb := make([]int, 256)
+	cr := make([]int, 256)
+	prevY := 0
+	prevCb := 0
+	prevCr := 0
+	step := 16
+	tiles := 4
+	if gray { step = 8; tiles = 1 }
+	for y := 0; y < height; y += step {
+		for x := 0; x < width; x += step {
+			for i := 0; i < tiles; i++ {
+				loadBlock(src, planes, raw, gray, r, x+(i&1)*8, y+(i&2)*4, i*64, &mut block, &mut cb, &mut cr)
+				prevY = writeBlock(&mut w, &mut e, &mut block, q, order, lut, 0, prevY)
+			}
+			if !gray {
+				scaleChroma(&mut block, cb)
+				prevCb = writeBlock(&mut w, &mut e, &mut block, q, order, lut, 1, prevCb)
+				scaleChroma(&mut block, cr)
+				prevCr = writeBlock(&mut w, &mut e, &mut block, q, order, lut, 1, prevCr)
+			}
+			if w.Len() >= 4096 {
+				err := flush(dst, &mut w)
+				if err != nil { return err }
+			}
+		}
+	}
+	emit(&mut w, &mut e, 127, 7)
+	w.WriteByte(255)
+	w.WriteByte(eoi)
+	return flush(dst, &mut w)
+}
+
+func Encode(dst &mut io.Writer, src &image.Image, opts Options) error {
+	var empty image.YCbCr
+	return encode(dst, src, &empty, false, false, opts)
+}
+
+func EncodeGray(dst &mut io.Writer, src &image.Gray, opts Options) error {
+	r := src.Bounds()
+	if !planeFits(r.Dx(), r.Dy(), src.Stride, len(src.Pix)) { return errors.New("jpeg: invalid gray pixels") }
+	var empty image.YCbCr
+	return encode(dst, src, &empty, false, true, opts)
+}
+
+func EncodeYCbCr(dst &mut io.Writer, src &image.YCbCr, opts Options) error {
+	return encode(dst, src, src, true, false, opts)
+}

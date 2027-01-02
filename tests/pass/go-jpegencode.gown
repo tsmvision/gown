@@ -1,0 +1,74 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/jpeg/writer_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"io"
+)
+
+type Fault struct { Calls int; Limit int }
+func (w &mut Fault) Write(p &[]byte) (int, error) {
+	w.Calls++
+	if w.Calls == w.Limit { return 0, io.ErrShortBuffer }
+	if w.Limit == 0 { return len(p)-1, nil }
+	return len(p), nil
+}
+
+func gray() {
+	p := image.NewGray(image.Rect(-3, 4, 6, 13))
+	for y := 4; y < 13; y++ {
+		for x := -3; x < 6; x++ { p.SetGray(x, y, color.Gray{Y: 93}) }
+	}
+	var dst bytes.Buffer
+	opts := jpeg.Options{Quality: 100}
+	if jpeg.EncodeGray(&mut dst, p, opts) != nil { println("gray") }
+	m, err := jpeg.Decode(&mut dst)
+	c := m.At(8, 8)
+	if err != nil || int(c.R) != 93*257 || c.G != c.R || c.B != c.R { println("sample") }
+	p.Stride = 9223372036854775807
+	if jpeg.EncodeGray(&mut dst, p, opts) == nil || dst.Len() != 0 { println("gray stride") }
+}
+
+func planes() {
+	var dst bytes.Buffer
+	opts := jpeg.Options{Quality: 75}
+	m := image.NewYCbCr(image.Rect(3, 4, 20, 13), image.YCbCrSubsampleRatio420)
+	if jpeg.EncodeYCbCr(&mut dst, m, opts) != nil { println("planes") }
+	cfg, err := jpeg.DecodeConfig(&mut dst)
+	if err != nil || cfg.ColorModel != "YCbCr" || cfg.Width != 17 || cfg.Height != 9 { println("config") }
+	dst.Reset()
+	m.CStride = 9223372036854775807
+	if jpeg.EncodeYCbCr(&mut dst, m, opts) == nil { println("stride") }
+	tiny := image.NewYCbCr(image.Rect(-3, 4, -2, 5), image.YCbCrSubsampleRatio411)
+	if jpeg.EncodeYCbCr(&mut dst, tiny, opts) == nil || dst.Len() != 0 { println("empty planes") }
+}
+
+func main() {
+	gray()
+	planes()
+	p := image.NewRGBA(image.Rect(-3, 5, 14, 20))
+	p.SetRGBA(3, 7, color.RGBA{R: 255, A: 255})
+	opts := jpeg.Options{Quality: jpeg.DefaultQuality}
+	var dst bytes.Buffer
+	if jpeg.Encode(&mut dst, p, opts) != nil { println("encode") }
+	q, err := jpeg.Decode(&mut dst)
+	b := q.Bounds()
+	if err != nil || b.Dx() != 17 || b.Dy() != 15 { println("size") }
+	var short Fault
+	if !errors.Is(jpeg.Encode(&mut short, p, opts), io.ErrShortWrite) || short.Calls != 1 { println("short") }
+	f := Fault{Limit: 1}
+	if !errors.Is(jpeg.Encode(&mut f, p, opts), io.ErrShortBuffer) || f.Calls != 1 { println("error") }
+	var huge image.RGBA
+	huge.Rect = image.Rect(0, 0, 65536, 1)
+	if jpeg.Encode(&mut dst, huge, opts) == nil { println("dimension") }
+	huge.Rect = image.Rect(0, 0, 4097, 4096)
+	if jpeg.Encode(&mut dst, huge, opts) == nil || dst.Len() != 0 { println("limit") }
+	println("ok")
+}

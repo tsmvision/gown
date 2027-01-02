@@ -67,7 +67,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
 | [image](../src/image/image.gown) | [Point, Rectangle, Image, RGBA64Image and nine owned pixel formats](language.md#images-pixels-and-rectangles), [Uniform, Paletted and PalettedImage](language.md#drawing-masks-and-indexed-pixels), [YCbCr and NYCbCrA](language.md#ycbcr-and-alpha-planes) | Concrete pixels and a shared premultiplied read interface. No shared mutable subimages or dynamic format registry yet. |
 | [image/gif](../src/image/gif/reader.gown) | [DecodeConfig and Decode](language.md#reading-a-gif), [GIF and DecodeAll](language.md#reading-all-gif-frames), [Encode, EncodePaletted, EncodeAll and Options](language.md#writing-gif-files) | Global palette and first frame with LZW, local colors, transparency and interlacing. Sequence metadata and owned frames. Custom quantizers and drawers remain open. |
-| [image/jpeg](../src/image/jpeg/reader.gown) | [DecodeConfig](language.md#reading-a-jpeg-header) and [Decode](language.md#decoding-jpeg-pixels) | Configuration and opaque RGBA64 pixels, including progressive scans, restart markers and Adobe four-channel images. Encoding remains open. |
+| [image/jpeg](../src/image/jpeg/reader.gown) | [DecodeConfig](language.md#reading-a-jpeg-header), [Decode](language.md#decoding-jpeg-pixels) and [Encode, EncodeGray, EncodeYCbCr, DefaultQuality and Options](language.md#writing-jpeg-files) | Configuration and opaque RGBA64 pixels, including progressive scans, restart markers and Adobe four-channel images. Sequential baseline writing with explicit gray and planar inputs. Format and feature failures use Gown errors. |
 | [image/png](../src/image/png/reader.gown) | [DecodeConfig and image.Config](language.md#reading-a-png-header), [Decode](language.md#decoding-png-pixels), [Encoder and writing functions](language.md#writing-png-files) | Owned palette and bounded conversion to straight 16-bit pixels. Use specialized functions for straight and indexed output. Automatic concrete format selection and EncoderBufferPool remain open. |
 | [image/draw](../src/image/draw/draw.gown) | [Draw, DrawMask, DrawWithin, Src, Over, Op, Drawer, Image, RGBA64Image and FloydSteinberg](language.md#drawing-masks-and-indexed-pixels) | Checked RGBA64 compositing, clipped moves and error diffusion. Quantizer, overlapping masks and specialized straight-channel copies remain open. |
 | [image/color](../src/image/color/color.gown) | [Color, eleven value types and models, four color constructors, four channel conversions and Palette](language.md#converting-colors-and-choosing-a-palette) | Borrowed RGBA protocol and owned four-channel tables. Dynamic Model and concrete-type shortcuts remain open. |
@@ -139,6 +139,29 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the JPEG writing comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). The [Gown writer](../tests/stdlib/jpegencode.gown) emits 936 JPEG streams with 13 quality settings, eight sizes and nine image layouts. The [pinned Go check](../tests/stdlib/jpegencode-oracle.go) independently builds the inputs, compares every output byte and decodes the Gown file to verify dimensions. Cases include clipping at both quality limits, nonzero origins, partial edges, stuffed bytes, all six YCbCr sampling ratios, alpha and multiple writes.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/jpegencode
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/jpegencode-oracle.go)"
+go build -o "$base/oracle" tests/stdlib/jpegencode-oracle.go
+"$GOWN" emit-llvm tests/stdlib/jpegencode.gown > "$base/jpegencode.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/jpegencode.ll" -o "$base/jpegencode-$level"
+    : > "$base/cases.bin"
+    "$base/jpegencode-$level" > "$base/result-$level.txt"
+    test ! -s "$base/result-$level.txt"
+    "$base/oracle"
+done
+```
+
+Expect 936 files with 1,689,222 identical bytes for each optimization level. The separate [Gown fixture](../tests/pass/go-jpegencode.gown) exercises invalid plane sizes and overflow before the first byte reaches the writer.
 
 ## Reproduce the JPEG pixel comparison
 

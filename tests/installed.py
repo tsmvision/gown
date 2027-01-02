@@ -202,6 +202,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-gifencode.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-jpeg.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-jpegdecode.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-jpegencode.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
@@ -478,6 +479,8 @@ def verify():
         "src/image/jpeg/huffman.gown",
         "src/image/jpeg/scan.gown",
         "src/image/jpeg/decode.gown",
+        "src/image/jpeg/tables.gown",
+        "src/image/jpeg/writer.gown",
         "src/image/png/reader.gown",
         "src/image/png/paeth.gown",
         "src/image/png/decode.gown",

@@ -1,0 +1,15 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/jpeg"
+)
+
+func main() {
+	var dst bytes.Buffer
+	p := image.NewRGBA(image.Rect(0, 0, 3, 3))
+	opts := jpeg.Options{Quality: 90}
+	data := &dst
+	jpeg.Encode(&mut dst, data, opts)
+}

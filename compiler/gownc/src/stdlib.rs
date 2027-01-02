@@ -205,7 +205,9 @@ const PACKAGES: &[Entry] = &[
             "image/jpeg/dct.gown",
             "image/jpeg/huffman.gown",
             "image/jpeg/scan.gown",
-            "image/jpeg/decode.gown"
+            "image/jpeg/decode.gown",
+            "image/jpeg/tables.gown",
+            "image/jpeg/writer.gown"
         ),
     ),
     (
