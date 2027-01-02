@@ -20,7 +20,7 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 63 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 64 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
@@ -66,6 +66,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
 | [encoding/json/jsontext](../src/encoding/json/jsontext/quote.gown) | [AppendQuote and AppendUnquote](language.md#quoting-and-unquoting-json-strings) and their string forms | Destination moves, input borrows and the result owns its bytes. UTF-8 and UTF-16 decoding with recoverable errors. [Value and AppendFormat](language.md#owning-and-formatting-json-values) support strict validation and raw formatting. [AppendFloat and Canonicalize](language.md#canonical-json-and-floating-point-numbers) require std. Kind uses integer constants. Options, tokens, streaming and typed syntax errors remain open. |
+| [text/scanner](../src/text/scanner/scanner.gown) | [Scanner, Position, TokenString, token and mode constants](language.md#reading-source-tokens-with-textscanner) | Init takes a finite io.Reader snapshot. Use ScanWith for an identifier predicate and TokenBytes for unmodified bytes. Lazy reads, stored callbacks and implicit standard error output remain open. |
 | [text/tabwriter](../src/text/tabwriter/tabwriter.gown) | [NewWriter, Write, Flush, Escape and six formatting flags](language.md#aligning-text-columns-with-tabs) | Exclusive output loan, owned pending data, no recursive column traversal. Use a new writer to change the destination. The Go method Init remains open. |
 | [text/template](../src/text/template/funcs.gown), [html/template](../src/html/template/escape.gown) | [HTMLEscape, HTMLEscapeString, HTMLEscaper, JSEscape, JSEscapeString, JSEscaper and URLQueryEscaper](language.md#template-escaping-functions). The text interpreter also supports the `js` action. | Explicit escaping with borrowed inputs or owned string arguments, in alloc and std. HTML context analysis and arbitrary argument types remain open. |
 | [regexp](../src/regexp/regexp.gown), [regexp/syntax](../src/regexp/syntax/prog.gown) | [QuoteMeta, IsWordChar, EmptyOpContext, Inst and its three matching methods](language.md#quoting-regular-expressions-and-matching-instructions), instruction codes, flags and empty assertions | Owned quotes, borrowed instructions, integer runes and flags. Uses strings and unicode in alloc or std. [Compile, Match, MatchString, String and NumSubexp](language.md#compiling-and-matching-regular-expressions) support a pattern subset. [Find, FindAll, Longest and Split](language.md#finding-and-splitting-regular-expression-matches) provide owned results and byte offsets. [Eight capture methods](language.md#extracting-regular-expression-captures) return owned rows, bytes and offsets. [Named groups, pattern text and replacement methods](language.md#replacing-regular-expression-matches) accept synchronous callbacks and templates. Counted repetition, inline flags, POSIX classes, Unicode properties and quoted blocks remain open. |
@@ -119,6 +120,30 @@ do
     "$base/varints-$level" > "$base/varints-$level.txt"
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
+done
+```
+
+## Reproduce the text scanner comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). The [driver](../tests/stdlib/text-scanner.gown) covers 95 number inputs in four modes, 12 mixed inputs under all 256 combinations of the mode bits and two extra whitespace settings, every possible leading byte and long tokens with and without a leading byte order mark. Use the Go error callback to record the latest message. Compare lookahead, token kind and name, start and end positions, raw bytes, error count and message. Both builds matched 23,911 lines.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/scanner
+mkdir -p "$base"
+sed 's/b \&mut bytes.Buffer/b *bytes.Buffer/;s/\&string/string/g;s/\&mut b/b/g;
+s/s.Init(b)/s.Init(b); last := ""; s.Error = func(_ *scanner.Scanner, msg string) { last = msg }/;
+s/s.LastError/last/g;s/s.Mode = mode/s.Mode = uint(mode)/;s/s.Whitespace = spaces/s.Whitespace = uint64(spaces)/;
+s/s.TokenBytes()/[]byte(s.TokenText())/;s/b.WriteByte(i)/b.WriteByte(byte(i))/' tests/stdlib/text-scanner.gown > "$base/main.go"
+go run "$base/main.go" > "$base/scanner.expected"
+test "$(wc -l < "$base/scanner.expected")" -eq 23911
+"$GOWN" emit-llvm tests/stdlib/text-scanner.gown > "$base/scanner.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/scanner.ll" -o "$base/scanner-$level"
+    "$base/scanner-$level" > "$base/scanner-$level.txt"
+    cmp "$base/scanner.expected" "$base/scanner-$level.txt"
+    wc -l "$base/scanner-$level.txt"
 done
 ```
 

@@ -1,0 +1,444 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/text/scanner/scanner.go.
+// See src/slices/LICENSE and PATENTS.
+package scanner
+
+import (
+	"bytes"
+	"io"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+type Position struct {
+	Filename string
+	Offset int
+	Line int
+	Column int
+}
+
+func (p &Position) IsValid() bool { return p.Line > 0 }
+
+func (p &Position) String() string {
+	name := strings.Clone(p.Filename)
+	if len(name) == 0 { name = "<input>" }
+	if p.IsValid() { return name + ":" + strconv.Itoa(p.Line) + ":" + strconv.Itoa(p.Column) }
+	return name
+}
+
+const (
+	EOF = -1
+	Ident = -2
+	Int = -3
+	Float = -4
+	Char = -5
+	String = -6
+	RawString = -7
+	Comment = -8
+
+	ScanIdents = 4
+	ScanInts = 8
+	ScanFloats = 16
+	ScanChars = 32
+	ScanStrings = 64
+	ScanRawStrings = 128
+	ScanComments = 256
+	SkipComments = 512
+	GoTokens = 1012
+	GoWhitespace = 4294977024
+)
+
+func TokenString(tok int) string {
+	switch tok {
+	case EOF: return "EOF"
+	case Ident: return "Ident"
+	case Int: return "Int"
+	case Float: return "Float"
+	case Char: return "Char"
+	case String: return "String"
+	case RawString: return "RawString"
+	case Comment: return "Comment"
+	case 0: return "\"\\x00\""
+	}
+	var b strings.Builder
+	b.WriteRune(tok)
+	return strconv.Quote(b.String())
+}
+
+// The reader loan ends at Init. Keep byte offsets into a single owned
+// snapshot, independent of both the public position and returned tokens.
+type Scanner struct {
+	Position
+	ErrorCount int
+	Mode int
+	Whitespace int
+	LastError string
+	data []byte
+	offset int
+	line int
+	column int
+	width int
+	ch int
+	start int
+	end int
+}
+
+func invalidate(p &mut Position) { p.Line = 0 }
+func filename(p &Position) string { return strings.Clone(p.Filename) }
+
+func (s &mut Scanner) Init(src &mut io.Reader) error {
+	data, err := io.ReadAll(src)
+	s.data = data
+	s.offset = 0
+	s.line = 1
+	s.column = 1
+	s.width = 0
+	s.ch = -2
+	s.start = 0
+	s.end = 0
+	invalidate(&mut s.Position)
+	s.ErrorCount = 0
+	s.LastError = ""
+	s.Mode = GoTokens
+	s.Whitespace = GoWhitespace
+	if err != nil { s.report("source read error") }
+	return err
+}
+
+func (s &mut Scanner) report(msg string) {
+	s.ErrorCount++
+	s.LastError = msg
+}
+
+func decode(data &[]byte, offset int) (int, int) {
+	if offset == len(data) { return EOF, 0 }
+	if data[offset] < 128 { return data[offset], 1 }
+	return utf8.DecodeRune(data[offset:])
+}
+
+func (s &mut Scanner) advance() {
+	if s.width > 0 {
+		s.offset += s.width
+		if s.ch == 10 {
+			s.line++
+			s.column = 1
+		} else {
+			s.column++
+		}
+	}
+	ch, width := decode(s.data, s.offset)
+	s.ch = ch
+	s.width = width
+	if ch == 65533 && width == 1 { s.report("invalid UTF-8 encoding") }
+	if ch == 0 { s.report("invalid character NUL") }
+}
+
+func (s &mut Scanner) Peek() int {
+	if s.ch == -2 {
+		s.advance()
+		if s.ch == 65279 { s.advance() }
+	}
+	return s.ch
+}
+
+func (s &mut Scanner) Next() int {
+	s.start = 0
+	s.end = 0
+	invalidate(&mut s.Position)
+	ch := s.Peek()
+	if ch != EOF { s.advance() }
+	return ch
+}
+
+func (s &Scanner) Pos() Position {
+	return Position{Filename: filename(s.Position), Offset: s.offset, Line: s.line, Column: s.column}
+}
+
+func cloneSpan(data &[]byte, start, end int) []byte {
+	return bytes.Clone(data[start:end])
+}
+
+func (s &Scanner) TokenBytes() []byte {
+	return cloneSpan(s.data, s.start, s.end)
+}
+
+// Gown strings require well-formed UTF-8 with no NUL. Preserve the exact
+// spelling separately in TokenBytes, even for a malformed token.
+func (s &Scanner) TokenText() string {
+	var b strings.Builder
+	for i := s.start; i < s.end; {
+		ch, n := decode(s.data, i)
+		if ch == 0 { ch = 65533 }
+		b.WriteRune(ch)
+		i += n
+	}
+	return b.String()
+}
+
+func decimal(ch int) bool { return ch >= 48 && ch <= 57 }
+func lower(ch int) int { return ch | 32 }
+
+func digit(ch int) int {
+	if decimal(ch) { return ch-48 }
+	c := lower(ch)
+	if c >= 97 && c <= 102 { return c-87 }
+	return 16
+}
+
+func literal(prefix int) string {
+	switch prefix {
+	case 120: return "hexadecimal literal"
+	case 111, 48: return "octal literal"
+	case 98: return "binary literal"
+	}
+	return "decimal literal"
+}
+
+// A base prefix counts as a digit for separator placement. A digit in the
+// exponent must be decimal. The 'p' separator ends a hexadecimal mantissa.
+func badSeparator(data &[]byte, start, end int) bool {
+	i := start
+	hex := false
+	prev := 46
+	if end-start >= 2 && data[i] == 48 {
+		c := lower(data[i+1])
+		if c == 120 || c == 111 || c == 98 {
+			hex = c == 120
+			prev = 48
+			i += 2
+		}
+	}
+	for i < end {
+		c := data[i]
+		if c == 95 {
+			if prev != 48 { return true }
+			prev = 95
+		} else if decimal(c) || hex && digit(c) < 16 {
+			prev = 48
+		} else {
+			if prev == 95 { return true }
+			prev = 46
+		}
+		i++
+	}
+	return prev == 95
+}
+
+// The two low bits record digits and separators. Keep scanning invalid
+// decimal digits in binary and octal literals so the whole token survives.
+func (s &mut Scanner) digits(base int) (int, int) {
+	bits := 0
+	invalid := 0
+	for s.ch == 95 || decimal(s.ch) || base == 16 && digit(s.ch) < 16 {
+		if s.ch == 95 {
+			bits = bits | 2
+		} else {
+			bits = bits | 1
+			if base <= 10 && s.ch-48 >= base && invalid == 0 { invalid = s.ch }
+		}
+		s.advance()
+	}
+	return bits, invalid
+}
+
+func (s &mut Scanner) number(dot bool) int {
+	base := 10
+	prefix := 0
+	bits := 0
+	tok := Int
+	invalid := 0
+	if !dot {
+		if s.ch == 48 {
+			s.advance()
+			prefix = lower(s.ch)
+			switch prefix {
+			case 120:
+				base = 16
+				s.advance()
+			case 111:
+				base = 8
+				s.advance()
+			case 98:
+				base = 2
+				s.advance()
+			default:
+				base = 8
+				prefix = 48
+				bits = 1
+			}
+		}
+		flags, bad := s.digits(base)
+		bits = bits | flags
+		invalid = bad
+		if s.ch == 46 && s.Mode & ScanFloats != 0 {
+			s.advance()
+			dot = true
+		}
+	}
+	if dot {
+		tok = Float
+		if prefix == 111 || prefix == 98 { s.report("invalid radix point in " + literal(prefix)) }
+		flags, _ := s.digits(base)
+		bits = bits | flags
+	}
+	if bits & 1 == 0 { s.report(literal(prefix) + " has no digits") }
+	e := lower(s.ch)
+	if (e == 101 || e == 112) && s.Mode & ScanFloats != 0 {
+		if e == 101 && prefix != 0 && prefix != 48 {
+			msg := strconv.QuoteRune(s.ch) + " exponent requires decimal mantissa"
+			s.report(msg)
+		} else if e == 112 && prefix != 120 {
+			msg := strconv.QuoteRune(s.ch) + " exponent requires hexadecimal mantissa"
+			s.report(msg)
+		}
+		s.advance()
+		tok = Float
+		if s.ch == 43 || s.ch == 45 { s.advance() }
+		flags, _ := s.digits(10)
+		bits = bits | flags
+		if flags & 1 == 0 { s.report("exponent has no digits") }
+	} else if prefix == 120 && tok == Float {
+		s.report("hexadecimal mantissa requires a 'p' exponent")
+	}
+	if tok == Int && invalid != 0 {
+		s.report("invalid digit " + strconv.QuoteRune(invalid) + " in " + literal(prefix))
+	}
+	if bits & 2 != 0 && badSeparator(s.data, s.start, s.offset) {
+		s.report("'_' must separate successive digits")
+	}
+	return tok
+}
+
+func (s &mut Scanner) escape(quote int) {
+	s.advance()
+	ch := s.ch
+	if ch == quote { s.advance(); return }
+	base := 16
+	count := 0
+	switch ch {
+	case 97, 98, 102, 110, 114, 116, 118, 92:
+		s.advance()
+		return
+	case 120:
+		count = 2
+		s.advance()
+	case 117:
+		count = 4
+		s.advance()
+	case 85:
+		count = 8
+		s.advance()
+	default:
+		if ch < 48 || ch > 55 { s.report("invalid char escape"); return }
+		base = 8
+		count = 3
+	}
+	for count > 0 && digit(s.ch) < base {
+		s.advance()
+		count--
+	}
+	if count > 0 { s.report("invalid char escape") }
+}
+
+func (s &mut Scanner) quoted(quote int) {
+	s.advance()
+	count := 0
+	for s.ch != quote {
+		if s.ch == EOF || s.ch == 10 && quote != 96 {
+			s.report("literal not terminated")
+			break
+		}
+		if s.ch == 92 && quote != 96 { s.escape(quote) } else { s.advance() }
+		count++
+	}
+	if quote == 39 && count != 1 { s.report("invalid char literal") }
+	s.advance()
+}
+
+func (s &mut Scanner) comment() {
+	line := s.ch == 47
+	s.advance()
+	if line {
+		for s.ch != 10 && s.ch != EOF { s.advance() }
+		return
+	}
+	for s.ch != EOF {
+		ch := s.ch
+		s.advance()
+		if ch == 42 && s.ch == 47 { s.advance(); return }
+	}
+	s.report("comment not terminated")
+}
+
+func ident(ch, index int) bool {
+	return ch == 95 || unicode.IsLetter(ch) || index > 0 && unicode.IsDigit(ch)
+}
+
+func mark(p &mut Position, offset, line, col int) {
+	p.Offset = offset
+	p.Line = line
+	p.Column = col
+}
+
+func (s &mut Scanner) Scan() int {
+	return s.ScanWith(ident)
+}
+
+// A custom predicate is lent for one token. No callback can outlive the
+// call, capture the scanner or be invoked on EOF.
+func (s &mut Scanner) ScanWith(isIdentRune func(int, int) bool) int {
+	s.Peek()
+	for {
+		for s.ch >= 0 && s.ch < 64 && s.Whitespace & (1 << s.ch) != 0 { s.advance() }
+		s.start = s.offset
+		if s.ch == EOF && s.offset == 0 {
+			mark(&mut s.Position, 0, 0, 0)
+		} else {
+			mark(&mut s.Position, s.offset, s.line, s.column)
+		}
+		tok := s.ch
+		mode := s.Mode
+		if tok == EOF {
+			s.end = s.offset
+			return EOF
+		}
+		if isIdentRune(tok, 0) {
+			s.advance()
+			if mode & ScanIdents != 0 {
+				tok = Ident
+				for i := 1; s.ch != EOF && isIdentRune(s.ch, i); i++ {
+					s.advance()
+				}
+			}
+		} else if decimal(tok) && mode & (ScanInts | ScanFloats) != 0 {
+			tok = s.number(false)
+		} else if tok == 34 && mode & ScanStrings != 0 {
+			s.quoted(tok)
+			tok = String
+		} else if tok == 39 && mode & ScanChars != 0 {
+			s.quoted(tok)
+			tok = Char
+		} else if tok == 96 && mode & ScanRawStrings != 0 {
+			s.quoted(tok)
+			tok = RawString
+		} else if tok == 46 {
+			s.advance()
+			if decimal(s.ch) && mode & ScanFloats != 0 { tok = s.number(true) }
+		} else if tok == 47 {
+			s.advance()
+			if (s.ch == 47 || s.ch == 42) && mode & ScanComments != 0 {
+				s.comment()
+				if mode & SkipComments != 0 { continue }
+				tok = Comment
+			}
+		} else {
+			s.advance()
+		}
+		s.end = s.offset
+		return tok
+	}
+	return EOF
+}

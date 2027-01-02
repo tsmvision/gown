@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Text scanner storage
+
+[Scanner.Init](../src/text/scanner/scanner.gown) reads through io.ReadAll. The source loan ends when Init returns, including on partial reads with errors. The scanner owns the resulting bytes, file name and last error message. Private byte indices track the start, end and lookahead position independently of user edits to the public Position. TokenBytes, TokenText and Pos return independent owners. Initializing again drops the previous byte buffer and error text. A custom identifier predicate runs synchronously and has no stored state.
+
 ## Tab writer storage
 
 The [adapter](../compiler/gownc/src/llvm/tabwriter.ll) stores a bytes.Buffer, a destination reference and seven integers inline. It checks numeric options before constructing the writer. Each call borrows the integer array for its duration. The [formatter](../src/text/tabwriter/tabwriter.gown) groups consecutive tab-terminated cells in adjacent rows, counts code points and emits padding in chunks. Its temporary text and cell tables belong to the call. Flush clears the pending block even on error. Dropping the writer releases its buffer without writing.

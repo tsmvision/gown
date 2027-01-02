@@ -1857,6 +1857,45 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+### Reading source tokens with text/scanner
+
+Import `"text/scanner"` in alloc or std. `Init(&mut reader)` reads a finite input into private storage and returns any read error. It keeps the bytes already received. The reader is free for reuse when Init returns.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "text/scanner"
+)
+
+func main() {
+    input := bytes.NewBufferString("π 0x10")
+    var s scanner.Scanner
+    if s.Init(&mut input) != nil { return }
+    for {
+        tok := s.Scan()
+        if tok == scanner.EOF { break }
+        println(scanner.TokenString(tok))
+        println(s.TokenText())
+    }
+}
+```
+
+This prints `Ident`, `π`, `Int` and `0x10` on separate lines. `Scan()` returns an integer code for `EOF`, `Ident`, `Int`, `Float`, `Char`, `String`, `RawString`, `Comment` or an individual code point. `Peek()` looks ahead and `Next()` consumes one code point. Both ignore a leading byte order mark. Next clears the current token and invalidates its position.
+
+| Setting or result | Contract |
+|---|---|
+| `Mode` | The default `GoTokens` recognizes identifiers, numbers, quoted characters, strings, raw strings and comments. It skips comments. Zero returns individual code points. |
+| Mode bits | Combine `ScanIdents`, `ScanInts`, `ScanFloats`, `ScanChars`, `ScanStrings`, `ScanRawStrings`, `ScanComments` and `SkipComments` with bitwise OR. ScanFloats includes integers. SkipComments requires ScanComments. |
+| `Whitespace` | A bit mask for code points below 64. `GoWhitespace` selects tab, newline, carriage return and space. |
+| `ScanWith(test)` | A synchronous `func(int, int) bool` receives the code point and its zero-based index in a possible identifier. It applies to one Scan call. |
+| `Position` and `Pos()` | Use `p := &s.Position` for the start and `q := s.Pos()` for the following character. Positions have Filename, zero-based byte Offset, one-based Line and code point Column, IsValid and String. Init preserves Filename. |
+| `TokenText()` and `TokenBytes()` | Both return owned snapshots. Text replaces each invalid UTF-8 byte and NUL with U+FFFD. Bytes preserve the input exactly. |
+| `ErrorCount` and `LastError` | Track errors since Init. Lookahead can report an error in the following character. Check Init's returned error for the original I/O failure. |
+
+[The scanner cases](../tests/pass/go-text-scanner.gown) show partial input, custom identifiers and changing modes. The scanner uses memory proportional to the whole input. Lazy streaming and stored callbacks remain outside this port.
+
 ### Aligning text columns with tabs
 
 Import `"text/tabwriter"`. Create a writer with `tabwriter.NewWriter(&mut output, minwidth, tabwidth, padding, padchar, flags)`. It borrows the destination exclusively until the last use. The output must implement `io.Writer`.

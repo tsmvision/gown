@@ -1,0 +1,84 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/text/scanner/scanner_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"fmt"
+	"text/scanner"
+)
+
+func exercise(b &mut bytes.Buffer, mode, spaces int) {
+	var s scanner.Scanner
+	s.Init(b)
+	s.Mode = mode
+	s.Whitespace = spaces
+	for {
+		a := s.Peek()
+		tok := s.Scan()
+		p := &s.Position
+		q := s.Pos()
+		raw := s.TokenBytes()
+		fmt.Println(a, tok, scanner.TokenString(tok), p.Offset, p.Line, p.Column, q.Offset, q.Line, q.Column, hex.EncodeToString(raw), s.ErrorCount, s.LastError)
+		if tok == scanner.EOF { break }
+	}
+}
+
+func run(input &string, mode, spaces int) {
+	b := bytes.NewBufferString(input)
+	exercise(&mut b, mode, spaces)
+}
+
+func main() {
+	numbers := []string{
+		"0b0", "0b1010", "0B1110", "0b", "0b0190", "0b01a0",
+		"0b.", "0b.1", "0b1.0", "0b1e10", "0b1P-1", "0o0",
+		"0o1234", "0O1234", "0o", "0o8123", "0o1293", "0o12a3",
+		"0o.", "0o.2", "0o1.2", "0o1E+2", "0o1p10", "0",
+		"0123", "08123", "01293", "0F.", "0123F.", "0123456x",
+		"1", "1234", "1f", "0.", "123.", "0123.",
+		".0", ".123", ".0123", "0.0", "123.123", "0123.0123",
+		"0e0", "123e+0", "0123E-1", "0.e+1", "123.E-10", "0123.e123",
+		".0e-1", ".123E+10", ".0123E123", "0.0e1", "123.123E-10", "0123.0123e+456",
+		"0e", "0E+", "1e+f", "0p0", "1.0P-1", "0x0",
+		"0x1234", "0xcafef00d", "0XCAFEF00D", "0x", "0x1g", "0x0p0",
+		"0x12efp-123", "0xABCD.p+0", "0x.0189P-0", "0x1.ffffp+1023", "0x.", "0x0.",
+		"0x.0", "0x1.1", "0x1.1e0", "0x1.2gp1a", "0x0p", "0xeP-",
+		"0x1234PAB", "0x1.2p1a", "0b_1000_0001", "0o_600", "0_466", "1_000",
+		"1_000.000_1", "0x_f00d", "0x_f00d.0p1_2", "0b__1000", "0o60___0", "0466_",
+		"1_.", "0._1", "2.7_e0", "0x___0", "0x1.0_p0"}
+	for _, number := range numbers {
+		modes := []int{0, 8, 16, 1012}
+		for _, mode := range modes {
+			run(number, mode, scanner.GoWhitespace)
+		}
+	}
+	inputs := []string{"", "a_2 λ9 汉字\tž\n", "0b10 'z' .45e3 /*c*/a //d\n!", "a\r\nb\t c\r ", "\"a\\\"b\" `x\ny` 'π'", "ʚ_٢ //三\n\t*/4", "'' 'bad' '\\xZ' ", "a/*open", "b // next\n2", "x \"\\n\\a\\007\\u03A0\\U000000FF\"", "'x\n`end", "\t//c\n .8e-1 + 0x1.p2"}
+	for _, s := range inputs {
+		for mode := 0; mode < 1024; mode += 4 {
+			run(s, mode, scanner.GoWhitespace)
+		}
+		run(s, scanner.GoTokens, 0)
+		run(s, scanner.GoTokens, 1024)
+	}
+	for i := 0; i < 256; i++ {
+		b := bytes.NewBufferString("")
+		b.WriteByte(i)
+		b.WriteString("x")
+		exercise(&mut b, scanner.GoTokens, scanner.GoWhitespace)
+	}
+	for i := 0; i < 2; i++ {
+		b := bytes.NewBufferString("")
+		if i == 1 {
+			bom := []byte{239, 187, 191}
+			b.Write(bom)
+		}
+		for j := 0; j < 2049; j++ { b.WriteString("λ") }
+		ending := []byte{10, 239, 187, 191, 0, 128, 226, 130}
+		b.Write(ending)
+		exercise(&mut b, 1012, scanner.GoWhitespace)
+	}
+}

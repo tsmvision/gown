@@ -200,6 +200,7 @@ CASES = {
     "tests/pass/go-jsontext-value.gown": "ok\n",
     "tests/pass/go-jsontext-canonical.gown": "ok\n",
     "tests/pass/go-tabwriter.gown": "ok\n",
+    "tests/pass/go-text-scanner.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

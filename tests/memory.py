@@ -89,6 +89,7 @@ CASES = [
     ("tests/pass/go-jsontext-value.gown", "acquired=440 released=440 resized=172", False),
     ("tests/pass/go-jsontext-canonical.gown", "acquired=935 released=935 resized=289", False),
     ("tests/pass/go-tabwriter.gown", "acquired=112 released=112 resized=50", False),
+    ("tests/pass/go-text-scanner.gown", "acquired=168 released=168 resized=3", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),

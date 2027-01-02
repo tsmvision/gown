@@ -1,0 +1,10 @@
+package main
+import ("bytes"; "text/scanner")
+func main() {
+	b := bytes.NewBufferString("42")
+	var s scanner.Scanner
+	s.Init(&mut b)
+	p := &mut s.Position
+	s.Scan()
+	p.Line = 0
+}

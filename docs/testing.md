@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Text scanner checks
+
+For [the native cases](../tests/pass/go-text-scanner.gown), require `ok`, 168 acquisitions, 168 releases and three resizes at O0 and O2. Exercise failed reads with a complete prefix, malformed UTF-8, NUL, repeated EOF and live snapshots across a second Init. Run [the Go comparison](standard-library.md#reproduce-the-text-scanner-comparison) at both levels. The [compiler tests](../compiler/gownc/tests/text_scanner.rs) cover profiles, aliases and 20 invalid programs. Require all four actions to reject them before output.
+
 ## Tab writer checks
 
 Compare [the same driver](standard-library.md#reproduce-the-tab-writer-comparison) with Go at both optimization levels. The first pass drops the writer without flushing and measures the bytes already delivered. A second pass calls Flush and observes the final bytes. This arrangement respects the exclusive loan in both passes.
@@ -664,7 +668,7 @@ The original [closure](../examples/closure.gown) still requires five allocations
 
 ## Desktop acceptance
 
-The desktop job allows 45 minutes for the complete suite. On [run 243](https://github.com/tsmvision/gown/actions/runs/53168128800), macOS passed all 200 sanitizer cases and started fuzzing with about 75 seconds left in the original 30-minute window. Keep every verification step and each per-case timeout. A cancelled job remains unverified until its retry succeeds.
+The desktop job allows 60 minutes for the complete suite. On [run 287](https://github.com/tsmvision/gown/actions/runs/53231766354/job/164846268977), macOS passed 285 native cases, 956 diagnostics and 243 sanitizer cases. Fuzzing started with less than one minute left in the 45-minute window. The runner cancelled the job during fuzzing. The extra time applies to the whole job only. Keep every verification step and each per-case timeout. A cancelled job remains unverified until its retry succeeds.
 
 The [scheduler checks](scheduler.md#acceptance) replay 15 programs with one and three workers. Use [a waiting foreign function](../tests/scheduler/blocking.gown) to test independent task progress at O0 and O2. Run the [Go relay](scheduler.md#upstream-channel-chain) with 10,000 links on two workers. Measure the [common workload](../tests/scheduler/load.gown) in both modes at 64 tasks. The 10,000-task pooled run requires 10,000 registered waits, three process threads including main, each ID exactly once and zero remaining task records after reclamation. Keep raw times, peak resident bytes and process thread counts in the hosted log.
 

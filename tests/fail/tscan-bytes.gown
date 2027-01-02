@@ -1,0 +1,11 @@
+package main
+import ("bytes"; "text/scanner")
+func main() {
+	b := bytes.NewBufferString("42")
+	var s scanner.Scanner
+	s.Init(&mut b)
+	data := s.TokenBytes()
+	other := data
+	println(len(data))
+	println(len(other))
+}
