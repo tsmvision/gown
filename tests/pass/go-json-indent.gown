@@ -1,0 +1,66 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/scanner_test.go and indent.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+)
+
+func format(raw, compact, indented &string) {
+	source := bytes.NewBufferString(raw)
+	var a bytes.Buffer
+	var b bytes.Buffer
+	a.WriteString("x:")
+	b.WriteString("x:")
+	if json.Compact(&mut a, source.Bytes()) != nil { println("compact") }
+	if json.Indent(&mut b, source.Bytes(), ">", "--") != nil { println("indent") }
+	if a.String() != compact || b.String() != indented { println("output") }
+}
+
+func rollback(raw &string) {
+	dst := bytes.NewBufferString("old")
+	data := bytes.NewBufferString(raw)
+	if json.Compact(&mut dst, data.Bytes()) == nil { println("accepted") }
+	if json.Indent(&mut dst, data.Bytes(), "", "\t") == nil { println("accepted") }
+	if dst.String() != "old" { println("rollback") }
+}
+
+type Entry struct { Name string; N int }
+
+func encode() {
+	v := Entry{Name: "<π>", N: 42}
+	data, err := json.MarshalIndent(v, "", "\t")
+	v.Name = "changed"
+	expect := bytes.NewBufferString("{\n\t\"Name\": \"\\u003cπ\\u003e\",\n\t\"N\": 42\n}")
+	if err != nil || !bytes.Equal(data, expect.Bytes()) { println("record") }
+	var decoded Entry
+	if json.UnmarshalRequired(data, &mut decoded) != nil { println("decode") }
+	if decoded.Name != "<π>" || decoded.N != 42 { println("values") }
+	nums := []int{1, 2}
+	spaced, issue := json.MarshalIndent(nums, "@", "  ")
+	want := bytes.NewBufferString("[\n@  1,\n@  2\n@]")
+	if issue != nil || !bytes.Equal(spaced, want.Bytes()) { println("numbers") }
+}
+
+func main() {
+	format(" [1, [2]]\n  ", "x:[1,[2]]", "x:[\n>--1,\n>--[\n>----2\n>--]\n>]\n  ")
+	format(" 1\r\n ", "x:1", "x:1\r\n ")
+	format("[{ }, [\t]]", "x:[{},[]]", "x:[\n>--{},\n>--[]\n>]")
+	format(" {\" k \": \"a, \\\"[ ]\"}", "x:{\" k \":\"a, \\\"[ ]\"}", "x:{\n>--\" k \": \"a, \\\"[ ]\"\n>}")
+	rollback("")
+	rollback("[1,]")
+	rollback("true false")
+	rollback("{\"key\": [1}")
+	raw := []byte{0, 255, 60, 38, 62, 226, 128, 168, 226, 128, 169, 226, 128}
+	var out bytes.Buffer
+	json.HTMLEscape(&mut out, raw)
+	want := bytes.NewBuffer([]byte{0, 255})
+	want.WriteString("\\u003c\\u0026\\u003e\\u2028\\u2029")
+	want.Write(raw[11:])
+	if !bytes.Equal(out.Bytes(), want.Bytes()) { println("html") }
+	encode()
+	println("ok")
+}

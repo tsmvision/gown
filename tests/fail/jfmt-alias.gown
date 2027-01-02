@@ -1,0 +1,10 @@
+package main
+import (
+	"bytes"
+	"encoding/json"
+)
+func main() {
+	var dst bytes.Buffer
+	data := dst.Bytes()
+	json.Indent(&mut dst, data, "", " ")
+}

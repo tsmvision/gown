@@ -372,6 +372,7 @@ impl Table {
                     "encoding/json/object.gown",
                     "encoding/json/scanner.gown",
                     "encoding/json/encode.gown",
+                    "encoding/json/indent.gown",
                     "internal/utf8.gown",
                 ),
                 "bytes" => {
@@ -615,7 +616,7 @@ impl Table {
                     &[],
                 );
             }
-            let mut functions = lower_standard(source, &mut package_scope)?;
+            let mut functions = lower_standard(source, &mut package_scope, &mut result)?;
             if matches!(
                 path.as_str(),
                 "net/http"

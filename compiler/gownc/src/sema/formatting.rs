@@ -51,15 +51,13 @@ impl Builder<'_> {
                 at,
                 Action::Call(
                     vec![(t, Ty::String)],
-                    format!("log.fmt.{render}"),
+                    format!("fmt.{render}"),
                     vec![Argument::Value(data, ty, at)],
                 ),
             );
             Operand::Temp(t)
         } else {
-            self.print_arguments("log.fmt", render, args, at, site)?
-                .value(at)?
-                .0
+            self.print_arguments(render, args, at, site)?.value(at)?.0
         };
         let message = self.temporary_string(value, at);
         let status = self.temp();
@@ -102,7 +100,6 @@ impl Builder<'_> {
 
     pub(super) fn print_arguments(
         &mut self,
-        scope: &str,
         name: &str,
         args: Vec<Expr>,
         at: Span,
@@ -151,7 +148,7 @@ impl Builder<'_> {
                 pos,
                 Action::Call(
                     vec![(t, buf)],
-                    format!("{scope}.{helper}"),
+                    format!("fmt.{helper}"),
                     vec![
                         Argument::Value(out, buf, pos),
                         item,
@@ -170,7 +167,7 @@ impl Builder<'_> {
                 at,
                 Action::Call(
                     vec![(t, buf)],
-                    format!("{scope}.endLine"),
+                    "fmt.endLine".into(),
                     vec![Argument::Value(out, buf, at)],
                 ),
             );
@@ -184,7 +181,7 @@ impl Builder<'_> {
         if name.starts_with('S') {
             self.emit(
                 at,
-                Action::Call(vec![(t, Ty::String)], format!("{scope}.endText"), dest),
+                Action::Call(vec![(t, Ty::String)], "fmt.endText".into(), dest),
             );
             return Ok(CallResult::Value(Operand::Temp(t), Ty::String));
         }
@@ -196,7 +193,7 @@ impl Builder<'_> {
         };
         self.emit(
             at,
-            Action::Call(returns.clone(), format!("{scope}.{helper}"), dest),
+            Action::Call(returns.clone(), format!("fmt.{helper}"), dest),
         );
         Ok(CallResult::Many(returns))
     }

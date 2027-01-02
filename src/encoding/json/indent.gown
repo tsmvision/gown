@@ -1,0 +1,108 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/indent.go. See src/slices/LICENSE and PATENTS.
+
+// HTMLEscape copies raw runs, even if src is not valid JSON.
+func HTMLEscape(dst &mut bytes.Buffer, src &[]byte) {
+	start := 0
+	for i := 0; i < len(src); i++ {
+		c := src[i]
+		if c == 60 || c == 62 || c == 38 {
+			dst.Write(src[start:i])
+			dst.WriteString("\\u00")
+			dst.WriteByte(hexDigit(c >> 4))
+			dst.WriteByte(hexDigit(c & 15))
+			start = i+1
+		} else if c == 226 && i+2 < len(src) && src[i+1] == 128 && (src[i+2] == 168 || src[i+2] == 169) {
+			dst.Write(src[start:i])
+			dst.WriteString("\\u202")
+			dst.WriteByte(hexDigit(src[i+2] & 15))
+			i += 2
+			start = i+1
+		}
+	}
+	dst.Write(src[start:])
+}
+
+// A syntax error must leave previously accumulated output intact. Validate
+// first so the two passes can share src and omit a temporary output buffer.
+func Compact(dst &mut bytes.Buffer, src &[]byte) error {
+	if !Valid(src) { return errors.New("invalid JSON syntax") }
+	start := 0
+	for i := 0; i < len(src); {
+		if src[i] == 34 {
+			i = scanString(src, i)
+		} else if space(src[i]) {
+			if start < i { dst.Write(src[start:i]) }
+			i = skip(src, i)
+			start = i
+		} else {
+			i++
+		}
+	}
+	if start < len(src) { dst.Write(src[start:]) }
+	return nil
+}
+
+func newline(dst &mut bytes.Buffer, prefix, indent &string, depth int) {
+	dst.WriteByte(10)
+	dst.WriteString(prefix)
+	for i := 0; i < depth; i++ { dst.WriteString(indent) }
+}
+
+func Indent(dst &mut bytes.Buffer, src &[]byte, prefix, indent &string) error {
+	if !Valid(src) { return errors.New("invalid JSON syntax") }
+	depth := 0
+	for i := skip(src, 0); i < len(src); {
+		c := src[i]
+		switch c {
+		case 34:
+			end := scanString(src, i)
+			dst.Write(src[i:end])
+			i = end
+		case 91, 123:
+			dst.WriteByte(c)
+			i = skip(src, i+1)
+			if src[i] == c+2 {
+				dst.WriteByte(src[i])
+				i++
+			} else {
+				depth++
+				newline(dst, prefix, indent, depth)
+			}
+		case 93, 125:
+			depth--
+			newline(dst, prefix, indent, depth)
+			dst.WriteByte(c)
+			i++
+		case 44:
+			dst.WriteByte(c)
+			newline(dst, prefix, indent, depth)
+			i++
+		case 58:
+			dst.WriteByte(c)
+			dst.WriteByte(32)
+			i++
+		default:
+			dst.WriteByte(c)
+			i++
+		}
+		// Go preserves trailing whitespace exactly, including CRLF.
+		next := skip(src, i)
+		if next == len(src) && i < next { dst.Write(src[i:]) }
+		i = next
+	}
+	return nil
+}
+
+// MarshalIndent adapters pass their owned Marshal output to the same
+// formatter. Return an independent byte slice after the local buffer closes.
+func indentEncoded(data []byte, prefix, indent &string) ([]byte, error) {
+	var dst bytes.Buffer
+	err := Indent(&mut dst, data, prefix, indent)
+	if err != nil {
+		var empty []byte
+		return empty, err
+	}
+	return bytes.Clone(dst.Bytes()), nil
+}

@@ -24,13 +24,47 @@ pub(super) fn signature(ty: Ty) -> Signature {
     }
 }
 
-fn adapter(ty: Ty, encode: bool) -> Signature {
-    if !encode {
-        return signature(ty);
+#[derive(Clone, Copy, PartialEq)]
+enum Operation {
+    Decode,
+    Encode,
+    EncodeIndented,
+}
+
+impl Operation {
+    fn for_method(name: &str) -> Option<Self> {
+        match name {
+            "Unmarshal" | "UnmarshalRequired" => Some(Self::Decode),
+            "Marshal" => Some(Self::Encode),
+            "MarshalIndent" => Some(Self::EncodeIndented),
+            _ => None,
+        }
     }
-    Signature {
-        args: vec![(Mode::Shared, ty)],
-        ret: vec![Ty::Buffer(Element::Byte), Ty::Error],
+
+    fn input(self) -> usize {
+        usize::from(self == Self::Decode)
+    }
+
+    fn arity(self) -> usize {
+        match self {
+            Self::Decode => 2,
+            Self::Encode => 1,
+            Self::EncodeIndented => 3,
+        }
+    }
+
+    fn adapter(self, ty: Ty) -> Signature {
+        if self == Self::Decode {
+            return signature(ty);
+        }
+        let mut args = vec![(Mode::Shared, ty)];
+        if self == Self::EncodeIndented {
+            args.extend([(Mode::Shared, Ty::String); 2]);
+        }
+        Signature {
+            args,
+            ret: vec![Ty::Buffer(Element::Byte), Ty::Error],
+        }
     }
 }
 
@@ -88,16 +122,10 @@ impl Builder<'_> {
         args: &[Expr],
         at: Span,
     ) -> Result<Option<Signature>> {
-        if !matches!(
-            func.as_str(),
-            "json.Unmarshal" | "json.UnmarshalRequired" | "json.Marshal"
-        ) {
-            return Ok(None);
-        }
-        let encode = func == "json.Marshal";
-        let index = usize::from(!encode);
-        if args.len() != index + 1 {
-            return Err(at.error("E102", format!("'{func}' expects {} arguments", index + 1)));
+        let Some(op) = func.strip_prefix("json.").and_then(Operation::for_method) else { return Ok(None) };
+        let index = op.input();
+        if args.len() != op.arity() {
+            return Err(at.error("E102", format!("'{func}' expects {} arguments", op.arity())));
         }
         let input = &args[index];
         let Some(ty)=self.argument_type(input) else{
@@ -137,7 +165,7 @@ impl Builder<'_> {
                 .error("E102", "expanded JSON record exceeds 8192 storage words")
                 .help("encode or decode one layer of the record at a time"));
         }
-        if !encode && ty.record_id().is_none() && ty.needs_release() {
+        if op == Operation::Decode && ty.record_id().is_none() && ty.needs_release() {
             let owner = match &input.kind {
                 Value::Address(p, true) if matches!(p.part, Part::Whole | Part::Field(_)) => {
                     self.out.locals[self.vars[&p.name]].mode == Mode::Value
@@ -155,7 +183,7 @@ impl Builder<'_> {
             }
         }
         *func = format!("{func}.{}", suffix(ty));
-        Ok(Some(adapter(ty, encode)))
+        Ok(Some(op.adapter(ty)))
     }
 }
 
@@ -170,20 +198,17 @@ pub(super) fn decoders(
     for f in result.iter() {
         for inst in &f.code {
             let Action::Call(_,symbol,args)=&inst.op else{continue};
-            let encode = symbol.starts_with("json.Marshal.");
-            if symbol == WORD
-                || !(encode
-                    || symbol.starts_with("json.Unmarshal.")
-                    || symbol.starts_with("json.UnmarshalRequired."))
-            {
+            if symbol == WORD {
                 continue;
             }
-            let ty = match args[usize::from(!encode)] {
+            let Some((method, _)) = symbol.strip_prefix("json.").and_then(|s| s.split_once('.')) else { continue };
+            let Some(op) = Operation::for_method(method) else { continue };
+            let ty = match args[op.input()] {
                 Argument::Borrow(place, ..) => f.ty(place),
                 Argument::StaticString(_) => Ty::String,
                 _ => unreachable!("checked JSON argument"),
             };
-            requested.insert(symbol.clone(), (ty, encode));
+            requested.insert(symbol.clone(), (ty, op));
         }
     }
     if requested.is_empty() {
@@ -216,7 +241,7 @@ pub(super) fn decoders(
             },
         );
     }
-    for (symbol, (ty, encode)) in requested {
+    for (symbol, (ty, op)) in requested {
         let mut gen = Generator {
             records,
             table,
@@ -225,18 +250,18 @@ pub(super) fn decoders(
             required: symbol.starts_with("json.UnmarshalRequired."),
             aliases: vec![],
         };
-        if encode {
-            gen.marshal(ty)
-        } else {
-            gen.unmarshal(ty)
+        match op {
+            Operation::Decode => gen.unmarshal(ty),
+            Operation::Encode | Operation::EncodeIndented => {
+                gen.marshal(ty, op == Operation::EncodeIndented)
+            }
         }
         private.json_output_slot =
-            (!encode && ty.record_id().is_none() && ty.needs_release()).then_some(1);
+            (op == Operation::Decode && ty.record_id().is_none() && ty.needs_release())
+                .then_some(1);
         private.types.insert("Target".into(), ty);
         private.types.extend(gen.aliases);
-        private
-            .functions
-            .insert(symbol.clone(), adapter(ty, encode));
+        private.functions.insert(symbol.clone(), op.adapter(ty));
         let mut function = frontend::parse(&gen.code, true)?.functions.remove(0);
         function.name = symbol;
         result.push(lower_body(
@@ -280,10 +305,13 @@ impl<'a> Generator<'a> {
         writeln!(self.code, "var v{n} T{n}").unwrap();
         format!("v{n}")
     }
-    fn marshal(&mut self, ty: Ty) {
-        self.code.push_str(
-            "package adapter\nfunc marshal(src &Target) ([]byte,error){\nvar out []byte\n",
-        );
+    fn marshal(&mut self, ty: Ty, indent: bool) {
+        self.code
+            .push_str("package adapter\nfunc marshal(src &Target");
+        if indent {
+            self.code.push_str(", prefix, indent &string");
+        }
+        self.code.push_str(") ([]byte,error){\nvar out []byte\n");
         self.write_value(
             ty,
             if matches!(ty, Ty::Number(_)) {
@@ -292,7 +320,12 @@ impl<'a> Generator<'a> {
                 "src"
             },
         );
-        self.code.push_str("return out,nil\n}\n");
+        if indent {
+            self.code
+                .push_str("return json.indentEncoded(out,prefix,indent)\n}\n");
+        } else {
+            self.code.push_str("return out,nil\n}\n");
+        }
     }
     fn write_value(&mut self, ty: Ty, src: &str) {
         let n = self.next();

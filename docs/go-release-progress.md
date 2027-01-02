@@ -222,6 +222,10 @@ Step 08 adds [owned XML elements](language.md#copying-xml-elements) and fields c
 
 [Run 277](https://github.com/tsmvision/gown/actions/runs/53219506608) at `bc9bc23` was running on all three desktops at the last refresh. Runs 275 and 276 had passed Windows. Run 274 also passed Ubuntu. The latest full qualification remained [run 273](https://github.com/tsmvision/gown/actions/runs/53209874427) at `22bda4c`.
 
+[JSON formatting](language.md#formatting-json) adds Compact, Indent, HTMLEscape and MarshalIndent. A lone JSON import initially failed to link `bytes.bufferText` because the compiler renamed an imported function twice. Retaining dependency symbols also required updating the log renderer and the old UTF-8 name assertion. The revised tests require one linked implementation and reject using a transitive import directly. [Both builds](standard-library.md#reproduce-the-json-formatting-comparison) matched 61,178 Go results and released 64 allocations after 15 resizes. The fixed syntax error omits Go's byte offset. Local checks passed 721 workspace tests, 79 native cases, 455 diagnostics, 55 sanitizer cases, 362 fuzz seeds, 512 mutations and 12 new rejections through four compiler actions. Bundled source locations passed in both formats. Continue with buffered CSV output.
+
+[Run 274](https://github.com/tsmvision/gown/actions/runs/53215691344) at `f90ce01` passed all seven jobs. [Run 275](https://github.com/tsmvision/gown/actions/runs/53216781193) passed the three desktop jobs and the Windows and Ubuntu standalone checks. Run 276 passed Windows and Ubuntu. Run 277 passed Windows. The JSON scanner reached [run 278](https://github.com/tsmvision/gown/actions/runs/53220382904) at `703fd58`. The Mac installation remains at `44d0b33`.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

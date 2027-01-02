@@ -591,9 +591,11 @@ pub(crate) fn lower(
         result.extend(functions);
     }
     for mut f in http::transport(&result, options).map_err(|e| located(None, e))? {
-        f.source = None;
-        borrowck::check(&f, &view_bounds).map_err(report_for(None, f.standard))?;
-        result.push(f);
+        if linked.insert(f.name.clone()) {
+            f.source = None;
+            borrowck::check(&f, &view_bounds).map_err(report_for(None, f.standard))?;
+            result.push(f);
+        }
     }
     cmp::retain_reducers(&mut result);
     Ok(result)

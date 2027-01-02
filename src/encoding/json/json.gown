@@ -1,6 +1,9 @@
 package json
 
-import "errors"
+import (
+	"bytes"
+	"errors"
+)
 
 func space(b int) bool {
 	if b == 32 { return true }

@@ -79,6 +79,7 @@ fn file_handlers(result: &[Function], options: Options) -> Result<Vec<Function>>
     let bytes = (Mode::Shared, Ty::Buffer(Element::Byte));
     scope.register("asText", &[bytes], &[Ty::String]);
     scope.register("detect", &[bytes], &[Ty::String]);
+    let mut handlers = Vec::new();
     let mut fs = lower_standard(
         crate::stdlib::standard_source!(
             "net/http/files.gown",
@@ -86,6 +87,7 @@ fn file_handlers(result: &[Function], options: Options) -> Result<Vec<Function>>
             "internal/utf8.gown",
         ),
         &mut scope,
+        &mut handlers,
     )?;
     qualify(
         &mut fs,
@@ -95,7 +97,8 @@ fn file_handlers(result: &[Function], options: Options) -> Result<Vec<Function>>
             ("detect", "http.DetectContentType"),
         ],
     );
-    Ok(fs)
+    handlers.extend(fs);
+    Ok(handlers)
 }
 
 pub(super) fn transport(result: &[Function], options: Options) -> Result<Vec<Function>> {
@@ -134,6 +137,7 @@ pub(super) fn transport(result: &[Function], options: Options) -> Result<Vec<Fun
     let mut fs = lower_standard(
         crate::stdlib::standard_source!("net/http/transport.gown", "internal/utf8.gown",),
         &mut scope,
+        &mut handlers,
     )?;
     qualify(
         &mut fs,

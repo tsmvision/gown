@@ -1,0 +1,9 @@
+package main
+import (
+	"bytes"
+	"encoding/json"
+)
+func main() {
+	var data []byte
+	json.Compact(&mut data, data)
+}

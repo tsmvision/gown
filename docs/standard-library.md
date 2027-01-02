@@ -65,7 +65,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
-| [encoding/json](../src/encoding/json/scanner.gown) | [Valid](language.md#validating-json-syntax) checks a single JSON value, including fractions and exponents, on a shared byte slice. | Syntax is independent of the typed Marshal and Unmarshal adapters. The stack allows 10,000 levels. Streaming decoding and arbitrary destination types remain open. |
+| [encoding/json](../src/encoding/json/scanner.gown) | [Valid](language.md#validating-json-syntax) checks a single JSON value, including fractions and exponents, on a shared byte slice. | [Compact, Indent, HTMLEscape and MarshalIndent](language.md#formatting-json) use checked buffers. Syntax validation is independent of the typed Marshal and Unmarshal adapters. Formatting errors omit Go's byte offset. The stack allows 10,000 levels. Streaming decoding and arbitrary destination types remain open. |
 | [encoding/xml](../src/encoding/xml/xml.gown) | [EscapeText and Escape](language.md#escaping-xml-text) | Borrow an io.Writer exclusively and a byte slice for reading in alloc or std. Preserve empty writes and errors. [Name, Attr, StartElement, EndElement, ProcInst and SyntaxError](language.md#copying-xml-elements) support explicit copies, matching end names and error formatting. Token parsing, CopyToken and marshaling remain open. |
 | [encoding/hex](../src/encoding/hex/hex.gown) | Go hex.go. NewEncoder, NewDecoder, AppendEncode, AppendDecode and partial results for Decode and DecodeString. | An invalid last digit takes precedence over odd length. A complete preceding pair must fit the destination. Stream adapters exclusively borrow their endpoints. Short writes without an error report io.ErrShortWrite. |
 
@@ -114,6 +114,27 @@ do
     "$base/varints-$level" > "$base/varints-$level.txt"
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
+done
+```
+
+## Reproduce the JSON formatting comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). The [driver](../tests/stdlib/json-indent.gown) runs 59,130 inputs through Compact, Indent and HTMLEscape. It records success flags and the hexadecimal contents of each buffer including an existing prefix. A second set checks 2,048 MarshalIndent results with eight prefixes, eight indent strings, eight field values and four list lengths. The two native builds each matched all 61,178 lines.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/json-indent
+mkdir -p "$base"
+sed 's/\&string/string/g;s/\&\[\]byte/[]byte/g;s/copy(\&mut /copy(/g;s/\&mut /\&/g' tests/stdlib/json-indent.gown > "$base/json-indent.go"
+go run "$base/json-indent.go" > "$base/json-indent.expected"
+test "$(wc -l < "$base/json-indent.expected")" -eq 61178
+"$GOWN" emit-llvm tests/stdlib/json-indent.gown > "$base/json-indent.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/json-indent.ll" -o "$base/json-indent-$level"
+    "$base/json-indent-$level" > "$base/json-indent-$level.txt"
+    cmp "$base/json-indent.expected" "$base/json-indent-$level.txt"
+    wc -l "$base/json-indent-$level.txt"
 done
 ```
 

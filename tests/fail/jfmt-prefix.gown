@@ -1,0 +1,10 @@
+package main
+import (
+	"bytes"
+	"encoding/json"
+)
+func main() {
+	var data []int
+	var dst []byte
+	json.MarshalIndent(data, dst, "")
+}

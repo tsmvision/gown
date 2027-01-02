@@ -1,0 +1,83 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/scanner_test.go and indent.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+func show(src &[]byte) {
+	var compact bytes.Buffer
+	var indented bytes.Buffer
+	var html bytes.Buffer
+	compact.WriteString("x:")
+	indented.WriteString("x:")
+	html.WriteString("x:")
+	c := json.Compact(&mut compact, src)
+	d := json.Indent(&mut indented, src, ">", "--")
+	json.HTMLEscape(&mut html, src)
+	fmt.Println(c == nil, d == nil, hex.EncodeToString(compact.Bytes()), hex.EncodeToString(indented.Bytes()), hex.EncodeToString(html.Bytes()))
+}
+
+func variants(s &string) {
+	data := make([]byte, len(s))
+	copy(&mut data, s)
+	show(data)
+	for i := 0; i < len(data); i++ {
+		show(data[:i])
+		original := data[i]
+		for j := 0; j < 256; j++ {
+			data[i] = byte(j)
+			show(data)
+		}
+		data[i] = original
+	}
+}
+
+type Row struct { Name string; Index int }
+
+func marshal() {
+	parts := []string{"", "\t", "  ", "--", ">", "π", "a\nb", "<>&\""}
+	for _, prefix := range parts {
+		for _, indent := range parts {
+			for _, value := range parts {
+				var list []Row
+				for i := 0; i < 4; i++ {
+					list = append(list, Row{Name: strings.Clone(value), Index: i-2})
+					data, err := json.MarshalIndent(list, prefix, indent)
+					fmt.Println(err == nil, hex.EncodeToString(data))
+				}
+			}
+		}
+	}
+}
+
+func main() {
+	marshal()
+	variants("")
+	variants("  \t")
+	variants("1\n  ")
+	variants("-0.5e+007\t")
+	variants("null \n\r\t")
+	variants("[]")
+	variants(" [ ] \t ")
+	variants(" [1, [2], 3]\r\n")
+	variants("{\"\":2}")
+	variants("{\"\":\"<>&  \"}")
+	variants("[true,false,null,\"x\",1,1.5,0,-5e+2]")
+	variants(" [\" \\\\ \\\"{}[], : \",\"\\u005c\",\"\\/\"]  ")
+	variants("{\"items\":[{},[ ],{\"a\":false,\"a\":true}]} ")
+	variants("{\"a\":1} trailing")
+	variants("{")
+	variants("[1,]")
+	variants("{}")
+	variants("{\"x\":1}")
+	variants("{\" \": 1}")
+	variants("{\" \" :2}")
+}

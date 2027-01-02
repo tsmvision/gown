@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## JSON formatting
+
+[Compact and Indent](../src/encoding/json/indent.gown) share the input and borrow the output exclusively. Both run Valid first. An error leaves the caller's accumulated bytes untouched. An input from the same buffer conflicts with the write even if there is spare capacity. The formatter copies quoted strings verbatim. HTMLEscape accepts arbitrary input including NUL and malformed UTF-8, so use Buffer.Bytes for binary output. MarshalIndent shares the typed input, prefix and indentation for the call. It moves temporary encoded bytes into the formatter and returns independent storage.
+
 ## JSON syntax validation
 
 [Valid](../src/encoding/json/scanner.gown) borrows its input and retains no views. It pushes one closing byte per nonempty container, reuses slots across siblings and releases the stack on every exit. The input length bounds the scan. Nesting never grows the native call stack. The scanner consumes number spellings without conversion and checks string escapes without constructing decoded strings.

@@ -739,6 +739,31 @@ This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. A
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
+## Formatting JSON
+
+`json.Compact(&mut dst, data)` removes insignificant whitespace. `json.Indent(&mut dst, data, prefix, indent)` starts each nonempty element on a new line and preserves trailing whitespace. Both append to a `bytes.Buffer`. On invalid syntax they return an error and leave its previous contents intact. `json.HTMLEscape(&mut dst, data)` appends the input with `<`, `>`, `&`, U+2028 and U+2029 escaped. It accepts arbitrary bytes without validating JSON.
+
+```gown
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+)
+
+func main() {
+	values := []int{1, 2}
+	data, err := json.MarshalIndent(values, "", "  ")
+	if err != nil { return }
+	var out bytes.Buffer
+	if json.Compact(&mut out, data) == nil {
+		println(out.String())
+	}
+}
+```
+
+`json.MarshalIndent(value, prefix, indent)` accepts the same types as `json.Marshal` and returns owned bytes and an error. All four calls share their inputs. The three buffer operations require exclusive access to the destination. A view of that buffer cannot serve as its input.
+
 ## Validating JSON syntax
 
 `json.Valid(data)` borrows a byte slice for the call. It returns true for one complete JSON value with optional surrounding spaces, tabs, carriage returns and newlines. It accepts numbers outside the range of Gown integers. Use `json.Unmarshal` separately to check whether the value fits a destination.

@@ -301,16 +301,19 @@ fn builtin(n: &str) -> bool {
 
 // A compiler-assisted package can import another bundled package. Keep
 // the innermost origin for errors and carry it through the later loan pass.
+// Dependencies already have their canonical symbols. Only qualify this
+// package's own functions, including callbacks, in the caller.
 fn lower_standard(
     source: &'static crate::StandardSource,
     table: &mut Table,
+    dependencies: &mut Vec<Function>,
 ) -> Result<Vec<Function>> {
     let report = |mut error: crate::Diagnostic| {
         error.standard.get_or_insert(source);
         error
     };
     let mut module = frontend::parse(source.joined, true).map_err(report)?;
-    let mut result = table
+    let result = table
         .import(
             std::mem::take(&mut module.imports),
             !module.records.is_empty(),
@@ -321,8 +324,8 @@ fn lower_standard(
     for function in &mut functions {
         function.standard = Some(source);
     }
-    result.extend(functions);
-    Ok(result)
+    dependencies.extend(result);
+    Ok(functions)
 }
 
 fn record_widths<'a>(
@@ -3091,7 +3094,7 @@ impl Builder<'_> {
                 return self.logger_print(None, &name, args, at, site);
             }
             if package == "fmt" && self.mixed_print("fmt", &name, &args) {
-                return self.print_arguments("fmt", &name, args, at, site);
+                return self.print_arguments(&name, args, at, site);
             }
             if package == "iter" && matches!(name.as_str(), "Pull" | "Pull2") {
                 return Err(at

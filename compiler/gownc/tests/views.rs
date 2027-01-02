@@ -175,7 +175,16 @@ fn buffer_reads_keep_the_view_and_remaining_data_separate() {
 fn buffer_delimiters_and_string_boundaries_are_checked_before_lowering() {
     let only_bytes = emit_llvm(&program("b.ReadRune(); b.UnreadRune()")).unwrap();
     assert!(only_bytes.contains("@gown.bytes.decodeLastBuffered("));
-    assert!(!only_bytes.contains("@gown.utf8.DecodeLastRune("));
+    // The buffer calls one linked UTF-8 implementation. Its import still
+    // belongs to bytes and cannot be used by the caller without an import.
+    assert_eq!(
+        only_bytes
+            .matches("define internal { i64, i64 } @gown.utf8.DecodeLastRune(")
+            .count(),
+        1
+    );
+    assert!(!only_bytes.contains("@gown.bytes.utf8.DecodeLastRune("));
+    reject(&program("utf8.DecodeLastRune(b.Bytes())"), "E101");
     let example = include_str!("../../../tests/pass/go-buffer-text.gown");
     let ir = emit_llvm(example).unwrap();
     assert!(ir.contains("@gown.bytes.Buffer.WriteRune("));

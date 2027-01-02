@@ -1,0 +1,11 @@
+package main
+import (
+	"bytes"
+	"encoding/json"
+)
+func main() {
+	var data []int
+	ref := &mut data
+	json.MarshalIndent(data, "", "")
+	println(len(ref))
+}
