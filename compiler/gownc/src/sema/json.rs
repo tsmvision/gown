@@ -199,22 +199,18 @@ impl Builder<'_> {
                 .error("E102", "expanded JSON record exceeds 8192 storage words")
                 .help("encode or decode one layer of the record at a time"));
         }
-        if op.decodes() && ty.record_id().is_none() && ty.needs_release() {
-            let owner = match &input.kind {
-                Value::Address(p, true) if matches!(p.part, Part::Whole | Part::Field(_)) => {
-                    self.out.locals[self.vars[&p.name]].mode == Mode::Value
-                }
-                _ => false,
-            };
-            if !owner {
-                return Err(input
-                    .at
-                    .error(
-                        "E102",
-                        "JSON replacement requires a whole owned destination",
-                    )
-                    .help("use &mut on an owner, then borrow it after decoding"));
-            }
+        if op.decodes()
+            && ty.record_id().is_none()
+            && ty.needs_release()
+            && !self.owns_destination(input)
+        {
+            return Err(input
+                .at
+                .error(
+                    "E102",
+                    "JSON replacement requires a whole owned destination",
+                )
+                .help("use &mut on an owner, then borrow it after decoding"));
         }
         *func = format!("{func}.{}", suffix(ty));
         Ok(Some(op.adapter(ty)))
@@ -300,7 +296,7 @@ pub(super) fn decoders(
                 gen.marshal(ty, op)
             }
         }
-        private.json_output_slot =
+        private.owned_output_slot =
             (op.decodes() && ty.record_id().is_none() && ty.needs_release()).then_some(1);
         if matches!(op, Operation::DecodeReader | Operation::EncodeWriter) {
             private

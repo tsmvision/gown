@@ -378,7 +378,9 @@ impl Table {
                 | Ty::BufferedWriter
                 | Ty::CsvReader
                 | Ty::CsvWriter
-                | Ty::TabWriter),
+                | Ty::TabWriter
+                | Ty::GobEncoder
+                | Ty::GobDecoder),
             ) = self.types.get(qualified.as_ref())
             {
                 if p.mode == Mode::Value {

@@ -1,0 +1,15 @@
+package main
+
+import (
+	"bytes"
+	"encoding/gob"
+)
+
+func main() {
+	var b bytes.Buffer
+	n := 7
+	e := gob.NewEncoder(&mut b)
+	view := &mut n
+	e.Encode(n)
+	println(*view)
+}

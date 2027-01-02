@@ -1,0 +1,12 @@
+package main
+
+import (
+	"bytes"
+	"encoding/gob"
+)
+
+func main() {
+	var b bytes.Buffer
+	n := 7
+	c := make(chan gob.Encoder, 1)
+}

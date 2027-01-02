@@ -337,6 +337,10 @@ impl Table {
                         "encoding/ascii85/stream.gown",
                     )
                 }
+                "encoding/gob" => {
+                    self.gob_signatures();
+                    standard_source!("encoding/gob/encode.gown", "encoding/gob/decode.gown")
+                }
                 "encoding/hex" => {
                     self.hex_signatures();
                     standard_source!(
@@ -450,6 +454,7 @@ impl Table {
             // Package bodies have their own scope. Only their public signatures
             // participate in argument lowering in the importing file.
             let mut package_scope = Table {
+                bundled_gob: path == "encoding/gob",
                 options: Options {
                     library: true,
                     ..self.options

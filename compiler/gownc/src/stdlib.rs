@@ -92,6 +92,7 @@ const PACKAGES: &[Entry] = &[
     ("encoding/base64", None),
     ("encoding/binary", None),
     ("encoding/csv", None),
+    ("encoding/gob", None),
     ("encoding/hex", None),
     ("encoding/json", None),
     (

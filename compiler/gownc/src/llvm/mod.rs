@@ -94,6 +94,7 @@ fn ty(t: Ty) -> String {
         Ty::CsvReader => "%csv.reader".into(),
         Ty::CsvWriter => "%csv.writer".into(),
         Ty::TabWriter => "%tabwriter.writer".into(),
+        Ty::GobEncoder | Ty::GobDecoder => "ptr".into(),
         Ty::Logger => "%logger".into(),
         Ty::HexDumper => "%hex.dumper".into(),
         Ty::CodecWriter(crate::Codec::Hex) | Ty::CodecReader(crate::Codec::Hex) => {
@@ -1194,6 +1195,28 @@ done:
     }
     if uses(Ty::TabWriter) || calls("tabwriter.NewWriter") {
         header.push_str(include_str!("tabwriter.ll"));
+    }
+    if uses(Ty::GobEncoder)
+        || uses(Ty::GobDecoder)
+        || calls("gob.NewEncoder")
+        || calls("gob.NewDecoder")
+    {
+        // Gob handles point at the original borrowed interface. Load that pointer
+        // only when invoking a checked Gown operation, never copy the endpoint.
+        for (receiver, method, operation) in [
+            ("Encoder", "Encode", "encode"),
+            ("Decoder", "Decode", "decode"),
+        ] {
+            if calls(&format!("gob.New{receiver}")) {
+                writeln!(header, "define internal ptr @gown.gob.New{receiver}(ptr %stream) {{\n  ret ptr %stream\n}}").unwrap();
+            }
+            for (_, suffix) in crate::GOB_VALUES {
+                let name = format!("gob.{receiver}.{method}{suffix}");
+                if calls(&name) {
+                    writeln!(header, "define internal %error @gown.{name}(ptr %owner, ptr %arg) {{\n  %stream = load ptr, ptr %owner\n  %err = call %error @gown.gob.{operation}{suffix}(ptr %stream, ptr %arg)\n  ret %error %err\n}}").unwrap();
+                }
+            }
+        }
     }
     if uses(Ty::Logger) || calls("log.New") {
         header.push_str(include_str!("logger.ll"));

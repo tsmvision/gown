@@ -94,6 +94,8 @@ pub(crate) enum Ty {
     CsvReader,
     CsvWriter,
     TabWriter,
+    GobEncoder,
+    GobDecoder,
     HexDumper,
     CodecWriter(Codec),
     CodecReader(Codec),
@@ -359,6 +361,23 @@ impl fmt::Display for Callback {
         Ok(())
     }
 }
+
+// Each suffix names a private pair of checked Gown functions in encoding/gob.
+const GOB_VALUES: &[(Ty, &str)] = &[
+    (Ty::Bool, "Bool"),
+    (Ty::INT, "Int"),
+    (Ty::Number(Integer::Uint64), "Uint64"),
+    (Ty::Float(Float::F32), "Float32"),
+    (Ty::Float(Float::F64), "Float64"),
+    (Ty::Buffer(Element::Byte), "Bytes"),
+    (Ty::String, "String"),
+    (Ty::Number(Integer::Int8), "Int8"),
+    (Ty::Number(Integer::Int16), "Int16"),
+    (Ty::Number(Integer::Int32), "Int32"),
+    (Ty::Number(Integer::Uint8), "Uint8"),
+    (Ty::Number(Integer::Uint16), "Uint16"),
+    (Ty::Number(Integer::Uint32), "Uint32"),
+];
 
 impl Ty {
     pub(crate) const READER: Self = Self::Interface(0);

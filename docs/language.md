@@ -1869,6 +1869,41 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Encoding basic values with gob
+
+Import `"encoding/gob"` in the alloc or std profile. Construct an encoder from an `io.Writer` and a decoder from an `io.Reader`. Each borrows its stream exclusively through the last use. Bind each handle locally and pass it to helpers as `&mut gob.Encoder` or `&mut gob.Decoder`.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "encoding/gob"
+)
+
+func main() {
+    var b bytes.Buffer
+    enc := gob.NewEncoder(&mut b)
+    n := 7
+    if enc.Encode(n) != nil { return }
+    dec := gob.NewDecoder(&mut b)
+    var result int16
+    if dec.Decode(&mut result) == nil { println(result) }
+}
+```
+
+`Encode(value)` reads a named value and writes one complete message. `Decode(&mut destination)` consumes one message and assigns the result only on success. Both return an `error`. Reading a new length at the end of the stream returns `io.EOF`. A partially read length or body returns `io.ErrUnexpectedEOF`. A short write without a reported error returns `io.ErrShortWrite`.
+
+| Value | Wire and destination rules |
+|---|---|
+| `bool` | Its own wire type. |
+| `int`, `int8`, `int16`, `int32`, `int64` | Signed integers share a wire type. Reject a result outside the destination range. |
+| `byte`, `uint8`, `uint16`, `uint32`, `uint64` | Unsigned integers share a second wire type. Signed and unsigned values cannot be interchanged. |
+| `float32`, `float64` | Use the Go float64 representation. Narrowing allows infinities and rejects finite overflow. |
+| `[]byte`, `string` | Distinct wire types. Decode into a whole owner or owned field. Strings require valid UTF-8 without NUL. Bytes may contain any value. |
+
+Records, maps, arrays, other slices, interfaces, registration and custom codecs are outside this subset. The decoder checks the singleton field and rejects trailing data within the frame.
+
 ## Encoding JSON with encoding/json/v2
 
 Import `"encoding/json/v2"` to bind `json`. The original `"encoding/json"` also binds `json`. Give at least one path an alias when using both. The compiler specializes the following calls for the named input or destination type.

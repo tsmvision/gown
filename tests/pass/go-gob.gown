@@ -1,0 +1,235 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/gob/codec_test.go and encoder_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/gob"
+	"errors"
+	"io"
+	"math"
+)
+
+func write(e &mut gob.Encoder, value int) {
+	if e.Encode(value) != nil { println("write integer") }
+}
+
+func read(d &mut gob.Decoder, want int) {
+	var value int
+	if d.Decode(&mut value) != nil || value != want { println("integer") }
+}
+
+func numbers() {
+	var b bytes.Buffer
+	e := gob.NewEncoder(&mut b)
+	write(&mut e, 7)
+	wire := []byte{3, 4, 0, 14}
+	if !bytes.Equal(b.Bytes(), wire) { println("wire") }
+	b.Reset()
+	enc := gob.NewEncoder(&mut b)
+	x := int8(-128)
+	y := int16(32767)
+	z := int32(-2147483648)
+	i := uint8(255)
+	j := uint16(65535)
+	k := uint32(4294967295)
+	var last uint64 = 18446744073709551615
+	flag := true
+	enc.Encode(x)
+	enc.Encode(y)
+	enc.Encode(z)
+	enc.Encode(i)
+	enc.Encode(j)
+	enc.Encode(k)
+	enc.Encode(last)
+	enc.Encode(flag)
+	write(&mut enc, -9223372036854775808)
+	d := gob.NewDecoder(&mut b)
+	var a int8
+	var c int16
+	var f int32
+	var s uint8
+	var t uint16
+	var u uint32
+	var v uint64
+	var yes bool
+	if d.Decode(&mut a) != nil || a != x { println("int8") }
+	if d.Decode(&mut c) != nil || c != y { println("int16") }
+	if d.Decode(&mut f) != nil || f != z { println("int32") }
+	if d.Decode(&mut s) != nil || s != i { println("uint8") }
+	if d.Decode(&mut t) != nil || t != j { println("uint16") }
+	if d.Decode(&mut u) != nil || u != k { println("uint32") }
+	if d.Decode(&mut v) != nil || v != last { println("uint64") }
+	if d.Decode(&mut yes) != nil || !yes { println("bool") }
+	read(&mut d, -9223372036854775808)
+	if !errors.Is(d.Decode(&mut a), io.EOF) || a != x { println("eof") }
+}
+
+func floats() {
+	var b bytes.Buffer
+	e := gob.NewEncoder(&mut b)
+	x := float32(1.25)
+	y := math.MaxFloat64
+	z := math.Inf(-1)
+	w := math.Float64frombits(9223372036854775808)
+	e.Encode(x)
+	e.Encode(y)
+	e.Encode(z)
+	e.Encode(w)
+	d := gob.NewDecoder(&mut b)
+	var a float32
+	var c float64
+	if d.Decode(&mut a) != nil || a != x { println("float32") }
+	if d.Decode(&mut a) == nil || a != x { println("float32 overflow") }
+	if d.Decode(&mut a) != nil || !math.IsInf(float64(a), -1) { println("infinity") }
+	if d.Decode(&mut c) != nil || !math.Signbit(c) { println("signed zero") }
+}
+
+func overflow() {
+	var b bytes.Buffer
+	e := gob.NewEncoder(&mut b)
+	write(&mut e, -129)
+	write(&mut e, 32768)
+	write(&mut e, 2147483648)
+	var x uint64 = 4294967296
+	e.Encode(x)
+	e.Encode(x)
+	e.Encode(x)
+	write(&mut e, 1)
+	write(&mut e, 2)
+	d := gob.NewDecoder(&mut b)
+	a := int8(5)
+	c := int16(6)
+	f := int32(7)
+	s := uint8(8)
+	t := uint16(9)
+	u := uint32(10)
+	if d.Decode(&mut a) == nil || a != 5 { println("overflow int8") }
+	if d.Decode(&mut c) == nil || c != 6 { println("overflow int16") }
+	if d.Decode(&mut f) == nil || f != 7 { println("overflow int32") }
+	if d.Decode(&mut s) == nil || s != 8 { println("overflow uint8") }
+	if d.Decode(&mut t) == nil || t != 9 { println("overflow uint16") }
+	if d.Decode(&mut u) == nil || u != 10 { println("overflow uint32") }
+	if d.Decode(&mut s) == nil || s != 8 { println("wrong type") }
+	read(&mut d, 2)
+}
+
+func blobs() {
+	var b bytes.Buffer
+	src := make([]byte, 65537)
+	for i := 0; i < len(src); i++ { src[i] = (i*137)%256 }
+	s := "雪π"
+	var empty []byte
+	enc := gob.NewEncoder(&mut b)
+	if enc.Encode(src) != nil || enc.Encode(s) != nil || enc.Encode(empty) != nil { println("payload") }
+	d := gob.NewDecoder(&mut b)
+	raw := []byte{5}
+	text := "before"
+	if d.Decode(&mut raw) != nil || !bytes.Equal(src, raw) { println("large") }
+	if d.Decode(&mut text) != nil || text != s { println("unicode") }
+	if d.Decode(&mut raw) != nil || len(raw) != 0 { println("empty") }
+	if !errors.Is(d.Decode(&mut text), io.EOF) || text != s { println("after") }
+	b.Reset()
+	if text != s { println("lifetime") }
+}
+
+func badText(data []byte) {
+	r := bytes.NewReader(data)
+	d := gob.NewDecoder(&mut r)
+	s := "before"
+	if d.Decode(&mut s) == nil || s != "before" { println("text") }
+}
+
+func reject(data []byte, short bool) {
+	r := bytes.NewReader(data)
+	d := gob.NewDecoder(&mut r)
+	n := 19
+	err := d.Decode(&mut n)
+	if err == nil || n != 19 { println("malformed") }
+	if short && !errors.Is(err, io.ErrUnexpectedEOF) { println("truncated") }
+}
+
+func malformed() {
+	reject([]byte{0}, false)
+	reject([]byte{3, 4, 1, 0}, false)
+	reject([]byte{4, 4, 0, 2, 1}, false)
+	reject([]byte{3, 4, 0, 254}, false)
+	reject([]byte{1, 255}, false)
+	reject([]byte{247}, false)
+	reject([]byte{254, 1}, true)
+	reject([]byte{3}, true)
+	reject([]byte{3, 4, 0}, true)
+	reject([]byte{251, 2, 0, 0, 0, 0}, false)
+	reject([]byte{251, 1, 255, 255, 255, 255}, true)
+	badText([]byte{4, 12, 0, 1, 0})
+	badText([]byte{4, 12, 0, 1, 255})
+	badText([]byte{4, 12, 0, 2, 65})
+	raw := []byte{4, 10, 0, 0, 65}
+	r := bytes.NewReader(raw)
+	d := gob.NewDecoder(&mut r)
+	keep := []byte{8, 9}
+	if d.Decode(&mut keep) == nil || len(keep) != 2 || keep[0] != 8 { println("partial") }
+}
+
+type Chunks struct { count int; mode int }
+
+func (c &mut Chunks) Read(p &mut []byte) (int, error) {
+	c.count++
+	if c.mode == 1 { return 0, nil }
+	if c.mode == 2 { return 0, io.ErrShortBuffer }
+	if c.count == 1 { p[0] = 3; return 1, nil }
+	if c.count == 2 { p[0] = 4; return 1, nil }
+	if c.count == 3 { p[0] = 0; return 1, nil }
+	if c.count == 4 { p[0] = 13; return 1, io.EOF }
+	return 0, io.EOF
+}
+
+func (c &mut Chunks) Write(p &[]byte) (int, error) {
+	c.count++
+	if c.mode == 2 { return 0, io.ErrShortBuffer }
+	return len(p)-1, nil
+}
+
+func streams() {
+	var src Chunks
+	d := gob.NewDecoder(&mut src)
+	read(&mut d, -7)
+	if src.count != 4 { println("overread") }
+	n := 23
+	for mode := 1; mode <= 2; mode++ {
+		f := Chunks{mode: mode}
+		r := gob.NewDecoder(&mut f)
+		err := r.Decode(&mut n)
+		if mode == 1 && (!errors.Is(err, io.ErrNoProgress) || f.count != 100) { println("stalled") }
+		if mode == 2 && !errors.Is(err, io.ErrShortBuffer) { println("read error") }
+		w := gob.NewEncoder(&mut f)
+		fail := w.Encode(n)
+		if mode == 1 && !errors.Is(fail, io.ErrShortWrite) { println("short write") }
+		if mode == 2 && !errors.Is(fail, io.ErrShortBuffer) { println("write error") }
+	}
+}
+
+type Item struct { S string; B []byte }
+func fields() {
+	var b bytes.Buffer
+	src := Item{S: "ok", B: []byte{4, 3}}
+	var dst Item
+	e := gob.NewEncoder(&mut b)
+	if e.Encode(src.S) != nil || e.Encode(src.B) != nil { println("fields"); return }
+	d := gob.NewDecoder(&mut b)
+	if d.Decode(&mut dst.S) != nil || d.Decode(&mut dst.B) != nil { println("fields"); return }
+	if !bytes.Equal(src.B, dst.B) || dst.S != src.S { println("field contents") }
+}
+
+func main() {
+	fields()
+	numbers()
+	floats()
+	overflow()
+	blobs()
+	malformed()
+	streams()
+	println("ok")
+}

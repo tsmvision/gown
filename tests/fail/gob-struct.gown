@@ -1,0 +1,14 @@
+package main
+
+import (
+	"bytes"
+	"encoding/gob"
+)
+
+func main() {
+	var b bytes.Buffer
+	n := 7
+	e := gob.NewEncoder(&mut b)
+	var x bytes.Buffer
+	e.Encode(x)
+}

@@ -6,6 +6,7 @@ mod defer;
 mod errors;
 mod formatting;
 use defer::{CallSite, Deferred};
+mod gob;
 mod http;
 mod interfaces;
 mod json;
@@ -73,8 +74,9 @@ struct Table {
     interface_base: usize,
     testing: Option<Ty>,
     bundled_fs: bool,
-    // Only for a generated decoder whose call site requires a whole owner.
-    json_output_slot: Option<Slot>,
+    // Only checked decoders whose call sites require a whole destination owner.
+    owned_output_slot: Option<Slot>,
+    bundled_gob: bool,
     fields: std::rc::Rc<Vec<HashMap<String, usize>>>,
     c_records: HashSet<usize>,
     c_imports: HashSet<String>,
@@ -129,6 +131,12 @@ impl Table {
             {
                 Err(at.error("E205", format!("{n} needs a borrowed writer and cannot be stored or returned by value"))
                     .help("use w := csv.NewWriter(&mut target) or borrow &mut csv.Writer"))
+            }
+            Type::Named(n)
+                if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::GobEncoder | Ty::GobDecoder)) =>
+            {
+                Err(at.error("E205", format!("{n} borrows a stream and cannot be stored or returned by value"))
+                    .help("bind the result of gob.NewEncoder or gob.NewDecoder locally and pass &mut"))
             }
             Type::Named(n)
                 if self.types.get(self.qualified(n, at)?.as_ref()) == Some(&Ty::TabWriter) =>
@@ -278,6 +286,8 @@ impl Table {
             Ty::CsvReader => Some("csv.Reader"),
             Ty::CsvWriter => Some("csv.Writer"),
             Ty::TabWriter => Some("tabwriter.Writer"),
+            Ty::GobEncoder => Some("gob.Encoder"),
+            Ty::GobDecoder => Some("gob.Decoder"),
             Ty::Logger => Some("log.Logger"),
             Ty::NopReader(false) if name == "WriteTo" => {
                 return Err(at
@@ -811,6 +821,10 @@ fn lower_declarations(
                     .map(|generic| (generic.at, format!("while checking {base}[{ty}]")))
             })
         });
+        if table.bundled_gob {
+            table.owned_output_slot =
+                matches!(f.name.as_str(), "decodeBytes" | "decodeString").then_some(1);
+        }
         result.push(
             lower_body(f, table, &mut tasks, vec![], None)
                 .and_then(|body| {
@@ -1054,6 +1068,8 @@ impl Builder<'_> {
             Ty::CsvReader => "csv.Reader".into(),
             Ty::CsvWriter => "csv.Writer".into(),
             Ty::TabWriter => "tabwriter.Writer".into(),
+            Ty::GobEncoder => "gob.Encoder".into(),
+            Ty::GobDecoder => "gob.Decoder".into(),
             Ty::Logger => "log.Logger".into(),
             Ty::BytesReader => "bytes.Reader".into(),
             Ty::StringReader => "strings.Reader".into(),
@@ -1389,7 +1405,7 @@ impl Builder<'_> {
                 if self.out.ty(dest).needs_release() {
                     if self.out.locals[dest.slot].mode != Mode::Value
                         && !matches!(self.out.locals[dest.slot].ty, Ty::OwnedRecord(..))
-                        && self.table.json_output_slot != Some(dest.slot)
+                        && self.table.owned_output_slot != Some(dest.slot)
                     {
                         return Err(at.error("E102", "only an owner can replace the collection"));
                     }
@@ -2070,6 +2086,15 @@ impl Builder<'_> {
         self.emit(at, Action::Compute(t, op, a, b, ty));
         Operand::Temp(t)
     }
+    fn owns_destination(&self, input: &Expr) -> bool {
+        match &input.kind {
+            Value::Address(p, true) if matches!(p.part, Part::Whole | Part::Field(_)) => {
+                matches!(self.vars.get(&p.name), Some(&slot) if self.out.locals[slot].mode == Mode::Value)
+            }
+            _ => false,
+        }
+    }
+
     fn argument_type(&self, dst: &Expr) -> Option<Ty> {
         if self.is_discard(dst) {
             return Some(Ty::DiscardWriter);
@@ -2555,6 +2580,14 @@ impl Builder<'_> {
                             "a CSV writer cannot move away from its borrowed target",
                         )
                         .help("flush it in its declaring scope or pass &mut csv.Writer"));
+                }
+                if matches!(ty, Ty::GobEncoder | Ty::GobDecoder) {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "a gob handle cannot move away from its borrowed stream",
+                        )
+                        .help("pass &mut gob.Encoder or &mut gob.Decoder"));
                 }
                 if ty == Ty::TabWriter {
                     return Err(at
@@ -3487,7 +3520,9 @@ impl Builder<'_> {
         if name == "sql.OpenTest" && args.len() == 2 {
             name.push_str(".exec");
         }
-        let adapter = if matches!(name.as_str(), "io.MultiReader" | "io.MultiWriter") {
+        let adapter = if matches!(name.as_str(), "gob.Encoder.Encode" | "gob.Decoder.Decode") {
+            Some(self.gob_adapter(&mut name, &args, at)?)
+        } else if matches!(name.as_str(), "io.MultiReader" | "io.MultiWriter") {
             let (interface, result) = if name == "io.MultiReader" {
                 (Ty::READER, Ty::MultiReader)
             } else {
@@ -3925,6 +3960,8 @@ impl Builder<'_> {
                 | Ty::CsvReader
                 | Ty::CsvWriter
                 | Ty::TabWriter
+                | Ty::GobEncoder
+                | Ty::GobDecoder
                 | Ty::HexDumper
                 | Ty::CodecReader(_)
                 | Ty::CodecWriter(_)

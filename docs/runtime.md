@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Gob storage and stream lifetimes
+
+[Each gob handle](language.md#encoding-basic-values-with-gob) keeps a pointer to a borrowed stream interface. The handle cannot escape its scope, transfer to a worker or alias the endpoint while live. A method reborrows that interface for one call. The Gown encoder writes one owned length-prefixed message. The decoder consumes one declared frame at a time. It rejects lengths of 8 GiB and above, reads in chunks of at most 32 KiB and grows storage only as input arrives. The final payload can still require substantial memory. Bound untrusted streams separately with io.LimitReader.
+
+The decoder checks the wire type, singleton field, value bounds, text validity and end of the message before assignment. Only the two private byte and string decoders may replace an owned destination through their second parameter. Callers must supply a whole owner or its owned field. A failed decode leaves the value intact. Neither handle closes the underlying stream.
+
 ## JSON v2 storage
 
 [The four operations](language.md#encoding-json-with-encodingjsonv2) use checked Gown adapters. The decoder validates the entire input with jsontext before extracting fields. Unknown members can therefore be skipped without a second recursive parser. Decoding into temporary owners keeps the caller's value valid on syntax, shape or read failure. Null initializes a fresh zero value. Assignment transfers ownership only after the final delimiter. MarshalWrite releases the encoded buffer on success and on write failure. UnmarshalRead releases all bytes collected from a finite reader on either path.

@@ -1,0 +1,66 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/gob/codec_test.go and encoder_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/gob"
+	"encoding/hex"
+	"fmt"
+	"math"
+)
+
+func numbers(i int, u uint64, f float64) {
+	var b bytes.Buffer
+	e := gob.NewEncoder(&mut b)
+	flag := i < 0
+	a := e.Encode(i)
+	c := e.Encode(u)
+	j := e.Encode(f)
+	k := e.Encode(flag)
+	wire := hex.EncodeToString(b.Bytes())
+	d := gob.NewDecoder(&mut b)
+	var dst int
+	var word uint64
+	var real float64
+	var neg bool
+	t := d.Decode(&mut dst)
+	v := d.Decode(&mut word)
+	w := d.Decode(&mut real)
+	x := d.Decode(&mut neg)
+	fmt.Println(wire, a == nil && c == nil && j == nil && k == nil, t == nil && v == nil && w == nil && x == nil, dst == i, word == u, math.Float64bits(real) == math.Float64bits(f), flag == neg)
+}
+
+func blobs(n int, label string) {
+	src := make([]byte, n)
+	for i := 0; i < n; i++ { src[i] = byte((n+i*137)%256) }
+	var b bytes.Buffer
+	e := gob.NewEncoder(&mut b)
+	a := e.Encode(src)
+	c := e.Encode(label)
+	wire := hex.EncodeToString(b.Bytes())
+	d := gob.NewDecoder(&mut b)
+	var raw []byte
+	var s string
+	t := d.Decode(&mut raw)
+	v := d.Decode(&mut s)
+	fmt.Println(wire, a == nil && c == nil, t == nil && v == nil, bytes.Equal(src, raw), label == s)
+}
+
+func main() {
+	for i := -1024; i <= 1024; i++ { numbers(i, uint64(i+1024), float64(i)/7.0) }
+	var bit uint64 = 1
+	for bit != 0 {
+		numbers(-1, bit, math.Float64frombits(bit))
+		numbers(1, bit-1, math.Float64frombits(bit-1))
+		bit = bit << 1
+	}
+	numbers(-9223372036854775808, 18446744073709551615, math.Inf(-1))
+	numbers(9223372036854775807, 0, math.Inf(1))
+	numbers(0, 5, math.Float64frombits(9221120237041090561))
+	for n := 0; n <= 512; n++ { blobs(n, "é雪") }
+	blobs(32768, "")
+	blobs(65537, "hello")
+}

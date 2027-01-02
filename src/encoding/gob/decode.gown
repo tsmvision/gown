@@ -1,0 +1,202 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/gob/decode.go, decoder.go and
+// src/internal/saferio/io.go. See src/slices/LICENSE and PATENTS.
+
+func truncated(err error) error {
+	if errors.Is(err, io.EOF) { return io.ErrUnexpectedEOF }
+	return err
+}
+
+func readLength(r &mut io.Reader) (int, error) {
+	b := make([]byte, 8)
+	_, err := io.ReadFull(r, &mut b[:1])
+	if err != nil { return 0, err }
+	if b[0] < 128 { return b[0], nil }
+	n := 256-b[0]
+	if n > 8 { return 0, badNumber() }
+	_, fail := io.ReadFull(r, &mut b[:n])
+	if fail != nil { return 0, truncated(fail) }
+	var size uint64
+	for i := 0; i < n; i++ { size = size << 8 | uint64(b[i]) }
+	if size >= tooBig { return 0, badLength() }
+	return int(size), nil
+}
+
+// An announced size does not justify a full allocation. Grow only after
+// actual data arrives. Never read beyond this message's last byte.
+func message(r &mut io.Reader) ([]byte, error) {
+	n, err := readLength(r)
+	if err != nil {
+		var empty []byte
+		return empty, err
+	}
+	size := n
+	if size > 32768 { size = 32768 }
+	data := make([]byte, size)
+	if size == n {
+		_, status := io.ReadFull(r, &mut data)
+		if status != nil { return data, truncated(status) }
+		return data, nil
+	}
+	var body bytes.Buffer
+	for n > 0 {
+		if size > n { size = n }
+		_, failure := io.ReadFull(r, &mut data[:size])
+		if failure != nil { return data, truncated(failure) }
+		body.Write(data[:size])
+		n -= size
+	}
+	return bytes.Clone(body.Bytes()), nil
+}
+
+func get(data &[]byte, pos int) (uint64, int) {
+	if pos >= len(data) { return 0, -1 }
+	if data[pos] < 128 { return uint64(data[pos]), pos+1 }
+	n := 256-data[pos]
+	if n > 8 || len(data)-pos-1 < n { return 0, -1 }
+	var x uint64
+	for i := 1; i <= n; i++ { x = x << 8 | uint64(data[pos+i]) }
+	return x, pos+n+1
+}
+
+func header(data &[]byte, id int) (uint64, int, error) {
+	kind, next := get(data, 0)
+	if next < 0 { return 0, 0, badNumber() }
+	if kind != uint64(id*2) { return 0, 0, errors.New("gob: incompatible wire type") }
+	field, after := get(data, next)
+	if after < 0 || field != 0 { return 0, 0, errors.New("gob: invalid singleton field") }
+	x, end := get(data, after)
+	if end < 0 { return 0, 0, badNumber() }
+	return x, end, nil
+}
+
+func number(r &mut io.Reader, id int) (uint64, error) {
+	data, err := message(r)
+	if err != nil { return 0, err }
+	x, end, status := header(data, id)
+	if status != nil { return 0, status }
+	if end != len(data) { return 0, badLength() }
+	return x, nil
+}
+
+func decodeBool(r &mut io.Reader, dst &mut bool) error {
+	x, err := number(r, 1)
+	if err == nil { *dst = x != 0 }
+	return err
+}
+
+func toInt(x uint64) int {
+	v := int(x >> 1)
+	if x & 1 != 0 { return ^v }
+	return v
+}
+
+func decodeInt(r &mut io.Reader, dst &mut int) error {
+	x, err := number(r, 2)
+	if err == nil { *dst = toInt(x) }
+	return err
+}
+
+func decodeUint64(r &mut io.Reader, dst &mut uint64) error {
+	x, err := number(r, 3)
+	if err == nil { *dst = x }
+	return err
+}
+
+func decodeFloat32(r &mut io.Reader, dst &mut float32) error {
+	x, err := number(r, 4)
+	if err != nil { return err }
+	v := math.Float64frombits(bits.ReverseBytes64(x))
+	magnitude := math.Abs(v)
+	if magnitude > math.MaxFloat32 && magnitude <= math.MaxFloat64 {
+		return errors.New("gob: value for float32 out of range")
+	}
+	*dst = float32(v)
+	return nil
+}
+
+func decodeFloat64(r &mut io.Reader, dst &mut float64) error {
+	x, err := number(r, 4)
+	if err == nil { *dst = math.Float64frombits(bits.ReverseBytes64(x)) }
+	return err
+}
+
+func payload(r &mut io.Reader, id int) ([]byte, error) {
+	data, err := message(r)
+	if err != nil { return data, err }
+	size, start, status := header(data, id)
+	if status != nil { return data, status }
+	if size != uint64(len(data)-start) { return data, badLength() }
+	return bytes.Clone(data[start:]), nil
+}
+
+func decodeInt8(r &mut io.Reader, dst &mut int8) error {
+	x, err := number(r, 2)
+	if err != nil { return err }
+	v := toInt(x)
+	if v < -128 || v > 127 { return errors.New("gob: value for int8 out of range") }
+	*dst = int8(v)
+	return nil
+}
+
+func decodeInt16(r &mut io.Reader, dst &mut int16) error {
+	x, err := number(r, 2)
+	if err != nil { return err }
+	v := toInt(x)
+	if v < -32768 || v > 32767 { return errors.New("gob: value for int16 out of range") }
+	*dst = int16(v)
+	return nil
+}
+
+func decodeInt32(r &mut io.Reader, dst &mut int32) error {
+	x, err := number(r, 2)
+	if err != nil { return err }
+	v := toInt(x)
+	if v < -2147483648 || v > 2147483647 { return errors.New("gob: value for int32 out of range") }
+	*dst = int32(v)
+	return nil
+}
+
+func decodeUint8(r &mut io.Reader, dst &mut uint8) error {
+	x, err := number(r, 3)
+	if err != nil { return err }
+	if x > 255 { return errors.New("gob: value for uint8 out of range") }
+	*dst = uint8(x)
+	return nil
+}
+
+func decodeUint16(r &mut io.Reader, dst &mut uint16) error {
+	x, err := number(r, 3)
+	if err != nil { return err }
+	if x > 65535 { return errors.New("gob: value for uint16 out of range") }
+	*dst = uint16(x)
+	return nil
+}
+
+func decodeUint32(r &mut io.Reader, dst &mut uint32) error {
+	x, err := number(r, 3)
+	if err != nil { return err }
+	if x > 4294967295 { return errors.New("gob: value for uint32 out of range") }
+	*dst = uint32(x)
+	return nil
+}
+
+func decodeBytes(r &mut io.Reader, dst &mut []byte) error {
+	data, err := payload(r, 5)
+	if err != nil { return err }
+	*dst = data
+	return nil
+}
+
+func decodeString(r &mut io.Reader, dst &mut string) error {
+	data, err := payload(r, 6)
+	if err != nil { return err }
+	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		return errors.New("gob: invalid Gown text")
+	}
+	var buf bytes.Buffer
+	buf.Write(data)
+	*dst = buf.String()
+	return nil
+}
