@@ -1,0 +1,43 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func main() {
+	a := time.UnixMilli(-1)
+	b := time.UnixMicro(-1)
+	if a.Unix() != -1 || a.UnixMicro() != -1000 || b.UnixMilli() != -1 { println("epoch") }
+	if a.Compare(b) != -1 || b.Compare(a) != 1 || a.Compare(a) != 0 { println("comparison") }
+	micro := time.UnixMicro(-9223372036854775808)
+	milli := time.UnixMilli(9223372036854775807)
+	if micro.UnixMicro() != -9223372036854775808 || milli.UnixMilli() != 9223372036854775807 { println("range") }
+
+	x, err := time.Parse(time.DateTime, "2021-01-01 12:34:56")
+	if err != nil { println("parse"); return }
+	year, week := x.ISOWeek()
+	if year != 2020 || week != 53 || x.YearDay() != 1 { println("new year") }
+	if x.Format(time.DateOnly) != "2021-01-01" || x.Format(time.TimeOnly) != "12:34:56" { println("layout") }
+	if x.Format(time.Layout) != "01/01 12:34:56PM '21 +0000" { println("reference") }
+	leap, bad := time.Parse(time.DateOnly, "2000-12-31")
+	if bad != nil || leap.YearDay() != 366 { println("leap") }
+
+	var zero time.Time
+	past := zero.Add(-500000000)
+	rounded := past.Round(time.Second)
+	truncated := past.Truncate(time.Second)
+	if !rounded.IsZero() || truncated.Sub(zero) != -time.Second { println("tie") }
+	late := time.Unix(4102444800, 0)
+	if late.Sub(zero) != 9223372036854775807 || zero.Sub(late) != -9223372036854775808 { println("overflow") }
+	if time.Since(zero) != 9223372036854775807 || time.Until(zero) != -9223372036854775808 { println("elapsed") }
+
+	now := time.Now()
+	wall := now.Round(0)
+	local := now.Local()
+	if !now.Equal(wall) || now == wall || wall != local || now.Compare(local) != 0 { println("clock") }
+	tick := now.Add(1)
+	if tick.Sub(now) != 1 || !tick.After(now) || !now.Before(tick) { println("tick") }
+	println("ok")
+}

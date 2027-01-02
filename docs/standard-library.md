@@ -24,6 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. Duration text and general location loading remain open. |
 | [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. [Default logging](language.md#default-logging) uses stderr and a literal prefix. Source file lookup, redirection and termination helpers remain open. |
 | [flag](../src/flag/flag.gown) | [FlagSet initialization and numeric declarations](language.md#numeric-flags-and-initialization), Bool, String, Lookup, Set, Parse and argument accessors | Owned descriptors, ContinueOnError, int64 and desktop uint64 in alloc and std. [Float64](../src/flag/float.gown) requires std. Global arguments, callbacks, usage generation and automatic exit remain open. |
 | [fmt](../src/fmt/format.gown) | [Sprint, Append, Fprint and Print families](language.md#choosing-an-output-destination), each with newline and integer format variants. Errorf retains one prefix. | Plain and newline calls can mix int, string and bool. Writers are exclusive. Standard output requires std. More argument types, formatted text and scanning remain open. |
@@ -139,6 +140,28 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the timestamp comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). The [Go test](../tests/stdlib/timeunits-oracle.go) and [Gown test](../tests/stdlib/timeunits.gown) construct the same 2,048 UTC timestamps and 13 intervals. They also compare eleven signed millisecond and microsecond counts, including both int64 extrema. No locale or clock reading is needed for this comparison.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/timeunits
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/timeunits-oracle.go)"
+go run tests/stdlib/timeunits-oracle.go > "$base/want.txt"
+"$GOWN" emit-llvm tests/stdlib/timeunits.gown > "$base/timeunits.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/timeunits.ll" -o "$base/timeunits-$level"
+    "$base/timeunits-$level" > "$base/result-$level.txt"
+    cmp "$base/want.txt" "$base/result-$level.txt"
+    wc -l "$base/result-$level.txt"
+done
+```
+
+Expect 196,707 matching values per build. These include ISO years and weeks, days of the year, both Unix counts, rounded and truncated timestamps and elapsed durations in both directions. The [native fixture](../tests/pass/go-timeunits.gown) checks the live clock, negative half-second tie, ordinal date, layout constants and saturation.
 
 ## Reproduce the JPEG writing comparison
 

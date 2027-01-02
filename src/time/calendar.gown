@@ -57,6 +57,10 @@ func civil(t &Time) (int, int) {
 
 func TimeDate(t &Time) (int, int, int) {
 	d, _ := civil(t)
+	return calendarDate(d)
+}
+
+func calendarDate(d int) (int, int, int) {
 	n := floorDiv(d, 146097)
 	y := 400*n
 	d = d - 146097*n

@@ -548,14 +548,14 @@ fn compute(t: Temp, op: Op, x: &Operand, y: &Operand, kind: Ty) -> String {
         Op::Ge => "sge",
     };
     if kind == Ty::Instant {
-        // Go 1 compares the calendar instant and location. Clock samples
-        // are private metadata for elapsed time and socket deadlines.
+        // Go's == includes the location and monotonic clock value.
+        // Time.Equal uses the selected clock alone.
         let mut code = String::new();
         let join = if matches!(op, Op::Eq) { "and" } else { "or" };
-        for i in 0..4 {
+        for i in 0..6 {
             write!(code, "%x{t}.{i} = extractvalue %instant {}, {i}\n  %y{t}.{i} = extractvalue %instant {}, {i}\n  %eq{t}.{i} = icmp {cmp} i64 %x{t}.{i}, %y{t}.{i}\n  ", value(x), value(y)).unwrap();
         }
-        return format!("{code}%wall{t} = {join} i1 %eq{t}.0, %eq{t}.1\n  %zone{t} = {join} i1 %eq{t}.2, %eq{t}.3\n  %cmp{t} = {join} i1 %wall{t}, %zone{t}\n  %t{t} = zext i1 %cmp{t} to i64");
+        return format!("{code}%wall{t} = {join} i1 %eq{t}.0, %eq{t}.1\n  %zone{t} = {join} i1 %eq{t}.2, %eq{t}.3\n  %clock{t} = {join} i1 %eq{t}.4, %eq{t}.5\n  %located{t} = {join} i1 %wall{t}, %zone{t}\n  %cmp{t} = {join} i1 %located{t}, %clock{t}\n  %t{t} = zext i1 %cmp{t} to i64");
     }
     if kind == Ty::Error {
         let join = if matches!(op, Op::Eq) { "and" } else { "or" };

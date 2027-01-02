@@ -1,0 +1,74 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time.go.
+// See src/slices/LICENSE and PATENTS.
+
+func UnixMilli(msec int64) Time {
+	return Unix(msec/1000, (msec%1000)*1000000)
+}
+
+func UnixMicro(usec int64) Time {
+	return Unix(usec/1000000, (usec%1000000)*1000)
+}
+
+func TimeUnixMilli(t &Time) int64 {
+	return TimeUnix(t)*1000+TimeNanosecond(t)/1000000
+}
+
+func TimeUnixMicro(t &Time) int64 {
+	return TimeUnix(t)*1000000+TimeNanosecond(t)/1000
+}
+
+func TimeYearDay(t &Time) int {
+	year, month, day := TimeDate(t)
+	return daysBefore(year, month)+day
+}
+
+// The Thursday of a Monday-based week determines its ISO year.
+func TimeISOWeek(t &Time) (int, int) {
+	days, _ := civil(t)
+	thursday := days+3-(days%7+7)%7
+	y, m, d := calendarDate(thursday)
+	return y, (daysBefore(y, m)+d-1)/7+1
+}
+
+// Both arguments are in [0, d). Avoid computing a+b when it would
+// overflow a signed duration.
+func addRemainder(a, b, d int) int {
+	if a >= d-b { return a-(d-b) }
+	return a+b
+}
+
+// Return the remainder of absolute nanoseconds since 0001-01-01 UTC.
+// The full timestamp may be much larger than a signed duration.
+func remainder(sec, ns, d int) int {
+	if 1000000000%d == 0 { return ns%d }
+	if d%1000000000 == 0 {
+		scale := d/1000000000
+		s := sec%scale
+		if s < 0 { s += scale }
+		return s*1000000000+ns
+	}
+	// Reduce after each doubling instead of storing a 128-bit product.
+	s := sec%d
+	if s < 0 { s += d }
+	r := ns%d
+	for scale := 1000000000; scale > 0; scale = scale>>1 {
+		if scale&1 != 0 { r = addRemainder(r, s, d) }
+		s = addRemainder(s, s, d)
+	}
+	return r
+}
+
+func rounded(t &Time, d int, nearest bool) Time {
+	sec, ns, offset, zone, _, _ := parts(t)
+	wall := compose(sec, ns, offset, zone, 0, 0)
+	if d <= 0 { return wall }
+	r := remainder(sec, ns, d)
+	if nearest && r >= d-r { return shiftInstant(wall, d-r) }
+	return shiftInstant(wall, -r)
+}
+
+func TimeRound(t &Time, d int) Time { return rounded(t, d, true) }
+
+func TimeTruncate(t &Time, d int) Time { return rounded(t, d, false) }

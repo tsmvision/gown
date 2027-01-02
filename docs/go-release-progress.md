@@ -378,6 +378,10 @@ Step 09 adds [JPEG pixels](language.md#decoding-jpeg-pixels) within the 81 devel
 
 [Baseline JPEG writing](language.md#writing-jpeg-files) matched 936 Go encodings and 1,689,222 bytes at each optimization level. Go read every Gown output. The two JPEG reader comparisons, installed and compiler checks, sanitizer, 104 balanced acquisitions, 13 negative programs on four commands, manual, contracts and lint passed. The negative-origin chroma check rejects missing storage before writing. All 14 archive, compression and image paths now have implementations among the 81 development imports. Continue with step 10 clocks. Step 14 still needs a symbol and behavior audit. Homebrew remains at `44d0b33` with 45 paths.
 
+[Run 317](https://github.com/tsmvision/gown/actions/runs/53266832785) at `8f1e60f` has Windows and Ubuntu running with macOS queued. [Run 307](https://github.com/tsmvision/gown/actions/runs/53261310874) is retrying its canceled macOS job after reaching the previous 60-minute limit. Windows and Ubuntu passed. [Run 302](https://github.com/tsmvision/gown/actions/runs/53255117966) remains the last seven-job pass at 73 paths.
+
+Step 10 starts with [epoch units, calendar fields, comparisons, rounding and saturating elapsed time](language.md#clock-units-and-rounding). The 81 development paths now include the updated clock. Two builds each matched 196,707 reference values. Local verification passed all 847 Rust tests, 512 fuzz mutations, controlled timers on both schedulers, 11 invalid programs across four commands, ASan, six balanced allocations, the manual, installed standard imports, contracts and lint. Integrate the duration text comparison next. Homebrew remains at `44d0b33` with 45 paths.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

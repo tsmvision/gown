@@ -4092,7 +4092,7 @@ func main() {
 | `t.UTC()`, `t.Local()` | Return the same instant with the UTC or local location. |
 | `t.Date()`, `t.Clock()` | Return year, month, day or hour, minute, second in the selected location. Read individual fields with `Year`, `Month`, `Day`, `Hour`, `Minute` and `Second`. |
 | `t.Weekday()`, `t.Zone()` | Read the weekday or an owned zone abbreviation with its offset in seconds east of UTC. `time.Month` and `time.Weekday` are integer aliases. Months run from `time.January` (1) to `time.December` (12). Weekdays run from `time.Sunday` (0) to `time.Saturday` (6). |
-| `t.IsZero()`, `t.Equal(u)`, `t.Before(u)`, `t.After(u)` | The zero value is 0001-01-01 00:00:00 UTC. These methods compare instants. The operators `==` and `!=` also compare locations. |
+| `t.IsZero()`, `t.Equal(u)`, `t.Before(u)`, `t.After(u)` | The zero value is 0001-01-01 00:00:00 UTC. These methods compare instants. The operators `==` and `!=` also compare locations and monotonic clock readings. |
 | `t.Add(d)`, `t.Sub(u)` | Shift a timestamp by a duration or get the elapsed duration between two timestamps. `Sub` uses the monotonic clock when both values carry a reading. |
 | `time.After(d)` | Return a receive-only `<-chan time.Time`. It delivers one timestamp when due and stays open. Both `len` and `cap` report zero. |
 
@@ -4111,11 +4111,37 @@ func main() {
 }
 ```
 
-The `time` package exports 15 layout strings. Use `time.RFC822` for `"02 Jan 06 15:04 MST"` and `time.RFC822Z` for `"02 Jan 06 15:04 -0700"`. Other layouts include `ANSIC`, `UnixDate`, `RubyDate`, `RFC850`, `RFC1123`, `RFC1123Z`, `RFC3339`, `RFC3339Nano`, `Kitchen`, `Stamp`, `StampMilli`, `StampMicro` and `StampNano`. Qualify each name with the imported package name. A shared string parameter can read a layout directly. The assignment `s := time.RFC822` gives `s` its own string. Assigning to the constant fails with `E202`.
+The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `DateOnly` and `TimeOnly`. Use `time.RFC822` for `"02 Jan 06 15:04 MST"` and `time.RFC822Z` for `"02 Jan 06 15:04 -0700"`. Other layouts include `ANSIC`, `UnixDate`, `RubyDate`, `RFC850`, `RFC1123`, `RFC1123Z`, `RFC3339`, `RFC3339Nano`, `Kitchen`, `Stamp`, `StampMilli`, `StampMicro` and `StampNano`. Qualify each name with the imported package name. A shared string parameter can read a layout directly. The assignment `s := time.RFC822` gives `s` its own string. Assigning to the constant fails with `E202`.
 
 `time.Duration` is currently an alias for signed `int` nanoseconds. Use `time.Duration(n)` or multiply by `time.Nanosecond`, `time.Microsecond`, `time.Millisecond`, `time.Second`, `time.Minute` or `time.Hour`. A signal has type `struct{}` and value `struct{}{}`. Use `ch := make(chan struct{}, 1)` and `ch <- struct{}{}` for an explicit notification.
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
+
+### Clock units and rounding
+
+Use `time.UnixMilli(n)` or `time.UnixMicro(n)` for signed counts since 1970 UTC. The result uses the local location. Read a count back with `t.UnixMilli()` or `t.UnixMicro()`. A partial unit rounds toward the earlier instant, so one microsecond before the epoch gives −1 millisecond. The requested count must fit in int64.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    t, err := time.Parse(time.DateTime, "2021-01-01 12:34:56")
+    if err != nil { return }
+    year, week := t.ISOWeek()
+    hour := t.Round(time.Hour)
+    println(year)
+    println(week)
+    println(hour.Format(time.TimeOnly))
+}
+```
+
+January 1, 2021 belongs to ISO week 53 of 2020. The example prints `2020`, `53` and `13:00:00` on separate lines. YearDay counts from 1 in the calendar year.
+
+- `t.Compare(u)` returns −1, 0 or 1 for earlier, equal or later. Comparisons and Sub use monotonic readings when both operands have one.
+- `t.Truncate(d)` rounds down to a multiple of d since year 1 UTC. `t.Round(d)` chooses the nearest multiple, rounding ties toward the later instant. Both preserve the location and discard the monotonic reading. A nonpositive interval only discards that reading.
+- `time.Until(t)` measures the time left until t. Sub, Since and Until clamp results outside the signed 64-bit nanosecond range. UTC and Local discard the monotonic reading.
 
 ### Collections of owners
 

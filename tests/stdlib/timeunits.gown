@@ -1,0 +1,49 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func stamp(t time.Time) {
+	println(t.Unix())
+	println(t.Nanosecond())
+}
+
+func main() {
+	values := []int{-9223372036854775808, -9223372036854775807, -62135596800000001, -1000001, -1001, -1, 0, 1, 999, 1000001, 9223372036854775807}
+	for i := 0; i < len(values); i++ {
+		a := time.UnixMilli(values[i])
+		b := time.UnixMicro(values[i])
+		stamp(a)
+		stamp(b)
+		println(a.UnixMilli())
+		println(b.UnixMicro())
+		println(a.Compare(b))
+		println(a.Sub(b))
+		println(b.Sub(a))
+	}
+	scales := []int{-1, 0, 1, 3, 7, 1000, 999999999, 1000000000, 1234567891, 3600000000000, 86400000000000, 8812793384913, 9223372036854775807}
+	for i := 0; i < 2048; i++ {
+		sec := (i*98174323999)%386800000000-101340000000
+		ns := (i*10000007)%2000000000-1000000000
+		value := time.Unix(sec, ns)
+		t := value.UTC()
+		y, w := t.ISOWeek()
+		println(t.YearDay())
+		println(y)
+		println(w)
+		println(t.UnixMilli())
+		println(t.UnixMicro())
+		for j := 0; j < len(scales); j++ {
+			d := scales[j]
+			stamp(t.Truncate(d))
+			stamp(t.Round(d))
+			u := t.Add(d)
+			println(t.Compare(u))
+			println(t.Sub(u))
+			println(u.Sub(t))
+		}
+	}
+}

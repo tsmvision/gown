@@ -211,7 +211,7 @@ Use the [deterministic clock](../tests/clock.gown) for elapsed time and the [TCP
 
 ## Go 1.0.1 time layouts
 
-[Check every exported layout](../tests/pass/go-time-layouts.gown) with an import alias. Compare the strings byte for byte, test the old compact spelling, read a map key, copy into a writable slice and print after deferral. Expect `02 Jan 06 15:04 MST`, `02 Jan 06 15:04 -0700` and `3:04PM` on successive lines. Run under both optimization levels and the address sanitizer.
+[Check the original 15 exported layouts](../tests/pass/go-time-layouts.gown) with an import alias. Compare the strings byte for byte, test the old compact spelling, read a map key, copy into a writable slice and print after deferral. Expect `02 Jan 06 15:04 MST`, `02 Jan 06 15:04 -0700` and `3:04PM` on successive lines. Run under both optimization levels and the address sanitizer.
 
 [An assignment to a layout](../tests/fail/time-constant.gown) must fail with `E202` on line 6. Require the same diagnostic from checking and emission with a note on the import. The [compiler tests](../compiler/gownc/tests/cancellation.rs) also reject an unknown layout.
 
@@ -332,6 +332,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 ## Base32 and Base64 stream checks
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
+
+## Clock conversion and arithmetic checks
+
+[The native fixture](../tests/pass/go-timeunits.gown) checks signed epochs, local and wall readings, date layouts, ISO boundaries, rounding and both elapsed bounds. The difference from the zero time to 2100-01-01 UTC previously appeared negative. Expect 9,223,372,036,854,775,807 nanoseconds in that direction and −9,223,372,036,854,775,808 in reverse. Expect six allocations, six releases and ten resizes. [The compiler checks](../compiler/gownc/tests/timeunits.rs) cover import aliases, std access and 11 negative programs. Repeat [the Go comparison](standard-library.md#reproduce-the-timestamp-comparison) after arithmetic or representation changes.
 
 ## JPEG writing checks
 

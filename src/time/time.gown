@@ -1,9 +1,9 @@
 // Copyright 2009 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
+// license.
 //
-// Adapted from go1.0.1 src/pkg/time/time.go.
-// See upstream/go1.0.1/LICENSE and PATENTS.
+// Adapted from go1.27.5 src/time/time.go.
+// See src/slices/LICENSE and PATENTS.
 package time
 
 import "errors"
@@ -44,36 +44,66 @@ func TimeIsZero(t &Time) bool {
 }
 
 func TimeUTC(t &Time) Time {
-	sec, nsec, _, _, mono, live := parts(t)
-	return compose(sec, nsec, 0, 0, mono, live)
+	sec, nsec, _, _, _, _ := parts(t)
+	return compose(sec, nsec, 0, 0, 0, 0)
 }
 
 func TimeLocal(t &Time) Time {
-	sec, nsec, _, _, mono, live := parts(t)
-	return compose(sec, nsec, 0, -1, mono, live)
+	sec, nsec, _, _, _, _ := parts(t)
+	return compose(sec, nsec, 0, -1, 0, 0)
 }
 
-func TimeAfter(t &Time, u Time) bool {
-	ts, tn, _, _, _, _ := parts(t)
-	us, un, _, _, _, _ := parts(u)
-	return ts > us || ts == us && tn > un
+func TimeCompare(t &Time, u Time) int {
+	ts, tn, _, _, tm, tl := parts(t)
+	us, un, _, _, um, ul := parts(u)
+	if tl != 0 && ul != 0 {
+		ts = tm
+		us = um
+	} else if ts == us {
+		ts = tn
+		us = un
+	}
+	if ts < us { return -1 }
+	if ts > us { return 1 }
+	return 0
 }
 
-func TimeBefore(t &Time, u Time) bool {
-	ts, tn, _, _, _, _ := parts(t)
-	us, un, _, _, _, _ := parts(u)
-	return ts < us || ts == us && tn < un
-}
+func TimeAfter(t &Time, u Time) bool { return TimeCompare(t, u) > 0 }
 
-func TimeEqual(t &Time, u Time) bool {
-	ts, tn, _, _, _, _ := parts(t)
-	us, un, _, _, _, _ := parts(u)
-	return ts == us && tn == un
+func TimeBefore(t &Time, u Time) bool { return TimeCompare(t, u) < 0 }
+
+func TimeEqual(t &Time, u Time) bool { return TimeCompare(t, u) == 0 }
+
+const (
+	maxDuration = 9223372036854775807
+	minDuration = -9223372036854775808
+)
+
+func subMono(t, u int) int {
+	d := t-u
+	if d < 0 && t > u { return maxDuration }
+	if d > 0 && t < u { return minDuration }
+	return d
 }
 
 func TimeSub(t &Time, u Time) int {
 	ts, tn, _, _, tm, tl := parts(t)
 	us, un, _, _, um, ul := parts(u)
-	if tl != 0 && ul != 0 { return tm - um }
-	return (ts - us)*1000000000 + (tn - un)
+	if tl != 0 && ul != 0 { return subMono(tm, um) }
+	// Verify the candidate against the full seconds and nanoseconds.
+	// Subtracting two int64 epoch counts alone loses the sign on overflow.
+	d := (ts-us)*1000000000 + (tn-un)
+	check := shiftInstant(u, d)
+	if TimeEqual(t, check) { return d }
+	if TimeBefore(t, u) { return minDuration }
+	return maxDuration
+}
+
+func Since(t Time) int {
+	now := nowInstant()
+	return TimeSub(now, t)
+}
+
+func Until(t Time) int {
+	return TimeSub(t, nowInstant())
 }

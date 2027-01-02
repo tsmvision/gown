@@ -1,0 +1,10 @@
+package main
+
+import "time"
+
+func main() {
+	t := time.UnixMilli(-1)
+	v := &t
+	t = time.UnixMilli(0)
+	v.UnixMicro()
+}

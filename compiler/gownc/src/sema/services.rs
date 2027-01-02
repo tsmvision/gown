@@ -164,10 +164,13 @@ impl Table {
             &[(Mode::Shared, Ty::Instant), (Mode::Value, Ty::INT)],
             &[Ty::Instant],
         );
-        self.register("time.Since", &[(Mode::Value, Ty::Instant)], &[Ty::INT]);
-        // Layouts from go1.0.1 src/pkg/time/format.go.
-        // Copyright 2010 The Go Authors. See upstream/go1.0.1/LICENSE.
+        // Layouts from go1.27.5 src/time/format.go.
+        // Copyright 2010 The Go Authors. See src/slices/LICENSE and PATENTS.
         for (name, layout) in [
+            ("Layout", "01/02 03:04:05PM '06 -0700"),
+            ("DateTime", "2006-01-02 15:04:05"),
+            ("DateOnly", "2006-01-02"),
+            ("TimeOnly", "15:04:05"),
             ("ANSIC", "Mon Jan _2 15:04:05 2006"),
             ("UnixDate", "Mon Jan _2 15:04:05 MST 2006"),
             ("RubyDate", "Mon Jan 02 15:04:05 -0700 2006"),

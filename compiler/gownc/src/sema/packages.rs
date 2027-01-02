@@ -172,6 +172,7 @@ impl Table {
                     standard_source!(
                         "time/time.gown",
                         "time/calendar.gown",
+                        "time/units.gown",
                         "time/zone.gown",
                         "time/layout.gown",
                         "time/parse.gown",
@@ -556,6 +557,12 @@ impl Table {
                 let word = (Mode::Value, Ty::INT);
                 package_scope.types.insert("Time".into(), Ty::Instant);
                 package_scope.register("hostZone", &[word], &[Ty::INT; 7]);
+                package_scope.register("nowInstant", &[], &[Ty::Instant]);
+                package_scope.register(
+                    "shiftInstant",
+                    &[(Mode::Shared, Ty::Instant), word],
+                    &[Ty::Instant],
+                );
                 package_scope.register("compose", &[word; 6], &[Ty::Instant]);
                 package_scope.register("parts", &[(Mode::Shared, Ty::Instant)], &[Ty::INT; 6]);
             }
@@ -809,6 +816,8 @@ impl Table {
                 symbols.insert("compose".into(), "time.compose".into());
                 symbols.insert("parts".into(), "time.parts".into());
                 symbols.insert("hostZone".into(), "time.hostZone".into());
+                symbols.insert("nowInstant".into(), "time.Now".into());
+                symbols.insert("shiftInstant".into(), "time.Time.Add".into());
             }
             if codec.is_some() {
                 symbols.insert("corrupt".into(), format!("{package}.corrupt"));
